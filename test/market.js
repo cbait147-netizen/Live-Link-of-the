@@ -70,8 +70,12 @@ const mult = (id) => {
 
   // ---- the shop screen must show the moved price
   const nav = (l) => Array.from(w.document.querySelectorAll(".sb-nav .nav-item")).find((b) => b.textContent.trim() === l);
-  nav("Player Market").dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
+  nav("Marketplace").dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
   await wait(250);
+  const tabs = Array.from(w.document.querySelectorAll(".tab")).map((b) => b.textContent.trim());
+  ok("the screen is called Marketplace", /Marketplace/.test(w.document.body.textContent), w.document.body.textContent.slice(0, 60));
+  ok("no sell-to-shops section in the market",
+    !tabs.some((t) => /sell/i.test(t)) && !/Sell to shops/.test(w.document.body.textContent), tabs.join(", "));
   const tab = Array.from(w.document.querySelectorAll("button")).find((b) => /^shops$/i.test(b.textContent.trim()));
   if (tab) tab.dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
   await wait(250);

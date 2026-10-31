@@ -33,7 +33,7 @@ const ok = (label, cond, extra) => out.push((cond ? "PASS " : "FAIL ") + label +
 
   ok("theme style injected", !!w.document.getElementById("rift-panel-theme"));
 
-  await go("Player Market");
+  await go("Marketplace");
   const tab = Array.from(w.document.querySelectorAll("button")).find((b) => /^shops$/i.test(b.textContent.trim()));
   if (tab) tab.dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
   await wait(250);

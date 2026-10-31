@@ -58,6 +58,92 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   r = await act("buyProperty", { id: "semi" });
   expect("buyProperty", !r.error && p().ownedProperty === "semi", r.error);
 
+  // Gym: one session at a time, or the whole bar in one action.
+  p().jailUntil = 0; p().hospitalUntil = 0;
+  p().energy = 100; p().happiness = 285;
+  const trainsBefore = p().stats.trains;
+  const energyBefore = p().energy;
+  r = await act("train", { stat: "strength" });
+  const singleGain = r.error ? 0 : r.result.gain;
+  expect("train spends one session",
+    !r.error && p().stats.trains === trainsBefore + 1 && p().energy <= energyBefore - 49,
+    r.error || p().energy + " energy");
+  // Two sessions is what 100 energy and 285 happiness afford; the tick caps
+  // energy at the player's maximum, so do not ask for more than that.
+  p().energy = 100; p().happiness = 285;
+  const trainsBeforeMax = p().stats.trains;
+  r = await act("trainMax", { stat: "strength" });
+  const leftE = p().energy, leftH = p().happiness;
+  expect("trainMax runs every session the bar allows", !r.error && r.result.sessions >= 2,
+    r.error || JSON.stringify(r.result));
+  expect("trainMax keeps nothing in reserve it could train away", leftE < 50 && leftH < 140,
+    leftE + " energy, " + leftH + " happiness");
+  expect("trainMax counts each session", p().stats.trains === trainsBeforeMax + r.result.sessions,
+    trainsBeforeMax + " -> " + p().stats.trains);
+  expect("trainMax adds the gains of every session", r.result.gain > 0 && p().battle.strength > 0,
+    "gain " + (r.result && r.result.gain));
+  r = await act("trainMax", { stat: "strength" });
+  expect("trainMax refuses when no session is affordable", !!r.error, r.error);
+
+  p().energy = 100; p().happiness = 500;
+  r = await act("train", { stat: "speed" });
+  expect("a single session still costs 140 happiness",
+    !r.error && p().happiness > 359 && p().happiness <= 360,
+    r.error || p().happiness + " happiness left");
+  // When happiness is the shorter bar the run empties it, right down to the
+  // sliver that is too small for another session.
+  p().energy = 150; p().happiness = 420;
+  r = await act("trainMax", { stat: "defense" });
+  expect("trainMax empties the bar when happiness is the limit",
+    !r.error && r.result.sessions === 3 && p().happiness === 0,
+    r.error || p().happiness + " happiness left, " + (r.result && r.result.sessions) + " sessions");
+  expect("trainMax reports the happiness it spent",
+    !r.error && r.result.happinessSpent === 420,
+    r.error || JSON.stringify(r.result));
+  // Energy is the shorter bar here. The run must not burn happiness it cannot
+  // turn into sessions: doing that made max training far worse per stat than
+  // clicking the same energy.
+  p().energy = 150; p().happiness = 1400;
+  r = await act("trainMax", { stat: "defense" });
+  expect("trainMax keeps happiness the energy cannot spend",
+    !r.error && r.result.sessions === 3 && r.result.happinessSpent === 420 && p().happiness >= 979,
+    r.error || p().happiness + " left, spent " + (r.result && r.result.happinessSpent));
+  expect("a Max Train costs no more happiness than the sessions it runs",
+    !r.error && r.result.happinessSpent === 140 * r.result.sessions,
+    r.error || JSON.stringify(r.result));
+  expect("a Max Train pays the same per session, with no opening burst",
+    !r.error && r.result.gain === r.result.perSession * r.result.sessions + r.result.momentum &&
+      r.result.perSession >= 1,
+    r.error || JSON.stringify(r.result));
+  expect("a Max Train on a stacked bar pays more than flat sessions",
+    !r.error && r.result.gain > singleGain * r.result.sessions,
+    r.error || r.result.gain + " gain over " + (r.result.sessions || 0) + " sessions, flat would be ~" +
+      singleGain * (r.result.sessions || 0));
+
+  // Momentum: 2% of the stat, paid once by Max Train (never per click) and
+  // capped at four sessions of base gain.
+  const battleBefore = Object.assign({}, p().battle);
+  p().battle.dexterity = 6000;
+  p().energy = 50; p().happiness = 200;
+  r = await act("train", { stat: "dexterity" });
+  expect("a single session pays no momentum",
+    !r.error && r.result.momentum === undefined && p().battle.dexterity === 6000 + r.result.gain,
+    r.error || JSON.stringify(r.result));
+  const dexBefore = p().battle.dexterity;
+  p().energy = 150; p().happiness = 1400;
+  r = await act("trainMax", { stat: "dexterity" });
+  expect("a Max Train pays momentum once, on the pre-run stat",
+    !r.error && r.result.momentum === Math.min(Math.floor(dexBefore * 0.02), r.result.perSession * 4) &&
+      p().battle.dexterity === dexBefore + r.result.perSession * r.result.sessions + r.result.momentum,
+    r.error || JSON.stringify(r.result));
+  p().battle.dexterity = 1000000;
+  p().energy = 150; p().happiness = 1400;
+  r = await act("trainMax", { stat: "dexterity" });
+  expect("momentum is capped at four sessions of base gain",
+    !r.error && r.result.momentum === r.result.perSession * 4,
+    r.error || JSON.stringify(r.result));
+  Object.assign(p().battle, battleBefore);
+
   // Faction
   r = await act("joinFaction", { id: "syndicate" });
   expect("joinFaction", !r.error && p().faction === "syndicate", r.error);
@@ -78,6 +164,15 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   expect("equipItem", !r.error && p().equipped.armor === "vest", r.error);
   r = await act("sell", { id: "weed", qty: 1 });
   expect("sell", !r.error && r.result.cash > 0, r.error);
+
+  // Energy from drugs stacks past the property's ceiling and stays there.
+  if (!p().inventory.some((i) => i.id === "xanax")) p().inventory.push({ id: "xanax", qty: 3 });
+  p().energy = 140; p().happiness = 0;
+  r = await act("useItem", { id: "xanax" });
+  expect("drug energy stacks above the bar", !r.error && p().energy > 140, r.error || p().energy + " energy");
+  p().energy = 2000;
+  await act("buy", { id: "weed", qty: 1, source: "shop" });
+  expect("stacked energy is capped at 1,500", p().energy === 1500, p().energy + " energy");
 
   // Market
   await act("buy", { id: "sfak", qty: 3, source: "shop" });

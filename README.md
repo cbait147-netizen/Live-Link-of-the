@@ -44,14 +44,16 @@ an item reacts is per category — cheap consumables are twitchy (drugs 1.3),
 weapons and armour are sticky (0.62/0.66) — and a trade's own direction always
 wins: a sale can never lift a price, a purchase can never cut one.
 
-Listings are a real two-sided market. Every listing carries a `sellsAt`; buyers
-turn up on the tick, take the **cheapest ask first** (ties by age), pay you in
-cash, log the sale in Events and fire demand on the market. Big lots fill in
-tranches of 3-8 units rather than vanishing at once, an ask above 2.2x the live
-price counts as a stale sell order and is re-queued every 6 hours, and other
-sellers' listings are bought the same way, so the shelf churns and their stock
-moves the price. A brand-new game starts with the shelf full but untouched: the
-world you walk into has not been discounted for you.
+Listings are a real two-sided market. Every listing carries a `sellsAt`, set
+from its own asking price against the live market: a fair ask fills in minutes,
+a greedy one waits, and an ask above 2.2x the live price counts as a stale sell
+order and is re-queued every 6 hours. Each listing then fills on its own timer,
+so a shelf of cheap asks cannot starve an expensive but fairly priced one. Big
+lots fill in tranches of 3-8 units rather than vanishing at once, a sale pays you
+in cash, is logged in Events and fires demand on the market, and other sellers'
+listings fill the same way, so the shelf churns and their stock moves the price.
+A brand-new game starts with the shelf full but untouched: the world you walk
+into has not been discounted for you.
 
 The UI reads `state.prices[id]` (a multiplier per item), so shop rows, the
 buy-back price, the assessment of item value and the duty-free list abroad all
@@ -95,10 +97,14 @@ estate agents on the Properties page opens the market in its own page:
   free deed of that property, and moving in takes you to yours, not the listing.
 - **For rent** — places other players rent out, with the market rent alongside.
 
-Selling is not instant and not guaranteed: a price at or under the market finds
-a buyer in minutes, a greedy one can sit for a week. The agent takes 4%. Buy low
-from the agent in a cold market and sell into a hot one for a profit — or
-overpay and take the loss.
+Selling is not instant and not guaranteed: a listing is only paid when a buyer
+is actually waiting. Each property type has a small pool of buyers, and a fresh
+one turns up every 90 minutes; a due listing with nobody to sell to goes back in
+the queue. A price at or under the market finds a buyer in minutes, a greedy one
+can sit for days. No buyer pays more for a used deed than the agent charges for a
+new one, so a pumped resale price cannot be cashed out: buy at the agent's price
+and a round trip always loses the 4% fee. Buy low from another player and sell
+into a hot market for a profit — or overpay and take the loss.
 
 If you want out now, every deed has a **Sell now** button: the agent takes it
 off your hands immediately for 80% of the current resale market, capped at 80%
@@ -107,6 +113,11 @@ deed bought from the agent can never be sold straight back at a profit, and
 repeated buy/sell cycles settle on a price rather than pumping it upward. It
 also drives one unit of demand out of the market per buyback, exactly undoing
 the demand that buying the deed created.
+
+Every deed you hold also costs **upkeep**: 0.6% of its current resale value
+every week, home included, taken from your pocket and then from the current
+account. It is the one cost in the game that grows with a portfolio, so property
+is a place to live and rent out rather than a free warehouse for cash.
 
 Rent is weekly. A tenant pays a week up front when they move in, then every 7
 days; if you rent from another player and cannot cover a week, you are evicted
@@ -128,8 +139,7 @@ them takes 10–25% of what they carry and reduces what they owe you by the same
 amount, so a bad night is recoverable rather than a write-off. Money in the
 current account, in a fixed-term plan or in the property market is untouched by
 a beating, so the account doubles as a place to park a bankroll before you go
-looking for trouble. (The 0.25% a day below is the other reason to keep it
-there.)
+looking for trouble. (The interest below is the other reason to keep it there.)
 
 **Transfers.** Send money to any player in the city by name: rivals, the Hall of
 Fame, prisoners, landlords, tenants, deed sellers. The fee is 3% of the amount
@@ -138,7 +148,10 @@ and your account is debited the amount plus the fee. It is irreversible and
 there is no recall.
 
 **Loans.** The bank lends against a credit score (300–850, starting at 620) and
-your net worth: the limit is half of that, scaled by the score. The rate runs
+your net worth — cash, items, deeds and the bank, minus what you already owe —
+and the limit is half of that, scaled by the score, so borrowing does not raise
+your own facility. Each week's interest is added to the balance before the
+instalment is taken, which is why a loan is a real cost and not free credit. The rate runs
 from 0.60% a week at 850 down to 2.00% at 300, and the money is paid into your
 account over a 4, 12 or 26-week term at a level weekly instalment. Instalments
 are direct-debited when due — the account first, then the cash in your pocket.
@@ -148,9 +161,11 @@ of your deposits against the debt each week. Paying on time is +2 points,
 clearing a loan is +10.
 
 **Daily interest on the current account.** Whatever is deposited in the current
-account earns **0.25% a day**, compounded daily and added by itself, whether you
+account earns **0.04% a day**, compounded daily and added by itself, whether you
 are online or not (up to 120 days of offline time at once). It is paid on the
-balance only — cash in your pocket earns nothing.
+balance only — cash in your pocket earns nothing — and it is a safe place to
+park a bankroll, not an investment: every fixed term pays more, and a loan
+costs more per week than the account earns.
 
 **Four plans.** On top of that, money can be locked into one of four fixed terms
 for a better rate. On the day a term ends the principal plus the profit pays
@@ -172,6 +187,41 @@ up returns the principal less 2% and forfeits the profit; leave one alone and it
 pays out by itself, even while you are offline. Saves made before the funds were
 removed are closed out at their last market value, and an old savings balance is
 moved into the current account the first time the bank is opened.
+
+## Gym
+
+A session costs 50 energy and 140 happiness, and the gain per session grows with
+level and with the happiness you are holding at the time — then it is halved, so
+stats climb at half the pace of the live site. The four stats are listed as
+full-width rows rather than a grid of boxes: label and current value on one
+line, the description under it, and the buttons beneath on a phone (beside the
+text on a desktop). Each row carries two buttons: **Train +N** spends exactly
+one session for 50 energy and 140 happiness, and **Max Train** spends the whole
+bar in a single action.
+
+Max Train is deliberately different: it runs one session per 50 energy, and each
+session costs the same 140 happiness a single session does. When happiness is the
+shorter bar the run empties it — right down to the sliver too small for another
+session — so the multiplier drops back to ×1 and the player has to restock with
+drinks and drugs. When energy is the shorter bar the run stops at what the energy
+can use and leaves the rest of the bar alone: burning happiness it cannot turn
+into sessions would only punish a player for stocking up. Every session in the
+run is paid at the multiplier the bar averages over the run, not at the starting
+peak, so one big train pays a steady amount per session instead of a burst on the
+first and crumbs on the last. The gym tier multiplier is not touched: it comes
+from the gym the player qualifies for and stays put.
+
+**Momentum** is the second half of the reward: a Max Train also pays 2% of the
+stat as it stood before the run, rounded down, on top of the session gains. It is
+paid **once per run, never per click** — a single Train pays base gain only — so
+the percentage cannot be farmed by clicking the bar down by hand. It is also
+capped at four sessions of base gain, which keeps a huge stat from turning the
+percentage into a runaway: above roughly two hundred sessions of base gain the
+cap is what you get, and below it you get the full 2%.
+
+Both actions go through the same rules: the per-train mission counter,
+`stats.trains` and the training awards advance once per session, and neither can
+run you past zero.
 
 ## Saving
 
@@ -207,3 +257,20 @@ node test/balance.js   # fight win-rate and gym-progression probe
 ```
 
 `node test/measure.js` breaks fights down into hit rates and damage per side.
+
+## Economy simulation
+
+`sim/` drives the real action handlers headlessly (jsdom, virtual clock, seeded
+RNG) and produces a three-month report.
+
+```bash
+npm run sim          # 90 days x 4 logins, plus the exploit probes, then the report
+```
+
+- `sim/sim.js` — the runs: a clicking player, a Max Train player, an investor and
+  a one-login-a-day casual player. Every cash movement is accounted from the
+  game's own event log.
+- `sim/probes.js` — targeted exploits (deed resale, loan/deposit spread, listing
+  sales, smuggling, drug market impact, gym comparison, job pay).
+- `sim/report.js` — writes `artifacts/economy-report.md` and a charted
+  `artifacts/economy-report.html`.

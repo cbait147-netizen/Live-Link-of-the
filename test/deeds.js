@@ -76,17 +76,40 @@ const money = (n) => "$" + Math.round(n).toLocaleString("en-US");
   r = await act("listDeed", { deedId: spare.id, price: salePrice });
   expect("a deed cannot be listed twice", !!r.error, r.error);
 
-  // Force the buyer to turn up.
+  // A sale needs a buyer. Buyers are a pool that refills over time, not a
+  // promise that the asking price will be paid.
   const mine = st().deedSales.find((l) => l.mine);
+  st().deedBuyers = st().deedBuyers || {};
+  st().deedBuyers.apartment = { n: 0, at: Date.now() };
+  mine.sellsAt = Date.now() - 1;
+  const cashWhileWaiting = p().cash;
+  const deedsWhileWaiting = st().deeds.length;
+  await advance();
+  expect("a listing with no buyer waiting does not sell",
+    st().deeds.length === deedsWhileWaiting &&
+      st().deedSales.some((l) => l.mine && l.id === mine.id) &&
+      p().cash === cashWhileWaiting,
+    "deeds " + st().deeds.length + ", cash " + money(p().cash - cashWhileWaiting));
+  expect("a waiting listing goes back in the queue", mine.sellsAt > Date.now(),
+    new Date(mine.sellsAt).toISOString());
+
+  // A buyer turns up. The asking price is paid, but never more than the agent
+  // charges for a brand-new deed.
+  st().deedBuyers.apartment = { n: 2, at: Date.now() };
   mine.sellsAt = Date.now() - 1;
   const cashBeforeSale = p().cash;
   const deedsBefore = st().deeds.length;
   await advance();
-  const fee = Math.round(mine.price * 0.04);
+  const agentAsk = catalog("apartment").buy;
+  const gross = Math.min(mine.price, agentAsk);
+  const fee = Math.round(gross * 0.04);
   expect("the deed sells and the deed leaves your portfolio", st().deeds.length === deedsBefore - 1, st().deeds.length + " left");
   expect("you are paid the asking price minus the agent fee",
-    p().cash === cashBeforeSale + mine.price - fee,
-    "asked " + money(mine.price) + ", fee " + money(fee) + ", got " + money(p().cash - cashBeforeSale));
+    p().cash === cashBeforeSale + gross - fee,
+    "asked " + money(mine.price) + " (agent " + money(agentAsk) + "), fee " + money(fee) + ", got " + money(p().cash - cashBeforeSale));
+  expect("a used deed never fetches more than the agent's price",
+    gross === Math.min(mine.price, agentAsk),
+    "ask " + money(mine.price) + ", gross " + money(gross));
 
   // Selling below the agent price is allowed, and loses money.
   const cheap = st().deeds.find((d) => d.id !== p().homeDeed);
@@ -175,6 +198,28 @@ const money = (n) => "$" + Math.round(n).toLocaleString("en-US");
   const countNow = st().deeds.length;
   await advance();
   expect("holdings are stable across ticks", st().deeds.length === countNow, st().deeds.length + " deeds");
+
+  // ------------------------------------------- the reported pump, closed off
+  // Buy from the agent, list at the resale price those buys pumped up, and get
+  // paid by a buyer who does not exist. It used to clear $3.4M in a quarter.
+  await act("grantCash");
+  st().deedBuyers.semi = { n: 3, at: Date.now() };
+  const pumpBefore = p().cash;
+  for (let i = 0; i < 4; i++) await act("buyProperty", { id: "semi" });
+  const pumped = resale("semi");
+  const pumpAt = Date.now();
+  const pumpDeed = st().deeds.find((d) => d.propId === "semi" && !d.tenant && !d.listed);
+  const listed = await act("listDeed", { deedId: pumpDeed.id, price: pumped });
+  const pumpListing = st().deedSales.find((l) => l.mine && l.deedId === pumpDeed.id);
+  pumpListing.sellsAt = Date.now() - 1;
+  await advance();
+  const pumpNet = p().cash - pumpBefore;
+  expect("a pumped resale price cannot be cashed out",
+    !listed.error && !st().deedSales.some((l) => l.id === pumpListing.id) && pumpNet < 0,
+    "resale " + money(pumped) + " (agent " + money(catalog("semi").buy) + "), cycle net " + money(pumpNet));
+  expect("the buyer refuses to go above the agent's price",
+    st().events.filter((e) => e.at >= pumpAt).some((e) => /would not go above the agent/.test(e.text)),
+    (st().events.filter((e) => e.at >= pumpAt).map((e) => e.text).join(" | ") || "no sale logged"));
 
   console.log(results.join("\n"));
   const failed = results.filter((r) => r.startsWith("FAIL")).length;

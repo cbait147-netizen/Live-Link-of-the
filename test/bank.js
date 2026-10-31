@@ -79,17 +79,21 @@ const cash = () => st().player.cash;
     !!(await act("bankSave", { amount: 100 })).error && !!(await act("bankUnsave", { amount: 100 })).error);
 
   // ------------------------------------------------------- daily interest
-  // the current account pays 0.25% a day on the money sitting in it
+  const daily = w.__rift.bank.accountDaily;
   const accBefore = bank().balance;
   bank().lastAccrual = Date.now() - 24 * 3600000;
   await act("refresh");
-  ok("the bank pays 0.25% a day on the money in it", near(bank().balance, accBefore * 1.0025, 3),
-    money(accBefore) + " -> " + money(bank().balance));
+  ok("the bank pays its daily rate on the money in it", near(bank().balance, accBefore * (1 + daily), 3),
+    money(accBefore) + " -> " + money(bank().balance) + " at " + (daily * 100).toFixed(2) + "%/day");
   const accAfter = bank().balance;
   bank().lastAccrual = Date.now() - 7 * 24 * 3600000;
   await act("refresh");
-  ok("the daily interest compounds", near(bank().balance, accAfter * Math.pow(1.0025, 7), 5),
+  ok("the daily interest compounds", near(bank().balance, accAfter * Math.pow(1 + daily, 7), 5),
     money(accAfter) + " -> " + money(bank().balance));
+  ok("the current account pays less per week than every fixed term",
+    w.__rift.bank.plans.every((p) => p.weekly > daily * 7),
+    (daily * 7 * 100).toFixed(2) + "%/wk vs cheapest term " +
+      (Math.min.apply(null, w.__rift.bank.plans.map((p) => p.weekly)) * 100).toFixed(2) + "%/wk");
   const idle = bank().balance;
   await act("refresh");
   ok("a moment later nothing has been added", near(bank().balance, idle, 1), money(bank().balance));
@@ -115,6 +119,7 @@ const cash = () => st().player.cash;
 
   // ------------------------------------------------------------------ loans
   const balBeforeLoan = bank().balance;
+  const limitBeforeLoan = w.__rift.bank.limit();
   r = await act("bankTakeLoan", { amount: 60000, weeks: 12 });
   ok("you can borrow against your credit score", !r.error && bank().loans.length === 1, r.error);
   const loan = bank().loans[0];
@@ -127,14 +132,27 @@ const cash = () => st().player.cash;
   ok("taking a loan costs a few credit points", bank().score === 615, String(bank().score));
   ok("the credit score sets the size of the loan you can get", w.__rift.bank.limit() < 60000 * 1000,
     money(w.__rift.bank.limit()) + " still available");
+  ok("a loan costs more a week than the current account pays",
+    w.__rift.bank.rate() > daily * 7,
+    (w.__rift.bank.rate() * 100).toFixed(2) + "%/wk borrowed vs " + (daily * 7 * 100).toFixed(2) + "%/wk earned");
+  ok("borrowing does not raise your own credit limit",
+    w.__rift.bank.limit() <= limitBeforeLoan,
+    money(limitBeforeLoan) + " -> " + money(w.__rift.bank.limit()));
 
   // one instalment, direct debit
   const beforeBank = bank().balance, beforeCash = cash(), beforeBal = loan.balance;
   loan.nextDue = Date.now() - 1000;
   await act("refresh");
+  const interest = Math.round(beforeBal * (1 + loan.rate) * 100) / 100 - beforeBal;
   const paid = beforeBal - loan.balance;
-  ok("an instalment is direct-debited when due", paid === Math.round(loan.payment), money(paid));
-  ok("the debit comes from the bank account first", bank().balance + cash() === beforeBank + beforeCash - paid,
+  ok("an instalment is direct-debited when due",
+    loan.balance === Math.round(beforeBal * (1 + loan.rate) * 100) / 100 - Math.round(loan.payment),
+    "balance " + money(beforeBal) + " -> " + money(loan.balance));
+  ok("the week's interest is charged before the instalment",
+    interest > 0 && paid < Math.round(loan.payment),
+    "paid " + money(paid) + " of a " + money(loan.payment) + " instalment, " + money(interest) + " of it interest");
+  ok("the debit comes from the bank account first",
+    bank().balance + cash() === beforeBank + beforeCash - Math.round(loan.payment),
     money(bank().balance + cash()));
 
   // a missed instalment
@@ -144,7 +162,8 @@ const cash = () => st().player.cash;
   const scoreBefore = bank().score;
   loan.nextDue = Date.now() - 1000;
   await act("refresh");
-  ok("a missed instalment adds 3% to the balance", loan.balance === Math.round(missedFrom * 1.03),
+  ok("a missed instalment adds 3% to the balance",
+    loan.balance === Math.round(Math.round(missedFrom * (1 + loan.rate)) * 1.03),
     money(missedFrom) + " -> " + money(loan.balance));
   ok("a missed instalment costs 35 credit points", bank().score <= scoreBefore - 35, scoreBefore + " -> " + bank().score);
   ok("a miss puts the loan in arrears", loan.missed === 1, String(loan.missed));
@@ -385,7 +404,8 @@ const cash = () => st().player.cash;
   ok("the account tab carries the deposit and withdraw controls",
     !!doc.querySelector('#rift-bank-list [data-act="bankDeposit"]') && !!doc.querySelector('#rift-bank-list [data-act="bankWithdraw"]'));
   ok("the account tab says what the balance earns a day",
-    saverText.indexOf("0.25% a day") !== -1 && saverText.indexOf("+" + cash0(Math.round(bank().balance * 0.0025))) !== -1,
+    saverText.indexOf((daily * 100).toFixed(2) + "% a day") !== -1 &&
+      saverText.indexOf("+" + cash0(Math.round(bank().balance * daily))) !== -1,
     saverText.replace(/\s+/g, " ").slice(0, 120));
   ok("the account tab warns that pocket cash can be mugged",
     /15% of it is gone/.test(saverText) && /mugged/.test(saverText),

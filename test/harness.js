@@ -61,13 +61,13 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   // 3. walk every section
   const sections = [
     "Home", "Items", "Awards & Merits", "Events", "Crimes", "Gym", "Find Targets",
-    "Player Market", "Job Centre", "Education", "Properties", "Bank", "Travel Agency",
+    "Marketplace", "Job Centre", "Education", "Properties", "Bank", "Travel Agency",
     "Jail", "Hospital", "Missions", "Faction", "Newspaper", "Hall of Fame"
   ];
   const markers = {
     "Home": /Cash on hand/, "Items": /Your items/, "Awards & Merits": /Merit allocation/,
     "Events": /Event log/, "Crimes": /Nerve buys attempts/, "Gym": /Training floor/,
-    "Find Targets": /On the street/, "Player Market": /Everything for sale/,
+    "Find Targets": /On the street/, "Marketplace": /Everything for sale/,
     "Job Centre": /Job Centre/, "Education": /Courses/, "Properties": /Estate agents/,
     "Bank": /Rift City Mutual/,
     "Travel Agency": /Travel agency/, "Jail": /Inmates/, "Hospital": /Treatment/,
@@ -139,6 +139,42 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   check("training raises a battle stat", s2 && (s2.player.battle.strength > beforeStrength || s2.player.battle.defense > beforeStrength + 0 || s2.player.stats.trains > 0),
     "trains=" + (s2 && s2.player.stats.trains));
 
+  // A ten-digit stat must not spill out of its card: the value sits on its own
+  // row and scales down with the viewport instead of the fixed 24px size.
+  const bigStat = w.__rift && w.__rift.state.player;
+  if (bigStat) { bigStat.battle.speed = 1234567890; w.dispatchEvent(new w.Event("visibilitychange")); await wait(300); }
+  const speedCard = Array.from(w.document.querySelectorAll(".train-card")).find((c) => /SPEED/i.test(c.textContent));
+  const speedValue = speedCard && speedCard.querySelector(".train-value");
+  const gridStyle = w.getComputedStyle(w.document.querySelector(".train-grid"));
+  const headStyle = speedCard && w.getComputedStyle(speedCard.querySelector(".train-head"));
+  const valueStyle = speedValue && w.getComputedStyle(speedValue);
+  check("a 10-digit stat is comma grouped", !!speedValue && speedValue.textContent.trim() === "1,234,567,890",
+    speedValue && speedValue.textContent.trim());
+  const fsText = (valueStyle && valueStyle.fontSize) || "";
+  const cap = /clamp\(\s*[\d.]+px\s*,\s*[\d.]+vw\s*,\s*([\d.]+)px\s*\)/.exec(fsText);
+  const maxPx = cap ? parseFloat(cap[1]) : parseFloat(fsText);
+  check("the gym is a list and the stat value scales to fit",
+    !!gridStyle && gridStyle.flexDirection === "column" && !!headStyle && headStyle.flexDirection === "row" && maxPx <= 22,
+    (gridStyle && gridStyle.flexDirection) + " / " + (headStyle && headStyle.flexDirection) + " / " + fsText);
+  if (bigStat) { bigStat.battle.speed = 10; w.dispatchEvent(new w.Event("visibilitychange")); await wait(200); }
+
+  // The whole-bar button sits beside Train on every stat card.
+  if (w.__rift) { w.__rift.state.player.jailUntil = 0; w.__rift.state.player.hospitalUntil = 0; w.__rift.state.player.energy = 100; w.__rift.state.player.happiness = 280; }
+  w.dispatchEvent(new w.Event("visibilitychange"));
+  await wait(300);
+  await go("Gym");
+  const trainBtns = Array.from(w.document.querySelectorAll(".train-actions button")).map((b) => b.textContent.trim());
+  check("the gym offers Train and Max it Train per stat",
+    trainBtns.filter((x) => x === "Max Train").length >= 4 && trainBtns.some((x) => x.indexOf("Train +") === 0),
+    trainBtns.slice(0, 4).join(" | "));
+  const trainsBeforeMax = stateOf().player.stats.trains;
+  const maxBtn = Array.from(w.document.querySelectorAll("button")).find((b) => b.textContent.trim() === "Max Train" && !b.disabled);
+  if (maxBtn) { maxBtn.dispatchEvent(new w.MouseEvent("click", { bubbles: true })); await wait(300); }
+  const sMax = stateOf();
+  check("Max it Train spends the bar in one click",
+    !!sMax && sMax.player.stats.trains > trainsBeforeMax && sMax.player.energy < 50,
+    sMax ? sMax.player.stats.trains + " trains, " + sMax.player.energy + " energy" : "no save");
+
   await go("Find Targets");
   // A failed crime can leave you in jail; that is correct behaviour, but this
   // harness is checking the attack flow, so start it from the street.
@@ -154,7 +190,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     s3 ? "attacks=" + s3.player.stats.attacks + " won=" + s3.player.stats.won + " lost=" + s3.player.stats.lost : "no save");
   check("attack produces a result modal", /Victory|Defeat/.test(body()), body().slice(-120));
 
-  await go("Player Market");
+  await go("Marketplace");
   await clickText("Buy 1");
   const s4 = stateOf();
   check("buying a listing moves an item", s4 && s4.player.inventory.length >= (s2 ? s2.player.inventory.length : 0));

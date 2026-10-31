@@ -1,0 +1,264 @@
+{
+ "deedPump": {
+  "buys": [
+   {
+    "paid": 620000,
+    "resaleBefore": 620000,
+    "resaleAfter": 631318
+   },
+   {
+    "paid": 620000,
+    "resaleBefore": 631318,
+    "resaleAfter": 647710
+   },
+   {
+    "paid": 620000,
+    "resaleBefore": 647710,
+    "resaleAfter": 666094
+   },
+   {
+    "paid": 620000,
+    "resaleBefore": 666094,
+    "resaleAfter": 684967
+   },
+   {
+    "paid": 620000,
+    "resaleBefore": 684967,
+    "resaleAfter": 703609
+   },
+   {
+    "paid": 620000,
+    "resaleBefore": 703609,
+    "resaleAfter": 721693
+   }
+  ],
+  "listed": 5,
+  "agentPrice": 620000,
+  "resaleStart": 620000,
+  "resalePumped": 721693,
+  "cashAfterBuys": 92562500,
+  "deedsAfterSale": 1,
+  "cashDelta": 3464125,
+  "note": "listed deeds sell at sellsAt with no buyer attached: the sale is pure money creation"
+ },
+ "loanArbitrage": {
+  "score": 850,
+  "borrowed": [
+   {
+    "amount": 4000000,
+    "rate": 0.006,
+    "payment": 166618
+   },
+   {
+    "amount": 4000000,
+    "rate": 0.00613,
+    "payment": 166902
+   },
+   {
+    "amount": 4000000,
+    "rate": 0.00625,
+    "payment": 167164
+   }
+  ],
+  "totalBorrowed": 12000000,
+  "balanceAfter": 85633463,
+  "owedAfter": 5491108,
+  "cash": 38002500,
+  "wealthStart": 100003110,
+  "wealthAfter13w": 123636577,
+  "realWorldWeeks": 13,
+  "depositApr": 148.77066761392817,
+  "borrowApr": 36.488165771321476
+ },
+ "bonds": [
+  {
+   "name": "current account",
+   "lockWeeks": 0,
+   "weeklyPct": 1.763179824423955,
+   "aprPct": 148.15029188421684
+  },
+  {
+   "name": "2-week bond",
+   "lockWeeks": 2,
+   "weeklyPct": 0.44999999999999996,
+   "aprPct": 26.298134666334438
+  },
+  {
+   "name": "4-week term",
+   "lockWeeks": 4,
+   "weeklyPct": 0.7000000000000001,
+   "aprPct": 43.72505012738574
+  },
+  {
+   "name": "8-week bond",
+   "lockWeeks": 8,
+   "weeklyPct": 0.95,
+   "aprPct": 63.50416141082109
+  },
+  {
+   "name": "13-week bond",
+   "lockWeeks": 13,
+   "weeklyPct": 1.2,
+   "aprPct": 85.94591855595482
+  }
+ ],
+ "smuggling": {
+  "dest": "uk",
+  "item": "uk_plush",
+  "qty": 15,
+  "spentOnGoods": 75166,
+  "travelFees": 2400,
+  "homeUnit": 9360,
+  "priceMult": 1.08,
+  "instantSale": 84240,
+  "instantProfit": 6674,
+  "perHour": 11123
+ },
+ "itemListing": {
+  "listingPrice": {
+   "uk_plush": 7570,
+   "weed": 240
+  },
+  "listed": {
+   "uk_plush": 15,
+   "weed": 15
+  },
+  "curve": [
+   {
+    "hours": 1,
+    "plush": 15,
+    "weed": 12
+   },
+   {
+    "hours": 6,
+    "plush": 15,
+    "weed": 8
+   },
+   {
+    "hours": 24,
+    "plush": 15,
+    "weed": 3
+   },
+   {
+    "hours": 72,
+    "plush": 15,
+    "weed": 0
+   }
+  ],
+  "note": "the six-a-tick sale budget is allocated cheapest first, so the expensive listing is never reached"
+ },
+ "marketImpact": {
+  "buys": [
+   {
+    "qty": 40,
+    "unit": 412,
+    "total": 9600,
+    "mult": 1.72
+   },
+   {
+    "qty": 40,
+    "unit": 558,
+    "total": 16480,
+    "mult": 2.32
+   },
+   {
+    "qty": 40,
+    "unit": 622,
+    "total": 22320,
+    "mult": 2.59
+   },
+   {
+    "qty": 40,
+    "unit": 650,
+    "total": 24880,
+    "mult": 2.71
+   },
+   {
+    "qty": 40,
+    "unit": 662,
+    "total": 26000,
+    "mult": 2.76
+   }
+  ],
+  "multAfter6h": 2.78,
+  "buyCost": 99280,
+  "sellBack": 80000,
+  "roundTripLoss": 19280
+ },
+ "gym": [
+  {
+   "mode": "click",
+   "gain": 8728,
+   "sessions": 30,
+   "perSession": 303,
+   "momentum": 0,
+   "happySpent": 4200,
+   "happyLeft": 45800,
+   "energyLeft": 0,
+   "gains": [
+    303,
+    302,
+    301,
+    301,
+    300,
+    299,
+    298,
+    297,
+    296,
+    296,
+    295,
+    294,
+    293,
+    292,
+    291,
+    291,
+    290,
+    289,
+    288,
+    287,
+    286,
+    285,
+    285,
+    284,
+    283,
+    282,
+    281,
+    280,
+    280,
+    279
+   ]
+  },
+  {
+   "mode": "max",
+   "gain": 4830,
+   "sessions": 30,
+   "perSession": 153,
+   "momentum": 240,
+   "happySpent": 50000,
+   "happyLeft": 0,
+   "energyLeft": 0
+  }
+ ],
+ "jobs": {
+  "rows": [
+   {
+    "job": "education",
+    "rank": 0,
+    "pointsSpent": 20,
+    "pay": 14000,
+    "perDay": 56000,
+    "perWeek": 392000
+   },
+   {
+    "job": "education",
+    "rank": 3,
+    "pointsSpent": 20,
+    "pay": 152000,
+    "perDay": 608000,
+    "perWeek": 4256000
+   }
+  ],
+  "pointsPerHour": 6,
+  "capPoints": 20
+ }
+}

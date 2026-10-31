@@ -218,6 +218,10 @@
   var FIGHT_MUG_PCT = 0.15;
   var TRAVEL_COST = 1200, TRAVEL_CAP = 15, TRAVEL_LEVEL = 15, REHAB_COST = 8000;
   var BAG_CAP = 15, JOB_POINT_MAX = 20;
+  // One shift's worth of points every 25 minutes, and a shift pays this share of
+  // the rank's listed wage. A job is steady income beside crime, not a mint.
+  var JOB_POINT_MS = 25 * MIN;
+  var JOB_PAY_SCALE = 0.6;
 
   var FIRST = ["Vex", "Dex", "Rook", "Nyx", "Kade", "Silas", "Mara", "Juno", "Otis", "Wren", "Cato", "Iris", "Bram", "Sable", "Tess", "Enzo", "Rhea", "Milo", "Vera", "Ash"];
   var LAST = ["Marlow", "Kane", "Voss", "Reyes", "McCabe", "Lindqvist", "Doyle", "Okafor", "Prieto", "Novak", "Shaw", "Bellamy", "Ito", "Krause", "Duval", "Serrano", "Mercer", "Hale"];
@@ -393,9 +397,18 @@
     for (var i = 0; i < GYMS.length; i++) if (total >= GYMS[i].req) g = GYMS[i];
     return g;
   }
-  function gymGain(s) {
-    return Math.max(1, Math.round((1.7 + s.player.level * 0.05) * (1 + s.player.happiness / 520) * gymFor(s).mult * (1 + bonus(s, "gym"))));
+  function gymGainAt(s, happiness) {
+    // Half-strength gains: levels are slower, and happiness stacking stretches
+    // further before it hits the same numbers.
+    var raw = (1.7 + s.player.level * 0.05) * (1 + happiness / 520) * gymFor(s).mult * (1 + bonus(s, "gym"));
+    return Math.max(1, Math.round(raw / 2));
   }
+  function gymGain(s) { return gymGainAt(s, s.player.happiness); }
+  // Momentum: a Max Train pays 2% of the stat as it stood before the run, so a
+  // bigger stat keeps training worthwhile. It is paid once per run, never per
+  // click, and capped at four sessions of base gain so a huge stat cannot turn
+  // the percentage into a runaway.
+  function statMomentum(value, cap) { return Math.min(Math.floor(value * 0.02), cap); }
   function crimeChance(s, crime) {
     return Math.round(clamp(crime.base + (s.player.level - crime.req) * 1.4 + bonus(s, "crime") * 100, 10, 96));
   }
@@ -416,6 +429,10 @@
     for (var j = 0; j < (s.deeds || []).length; j++) {
       if (propDef(s.deeds[j].propId)) v += propResalePrice(s, s.deeds[j].propId);
     }
+    // The bank is part of what you are worth: the current account, the deposits
+    // on their way to maturity, and - with a minus sign - what you still owe.
+    // Leaving the debt out let borrowing raise your own credit limit.
+    v += bankWealth(s) - bankOwed(s);
     return Math.round(v);
   }
 
@@ -432,6 +449,14 @@
   var PROP_CEIL = 1.9;
   var PROP_ELASTICITY = 0.75;  // property is stickier than stock
   var PM_SUPPLY_STEP = 6;      // each deed actually on the shelf adds this much supply
+  // A deed sale needs a buyer. Each property type has a small pool of them and
+  // a fresh one turns up every DEED_BUYER_EVERY, so a listing that is due but
+  // unwanted waits on the shelf instead of being paid out of thin air.
+  var DEED_BUYER_EVERY = 90 * MIN;
+  var DEED_BUYER_CAP = 6;
+  // Keeping a deed costs money every week, as a share of what it is worth. It
+  // is the only cost in the game that scales with a property portfolio.
+  var DEED_UPKEEP_WEEKLY = 0.006;
 
   function propDef(id) {
     for (var i = 0; i < PROPERTIES.length; i++) if (PROPERTIES[i].id === id) return PROPERTIES[i];
@@ -508,10 +533,29 @@
   function addDeed(s, propId, paid) {
     var deed = {
       id: uid("d"), propId: propId, paid: paid || 0, boughtAt: Date.now(),
-      tenant: null, listed: null
+      tenant: null, listed: null, upkeepAt: Date.now() + WEEK
     };
     deedsOf(s).push(deed);
     return deed;
+  }
+  // Who is looking to buy a deed of this type right now. The pool starts small
+  // and refills over time, so sales are limited by real demand rather than by
+  // a timer alone.
+  function deedBuyers(s, propId, now) {
+    if (!s.deedBuyers) s.deedBuyers = {};
+    now = now || Date.now();
+    var b = s.deedBuyers[propId];
+    if (!b) b = s.deedBuyers[propId] = { n: 2, at: now };
+    var fresh = Math.floor((now - b.at) / DEED_BUYER_EVERY);
+    if (fresh > 0) {
+      b.n = Math.min(DEED_BUYER_CAP, b.n + fresh);
+      b.at += fresh * DEED_BUYER_EVERY;
+    }
+    return b.n;
+  }
+  function spendDeedBuyer(s, propId) {
+    var b = s.deedBuyers && s.deedBuyers[propId];
+    if (b) b.n = Math.max(0, b.n - 1);
   }
   function findBy(arr, id) {
     if (!arr) return null;
@@ -567,6 +611,36 @@
     if (!s.deedSales) s.deedSales = [];
     if (!s.deedRents) s.deedRents = [];
 
+    // Upkeep falls due every week for every deed you hold, home included.
+    var upkeep = 0;
+    for (var u = 0; u < s.deeds.length; u++) {
+      var ud = s.deeds[u];
+      if (!ud.upkeepAt) ud.upkeepAt = now + WEEK;
+      var uRounds = 0;
+      while (ud.upkeepAt <= now && uRounds < 8) {
+        uRounds++;
+        upkeep += Math.max(1, Math.round(propResalePrice(s, ud.propId) * DEED_UPKEEP_WEEKLY));
+        ud.upkeepAt += WEEK;
+      }
+    }
+    if (upkeep > 0) {
+      var unpaid = upkeep;
+      var fromPocket = Math.min(Math.max(0, p.cash), unpaid);
+      p.cash -= fromPocket;
+      unpaid -= fromPocket;
+      if (unpaid > 0) {
+        var kb = bankOf(s);
+        var fromAccount = Math.min(kb.balance, unpaid);
+        kb.balance = Math.round((kb.balance - fromAccount) * 100) / 100;
+        unpaid -= fromAccount;
+      }
+      var paidUp = upkeep - unpaid;
+      if (paidUp > 0) {
+        logEvent(s, "money", "Property upkeep paid: " + fmt(paidUp) + " for " + s.deeds.length +
+          " deed" + (s.deeds.length === 1 ? "" : "s") + ".");
+      }
+    }
+
     for (var i = 0; i < s.deeds.length; i++) {
       var d = s.deeds[i];
       if (!d.tenant) continue;
@@ -608,11 +682,21 @@
     for (var j = s.deedSales.length - 1; j >= 0; j--) {
       var sale = s.deedSales[j];
       if (!sale.mine || !(now >= sale.sellsAt)) continue;
+      var saleDef = propDef(sale.propId);
       var oldDeed = deedById(s, sale.deedId);
+      if (!saleDef || !oldDeed) { s.deedSales.splice(j, 1); continue; }
+      // No buyer, no sale: the listing goes back in the queue at the same price.
+      if (deedBuyers(s, sale.propId, now) < 1) {
+        sale.sellsAt = now + DEED_BUYER_EVERY / 2;
+        continue;
+      }
       s.deedSales.splice(j, 1);
-      if (!oldDeed) continue;
-      var fee = Math.round(sale.price * DEED_FEE);
-      p.cash += sale.price - fee;
+      spendDeedBuyer(s, sale.propId);
+      // Nobody pays more for a used deed than the agent charges for a new one,
+      // so a pumped resale price cannot be converted into cash.
+      var gross = Math.min(sale.price, saleDef.buy);
+      var fee = Math.round(gross * DEED_FEE);
+      p.cash += gross - fee;
       s.deeds.splice(s.deeds.indexOf(oldDeed), 1);
       if (p.homeDeed === oldDeed.id) {
         p.homeDeed = null;
@@ -620,8 +704,8 @@
         p.property = "street";
       }
       tradeProperty(s, sale.propId, 1, 1);
-      var soldName = propDef(sale.propId) ? propDef(sale.propId).name : "your property";
-      logEvent(s, "money", "Sold " + soldName + " for " + fmt(sale.price) + " (agent fee " + fmt(fee) + ").");
+      logEvent(s, "money", "Sold " + saleDef.name + " for " + fmt(gross) + " (agent fee " + fmt(fee) + ")." +
+        (gross < sale.price ? " The buyer would not go above the agent's " + fmt(saleDef.buy) + "." : ""));
       checkAwards(s);
     }
 
@@ -672,8 +756,11 @@
   var BANK_TRANSFER_MIN = 25;
   var BANK_TERM_PENALTY = 0.02;
   var BANK_MIN_INVEST = 1000;
-  // What the current account itself pays on the money parked in it.
-  var BANK_ACCOUNT_DAILY = 0.0025;
+  // What the current account itself pays on the money parked in it. It is a
+  // safe place to keep cash, not an investment: every fixed term on the rate
+  // card pays more, and a loan always costs more than the account earns, so
+  // the borrow-and-deposit round trip is a loss instead of free money.
+  var BANK_ACCOUNT_DAILY = 0.0004;
   var BANK_SCORE_MIN = 300;
   var BANK_SCORE_MAX = 850;
   var BANK_SCORE_START = 620;
@@ -830,9 +917,11 @@
 
   function bankCreditLimit(s) {
     var b = bankOf(s);
-    var base = clamp(netWorth(s) + bankWealth(s), 20000, 60000000) * 0.5;
+    // netWorth already counts the bank and takes the debt off, so the limit
+    // falls as you borrow and does not rise when you move money into the bank.
+    var base = clamp(netWorth(s), 20000, 60000000) * 0.5;
     var quality = (b.score - BANK_SCORE_MIN) / (BANK_SCORE_MAX - BANK_SCORE_MIN);
-    return Math.max(0, Math.round(base * quality - bankOwed(s)));
+    return Math.max(0, Math.round(base * quality));
   }
 
   // 0.60% a week at an 850 score, 2.00% at 300.
@@ -855,8 +944,8 @@
     if (b.tx.length > 60) b.tx.length = 60;
   }
 
-  // The current account pays 0.25% a day on whatever is sitting in it,
-  // compounded daily. Time offline counts, up to 120 days at a time.
+  // The current account pays BANK_ACCOUNT_DAILY (0.04% a day) on whatever is
+  // sitting in it, compounded daily. Time offline counts, up to 120 days.
   function bankAccrue(s, now) {
     var b = bankOf(s);
     var last = b.lastAccrual || now;
@@ -889,6 +978,10 @@
       var rounds = 0;
       while (loan.balance > 0 && loan.nextDue <= now && rounds < 60) {
         rounds++;
+        // The week's interest is added to what is owed before the instalment is
+        // taken. Without this the balance fell by exactly the payment every
+        // week, so a loan charged nothing and borrowing was free money.
+        loan.balance = Math.round(loan.balance * (1 + (loan.rate || 0)) * 100) / 100;
         var due = Math.min(Math.round(loan.balance), Math.round(loan.payment));
         if (b.balance + p.cash >= due) {
           var fromBank = Math.min(b.balance, due);
@@ -1068,7 +1161,9 @@
     var p = s.player;
 
     var regen = 1 + bonus(s, "regen");
-    p.energy = Math.min(maxEnergy(s), p.energy + (dt / 45000) * regen);
+    // Regen only tops the bar up to the property's ceiling: energy stacked past
+    // it with drugs stays put until it is spent.
+    p.energy = p.energy < maxEnergy(s) ? Math.min(maxEnergy(s), p.energy + (dt / 45000) * regen) : p.energy;
     p.nerve = Math.min(maxNerve(s), p.nerve + (dt / 180000) * regen);
     if (!(p.hospitalUntil > now) && p.life < maxLife(s)) {
       p.life = Math.min(maxLife(s), p.life + dt / 25000);
@@ -1077,16 +1172,16 @@
       p.happiness = Math.max(0, p.happiness - dt / 90000);
     }
     p.life = Math.min(p.life, maxLife(s));
-    // Drugs stack above the property's ceiling (up to 50,000), which is the
-    // whole point of a happiness jump before a long gym session.
+    // Drugs stack above the property's ceiling (up to 50,000 happiness and
+    // 1,500 energy), which is the whole point of a jump before a long session.
     p.happiness = Math.min(p.happiness, 50000);
-    p.energy = Math.min(p.energy, 1000);
+    p.energy = Math.min(p.energy, 1500);
     p.nerve = Math.min(p.nerve, 100);
 
     // job points
     p.jobAcc = (p.jobAcc || 0) + dt;
-    while (p.jobAcc >= 600000 && p.jobPoints < JOB_POINT_MAX && p.job) {
-      p.jobAcc -= 600000;
+    while (p.jobAcc >= JOB_POINT_MS && p.jobPoints < JOB_POINT_MAX && p.job) {
+      p.jobAcc -= JOB_POINT_MS;
       p.jobPoints += 1;
     }
     if (p.jobPoints >= JOB_POINT_MAX || !p.job) p.jobAcc = 0;
@@ -1242,7 +1337,10 @@
     }
     var due = s.listings.filter(function (l) { return now >= l.sellsAt; });
     due.sort(function (a, b) { return a.unitPrice - b.unitPrice || (a.createdAt || 0) - (b.createdAt || 0); });
-    for (var j = 0; j < due.length && sold < 6; j++) {
+    // Every listing that is due has already waited its own price-dependent time,
+    // so each one may fill. The old six-a-tick cap let a stream of cheap asks
+    // starve an expensive but fair listing forever.
+    for (var j = 0; j < due.length && sold < 25; j++) {
       var l = due[j], idx = s.listings.indexOf(l);
       if (idx < 0 || !ITEMS[l.itemId]) continue;
       var live = Math.max(1, itemPrice(s, l.itemId));
@@ -1496,6 +1594,47 @@
       return { stat: stat, gain: gain };
     },
 
+    // One click for the bar. Energy goes in 50-point sessions and each session
+    // costs the same 140 happiness a single session does. When the happiness bar
+    // is the shorter one the run empties it, right down to zero; when energy is
+    // the shorter one the happiness it could not spend is left alone, because
+    // burning it would just be a tax on having stocked up.
+    trainMax: function (s, a) {
+      var b = busy(s);
+      if (b) fail(b);
+      var stat = a.stat;
+      if (!stat || !s.player.battle.hasOwnProperty(stat)) fail("Pick a stat to train.");
+      var energySessions = Math.floor(s.player.energy / GYM_ENERGY);
+      var happySessions = Math.floor(s.player.happiness / GYM_HAPPY);
+      var sessions = Math.min(energySessions, happySessions);
+      if (sessions < 1) fail("You need " + GYM_ENERGY + " energy and " + GYM_HAPPY + " happiness for a session.");
+      var happinessBefore = s.player.happiness;
+      // The run spends what its sessions cost, and the whole stack when that is
+      // the limiting bar (including the sliver too small for another session).
+      var spend = happySessions <= energySessions ? happinessBefore : GYM_HAPPY * sessions;
+      // Every session pays the multiplier the bar averages over the run, so the
+      // gain is steady instead of a burst on the first session and crumbs after.
+      var perSession = gymGainAt(s, happinessBefore - spend / 2);
+      var momentum = statMomentum(s.player.battle[stat], perSession * 4);
+      var gain = 0, left = spend;
+      for (var i = 0; i < sessions; i++) {
+        var cost = i === sessions - 1 ? left : Math.ceil(spend / sessions);
+        if (cost > left) cost = left;
+        s.player.energy -= GYM_ENERGY;
+        s.player.happiness = Math.max(0, s.player.happiness - cost);
+        left -= cost;
+        s.player.battle[stat] += perSession;
+        gain += perSession;
+      }
+      // Momentum is paid once per run, on the stat the player held before it.
+      s.player.battle[stat] += momentum;
+      gain += momentum;
+      s.player.stats.trains += sessions;
+      missionAdd(s, "trains", sessions);
+      checkAwards(s);
+      return { stat: stat, gain: gain, sessions: sessions, perSession: perSession, momentum: momentum, happinessSpent: Math.round(spend) };
+    },
+
     crime: function (s, a) {
       var b = busy(s);
       if (b) fail(b);
@@ -1722,7 +1861,7 @@
         p.hospitalUntil = Math.max(Date.now(), p.hospitalUntil - item.hospReduce * MIN);
         if (p.hospitalUntil <= Date.now() + 500) { p.hospitalUntil = 0; p.life = Math.max(p.life, maxLife(s) * 0.5); }
       }
-      if (item.energy) p.energy = clamp(p.energy + item.energy, 0, 1000);
+      if (item.energy) p.energy = clamp(p.energy + item.energy, 0, 1500);
       if (item.happiness) p.happiness = clamp(p.happiness + item.happiness, 0, 50000);
       if (item.nerve) p.nerve = clamp(p.nerve + item.nerve, 0, 100);
       logEvent(s, "good", "Used " + item.name + ".");
@@ -1797,7 +1936,7 @@
       for (var i = 0; i < JOBS.length; i++) if (JOBS[i].id === s.player.job.id) def = JOBS[i];
       if (!def) fail("Unknown job.");
       var rank = def.ranks[s.player.job.rank] || def.ranks[0];
-      var pay = Math.round(rank.pay * (1 + bonus(s, "work")));
+      var pay = Math.round(rank.pay * JOB_PAY_SCALE * (1 + bonus(s, "work")));
       s.player.cash += pay;
       s.player.jobPoints -= 1;
       s.player.stats.work += 1;
@@ -2432,6 +2571,23 @@
       "  box-shadow:inset 3px 0 0 rgba(255,107,44,.7) !important;",
       "}",
       ".train-head{color:var(--accent-2,#ffb347) !important;}",
+      ".train-grid{display:flex !important;flex-direction:column !important;grid-template-columns:1fr !important;gap:8px !important;}",
+      ".train-card{width:100%;min-width:0;}",
+      ".train-head{flex-direction:row !important;align-items:center !important;justify-content:space-between !important;gap:10px !important;min-width:0 !important;width:100%;}",
+      ".train-head .stat-name{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}",
+      ".train-head .train-value{flex:0 0 auto;max-width:60%;white-space:nowrap;font-size:clamp(14px,4.4vw,22px) !important;line-height:1.05;letter-spacing:-.01em;}",
+      ".stat-note{margin:0;font-size:12px;line-height:1.35;}",
+      ".train-actions{display:flex;gap:6px;flex-wrap:nowrap !important;}",
+      ".train-actions .btn{flex:1 1 0 !important;min-width:0;}",
+      "@media(min-width:781px){",
+      "  .train-card{display:grid !important;grid-template-columns:1fr auto !important;grid-template-areas:\"head acts\" \"note acts\" !important;align-items:center !important;column-gap:18px !important;}",
+      "  .train-card .train-head{grid-area:head;}",
+      "  .train-card .stat-note{grid-area:note;}",
+      "  .train-head{justify-content:flex-start !important;gap:14px !important;}",
+      "  .train-head .stat-name{flex:0 0 auto;}",
+      "  .train-head .train-value{max-width:none;}",
+      "  .train-card .train-actions{grid-area:acts;min-width:300px;}",
+      "}",
       "@media(max-width:780px){",
       "  .panel-head{padding-left:14px !important;}",
       "  .panel-head .panel-sub{color:#d3cabf !important;}",
@@ -2904,7 +3060,7 @@
 
   function accountTab(s) {
     var b = s.bank, bal = b.balance;
-    var daily = (api() && api().accountDaily) || 0.0025;
+    var daily = (api() && api().accountDaily) || 0.0004;
     var mugPct = (api() && api().fightMug) || 0.15;
     var perDay = Math.round(bal * daily);
     var html = '<div class="row">' +
@@ -3227,7 +3383,7 @@
         '<p class="note rift-foot">Transfer fees are 3% (minimum $25) on top of the amount. Loan instalments are taken weekly from the account, then from cash; ' +
         'a miss adds 3% to the balance, costs 35 credit points and lets the bank offset 35% of your deposits each week until it is repaid. ' +
         'Plans are quoted per week because a week is the unit of time here; the yearly figure beside each rate is what it compounds to. ' +
-        'The current account pays 0.25% a day on whatever is deposited in it. ' +
+        'The current account pays 0.04% a day on whatever is deposited in it. ' +
         'Every plan locks your money for its whole term and pays principal plus fixed profit into the current account on the day it matures; ' +
         'breaking one early returns the principal less 2% and forfeits the profit.</p>' +
       '</div>' +

@@ -100,6 +100,30 @@ const hush = () => st().listings.filter((l) => !l.mine && !l.parked).forEach((l)
     "still listed, cash unchanged");
   ok("a stale ask is re-queued, not sold", mine().find((l) => l.id === dreamer.id).sellsAt > Date.now());
 
+  // --------------------------------------------- a fair ask is never starved
+  // Six sales a tick, cheapest first, let a shelf of cheap asks keep a fairly
+  // priced listing from ever filling (15 plushies sat for 72 hours).
+  st().listings = [];
+  const live = itemPrice("sfak");
+  for (let i = 0; i < 10; i++) {
+    st().listings.push({
+      id: "l_fill" + i, itemId: "sfak", qty: 1, unitPrice: Math.max(1, Math.round(live * 0.95)),
+      sellerName: "Fill " + i, mine: false, createdAt: Date.now() - 60000, sellsAt: Date.now() - 1
+    });
+  }
+  await act("buy", { id: "sfak", qty: 5, source: "shop" });
+  await act("listItem", { id: "sfak", qty: 5, price: itemPrice("sfak") });
+  const fair = mine().find((l) => l.itemId === "sfak");
+  fair.sellsAt = Date.now() - 1;
+  const beforeFair = cash();
+  await act("refresh");
+  ok("a fair ask is not starved by a shelf of cheaper listings",
+    !mine().some((l) => l.id === fair.id) && cash() > beforeFair,
+    mine().length + " of your listings left, cash " + money(cash() - beforeFair));
+  ok("the cheap listings fill in the same tick",
+    !st().listings.some((l) => /^l_fill/.test(l.id)),
+    "listings left " + st().listings.length);
+
   // ------------------------------------------------------------- property
   await act("buyProperty", { id: "trailer" });
   await act("buyProperty", { id: "trailer" });

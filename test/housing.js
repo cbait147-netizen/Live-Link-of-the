@@ -69,6 +69,20 @@ const spare = () => deeds().find((d) => d.id !== p().homeDeed);
   ok("owning a home charges no hourly rent", cash() === cashBeforeIdle,
     money(cashBeforeIdle) + " -> " + money(cash()));
 
+  // --------------------------------------------------------------- upkeep
+  // A deed is not free to hold: upkeep falls due every week, scaled to what
+  // the property is worth, so a portfolio costs money to sit on.
+  const upkeepAt = Date.now();
+  st().deeds[0].upkeepAt = Date.now() - 1;
+  const beforeUpkeep = cash();
+  await act("refresh");
+  const upkeepBill = Math.max(1, Math.round(resale("trailer") * 0.006));
+  const upkeepEvents = st().events.filter((e) => e.at >= upkeepAt && /^Property upkeep paid:/.test(e.text));
+  ok("holding a deed costs upkeep every week", cash() < beforeUpkeep && upkeepEvents.length > 0,
+    money(beforeUpkeep) + " -> " + money(cash()) + " · " + ((upkeepEvents[0] || {}).text || "no event"));
+  ok("upkeep is a share of what the deed is worth", beforeUpkeep - cash() === upkeepBill,
+    "paid " + money(beforeUpkeep - cash()) + " on a " + money(resale("trailer")) + " deed");
+
   // ------------------------------------------------------------ sell now rules
   r = await act("sellDeedToAgent", { deedId: p().homeDeed });
   ok("you cannot sell the home you live in", !!r.error, r.error);
