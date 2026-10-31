@@ -67,8 +67,8 @@ property type has its own `propertyMarket[id] = { d, s, p }`.
 
 The agent sells deeds outright and **does not rent**: there is no hourly rent,
 and its "Rent" column and button are gone. Rent exists only between players, in
-the player market section of the Properties page (below the estate agents),
-where deeds can also be bought, sold and listed.
+the **Deed market** — a page of its own, opened from the Deed market panel on
+the Properties page — where deeds can also be bought, sold and listed.
 
 Supply there is not a running tally — it is the number of deeds of that type
 already on the shelf (`100 + 6` per listing). That makes listing and withdrawing
@@ -83,14 +83,16 @@ wallpaper: it churns, and that churn moves the market.
 You can own as many deeds as you like, and the agent has no one-per-customer
 rule: it will sell you the same property as many times as you can pay for it.
 Each purchase is a separate deed, so a second island can be lived in, listed or
-rented out independently of the first. The **Property** button (bottom right on
-desktop, above the tab bar on phones) opens the portfolio:
+rented out independently of the first. The **Deed market** panel under the
+estate agents on the Properties page opens the market in its own page:
 
 - **My deeds** — every deed, its resale value against what you paid, and
   whether it is empty, listed or tenanted. Live in any of them, list one for
   sale at your own asking price, or offer it for rent.
 - **For sale** — deeds other players are selling, compared with the agent price
   and the current resale market. Buy at their asking price; it becomes your deed.
+  Each row also has a **Move in** button: it is only live when you already own a
+  free deed of that property, and moving in takes you to yours, not the listing.
 - **For rent** — places other players rent out, with the market rent alongside.
 
 Selling is not instant and not guaranteed: a price at or under the market finds
@@ -197,7 +199,7 @@ node test/actions.js   # all 28 server actions, including travel, jail, market a
 node test/theme.js     # titled boxes carry the themed accent band
 node test/market.js    # buying raises prices, selling drops them, UI follows
 node test/deeds.js     # deeds, resale market, weekly rent, eviction
-node test/property-ui.js  # the market inside the Properties tab drives those actions
+node test/property-ui.js  # the Deed market page drives those actions
 node test/economy.js   # listings sell to real buyers; list/cancel cannot ratchet a price
 node test/housing.js   # no agent rent; sell-now buyback price, cap, and no farming
 node test/bank.js      # transfers, loan servicing, the four plans, and the Bank tab

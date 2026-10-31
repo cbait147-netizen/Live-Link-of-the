@@ -144,8 +144,8 @@
 
   var PROPERTIES = [
     // The agent sells outright and never rents: rent only exists between
-    // players (see the property portfolio drawer).
-    { id: "street", name: "The Street", buy: 0, happy: 800, blurb: "A doorway and a newspaper blanket." },
+    // players (see the deed market page).
+    { id: "street", name: "The Street", buy: 0, happy: 200, blurb: "A doorway and a newspaper blanket." },
     { id: "trailer", name: "Trailer Park", buy: 24000, happy: 1300, blurb: "Thin walls, loud neighbours, real roof." },
     { id: "apartment", name: "Riverside Apartment", buy: 180000, happy: 2200, blurb: "Fourth floor, no lift, good locks." },
     { id: "semi", name: "Semi-Detached", buy: 620000, happy: 3200, energy: 5, blurb: "A garden you will never use." },
@@ -2447,12 +2447,13 @@
   }
 })();
 
-/* === Property portfolio ===
-   The estate agent page sells you one home at a fixed price. This drawer adds
-   the rest of the property game: every deed you own, a resale market driven by
-   supply and demand, and weekly rentals between players. It is plain DOM glued
-   on top of the app so it survives every React re-render; actions go through
-   the same /api/action pipeline as everything else. */
+/* === Deed market ===
+   The estate agent page sells you one home at a fixed price; a Deed market panel
+   there opens this page, which adds the rest of the property game: every deed
+   you own, a resale market driven by supply and demand, and weekly rentals
+   between players. It is plain DOM mounted into the page slot the app renders
+   for the deedmarket route, so it survives every React re-render; actions go
+   through the same /api/action pipeline as everything else. */
 (function () {
   var tab = "mine";
   var mounted = false;
@@ -2555,6 +2556,16 @@
     "</div>";
   }
 
+  // The deed you own for this property type, if it is free to move into.
+  function freeDeedFor(s, propId) {
+    var deeds = s.deeds || [];
+    for (var i = 0; i < deeds.length; i++) {
+      var d = deeds[i];
+      if (d.propId === propId && !d.tenant && !d.listed) return d;
+    }
+    return null;
+  }
+
   function myTenancyRow(s) {
     var r = s.player.rentedDeed;
     if (!r) return "";
@@ -2589,9 +2600,18 @@
     var list = s.deedSales || [], rows = "";
     for (var i = 0; i < list.length; i++) {
       var l = list[i], info = def(l.propId) || { name: l.propId, buy: 0 };
-      var side = l.mine
+      var owned = freeDeedFor(s, l.propId);
+      var living = owned && s.player.homeDeed === owned.id;
+      var moveBtn = living
+        ? '<button class="btn btn-sm btn-ghost" disabled title="You already live here">Move in</button>'
+        : owned
+          ? '<button class="btn btn-sm btn-dark" data-act="moveIntoDeed" data-deed="' + owned.id + '">Move in</button>'
+          : '<button class="btn btn-sm btn-ghost" disabled title="' + (l.mine
+            ? "Take it off the market first"
+            : "You need to own a deed for this property to move in") + '">Move in</button>';
+      var side = (l.mine
         ? '<button class="btn btn-sm btn-ghost" data-act="cancelDeedSale" data-listing="' + l.id + '">Cancel</button>'
-        : '<button class="btn btn-sm btn-gold" data-act="buyDeed" data-listing="' + l.id + '">Buy ' + short(l.price) + "</button>";
+        : '<button class="btn btn-sm btn-gold" data-act="buyDeed" data-listing="' + l.id + '">Buy ' + short(l.price) + "</button>") + moveBtn;
       rows += '<div class="row">' +
         '<div class="row-main">' +
           '<div class="row-title">' + esc(info.name) + (l.mine ? ' <span class="tag">Yours</span>' : "") + "</div>" +
@@ -2732,15 +2752,18 @@
       "#rift-prop .rift-msg{display:none;margin:0 0 10px;padding:8px 10px;border-radius:8px;font-size:12.5px;",
       "  background:rgba(120,200,140,.12);border:1px solid rgba(120,200,140,.35);color:#cfe9d6;}",
       "#rift-prop .rift-msg.is-bad{background:rgba(220,90,90,.12);border-color:rgba(220,90,90,.4);color:#f0c9c9;}",
-      "#rift-prop .rift-foot{margin-top:12px;}"
+      "#rift-prop .rift-foot{margin-top:12px;}",
+      "#rift-deed-link .panel-body .btn{width:100%;margin-top:10px;}",
+      "#rift-deed-link .panel-body .note{margin:0;}"
     ].join("\n");
     document.head.appendChild(style);
 
     panel = document.createElement("div");
     panel.id = "rift-prop";
     panel.innerHTML = '<section class="panel">' +
-      '<header class="panel-head"><div><h2 class="panel-title">Player market</h2>' +
-      '<p class="panel-sub">Deeds change hands here: buy, sell or rent a place straight from the listings.</p></div></header>' +
+      '<header class="panel-head"><div><h2 class="panel-title">Deed market</h2>' +
+      '<p class="panel-sub">Deeds change hands here: buy, sell or rent a place straight from the listings.</p></div>' +
+      '<div class="panel-right"><button type="button" class="btn btn-sm btn-ghost" data-back="property">← Properties</button></div></header>' +
       '<div class="panel-body">' +
         '<div class="rift-msg" id="rift-prop-msg"></div>' +
         '<div class="rift-sum" id="rift-prop-sum"></div>' +
@@ -2750,13 +2773,36 @@
       '</div>' +
     '</section>';
 
-    // The portfolio lives inside the Properties tab: it mounts into the page
-    // slot the app renders for that tab and nowhere else. No floating button.
+    // The Properties tab holds a small Deed market panel with a single button;
+    // the market itself is a page of its own. Each mounts into the slot the app
+    // renders for that page and nowhere else: no floating button, no drawer.
+    var launcher = document.createElement("section");
+    launcher.className = "panel";
+    launcher.id = "rift-deed-link";
+    launcher.innerHTML =
+      '<header class="panel-head"><div><h2 class="panel-title">Deed market</h2>' +
+      '<p class="panel-sub">Where deeds are bought, sold and rented between players.</p></div></header>' +
+      '<div class="panel-body">' +
+        '<p class="note">Agent prices are fixed for all time; the deed market is where prices move. Open it for the deeds you own, the deeds for sale and the places offered for rent.</p>' +
+        '<button type="button" class="btn btn-gold" data-open-market="1">Open the deed market →</button>' +
+      '</div>';
+
+    function go(route) {
+      if (typeof window.__riftCityGo === "function") window.__riftCityGo(route);
+    }
+
+    launcher.addEventListener("click", function (e) {
+      if (!e.target.closest || !e.target.closest("[data-open-market]")) return;
+      e.preventDefault();
+      go("deedmarket");
+    });
+
     function syncMount() {
-      var host = document.getElementById("rift-prop-page");
-      if (!host) return;
-      if (panel.parentNode !== host) {
-        host.appendChild(panel);
+      var propHost = document.getElementById("rift-prop-page");
+      if (propHost && launcher.parentNode !== propHost) propHost.appendChild(launcher);
+      var deedHost = document.getElementById("rift-deed-page");
+      if (deedHost && panel.parentNode !== deedHost) {
+        deedHost.appendChild(panel);
         paint();
       }
     }
@@ -2767,6 +2813,9 @@
     }
 
     panel.addEventListener("click", function (e) {
+      var back = e.target.closest && e.target.closest("[data-back]");
+      if (back) { e.preventDefault(); go(back.getAttribute("data-back")); return; }
+
       var tabBtn = e.target.closest && e.target.closest("[data-tab]");
       if (tabBtn) { tab = tabBtn.getAttribute("data-tab"); paint(); return; }
 

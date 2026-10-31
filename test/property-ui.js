@@ -55,8 +55,19 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   expect("the side slider has a Properties tab", !!navItem("Properties"));
   click(navItem("Properties"));
   await wait(400);
-  expect("the market mounts inside the Properties tab", !!$("#rift-prop-page #rift-prop"));
+  expect("Properties holds a Deed market panel", /Deed market/.test($("#rift-prop-page").textContent),
+    ($("#rift-prop-page").textContent || "").replace(/\s+/g, " ").slice(0, 70));
+  expect("the market itself is not on the Properties page", !$("#rift-prop-page #rift-prop"));
+  const opener = $("#rift-deed-link [data-open-market]");
+  expect("the panel carries a button into the market", !!opener && /deed market/i.test(opener.textContent),
+    opener ? opener.textContent.trim() : "missing");
+  click(opener);
+  await wait(450);
+  expect("the button opens the deed market page", !!$("#rift-deed-page #rift-prop"));
+  expect("the page title says Deed market", /Deed market/.test(($(".topbar h2") || {}).textContent || ""),
+    (($(".topbar h2") || {}).textContent || "").trim());
   expect("it has three tabs", $$("#rift-prop-tabs [data-tab]").length === 3, $$("#rift-prop-tabs [data-tab]").length + " tabs");
+  expect("the market is no longer under Properties", !$("#rift-prop-page #rift-prop"));
 
   // Buy a home through the app's own estate page.
   await act("grantCash");
@@ -83,6 +94,38 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   expect("buying from the For sale tab adds a deed", st().deeds.length === deedsBefore + 1,
     deedsBefore + " -> " + st().deeds.length);
   expect("the listing you bought leaves the market", !st().deedSales.some((l) => l.id === saleListing.id));
+
+  // Every deed on the shelf carries a Move in button beside Buy, but only a
+  // property you already own can be moved into.
+  const boughtDeed = st().deeds[st().deeds.length - 1];
+  st().deedSales.push({
+    id: "ds_test_own", propId: boughtDeed.propId, price: 12345, sellerName: "Test Seller",
+    mine: false, deedId: null, createdAt: Date.now(), sellsAt: Date.now() + 3600000
+  });
+  click($('#rift-prop-tabs [data-tab="sale"]'));
+  await wait(80);
+  const saleRows = $$("#rift-prop-list .row");
+  const moveInOf = (row) => row && Array.from(row.querySelectorAll("button")).find((b) => b.textContent.trim() === "Move in");
+  expect("every deed for sale has a Move in button next to Buy",
+    saleRows.length > 0 && saleRows.every((r) => !!moveInOf(r)),
+    saleRows.filter((r) => !!moveInOf(r)).length + "/" + saleRows.length);
+  const foreignRow = saleRows.find((r) => r.querySelector("[data-act='buyDeed']") && !r.querySelector('[data-deed="' + boughtDeed.id + '"]'));
+  const foreignMove = moveInOf(foreignRow || saleRows.find((r) => !r.querySelector('[data-deed="' + boughtDeed.id + '"]')));
+  expect("Move in is disabled for a property you do not own", !!foreignMove && foreignMove.disabled,
+    foreignMove ? (foreignMove.disabled ? "disabled" : "ENABLED") : "no button");
+  const ownedRow = saleRows.find((r) => r.querySelector('[data-deed="' + boughtDeed.id + '"]'));
+  const ownedMove = moveInOf(ownedRow);
+  expect("Move in is enabled for a deed you own", !!ownedMove && !ownedMove.disabled,
+    ownedMove ? (ownedMove.disabled ? "disabled" : "enabled") : "no row for " + boughtDeed.propId);
+  click(ownedMove);
+  await wait(250);
+  expect("Move in moves you into the deed you own", st().player.homeDeed === boughtDeed.id,
+    st().player.homeDeed + " vs " + boughtDeed.id);
+  const movedRow = $$("#rift-prop-list .row").find((r) => /Test Seller/.test(r.textContent));
+  const movedBtn = moveInOf(movedRow);
+  expect("once you live there Move in is disabled again", !!movedBtn && movedBtn.disabled,
+    movedBtn ? (movedBtn.disabled ? "disabled" : "ENABLED") : "no row");
+  st().deedSales = st().deedSales.filter((l) => l.id !== "ds_test_own");
 
   // List that deed for sale through the drawer.
   click($('#rift-prop-tabs [data-tab="mine"]'));
@@ -127,13 +170,19 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   expect("renting from the For rent tab works", !!st().player.rentedDeed,
     st().player.rentedDeed ? st().player.rentedDeed.landlord : "no tenancy");
 
-  // The market belongs to the Properties tab, not to every page.
+  // The market belongs to its own page, not to every page.
   click(navItem("Crimes"));
   await wait(300);
-  expect("the market leaves with the tab", !$("#rift-prop"));
+  expect("the market leaves with the page", !$("#rift-prop"));
   click(navItem("Properties"));
   await wait(400);
-  expect("it comes back with the Properties tab", !!$("#rift-prop-page #rift-prop"));
+  expect("Properties still offers the Deed market", !!$("#rift-deed-link [data-open-market]") && !$("#rift-prop"));
+  click($("#rift-deed-link [data-open-market]"));
+  await wait(400);
+  expect("it opens again from Properties", !!$("#rift-deed-page #rift-prop"));
+  click($('#rift-deed-page [data-back="property"]'));
+  await wait(400);
+  expect("the back button returns to Properties", !!$("#rift-deed-link") && !$("#rift-prop"));
 
   // The estate agent sells deeds only — no hourly rent and no Rent button.
   click(navItem("Properties"));
@@ -141,6 +190,12 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   const labels = Array.from(doc.querySelectorAll("button")).map((b) => b.textContent.trim());
   expect("the agent page offers Buy and never Rent", labels.includes("Buy") && !labels.includes("Rent"),
     labels.filter((l) => /^(Buy|Rent)$/.test(l)).join(",") || "no buttons");
+  const streetRow = $$(".row").find((r) => /The Street/.test(r.textContent));
+  expect("the street is not for sale: no price and no Buy button",
+    !!streetRow && !/Buy/.test(streetRow.textContent) && !Array.from(streetRow.querySelectorAll("button")).length,
+    streetRow ? streetRow.textContent.replace(/\s+/g, " ").slice(0, 90) : "no row");
+  expect("the street caps happiness at 200", st().propertyCatalog.find((p) => p.id === "street").happy === 200,
+    String((st().propertyCatalog.find((p) => p.id === "street") || {}).happy));
   expect("the agent page drops the hourly rent line", !/Rent is charged by the hour/.test(doc.body.textContent) &&
     /rent happens between players/.test(doc.body.textContent), "agent copy updated");
 
@@ -162,6 +217,8 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
     trailersBefore + " -> " + st().deeds.filter((d) => d.propId === "trailer").length);
 
   // Summary numbers reflect the holdings.
+  click($("#rift-deed-link [data-open-market]"));
+  await wait(400);
   const sum = $("#rift-prop-sum").textContent;
   expect("the summary reports deeds and portfolio value", /Deeds/.test(sum) && /Portfolio value/.test(sum), sum.replace(/\s+/g, " ").slice(0, 80));
   expect("the summary shows weekly rent in and out", /Rent in/.test(sum) && /Rent out/.test(sum), sum.replace(/\s+/g, " ").slice(0, 120));
