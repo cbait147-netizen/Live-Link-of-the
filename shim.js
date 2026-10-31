@@ -2456,6 +2456,7 @@
 (function () {
   var tab = "mine";
   var mounted = false;
+  var panel = null;
 
   function st() { return window.__rift && window.__rift.state; }
 
@@ -2641,11 +2642,8 @@
 
   function paint() {
     var s = st();
-    var root = document.getElementById("rift-prop");
-    if (!root || !s) return;
-    var badge = document.getElementById("rift-prop-count");
-    if (badge) badge.textContent = (s.deeds || []).length;
-    if (!root.classList.contains("is-open")) return;
+    var root = panel;
+    if (!root || !root.isConnected || !s) return;
 
     var tabs = root.querySelector("#rift-prop-tabs");
     var defs = [["mine", "My deeds"], ["sale", "For sale"], ["rent", "For rent"]];
@@ -2717,20 +2715,7 @@
     var style = document.createElement("style");
     style.id = "rift-prop-style";
     style.textContent = [
-      "#rift-prop-open{position:fixed;right:14px;bottom:calc(64px + env(safe-area-inset-bottom));z-index:60;",
-      "  display:inline-flex;align-items:center;gap:7px;padding:9px 13px;border-radius:99px;",
-      "  box-shadow:0 12px 30px -14px #000,0 0 0 1px rgba(255,107,44,.45) inset;font-weight:600;}",
-      "@media(min-width:781px){#rift-prop-open{bottom:20px;}}",
-      "#rift-prop-open .tag{background:rgba(255,107,44,.22);border-color:rgba(255,107,44,.5);color:#ffd9a8;}",
-      "#rift-prop{position:fixed;inset:0;z-index:110;display:none;align-items:center;justify-content:center;",
-      "  padding:14px;background:#030406cc;backdrop-filter:blur(5px);}",
-      "#rift-prop.is-open{display:flex;}",
-      "#rift-prop .rift-modal{width:min(720px,100%);max-height:88vh;overflow:auto;",
-      "  background:linear-gradient(180deg,#15181f,#0e1015);border:1px solid var(--line);border-radius:14px;",
-      "  box-shadow:0 30px 90px -30px #000;}",
-      "#rift-prop .modal-head{padding:14px 16px;}",
-      "#rift-prop .modal-head h3{margin:0;font-size:18px;text-transform:uppercase;letter-spacing:.06em;}",
-      "#rift-prop .rift-body{padding:14px 16px 18px;}",
+      "#rift-prop{display:block;}",
       "#rift-prop .rift-tabs{display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap;}",
       "#rift-prop .rift-tabs .btn{flex:1;min-width:90px;}",
       "#rift-prop .rift-sum{display:flex;gap:18px;flex-wrap:wrap;padding:10px 12px;margin-bottom:12px;",
@@ -2751,42 +2736,37 @@
     ].join("\n");
     document.head.appendChild(style);
 
-    var button = document.createElement("button");
-    button.id = "rift-prop-open";
-    button.className = "btn btn-gold";
-    button.type = "button";
-    button.innerHTML = 'Property <span class="tag" id="rift-prop-count">0</span>';
-
-    var panel = document.createElement("div");
+    panel = document.createElement("div");
     panel.id = "rift-prop";
-    panel.innerHTML = '<div class="rift-modal" role="dialog" aria-label="Property portfolio">' +
-      '<div class="modal-head"><div><div class="eyebrow">Portfolio</div><h3>Property</h3></div>' +
-      '<button class="btn btn-sm btn-ghost" data-close type="button">Close</button></div>' +
-      '<div class="rift-body">' +
+    panel.innerHTML = '<section class="panel">' +
+      '<header class="panel-head"><div><h2 class="panel-title">Player market</h2>' +
+      '<p class="panel-sub">Deeds change hands here: buy, sell or rent a place straight from the listings.</p></div></header>' +
+      '<div class="panel-body">' +
         '<div class="rift-msg" id="rift-prop-msg"></div>' +
         '<div class="rift-sum" id="rift-prop-sum"></div>' +
         '<div class="rift-tabs" id="rift-prop-tabs"></div>' +
         '<div class="rows" id="rift-prop-list"></div>' +
         '<p class="note rift-foot">Agent prices never move and the agent does not rent: rent is only between players. Resale prices and rents follow supply and demand. Selling now is instant and pays 80% of the resale market (never more than 80% of the agent price); list on the player market if you can wait for the full price. Rent is due weekly — pay up or the landlord changes the locks.</p>' +
       '</div>' +
-    '</div>';
+    '</section>';
 
-    document.body.appendChild(button);
-    document.body.appendChild(panel);
-
-    button.addEventListener("click", function () {
-      tab = "mine";
-      var otherDrawer = document.getElementById("rift-bank");
-      if (otherDrawer) otherDrawer.classList.remove("is-open");
-      panel.classList.add("is-open");
-      paint();
-    });
+    // The portfolio lives inside the Properties tab: it mounts into the page
+    // slot the app renders for that tab and nowhere else. No floating button.
+    function syncMount() {
+      var host = document.getElementById("rift-prop-page");
+      if (!host) return;
+      if (panel.parentNode !== host) {
+        host.appendChild(panel);
+        paint();
+      }
+    }
+    syncMount();
+    setInterval(syncMount, 300);
+    if (window.MutationObserver) {
+      new window.MutationObserver(syncMount).observe(document.body, { childList: true, subtree: true });
+    }
 
     panel.addEventListener("click", function (e) {
-      var close = e.target.closest && e.target.closest("[data-close]");
-      if (close) { panel.classList.remove("is-open"); return; }
-      if (e.target === panel) { panel.classList.remove("is-open"); return; }
-
       var tabBtn = e.target.closest && e.target.closest("[data-tab]");
       if (tabBtn) { tab = tabBtn.getAttribute("data-tab"); paint(); return; }
 
@@ -2806,16 +2786,6 @@
       run(act, payload);
     });
 
-    document.addEventListener("keydown", function (e) {
-      if (e.key === "Escape") panel.classList.remove("is-open");
-    });
-
-    // Keep the count badge honest without disturbing a half-typed asking price.
-    setInterval(function () {
-      var s = st(), badge = document.getElementById("rift-prop-count");
-      if (s && badge) badge.textContent = (s.deeds || []).length;
-    }, 5000);
-
     paint();
   }
 
@@ -2827,15 +2797,16 @@
 })();
 
 /* === Rift City Mutual ===
-   The bank is a second drawer beside the portfolio: a current account,
+   The bank has its own tab in the side slider: a current account,
    transfers between players for a 3% fee, loans serviced weekly out of the
    account, and four fixed-term plans (4, 8, 16 and 26 weeks) that lock money
    away for a fixed profit.
-   Plain DOM on top of the app, like the portfolio, so it survives React
-   re-renders and works the same on a phone. */
+   Plain DOM mounted into the page slot the app renders for the Bank tab, so
+   it survives React re-renders and works the same on a phone. */
 (function () {
   var tab = "account";
   var mounted = false;
+  var panel = null;
 
   function st() { return window.__rift && window.__rift.state; }
   function api() { return (window.__rift && window.__rift.bank) || null; }
@@ -3094,11 +3065,8 @@
 
   function paint() {
     var s = st();
-    var root = document.getElementById("rift-bank");
-    if (!root || !s || !s.bank) return;
-    var badge = document.getElementById("rift-bank-count");
-    if (badge) badge.textContent = short(s.bank.balance);
-    if (!root.classList.contains("is-open")) return;
+    var root = panel;
+    if (!root || !root.isConnected || !s || !s.bank) return;
 
     var tabs = root.querySelector("#rift-bank-tabs");
     var defs = [["account", "Account"], ["transfer", "Transfer"], ["loans", "Loans"], ["invest", "Invest"]];
@@ -3167,22 +3135,7 @@
     var style = document.createElement("style");
     style.id = "rift-bank-style";
     style.textContent = [
-      "#rift-bank-open{position:fixed;right:14px;bottom:calc(116px + env(safe-area-inset-bottom));z-index:60;",
-      "  display:inline-flex;align-items:center;gap:7px;padding:9px 13px;border-radius:99px;",
-      "  box-shadow:0 12px 30px -14px #000,0 0 0 1px rgba(92,200,176,.45) inset;font-weight:600;",
-      "  background:linear-gradient(180deg,#1d3a37,#132522);color:#c8f2e6;border:1px solid rgba(92,200,176,.35);}",
-      "@media(min-width:781px){#rift-bank-open{bottom:74px;}}",
-      "#rift-bank-open .tag{background:rgba(92,200,176,.18);border-color:rgba(92,200,176,.45);color:#bff0e2;}",
-      "#rift-bank{position:fixed;inset:0;z-index:112;display:none;align-items:center;justify-content:center;",
-      "  padding:14px;background:#030406cc;backdrop-filter:blur(5px);}",
-      "#rift-bank.is-open{display:flex;}",
-      "#rift-bank .rift-modal{width:min(760px,100%);max-height:88vh;overflow:auto;",
-      "  background:linear-gradient(180deg,#141a1c,#0d1113);border:1px solid var(--line);border-radius:14px;",
-      "  box-shadow:0 30px 90px -30px #000;}",
-      "#rift-bank .modal-head{padding:14px 16px;background:linear-gradient(100deg,rgba(92,200,176,.30) 0%,#11181a 82%);",
-      "  box-shadow:inset 3px 0 0 #5cc8b0;}",
-      "#rift-bank .modal-head h3{margin:0;font-size:18px;text-transform:uppercase;letter-spacing:.06em;color:#bff0e2;}",
-      "#rift-bank .rift-body{padding:14px 16px 18px;}",
+      "#rift-bank{display:block;}",
       "#rift-bank .rift-tabs{display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap;}",
       "#rift-bank .rift-tabs .btn{flex:1;min-width:78px;}",
       "#rift-bank .rift-sum{display:flex;gap:18px;flex-wrap:wrap;padding:10px 12px;margin-bottom:12px;",
@@ -3212,18 +3165,12 @@
     ].join("\n");
     document.head.appendChild(style);
 
-    var button = document.createElement("button");
-    button.id = "rift-bank-open";
-    button.className = "btn";
-    button.type = "button";
-    button.innerHTML = 'Bank <span class="tag" id="rift-bank-count">$0</span>';
-
-    var panel = document.createElement("div");
+    panel = document.createElement("div");
     panel.id = "rift-bank";
-    panel.innerHTML = '<div class="rift-modal" role="dialog" aria-label="Bank">' +
-      '<div class="modal-head"><div><div class="eyebrow">Rift City Mutual</div><h3>Bank</h3></div>' +
-      '<button class="btn btn-sm btn-ghost" data-close type="button">Close</button></div>' +
-      '<div class="rift-body">' +
+    panel.innerHTML = '<section class="panel">' +
+      '<header class="panel-head"><div><h2 class="panel-title">Rift City Mutual</h2>' +
+      '<p class="panel-sub">Current account, transfers, loans and four fixed-term plans.</p></div></header>' +
+      '<div class="panel-body">' +
         '<div class="rift-msg" id="rift-bank-msg"></div>' +
         '<div class="rift-sum" id="rift-bank-sum"></div>' +
         '<div class="rift-tabs" id="rift-bank-tabs"></div>' +
@@ -3235,24 +3182,25 @@
         'Every plan locks your money for its whole term and pays principal plus fixed profit into the current account on the day it matures; ' +
         'breaking one early returns the principal less 2% and forfeits the profit.</p>' +
       '</div>' +
-    '</div>';
+    '</section>';
 
-    document.body.appendChild(button);
-    document.body.appendChild(panel);
-
-    button.addEventListener("click", function () {
-      tab = "account";
-      var other = document.getElementById("rift-prop");
-      if (other) other.classList.remove("is-open");
-      panel.classList.add("is-open");
-      paint();
-    });
+    // The bank lives in its own tab in the side slider: it mounts into the
+    // page slot the app renders for that tab and nowhere else.
+    function syncMount() {
+      var host = document.getElementById("rift-bank-page");
+      if (!host) return;
+      if (panel.parentNode !== host) {
+        host.appendChild(panel);
+        paint();
+      }
+    }
+    syncMount();
+    setInterval(syncMount, 300);
+    if (window.MutationObserver) {
+      new window.MutationObserver(syncMount).observe(document.body, { childList: true, subtree: true });
+    }
 
     panel.addEventListener("click", function (e) {
-      var close = e.target.closest && e.target.closest("[data-close]");
-      if (close) { panel.classList.remove("is-open"); return; }
-      if (e.target === panel) { panel.classList.remove("is-open"); return; }
-
       var tabBtn = e.target.closest && e.target.closest("[data-tab]");
       if (tabBtn) { tab = tabBtn.getAttribute("data-tab"); paint(); return; }
 
@@ -3290,10 +3238,6 @@
       run(act, payload);
     });
 
-    document.addEventListener("keydown", function (e) {
-      if (e.key === "Escape") panel.classList.remove("is-open");
-    });
-
     // Typing an amount into a plan's box reprices that plan's profit line.
     panel.addEventListener("input", function (e) {
       var input = e.target, a = api();
@@ -3307,14 +3251,9 @@
       box.innerHTML = planForecast(plan, Number(input.value) || 0);
     });
 
-    setInterval(function () {
-      var s = st(), badge = document.getElementById("rift-bank-count");
-      if (s && s.bank && badge) badge.textContent = short(s.bank.balance);
-    }, 5000);
-
     // tick every countdown on screen, once a second, while the drawer is open
     setInterval(function () {
-      if (!panel.classList.contains("is-open")) return;
+      if (!panel || !panel.isConnected) return;
       var ticks = panel.querySelectorAll("[data-countdown]");
       for (var i = 0; i < ticks.length; i++) {
         ticks[i].textContent = countdown(Number(ticks[i].getAttribute("data-countdown")));

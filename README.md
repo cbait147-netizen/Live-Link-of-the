@@ -67,7 +67,8 @@ property type has its own `propertyMarket[id] = { d, s, p }`.
 
 The agent sells deeds outright and **does not rent**: there is no hourly rent,
 and its "Rent" column and button are gone. Rent exists only between players, in
-the portfolio drawer.
+the player market section of the Properties page (below the estate agents),
+where deeds can also be bought, sold and listed.
 
 Supply there is not a running tally — it is the number of deeds of that type
 already on the shelf (`100 + 6` per listing). That makes listing and withdrawing
@@ -112,8 +113,9 @@ notice, so a rented-out deed is not an annuity.
 
 ## Bank
 
-Rift City Mutual is a drawer of its own (**Bank**, under **Property**). It has
-a current account — deposit cash, withdraw it — with no monthly fee.
+Rift City Mutual has its own tab in the side slider (**Bank**, under
+**Properties**). It has a current account — deposit cash, withdraw it — with no
+monthly fee.
 
 Cash in your pocket is **muggable**: lose a fight and the winner takes **15% of
 the cash you are carrying**. The money does not evaporate — it lands in the
@@ -190,15 +192,15 @@ desktop browser each keep their own city. Open `/?reset=1` to start over.
 ## Tests
 
 ```bash
-node test/harness.js   # boots the real bundle in jsdom, walks all 18 sections, runs key actions
+node test/harness.js   # boots the real bundle in jsdom, walks all 19 sections, runs key actions
 node test/actions.js   # all 28 server actions, including travel, jail, market and losing a fight
 node test/theme.js     # titled boxes carry the themed accent band
 node test/market.js    # buying raises prices, selling drops them, UI follows
 node test/deeds.js     # deeds, resale market, weekly rent, eviction
-node test/property-ui.js  # the portfolio drawer drives those actions
+node test/property-ui.js  # the market inside the Properties tab drives those actions
 node test/economy.js   # listings sell to real buyers; list/cancel cannot ratchet a price
 node test/housing.js   # no agent rent; sell-now buyback price, cap, and no farming
-node test/bank.js      # transfers, loan servicing, the four plans, and the bank drawer
+node test/bank.js      # transfers, loan servicing, the four plans, and the Bank tab
 node test/balance.js   # fight win-rate and gym-progression probe
 ```
 

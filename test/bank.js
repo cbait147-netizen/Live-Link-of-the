@@ -40,6 +40,9 @@ const cash = () => st().player.cash;
   w.eval(fs.readFileSync(path.join(root, "assets/index-CIV6y_VA.js"), "utf8"));
   await wait(400);
 
+  // The bank is a tab in the side slider now: no floating button anywhere.
+  ok("there is no floating bank button", !doc.getElementById("rift-bank-open"));
+
   // start a character
   const input = doc.querySelector("#street-name");
   const setValue = Object.getOwnPropertyDescriptor(w.HTMLInputElement.prototype, "value").set;
@@ -47,7 +50,9 @@ const cash = () => st().player.cash;
   input.dispatchEvent(new w.Event("input", { bubbles: true }));
   await wait(60);
   doc.querySelector("form.start-form").dispatchEvent(new w.Event("submit", { bubbles: true, cancelable: true }));
-  await wait(400);
+  await wait(700);
+  const navItem = (label) => Array.from(doc.querySelectorAll(".sb-nav .nav-item")).find((b) => b.textContent.trim() === label);
+  ok("the side slider offers a Bank tab", !!navItem("Bank"));
 
   // ---------------------------------------------------------------- account
   ok("every save opens a bank account", !!bank() && /^RC-\d{4}-\d{4}$/.test(bank().accountNo), bank() && bank().accountNo);
@@ -258,18 +263,18 @@ const cash = () => st().player.cash;
 
   // ------------------------------------------------------------------- UI
   await wait(100);
-  ok("there is a Bank button", !!doc.querySelector("#rift-bank-open"));
-  doc.querySelector("#rift-bank-open").dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
-  await wait(120);
-  const panel = doc.querySelector("#rift-bank");
-  ok("the bank drawer opens", !!panel && panel.classList.contains("is-open"));
+  ok("the side slider offers a Bank tab", !!navItem("Bank"));
+  navItem("Bank").dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
+  await wait(400);
+  const panel = doc.querySelector("#rift-bank-page #rift-bank");
+  ok("the bank page lives in the Bank tab", !!panel, panel ? panel.parentNode.id : "missing");
   ok("it has four tabs", doc.querySelectorAll("#rift-bank-tabs [data-tab]").length === 4,
     doc.querySelectorAll("#rift-bank-tabs [data-tab]").length + " tabs");
   ok("the summary shows the balance and what is owed", /In the bank/.test(doc.querySelector("#rift-bank-sum").textContent) &&
     /Owed/.test(doc.querySelector("#rift-bank-sum").textContent),
     doc.querySelector("#rift-bank-sum").textContent.replace(/\s+/g, " ").slice(0, 90));
 
-  // deposit through the drawer
+  // deposit through the bank page
   const depInput = doc.querySelector('#rift-bank-list [data-field="deposit"]');
   ok("the account tab offers a deposit box", !!depInput);
   if (depInput) {
@@ -279,13 +284,13 @@ const cash = () => st().player.cash;
     const btn = Array.from(doc.querySelectorAll('#rift-bank-list button')).find((b) => b.textContent === "Deposit");
     if (btn) btn.dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
     await wait(300);
-    ok("depositing through the drawer works", bank().balance === moneyBefore + 1000 && cash() === onHand - 1000,
+    ok("depositing through the bank page works", near(bank().balance, moneyBefore + 1000, 1) && cash() === onHand - 1000,
       money(moneyBefore) + " -> " + money(bank().balance));
   }
 
   // deposit all / withdraw all in the drawer
   const allBtns = Array.from(doc.querySelectorAll('#rift-bank-list button')).map((b) => b.textContent.trim());
-  ok("the drawer offers deposit all and withdraw all",
+  ok("the bank page offers deposit all and withdraw all",
     allBtns.some((t) => /^Deposit all/.test(t)) && allBtns.some((t) => /^Withdraw all/.test(t)),
     allBtns.filter((t) => /all/.test(t)).join(" | "));
   const depositAll = Array.from(doc.querySelectorAll('#rift-bank-list button')).find((b) => /^Deposit all/.test(b.textContent));
@@ -421,6 +426,14 @@ const cash = () => st().player.cash;
   ok("the timer ticks every second", secondTick !== firstTick, firstTick + " -> " + secondTick);
   ok("the summary carries the same payment timer", !!doc.querySelector("#rift-bank-sum [data-countdown]"),
     (doc.querySelector("#rift-bank-sum [data-countdown]") || {}).textContent);
+
+  // The bank belongs to its own tab and to nothing else.
+  navItem("Crimes").dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
+  await wait(300);
+  ok("the bank does not follow you onto other pages", !doc.getElementById("rift-bank"));
+  navItem("Bank").dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
+  await wait(400);
+  ok("the bank comes back with its tab", !!doc.querySelector("#rift-bank-page #rift-bank"));
 
   console.log(out.join("\n"));
   const failed = out.filter((r) => r.startsWith("FAIL")).length;

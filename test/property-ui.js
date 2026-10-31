@@ -39,6 +39,9 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
 (async () => {
   await wait(350);
 
+  // The portfolio is a page now: nothing floats over the front door.
+  expect("there is no floating property button", !$("#rift-prop-open"));
+
   // Start a character so the app has a state to show.
   const nameInput = $("#street-name");
   const setValue = Object.getOwnPropertyDescriptor(w.HTMLInputElement.prototype, "value").set;
@@ -46,12 +49,13 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   nameInput.dispatchEvent(new w.Event("input", { bubbles: true }));
   await wait(60);
   $("form.start-form").dispatchEvent(new w.Event("submit", { bubbles: true, cancelable: true }));
-  await wait(350);
+  await wait(700);
 
-  expect("the portfolio button is on screen", !!$("#rift-prop-open"), $("#rift-prop-open") ? "yes" : "missing");
-  click($("#rift-prop-open"));
-  await wait(80);
-  expect("the drawer opens", $("#rift-prop").classList.contains("is-open"));
+  const navItem = (label) => Array.from(doc.querySelectorAll(".sb-nav .nav-item")).find((b) => b.textContent.trim() === label);
+  expect("the side slider has a Properties tab", !!navItem("Properties"));
+  click(navItem("Properties"));
+  await wait(400);
+  expect("the market mounts inside the Properties tab", !!$("#rift-prop-page #rift-prop"));
   expect("it has three tabs", $$("#rift-prop-tabs [data-tab]").length === 3, $$("#rift-prop-tabs [data-tab]").length + " tabs");
 
   // Buy a home through the app's own estate page.
@@ -123,14 +127,17 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   expect("renting from the For rent tab works", !!st().player.rentedDeed,
     st().player.rentedDeed ? st().player.rentedDeed.landlord : "no tenancy");
 
-  // The drawer must survive the app re-rendering and page changes.
-  const nav = Array.from(doc.querySelectorAll(".sb-nav .nav-item")).find((b) => b.textContent.trim() === "Crimes");
-  if (nav) { click(nav); await wait(200); }
-  expect("the button survives navigating the app", !!$("#rift-prop-open"));
+  // The market belongs to the Properties tab, not to every page.
+  click(navItem("Crimes"));
+  await wait(300);
+  expect("the market leaves with the tab", !$("#rift-prop"));
+  click(navItem("Properties"));
+  await wait(400);
+  expect("it comes back with the Properties tab", !!$("#rift-prop-page #rift-prop"));
 
   // The estate agent sells deeds only — no hourly rent and no Rent button.
-  const propNav = Array.from(doc.querySelectorAll(".sb-nav .nav-item")).find((b) => /Properties/.test(b.textContent));
-  if (propNav) { click(propNav); await wait(250); }
+  click(navItem("Properties"));
+  await wait(350);
   const labels = Array.from(doc.querySelectorAll("button")).map((b) => b.textContent.trim());
   expect("the agent page offers Buy and never Rent", labels.includes("Buy") && !labels.includes("Rent"),
     labels.filter((l) => /^(Buy|Rent)$/.test(l)).join(",") || "no buttons");

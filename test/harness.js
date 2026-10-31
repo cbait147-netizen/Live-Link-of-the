@@ -61,7 +61,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   // 3. walk every section
   const sections = [
     "Home", "Items", "Awards & Merits", "Events", "Crimes", "Gym", "Find Targets",
-    "Player Market", "Job Centre", "Education", "Properties", "Travel Agency",
+    "Player Market", "Job Centre", "Education", "Properties", "Bank", "Travel Agency",
     "Jail", "Hospital", "Missions", "Faction", "Newspaper", "Hall of Fame"
   ];
   const markers = {
@@ -69,6 +69,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     "Events": /Event log/, "Crimes": /Nerve buys attempts/, "Gym": /Training floor/,
     "Find Targets": /On the street/, "Player Market": /Everything for sale/,
     "Job Centre": /Job Centre/, "Education": /Courses/, "Properties": /Estate agents/,
+    "Bank": /Rift City Mutual/,
     "Travel Agency": /Travel agency/, "Jail": /Inmates/, "Hospital": /Treatment/,
     "Missions": /Mission log/, "Faction": /Factions recruiting/, "Newspaper": /The Rift Ledger/,
     "Hall of Fame": /Hall of Fame/
