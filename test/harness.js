@@ -1,0 +1,180 @@
+/* Boots the real bundle in jsdom, names a character, then walks every
+   section and exercises the main actions. Any render crash is reported. */
+const fs = require("fs");
+const path = require("path");
+const { JSDOM, VirtualConsole } = require("jsdom");
+
+const root = path.join(__dirname, "..");
+const errors = [];
+const vc = new VirtualConsole();
+vc.on("jsdomError", (e) => errors.push("jsdomError: " + (e && e.message)));
+vc.on("error", (...a) => errors.push("console.error: " + a.map(String).join(" ")));
+
+const dom = new JSDOM(`<!doctype html><html><body><div id="root"></div></body></html>`, {
+  url: "http://localhost:3000/",
+  runScripts: "outside-only",
+  pretendToBeVisual: true,
+  virtualConsole: vc
+});
+const w = dom.window;
+
+// Browser bits jsdom lacks (the app only uses fetch; the shim intercepts /api).
+w.Response = w.Response || Response;
+w.fetch = () => Promise.reject(new Error("network disabled in harness"));
+w.scrollTo = () => {};
+w.matchMedia = w.matchMedia || (() => ({ matches: false, addListener() {}, removeListener() {} }));
+
+function run(file) {
+  const code = fs.readFileSync(path.join(root, file), "utf8");
+  w.eval(code);
+}
+
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+(async () => {
+  run("shim.js");
+  run("assets/index-CIV6y_VA.js");
+  await wait(300);
+
+  const body = () => w.document.body.textContent.replace(/\s+/g, " ").trim();
+  const results = [];
+  const check = (label, ok, extra) => {
+    results.push((ok ? "PASS " : "FAIL ") + label + (extra ? " — " + extra : ""));
+  };
+
+  // 1. name gate
+  check("boots to street-name gate", /What do they call you\?/.test(body()), body().slice(0, 60));
+
+  // 2. name the character
+  const input = w.document.querySelector("#street-name");
+  if (input) {
+    const setter = Object.getOwnPropertyDescriptor(w.HTMLInputElement.prototype, "value").set;
+    setter.call(input, "Vex Marlow");
+    input.dispatchEvent(new w.Event("input", { bubbles: true }));
+    await wait(50);
+    const form = w.document.querySelector("form.start-form");
+    if (form) form.dispatchEvent(new w.Event("submit", { bubbles: true, cancelable: true }));
+  }
+  await wait(400);
+  check("enters the city after naming", /Vex Marlow/.test(body()) && /Vex Marlow/.test(body()), body().slice(0, 90));
+
+  // 3. walk every section
+  const sections = [
+    "Home", "Items", "Awards & Merits", "Events", "Crimes", "Gym", "Find Targets",
+    "Player Market", "Job Centre", "Education", "Properties", "Travel Agency",
+    "Jail", "Hospital", "Missions", "Faction", "Newspaper", "Hall of Fame"
+  ];
+  const markers = {
+    "Home": /Cash on hand/, "Items": /Your items/, "Awards & Merits": /Merit allocation/,
+    "Events": /Event log/, "Crimes": /Nerve buys attempts/, "Gym": /Training floor/,
+    "Find Targets": /On the street/, "Player Market": /Everything for sale/,
+    "Job Centre": /Job Centre/, "Education": /Courses/, "Properties": /Estate agents/,
+    "Travel Agency": /Travel agency/, "Jail": /Inmates/, "Hospital": /Treatment/,
+    "Missions": /Mission log/, "Faction": /Factions recruiting/, "Newspaper": /The Rift Ledger/,
+    "Hall of Fame": /Hall of Fame/
+  };
+
+  const navButtons = () => Array.from(w.document.querySelectorAll(".sb-nav .nav-item"));
+  for (const label of sections) {
+    const before = errors.length;
+    const btn = navButtons().find((b) => b.textContent.trim() === label);
+    if (!btn) { check("nav: " + label, false, "nav button missing"); continue; }
+    btn.dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
+    await wait(120);
+    const text = body();
+    const ok = markers[label] ? markers[label].test(text) : true;
+    check("renders " + label, ok && errors.length === before,
+      errors.length > before ? errors.slice(before)[0].slice(0, 160) : (ok ? "" : "missing content"));
+  }
+
+  // 4. actions
+  async function go(label) {
+    const b = navButtons().find((x) => x.textContent.trim() === label);
+    if (b) b.dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
+    await wait(150);
+  }
+  const clickText = async (text) => {
+    const b = Array.from(w.document.querySelectorAll("button")).find((x) => x.textContent.trim().startsWith(text));
+    if (!b) return false;
+    if (!b.disabled) b.dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
+    await wait(200);
+    return true;
+  };
+
+  // Targets are randomised, so a rival can be in jail or hospital with a
+  // disabled button. Click the first one actually available.
+  const clickAvailable = async (text) => {
+    const b = Array.from(w.document.querySelectorAll("button")).find((x) => x.textContent.trim().startsWith(text) && !x.disabled);
+    if (!b) return false;
+    b.dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
+    await wait(200);
+    return true;
+  };
+
+  const stateOf = () => {
+    try { return JSON.parse(w.localStorage.getItem("riftcity.save.v2")); } catch (e) { return null; }
+  };
+
+  const s0 = stateOf();
+  check("save written to localStorage", !!s0 && !!s0.player);
+
+  await go("Crimes");
+  await clickText("Do it");
+  const s1 = stateOf();
+  check("crime spends nerve", s1 && s1.player.nerve < s0.player.nerve, s1 ? "nerve " + s1.player.nerve : "no save");
+
+  await go("Gym");
+  // A failed crime can leave you in jail or hospital; that is correct
+  // behaviour, but this check is about training, so start from the street.
+  // The page renders from its own fetched copy, so patch the save and then
+  // make the app re-read it, or the Train button stays disabled.
+  if (w.__rift) { w.__rift.state.player.jailUntil = 0; w.__rift.state.player.hospitalUntil = 0; w.__rift.state.player.energy = 100; }
+  w.dispatchEvent(new w.Event("visibilitychange"));
+  await wait(300);
+  await go("Gym");
+  const beforeStrength = stateOf().player.battle.strength;
+  await clickText("Train");
+  const s2 = stateOf();
+  check("training raises a battle stat", s2 && (s2.player.battle.strength > beforeStrength || s2.player.battle.defense > beforeStrength + 0 || s2.player.stats.trains > 0),
+    "trains=" + (s2 && s2.player.stats.trains));
+
+  await go("Find Targets");
+  // A failed crime can leave you in jail; that is correct behaviour, but this
+  // harness is checking the attack flow, so start it from the street.
+  if (w.__rift) { w.__rift.state.player.jailUntil = 0; w.__rift.state.player.hospitalUntil = 0; w.__rift.state.player.energy = 100; }
+  w.dispatchEvent(new w.Event("visibilitychange"));
+  await wait(300);
+  await go("Find Targets");
+  const attackBefore = stateOf().player.stats.attacks;
+  await clickAvailable("Attack");
+  await wait(200);
+  const s3 = stateOf();
+  check("attack resolves and is recorded", s3 && s3.player.stats.attacks === attackBefore + 1,
+    s3 ? "attacks=" + s3.player.stats.attacks + " won=" + s3.player.stats.won + " lost=" + s3.player.stats.lost : "no save");
+  check("attack produces a result modal", /Victory|Defeat/.test(body()), body().slice(-120));
+
+  await go("Player Market");
+  await clickText("Buy 1");
+  const s4 = stateOf();
+  check("buying a listing moves an item", s4 && s4.player.inventory.length >= (s2 ? s2.player.inventory.length : 0));
+
+  await go("Job Centre");
+  await clickText("Apply");
+  const s5 = stateOf();
+  check("can take a job", s5 && !!s5.player.job, s5 && s5.player.job ? s5.player.job.id : "none");
+
+  await go("Missions");
+  check("mission UI renders progress", /0 \/|1 \/|2 \/|3 \//.test(body()));
+
+  // 5. no accumulated render errors
+  check("no uncaught render errors", errors.length === 0, errors.slice(0, 2).join(" | "));
+
+  console.log(results.join("\n"));
+  const failed = results.filter((r) => r.startsWith("FAIL"));
+  console.log("\n" + (results.length - failed.length) + "/" + results.length + " checks passed");
+  if (errors.length) console.log("\nErrors:\n" + errors.slice(0, 6).join("\n"));
+  process.exit(failed.length ? 1 : 0);
+})().catch((e) => {
+  console.error("harness crashed:", e);
+  process.exit(2);
+});

@@ -1,0 +1,205 @@
+# Rift City — local build
+
+A working, self-contained copy of the Rift City app: the crime/gym/PvP sim
+originally published at
+`site-3cdb25f4b3ae42fab1b655d78ea9c88c.freebuff.page`.
+
+## What is original and what is new
+
+- `index.html`, `assets/index-*.js`, `assets/index-*.css` are the published
+  app's own files. Every screen, label, colour and layout is therefore
+  identical to the live site, including its phone layout. The bundle carries two
+  small edits: shop rows and shop buy-back prices now read the market price
+  map the UI already understood, and three sentences that claimed "fixed
+  prices" say what actually happens. `assets/original/` holds the untouched
+  bundle for comparison.
+- `shim.js` is new. The live app was a thin client whose game logic and saves
+  lived on its own server (`GET /api/me`, `POST /api/action`). That server was
+  not published, so the shim implements the same contract in the browser. The
+  React app is untouched and still believes it is talking to a server.
+
+## Run it
+
+```bash
+python3 -m http.server 3000 --bind 0.0.0.0
+# open http://localhost:3000
+```
+
+No build step and no dependencies. Any static host works.
+
+## Prices
+
+Every tradable item has its own market, held in the save as `market[id]` =
+`{ d, s, p }` for demand, supply and price. Buying drains supply and fires
+demand, so prices climb; selling restocks the shelves and cools demand, so they
+fall. Both drift back toward normal on fixed half-lives (7 hours for demand, 11
+for supply), and the price closes part of the gap to fair value on every tick
+with a little momentum, so a run of buying overshoots instead of easing in and
+stopping dead.
+
+The rails at 0.45x and 2.8x the base price are now asymptotic: `softKnee()`
+compresses the curve towards them instead of clamping it flat, so extra supply
+or demand still shows up in the number even when the market is pinned. How hard
+an item reacts is per category — cheap consumables are twitchy (drugs 1.3),
+weapons and armour are sticky (0.62/0.66) — and a trade's own direction always
+wins: a sale can never lift a price, a purchase can never cut one.
+
+Listings are a real two-sided market. Every listing carries a `sellsAt`; buyers
+turn up on the tick, take the **cheapest ask first** (ties by age), pay you in
+cash, log the sale in Events and fire demand on the market. Big lots fill in
+tranches of 3-8 units rather than vanishing at once, an ask above 2.2x the live
+price counts as a stale sell order and is re-queued every 6 hours, and other
+sellers' listings are bought the same way, so the shelf churns and their stock
+moves the price. A brand-new game starts with the shelf full but untouched: the
+world you walk into has not been discounted for you.
+
+The UI reads `state.prices[id]` (a multiplier per item), so shop rows, the
+buy-back price, the assessment of item value and the duty-free list abroad all
+move together.
+
+## Property
+
+Properties are deeds, and deeds are tradable. The estate agent's price (the
+"Buy" column on the Properties page, and each property's `buy` value) is fixed
+for all time — supply and demand never touch it, so it is the anchor every
+other number is measured against. What does move is the resale price: each
+property type has its own `propertyMarket[id] = { d, s, p }`.
+
+The agent sells deeds outright and **does not rent**: there is no hourly rent,
+and its "Rent" column and button are gone. Rent exists only between players, in
+the portfolio drawer.
+
+Supply there is not a running tally — it is the number of deeds of that type
+already on the shelf (`100 + 6` per listing). That makes listing and withdrawing
+exactly reversible: list a deed and the resale price eases by a fixed proportion,
+cancel it and the price is restored to the cent, no matter how many times you do
+it. Only a completed sale is demand. Resale follows the agent price through the
+same soft knee, bounded at 0.6x-1.9x, and drifts back to 1x over the hours.
+
+Other sellers' deeds find buyers too (cheapest ask first), so the shelf is not
+wallpaper: it churns, and that churn moves the market.
+
+You can own as many deeds as you like, and the agent has no one-per-customer
+rule: it will sell you the same property as many times as you can pay for it.
+Each purchase is a separate deed, so a second island can be lived in, listed or
+rented out independently of the first. The **Property** button (bottom right on
+desktop, above the tab bar on phones) opens the portfolio:
+
+- **My deeds** — every deed, its resale value against what you paid, and
+  whether it is empty, listed or tenanted. Live in any of them, list one for
+  sale at your own asking price, or offer it for rent.
+- **For sale** — deeds other players are selling, compared with the agent price
+  and the current resale market. Buy at their asking price; it becomes your deed.
+- **For rent** — places other players rent out, with the market rent alongside.
+
+Selling is not instant and not guaranteed: a price at or under the market finds
+a buyer in minutes, a greedy one can sit for a week. The agent takes 4%. Buy low
+from the agent in a cold market and sell into a hot one for a profit — or
+overpay and take the loss.
+
+If you want out now, every deed has a **Sell now** button: the agent takes it
+off your hands immediately for 80% of the current resale market, capped at 80%
+of the agent's own price. The cap is what keeps the buyback honest — it means a
+deed bought from the agent can never be sold straight back at a profit, and
+repeated buy/sell cycles settle on a price rather than pumping it upward. It
+also drives one unit of demand out of the market per buyback, exactly undoing
+the demand that buying the deed created.
+
+Rent is weekly. A tenant pays a week up front when they move in, then every 7
+days; if you rent from another player and cannot cover a week, you are evicted
+to the street. The landlord's guarantee is the same in reverse: tenants can give
+notice, so a rented-out deed is not an annuity.
+
+## Bank
+
+Rift City Mutual is a drawer of its own (**Bank**, under **Property**). It has
+a current account — deposit cash, withdraw it — with no monthly fee.
+
+Cash in your pocket is **muggable**: lose a fight and the winner takes **15% of
+the cash you are carrying**. The money does not evaporate — it lands in the
+winner's own wallet, and a rival holding any of your cash stays on the target
+list (flagged "Holding $X of your cash") through **New targets** and the
+two-minute roster top-up until you beat it back out of them. Each win against
+them takes 10–25% of what they carry and reduces what they owe you by the same
+amount, so a bad night is recoverable rather than a write-off. Money in the
+current account, in a fixed-term plan or in the property market is untouched by
+a beating, so the account doubles as a place to park a bankroll before you go
+looking for trouble. (The 0.25% a day below is the other reason to keep it
+there.)
+
+**Transfers.** Send money to any player in the city by name: rivals, the Hall of
+Fame, prisoners, landlords, tenants, deed sellers. The fee is 3% of the amount
+with a $25 floor, charged on top, so the recipient receives every cent you sent
+and your account is debited the amount plus the fee. It is irreversible and
+there is no recall.
+
+**Loans.** The bank lends against a credit score (300–850, starting at 620) and
+your net worth: the limit is half of that, scaled by the score. The rate runs
+from 0.60% a week at 850 down to 2.00% at 300, and the money is paid into your
+account over a 4, 12 or 26-week term at a level weekly instalment. Instalments
+are direct-debited when due — the account first, then the cash in your pocket.
+A missed instalment adds 3% to the balance, costs 35 credit points and puts you
+in arrears, where the bank will not lend or take new investments and offsets 35%
+of your deposits against the debt each week. Paying on time is +2 points,
+clearing a loan is +10.
+
+**Daily interest on the current account.** Whatever is deposited in the current
+account earns **0.25% a day**, compounded daily and added by itself, whether you
+are online or not (up to 120 days of offline time at once). It is paid on the
+balance only — cash in your pocket earns nothing.
+
+**Four plans.** On top of that, money can be locked into one of four fixed terms
+for a better rate. On the day a term ends the principal plus the profit pays
+itself into your current account — nothing to sell, no price to watch. The
+longer the lock, the better the weekly rate.
+
+| Plan | Locked | Pays | Profit on $10,000 |
+| --- | --- | --- | --- |
+| 2-week Bond | 2 weeks | 0.45% a week (≈26% a year) | +$90 |
+| 4-week Term Deposit | 4 weeks | 0.70% a week (≈44% a year) | +$283 |
+| 8-week City Bond | 8 weeks | 0.95% a week (≈64% a year) | +$786 |
+| 13-week Long Bond | 13 weeks | 1.20% a week (≈86% a year) | +$1,677 |
+
+Rates are quoted weekly because a week is this game's unit of time; the yearly
+figure is what the weekly rate compounds to. Typing an amount into a plan's box
+reprices its expected profit line before you commit. The minimum is $1,000.
+Every plan is fixed-rate and cannot lose money. Breaking one before its term is
+up returns the principal less 2% and forfeits the profit; leave one alone and it
+pays out by itself, even while you are offline. Saves made before the funds were
+removed are closed out at their last market value, and an old savings balance is
+moved into the current account the first time the bank is opened.
+
+## Saving
+
+Progress is saved in `localStorage` under `riftcity.save.v2`, so a phone and a
+desktop browser each keep their own city. Open `/?reset=1` to start over.
+
+## Differences from the live site
+
+- **Accounts/PvP:** the live game authenticated with Freebuff and matched real
+  players. Here there is no account and no server: rivals, prisoners, market
+  sellers and the Hall of Fame are simulated locally. Every other system —
+  crimes, nerve, gym/happiness maths, combat, hospital, jail/bail/busting,
+  items, shops, player market, jobs, education, properties, travel, factions,
+  missions, merits and awards — runs with the app's own numbers.
+- **Sign out** does nothing, because there is no account to sign out of.
+- Content tables (crimes, items, gyms, jobs, courses, properties, factions,
+  destinations, merits, awards, missions) were recovered from the app's bundle
+  and are reproduced exactly.
+
+## Tests
+
+```bash
+node test/harness.js   # boots the real bundle in jsdom, walks all 18 sections, runs key actions
+node test/actions.js   # all 28 server actions, including travel, jail, market and losing a fight
+node test/theme.js     # titled boxes carry the themed accent band
+node test/market.js    # buying raises prices, selling drops them, UI follows
+node test/deeds.js     # deeds, resale market, weekly rent, eviction
+node test/property-ui.js  # the portfolio drawer drives those actions
+node test/economy.js   # listings sell to real buyers; list/cancel cannot ratchet a price
+node test/housing.js   # no agent rent; sell-now buyback price, cap, and no farming
+node test/bank.js      # transfers, loan servicing, the four plans, and the bank drawer
+node test/balance.js   # fight win-rate and gym-progression probe
+```
+
+`node test/measure.js` breaks fights down into hit rates and damage per side.

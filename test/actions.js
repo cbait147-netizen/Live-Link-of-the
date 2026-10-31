@@ -1,0 +1,182 @@
+/* Exercises every action the UI can send, including the ones that need
+   setup (level 15 travel, jail, listings, clinic). Fails loudly on errors. */
+const fs = require("fs");
+const path = require("path");
+const { JSDOM } = require("jsdom");
+const root = path.join(__dirname, "..");
+
+const dom = new JSDOM(`<!doctype html><html><body></body></html>`, {
+  url: "http://localhost:3000/", runScripts: "outside-only"
+});
+const w = dom.window;
+w.Response = w.Response || Response;
+w.fetch = () => Promise.reject(new Error("off"));
+w.eval(fs.readFileSync(path.join(root, "shim.js"), "utf8"));
+
+const act = async (action, extra) => {
+  const res = await w.fetch("/api/action", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify(Object.assign({ action }, extra))
+  });
+  return res.json();
+};
+const st = () => w.__rift.state;
+const p = () => st().player;
+const results = [];
+function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + label + (extra ? " — " + extra : "")); }
+
+(async () => {
+  await act("reset");
+  await act("rename", { name: "Test Subject" });
+
+  // Level the character up to unlock mid/late content.
+  for (let i = 0; i < 16; i++) await act("grantLevel");
+  await act("grantCash");
+  expect("grantLevel raises level", p().level >= 16, "level " + p().level);
+
+  // Job loop
+  let r = await act("takeJob", { id: "grocery" });
+  expect("takeJob", !r.error, r.error);
+  r = await act("work");
+  expect("work pays a shift", !r.error && r.result.pay > 0, r.error || ("pay " + (r.result && r.result.pay)));
+  r = await act("quitJob");
+  expect("quitJob", !r.error, r.error);
+
+  // Education
+  r = await act("enroll", { id: "business" });
+  expect("enroll", !r.error && !!p().education, r.error);
+  // Finish it instantly and let the tick complete the course.
+  if (p().education) p().education.endsAt = Date.now() - 1000;
+  await act("refresh");
+  expect("course completes on time", p().courses.indexOf("business") !== -1, JSON.stringify(p().courses));
+
+  // Property
+  r = await act("moveIn", { id: "apartment" });
+  expect("the agent refuses to rent", !!r.error && p().property === "street", r.error || p().property);
+  r = await act("moveIn", { id: "street" });
+  expect("moveIn to the street", !r.error && p().property === "street", r.error);
+  r = await act("buyProperty", { id: "semi" });
+  expect("buyProperty", !r.error && p().ownedProperty === "semi", r.error);
+
+  // Faction
+  r = await act("joinFaction", { id: "syndicate" });
+  expect("joinFaction", !r.error && p().faction === "syndicate", r.error);
+  r = await act("leaveFaction");
+  expect("leaveFaction", !r.error && !p().faction, r.error);
+
+  // Merits
+  const meritsBefore = p().merits;
+  r = await act("spendMerit", { id: "energy" });
+  expect("spendMerit", !r.error && p().merits === meritsBefore - 1 && p().meritSpent.energy === 1, r.error);
+
+  // Items
+  await act("buy", { id: "weed", qty: 2, source: "shop" });
+  r = await act("useItem", { id: "weed" });
+  expect("useItem (drug)", !r.error, r.error);
+  r = await act("buy", { id: "vest", qty: 1, source: "shop" });
+  r = await act("equipItem", { id: "vest" });
+  expect("equipItem", !r.error && p().equipped.armor === "vest", r.error);
+  r = await act("sell", { id: "weed", qty: 1 });
+  expect("sell", !r.error && r.result.cash > 0, r.error);
+
+  // Market
+  await act("buy", { id: "sfak", qty: 3, source: "shop" });
+  r = await act("listItem", { id: "sfak", qty: 2, price: 900 });
+  expect("listItem", !r.error, r.error);
+  const mine = st().listings.find((l) => l.mine);
+  expect("listing is visible as mine", !!mine);
+  r = await act("cancelListing", { listingId: mine.id });
+  expect("cancelListing returns items", !r.error && p().inventory.some((i) => i.id === "sfak"), r.error);
+  const npcListing = st().listings.find((l) => !l.mine);
+  const cashBefore = p().cash;
+  r = await act("buyListing", { listingId: npcListing.id, qty: 1 });
+  expect("buyListing", !r.error && p().cash < cashBefore, r.error);
+
+  // Jail
+  p().jailUntil = Date.now() + 10 * 60000;
+  p().cash = 1000000;
+  r = await act("bail");
+  expect("bail clears jail", !r.error && p().jailUntil === 0, r.error);
+
+  // Busting
+  p().bustUntil = 0;
+  const prisoner = st().prisoners[0];
+  r = await act("bust", { prisonerId: prisoner.id });
+  expect("bust resolves", !r.error && typeof r.result.success === "boolean", r.error);
+
+  // Missions
+  st().mission.progress = 99;
+  const idxBefore = st().mission.idx;
+  r = await act("claimMission");
+  expect("claimMission advances", !r.error && st().mission.idx === idxBefore + 1, r.error);
+
+  // Travel
+  p().travel = null;
+  r = await act("startTravel", { id: "switzerland" });
+  expect("startTravel", !r.error && !!p().travel, r.error);
+  p().travel.phase = "abroad";
+  p().travel.endsAt = 0;
+  const bagCount = () => p().travel.bag.reduce((n, x) => n + x.qty, 0);
+  r = await act("buy", { id: "ch_gold", qty: 1, source: "abroad" });
+  expect("buy abroad fills the bag", !r.error && bagCount() === 1, r.error);
+  const happyBefore = p().happiness;
+  p().happiness = 100;
+  r = await act("rehab");
+  expect("rehab restores happiness", !r.error && p().happiness > 100, r.error);
+  r = await act("returnHome");
+  expect("returnHome books the flight", !r.error && p().travel.phase === "inbound", r.error);
+  p().travel.endsAt = Date.now() - 1000;
+  await act("refresh");
+  expect("bag lands in inventory", !p().travel && p().inventory.some((i) => i.id === "ch_gold"));
+
+  // Attack + refresh
+  await act("refresh");
+  expect("refresh repopulates targets", st().rivals.length === 6);
+  p().energy = 100; p().hospitalUntil = 0;
+  const target = st().rivals.find((x) => x.status === "ok");
+  if (target) {
+    r = await act("attack", { targetId: target.id });
+    expect("attack returns a log", !r.error && Array.isArray(r.result.log) && r.result.log.length > 2, r.error);
+  }
+
+  // Losing a fight costs 15% of the cash in your pocket. Banked money is safe.
+  await act("refresh");
+  p().energy = 1000; p().hospitalUntil = 0; p().life = 100;
+  p().battle.strength = 1; p().battle.speed = 1; p().battle.dexterity = 1; p().battle.defense = 1;
+  p().cash = 100000;
+  const mugTarget = st().rivals.find((x) => x.status === "ok");
+  const targetCash = mugTarget.cash;
+  const bankBefore = st().bank.balance;
+  r = await act("attack", { targetId: mugTarget.id });
+  expect("a hopeless fight is lost", !r.error && r.result.win === false, r.error || "win=" + (r.result && r.result.win));
+  expect("losing costs 15% of the cash on hand",
+    r.result.mugged === 15000 && p().cash === 85000, "mugged " + r.result.mugged + ", cash " + p().cash);
+  expect("the bank balance is untouched", st().bank.balance === bankBefore, "balance " + st().bank.balance);
+  expect("the winner pockets what they took",
+    mugTarget.cash === targetCash + 15000, "carrying " + targetCash + " -> " + mugTarget.cash);
+  expect("the fight log names what was taken",
+    r.result.log.some((line) => /takes \$15,000 from your pocket/.test(line)), r.result.log.slice(-2).join(" | "));
+
+  // The money follows them: the mugger stays on the street until it is won back.
+  const holderId = mugTarget.id;
+  await act("refresh");
+  const holder = st().rivals.find((x) => x.id === holderId);
+  expect("the mugger is still on the list after New targets", !!holder && holder.holds === 15000,
+    holder ? "holds " + holder.holds : "gone");
+  expect("New targets still fills the list", st().rivals.length === 6, "rivals " + st().rivals.length);
+
+  p().energy = 1000; p().hospitalUntil = 0; p().life = 200;
+  p().battle.strength = 9999; p().battle.speed = 999; p().battle.dexterity = 999; p().battle.defense = 999;
+  const cashBeforeWin = p().cash;
+  r = await act("attack", { targetId: holderId });
+  expect("the mugger can be beaten and the pot taken",
+    !r.error && r.result.win === true && p().cash === cashBeforeWin + r.result.cash,
+    r.error || ("took " + (r.result && r.result.cash) + ", cash " + p().cash));
+  expect("winning back cuts what they still hold",
+    holder.holds === 15000 - r.result.cash, "holds " + holder.holds);
+
+  console.log(results.join("\n"));
+  const failed = results.filter((x) => x.startsWith("FAIL"));
+  console.log("\n" + (results.length - failed.length) + "/" + results.length + " actions passed");
+  process.exit(failed.length ? 1 : 0);
+})().catch((e) => { console.error("crashed", e); process.exit(2); });
