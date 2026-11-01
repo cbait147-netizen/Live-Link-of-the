@@ -80,13 +80,14 @@ function makeSim(seed, overrides) {
   w.Math.random = mulberry32(seed);
   w.Response = w.Response || Response;
   // The only rule the harness rewrites: what a training session costs in
-  // happiness. It is a module constant in shim.js, so substituting it at load
-  // time lets a scenario change the price without touching the shipped rule.
+  // happiness per point of gain. It is a module constant in shim.js, so
+  // substituting it at load time lets a scenario change the price without
+  // touching the shipped rule.
   let source = fs.readFileSync(path.join(ROOT, "shim.js"), "utf8");
-  if (overrides && overrides.happyShare !== undefined) {
-    const from = "GYM_HAPPY_SHARE = 0.05";
-    if (source.indexOf(from) === -1) throw new Error("gym happiness share not found in shim.js");
-    source = source.replace(from, "GYM_HAPPY_SHARE = " + overrides.happyShare);
+  if (overrides && overrides.happyPerStat !== undefined) {
+    const from = "GYM_HAPPY_PER_STAT = 4";
+    if (source.indexOf(from) === -1) throw new Error("gym happiness per stat not found in shim.js");
+    source = source.replace(from, "GYM_HAPPY_PER_STAT = " + overrides.happyPerStat);
   }
   w.eval(source);
 
@@ -471,7 +472,7 @@ async function runScenario(cfg) {
   ledger.add("bank-interest", 1, Math.round(interest));
   const s = sim.st();
   const out = {
-    cfg: { name: cfg.name, days: cfg.days, sessionHours: cfg.sessionHours, trainer: cfg.trainer, investor: !!cfg.investor, borrow: !!cfg.borrow, seed: cfg.seed, upgrades: !!cfg.upgrades, happyShare: cfg.happyShare === undefined ? 0.05 : cfg.happyShare },
+    cfg: { name: cfg.name, days: cfg.days, sessionHours: cfg.sessionHours, trainer: cfg.trainer, investor: !!cfg.investor, borrow: !!cfg.borrow, seed: cfg.seed, upgrades: !!cfg.upgrades, happyPerStat: cfg.happyPerStat === undefined ? 4 : cfg.happyPerStat },
     final: series[series.length - 1],
     series,
     ledger: ledger.rows,

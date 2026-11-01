@@ -272,13 +272,22 @@ moved into the current account the first time the bank is opened.
 
 ## Gym
 
-A session costs 50 energy and **5% of the happiness you are carrying, with a
-floor of 140**, and the gain per session grows with level and with the happiness
-you are holding at the time — then it is halved, so stats climb at half the pace
-of the live site. Because the gain is linear in happiness, pricing a session as a
-share of the stack keeps the cash-to-stat rate steady: a beginner on 2,000
-happiness still pays the old 140, while a player sitting on a 150,000 tank pays
-7,500 and has to feed it. The four stats are listed as
+A session costs 50 energy and **4 happiness for every point of gain it pays,
+with a floor of 140**, and the gain per session grows with level and with the
+happiness you are holding at the time — then it is halved, so stats climb at half
+the pace of the live site. Pricing the session off the gain it buys is what keeps
+one exchange rate across the whole game: a point of battle stat costs about four
+happiness, which is about **$4 of Cannabis at $1 a point**, whatever your level
+and however big the bar you are holding.
+
+The stack therefore buys *size*, not a discount. A full 50,000 bar pays a 1,200
+happiness session for 300 stats; a beginner's 500 bar pays the 140 floor for two.
+Charging a share of the stack instead — the previous rule — quietly inverted
+that: a full tank trained at about 8 happiness a stat and a thin one at dozens,
+so stacking mood made training cheaper rather than bigger, and a player whose
+money ran out mid-session was left with a half-empty bar and a third of the
+stats. Energy is the throughput limit again, and cash is the price of the
+happiness that fills it. The four stats are listed as
 full-width rows rather than a grid of boxes: label and current value on one
 line, the description under it, and the buttons beneath on a phone (beside the
 text on a desktop). Each row carries two buttons: **Train +N** spends exactly
@@ -286,9 +295,9 @@ one session for 50 energy and that session's happiness price, and **Max Train**
 spends the whole bar in a single action.
 
 Max Train is deliberately different: it runs one session per 50 energy, and each
-session is priced off the bar it meets — 5% of what is left, never under 140 — so
-the price falls as the tank drains and a full run spends roughly a tenth of a
-full stack rather than a flat 280. When happiness is the shorter bar the run
+session is priced off the gain it would pay at the bar it meets — four happiness
+a stat, never under 140 — so the price falls as the tank drains with the gain it
+buys. When happiness is the shorter bar the run
 empties it — down to the sliver too small to pay for another session — so the
 multiplier drops and the player has to restock with drinks and drugs. When energy
 is the shorter bar the run stops at what the energy can use and leaves the rest

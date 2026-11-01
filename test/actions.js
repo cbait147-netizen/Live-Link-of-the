@@ -120,19 +120,31 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
     r.error || r.result.gain + " gain over " + (r.result.sessions || 0) + " sessions, flat would be ~" +
       singleGain * (r.result.sessions || 0));
 
-  // The price of a session follows the stack: 5% of what is carried, with the
-  // old flat 140 as the floor. A tank pays its way; a beginner pays what they
-  // always did.
+  // The price of a session is a flat rate against the gain it buys: four
+  // happiness a stat, with the old flat 140 as the floor. Every stack and every
+  // level pays the same rate, so a bigger bar buys a bigger session rather than
+  // a discount. The battle stats here put the player in the top gym, which is
+  // where the rate costs more than the floor.
+  const gymBattle = Object.assign({}, p().battle);
+  Object.assign(p().battle, { strength: 12000, defense: 12000, speed: 12000, dexterity: 12000 });
   p().energy = 100; p().happiness = 10000;
   r = await act("train", { stat: "strength" });
-  expect("a session takes 5% of the stack",
-    !r.error && p().happiness === 9500 && r.result.happinessSpent === 500,
-    r.error || p().happiness + " left, spent " + (r.result && r.result.happinessSpent));
+  const oneCost = r.error ? 0 : r.result.happinessSpent;
+  expect("a session charges four happiness a point of gain",
+    !r.error && oneCost >= 140 && oneCost === Math.round(r.result.gain * 4),
+    r.error || oneCost + " for " + (r.result && r.result.gain) + " stats");
+  expect("the happiness charged is what the bar loses",
+    !r.error && p().happiness === 10000 - oneCost, r.error || p().happiness + " left");
   p().energy = 100; p().happiness = 10000;
   r = await act("trainMax", { stat: "strength" });
   expect("a Max Train prices each session off the bar it meets",
-    !r.error && r.result.sessions === 2 && r.result.happinessSpent === 975 && p().happiness === 9025,
-    r.error || p().happiness + " left, spent " + (r.result && r.result.happinessSpent));
+    !r.error && r.result.sessions === 2 && p().happiness === 10000 - r.result.happinessSpent &&
+      Math.abs(r.result.happinessSpent - r.result.perSession * 4 * r.result.sessions) <= r.result.happinessSpent * 0.1,
+    r.error || JSON.stringify(r.result));
+  expect("a stacked bar pays the same rate a thin one does",
+    !r.error && oneCost / r.result.perSession >= 3.5 && oneCost / r.result.perSession <= 4.5,
+    r.error || (oneCost / r.result.perSession).toFixed(2) + " happiness a stat");
+  Object.assign(p().battle, gymBattle);
   p().energy = 50; p().happiness = 2000;
   r = await act("train", { stat: "speed" });
   expect("the flat 140 is the floor for a thin stack",

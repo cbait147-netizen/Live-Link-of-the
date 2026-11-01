@@ -228,7 +228,7 @@
     { id: "m10", name: "Street Legend", desc: "Win 25 fights.", counter: "won", target: 25, cash: 60000, xp: 400, item: "smg" }
   ];
 
-  var GYM_ENERGY = 50, GYM_HAPPY = 140, GYM_HAPPY_SHARE = 0.05, ATTACK_ENERGY = 10;
+  var GYM_ENERGY = 50, GYM_HAPPY = 140, GYM_HAPPY_PER_STAT = 4, ATTACK_ENERGY = 10;
   // Losing a fight costs a slice of the cash you are carrying. Banked money is safe.
   var FIGHT_MUG_PCT = 0.15;
   var TRAVEL_COST = 1200, TRAVEL_CAP = 15, TRAVEL_LEVEL = 15, REHAB_COST = 8000;
@@ -544,12 +544,15 @@
     return Math.max(1, Math.round(raw / 2));
   }
   function gymGain(s) { return gymGainAt(s, s.player.happiness); }
-  // What one session costs in happiness: a share of the stack the player is
-  // actually carrying, never less than the old flat 140. The gain is linear in
-  // happiness, so taking a share keeps the cash-to-stat rate steady instead of
-  // letting a 150,000 tank pay the same 140 a beginner with 2,000 pays.
-  function gymHappyCost(s) {
-    return Math.max(GYM_HAPPY, Math.round(s.player.happiness * GYM_HAPPY_SHARE));
+  // What one session costs in happiness: a flat price per point of gain, never
+  // less than the old flat 140. Charging a share of the stack looked fair but
+  // priced the same session at about 8 happiness a stat on a full tank and
+  // dozens on a thin one, so stacking mood made training cheaper instead of
+  // bigger. Charging for the gain gives every level and every stack one
+  // exchange rate (about $4 of Cannabis a stat at $1 a point): a full bar buys
+  // a bigger session, not a discount, and a beginner still pays the old 140.
+  function gymHappyCost(s, gain) {
+    return Math.max(GYM_HAPPY, Math.round(gain * GYM_HAPPY_PER_STAT));
   }
   // Momentum: a Max Train pays 2% of the stat as it stood before the run, so a
   // bigger stat keeps training worthwhile. It is paid once per run, never per
@@ -1735,7 +1738,7 @@
       if (s.player.energy < GYM_ENERGY) fail("Not enough energy. A session costs " + GYM_ENERGY + ".");
       if (s.player.happiness < GYM_HAPPY) fail("You are too miserable to train. Happiness is needed.");
       var gain = gymGain(s);
-      var cost = gymHappyCost(s);
+      var cost = gymHappyCost(s, gain);
       s.player.energy -= GYM_ENERGY;
       s.player.happiness = Math.max(0, s.player.happiness - cost);
       s.player.battle[stat] += gain;
@@ -1745,10 +1748,10 @@
       return { stat: stat, gain: gain, happinessSpent: cost };
     },
 
-    // One click for the bar. Energy goes in 50-point sessions; each session
-    // takes a share of the happiness still on the bar, with the old flat price
-    // as its floor, so a big stack pays its way and a small one pays what it
-    // always did. Nothing is spent that does not buy a session.
+    // One click for the bar. Energy goes in 50-point sessions; each session is
+    // priced off the gain it pays at the happiness still on the bar, with the
+    // old flat price as its floor, so the rate is the same all the way up the
+    // stack. Nothing is spent that does not buy a session.
     trainMax: function (s, a) {
       var b = busy(s);
       if (b) fail(b);
@@ -1762,7 +1765,7 @@
       // follows the stack the last one left behind.
       var costs = [], left = happinessBefore;
       while (costs.length < energySessions && left >= GYM_HAPPY) {
-        var c = Math.max(GYM_HAPPY, Math.round(left * GYM_HAPPY_SHARE));
+        var c = gymHappyCost(s, gymGainAt(s, left));
         costs.push(c);
         left -= c;
       }
