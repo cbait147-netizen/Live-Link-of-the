@@ -53,7 +53,7 @@ const ITEM_PRICES = {
   knife: 350, bat: 700, pistol: 4800, smg: 16000, rifle: 42000, chainsaw: 120000,
   jacket: 900, vest: 8500, riot: 35000, exo: 110000,
   sfak: 260, fak: 620, morphine: 1250, blood: 980,
-  beer: 18, weed: 240, lsd: 1600, xanax: 21000, speed: 900, edrink: 1100, fhc: 4500,
+  beer: 18, weed: 400, lsd: 1600, xanax: 21000, speed: 900, edrink: 1100, fhc: 4500,
   uk_plush: 7570, uk_watch: 18920, mx_figurine: 15100, mx_bracelet: 33300,
   ca_syrup: 7420, ca_moose: 14350, jp_sword: 56600, jp_neon: 23300,
   ch_gold: 227300, za_diamond: 143900
