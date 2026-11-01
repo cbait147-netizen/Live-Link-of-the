@@ -118,10 +118,11 @@ const mult = (id) => {
   await refreshUI();
   const afterSell = mult("beer");
   ok("selling pushes the price down", afterSell < beforeSell, `x${beforeSell.toFixed(3)} -> x${afterSell.toFixed(3)}`);
+  const counterOffer = (m) => Math.max(1, Math.round(Math.min(Math.max(1, Math.round(base * m)), base) * 0.5));
   const sellShown = (shopRow().textContent.match(/Shop pays you \$([\d,]+)/) || [])[1];
   ok("shop's buy-back price tracks the market",
-    Number(String(sellShown).replace(/,/g, "")) === Math.round(base * afterSell * 0.6),
-    `shown ${sellShown} / expected ${Math.round(base * afterSell * 0.6)}`);
+    Number(String(sellShown).replace(/,/g, "")) === counterOffer(afterSell),
+    `shown ${sellShown} / expected ${counterOffer(afterSell)}`);
 
   const peak = mult("beer");
   await buyFromShop("beer", 200, "Bits 'n' Bobs");
@@ -131,6 +132,67 @@ const mult = (id) => {
   ok("dumping stock collapses the price", dumped < restocked && dumped < peak,
     `x${restocked.toFixed(3)} -> x${dumped.toFixed(3)}`);
   ok("price stays above the floor", dumped >= 0.4499, "x" + dumped.toFixed(3));
+
+  // ---- a counter is a dump, not a market: no round trip may pay
+  const settleBeer = () => { st().market.beer = { d: 100, s: 100, p: base }; };
+  const restockBeer = (n) => { st().shopStock["Bits 'n' Bobs"].beer = n; };
+  settleBeer(); restockBeer(10); await act("refresh");
+
+  const cashBefore = st().player.cash;
+  await act("buy", { id: "beer", qty: 1, source: "shop", shop: "Bits 'n' Bobs" });
+  const paid = cashBefore - st().player.cash;
+  const back = await act("sell", { id: "beer", qty: 1 });
+  ok("selling one beer pays half its normal price",
+    !back.error && back.result.cash === Math.round(base * 0.5),
+    back.error || "offered " + (back.result && back.result.cash) + " on a base of " + base);
+  ok("a buy-sell round trip at the counter loses most of the money",
+    paid > 0 && back.result.cash <= paid * 0.6,
+    `paid ${paid}, got back ${back.result && back.result.cash}`);
+
+  // Eight loops is enough for any compounding to show: each pass buys at the
+  // shelf price and sells straight back, so cash must fall every time.
+  settleBeer();
+  let profitableCycles = 0, cycles = 0;
+  for (let i = 0; i < 8; i++) {
+    restockBeer(10);
+    await act("refresh");
+    const before = st().player.cash;
+    const bought = await act("buy", { id: "beer", qty: 1, source: "shop", shop: "Bits 'n' Bobs" });
+    const sold = await act("sell", { id: "beer", qty: 1 });
+    if (bought.error || sold.error) break;
+    cycles++;
+    if (st().player.cash > before) profitableCycles++;
+  }
+  ok("eight counter round trips never make money",
+    cycles === 8 && profitableCycles === 0,
+    `${profitableCycles} profitable of ${cycles} cycles`);
+
+  // A spike must not turn the counter into an ATM: shops pay half of what the
+  // item is worth on a normal day, not half of whatever the market is asking.
+  st().market.beer = { d: 100, s: 100, p: base * 2.4 };
+  st().player.inventory.push({ id: "beer", qty: 1 });
+  await act("refresh");
+  const spiked = await act("sell", { id: "beer", qty: 1 });
+  ok("a spiked price does not spike the counter's offer",
+    !spiked.error && spiked.result.cash === Math.round(base * 0.5),
+    spiked.error || "offered " + (spiked.result && spiked.result.cash) + " at x" + mult("beer").toFixed(2) + " base");
+
+  // Buying a bargain on the player market is the one path that pays: a small
+  // margin, never a jackpot, because the counter still only offers half.
+  st().market.beer = { d: 100, s: 100, p: base };
+  st().listings = st().listings || [];
+  st().listings.unshift({
+    id: "bargain_beer", itemId: "beer", qty: 1, unitPrice: Math.round(base * 0.4),
+    sellerName: "Bargain Bin", mine: false, createdAt: Date.now()
+  });
+  await act("refresh");
+  const purse = st().player.cash;
+  const cheap = await act("buyListing", { listingId: "bargain_beer", qty: 1 });
+  const flip = await act("sell", { id: "beer", qty: 1 });
+  const margin = st().player.cash - purse;
+  ok("a player-market bargain resells at a small margin",
+    !cheap.error && !flip.error && margin > 0 && margin <= Math.round(base * 0.4) * 0.35,
+    cheap.error || flip.error || `margin ${margin} on ${Math.round(base * 0.4)} paid`);
 
   // ---- persistence and drift
   const saved = JSON.parse(w.localStorage.getItem("riftcity.save.v2"));

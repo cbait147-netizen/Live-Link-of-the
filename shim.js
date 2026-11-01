@@ -297,6 +297,20 @@
     return Math.max(1, Math.round(ITEMS[id].price * priceMult(s, id)));
   }
 
+  /* What a shop pays for an item you hand over the counter. Shops are a dump,
+     not a market: they pay half of what the item is worth on a normal day, and
+     never more than half of what they are charging for it right now. So
+     buy-then-sell-back at the same shop is always a 50% loss however hot the
+     market is, and no version of buy-low-dump-high at a counter pays. The full
+     price only exists on the player market, where you can ask what you like and
+     wait for a buyer — that is where trading is supposed to pay. */
+  var SELL_SHARE = 0.5;
+  function sellPrice(s, id) {
+    var it = ITEMS[id];
+    if (!it) return 0;
+    return Math.max(1, Math.round(Math.min(itemPrice(s, id), it.price) * SELL_SHARE));
+  }
+
   function shopStockCfg(id) {
     var it = ITEMS[id];
     return SHOP_STOCK[(it && it.cat) || "drug"] || SHOP_STOCK.drug;
@@ -1990,7 +2004,7 @@
       if (a.source === "abroad") fail("Sell it when you get home.");
       var qty = Math.max(1, Math.floor(a.qty || 1));
       if (qtyOf(s, a.id) < qty) fail("You do not have that many.");
-      var each = Math.round(itemPrice(s, a.id) * 0.6);
+      var each = sellPrice(s, a.id);
       takeItem(s.player.inventory, a.id, qty);
       trade(s, a.id, -1, qty);
       s.player.cash += each * qty;

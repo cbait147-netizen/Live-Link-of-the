@@ -88,6 +88,33 @@ rebuilds, so what the row says and what the action enforces cannot disagree.
 Duty-free goods abroad are not shelved. A buy action that does not name a shop
 comes off the first shelf that stocks the item.
 
+## Selling to shops
+
+The **Sell** button on a row in Items is the only counter that buys: shop pages
+stay buy-only, so there is one price to reason about and no second screen to
+keep in step. Shops are a dump, not a market — they buy to resell, so
+`sellPrice()` pays **half of the item's base price**, and never more than half
+of what the shop is charging right now:
+
+    Math.round(min(itemPrice(s, id), ITEMS[id].price) * SELL_SHARE)   // 0.5
+
+That single cap is the whole anti-farming rule, and it holds from both sides.
+Buy anything at a counter and hand it straight back and you lose half, however
+hot the market is: a purchase can push the price to 2.8x and the counter still
+offers half of base. The cap also means a crash-and-rebuy loop cannot pay —
+buying pushes demand and supply in the direction that makes your next sale
+worse, so a repeated buy/sell cycle settles into a steady loss instead of a
+gain (`test/market.js` runs eight of them and needs every one to end poorer).
+
+What still pays is **trading**: catching a bargain on the player market (an
+under-priced listing, or stock you bought before a spike) and flipping it pays
+a slim margin — the counter offers half of base, so a bargain at 40% of base
+nets about a quarter. Asking for the real price means listing it yourself and
+waiting for a buyer, which is the point: profit belongs to the player market,
+not to a shopkeeper. Both prices come from one function, `sellPrice()`, and the
+UI mirrors the same arithmetic in `Or()` for the "Sells for" line, the Sell
+button and the "Shop pays you" line on shop rows.
+
 ## Property
 
 Properties are deeds, and deeds are tradable. The estate agent's price (the
@@ -308,7 +335,8 @@ desktop browser each keep their own city. Open `/?reset=1` to start over.
 node test/harness.js   # boots the real bundle in jsdom, walks all 19 sections, runs key actions
 node test/actions.js   # all 28 server actions, including travel, jail, market and losing a fight
 node test/theme.js     # titled boxes carry the themed accent band
-node test/market.js    # buying raises prices, selling drops them, shelf stock, UI follows
+node test/market.js    # buying raises prices, selling drops them, shelf stock and
+                       # the counter's half-price cap, UI follows
 node test/deeds.js     # deeds, resale market, weekly rent, eviction
 node test/property-ui.js  # the Deed market page drives those actions
 node test/economy.js   # listings sell to real buyers; list/cancel cannot ratchet a price
