@@ -157,39 +157,39 @@
    {
     "qty": 10,
     "unit": 272,
-    "total": 2400,
+    "total": 4000,
     "mult": 1.13
    },
    {
     "qty": 10,
     "unit": 327,
-    "total": 2850,
+    "total": 4760,
     "mult": 1.36
    },
    {
     "qty": 10,
     "unit": 386,
-    "total": 3420,
+    "total": 5710,
     "mult": 1.61
    },
    {
     "qty": 10,
     "unit": 443,
-    "total": 4000,
+    "total": 6660,
     "mult": 1.84
    },
    {
     "qty": 10,
     "unit": 493,
-    "total": 4530,
+    "total": 7550,
     "mult": 2.05
    }
   ],
   "multAfter6h": 1.83,
-  "buyCost": 17200,
+  "buyCost": 28680,
   "dumpedQty": 50,
-  "sellBack": 6000,
-  "roundTripLoss": 11200
+  "sellBack": 10000,
+  "roundTripLoss": 18680
  },
  "gym": [
   {

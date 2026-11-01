@@ -51,7 +51,7 @@
     morphine: { id: "morphine", name: "Morphine", cat: "medical", price: 1250, healPct: 15, hospReduce: 70, desc: "Heals 15% life, cuts 70m of hospital time." },
     blood: { id: "blood", name: "Blood Bag", cat: "medical", price: 980, healPct: 30, hospReduce: 120, desc: "Heals 30% life, cuts 2h of hospital time." },
     beer: { id: "beer", name: "Beer", cat: "drug", price: 18, nerve: 1, desc: "+1 nerve. Cheap courage." },
-    weed: { id: "weed", name: "Cannabis", cat: "drug", price: 240, happiness: 240, desc: "+240 happiness." },
+    weed: { id: "weed", name: "Cannabis", cat: "drug", price: 400, happiness: 240, desc: "+240 happiness." },
     lsd: { id: "lsd", name: "LSD", cat: "drug", price: 1600, happiness: 380, nerve: 2, desc: "+380 happiness, +2 nerve." },
     xanax: { id: "xanax", name: "Xanax", cat: "drug", price: 21000, happiness: 500, energy: 500, desc: "+500 happiness, +500 energy." },
     speed: { id: "speed", name: "Amphetamine", cat: "drug", price: 900, energy: 22, desc: "+22 energy. Your jaw will hurt." },

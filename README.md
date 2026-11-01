@@ -277,8 +277,9 @@ with a floor of 140**, and the gain per session grows with level and with the
 happiness you are holding at the time — then it is halved, so stats climb at half
 the pace of the live site. Pricing the session off the gain it buys is what keeps
 one exchange rate across the whole game: a point of battle stat costs about four
-happiness, which is about **$4 of Cannabis at $1 a point**, whatever your level
-and however big the bar you are holding.
+happiness, which at **$400 a bottle of Cannabis — 240 happiness, so $1.67 a
+point — is about $6.70 of mood**, whatever your level and however big the bar
+you are holding.
 
 The stack therefore buys *size*, not a discount. A full 50,000 bar pays a 1,200
 happiness session for 300 stats; a beginner's 500 bar pays the 140 floor for two.
@@ -287,7 +288,14 @@ that: a full tank trained at about 8 happiness a stat and a thin one at dozens,
 so stacking mood made training cheaper rather than bigger, and a player whose
 money ran out mid-session was left with a half-empty bar and a third of the
 stats. Energy is the throughput limit again, and cash is the price of the
-happiness that fills it. The four stats are listed as
+happiness that fills it.
+
+The shelf is the other limit, and it is the one that makes a bottle price a sink
+rather than a wall: a drug shop stocks ten of something and refills one every ten
+minutes, so how much a player can train in a day is set by supply, not by the
+price. Raising the price of Cannabis moves money out of the economy without
+costing anyone their gains; raising the happiness a session costs does the
+opposite. The four stats are listed as
 full-width rows rather than a grid of boxes: label and current value on one
 line, the description under it, and the buttons beneath on a phone (beside the
 text on a desktop). Each row carries two buttons: **Train +N** spends exactly

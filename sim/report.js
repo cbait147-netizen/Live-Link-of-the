@@ -239,6 +239,8 @@ function buildMarkdown() {
     `| 7 | Net worth hid the bank and the debt | both counted, debt subtracted, credit limit follows | the limit no longer rises when you borrow |`,
     `| 8 | Nothing scaled as a sink | weekly upkeep of 0.6% of each deed's value | ${short(24 * 620000 * 0.006 * 13)} a quarter on 24 semis |`,
     `| 9 | The shop counter paid 60% of the live price, so a pumped market was an ATM | half the item's base price, capped at half of what the shop charges | a buy-sell round trip on ${num(probes.marketImpact.dumpedQty)} weed: **${signedShort(probes.marketImpact.sellBack - probes.marketImpact.buyCost)}** for ${money(probes.marketImpact.buyCost)} spent |`,
+    `| 10 | A gym session cost 5% of the happiness carried, so a full tank trained at about 8 happiness a stat and a thin one at dozens | four happiness per point of gain, the old 140 as the floor | ${num(g[0].sessions)} sessions on a full bar: **+${num(g[0].gain)} stats for ${num(g[0].happySpent)} happiness** (${(g[0].happySpent / g[0].gain).toFixed(1)} a stat) |`,
+    `| 11 | Cannabis at $240 made a stat $4 of mood, so the bottle price was decoration | $400 a bottle, 240 happiness: $1.67 a point, about $6.70 a stat | the clicker spends ${money(c.ledger.shop.out)} at shop shelves over 90 days for ${num(f.battle)} stats |`,
     "",
     "### 7.1 The deed pump is closed",
     "",
