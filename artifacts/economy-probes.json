@@ -115,9 +115,9 @@
   "travelFees": 2400,
   "homeUnit": 9360,
   "priceMult": 1.08,
-  "instantSale": 84240,
-  "instantProfit": 6674,
-  "perHour": 11123
+  "instantSale": 56775,
+  "instantProfit": -20791,
+  "perHour": -34652
  },
  "itemListing": {
   "listingPrice": {
@@ -155,92 +155,93 @@
  "marketImpact": {
   "buys": [
    {
-    "qty": 40,
-    "unit": 412,
-    "total": 9600,
-    "mult": 1.72
+    "qty": 10,
+    "unit": 272,
+    "total": 2400,
+    "mult": 1.13
    },
    {
-    "qty": 40,
-    "unit": 558,
-    "total": 16480,
-    "mult": 2.32
+    "qty": 10,
+    "unit": 327,
+    "total": 2850,
+    "mult": 1.36
    },
    {
-    "qty": 40,
-    "unit": 622,
-    "total": 22320,
-    "mult": 2.59
+    "qty": 10,
+    "unit": 386,
+    "total": 3420,
+    "mult": 1.61
    },
    {
-    "qty": 40,
-    "unit": 650,
-    "total": 24880,
-    "mult": 2.71
+    "qty": 10,
+    "unit": 443,
+    "total": 4000,
+    "mult": 1.84
    },
    {
-    "qty": 40,
-    "unit": 662,
-    "total": 26000,
-    "mult": 2.76
+    "qty": 10,
+    "unit": 493,
+    "total": 4530,
+    "mult": 2.05
    }
   ],
-  "multAfter6h": 2.78,
-  "buyCost": 99280,
-  "sellBack": 80000,
-  "roundTripLoss": 19280
+  "multAfter6h": 1.83,
+  "buyCost": 17200,
+  "dumpedQty": 50,
+  "sellBack": 6000,
+  "roundTripLoss": 11200
  },
  "gym": [
   {
    "mode": "click",
-   "gain": 8728,
+   "gain": 4803,
    "sessions": 30,
    "perSession": 303,
    "momentum": 0,
-   "happySpent": 4200,
-   "happyLeft": 45800,
+   "happySpent": 39268,
+   "happyLeft": 10732,
    "energyLeft": 0,
    "gains": [
     303,
-    302,
-    301,
-    301,
-    300,
-    299,
-    298,
-    297,
-    296,
-    296,
-    295,
-    294,
-    293,
-    292,
-    291,
-    291,
-    290,
-    289,
     288,
-    287,
-    286,
-    285,
-    285,
-    284,
-    283,
-    282,
-    281,
-    280,
-    280,
-    279
+    274,
+    260,
+    247,
+    235,
+    224,
+    213,
+    202,
+    192,
+    183,
+    174,
+    165,
+    157,
+    149,
+    142,
+    135,
+    129,
+    122,
+    116,
+    111,
+    105,
+    100,
+    95,
+    91,
+    86,
+    82,
+    78,
+    74,
+    71
    ]
   },
   {
    "mode": "max",
-   "gain": 8970,
+   "gain": 5790,
    "sessions": 30,
-   "perSession": 291,
+   "perSession": 185,
    "momentum": 240,
-   "happySpent": 4200,
-   "happyLeft": 45800,
+   "happySpent": 39268,
+   "happyLeft": 10732,
    "energyLeft": 0
   }
  ],

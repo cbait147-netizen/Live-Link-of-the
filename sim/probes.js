@@ -225,7 +225,9 @@ async function marketImpact() {
   const price0 = s.prices.weed;
   const buys = [];
   for (let i = 0; i < 5; i++) {
-    // Buy in shelf-sized lots; the probe reports what the counter would sell.
+    // Buy in shelf-sized lots: a drug shelf holds 10 and refills one every
+    // 10 minutes, so wait it out rather than reporting a single lot as bulk.
+    if (st(sim).shopView["Bits 'n' Bobs"].weed.have < 1) { sim.advance(100 * MIN); await sim.me(); }
     const shelf = st(sim).shopView["Bits 'n' Bobs"].weed;
     const take = Math.min(40, shelf.have);
     if (take < 1) break;
@@ -236,13 +238,15 @@ async function marketImpact() {
   sim.advance(6 * HOUR);
   await sim.me();
   const afterHours = +st(sim).prices.weed.toFixed(2);
-  // sell it back
+  // sell it back — the shelf caps the buy, so sell what we actually hold
+  const held = buys.reduce((n, b) => n + b.qty, 0);
   const cash0 = st(sim).player.cash;
-  await sim.act("sell", { id: "weed", qty: 200 });
+  const dumped = await sim.act("sell", { id: "weed", qty: held });
   const back = st(sim).player.cash - cash0;
   out.marketImpact = {
     priceMultStart: price0, buys, multAfter6h: afterHours,
     buyCost: buys.reduce((n, b) => n + b.total, 0),
+    dumpedQty: dumped.error ? 0 : held,
     sellBack: money(back), roundTripLoss: money(buys.reduce((n, b) => n + b.total, 0) - back)
   };
   try { sim.w.close(); } catch (e) {}

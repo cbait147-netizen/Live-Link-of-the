@@ -238,6 +238,7 @@ function buildMarkdown() {
     `| 6 | The job paid 19× crime | 0.6× wage and one point every ${probes.jobs.pointMinutes} min | ${short(probes.jobs.rows[1].perDay)} a day vs ${short(c.ledger.crime.in / 90)} from crime |`,
     `| 7 | Net worth hid the bank and the debt | both counted, debt subtracted, credit limit follows | the limit no longer rises when you borrow |`,
     `| 8 | Nothing scaled as a sink | weekly upkeep of 0.6% of each deed's value | ${short(24 * 620000 * 0.006 * 13)} a quarter on 24 semis |`,
+    `| 9 | The shop counter paid 60% of the live price, so a pumped market was an ATM | half the item's base price, capped at half of what the shop charges | a buy-sell round trip on ${num(probes.marketImpact.dumpedQty)} weed: **${signedShort(probes.marketImpact.sellBack - probes.marketImpact.buyCost)}** for ${money(probes.marketImpact.buyCost)} spent |`,
     "",
     "### 7.1 The deed pump is closed",
     "",
@@ -259,7 +260,7 @@ function buildMarkdown() {
     "",
     `- **The sink is a purchase, not a drain.** ${short(lc.fin)} created against ${short(lc.fout)} destroyed in these runs, because none of the four scenarios buys recovery suites; a player who does turns the surplus into stats instead (section 3). The suite is bought once and then costs nothing, so the next step is a recurring cost on it — upkeep that scales with the levels you own — rather than another one-off.`,
     "- **The happiness ceiling (50,000).** Every stat in the game is ultimately bought with happiness, and that number is the whole money-to-power exchange rate.",
-    "- **Smuggling.** A UK round trip still clears roughly a fifth of an hour of job pay for 36 minutes of travel, so travel remains a collectible system rather than a trade route.",
+    `- **Smuggling is closed.** A UK round trip pays ${money(probes.smuggling.instantSale)} for ${short(probes.smuggling.spentOnGoods)} of stock and ${short(probes.smuggling.travelFees)} of flights: **${signedShort(probes.smuggling.instantProfit)}**, or ${signedShort(probes.smuggling.perHour)} an hour. The counter pays half an item's normal price, so carrying goods home to dump them there loses money; travel stays a collectible system rather than a trade route, and profit lives on the player market.`,
     "- **Fight losses** are the only sink that grows with activity, and rival cash is generated with the rival, so the mug win/loss columns cancel.");
 
   p("## 9. Method and caveats",
