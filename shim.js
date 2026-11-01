@@ -66,7 +66,12 @@
     jp_sword: { id: "jp_sword", name: "Katana", cat: "collectible", price: 56600, desc: "Folded steel, export banned." },
     jp_neon: { id: "jp_neon", name: "Neon Sign", cat: "collectible", price: 23300, desc: "A bar sign that hums." },
     ch_gold: { id: "ch_gold", name: "Gold Bar", cat: "collectible", price: 227300, desc: "Heavy. Very, very heavy." },
-    za_diamond: { id: "za_diamond", name: "Rough Diamond", cat: "collectible", price: 143900, desc: "Uncut and entirely undocumented." }
+    za_diamond: { id: "za_diamond", name: "Rough Diamond", cat: "collectible", price: 143900, desc: "Uncut and entirely undocumented." },
+    mx_sombrero: { id: "mx_sombrero", name: "Charro Sombrero", cat: "collectible", price: 11000, desc: "Felt and gold braid. Impossible to fold." },
+    jp_lacquer: { id: "jp_lacquer", name: "Lacquer Box", cat: "collectible", price: 38000, desc: "Urushi, thirty coats, brittle as glass." },
+    za_beads: { id: "za_beads", name: "Trade Beads", cat: "collectible", price: 7200, desc: "Glass beads older than the borders." },
+    za_wine: { id: "za_wine", name: "Pinotage Crate", cat: "collectible", price: 16000, desc: "Six bottles, no export stamp." },
+    ch_watch: { id: "ch_watch", name: "Chronograph", cat: "collectible", price: 96000, desc: "Swiss, numbered, on no register anywhere." }
   };
 
   var SHOPS = {
@@ -177,14 +182,42 @@
     { id: "nightfall", name: "Nightfall", req: 10, blurb: "Nobody has met the top of the chain and come back.", perks: { gym: 0.05, crime: 0.05, xp: 0.1, life: 0.05 } }
   ];
 
+  /* A destination buys at 68% of what the item is worth at home, and the flight
+     is now long enough that a return trip is a decision rather than a reflex.
+     Fifteen foreign items exist across the six countries, which is exactly one
+     manifest: the exchange centre wants one of each, so a full manifest is a
+     world tour, not a shopping trip to the cheapest shelf. */
   var DESTS = [
-    { id: "uk", name: "United Kingdom", minutes: 8, blurb: "Rain, history, and cheap antiques.", items: [{ id: "uk_plush", price: 4560 }, { id: "uk_watch", price: 11450 }] },
-    { id: "canada", name: "Canada", minutes: 6, blurb: "Polite borders and easily resold kitsch.", items: [{ id: "ca_syrup", price: 4550 }, { id: "ca_moose", price: 8730 }] },
-    { id: "mexico", name: "Mexico", minutes: 14, blurb: "Craft goods and a relaxed customs office.", items: [{ id: "mx_figurine", price: 9160 }, { id: "mx_bracelet", price: 20300 }] },
-    { id: "japan", name: "Japan", minutes: 24, blurb: "Export-controlled steel and neon.", items: [{ id: "jp_sword", price: 34400 }, { id: "jp_neon", price: 14200 }] },
-    { id: "southafrica", name: "South Africa", minutes: 60, blurb: "Rough stones with clean paperwork.", items: [{ id: "za_diamond", price: 88400 }] },
-    { id: "switzerland", name: "Switzerland", minutes: 95, blurb: "A clinic that fixes your head for a fee.", items: [{ id: "ch_gold", price: 139500 }] }
+    { id: "uk", name: "United Kingdom", minutes: 18, blurb: "Rain, history, and cheap antiques.", items: [{ id: "uk_plush", price: 5148 }, { id: "uk_watch", price: 12866 }] },
+    { id: "canada", name: "Canada", minutes: 15, blurb: "Polite borders and easily resold kitsch.", items: [{ id: "ca_syrup", price: 5046 }, { id: "ca_moose", price: 9758 }] },
+    { id: "mexico", name: "Mexico", minutes: 32, blurb: "Craft goods and a relaxed customs office.", items: [{ id: "mx_figurine", price: 10268 }, { id: "mx_bracelet", price: 22644 }, { id: "mx_sombrero", price: 7480 }] },
+    { id: "japan", name: "Japan", minutes: 55, blurb: "Export-controlled steel and neon.", items: [{ id: "jp_sword", price: 38488 }, { id: "jp_neon", price: 15844 }, { id: "jp_lacquer", price: 25840 }] },
+    { id: "southafrica", name: "South Africa", minutes: 95, blurb: "Rough stones with clean paperwork.", items: [{ id: "za_diamond", price: 97852 }, { id: "za_beads", price: 4896 }, { id: "za_wine", price: 10880 }] },
+    { id: "switzerland", name: "Switzerland", minutes: 120, blurb: "A clinic that fixes your head for a fee.", items: [{ id: "ch_gold", price: 154564 }, { id: "ch_watch", price: 65280 }] }
   ];
+
+  /* What is actually on the table when you land abroad. Three or four big
+     pieces and a heap of trinkets, refilling on a clock: one trip cannot empty
+     a country, and a player cannot run the same route from dawn to dusk. It is
+     the same idea as a shop shelf, and it is what stops an unlimited abroad
+     supply from pumping the home price every time somebody books a flight. */
+  var DEST_STOCK = {
+    uk_plush: { cap: 6, every: 40 },
+    uk_watch: { cap: 3, every: 100 },
+    ca_syrup: { cap: 6, every: 40 },
+    ca_moose: { cap: 3, every: 100 },
+    mx_figurine: { cap: 5, every: 50 },
+    mx_bracelet: { cap: 2, every: 150 },
+    mx_sombrero: { cap: 5, every: 50 },
+    jp_sword: { cap: 2, every: 170 },
+    jp_neon: { cap: 4, every: 90 },
+    jp_lacquer: { cap: 2, every: 170 },
+    za_diamond: { cap: 2, every: 300 },
+    za_beads: { cap: 5, every: 60 },
+    za_wine: { cap: 3, every: 100 },
+    ch_gold: { cap: 2, every: 300 },
+    ch_watch: { cap: 2, every: 300 }
+  };
 
   var MERITS = [
     { id: "gym", name: "Gym Gains", desc: "+4% gains from every training session.", max: 10 },
@@ -233,6 +266,230 @@
   var FIGHT_MUG_PCT = 0.15;
   var TRAVEL_COST = 1200, TRAVEL_CAP = 15, TRAVEL_LEVEL = 15, REHAB_COST = 8000;
   var BAG_CAP = 15, JOB_POINT_MAX = 20;
+
+  /* ------------------------------------------------------------- mercenary
+     Travel pays through the player market: you buy abroad at 68% of home
+     value, carry it home and ask a real buyer a real price. The exchange
+     centre is the reason the whole tour is worth flying: one of every foreign
+     item, all fifteen, becomes a Mercenary Coin manifest.
+
+     Coins buy the only gear in the game that is never sold for cash. That is
+     the whole trick. A trip's profit is made on the player market, where a
+     buyer pays; coins are spend-only, account-bound and never convert back to
+     dollars, so the armory cannot become a printer no matter how good it gets.
+
+     Supply and profit are both elastic, and both grow slower than the city:
+       - quantity: each design opens 4 commissions, plus one for every 4
+         manifests exchanged, capped at 24. Supply follows the sink, always
+         trailing it.
+       - profit: each piece of a design costs 10% more than the last, so the
+         early buyer pockets the spread and the late one pays fair value, while
+         a piece that has actually been carried into fights is worth more back
+         (to a cap) than one that sat in the locker. */
+  var SET_ITEMS = [
+    "uk_plush", "uk_watch", "ca_syrup", "ca_moose",
+    "mx_figurine", "mx_bracelet", "mx_sombrero",
+    "jp_sword", "jp_neon", "jp_lacquer",
+    "za_diamond", "za_beads", "za_wine",
+    "ch_gold", "ch_watch"
+  ];
+  var SET_COINS = 120;
+  var MERC_LEVEL = TRAVEL_LEVEL;
+
+  var GEAR_TIERS = [
+    { id: "green", name: "Green", pct: 3, coins: 15, color: "#46c46a" },
+    { id: "blue", name: "Blue", pct: 6, coins: 30, color: "#4a9dff" },
+    { id: "purple", name: "Purple", pct: 10, coins: 50, color: "#a86bff" },
+    { id: "yellow", name: "Yellow", pct: 15, coins: 75, color: "#ffc447" },
+    { id: "red", name: "Red", pct: 22, coins: 110, color: "#ff5a4d" }
+  ];
+
+  /* Weapons trade strength against speed by kind, never above their tier: a
+     red blade is the best thing in its lane, not a replacement for the shop's
+     AK-47. Armory pieces trade defence against dexterity the same way. */
+  var GEAR_KINDS = [
+    { id: "melee", name: "Melee", share: 0.6,
+      names: ["Katana", "Katana", "Katana", "Katana", "Katana"] },
+    { id: "long", name: "Long Range", share: 0.4,
+      names: ["Sawn-Off .22", "Marksman Carbine", "Longslide .50", "Railpiercer", "Helios Beam Rifle"] },
+    { id: "short", name: "Short Range", share: 0.5,
+      names: ["Bone Shiv", "Stun Baton", "Auto-9 Machine Pistol", "Ripcore Shotgun", "Singularity Cutter"] }
+  ];
+  /* Armour comes in five slots and one piece of each fits at a time. The
+     weights add up to 1, so a full red suit is exactly as strong as the single
+     red suit used to be: five commissions to reach it, one coin sink either
+     way. */
+  var ARMOR_KINDS = [
+    { id: "helmet", name: "Helmet", share: 0.2,
+      names: ["Scrap Helm", "Riot Helmet", "Spotter's Visor", "Bastion Crest", "Warlord's Aegis"] },
+    { id: "chest", name: "Chest", share: 0.3,
+      names: ["Padded Longcoat", "Kevlar Weave", "Reactive Plate", "Bulwark Exoshell", "Aegis Bastion"] },
+    { id: "gloves", name: "Gloves", share: 0.15,
+      names: ["Work Gloves", "Grip Tape Wraps", "Shock Knuckles", "Ripper Gauntlets", "Voidgrip Talons"] },
+    { id: "boots", name: "Boots", share: 0.15,
+      names: ["Steel Toes", "Runner Boots", "Silent Treads", "Talon Greaves", "Riftwalkers"] },
+    { id: "trousers", name: "Trousers", share: 0.2,
+      names: ["Denim Plates", "Armoured Cargos", "Flex Weave Legs", "Servo Greaves", "Titan Greaves"] }
+  ];
+
+  var GEAR = {};
+  (function () {
+    var i, t, tier;
+    for (i = 0; i < GEAR_KINDS.length; i++) {
+      var kind = GEAR_KINDS[i];
+      for (t = 0; t < GEAR_TIERS.length; t++) {
+        tier = GEAR_TIERS[t];
+        GEAR["w_" + kind.id + "_" + tier.id] = {
+          key: "w_" + kind.id + "_" + tier.id,
+          slot: "weapon", kind: kind.id, name: kind.names[t], tier: tier.id,
+          coins: tier.coins,
+          strength: Math.round(tier.pct * kind.share * 10) / 10,
+          speed: Math.round(tier.pct * (1 - kind.share) * 10) / 10,
+          blurb: "Tier " + tier.name + " " + kind.name.toLowerCase() + " piece."
+        };
+      }
+    }
+    for (i = 0; i < ARMOR_KINDS.length; i++) {
+      var akind = ARMOR_KINDS[i];
+      for (t = 0; t < GEAR_TIERS.length; t++) {
+        tier = GEAR_TIERS[t];
+        GEAR["a_" + akind.id + "_" + tier.id] = {
+          key: "a_" + akind.id + "_" + tier.id, slot: "armor", kind: akind.id,
+          name: akind.names[t], tier: tier.id,
+          coins: tier.coins,
+          defense: Math.round(tier.pct * akind.share * 0.6 * 10) / 10,
+          dexterity: Math.round(tier.pct * akind.share * 0.4 * 10) / 10,
+          blurb: "Tier " + tier.name + " " + akind.name.toLowerCase() + " piece."
+        };
+      }
+    }
+  })();
+
+  var GEAR_PRICE_STEP = 0.1, GEAR_PRICE_CAP = 2.5;
+  var GEAR_CAP_BASE = 4, GEAR_SETS_PER_SLOT = 4, GEAR_CAP_MAX = 24;
+  var GEAR_REFUND_SHARE = 0.7, GEAR_REFUND_MAX = 1.2, GEAR_SERVICE_FULL = 300;
+
+  function gearTier(id) {
+    for (var i = 0; i < GEAR_TIERS.length; i++) if (GEAR_TIERS[i].id === id) return GEAR_TIERS[i];
+    return GEAR_TIERS[0];
+  }
+  function gearMade(s, key) { return (s.merc.made && s.merc.made[key]) || 0; }
+  // Every piece of a design costs a little more than the last, up to 2.5x, so
+  // the profit is front-loaded and the back of the run is a fair purchase.
+  function gearCost(s, key) {
+    var g = GEAR[key];
+    if (!g) return 0;
+    var mult = Math.min(GEAR_PRICE_CAP, 1 + GEAR_PRICE_STEP * gearMade(s, key));
+    return Math.max(1, Math.round(g.coins * mult));
+  }
+  // Supply trails the sink: more manifests, more commissions, never faster.
+  function gearCap(s) {
+    return Math.min(GEAR_CAP_MAX, GEAR_CAP_BASE + Math.floor((s.merc.sets || 0) / GEAR_SETS_PER_SLOT));
+  }
+  // Profit growth: service on the piece raises what the agency pays back, to a
+  // hard cap, so gear rewards use and can never become a savings account.
+  function gearRefund(piece) {
+    var paid = piece.paid || 0;
+    var bonus = Math.min(1, (piece.service || 0) / GEAR_SERVICE_FULL);
+    return Math.max(1, Math.round(paid * (GEAR_REFUND_SHARE + (GEAR_REFUND_MAX - GEAR_REFUND_SHARE) * bonus)));
+  }
+  function gearBonus(s) {
+    var out = { strength: 0, speed: 0, defense: 0, dexterity: 0 };
+    if (!s.merc || !s.merc.gear || !s.merc.gear.length) return out;
+    var eq = s.merc.equipped || {};
+    for (var i = 0; i < s.merc.gear.length; i++) {
+      var piece = s.merc.gear[i], g = GEAR[piece.key];
+      if (!g) continue;
+      if (piece.serial !== eq[gearSlotId(g)]) continue;
+      out.strength += (g.strength || 0) / 100;
+      out.speed += (g.speed || 0) / 100;
+      out.defense += (g.defense || 0) / 100;
+      out.dexterity += (g.dexterity || 0) / 100;
+    }
+    return out;
+  }
+  // One fight won while a piece is equipped is one unit of service.
+  function gearService(s, wins) {
+    if (!s.merc || !s.merc.gear) return;
+    var eq = s.merc.equipped || {};
+    for (var i = 0; i < s.merc.gear.length; i++) {
+      var piece = s.merc.gear[i], g = GEAR[piece.key];
+      if (g && piece.serial === eq[gearSlotId(g)]) piece.service = (piece.service || 0) + (wins || 1);
+    }
+  }
+  // A weapon hangs in one slot; each armour kind has a ring of its own.
+  function gearSlotId(g) { return g.slot === "weapon" ? "weapon" : g.kind; }
+  function emptyEquipped() {
+    return { weapon: null, helmet: null, chest: null, gloves: null, boots: null, trousers: null };
+  }
+  function mercOf(s) {
+    if (!s.merc) s.merc = { coins: 0, sets: 0, gear: [], made: {}, equipped: emptyEquipped() };
+    if (!s.merc.made) s.merc.made = {};
+    if (!s.merc.gear) s.merc.gear = [];
+    if (!s.merc.equipped) s.merc.equipped = emptyEquipped();
+    var k;
+    for (k in emptyEquipped()) if (!(k in s.merc.equipped)) s.merc.equipped[k] = null;
+    // saves from before the armory had slots kept one suit keyed "a_<tier>"
+    if (s.merc.equipped.armor) {
+      if (!s.merc.equipped.chest) s.merc.equipped.chest = s.merc.equipped.armor;
+      delete s.merc.equipped.armor;
+    }
+    for (var gi = 0; gi < s.merc.gear.length; gi++) {
+      var gp = s.merc.gear[gi];
+      if (/^a_(green|blue|purple|yellow|red)$/.test(gp.key)) gp.key = "a_chest_" + gp.key.slice(2);
+    }
+    for (k in s.merc.made) {
+      if (/^a_(green|blue|purple|yellow|red)$/.test(k)) {
+        s.merc.made["a_chest_" + k.slice(2)] = (s.merc.made["a_chest_" + k.slice(2)] || 0) + s.merc.made[k];
+        delete s.merc.made[k];
+      }
+    }
+    if (typeof s.merc.coins !== "number") s.merc.coins = 0;
+    if (typeof s.merc.sets !== "number") s.merc.sets = 0;
+    return s.merc;
+  }
+  function gearPiece(s, serial) {
+    var m = mercOf(s);
+    for (var i = 0; i < m.gear.length; i++) if (m.gear[i].serial === serial) return m.gear[i];
+    return null;
+  }
+
+  /* ------------------------------------------------------- foreign shelves */
+  function destStockCfg(id) { return DEST_STOCK[id] || { cap: 6, every: 60 }; }
+  function destShelf(s, id) {
+    if (!s.destStock) s.destStock = {};
+    var row = s.destStock[id];
+    if (!row) row = s.destStock[id] = { qty: destStockCfg(id).cap, at: Date.now() };
+    return row;
+  }
+  function restockDests(s, now) {
+    now = now || Date.now();
+    if (!s.destStock) s.destStock = {};
+    for (var id in DEST_STOCK) {
+      if (!Object.prototype.hasOwnProperty.call(DEST_STOCK, id)) continue;
+      var cfg = DEST_STOCK[id], row = s.destStock[id];
+      if (!row) { s.destStock[id] = { qty: cfg.cap, at: now }; continue; }
+      if (row.qty >= cfg.cap) { row.qty = cfg.cap; row.at = now; continue; }
+      var every = cfg.every * MIN, since = now - (row.at || now);
+      var n = Math.floor(since / every);
+      if (n > 0) {
+        row.qty = Math.min(cfg.cap, (row.qty || 0) + n);
+        row.at = (row.at || now) + n * every;
+      }
+      if (row.qty >= cfg.cap) { row.qty = cfg.cap; row.at = now; }
+    }
+  }
+  // Whole units on the table, and how long until the next one is laid out.
+  function destHave(s, id) {
+    restockDests(s);
+    return Math.max(0, Math.floor(destShelf(s, id).qty + 1e-9));
+  }
+  function destNextMs(s, id) {
+    var cfg = destStockCfg(id), row = destShelf(s, id);
+    if (row.qty >= cfg.cap) return cfg.every * MIN;
+    var passed = Date.now() - (row.at || Date.now());
+    return Math.max(0, cfg.every * MIN - (passed % (cfg.every * MIN)));
+  }
   // One shift's worth of points every 25 minutes, and a shift pays this share of
   // the rank's listed wage. A job is steady income beside crime, not a mint.
   var JOB_POINT_MS = 25 * MIN;
@@ -1306,6 +1563,7 @@
     s.lastTick = now;
     driftMarket(s, dt);
     restockShops(s, now);
+    restockDests(s, now);
     processListings(s);
     processPropertyHoldings(s);
     processBank(s);
@@ -1609,6 +1867,8 @@
       news: [],
       hof: [],
       market: {},
+      destStock: {},
+      merc: { coins: 0, sets: 0, gear: [], made: {}, equipped: { weapon: null, armor: null } },
       propertyMarket: {},
       propertyCatalog: PROPERTIES,
       deeds: [],
@@ -1647,6 +1907,8 @@
 
   function upgradeState(s) {
     bankOf(s);
+    mercOf(s);
+    restockDests(s);
     if (!s.deeds) s.deeds = [];
     if (!s.deedSales) s.deedSales = [];
     if (!s.deedRents) s.deedRents = [];
@@ -1721,6 +1983,13 @@
       s.player.cash += 100000000;
       logEvent(s, "money", "+$100,000,000 arrived from nowhere in particular.");
       return {};
+    },
+
+    grantMerc: function (s) {
+      var m = mercOf(s);
+      m.coins += 100;
+      logEvent(s, "money", "+100 Mercenary Coins arrived from nowhere in particular.");
+      return { coins: 100, balance: m.coins };
     },
 
     refresh: function (s) {
@@ -1852,6 +2121,14 @@
       s.player.stats.attacks += 1;
 
       var p = s.player;
+      // Mercenary gear is a percentage on top of the stat you trained, and it
+      // stacks with the shop's weapon damage. A red blade is an edge in a
+      // fight, never a replacement for a trained body or a bought gun.
+      var gb = gearBonus(s);
+      var pStr = p.battle.strength * (1 + gb.strength);
+      var pSpd = p.battle.speed * (1 + gb.speed);
+      var pDef = p.battle.defense * (1 + gb.defense);
+      var pDex = p.battle.dexterity * (1 + gb.dexterity);
       var myWeapon = ITEMS[p.equipped.weapon] || { damage: 0 };
       var myArmor = ITEMS[p.equipped.armor] || { armor: 0 };
       var theirWeapon = ITEMS[rival.weapon] || { damage: 0 };
@@ -1870,7 +2147,7 @@
         return { dmg: Math.max(1, Math.round(dmg)), crit: crit };
       }
 
-      var iGoFirst = p.battle.speed + p.battle.dexterity >= rival.stats.speed + rival.stats.dexterity;
+      var iGoFirst = pSpd + pDex >= rival.stats.speed + rival.stats.dexterity;
       log.push(iGoFirst ? "You move first." : rival.name + " moves first.");
 
       while (myHp > 0 && theirHp > 0 && rounds < 24) {
@@ -1878,16 +2155,16 @@
         var order = iGoFirst ? ["you", "them"] : ["them", "you"];
         for (var o = 0; o < order.length && myHp > 0 && theirHp > 0; o++) {
           if (order[o] === "you") {
-            if (Math.random() < hitChance(p.battle.speed, rival.stats.dexterity)) {
-              var r = damage(p.battle.strength, myWeapon.damage || 0, rival.stats.defense, 0);
+            if (Math.random() < hitChance(pSpd, rival.stats.dexterity)) {
+              var r = damage(pStr, myWeapon.damage || 0, rival.stats.defense, 0);
               theirHp -= r.dmg;
               log.push("You hit " + rival.name + " for " + r.dmg + (r.crit ? " (critical)" : "") + ".");
             } else {
               log.push("You miss " + rival.name + ".");
             }
           } else {
-            if (Math.random() < hitChance(rival.stats.speed, p.battle.dexterity)) {
-              var t = damage(rival.stats.strength, theirWeapon.damage || 0, p.battle.defense, myArmor.armor || 0);
+            if (Math.random() < hitChance(rival.stats.speed, pDex)) {
+              var t = damage(rival.stats.strength, theirWeapon.damage || 0, pDef, myArmor.armor || 0);
               myHp -= t.dmg;
               log.push(rival.name + " hits you for " + t.dmg + (t.crit ? " (critical)" : "") + ".");
             } else {
@@ -1908,6 +2185,10 @@
         s.player.xp += xp;
         s.player.stats.won += 1;
         s.player.stats.mugs += 1;
+        // A piece that has been carried through fights is worth more back at
+        // the agency than one that sat in the locker. Use is the only thing
+        // that grows its value, so parking gear earns nothing.
+        gearService(s, 1);
         missionAdd(s, "won", 1);
         var respect = 0;
         if (p.faction) {
@@ -1986,17 +2267,34 @@
         if (!entry) fail("They do not sell that here.");
         price = Math.max(1, Math.round(entry.price * (itemPrice(s, a.id) / item.price)));
         if ((s.player.travel.bag || []).reduce(function (n, x) { return n + x.qty; }, 0) + qty > TRAVEL_CAP) fail("Your bag only holds " + TRAVEL_CAP + " items.");
+        // What a country has on the table is finite. This is the whole reason a
+        // route cannot be ground from dawn to dusk: the flight is the clock, and
+        // so is the refill.
+        var onShelf = destHave(s, a.id);
+        if (onShelf < qty) {
+          fail(onShelf <= 0
+            ? "There are no " + item.name + " left in " + dest.name + " — the next one is out in " + Math.max(1, Math.ceil(destNextMs(s, a.id) / MIN)) + "m."
+            : "Only " + onShelf + " " + item.name + " left in " + dest.name + ".");
+        }
       }
       var total = price * qty;
       if (s.player.cash < total) fail("Not enough cash.");
       s.player.cash -= total;
-      if (a.source === "abroad") addItem(s.player.travel.bag, a.id, qty);
-      else giveItem(s, a.id, qty);
+      if (a.source === "abroad") {
+        addItem(s.player.travel.bag, a.id, qty);
+        var abroadRow = destShelf(s, a.id);
+        abroadRow.qty = Math.max(0, (abroadRow.qty || 0) - qty);
+        if (abroadRow.qty < destStockCfg(a.id).cap && !(abroadRow.at > 0)) abroadRow.at = Date.now();
+      } else giveItem(s, a.id, qty);
       if (shelfShop) {
         var shelf = shopShelf(s, shelfShop, a.id);
         shelf[a.id] = Math.max(0, shelf[a.id] - qty);
       }
-      trade(s, a.id, 1, qty, a.source === "abroad" ? 0.8 : 1);
+      // Buying abroad drains a foreign table, not the city's shelves, so the
+      // home mark barely notices. Importing used to be the biggest demand
+      // signal in the game, which is exactly why a repeat flight paid more
+      // every time instead of costing more.
+      trade(s, a.id, 1, qty, a.source === "abroad" ? 0.35 : 1);
       logEvent(s, "money", "Bought " + qty + "x " + item.name + " for " + fmt(total) + ".");
       return { item: a.id, qty: qty, cost: total };
     },
@@ -2411,6 +2709,82 @@
       return {};
     },
 
+    /* The exchange centre. One of every foreign item, all fifteen, becomes a
+       manifest worth SET_COINS. The goods are destroyed: this is the sink the
+       whole travel loop hangs on, and the reason a full tour is worth flying
+       rather than a reason to farm one cheap shelf. */
+    exchangeSet: function (s, a) {
+      if (s.player.level < MERC_LEVEL) fail("The exchange centre wants level " + MERC_LEVEL + ".");
+      if (abroad(s)) fail("The manifest desk is at home.");
+      var i, missing = 0;
+      for (i = 0; i < SET_ITEMS.length; i++) if (qtyOf(s, SET_ITEMS[i]) < 1) missing++;
+      if (missing > 0) {
+        fail("A manifest is one of each of the " + SET_ITEMS.length + " foreign items. You are missing " + missing + ".");
+      }
+      for (i = 0; i < SET_ITEMS.length; i++) {
+        takeItem(s.player.inventory, SET_ITEMS[i], 1);
+        // Handing the goods over is a sale to the desk, not to the city, so the
+        // home price cools only a little.
+        trade(s, SET_ITEMS[i], -1, 1, 0.4);
+      }
+      var m = mercOf(s);
+      m.coins += SET_COINS;
+      m.sets += 1;
+      logEvent(s, "good", "Exchanged a full manifest for " + SET_COINS + " Mercenary Coins.");
+      return { coins: SET_COINS, sets: m.sets, balance: m.coins };
+    },
+
+    /* Buying a commission is the only way gear enters the world. The price
+       climbs 10% with every piece made and the design closes at its cap, so the
+       first buyer of a run captures the spread and the last pays fair value. */
+    buyGear: function (s, a) {
+      var g = GEAR[a.key];
+      if (!g) fail("No such commission.");
+      if (s.player.level < MERC_LEVEL) fail("The armoury wants level " + MERC_LEVEL + ".");
+      if (abroad(s)) fail("The armoury does not ship abroad.");
+      var m = mercOf(s);
+      var made = gearMade(s, g.key), cap = gearCap(s);
+      if (made >= cap) {
+        fail("That commission is closed: " + made + " of " + cap + " made. Exchange manifests to open another slot.");
+      }
+      var cost = gearCost(s, g.key);
+      if (m.coins < cost) fail("That commission costs " + cost + " Mercenary Coins. You have " + m.coins + ".");
+      m.coins -= cost;
+      m.made[g.key] = made + 1;
+      var piece = { serial: uid("g"), key: g.key, paid: cost, service: 0, at: Date.now() };
+      m.gear.push(piece);
+      logEvent(s, "good", "Commissioned a " + g.name + " for " + cost + " Mercenary Coins.");
+      return { piece: piece, coins: m.coins };
+    },
+
+    /* Gear never sells for cash. It comes back as coins, at 70% of what it cost
+       plus up to half again for the fights it won, so the armory can be raided
+       for a different build without ever minting a dollar. */
+    sellGear: function (s, a) {
+      var m = mercOf(s);
+      var piece = gearPiece(s, a.serial);
+      if (!piece) fail("You do not own that piece.");
+      var back = gearRefund(piece);
+      var idx = m.gear.indexOf(piece);
+      m.gear.splice(idx, 1);
+      m.coins += back;
+      for (var ek in m.equipped) if (m.equipped[ek] === piece.serial) m.equipped[ek] = null;
+      logEvent(s, "money", "Traded a " + GEAR[piece.key].name + " back for " + back + " Mercenary Coins.");
+      return { coins: back, balance: m.coins };
+    },
+
+    equipGear: function (s, a) {
+      var m = mercOf(s);
+      var piece = gearPiece(s, a.serial);
+      if (!piece) fail("You do not own that piece.");
+      var g = GEAR[piece.key];
+      if (!g) fail("Unknown piece.");
+      var slot = gearSlotId(g);
+      m.equipped[slot] = m.equipped[slot] === piece.serial ? null : piece.serial;
+      logEvent(s, "info", (m.equipped[slot] ? "Equipped " : "Stowed ") + g.name + ".");
+      return { equipped: m.equipped };
+    },
+
     rehab: function (s) {
       if (!abroad(s) || s.player.travel.dest !== "switzerland") fail("The clinic is in Switzerland.");
       if (s.player.cash < REHAB_COST) fail("The clinic wants " + fmt(REHAB_COST) + " up front.");
@@ -2668,6 +3042,7 @@
       // not: they only move on a tick, so a countdown can tick down on the
       // shop screen without the market drifting just because you looked.
       restockShops(s);
+      restockDests(s);
       save(s);
       syncPrices(s);
       syncShops(s);
@@ -2744,6 +3119,32 @@
       people: function () { return bankPeople(state); },
       accountDaily: BANK_ACCOUNT_DAILY,
       fightMug: FIGHT_MUG_PCT
+    },
+    mercenary: {
+      tiers: GEAR_TIERS,
+      kinds: GEAR_KINDS,
+      armorKinds: ARMOR_KINDS,
+      gear: GEAR,
+      setItems: SET_ITEMS,
+      setCoins: SET_COINS,
+      manifest: SET_ITEMS.map(function (id) {
+        var found = null;
+        for (var i = 0; i < DESTS.length; i++) {
+          for (var j = 0; j < DESTS[i].items.length; j++) {
+            if (DESTS[i].items[j].id === id) found = { where: DESTS[i].name, price: DESTS[i].items[j].price };
+          }
+        }
+        return { id: id, name: ITEMS[id].name, home: ITEMS[id].price, dest: found ? found.where : "", abroad: found ? found.price : 0 };
+      }),
+      level: MERC_LEVEL,
+      cost: function (key) { return gearCost(state, key); },
+      cap: function () { return gearCap(state); },
+      made: function (key) { return gearMade(state, key); },
+      refund: function (serial) { var p = gearPiece(state, serial); return p ? gearRefund(p) : 0; },
+      bonus: function () { return gearBonus(state); },
+      price: function (id) { return itemPrice(state, id); },
+      have: function (id) { return qtyOf(state, id); },
+      dest: function (id) { return { have: destHave(state, id), nextMs: destNextMs(state, id) }; }
     },
     reload: function () { state = null; return getState(); },
     reset: function () { try { localStorage.removeItem(SAVE_KEY); } catch (e) {} state = null; return getState(); }
@@ -3744,6 +4145,520 @@
         }
       }
     }, 4000);
+
+    paint();
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", mount);
+  } else {
+    mount();
+  }
+})();
+/* === The Mercenary Exchange ===
+   Travel pays on the player market; the armory is what makes a full world
+   tour worth flying. One of every foreign item becomes a Mercenary Coin
+   manifest, coins commission gear that is never sold for cash, and both the
+   number of commissions and the profit on them grow more slowly than the city
+   does. Plain DOM, mounted into the page slot the app renders for the
+   Mercenary tab, so it survives React re-renders and works the same on a
+   phone. */
+(function () {
+  var tab = "exchange";
+  var slot = "melee";
+  var aslot = "helmet";
+  var mounted = false;
+  var panel = null;
+
+  function st() { return window.__rift && window.__rift.state; }
+  function api() { return (window.__rift && window.__rift.mercenary) || null; }
+  function merc() { return (st() && st().merc) || { coins: 0, sets: 0, gear: [], made: {}, equipped: {} }; }
+  function money(n) { return "$" + Math.round(n || 0).toLocaleString("en-US"); }
+  function esc(v) {
+    return String(v == null ? "" : v).replace(/[&<>"]/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c];
+    });
+  }
+  function clock(ms) {
+    if (!(ms > 0)) return "due now";
+    return Math.ceil(ms / 60000) + "m";
+  }
+  function pct(n) { return "+" + (Math.round((n || 0) * 10) / 10) + "%"; }
+
+  /* One icon system for the whole game, drawn in the same material as the
+     armour set: gunmetal shell, a pale specular band, amber accents and dark
+     recesses. Flat fills on a transparent 24-unit canvas, nothing inheriting
+     currentColor, and no icon casts a glow - glow belongs to premium gear.
+     Specs are "code:path" parts joined by |: s shell, m recess, h specular,
+     t metal, a amber, A lit amber, d edge. */
+  var ICON_MAT = {"s":"#4b5563","m":"#232932","h":"#c2cbd6","t":"#8b95a3","a":"#ff8a00","A":"#ffc46b","d":"#0b0e12"};
+  var ICON_G = {"home":"s:M4 21V10.4L12 3.4l8 7V21h-5.4v-6.2H9.4V21z|h:M4 10.4L12 3.4l8 7-1.4 1.6L12 5.8 5.4 12z|a:M13.4 21v-6.2h2.2V21z|t:M9.4 21v-2.4h5.2V21z","items":"s:M3.4 8.2L12 3l8.6 5.2v9.6L12 23l-8.6-5.2z|m:M6.6 9.9h10.8v5.4H6.6z|a:M10.4 11.2h3.2v2.8h-3.2z|h:M12 3l8.6 5.2-1.4.9L12 4.6 4.8 9.1 3.4 8.2z|t:M4.8 9.1L12 13.4l7.2-4.3v1.8L12 15.2 4.8 10.9z","awards":"s:M12 2.6l2.6 5.4 5.9.8-4.3 4.1 1.1 5.9L12 16l-5.3 2.8 1.1-5.9L3.5 8.8l5.9-.8z|a:M12 6.2l1.4 3 3.3.4-2.4 2.3.6 3.3-2.9-1.6-2.9 1.6.6-3.3-2.4-2.3 3.3-.4z|t:M9.4 18.4l1 3.6 1.6-1.4 1.6 1.4 1-3.6-2.6.9z","events":"s:M3.6 5.4h16.8v15.2H3.6z|h:M3.6 5.4h16.8v4.2H3.6z|a:M7.4 12.4h3.4v3.4H7.4z|m:M13.2 12.4h3.4v3.4h-3.4z|m:M7.4 17.2h9.2v1.8H7.4z|t:M6.2 3.4h2.2v3.6H6.2zM15.6 3.4h2.2v3.6h-2.2z","crimes":"s:M4.4 10.6C4.4 6.4 7.8 3.6 12 3.6s7.6 2.8 7.6 7v6.2c0 2.4-1.6 3.6-3.6 3.6H8c-2 0-3.6-1.2-3.6-3.6z|m:M6.8 9.4h10.4v3H6.8z|a:M8.2 10.2h3v1.4h-3zM13 10.2h3v1.4h-3z|h:M7 6.4c1.4-1.6 3.2-2.4 5-2.6 1.4-.2 2.8.2 4 1-2.2-.2-5.4.4-9 1.6z|t:M6.6 15.6h10.8v1.6H6.6z","gym":"m:M2.6 10.4h18.8v3.2H2.6z|s:M4.4 5.8h4v12.4h-4zM15.6 5.8h4v12.4h-4z|h:M4.4 5.8h1.5v12.4H4.4zM15.6 5.8h1.5v12.4h-1.5z|a:M9.6 9.2h4.8v5.6H9.6z|t:M1.2 8h2.2v7.8H1.2zM20.6 8h2.2v7.8h-2.2z","attack":"s:M7.6 21.4c-2.4-1.6-3.8-4-3.8-6.8V8.4c0-.9.8-1.6 1.7-1.6s1.7.7 1.7 1.6v3.4h.8V4.6c0-.9.8-1.6 1.7-1.6s1.7.7 1.7 1.6v5.6h.8V3.4c0-.9.8-1.6 1.7-1.6s1.7.7 1.7 1.6v6.8h.8V6c0-.9.8-1.6 1.7-1.6s1.7.7 1.7 1.6v8.6c0 3-1.6 5.6-4.4 7z|a:M8.2 14.4h6.6v2.6H8.2z|h:M9.6 5.4h1v4.8h-1z|t:M7.6 21.4h8.2l-.6 1.6H8.2z","market":"s:M3.8 8.4h16.4L19 21.4H5z|h:M3.8 8.4h16.4l-.2 2H4z|a:M9.4 8.4V7c0-1.5 1.2-2.6 2.6-2.6s2.6 1.1 2.6 2.6v1.4h-1.8V7c0-.5-.4-.8-.8-.8s-.8.3-.8.8v1.4z|m:M8.6 13.4h6.8v5.2H8.6z|t:M10 14.6h4v2.8h-4z","jobs":"s:M2.8 8.4h18.4v11.8H2.8z|h:M2.8 8.4h18.4v3H2.8z|a:M10.2 13.6h3.6v2.4h-3.6z|t:M9 8.4V6.6c0-.9.7-1.6 1.6-1.6h2.8c.9 0 1.6.7 1.6 1.6v1.8h-1.8V6.8h-2.4v1.6z","education":"s:M2.2 9L12 4.4 21.8 9 12 13.6z|m:M5.4 11.6l6.6 3.2 6.6-3.2v4.8L12 19.6l-6.6-3.2z|h:M2.2 9L12 4.4v2.1L3.9 9.4z|a:M11.2 6.6h1.6v5.4h-1.6z|t:M19.6 9.8h1.5v5.4l-2.2 1-.7-1.4 1.4-.6z","property":"s:M3 21V9.2L12 3l9 6.2V21z|h:M3 9.2L12 3l9 6.2-.9 1.4L12 5 3.9 10.6z|m:M10.2 21v-6.4h3.6V21z|a:M6 12.4h3v3H6zM15 12.4h3v3h-3z","travel":"s:M12 1.6c.7 0 1.2.6 1.2 1.3v4.6l8.2 5.4v2.6l-8.2-2.2v3.9l2.8 2.1v2.1L12 20.2l-4 1.2v-2.1l2.8-2.1v-3.9l-8.2 2.2v-2.6l8.2-5.4V2.9c0-.7.5-1.3 1.2-1.3z|h:M11.2 2.6h1.6v4.4h-1.6z|a:M10 12.2h4v2h-4z","faction":"s:M5.4 21V3.2h13.2l-2.8 5.4 2.8 5.4H7.2V21z|h:M7.2 3.2h11.4l-2.4 4.6-9 .4z|a:M7.2 9.6h8.2l1 1.4H7.2z|m:M3.4 3.2h2.6v19.4H3.4z","armory":"s:M12 2.2l8.6 3.4v7.2c0 4.8-3.4 7.9-8.6 9.6-5.2-1.7-8.6-4.8-8.6-9.6V5.6z|m:M12 4.4l6.8 2.7v5.7c0 3.5-2.4 5.8-6.8 7.3-4.4-1.5-6.8-3.8-6.8-7.3V7.1z|h:M12 2.2l8.6 3.4v2.2L12 4.5z|a:M12 8.4l4 4.4-1.6 1.6-2.4-2.6-2.4 2.6-1.6-1.6z|A:M11.1 13.4h1.8v2.8h-1.8z","jail":"s:M4.6 3.4h14.8v17.2H4.6z|m:M7 5.6h1.8v12.8H7zM11.1 5.6H13v12.8h-1.9zM15.2 5.6h1.8v12.8h-1.8z|a:M7 10.8h10v1.6H7z|h:M4.6 3.4h14.8v1.6H4.6z","hospital":"s:M4 3.4h16v17.2H4z|m:M7.4 6.6h9.2v10.8H7.4z|a:M10.6 8.6h2.8v3.4h3.4v2.8h-3.4v3.4h-2.8v-3.4H7.2v-2.8h3.4z|h:M4 3.4h16v1.4H4z","missions":"s:M12 2.6c5.2 0 9.4 4.2 9.4 9.4s-4.2 9.4-9.4 9.4S2.6 17.2 2.6 12 6.8 2.6 12 2.6z|m:M12 5.4c3.6 0 6.6 3 6.6 6.6s-3 6.6-6.6 6.6S5.4 15.6 5.4 12 8.4 5.4 12 5.4z|a:M12 8.4c2 0 3.6 1.6 3.6 3.6s-1.6 3.6-3.6 3.6S8.4 14 8.4 12 10 8.4 12 8.4z|t:M11.1 1h1.8v2.6h-1.8zM11.1 20.4h1.8V23h-1.8zM1 11.1h2.6v1.8H1zM20.4 11.1H23v1.8h-2.6z","newspaper":"s:M3.2 5.6h13.4v13.4H3.2z|m:M16.6 8.2h2.4c1 0 1.8.8 1.8 1.8v6.6c0 1.2-1 2.2-2.2 2.2h-2z|a:M5.2 7.6h6.4v4.6H5.2z|t:M5.2 13.6h9.4v1.5H5.2zM5.2 16.1h6.6V17.6H5.2z","hof":"s:M3.2 20.4l1.4-12 4.6 4 2.8-7.2 2.8 7.2 4.6-4 1.4 12z|h:M4.4 9.6l4.4 3.8 3.2-6.6v10.4H4.9z|a:M4.6 21.4h14.8v1.6H4.6z|A:M11.1 12.6h1.8v3.4h-1.8z","bank":"s:M2.6 21V9.4L12 3.4l9.4 6V21z|h:M2.6 9.4L12 3.4l9.4 6-1 1.6L12 5.4 3.6 11z|m:M6.2 12.4h2.2v6.2H6.2zM10.9 12.4h2.2v6.2h-2.2zM15.6 12.4h2.2v6.2h-2.2z|a:M10.9 12.4h2.2v2H10.9z|t:M2.6 19.2h18.8v1.8H2.6z","more":"s:M3.6 5.2h16.8v13.6H3.6z|m:M3.6 5.2h16.8v3.2H3.6z|h:M3.6 5.2h16.8v1H3.6z|a:M6.2 12h3.2v3.4H6.2zM10.4 12h3.2v3.4h-3.2zM14.6 12h3.2v3.4h-3.2z","saw":"s:M3.4 9.4h6.2l2 5.2-2 5.2H3.4z|h:M4.8 10.8h4v7.6h-4z|s:M11.6 11.6h4.8v2.2h-4.8z|m:M17.4 11.6h3.4l-1 2.2h-2.4z|a:M17.8 13.8l1.8 3.6-1.8.9-1.8-3.6z|t:M5.6 7.2h2.4v2.2H5.6z","coat":"s:M8.2 3.2l3.8 2.4 3.8-2.4 4.2 3.4-2.2 4.2v11H6.2v-11L4 6.6z|m:M12 5.6v16.2M9.2 10h5.6v2H9.2z|h:M8.2 3.2l1.4 1.2-1.2 2-1.4-1.2z|a:M10.6 13.4h2.8V16h-2.8z|t:M10.6 7.4h2.8v1.8h-2.8z","vest":"s:M8.4 3.2h2.8l.8 2.2h.2l.8-2.2h2.8l3.2 3v12.2l-4.4 2.4-4-.4-4 .4-4.4-2.4V6.2z|m:M12 5.4v14.6|h:M8.4 3.2h2.8l-.6 3.4H8.2zM15.6 3.2h-2.8l.6 3.4h2.4z|a:M5.4 9.6h2.6v4.2H5.4zM16 9.6h2.6v4.2H16z|A:M11.1 10.2h1.8v5h-1.8z","robot":"s:M5.4 7.6h13.2c1 0 1.8.8 1.8 1.8v8.4c0 1-.8 1.8-1.8 1.8H5.4c-1 0-1.8-.8-1.8-1.8V9.4c0-1 .8-1.8 1.8-1.8z|m:M7.8 11h3.2v3H7.8zM13 11h3.2v3H13z|a:M7.8 11h3.2v3H7.8zM13 11h3.2v3H13z|t:M11.1 2.4h1.8v3.4h-1.8z|h:M5.4 7.6h13.2v1.6H5.4z|m:M9.4 16.4h5.2v1.6H9.4z","syringe":"s:M4.2 19.8l4-4M2.6 21.4l2.2-2.2|m:M7.8 16.2l9.6-9.6 2 2-9.6 9.6z|h:M17.4 6.6l2-2 2 2-2 2z|a:M8.6 16.6l1.4 1.4-2 2-1.4-1.4z|t:M11.4 12.2l1.4 1.4-1.6 1.6-1.4-1.4z","droplet":"s:M12 2.2c3.6 4 6.2 7 6.2 10.6 0 3.6-2.8 6.4-6.2 6.4s-6.2-2.8-6.2-6.4C5.8 9.2 8.4 6.2 12 2.2z|h:M8.4 12.4c0-1.8 1-3.6 2.4-5.2-1.2 2-1.6 3.8-1.4 5.4z|a:M9.6 15.2h4.8v1.6H9.6z","pill":"s:M3.4 13.4l10-10c1.6-1.6 4-1.6 5.6 0l1.6 1.6c1.6 1.6 1.6 4 0 5.6l-10 10c-1.6 1.6-4 1.6-5.6 0l-1.6-1.6c-1.6-1.6-1.6-4 0-5.6z|h:M5.2 11.6l9.8-9.8 2 2-9.8 9.8z|a:M11.1 8.4l4.5 4.5-2 2-4.5-4.5z","cup":"s:M5.6 6.4h10.8l-1.4 14.2H7z|m:M16.4 8.6h2.8c1 0 1.8.8 1.8 1.8v2.4c0 2-1.6 3.4-3.6 3.4h-1.6|h:M6.8 6.4h2.2v14.2H6.8z|a:M8.6 10.2h5.4v2.2H8.6z|t:M4.4 21.4h13.2v1.6H4.4z|A:M12.4 2.4h1.6v3.2h-1.6z","ticket":"s:M2.8 7.4h18.4v3.2c-1.4 0-2.4 1.1-2.4 2.4s1 2.4 2.4 2.4v3.2H2.8v-3.2c1.4 0 2.4-1.1 2.4-2.4s-1-2.4-2.4-2.4z|m:M7.4 7.4h1.8v11.2H7.4z|a:M11.4 10.4h6.6v1.8h-6.6zM11.4 14h4.4v1.8h-4.4z|t:M3.6 8.2h3V10h-3z","teddy":"s:M7.4 5.2a2.2 2.2 0 1 0 0 4.4 2.2 2.2 0 0 0 0-4.4zM16.6 5.2a2.2 2.2 0 1 0 0 4.4 2.2 2.2 0 0 0 0-4.4z|s:M12 6.6c4 0 6.8 2.8 6.8 6.4 0 3.6-2.6 6-6.8 6s-6.8-2.4-6.8-6c0-3.6 2.8-6.4 6.8-6.4z|m:M9 12.4h2v1.8H9zM13 12.4h2v1.8h-2z|a:M11.1 15.4h1.8V17h-1.8z|t:M10.6 18.6h2.8v1.6h-2.8z","moai":"s:M6.4 3.2h11.2c1.4 0 2.4 1 2.4 2.4v13.2c0 1.2-1 2.2-2.2 2.2H6.2C5 21 4 20 4 18.8V5.6c0-1.4 1-2.4 2.4-2.4z|m:M7.4 6.6h9.2v3.2H7.4z|h:M7.4 6.6h2.4v3.2H7.4z|a:M8.6 12.4h6.8v2.6H8.6z|A:M10.4 16.4h3.2v2H10.4z","ring":"s:M12 9.4c4 0 7.2 3.2 7.2 7.2S16 23.8 12 23.8 4.8 20.6 4.8 16.6 8 9.4 12 9.4z|m:M12 11.6c2.8 0 5 2.2 5 5s-2.2 5-5 5-5-2.2-5-5 2.2-5 5-5z|a:M12 13.6c1.6 0 3 1.4 3 3s-1.4 3-3 3-3-1.4-3-3 1.4-3 3-3z|h:M9.6 3.4l2.4-2 2.4 2-1.2 4.6h-2.4z|A:M11.2 6.4h1.6v3h-1.6z","bulb":"s:M12 2.2a6.4 6.4 0 0 1 3.4 11.8v2.4H8.6v-2.4A6.4 6.4 0 0 1 12 2.2z|m:M8.6 17.4h6.8v1.8H8.6zM9.4 20.2h5.2v1.8H9.4z|h:M9.4 6.4c.8-1.2 2-1.8 3.2-1.8-1.6.6-2.6 1.6-3.2 3z|a:M10.6 9.6h2.8v4.4h-2.8z","coin":"s:M12 2.6c5.2 0 9.4 4.2 9.4 9.4s-4.2 9.4-9.4 9.4S2.6 17.2 2.6 12 6.8 2.6 12 2.6z|h:M12 4.6c4 0 7.4 3.4 7.4 7.4l-2 .2c0-3-2.4-5.6-5.4-5.6z|a:M10.4 8.4h3.2v7.2h-3.2z|A:M11.2 6h1.6v12h-1.6z","gem":"s:M12 2.2l7.4 4.6 2.2 5.6L12 22 1.8 12.4 4 6.8z|h:M12 2.2l3.6 4.6L12 22 8.4 6.8z|a:M4.6 10.2h14.8v1.8H4.6z|A:M6.4 6.6h4L12 9H7.2z","box":"s:M3.4 7.2h17.2v13.6H3.4z|m:M3.4 7.2l3.2-3.6h10.8l3.2 3.6z|h:M3.4 7.2h17.2v1.8H3.4z|a:M10.4 7.2h3.2v6.4h-3.2z|t:M3.4 12.6h17.2v1.4H3.4z","wine":"s:M7.4 2.6h9.2l-.8 7.2c-.2 2.2-1.8 3.6-3.8 3.6s-3.6-1.4-3.8-3.6z|m:M11.1 13.4h1.8v5.4h-1.8z|s:M7.4 20.4h9.2v2.4H7.4z|h:M8.6 3.8h2.4l-.4 4.2H8.8z|a:M8 8.4h8v1.6H8z","trophy":"s:M6.4 3.2h11.2v5.2c0 3.6-2.4 6-5.6 6s-5.6-2.4-5.6-6z|m:M6.4 4.4H3.2v2.8c0 2.2 1.4 3.6 3.6 3.6M17.6 4.4h3.2v2.8c0 2.2-1.4 3.6-3.6 3.6|a:M11.1 13.6h1.8v4.4h-1.8z|t:M7.4 18h9.2v2.2H7.4zM6 20.8h12v2.2H6z|h:M7.6 3.2h2.2v4h-2.2z","chain":"s:M4.2 9.4h5.6c1.4 0 2.6 1.2 2.6 2.6s-1.2 2.6-2.6 2.6H4.2C2.8 14.6 1.6 13.4 1.6 12s1.2-2.6 2.6-2.6zM14.2 9.4h5.6c1.4 0 2.6 1.2 2.6 2.6s-1.2 2.6-2.6 2.6h-5.6c-1.4 0-2.6-1.2-2.6-2.6s1.2-2.6 2.6-2.6z|m:M9.4 11.1h5.2v1.8H9.4z|a:M3.2 11.1h4.4v1.8H3.2z|A:M16.4 11.1h4.4v1.8h-4.4z","chart":"s:M3.4 13.4h3.2v7.4H3.4zM9 8.6h3.2v12.2H9z|m:M14.6 3.4h3.2v17.4h-3.2z|a:M2.2 21.2h19.6v1.8H2.2z|h:M9.4 9.6h1.2v4.4H9.4z|t:M14.8 4.4h1.2v5h-1.2z","glove":"s:M7.4 21.4c-2.6-1.6-4-4.2-4-7V8.4c0-1 .8-1.8 1.8-1.8s1.8.8 1.8 1.8v3.2h.8V4.4c0-1 .8-1.8 1.8-1.8s1.8.8 1.8 1.8v6.2h.8V3.4c0-1 .8-1.8 1.8-1.8s1.8.8 1.8 1.8v7.2h.8V6.2c0-1 .8-1.8 1.8-1.8s1.8.8 1.8 1.8v8.6c0 3-1.8 5.6-4.6 6.8z|m:M4.4 15.4h11.4v2.4H4.4z|a:M6.4 13.4h4.2v3.4H6.4z|t:M11.6 18.6h4.2v1.8h-4.2z","store":"s:M3 9.4h18v12.2H3z|m:M2.2 4.6h19.6l1 4.8H1.2z|h:M4.4 9.4h4v6.2h-4z|a:M10.4 11.4h3.2v5.4h-3.2z|t:M15.4 9.4h4v4.2h-4z|A:M4.4 17.4h15.2V21H4.4z","axe":"s:M11.4 21.4l-1.8-1.8L18 5.2l1.8 1.8z|m:M14.4 2.4l7 7-3.4 3.4-7-7z|h:M16 3.8l5.6 5.6-1.4 1.4-5.6-5.6z|a:M9.4 15.4l2.2 2.2-1.6 1.6-2.2-2.2z|t:M3.4 19.2l2.6-2.6 2.2 2.2-2.6 2.6z","check":"s:M3.2 11.2l4.6-4.6 4.4 4.4 7.4-7.4 2.6 2.6-10 10z|h:M4.6 11.2l3.2-3.2 1.4 1.4-3.2 3.2z|a:M13.4 15.6h8v2.4h-8z","pin":"s:M12 2.2c3.6 0 6.6 3 6.6 6.6 0 4.6-6.6 12.2-6.6 12.2S5.4 13.4 5.4 8.8c0-3.6 3-6.6 6.6-6.6z|m:M12 6c1.6 0 2.8 1.2 2.8 2.8S13.6 11.6 12 11.6 9.2 10.4 9.2 8.8 10.4 6 12 6z|a:M11.1 16.4h1.8v3.2h-1.8z|h:M8.4 5.6c.8-1 2-1.6 3.2-1.6-1.4.6-2.4 1.4-3.2 2.6z","folder":"s:M2.6 6.4h6.6l2 2.4h10.2v12.4H2.6z|m:M2.6 10.4h18.8v10.8H2.6z|h:M2.6 6.4h6.6l2 2.4H2.6z|a:M5.4 13.4h7.2v1.8H5.4zM5.4 16.4h4.8v1.8H5.4z|t:M17.4 12.4h2.6v4h-2.6z","cash":"s:M2.4 6.2h19.2v11.6H2.4z|m:M5 8.6h6.4v6.8H5z|h:M2.4 6.2h19.2v1.6H2.4z|a:M13.6 10h2.8v2.6h-2.8zM17.4 10h2.8v2.6h-2.8z|t:M13.6 14h6.6v1.6h-6.6z","siren":"s:M6.4 20.6c-2.4 0-4.2-1.8-4.2-4.2v-4.6C2.2 7.4 6.6 3.4 12 3.4s9.8 4 9.8 8.4v4.6c0 2.4-1.8 4.2-4.2 4.2z|m:M5.6 13.4h12.8v4.2H5.6z|a:M6.6 14.4h3.6v3.2H6.6z|A:M11.4 14.4h3.6v3.2h-3.6z|h:M8.4 6.4c1-1 2.4-1.6 3.8-1.8-1.6.8-2.8 1.6-3.6 2.8z|t:M3 21.4h18v1.6H3z","w_melee":"s:M3 20.8l4.2-4.2 2.6 2.6-4.2 4.2z|s:M7.6 16.4L16.4 5c1.2-1.6 3.2-1.9 4.2-.7l.6.8c.8 1.1.3 2.8-.9 4.3l-9 10.3z|h:M10.6 12.6l6.4-8.6 1.1.9-6.1 9.2z|m:M15 18.6l3.4-3.4 2.4 2.4-3.4 3.4z|t:M14.4 13.6l2.6 2.6-1.2 1.2-2.6-2.6z|a:M12.4 17.2l2.4 2.4-1.5 1.5-2.4-2.4z","w_long":"s:M1.8 11.4h3.4v2.8H1.8z|s:M5 10.2h3.4v4.4H5z|s:M8.2 9.4h9.2v4.6H8.2z|m:M17.2 10.2h4.4v2.2h-4.4z|m:M21.4 9.8h1.6v3h-1.6z|h:M9 9.4h6.6v1.2H9z|a:M9.6 11.4h2.8v1.8H9.6z|m:M10.4 14h3.2l-.5 4.2h-2.7z|m:M14.6 14h2.6l-1.2 4.4h-2.4z|t:M15.6 12.6h2l-.6 1.6h-1.8z|m:M9.6 12.4h2.2v1.6H9.6z","w_short":"s:M3.2 6.6h14.4v5H3.2z|m:M17.6 7.4h3.2v3.4h-3.2z|h:M4 6.6h9.6v1.3H4z|a:M5.6 8h3.2v2.2H5.6z|s:M10.6 11.6h4.2l-2.3 8.4H8.6z|t:M9.2 12.6h2v2.4H9.2z|m:M6.8 15.2h1v2.6h-1z|t:M14.6 6.6h1.4v1.6h-1.4z|m:M11 19.4h3.4l.4 1.6h-3.4z","w_melee_h":"t:M9.2 14.4l2.6 2.6-2.2 2.6-2.6-2.6z","w_melee_m":"a:M13.6 15.8l2 2-1.6 1.8-2-2z","w_melee_x":"A:M16.6 6.4l2-2 1.4 1.4-2 2z","w_long_h":"t:M11 6.8h6.2v2.4H11zM11.6 9.2h1.4v1.2h-1.4zM15.2 9.2h1.4v1.2h-1.4z","w_long_m":"m:M10.6 14.2h3.4l-.5 4h-2.8z","w_long_x":"a:M20.2 8.6h2.2v1.4h-2.2zM20.2 13.4h2.2v1.4h-2.2z","w_short_h":"t:M9.4 4.4h5.4v2H9.4zM10 6.4h1.2v.8h-1.2zM12.8 6.4H14v.8h-1.2z","w_short_m":"a:M12 12.6h1.8l-1 3.4h-1.6z","w_short_x":"m:M18.6 11.2h2.2v1.4h-2.2z","run":"s:M14.6 3.2a2.1 2.1 0 1 0 0 4.2 2.1 2.1 0 0 0 0-4.2z|s:M9.4 8.2l3.6-1.2 2.4 2.6 3 1-1 2.2-3.6-1.4-1.4 3 3.2 3.4-1.6 4.2-2.4-.9 1.2-3.2-4.4-4.2z|a:M6.4 13.2h2.6l2.6 3.6-2.2 1.4z|t:M15.6 16.8l2.4-1 1.4 3.4-2.4 1z","bandage":"s:M8.8 2.6l12.6 12.6-6.2 6.2L2.6 8.8z|m:M11.8 5.6l6.6 6.6-4.6 4.6L7.2 10.2z|a:M9.4 8.4l2.2 2.2-1.6 1.6-2.2-2.2zM12.6 11.6l2.2 2.2-1.6 1.6-2.2-2.2z","book":"s:M2.8 4.2h8.4c1 0 1.6.6 1.6 1.6v14c0-.9-.7-1.5-1.6-1.5H2.8z|s:M21.2 4.2h-8.4c-1 0-1.6.6-1.6 1.6v14c0-.9.7-1.5 1.6-1.5h8.4z|h:M3.8 5.4h6.6v1.4H3.8z|a:M17.6 6.8h2.2v7.6h-2.2z","bolt":"s:M13.4 2L5.4 13.6h5l-1.8 8.4 8.2-11.8h-5.2z|h:M12.6 4.6l-3.4 5h3.4z|a:M11 15.4h3.4l-2 3z","brain":"s:M12 4.2c1.2-1.6 4.6-1.8 5.6.6 2.2.4 3.4 2.2 3.4 4.2 1.6 1.2 1.6 3.6.4 4.8.6 3.2-2.2 5.6-5 4.6-1.2 1.6-4 1.8-5.2 0-2.8 1-5.6-1.4-5-4.6-1.2-1.2-1.2-3.6.4-4.8 0-2 1.2-3.8 3.4-4.2 1-2.4 4.4-2.2 5.6-.6z|m:M12 7.6v9.6M9 9.4c1.4.4 2 1.4 2 2.6M15 9.4c-1.4.4-2 1.4-2 2.6M9.4 14.4c1.2.2 1.8 1 1.8 2M14.6 14.4c-1.2.2-1.8 1-1.8 2|a:M11.2 5.2h1.6v3h-1.6z","heart":"s:M12 21.2C6.6 17.6 3 14.4 3 10.2 3 7 5.4 4.4 8.4 4.4c1.6 0 3 .8 3.6 2 .6-1.2 2-2 3.6-2 3 0 5.4 2.6 5.4 5.8 0 4.2-3.6 7.4-9 11z|h:M6.6 6.8c1.2-.6 2.4-.2 3 .8l-3.6 3.6c-.6-1.6-.4-3.6.6-4.4z|a:M14.6 9.2h2.4v2.4h-2.4z","meat":"s:M15.6 2.8c3 0 5.6 2.4 5.6 5.4 0 2.2-1.4 3.6-2.6 5.2-.6.8-.6 1.8-1.4 2.8L12.4 21c-2.6 1.4-5.6.4-6.6-2-1-2.2 0-4.6 2.2-5.4l4-1.4c.6-.2 1-.6 1.4-1.2l.4-4.4c.2-2.2 1-3.8 1.8-3.8z|m:M13.6 14.6l4.6 4.6-2 2-4.4-4.6z|h:M16.8 5.2c1.4 0 2.4 1 2.4 2.2l-4.2 1c0-1.8.6-3.2 1.8-3.2z|t:M9 16.4l2.4-1 1 2.4-2.6.8z","watch":"s:M12 3.2c4.8 0 8.8 4 8.8 8.8s-4 8.8-8.8 8.8S3.2 16.8 3.2 12 7.2 3.2 12 3.2z|m:M12 5.8c3.4 0 6.2 2.8 6.2 6.2S15.4 18.2 12 18.2 5.8 15.4 5.8 12 8.6 5.8 12 5.8z|a:M11.1 7.4h1.8v4.2h3v1.8h-4.8z|t:M9.8 1.2h4.4v1.9H9.8zM9.8 20.9h4.4v1.9H9.8z","info":"s:M12 2.6c5.2 0 9.4 4.2 9.4 9.4s-4.2 9.4-9.4 9.4S2.6 17.2 2.6 12 6.8 2.6 12 2.6z|m:M12 5.4c3.6 0 6.6 3 6.6 6.6s-3 6.6-6.6 6.6S5.4 15.6 5.4 12 8.4 5.4 12 5.4z|a:M11 7.2h2v2.2h-2zM11 10.8h2v6h-2z","purse":"s:M3.4 9.4h17.2l-1.6 11.2H5z|h:M3.4 9.4h17.2l-.2 1.6H3.6z|a:M9.4 9.4V7.8c0-1.4 1.2-2.4 2.6-2.4s2.6 1 2.6 2.4v1.6h-1.9V7.8c0-.4-.3-.6-.7-.6s-.7.2-.7.6v1.6z|m:M9.6 14.2h4.8v3.6H9.6z|t:M10.8 15.2h2.4v1.6h-2.4z","car":"s:M2.6 15.2l1.4-5.4c.4-1.4 1.4-2.2 2.8-2.2h10.4c1.4 0 2.4.8 2.8 2.2l1.4 5.4v3.2H2.6z|m:M5.4 12h13.2l-.9-2.6c-.2-.6-.6-.9-1.2-.9H7.5c-.6 0-1 .3-1.2.9z|h:M6 9.6h9.2l.5 1.4H5.6z|a:M4.4 15.4h2.6V17H4.4zM17 15.4h2.6V17H17z|t:M9.4 18.6h1.6v2.2H9.4zM13 18.6h1.6v2.2H13z","id":"s:M2.8 5h18.4v14H2.8z|m:M5.4 8.2h4.4v7.6H5.4z|h:M11.4 8.4h7.2v1.6h-7.2z|t:M11.4 11.4h7.2v1.6h-7.2z|a:M11.4 14.4h4.6V16h-4.6z|m:M7.6 12.6a1.8 1.8 0 1 0 0-3.6 1.8 1.8 0 0 0 0 3.6zM5.9 14.8c0-1 1.5-1.4 1.7-1.4h.1c.2 0 1.7.4 1.7 1.4z","glasses":"s:M2.4 9.6h7.6c.6 0 1 .4 1 1v2.2c0 2.2-1.4 3.6-3.6 3.6H6c-2.2 0-3.6-1.4-3.6-3.6zM14 9.6h7.6v3.2c0 2.2-1.4 3.6-3.6 3.6h-1.4c-2.2 0-3.6-1.4-3.6-3.6v-2.2c0-.6.4-1 1-1z|m:M10 11.4h4v1.6h-4z|h:M3.6 10.6h5.2v1.4H3.6zM15.2 10.6h5.2v1.4h-5.2z|a:M4.8 12.8h2.4v1.8H4.8zM16.4 12.8h2.4v1.8h-2.4z","bat":"s:M2.2 8.4c2.6-.4 4.4.6 6 2.2.8.8 1.4 1 2.2 1 .8 0 1.4-.2 2.2-1 1.6-1.6 3.4-2.6 6-2.2 1.4.2 2.2 1.4 1.8 2.6-.4 1.6-2 2.2-3.4 3-1.6.8-2 1.6-2.4 3.4-.2 1.4-1.4 2.2-2.6 1.6-.8-.4-1-1.2-1.6-1.2s-.8.8-1.6 1.2c-1.2.6-2.4-.2-2.6-1.6-.4-1.8-.8-2.6-2.4-3.4-1.4-.8-3-1.4-3.4-3-.4-1.2.4-2.4 1.8-2.6z|a:M7.4 10.2h2.2v1.8H7.4zM14.4 10.2h2.2v1.8h-2.2z|t:M11.1 11.6h1.8v3.6h-1.8z","lion":"s:M4.6 4.2l3.2 2.2c2.6-1 6-1 8.6 0l3.2-2.2-.6 4.4c.9 1.4 1.4 3 1.4 4.8 0 4.6-3.9 7.6-8.8 7.6S3.4 17.8 3.4 13.2c0-1.8.5-3.4 1.4-4.8z|m:M7.6 12.2h2.6v1.8H7.6zM13.8 12.2h2.6v1.8h-2.6z|a:M10.6 15.6h2.8l-1.4 1.6z|h:M6.6 6.6c.8-1.2 2.6-2 4.4-2.2-1.6.8-2.8 1.8-3.4 3.2z|t:M9.6 17.4h4.8v1.4H9.6z","wolf":"s:M5.6 3.4l3.6 2.6c1.8-.6 3.8-.6 5.6 0l3.6-2.6-.4 5.2c.6 1.2 1 2.6 1 4 0 4.4-3.2 7.4-7 7.4s-7-3-7-7.4c0-1.4.4-2.8 1-4z|m:M8 11.8h2.4v1.6H8zM13.6 11.8H16v1.6h-2.4z|a:M10.8 15.2h2.4v1.4h-2.4z|t:M9.4 18.2h5.2v1.4H9.4z|h:M6.8 6.4c.6-1 1.8-1.8 3-2.2-1 1-1.8 2-2.2 3.2z","snake":"s:M17.6 3.2c2 0 3.6 1.4 3.6 3.4 0 2.6-2.4 3.4-4.8 3.8-2.4.4-4.6.8-6 2.2-1.2 1.2-1.4 3-.4 4.2.8 1 2.2 1.4 3.8 1.2 1.6-.2 3.2-.8 4.6-1.8l1.4 2.6c-1.8 1.2-4 2-6.2 2.2-3 .4-5.6-.8-6.8-2.8-1.6-2.6-.8-5.6 1.4-7.6 2-1.8 4.8-2.4 7.4-2.8 1.4-.2 2.6-.6 2.6-1.4 0-.6-.6-1-1.4-1z|a:M19 5.2h1.8v1.8H19z|h:M8.4 6.2c1.4-.6 3-.8 4.4-.8-1.4.6-2.8 1-4 1.8z|t:M19.6 18.6l1.8 2.6-2.6-.6z","boar":"s:M17.6 5.4c2.2 1 3.6 3 3.6 5.4 0 4-3.9 7-9.2 7-5 0-8.8-2.8-8.8-6.4 0-1.4.6-2.6 1.6-3.6L2.4 5.4l5.4 1.4c1.2-.4 2.6-.6 4-.6 1.8 0 3.4.4 4.8 1z|m:M6.4 9.6h2.6v1.8H6.4zM11.6 9.6h2.6v1.8h-2.6z|a:M8.4 13.4h5.2v1.8H8.4z|t:M15.4 13.2l2.4-1.4.6 1.6-2.4 1.4zM3.6 3.6l1.6 3.4-2.6.6z","club":"s:M3 20.8l3.6-3.6 2.4 2.4-3.6 3.6z|s:M8.4 15.6l1.8-2.6c-.8-1.4-.6-3.2.6-4.4l3-3c1-1 2.4-1.4 3.6-1.4l2.6 2.6c0 1.2-.4 2.6-1.4 3.6l-3 3c-1.2 1.2-3 1.4-4.4.6z|a:M12.4 10.2l1.8 1.8-1.4 1.4-1.8-1.8z|t:M15.6 18.4l3.2-3.2 2.2 2.2-3.2 3.2z","beer":"s:M4.6 5.4h10.8v15.2H4.6z|m:M15.4 8.6h3.2v3.4h-3.2z|h:M5.8 5.4h2v15.2h-2z|a:M7.8 8.6h6.4v2.6H7.8z|t:M7.8 13.4h6.4v1.8H7.8z|m:M4.6 3.4h10.8v2H4.6z|t:M7.4 20.6h4.6v1.4H7.4z","leaf":"s:M20.6 3.4c0 9.2-4.4 15-11.6 15-1.6 0-3-.4-4.2-1 0-8.6 5-12 10.4-12.6z|m:M4.8 17.4c1.2-4.6 4-8 8.4-10.2-3.6 3-6.2 6.4-7.2 10.2z|a:M14.4 6.2h3v2.6h-3z|h:M2.6 21.4L9 13l1.6 1.6-5.6 7z","cart":"s:M2.2 4h3.4l1 3.4h14.6l-2.6 8.2H7.4z|m:M7.4 15.6h11l.6 2H6.8z|a:M6.6 7.4h16l-2.4 7.4H8z|t:M9.6 19.4a1.8 1.8 0 1 0 0 3.6 1.8 1.8 0 0 0 0-3.6zM17 19.4a1.8 1.8 0 1 0 0 3.6 1.8 1.8 0 0 0 0-3.6z","medal":"s:M8.4 2.2h7.2l1.4 6.2-5 3.4-5-3.4z|m:M9.6 2.2l2.4 5.4 2.4-5.4z|s:M12 9.4c3.4 0 6.2 2.8 6.2 6.2s-2.8 6.2-6.2 6.2-6.2-2.8-6.2-6.2S8.6 9.4 12 9.4z|a:M12 12l1.4 3 3.2.4-2.4 2.2.6 3.2-2.8-1.6-2.8 1.6.6-3.2-2.4-2.2 3.2-.4z","stethoscope":"s:M4.6 2.6h2.4v6.6c0 2.6 1.8 4.4 4.4 4.4s4.4-1.8 4.4-4.4V2.6h2.4v6.6c0 3.8-2.6 6.6-6.2 6.8v2.6c0 1.4 1.2 2.4 2.6 2.4 1.2 0 2.2-.8 2.4-1.8l1.8.6c-.4 2-2.2 3.4-4.2 3.4-2.6 0-4.6-2-4.6-4.6v-2.6C6.8 17 4.2 14.2 4.2 10.4z|a:M15.4 13.2h2.6v2.6h-2.6z|h:M4.6 2.6h1v3.4h-1zM18.2 2.6h1v3.4h-1z|t:M4.6 2.2h2.4v1.4H4.6zM17 2.2h2.4v1.4H17z","scales":"s:M11.1 2.2h1.8v2.6h6v1.8H5.1V4.8h6z|m:M11.1 4.2h1.8v17.6h-1.8z|s:M2.6 8.2h18.8v1.8H2.6z|s:M2.6 10l3.6 6.4h-7.2z|s:M21.4 10l3.6 6.4h-7.2z|a:M9.4 7.4h1.8v1.8H9.4zM13 7.4h1.8v1.8H13z|t:M2.6 17.4h7.2v1.6H2.6zM14.2 17.4h7.2v1.6h-7.2zM8.6 21.4h6.8V23H8.6z","microscope":"s:M9.6 2.6h5.2c1 0 1.8.8 1.8 1.8v1.2l-2.2 5.4h-4.4L7.8 5.6V4.4c0-1 .8-1.8 1.8-1.8z|m:M12.6 11.2h3.4c2.6 0 4.6 2 4.6 4.6 0 2.4-1.8 4.4-4.2 4.6H7.4v-2.4h9c1.2 0 2.2-1 2.2-2.2 0-1.2-1-2.2-2.2-2.2h-3.8z|s:M3.4 20.8h17.2v1.8H3.4z|a:M4.2 10.4h6.2v2H4.2z|t:M13.6 6.6l2.2-1.2 2.4 4.6-2.2 1.2z","flask":"s:M9.4 2.2h5.2v1.6l-1 1.4v4.6l5.4 8.4c.8 1.2 0 2.8-1.4 2.8H6.4c-1.4 0-2.2-1.6-1.4-2.8l5.4-8.4V5.2l-1-1.4z|a:M7.6 14.4h8.8l2 3.2H5.6z|h:M9.6 3.6h1.2v5.2l-1.2 1.8z|t:M8.2 2.2h7.6v1.6H8.2z|A:M10.4 9.6h1.4v2h-1.4z","laptop":"s:M4.6 4.6h14.8v10.2H4.6z|m:M6.6 6.6h10.8v6.2H6.6z|s:M2.6 15.4h18.8l1.6 3.4H1z|h:M6.6 6.6h10.8v1.4H6.6z|a:M8.6 16.2h6.8v1.4H8.6z|t:M11.1 19.4h1.8v.8h-1.8z","van":"s:M2.6 6.4h11.2c1 0 1.8.4 2.4 1.2l3.4 4.2c.4.4.6 1 .6 1.6v4.6H2.6z|m:M4.4 8.2h8.2v5.2H4.4z|a:M3 18.2h2.8v2.2H3zM15.6 18.2h2.8v2.2h-2.8z|h:M4.4 8.2h8.2v1.4H4.4z|t:M13.6 8.8h2.4l2 2.6h-4.4z","tower":"s:M6.6 21.4V6.2h10.8v15.2z|m:M9 8.4h6v3h-6zM9 13h6v3h-6z|h:M6.6 6.2h10.8v1.6H6.6z|a:M11.1 17.4h1.8v4h-1.8z|t:M5.2 4.4h13.6v1.8H5.2zM11.1 1.6h1.8v2.8h-1.8z","courthouse":"s:M3 8.6L12 3.4l9 5.2v2H3z|s:M4.6 11.8h2.6v6.6H4.6zM10.7 11.8h2.6v6.6h-2.6zM16.8 11.8h2.6v6.6h-2.6z|h:M3 8.6L12 3.4v2.4L4.4 9.4z|a:M4.4 19.4h15.2v1.6H4.4z|t:M2.6 21.4h18.8v1.6H2.6z","city":"s:M2.6 21.4V10.6h5.2v10.8zM9.6 21.4V4.6h5.4v16.8zM16.8 21.4V12.4h4.6v9z|a:M4 12.6h1.4v1.4H4zM4 15.6h1.4v1.4H4zM11 6.6h1.4v1.4H11zM11 9.6h1.4v1.4H11zM11 12.6h1.4v1.4H11zM18.2 14.4h1.4v1.4h-1.4z|h:M9.6 4.6h5.4v1.4H9.6z|t:M11.6 16.6h1.6v4.8h-1.6z","castle":"s:M3 21.4V8.2h3.2v3.2h2.6V8.2h6.4v3.2h2.6V8.2H21v13.2z|m:M9 21.4v-5.4h6v5.4z|a:M5.2 12.4h2v2.6h-2zM16.8 12.4h2v2.6h-2z|h:M3 8.2h3.2v1.6H3zM8.8 8.2h6.4v1.6H8.8zM17.8 8.2H21v1.6h-3.2z|t:M11.4 16.6h1.4v4.8h-1.4z","island":"s:M2.4 17.6c2.4-1 5-1.4 9.6-1.4s7.2.4 9.6 1.4c-1.6 2.4-5 3.6-9.6 3.6s-8-1.2-9.6-3.6z|s:M12.6 15.4V9.2c2.6-2.6 5.4-3.2 8-2.6-.4 3.2-2.4 5.4-5.4 6.2z|a:M13.6 7.2c1.4-1.4 3.2-2 5-1.8-.6 1.6-1.8 2.8-3.4 3.4z|h:M4.6 18.6c2-.6 4.4-1 7.4-1-2.4.8-4.6 1.4-6.4 2z","scorpion":"s:M6.4 12.6c2-2.6 5.4-3.4 8.4-2 1.4.6 2.4 1.6 3 2.8l3.2-1.2c1.2-.4 2.2.8 1.6 1.8-.6 1.2-2 1.8-3.4 1.4l-2.4-.6c-.4 1.2-1.2 2.2-2.4 2.8-2.8 1.4-6.2.6-8-1.8-1-1.2-1.2-2.4-.6-3.6z|m:M6.6 5.4c1.6-1.2 3.8-1.2 5.2.2l1 1-1.6 1.6-1-1c-.6-.6-1.6-.6-2.2 0z|a:M9.4 11.6h2.2v1.8H9.4z|t:M7 15.6l-2 4.4-1.6-.8 2-4.4zM10 16.6l-1 4.6-1.8-.4 1-4.6zM13.4 16.6l1 4.6 1.8-.4-1-4.6zM16.4 15.6l2 4.4 1.6-.8-2-4.4z","swords":"s:M3.2 5.6L15.4 17.8l-2 2L1.2 7.6z|s:M20.8 5.6l-9.4 9.4-2-2 9.4-9.4z|m:M15.6 17.4l1.4-1.4 2.6 2.6c.6.6.6 1.4 0 2s-1.4.6-2 0z|m:M8.4 17.4L7 16l-2.6 2.6c-.6.6-.6 1.4 0 2s1.4.6 2 0z|a:M3.6 3.4l2.4-1.6 1.6 2.4-2.4 1.6zM20.4 3.4L18 1.8l-1.6 2.4 2.4 1.6z|h:M5.4 8.4l8.4 8.4-1 1-8.4-8.4z","lock":"s:M5.6 10.4h12.8v10.4H5.6z|m:M8.6 3.4h6.8c1.6 0 2.8 1.2 2.8 2.8v4.2h-2.8V6.4H8.6v4h-2.8V6.2c0-1.6 1.2-2.8 2.8-2.8z|a:M11 13.4h2v3.4h-2z|h:M5.6 10.4h12.8v1.4H5.6z|t:M9.4 5.4h5.2V7H9.4z","moneybag":"s:M12 4.6c3.4 0 6.6 2.8 8 6.2 1.6 3.8.6 8.2-2.6 10.2-3 1.8-7.8 1.8-10.8 0-3.2-2-4.2-6.4-2.6-10.2 1.4-3.4 4.6-6.2 8-6.2z|m:M9.6 3.2h4.8l1 1.8H8.6z|a:M8.6 12.4h6.8v1.9H8.6z|A:M11.1 10.4h1.8v6h-1.8z|t:M11.1 8.6h1.8v1.8h-1.8z","handshake":"s:M1.8 11.2l4.2-3.2 4.2 1.2 3 2.6 1.4-1 3.6 1.8 3.8-1.4v6.6l-4.4 2.6-4.2-1.6-3 1.6-4.4-2.2z|m:M8.6 13.6l3.4-1.6 3 2.8-2.6 2.2z|a:M10.4 15.4l1.6-1.6 1.6 1.6-1.6 1.6z|h:M2.6 11.6l3.6-2.6 3.2.8-3 2.6z|t:M17 11.8l4-1.4v1.8l-4 1.4z","hammer":"s:M12.6 2.2l9.2 9.2-3.4 3.4-9.2-9.2z|m:M4 9.4l4.6-4.6 6 6-4.6 4.6z|s:M3.2 20.6L9 14.8l2.8 2.8-5.8 5.8z|h:M14.2 3.8l6.8 6.8-1.2 1.2-6.8-6.8z|a:M7.6 11.4l2.8 2.8-1.4 1.4-2.8-2.8z|t:M3.6 19.4l1.8-1.8 2.8 2.8-1.8 1.8z","tophat":"s:M6.4 2.6h11.2v12.6H6.4z|m:M4 15.2h16l1.4 3.4H2.6z|h:M6.4 2.6h2.4v12.6H6.4z|a:M6.4 10.6h11.2v2.2H6.4z|t:M4 15.2h16v1.4H4z","anchor":"s:M11.1 4.6V2.6h-2.4V.8h6.6v1.8h-2.4v2h2.2v1.8h-6.4V4.6z|m:M11.1 6.6h1.8v14.2h-1.8z|s:M6.4 9.4h11.2v1.8H6.4z|a:M3.2 15.4h2.6c0 2.6 2.2 4.6 5.4 4.6v2.2c-4.6 0-8-3-8-6.8z|a:M18.2 15.4h2.6c0 3.8-3.4 6.8-8 6.8v-2.2c3.2 0 5.4-2 5.4-4.6z|t:M9.4 2.2h5.2v1.6H9.4z","moon":"s:M13.6 2.4c-5.4 0-9.6 4.2-9.6 9.6s4.2 9.6 9.6 9.6c2 0 3.8-.6 5.4-1.6-1.8-.4-3.2-1.4-4.2-2.8-2.2-3-1.6-7.4 1.2-9.8 1.2-1 2.6-1.6 3.8-1.8-1.6-1.8-3.8-3.2-6.2-3.2z|m:M11.2 6.6c-2.6 1.4-4 4.6-3.2 7.6.6 2.2 2.4 3.8 4.6 4.4-3.4.6-6.6-1.6-7.2-5-.6-3.4 1.8-6.6 5.8-7z|a:M17.4 8.4h1.8v1.8h-1.8z","shark":"s:M1.6 12.6c3.2-3.4 7.2-5 11.6-5 2.6 0 5 .6 7 1.8l2.2-2v5.4c0 .8-.4 1.4-1.2 1.8-2.6 1.2-5.6 1.8-9 1.8-4.4 0-8-1.4-10.6-3.8z|m:M4.6 15.4c2.8 1.6 6 2.2 9.6 2.2l-3 3.8H7.2z|a:M6.8 10.4h2.4v1.8H6.8z|h:M2.8 11.8c2.8-2.6 6.2-4 10-4.2-4 .8-7.4 2.4-10 4.2z|t:M20 9.4l1.6-1.6v2.8h-1.6z"};
+  var ICON_EMOJI = {"💪":"attack","🛡️":"armory","🏃":"run","🎯":"missions","🔪":"w_melee","🩹":"bandage","📖":"book","⚡":"bolt","🧠":"brain","❤️":"heart","🍗":"meat","⏱️":"watch","ℹ️":"info","🛍️":"market","👛":"purse","🚗":"car","👊":"attack","🏚️":"property","🪪":"id","🔫":"w_short","🧳":"jobs","🏦":"bank","🕶️":"glasses","🏋️":"gym","🦹":"wolf","🦇":"bat","🦁":"lion","🐍":"snake","🐗":"boar","🏏":"club","🍺":"beer","🌿":"leaf","🛒":"cart","🎖️":"medal","🩺":"stethoscope","⚖️":"scales","📚":"book","💼":"jobs","🔬":"microscope","⚗️":"flask","💻":"laptop","🛖":"property","🚐":"van","🏢":"tower","🏡":"property","🏛️":"courthouse","🌃":"city","🏰":"castle","🏝️":"island","🐺":"wolf","🦂":"scorpion","⚔️":"swords","🔓":"lock","💰":"moneybag","✈️":"travel","🤝":"handshake","👑":"hof","🔨":"hammer","🎩":"tophat","⚓":"anchor","🌑":"moon","📰":"newspaper","🦈":"shark","🛡":"armory","🪚":"saw","🧥":"coat","🦺":"vest","🤖":"robot","💉":"syringe","🩸":"droplet","💊":"pill","🥤":"cup","🎟":"ticket","🧸":"teddy","🗿":"moai","💍":"ring","🍁":"leaf","🫎":"boar","💡":"bulb","🪙":"coin","💎":"gem","👒":"tophat","📦":"box","📿":"chain","🍷":"wine","🏆":"trophy","🧪":"flask","🗡":"w_melee","🤏":"attack","⛓":"chain","💹":"chart","🎓":"education","🥊":"glove","📈":"chart","🏅":"medal","🏪":"store","🪓":"axe","🦅":"wolf","🦊":"wolf","✓":"check","✅":"check","🗞":"newspaper","📌":"pin","🗂":"folder","💵":"cash","🚨":"siren","☆":"awards"};
+  var ICON_NAV = {"Home":"home","Items":"items","Awards & Merits":"awards","Events":"events","Crimes":"crimes","Gym":"gym","Find Targets":"attack","Marketplace":"market","Job Centre":"jobs","Education":"education","Properties":"property","Bank":"bank","Travel Agency":"travel","Mercenary":"armory","Jail":"jail","Hospital":"hospital","Missions":"missions","Faction":"faction","Newspaper":"newspaper","Hall of Fame":"hof","More":"more","Armory":"armory"};
+  var ICON_WEAPON = { melee: "w_melee", long: "w_long", short: "w_short" };
+  var ICON_WEAPON_TIER = { green: "", blue: "_h", purple: "_m", yellow: "_x", red: "_h_x" };
+
+  function iconPaint(spec) {
+    var out = "", parts = String(spec || "").split("|");
+    for (var i = 0; i < parts.length; i++) {
+      var p = parts[i], d = p.slice(2);
+      if (!d) continue;
+      out += '<path d="' + d + '" fill="' + (ICON_MAT[p.charAt(0)] || ICON_MAT.s) + '"/>';
+    }
+    return out;
+  }
+
+  function iconSvg(key, size) {
+    var spec = ICON_G[key];
+    if (!spec) return "";
+    var n = size || 24;
+    return '<svg viewBox="0 0 24 24" width="' + n + '" height="' + n + '" fill="none" aria-hidden="true">' +
+      iconPaint(spec) + "</svg>";
+  }
+
+  /* The melee lane's picture: a katana drawn from the reference photo —
+     black lacquer blade, crimson blossom, silver edge, gold tsuba and
+     gold-wrapped handle on a transparent canvas, so the tier glow hugs it. */
+  /* The melee lane's picture is the reference katana itself: a 192px PNG
+     embedded as a data URI on a transparent canvas (no external request),
+     so the armory's tier glow still follows the blade's silhouette. */
+  var WEAPON_DEFS = "";
+  var WEAPON_ART = {
+    melee: "<image x=\"0\" y=\"0\" width=\"128\" height=\"128\" preserveAspectRatio=\"xMidYMid meet\" href=\"data:image/png;base64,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\"/>"
+  };
+
+  function weaponArt(kind, tier) {
+    if (WEAPON_ART[kind]) {
+      var wp = String("w-" + kind + "-" + tier).replace(/[^a-z0-9]/gi, "-");
+      return '<svg viewBox="0 0 128 128" aria-hidden="true">' +
+        (WEAPON_DEFS + WEAPON_ART[kind]).replace(/%I%/g, wp) + "</svg>";
+    }
+    var base = ICON_G[ICON_WEAPON[kind]];
+    if (!base) return "";
+    var add = String(ICON_WEAPON_TIER[tier] || "").split("_").filter(function (x) { return x; })
+      .map(function (x) { return ICON_G[ICON_WEAPON[kind] + "_" + x] || ""; })
+      .filter(function (x) { return x; }).join("|");
+    return '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true">' +
+      iconPaint(base + (add ? "|" + add : "")) + "</svg>";
+  }
+
+  function iconKeyForEmoji(text) {
+    var t = String(text || "").replace(/[\uFE0F\u200D\u20E3]/g, "").trim();
+    return ICON_EMOJI[t] || ICON_EMOJI[String(text || "").trim()] || "";
+  }
+
+  /* Repaints the icons the bundled UI ships as strokes and emoji. Runs once,
+     then again for any DOM the app renders; an icon already painted is
+     skipped, so a re-render can never leave a half-swapped glyph. */
+  function paintIcons() {
+    var i, nodes = document.querySelectorAll(".sb-nav .nav-item");
+    for (i = 0; i < nodes.length; i++) {
+      var btn = nodes[i], svg = btn.querySelector("svg");
+      var key = ICON_NAV[String(btn.textContent || "").trim()];
+      if (!key || !svg || svg.getAttribute("data-rift-ic")) continue;
+      svg.setAttribute("data-rift-ic", key);
+      svg.setAttribute("fill", "none");
+      svg.setAttribute("stroke", "none");
+      svg.innerHTML = iconPaint(ICON_G[key]);
+    }
+    nodes = document.querySelectorAll(".thumb");
+    for (i = 0; i < nodes.length; i++) {
+      var el = nodes[i], kid = el.firstElementChild;
+      if (kid && String(kid.tagName).toLowerCase() === "svg") continue;
+      var k = iconKeyForEmoji(el.textContent);
+      if (!k) continue;
+      el.setAttribute("data-rift-emoji", String(el.textContent || "").trim());
+      el.innerHTML = iconSvg(k, el.className.indexOf("thumb-sm") > -1 ? 17 : 24);
+    }
+  }
+
+  function bootIcons() {
+    if (!document.getElementById("rift-icon-style")) {
+      var st = document.createElement("style");
+      st.id = "rift-icon-style";
+      st.textContent = [
+        "/* Icons: dark plate so the gunmetal glyph reads, category colour kept on the border. */",
+        ".thumb{background:linear-gradient(150deg,#23262d,#131519);box-shadow:inset 0 1px #ffffff12,0 1px 2px #00000059;}",
+        ".thumb svg{display:block;width:24px;height:24px;}",
+        ".thumb.thumb-sm svg{width:17px;height:17px;}",
+        ".sb-nav .nav-item svg{overflow:visible;}"
+      ].join("\n");
+      document.head.appendChild(st);
+    }
+    paintIcons();
+    if (typeof MutationObserver === "undefined") return;
+    var queued = false;
+    new MutationObserver(function () {
+      if (queued) return;
+      queued = true;
+      setTimeout(function () { queued = false; paintIcons(); }, 40);
+    }).observe(document.body, { childList: true, subtree: true });
+  }
+
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", bootIcons);
+  else bootIcons();
+  /* Armour art: five pieces in the Rift blackout material - glossy black
+     composite shell, amber visor and crown panel, orange accent plates and
+     gunmetal hardware, matching the reference helmet. Drawn as gradient-shaded
+     SVG paths on a transparent canvas (no tile, no crop); gradient ids are
+     prefixed per piece so two cards never collide. */
+  var ARMOR_DEFS = "\n  <defs>\n    <linearGradient id=\"%I%-sh\" x1=\"0.12\" y1=\"0\" x2=\"0.82\" y2=\"1\">\n      <stop offset=\"0\" stop-color=\"#4b525c\"/><stop offset=\"0.12\" stop-color=\"#2b3037\"/>\n      <stop offset=\"0.26\" stop-color=\"#767f8a\"/><stop offset=\"0.34\" stop-color=\"#3b414a\"/>\n      <stop offset=\"0.55\" stop-color=\"#232730\"/><stop offset=\"0.76\" stop-color=\"#14171c\"/>\n      <stop offset=\"1\" stop-color=\"#080a0d\"/>\n    </linearGradient>\n    <linearGradient id=\"%I%-sh2\" x1=\"0.85\" y1=\"0.05\" x2=\"0.2\" y2=\"1\">\n      <stop offset=\"0\" stop-color=\"#575f6a\"/><stop offset=\"0.2\" stop-color=\"#2f343c\"/>\n      <stop offset=\"0.45\" stop-color=\"#1b1f25\"/><stop offset=\"0.75\" stop-color=\"#101318\"/>\n      <stop offset=\"1\" stop-color=\"#07080a\"/>\n    </linearGradient>\n    <linearGradient id=\"%I%-sh3\" x1=\"0.2\" y1=\"0\" x2=\"0.7\" y2=\"1\">\n      <stop offset=\"0\" stop-color=\"#7d8793\"/><stop offset=\"0.25\" stop-color=\"#454c56\"/>\n      <stop offset=\"0.55\" stop-color=\"#22262d\"/><stop offset=\"1\" stop-color=\"#0b0d10\"/>\n    </linearGradient>\n    <linearGradient id=\"%I%-am\" x1=\"0\" y1=\"0\" x2=\"0.45\" y2=\"1\">\n      <stop offset=\"0\" stop-color=\"#ffd874\"/><stop offset=\"0.22\" stop-color=\"#ffb02e\"/>\n      <stop offset=\"0.55\" stop-color=\"#ff8a00\"/><stop offset=\"0.82\" stop-color=\"#e06a00\"/>\n      <stop offset=\"1\" stop-color=\"#9c4400\"/>\n    </linearGradient>\n    <linearGradient id=\"%I%-am2\" x1=\"0.1\" y1=\"0\" x2=\"0.6\" y2=\"1\">\n      <stop offset=\"0\" stop-color=\"#ffc247\"/><stop offset=\"0.5\" stop-color=\"#f08000\"/>\n      <stop offset=\"1\" stop-color=\"#8f3d00\"/>\n    </linearGradient>\n    <linearGradient id=\"%I%-vi\" x1=\"0.1\" y1=\"0\" x2=\"0.75\" y2=\"1\">\n      <stop offset=\"0\" stop-color=\"#ffe89a\"/><stop offset=\"0.18\" stop-color=\"#ffc247\"/>\n      <stop offset=\"0.42\" stop-color=\"#ff9500\"/><stop offset=\"0.70\" stop-color=\"#e27400\"/>\n      <stop offset=\"1\" stop-color=\"#8e3f00\"/>\n    </linearGradient>\n    <linearGradient id=\"%I%-hw\" x1=\"0.15\" y1=\"0\" x2=\"0.8\" y2=\"1\">\n      <stop offset=\"0\" stop-color=\"#b9c2cc\"/><stop offset=\"0.22\" stop-color=\"#79828d\"/>\n      <stop offset=\"0.5\" stop-color=\"#565e68\"/><stop offset=\"0.78\" stop-color=\"#333941\"/>\n      <stop offset=\"1\" stop-color=\"#1b1f24\"/>\n    </linearGradient>\n    <linearGradient id=\"%I%-rb\" x1=\"0.2\" y1=\"0\" x2=\"0.6\" y2=\"1\">\n      <stop offset=\"0\" stop-color=\"#2b3138\"/><stop offset=\"0.4\" stop-color=\"#171b20\"/>\n      <stop offset=\"1\" stop-color=\"#070809\"/>\n    </linearGradient>\n    <linearGradient id=\"%I%-gl\" x1=\"0\" y1=\"0\" x2=\"0.3\" y2=\"1\">\n      <stop offset=\"0\" stop-color=\"#ffffff\" stop-opacity=\"0.62\"/>\n      <stop offset=\"0.55\" stop-color=\"#ffffff\" stop-opacity=\"0.16\"/>\n      <stop offset=\"1\" stop-color=\"#ffffff\" stop-opacity=\"0\"/>\n    </linearGradient>\n      <linearGradient id=\"%I%-lb\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"1\">\n      <stop offset=\"0\" stop-color=\"#2a2e39\"/><stop offset=\"0.4\" stop-color=\"#191c24\"/><stop offset=\"0.8\" stop-color=\"#0e1015\"/><stop offset=\"1\" stop-color=\"#07080b\"/>\n    </linearGradient>\n    <linearGradient id=\"%I%-lh\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\">\n      <stop offset=\"0\" stop-color=\"#3b4252\" stop-opacity=\"0.6\"/><stop offset=\"1\" stop-color=\"#15171e\" stop-opacity=\"0\"/>\n    </linearGradient>\n    <linearGradient id=\"%I%-gd\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"1\">\n      <stop offset=\"0\" stop-color=\"#e8c868\"/><stop offset=\"0.25\" stop-color=\"#f5e08b\"/><stop offset=\"0.5\" stop-color=\"#c69f37\"/><stop offset=\"0.75\" stop-color=\"#dfbc5c\"/><stop offset=\"1\" stop-color=\"#997722\"/>\n    </linearGradient>\n    <pattern id=\"%I%-carb\" width=\"12\" height=\"12\" patternUnits=\"userSpaceOnUse\">\n      <rect width=\"12\" height=\"12\" fill=\"#12141a\"/>\n      <rect width=\"6\" height=\"6\" fill=\"#1c202a\"/>\n      <rect x=\"6\" y=\"6\" width=\"6\" height=\"6\" fill=\"#1c202a\"/>\n      <path d=\"M0,0 L6,6 M6,0 L0,6 M6,6 L12,12 M12,6 L6,12\" stroke=\"#262b38\" stroke-width=\"0.8\" opacity=\"0.6\"/>\n    </pattern>\n    <pattern id=\"%I%-perf\" width=\"10\" height=\"10\" patternUnits=\"userSpaceOnUse\">\n      <circle cx=\"5\" cy=\"5\" r=\"1.1\" fill=\"#090b0e\"/>\n      <circle cx=\"5\" cy=\"5\" r=\"0.6\" fill=\"#040507\"/>\n      <circle cx=\"5\" cy=\"5\" r=\"1.3\" stroke=\"#252a36\" stroke-width=\"0.4\" fill=\"none\" opacity=\"0.4\"/>\n    </pattern>\n    <filter id=\"%I%-gglow\" x=\"-30%\" y=\"-30%\" width=\"160%\" height=\"160%\">\n      <feGaussianBlur stdDeviation=\"6\" result=\"blur\"/>\n      <feFlood flood-color=\"#e5c158\" flood-opacity=\"0.3\" result=\"color\"/>\n      <feComposite in2=\"blur\" in=\"color\" operator=\"in\" result=\"glow\"/>\n      <feComposite in=\"SourceGraphic\" in2=\"glow\" operator=\"over\"/>\n    </filter>\n  </defs>";
+  var ARMOR_ART = {
+    helmet: "<image x=\"0\" y=\"0\" width=\"128\" height=\"128\" preserveAspectRatio=\"xMidYMid meet\" href=\"data:image/png;base64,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\"/>",
+    chest: "\n<path d=\"M52 8h24v20H52z\" fill=\"url(#%I%-rb)\" stroke=\"#04060a\" stroke-width=\"1.2\"/>\n<path d=\"M40 16h14l7 15H45z\" fill=\"url(#%I%-sh3)\" stroke=\"#04060a\" stroke-width=\"1.3\"/>\n<path d=\"M88 16H74l-7 15h16z\" fill=\"url(#%I%-sh3)\" stroke=\"#04060a\" stroke-width=\"1.3\"/>\n<path d=\"M42 24h44l6 6 8 6 4 14v30l-6 18-8 12H40l-8-12-6-18V50l4-14 8-6z\" fill=\"url(#%I%-sh)\" stroke=\"#04060a\" stroke-width=\"1.7\"/>\n<path d=\"M50 25l14 23 14-23 8 1-14 27H56L42 26z\" fill=\"#06080a\"/>\n<path d=\"M24 44l20-12 6 14-20 14z\" fill=\"url(#%I%-sh3)\" stroke=\"#04060a\" stroke-width=\"1.4\"/>\n<path d=\"M104 44L84 32l-6 14 20 14z\" fill=\"url(#%I%-sh3)\" stroke=\"#04060a\" stroke-width=\"1.4\"/>\n<path d=\"M27 43l14-8M101 43l-14-8\" stroke=\"#ffb02e\" stroke-width=\"2\" stroke-linecap=\"round\" opacity=\"0.9\"/>\n<path d=\"M28 52c-2 10-2.6 20-2 30\" stroke=\"url(#%I%-gl)\" stroke-width=\"3.2\" fill=\"none\" stroke-linecap=\"round\"/>\n<path d=\"M100 52c2 10 2.6 20 2 30\" stroke=\"#ffffff\" stroke-width=\"1.4\" fill=\"none\" opacity=\"0.2\"/>\n<path d=\"M34 54h23l1 26H35z\" fill=\"url(#%I%-sh2)\" stroke=\"#04060a\" stroke-width=\"1.3\"/>\n<path d=\"M38 58h15l1 17H39z\" fill=\"url(#%I%-am)\" stroke=\"#7f3a00\" stroke-width=\"0.9\"/>\n<path d=\"M40 60.6h11\" stroke=\"#ffe6a3\" stroke-width=\"1.4\" opacity=\"0.55\"/>\n<path d=\"M40 69h9\" stroke=\"#a84a00\" stroke-width=\"1.2\" opacity=\"0.55\"/>\n<path d=\"M94 52H73l-2 20h23z\" fill=\"url(#%I%-sh3)\" stroke=\"#04060a\" stroke-width=\"1.3\"/>\n<path d=\"M75 76h15l-1 12H76z\" fill=\"#ff8a00\" opacity=\"0.78\"/>\n<path d=\"M64 40v70\" stroke=\"#0a0c0f\" stroke-width=\"4.8\"/>\n<path d=\"M64 40v70\" stroke=\"url(#%I%-hw)\" stroke-width=\"2.2\" stroke-dasharray=\"1.4 2.4\"/>\n<path d=\"M60.4 46h7.2l-1.2 15h-5z\" fill=\"url(#%I%-am)\" stroke=\"#7f3a00\" stroke-width=\"0.8\"/>\n<path d=\"M33 60l23 42\" stroke=\"url(#%I%-rb)\" stroke-width=\"7\" stroke-linecap=\"round\"/>\n<path d=\"M95 60L72 102\" stroke=\"url(#%I%-rb)\" stroke-width=\"7\" stroke-linecap=\"round\"/>\n<path d=\"M33 60l23 42M95 60L72 102\" stroke=\"url(#%I%-hw)\" stroke-width=\"1\" stroke-dasharray=\"2 3\" opacity=\"0.45\"/>\n<rect x=\"44\" y=\"80\" width=\"11\" height=\"9\" rx=\"1.8\" fill=\"url(#%I%-hw)\" stroke=\"#04060a\" stroke-width=\"0.9\" transform=\"rotate(56 49.5 84.5)\"/>\n<rect x=\"73\" y=\"80\" width=\"11\" height=\"9\" rx=\"1.8\" fill=\"url(#%I%-hw)\" stroke=\"#04060a\" stroke-width=\"0.9\" transform=\"rotate(-56 78.5 84.5)\"/>\n<path d=\"M31 90h66l-2 10H33z\" fill=\"url(#%I%-sh2)\" stroke=\"#04060a\" stroke-width=\"1.3\"/>\n<path d=\"M33 91.6h62\" stroke=\"#ffffff\" stroke-width=\"1\" opacity=\"0.18\"/>\n<path d=\"M33 97h62\" stroke=\"url(#%I%-am)\" stroke-width=\"1.6\" opacity=\"0.75\"/>\n<path d=\"M35 100h58l-1 8H36z\" fill=\"url(#%I%-rb)\" stroke=\"#04060a\" stroke-width=\"1.1\"/>\n<path d=\"M37 102.4h54\" stroke=\"url(#%I%-am)\" stroke-width=\"2.2\" opacity=\"0.9\"/>\n<path d=\"M39 108h50l-3 8H41z\" fill=\"url(#%I%-sh3)\" stroke=\"#04060a\" stroke-width=\"1.2\"/>\n<circle cx=\"43\" cy=\"47\" r=\"2\" fill=\"url(#%I%-hw)\"/>\n<circle cx=\"85\" cy=\"47\" r=\"2\" fill=\"url(#%I%-hw)\"/>",
+    gloves: "<g transform=\"translate(-26.7,-12.5) scale(0.147)\">\n<g transform=\"translate(180,310)\">\n<path d=\"M 60 70 C 90 40, 220 50, 340 70 C 370 150, 380 250, 350 340 C 240 360, 90 340, 40 320 C 10 240, 20 140, 60 70 Z\" fill=\"url(#%I%-lb)\" stroke=\"#262c3a\" stroke-width=\"2\"/>\n<path d=\"M 60 70 C 90 40, 220 50, 340 70 C 360 120, 365 190, 355 240 C 240 220, 100 210, 50 200 Z\" fill=\"url(#%I%-lh)\"/>\n<path d=\"M 90 90 Q 200 105, 310 115\" stroke=\"#0a0c10\" stroke-width=\"12\" stroke-linecap=\"round\" fill=\"none\"/>\n<path d=\"M 90 90 Q 200 105, 310 115\" stroke=\"#323847\" stroke-width=\"4\" stroke-linecap=\"round\" fill=\"none\"/>\n<path d=\"M 85 130 Q 195 145, 315 155\" stroke=\"#0a0c10\" stroke-width=\"12\" stroke-linecap=\"round\" fill=\"none\"/>\n<path d=\"M 85 130 Q 195 145, 315 155\" stroke=\"#323847\" stroke-width=\"4\" stroke-linecap=\"round\" fill=\"none\"/>\n<path d=\"M 80 170 Q 190 185, 320 195\" stroke=\"#0a0c10\" stroke-width=\"12\" stroke-linecap=\"round\" fill=\"none\"/>\n<path d=\"M 80 170 Q 190 185, 320 195\" stroke=\"#323847\" stroke-width=\"4\" stroke-linecap=\"round\" fill=\"none\"/>\n<path d=\"M 50 60 C 85 30, 230 40, 350 60\" stroke=\"#d4af37\" stroke-width=\"2.5\" stroke-dasharray=\"6,4\" fill=\"none\"/>\n<path d=\"M 30 330 C 90 355, 240 375, 360 350\" stroke=\"#d4af37\" stroke-width=\"2.5\" stroke-dasharray=\"6,4\" fill=\"none\"/>\n<g transform=\"translate(80, 210)\">\n<rect x=\"0\" y=\"0\" width=\"220\" height=\"100\" rx=\"14\" fill=\"#0d1017\" stroke=\"url(#%I%-gd)\" stroke-width=\"3\" filter=\"url(#%I%-gglow)\"/>\n<rect x=\"6\" y=\"6\" width=\"208\" height=\"88\" rx=\"10\" fill=\"#08090d\" stroke=\"#d4af37\" stroke-width=\"1\" stroke-dasharray=\"4,2\"/>\n<path d=\"M 12 18 L 24 18 M 12 18 L 12 30\" stroke=\"#e5c158\" stroke-width=\"2\"/>\n<path d=\"M 208 18 L 196 18 M 208 18 L 208 30\" stroke=\"#e5c158\" stroke-width=\"2\"/>\n<path d=\"M 12 82 L 24 82 M 12 82 L 12 70\" stroke=\"#e5c158\" stroke-width=\"2\"/>\n<path d=\"M 208 82 L 196 82 M 208 82 L 208 70\" stroke=\"#e5c158\" stroke-width=\"2\"/>\n<text x=\"110\" y=\"44\" fill=\"url(#%I%-gd)\" font-family=\"'Segoe UI', Roboto, 'Helvetica Neue', sans-serif\" font-weight=\"900\" font-size=\"22\" letter-spacing=\"4\" text-anchor=\"middle\">NEXUS</text>\n<text x=\"110\" y=\"74\" fill=\"url(#%I%-gd)\" font-family=\"'Segoe UI', Roboto, 'Helvetica Neue', sans-serif\" font-weight=\"700\" font-size=\"16\" letter-spacing=\"6\" text-anchor=\"middle\">ARCANE</text>\n</g>\n<path d=\"M 340 70 C 400 80, 420 130, 430 180 C 440 240, 420 300, 350 340\" fill=\"#12151d\" stroke=\"#252b38\" stroke-width=\"2\"/>\n<path d=\"M 370 100 Q 400 200, 370 310\" stroke=\"#d4af37\" stroke-width=\"2\" stroke-dasharray=\"5,3\" fill=\"none\"/>\n<path d=\"M 420 80 C 500 70, 620 90, 680 140 C 720 180, 710 270, 660 320 C 560 360, 450 340, 380 320 Z\" fill=\"url(#%I%-lb)\" stroke=\"#1a1e28\" stroke-width=\"2\"/>\n<path d=\"M 430 100 C 490 90, 580 110, 620 140 C 650 180, 640 250, 600 290 C 520 320, 450 310, 410 290 Z\" fill=\"url(#%I%-perf)\" opacity=\"0.9\"/>\n<path d=\"M 410 110 Q 520 100, 630 150\" stroke=\"#d4af37\" stroke-width=\"2\" fill=\"none\" opacity=\"0.8\"/>\n<path d=\"M 390 300 Q 500 320, 610 280\" stroke=\"#d4af37\" stroke-width=\"2\" fill=\"none\" opacity=\"0.8\"/>\n<g transform=\"translate(540, 90)\">\n<path d=\"M 0 50 C 15 10, 80 0, 150 15 C 210 25, 230 70, 220 110 C 200 160, 130 180, 70 170 C 10 150, -10 100, 0 50 Z\" fill=\"#0b0d13\" stroke=\"url(#%I%-gd)\" stroke-width=\"4\" filter=\"url(#%I%-gglow)\"/>\n<path d=\"M 12 55 C 25 22, 75 14, 138 26 C 190 36, 208 72, 200 105 C 182 145, 122 162, 72 152 C 22 135, 4 95, 12 55 Z\" fill=\"url(#%I%-carb)\"/>\n<ellipse cx=\"60\" cy=\"55\" rx=\"22\" ry=\"32\" fill=\"#242a38\" opacity=\"0.35\" transform=\"rotate(-15 60 55)\"/>\n<ellipse cx=\"110\" cy=\"65\" rx=\"24\" ry=\"34\" fill=\"#242a38\" opacity=\"0.35\" transform=\"rotate(-5 110 65)\"/>\n<ellipse cx=\"160\" cy=\"85\" rx=\"22\" ry=\"32\" fill=\"#242a38\" opacity=\"0.35\" transform=\"rotate(10 160 85)\"/>\n<path d=\"M 175 45 C 195 55, 205 75, 195 95 C 190 80, 180 65, 165 55 Z\" fill=\"url(#%I%-gd)\"/>\n<path d=\"M 30 120 C 45 135, 70 145, 95 145 C 75 140, 55 130, 40 115 Z\" fill=\"url(#%I%-gd)\"/>\n</g>\n<g>\n<path d=\"M 660 130 C 720 125, 790 145, 830 180 C 845 195, 840 215, 810 220 C 760 225, 700 205, 660 180 Z\" fill=\"url(#%I%-lb)\" stroke=\"#1a1d27\" stroke-width=\"2\"/>\n<ellipse cx=\"740\" cy=\"165\" rx=\"24\" ry=\"14\" fill=\"url(#%I%-carb)\" stroke=\"url(#%I%-gd)\" stroke-width=\"1.5\" transform=\"rotate(20 740 165)\"/>\n<path d=\"M 680 150 Q 770 170, 810 195\" stroke=\"#d4af37\" stroke-width=\"1.8\" stroke-dasharray=\"4,2\" fill=\"none\"/>\n</g>\n<g>\n<path d=\"M 670 180 C 740 185, 820 210, 850 245 C 860 260, 845 280, 815 280 C 760 280, 700 255, 660 230 Z\" fill=\"url(#%I%-lb)\" stroke=\"#171a23\" stroke-width=\"2\"/>\n<ellipse cx=\"760\" cy=\"225\" rx=\"26\" ry=\"14\" fill=\"url(#%I%-carb)\" stroke=\"url(#%I%-gd)\" stroke-width=\"1.5\" transform=\"rotate(25 760 225)\"/>\n<path d=\"M 690 205 Q 780 235, 825 260\" stroke=\"#d4af37\" stroke-width=\"1.8\" stroke-dasharray=\"4,2\" fill=\"none\"/>\n</g>\n<g>\n<path d=\"M 650 240 C 720 255, 790 280, 820 315 C 830 330, 810 345, 780 340 C 730 335, 670 305, 630 285 Z\" fill=\"url(#%I%-lb)\" stroke=\"#141720\" stroke-width=\"2\"/>\n<ellipse cx=\"740\" cy=\"290\" rx=\"22\" ry=\"13\" fill=\"url(#%I%-carb)\" stroke=\"url(#%I%-gd)\" stroke-width=\"1.5\" transform=\"rotate(28 740 290)\"/>\n<path d=\"M 660 265 Q 750 300, 790 325\" stroke=\"#d4af37\" stroke-width=\"1.8\" stroke-dasharray=\"4,2\" fill=\"none\"/>\n</g>\n<g>\n<path d=\"M 620 290 C 670 310, 730 340, 760 365 C 770 375, 750 390, 725 385 C 685 375, 630 345, 590 320 Z\" fill=\"url(#%I%-lb)\" stroke=\"#11131a\" stroke-width=\"2\"/>\n<path d=\"M 720 330 L 740 310\" stroke=\"url(#%I%-gd)\" stroke-width=\"5\" stroke-linecap=\"round\"/>\n</g>\n<g>\n<path d=\"M 440 280 C 470 330, 520 370, 560 380 C 580 385, 590 370, 580 355 C 550 330, 500 290, 460 260 Z\" fill=\"url(#%I%-lb)\" stroke=\"#181c25\" stroke-width=\"2\"/>\n<path d=\"M 460 300 Q 530 340, 560 365\" stroke=\"#d4af37\" stroke-width=\"1.5\" stroke-dasharray=\"4,2\" fill=\"none\"/>\n</g>\n</g>\n</g>",
+    boots: "\n<path d=\"M55 8h42c3.4 0 5.6 2.4 5 5.8L100 24H53l-1.6-10.2C51 10.4 51.6 8 55 8z\" fill=\"url(#%I%-rb)\" stroke=\"#04060a\" stroke-width=\"1.2\"/>\n<path d=\"M56.6 13h38\" stroke=\"url(#%I%-am)\" stroke-width=\"2.6\" opacity=\"0.95\"/>\n<path d=\"M56 24h44l2 40H56z\" fill=\"url(#%I%-sh)\" stroke=\"#04060a\" stroke-width=\"1.6\"/>\n<path d=\"M57 57h44l-.4 7H57z\" fill=\"url(#%I%-sh2)\" stroke=\"#04060a\" stroke-width=\"1.1\"/>\n<path d=\"M58 58.4h42\" stroke=\"url(#%I%-hw)\" stroke-width=\"1.3\" opacity=\"0.7\"/>\n<path d=\"M59 26c1.6 12 2.4 25 2.2 36\" stroke=\"url(#%I%-gl)\" stroke-width=\"3.2\" fill=\"none\" stroke-linecap=\"round\"/>\n<path d=\"M74 24l-1 40\" stroke=\"#04060a\" stroke-width=\"1.4\" opacity=\"0.7\"/>\n<path d=\"M91 24l.6 40\" stroke=\"#ffffff\" stroke-width=\"1.2\" opacity=\"0.18\"/>\n<path d=\"M58 32h10l-.6 10h-9.6z\" fill=\"url(#%I%-am)\" stroke=\"#7f3a00\" stroke-width=\"0.9\"/>\n<path d=\"M87 32h10l.6 10h-9.6z\" fill=\"url(#%I%-am)\" stroke=\"#7f3a00\" stroke-width=\"0.9\"/>\n<path d=\"M59 34h8\" stroke=\"#ffe6a3\" stroke-width=\"1.1\" opacity=\"0.5\"/>\n<path d=\"M57 64h46l-2.6 12H59z\" fill=\"url(#%I%-sh2)\" stroke=\"#04060a\" stroke-width=\"1.3\"/>\n<path d=\"M58 65.4h45\" stroke=\"url(#%I%-hw)\" stroke-width=\"1.6\" opacity=\"0.8\"/>\n<path d=\"M28 82c-9 2-15 5-18 9-2.6 3.6-.4 7.2 4.4 8.2 9 1.8 24 2.4 36 2.4h46c3.8 0 6.2-2.4 6.2-6.2v-9c0-3.8-2.4-6.2-6.2-6.2z\" fill=\"url(#%I%-sh)\" stroke=\"#04060a\" stroke-width=\"1.6\"/>\n<path d=\"M31 88c3-2 8-3.4 13-4\" stroke=\"url(#%I%-gl)\" stroke-width=\"3.2\" fill=\"none\" stroke-linecap=\"round\"/>\n<path d=\"M40 95c9-3 18-4 26-4\" stroke=\"#ffffff\" stroke-width=\"1.2\" fill=\"none\" opacity=\"0.2\"/>\n<path d=\"M18 94c7-3 15-4.6 23-5\" stroke=\"url(#%I%-am)\" stroke-width=\"2.6\" fill=\"none\" opacity=\"0.95\"/>\n<path d=\"M24 99c6-2 13-3.2 20-3.6\" stroke=\"#ffe6a3\" stroke-width=\"1.2\" fill=\"none\" opacity=\"0.4\"/>\n<path d=\"M89 84h13l1 14H88z\" fill=\"url(#%I%-am)\" stroke=\"#7f3a00\" stroke-width=\"1\"/>\n<path d=\"M92 86v10\" stroke=\"#ffe6a3\" stroke-width=\"1.2\" opacity=\"0.45\"/>\n<path d=\"M16 103c14 2.8 40 3.6 64 2.6l-1 5.6c-25 1.4-48 .2-64-2.2z\" fill=\"url(#%I%-rb)\" stroke=\"#04060a\" stroke-width=\"1.1\"/>\n<path d=\"M18 106c15 2.4 39 3 62 2.2\" stroke=\"#ff8a00\" stroke-width=\"1.8\" opacity=\"0.75\"/>\n<path d=\"M97 74h10c2.6 0 4 1.6 4 3.6v24c0 2.2-1.4 3.4-4 3.4h-10z\" fill=\"url(#%I%-sh2)\" stroke=\"#04060a\" stroke-width=\"1.1\"/>\n<circle cx=\"103\" cy=\"83\" r=\"2\" fill=\"url(#%I%-hw)\"/>\n<circle cx=\"103\" cy=\"95\" r=\"2\" fill=\"url(#%I%-hw)\"/>\n<path d=\"M63 16h27\" stroke=\"#ffffff\" stroke-width=\"1\" opacity=\"0.2\"/>\n",
+    trousers: "\n<path d=\"M30 8h68c3.6 0 6 2.4 6 6v13H24V14c0-3.6 2.4-6 6-6z\" fill=\"url(#%I%-rb)\" stroke=\"#04060a\" stroke-width=\"1.2\"/>\n<path d=\"M26 10.6h76\" stroke=\"url(#%I%-am)\" stroke-width=\"2.2\" opacity=\"0.9\"/>\n<rect x=\"56\" y=\"9\" width=\"16\" height=\"14\" rx=\"2.6\" fill=\"url(#%I%-hw)\" stroke=\"#04060a\" stroke-width=\"1\"/>\n<rect x=\"60\" y=\"12.6\" width=\"8\" height=\"7\" rx=\"1.4\" fill=\"#0a0c0f\"/>\n<path d=\"M30 27h68c2.6 0 4.4 1.8 4.4 4.4v9H25.6v-9c0-2.6 1.8-4.4 4.4-4.4z\" fill=\"url(#%I%-sh2)\" stroke=\"#04060a\" stroke-width=\"1.3\"/>\n<path d=\"M27 29.6h74\" stroke=\"#ffffff\" stroke-width=\"1\" opacity=\"0.2\"/>\n<path d=\"M26 38h34l-2 54c-.2 5-3 7.8-8 7.8H36c-5 0-7.8-2.8-8-7.8z\" fill=\"url(#%I%-sh)\" stroke=\"#04060a\" stroke-width=\"1.6\"/>\n<path d=\"M68 38h34l-2 54c-.2 5-3 7.8-8 7.8H78c-5 0-7.8-2.8-8-7.8z\" fill=\"url(#%I%-sh)\" stroke=\"#04060a\" stroke-width=\"1.6\"/>\n<path d=\"M84 38h8l-1 54h-6z\" fill=\"#0a0c0f\" opacity=\"0.5\"/>\n<path d=\"M32 40c1.6 20 2 38 1.6 54\" stroke=\"url(#%I%-gl)\" stroke-width=\"3\" fill=\"none\" stroke-linecap=\"round\"/>\n<path d=\"M78 40c1.4 20 1.8 38 1.4 54\" stroke=\"#ffffff\" stroke-width=\"1.3\" fill=\"none\" opacity=\"0.16\"/>\n<path d=\"M26 42h8l-2 30h-7z\" fill=\"url(#%I%-am2)\" opacity=\"0.9\"/>\n<path d=\"M102 42h-8l1.6 30h7z\" fill=\"url(#%I%-am)\" opacity=\"0.85\"/>\n<path d=\"M29 45h4.4\" stroke=\"#ffe6a3\" stroke-width=\"1.4\" opacity=\"0.5\"/>\n<path d=\"M28 62h31l-.8 19H28.6z\" fill=\"url(#%I%-sh3)\" stroke=\"#04060a\" stroke-width=\"1.3\"/>\n<path d=\"M69 62h31l-.8 19H69.6z\" fill=\"url(#%I%-sh3)\" stroke=\"#04060a\" stroke-width=\"1.3\"/>\n<path d=\"M30 62h28l-1 18H31z\" fill=\"url(#%I%-sh2)\" stroke=\"#04060a\" stroke-width=\"1.3\"/>\n<path d=\"M70 62h28l-1 18H71z\" fill=\"url(#%I%-sh2)\" stroke=\"#04060a\" stroke-width=\"1.3\"/>\n<path d=\"M33 65h21l-.8 12H34z\" fill=\"url(#%I%-sh3)\"/>\n<path d=\"M73 65h21l-.8 12H74z\" fill=\"url(#%I%-sh3)\"/>\n<path d=\"M35 67h16M75 67h16\" stroke=\"#ffffff\" stroke-width=\"1.2\" opacity=\"0.25\"/>\n<path d=\"M33 73h21M73 73h21\" stroke=\"url(#%I%-am)\" stroke-width=\"2\" opacity=\"0.95\"/>\n<circle cx=\"44\" cy=\"69\" r=\"1.7\" fill=\"url(#%I%-hw)\"/>\n<circle cx=\"84\" cy=\"69\" r=\"1.7\" fill=\"url(#%I%-hw)\"/>\n<path d=\"M27 81h33l-1 13c-.3 4.4-2.8 6.6-7 6.6h-11c-4.2 0-6.7-2.2-7-6.6z\" fill=\"url(#%I%-sh2)\" stroke=\"#04060a\" stroke-width=\"1.4\"/>\n<path d=\"M68 81h33l-1 13c-.3 4.4-2.8 6.6-7 6.6h-11c-4.2 0-6.7-2.2-7-6.6z\" fill=\"url(#%I%-sh2)\" stroke=\"#04060a\" stroke-width=\"1.4\"/>\n<path d=\"M31 84c-1 5-1.4 10-1.2 15M72 84c-1 5-1.4 10-1.2 15\" stroke=\"#ffffff\" stroke-width=\"1.2\" fill=\"none\" opacity=\"0.18\"/>\n<path d=\"M27 94h33l-.6 7H28.4z\" fill=\"url(#%I%-am)\" opacity=\"0.92\"/>\n<path d=\"M68 94h33l-.6 7H68.4z\" fill=\"url(#%I%-am)\" opacity=\"0.92\"/>\n<path d=\"M29 97h30M69 97h30\" stroke=\"#ffe6a3\" stroke-width=\"1\" opacity=\"0.4\"/>\n<circle cx=\"42\" cy=\"48\" r=\"2\" fill=\"url(#%I%-hw)\"/>\n<circle cx=\"86\" cy=\"48\" r=\"2\" fill=\"url(#%I%-hw)\"/>\n<path d=\"M60 38v-4M68 38v-4\" stroke=\"#04060a\" stroke-width=\"1.4\" opacity=\"0.8\"/>\n"
+  };
+
+  function armorArt(kind, key) {
+    if (!ARMOR_ART[kind]) return "";
+    var pre = String(key).replace(/[^a-z0-9]/gi, "-");
+    return '<svg viewBox="0 0 128 128" aria-hidden="true">' +
+      (ARMOR_DEFS + ARMOR_ART[kind]).replace(/%I%/g, pre) + "</svg>";
+  }
+
+  function art(key) {
+    var m = /^a_([a-z]+)_[a-z]+$/.exec(key);
+    if (m && ARMOR_ART[m[1]]) return armorArt(m[1], key);
+    var w = /^w_([a-z]+)_([a-z]+)$/.exec(key);
+    if (w && ICON_WEAPON[w[1]]) return weaponArt(w[1], w[2]);
+    return "";
+  }
+
+  function tierOf(id) {
+    var list = (api() && api().tiers) || [];
+    for (var i = 0; i < list.length; i++) if (list[i].id === id) return list[i];
+    return { id: id, name: id, color: "#8b8b8b", pct: 0 };
+  }
+  function gearDef(key) { var g = api(); return g && g.gear ? g.gear[key] : null; }
+  function slotOf(g) { return g.slot === "weapon" ? "weapon" : g.kind; }
+  function pips(tierId) {
+    var tiers = (api() && api().tiers) || [], n = 0, i, html = "";
+    for (i = 0; i < tiers.length; i++) if (tiers[i].id === tierId) n = i + 1;
+    for (i = 0; i < tiers.length; i++) html += '<i class="rift-pip' + (i < n ? " is-lit" : "") + '"></i>';
+    return '<div class="rift-pips">' + html + "</div>";
+  }
+  function owned(key) {
+    var g = merc().gear || [], n = 0;
+    for (var i = 0; i < g.length; i++) if (g[i].key === key) n++;
+    return n;
+  }
+  function wornSlots() {
+    var eq = merc().equipped || {}, kinds = (api() && api().armorKinds) || [], n = 0;
+    for (var i = 0; i < kinds.length; i++) if (eq[kinds[i].id]) n++;
+    return n;
+  }
+  function summary() {
+    var m = merc(), a = api(), bonus = (a && a.bonus) ? a.bonus() : null;
+    var html = '<div class="rift-sum">' +
+      '<div><span class="eyebrow">Mercenary Coins</span><strong>' + (m.coins || 0) + "</strong></div>" +
+      '<div><span class="eyebrow">Manifests exchanged</span><strong>' + (m.sets || 0) + "</strong></div>" +
+      '<div><span class="eyebrow">Commissions per design</span><strong>' + (a ? a.cap() : 0) + "</strong></div>" +
+      '<div><span class="eyebrow">Pieces held</span><strong>' + (m.gear || []).length + "</strong></div>" +
+      '<div><span class="eyebrow">Armour slots</span><strong>' + wornSlots() + "/5</strong></div>" +
+    "</div>";
+    if (bonus && (bonus.strength || bonus.speed || bonus.defense || bonus.dexterity)) {
+      html += '<p class="note rift-equipped">Equipped: ' +
+        [(bonus.strength ? pct(bonus.strength * 100) + " strength" : ""),
+         (bonus.speed ? pct(bonus.speed * 100) + " speed" : ""),
+         (bonus.defense ? pct(bonus.defense * 100) + " defence" : ""),
+         (bonus.dexterity ? pct(bonus.dexterity * 100) + " dexterity" : "")].filter(Boolean).join(" \u00b7 ") +
+      "</p>";
+    }
+    return html;
+  }
+
+  function manifestRows() {
+    var a = api(), rows = [], have = 0;
+    var list = (a && a.manifest) || [];
+    for (var i = 0; i < list.length; i++) {
+      var it = list[i], n = a.have(it.id);
+      if (n > 0) have++;
+      var d = a.dest(it.id);
+      rows.push('<div class="rift-man' + (n > 0 ? " is-have" : "") + '">' +
+        '<div class="rift-man-main"><span class="rift-man-name">' + esc(it.name) + "</span>" +
+        '<span class="rift-man-src">' + esc(it.dest) + " \u00b7 " + money(it.abroad) + " abroad</span></div>" +
+        '<div class="rift-man-side"><span class="tag' + (n > 0 ? "" : " is-empty") + '">' +
+          (n > 0 ? "ready" : "missing") + "</span>" +
+          '<span class="rift-stock">' + d.have + " in stock" + (d.have > 0 ? "" : " \u00b7 " + clock(d.nextMs)) + "</span>" +
+        "</div></div>");
+    }
+    return { html: rows.join(""), have: have, total: list.length };
+  }
+
+  function exchangeTab() {
+    var mf = manifestRows();
+    var ready = mf.have >= mf.total && mf.total > 0;
+    var a = api();
+    return '<section class="panel"><header class="panel-head"><div>' +
+        '<h2 class="panel-title">Manifest desk</h2>' +
+        '<p class="panel-sub">One of every foreign item, all ' + mf.total + ", becomes " + (a ? a.setCoins : 0) + " Mercenary Coins.</p></div></header>" +
+      '<div class="panel-body">' +
+        '<p class="note">The desk takes the goods and destroys them \u2014 there is no cash here. A manifest is a world tour: fifteen items, six countries, one long flight each. ' +
+        'You have <strong>' + mf.have + " of " + mf.total + "</strong>.</p>" +
+        '<div class="rift-manifest">' + mf.html + "</div>" +
+        '<div class="rift-actions">' +
+          '<button type="button" class="btn btn-gold" data-act="exchangeSet"' + (ready ? "" : " disabled") + '>Exchange a manifest \u2192</button>' +
+          '<span class="note">' + (ready ? "All fifteen are in the locker." : "Missing " + (mf.total - mf.have) + ".") + "</span>" +
+        "</div>" +
+        '<p class="note rift-foot">Stock abroad is finite and refills on a clock, so a route is a rotation, not a treadmill. ' +
+        'Sell what you do not need on the player market: that is where a trip actually pays, because a buyer pays your asking price. ' +
+        'The counter pays half and always will.</p>' +
+      "</div></section>";
+  }
+
+  function pieceRow(p) {
+    var g = gearDef(p.key);
+    if (!g) return "";
+    var tier = tierOf(g.tier);
+    var a = api();
+    var eq = merc().equipped || {};
+    var on = eq[slotOf(g)] === p.serial;
+    var stats = g.slot === "armor"
+      ? pct(g.defense) + " defence \u00b7 " + pct(g.dexterity) + " dexterity"
+      : pct(g.strength) + " strength \u00b7 " + pct(g.speed) + " speed";
+    return '<div class="row rift-piece" style="--gc:' + tier.color + '">' +
+      '<div class="rift-art is-sm">' + art(p.key) + "</div>" +
+      '<div class="row-main"><div class="rift-gname">' + esc(g.name) + '<span class="rift-dot" style="background:' + tier.color + '"></span></div>' +
+        '<div class="row-sub">' + esc(tier.name) + (g.slot === "armor" ? " \u00b7 " + esc(g.kind) : "") + " \u00b7 " + stats + "</div>" +
+        '<div class="row-meta">Service ' + (p.service || 0) + " wins \u00b7 trade-in " + a.refund(p.serial) + " coins" + (on ? " \u00b7 equipped" : "") + "</div>" +
+      "</div>" +
+      '<div class="row-side">' +
+        '<button type="button" class="btn" data-equip="' + p.serial + '">' + (on ? "Stow" : "Equip") + "</button>" +
+        '<button type="button" class="btn btn-ghost" data-sell="' + p.serial + '">Trade in</button>' +
+      "</div></div>";
+  }
+
+  function ownedBlock(armorOnly) {
+    var gear = merc().gear || [], rows = [];
+    for (var i = 0; i < gear.length; i++) {
+      var g = gearDef(gear[i].key);
+      if (!g) continue;
+      if (armorOnly ? g.slot !== "armor" : g.slot !== "weapon") continue;
+      rows.push(pieceRow(gear[i]));
+    }
+    if (!rows.length) return "";
+    return '<div class="rift-owned"><h3 class="rift-h3">Your pieces</h3><div class="rows">' + rows.join("") + "</div></div>";
+  }
+
+  function gearCard(key) {
+    var g = gearDef(key);
+    if (!g) return "";
+    var tier = tierOf(g.tier), a = api();
+    var made = a.made(key), cap = a.cap(), cost = a.cost(key);
+    var have = merc().coins || 0;
+    var closed = made >= cap;
+    var stats = g.slot === "armor"
+      ? pct(g.defense) + " defence \u00b7 " + pct(g.dexterity) + " dexterity"
+      : pct(g.strength) + " strength \u00b7 " + pct(g.speed) + " speed";
+    var n = owned(key);
+    return '<div class="rift-card' + (closed ? " is-closed" : "") + '" style="--gc:' + tier.color + '">' +
+      '<div class="rift-art">' + art(key) + "</div>" +
+      '<div class="rift-gname">' + esc(g.name) + '<span class="rift-dot" style="background:' + tier.color + '"></span></div>' +
+      '<div class="rift-gtier" style="color:' + tier.color + '">' + esc(tier.name) + " \u00b7 " + esc(g.slot === "armor" ? g.kind : g.kind) + "</div>" +
+      (g.slot === "armor" ? pips(g.tier) : "") +
+      '<div class="rift-gstats">' + stats + "</div>" +
+      '<div class="rift-gmeta">' + (closed ? "Commission closed" : cost + " coins") +
+        " \u00b7 " + made + "/" + cap + " made" + (n ? " \u00b7 " + n + " held" : "") + "</div>" +
+      '<button type="button" class="btn btn-gold' + (!closed && have < cost ? " is-short" : "") + '" data-buy="' + key + '"' +
+        (closed || have < cost ? " disabled" : "") + ">" +
+        (closed ? "Closed" : "Commission") + "</button>" +
+    "</div>";
+  }
+
+  function weaponsTab() {
+    var kinds = (api() && api().kinds) || [];
+    var tiers = (api() && api().tiers) || [];
+    var tabs = "", cards = "", i;
+    for (i = 0; i < kinds.length; i++) {
+      tabs += '<button type="button" class="btn rift-slot' + (slot === kinds[i].id ? " is-on" : "") +
+        '" data-slot="' + kinds[i].id + '">' + esc(kinds[i].name) + "</button>";
+    }
+    for (i = 0; i < tiers.length; i++) cards += gearCard("w_" + slot + "_" + tiers[i].id);
+    return '<section class="panel"><header class="panel-head"><div>' +
+        '<h2 class="panel-title">Weapons</h2>' +
+        '<p class="panel-sub">Strength and speed, by tier. Five tiers, three lanes.</p></div></header>' +
+      '<div class="panel-body">' +
+        '<div class="rift-slots">' + tabs + "</div>" +
+        ownedBlock(false) +
+        '<div class="rift-grid">' + cards + "</div>" +
+        '<p class="note rift-foot">Green is the entry piece and red the best a lane ever gets: +22% split across two stats, against a trained body that keeps growing. ' +
+        'Each design opens four commissions, plus one per four manifests exchanged, and every piece costs 10% more than the last of its design \u2014 first come, first paid.</p>' +
+      "</div></section>";
+  }
+
+  function armoryTab() {
+    var kinds = (api() && api().armorKinds) || [];
+    var tiers = (api() && api().tiers) || [];
+    var tabs = "", cards = "", i;
+    for (i = 0; i < kinds.length; i++) {
+      var worn = (merc().equipped || {})[kinds[i].id];
+      tabs += '<button type="button" class="btn rift-slot' + (aslot === kinds[i].id ? " is-on" : "") + '" data-aslot="' +
+        kinds[i].id + '">' + esc(kinds[i].name) + (worn ? '<span class="rift-worn">\u25cf</span>' : "") + "</button>";
+    }
+    for (i = 0; i < tiers.length; i++) cards += gearCard("a_" + aslot + "_" + tiers[i].id);
+    return '<section class="panel"><header class="panel-head"><div>' +
+        '<h2 class="panel-title">Armory</h2>' +
+        '<p class="panel-sub">Defence and dexterity, by tier. Five slots, five tiers each.</p></div></header>' +
+      '<div class="panel-body">' +
+        '<div class="rift-slots">' + tabs + "</div>" +
+        ownedBlock(true) +
+        '<div class="rift-grid">' + cards + "</div>" +
+        '<p class="note rift-foot">One piece per slot, five slots, and the five weights add up to one whole tier: a full red suit is +13.2% defence and +8.8% dexterity, ' +
+        'the same as a single plate used to be, but it takes five commissions to get there. Every piece is drawn as polished steel with brass trim, on a bare canvas \u2014 the glow sits on the metal itself.</p>' +
+        '<p class="note rift-foot">Gear never sells for cash. Trading a piece back returns coins \u2014 70% of what it cost, rising to 120% for a piece that has won 300 fights in your hands.</p>' +
+      "</div></section>";
+  }
+
+  function paint() {
+    var host = document.getElementById("rift-armory-list");
+    if (!host) return;
+    var head = document.getElementById("rift-armory-sum");
+    var tabsEl = document.getElementById("rift-armory-tabs");
+    if (head) head.innerHTML = summary();
+    if (tabsEl) {
+      tabsEl.innerHTML =
+        '<button type="button" class="btn' + (tab === "exchange" ? " is-on" : "") + '" data-tab="exchange">Exchange</button>' +
+        '<button type="button" class="btn' + (tab === "weapons" ? " is-on" : "") + '" data-tab="weapons">Weapons</button>' +
+        '<button type="button" class="btn' + (tab === "armory" ? " is-on" : "") + '" data-tab="armory">Armory</button>';
+    }
+    host.innerHTML = tab === "weapons" ? weaponsTab() : tab === "armory" ? armoryTab() : exchangeTab();
+  }
+
+  function msg(text, bad) {
+    var box = document.getElementById("rift-armory-msg");
+    if (!box) return;
+    box.textContent = text || "";
+    box.className = "rift-msg" + (bad ? " is-bad" : "");
+    box.style.display = text ? "block" : "none";
+  }
+
+  function run(action, payload) {
+    var body = { action: action };
+    for (var k in payload) if (payload[k] !== undefined && payload[k] !== null && payload[k] !== "") body[k] = payload[k];
+    msg("Working\u2026", false);
+    window.fetch("/api/action", {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body)
+    }).then(function (r) { return r.json(); }).then(function (res) {
+      if (res && res.error) { msg(res.error, true); return; }
+      paint();
+      msg(action === "exchangeSet" ? "Manifest exchanged." : action === "buyGear" ? "Commissioned." :
+        action === "sellGear" ? "Traded in." : "Done.", false);
+      try { window.dispatchEvent(new Event("visibilitychange")); } catch (e) {}
+    }).catch(function () { msg("That did not go through.", true); });
+  }
+  function mount() {
+    if (mounted || !document.body) return;
+    mounted = true;
+
+    var style = document.createElement("style");
+    style.id = "rift-armory-style";
+    style.textContent = [
+      "#rift-armory{display:block;}",
+      "#rift-armory .rift-tabs{display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap;}",
+      "#rift-armory .rift-tabs .btn{flex:1;min-width:92px;}",
+      "#rift-armory .btn.is-on{background:linear-gradient(180deg,rgba(255,107,44,.9),rgba(214,78,22,.9));border-color:#ff8a4d;color:#fff;}",
+      "#rift-armory .rift-sum{display:flex;gap:16px;flex-wrap:wrap;padding:10px 12px;margin-bottom:12px;",
+      "  border:1px solid rgba(255,196,71,.32);border-radius:10px;background:rgba(255,196,71,.07);}",
+      "#rift-armory .rift-sum strong{display:block;font-family:'Barlow Condensed',sans-serif;font-size:20px;color:#ffe0a3;}",
+      "#rift-armory .eyebrow{display:block;font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:#b9a98f;}",
+      "#rift-armory .rift-msg{display:none;margin:0 0 10px;padding:8px 10px;border-radius:8px;font-size:12.5px;",
+      "  background:rgba(120,200,140,.12);border:1px solid rgba(120,200,140,.35);color:#cfe9d6;}",
+      "#rift-armory .rift-msg.is-bad{background:rgba(220,90,90,.12);border-color:rgba(220,90,90,.4);color:#f0c9c9;}",
+      "#rift-armory .rift-manifest{display:grid;grid-template-columns:1fr;gap:6px;margin:10px 0 14px;}",
+      "#rift-armory .rift-man{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:7px 10px;",
+      "  border-radius:8px;border:1px solid rgba(255,255,255,.08);background:rgba(255,255,255,.03);}",
+      "#rift-armory .rift-man.is-have{border-color:rgba(122,214,142,.4);background:rgba(122,214,142,.08);}",
+      "#rift-armory .rift-man-main{min-width:0;}",
+      "#rift-armory .rift-man-name{display:block;font-weight:600;font-size:13.5px;}",
+      "#rift-armory .rift-man-src{display:block;font-size:11.5px;color:#a9a29a;}",
+      "#rift-armory .rift-man-side{display:flex;flex-direction:column;align-items:flex-end;gap:3px;flex:0 0 auto;}",
+      "#rift-armory .rift-stock{font-size:11px;color:#b9a98f;}",
+      "#rift-armory .tag.is-empty{opacity:.55;}",
+      "#rift-armory .rift-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap;}",
+      "#rift-armory .rift-slots{display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap;}",
+      "#rift-armory .rift-slot{flex:1;min-width:90px;position:relative;}",
+      "#rift-armory .rift-worn{position:absolute;top:-4px;right:-4px;font-size:9px;color:#ffce85;}",
+      "#rift-armory .rift-pips{display:flex;gap:3px;}",
+      "#rift-armory .rift-pip{width:9px;height:4px;border-radius:2px;background:rgba(255,255,255,.14);}",
+      "#rift-armory .rift-pip.is-lit{background:var(--gc);box-shadow:0 0 6px var(--gc);}",
+      "#rift-armory .rift-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(158px,1fr));gap:10px;margin-top:12px;}",
+      "#rift-armory .rift-card{position:relative;display:flex;flex-direction:column;gap:5px;padding:10px;border-radius:12px;",
+      "  border:1px solid rgba(255,255,255,.1);background:linear-gradient(180deg,rgba(255,255,255,.05),rgba(255,255,255,.015));",
+      "  box-shadow:inset 0 0 0 1px rgba(0,0,0,.35),0 6px 18px rgba(0,0,0,.35);}",
+      "#rift-armory .rift-card.is-closed{opacity:.55;}",
+      "#rift-armory .rift-art{display:flex;align-items:center;justify-content:center;height:96px;border-radius:10px;",
+      "  color:var(--gc,#ccc);background:none;border:0;box-shadow:none;}",
+      "#rift-armory .rift-art svg{width:84px;height:84px;overflow:visible;",
+      "  filter:drop-shadow(0 0 1.5px var(--gc)) drop-shadow(0 0 7px var(--gc));}",
+      "#rift-armory .rift-art.is-sm{width:52px;height:52px;flex:0 0 auto;}",
+      "#rift-armory .rift-art.is-sm svg{width:42px;height:42px;}",
+      "#rift-armory .rift-gname{font-family:'Barlow Condensed',sans-serif;font-size:15.5px;font-weight:700;letter-spacing:.01em;display:flex;align-items:center;gap:6px;}",
+      "#rift-armory .rift-dot{width:8px;height:8px;border-radius:50%;box-shadow:0 0 8px var(--gc);flex:0 0 auto;}",
+      "#rift-armory .rift-gtier{font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;font-weight:700;}",
+      "#rift-armory .rift-gstats{font-size:12px;color:#d9d3c8;}",
+      "#rift-armory .rift-gmeta{font-size:11px;color:#a9a29a;}",
+      "#rift-armory .rift-card .btn{margin-top:2px;width:100%;}",
+      "#rift-armory .btn.is-short{opacity:.6;}",
+      "#rift-armory .rift-owned{margin:4px 0 6px;}",
+      "#rift-armory .rift-h3{margin:6px 0;font-family:'Barlow Condensed',sans-serif;font-size:15px;letter-spacing:.06em;text-transform:uppercase;color:#ffce85;}",
+      "#rift-armory .rift-piece{padding:8px 0;}",
+      "#rift-armory .rift-piece .rift-gname{font-size:14px;}",
+      "#rift-armory .rift-foot{margin-top:12px;}",
+      "#rift-armory .rift-equipped{margin:0 0 10px;color:#ffe0a3;}",
+      "@media(max-width:620px){",
+      "  #rift-armory .rift-grid{grid-template-columns:repeat(auto-fill,minmax(142px,1fr));}",
+      "}"
+    ].join("\n");
+    document.head.appendChild(style);
+
+    panel = document.createElement("div");
+    panel.id = "rift-armory";
+    panel.innerHTML = '<section class="panel">' +
+      '<header class="panel-head"><div><h2 class="panel-title">Mercenary Exchange</h2>' +
+      '<p class="panel-sub">Import manifests in, coins out, and the only gear cash cannot buy.</p></div></header>' +
+      '<div class="panel-body">' +
+        '<div class="rift-msg" id="rift-armory-msg"></div>' +
+        '<div id="rift-armory-sum"></div>' +
+        '<div class="rift-tabs" id="rift-armory-tabs"></div>' +
+        '<div id="rift-armory-list"></div>' +
+      "</div></section>";
+
+    function syncMount() {
+      var host = document.getElementById("rift-armory-page");
+      if (!host) return;
+      if (panel.parentNode !== host) { host.appendChild(panel); paint(); }
+    }
+    syncMount();
+    setInterval(syncMount, 300);
+    if (window.MutationObserver) {
+      new window.MutationObserver(syncMount).observe(document.body, { childList: true, subtree: true });
+    }
+
+    panel.addEventListener("click", function (e) {
+      var t = e.target;
+      var tabBtn = t.closest && t.closest("[data-tab]");
+      if (tabBtn) { tab = tabBtn.getAttribute("data-tab"); paint(); return; }
+      var slotBtn = t.closest && t.closest("[data-slot]");
+      if (slotBtn) { slot = slotBtn.getAttribute("data-slot"); paint(); return; }
+      var aslotBtn = t.closest && t.closest("[data-aslot]");
+      if (aslotBtn) { aslot = aslotBtn.getAttribute("data-aslot"); paint(); return; }
+      var buy = t.closest && t.closest("[data-buy]");
+      if (buy) { e.preventDefault(); run("buyGear", { key: buy.getAttribute("data-buy") }); return; }
+      var equip = t.closest && t.closest("[data-equip]");
+      if (equip) { e.preventDefault(); run("equipGear", { serial: equip.getAttribute("data-equip") }); return; }
+      var sell = t.closest && t.closest("[data-sell]");
+      if (sell) { e.preventDefault(); run("sellGear", { serial: sell.getAttribute("data-sell") }); return; }
+      var act = t.closest && t.closest("[data-act]");
+      if (act) { e.preventDefault(); run(act.getAttribute("data-act"), {}); return; }
+    });
+
+    // the manifest's stock counts tick while the page is open
+    setInterval(function () {
+      if (!panel || !panel.isConnected || tab !== "exchange") return;
+      paint();
+    }, 30000);
 
     paint();
   }
