@@ -53,7 +53,7 @@ const ITEM_PRICES = {
   knife: 350, bat: 700, pistol: 4800, smg: 16000, rifle: 42000, chainsaw: 120000,
   jacket: 900, vest: 8500, riot: 35000, exo: 110000,
   sfak: 260, fak: 620, morphine: 1250, blood: 980,
-  beer: 18, weed: 240, lsd: 1600, xanax: 15000, speed: 900, edrink: 1100, fhc: 4500,
+  beer: 18, weed: 240, lsd: 1600, xanax: 21000, speed: 900, edrink: 1100, fhc: 4500,
   uk_plush: 7570, uk_watch: 18920, mx_figurine: 15100, mx_bracelet: 33300,
   ca_syrup: 7420, ca_moose: 14350, jp_sword: 56600, jp_neon: 23300,
   ch_gold: 227300, za_diamond: 143900
@@ -71,7 +71,7 @@ function mulberry32(a) {
 }
 
 /* --------------------------------------------------------------- the harness */
-function makeSim(seed) {
+function makeSim(seed, overrides) {
   const dom = new JSDOM(`<!doctype html><html><body></body></html>`,
     { url: "http://localhost:3000/", runScripts: "outside-only" });
   const w = dom.window;
@@ -79,7 +79,16 @@ function makeSim(seed) {
   w.Date.now = () => now;
   w.Math.random = mulberry32(seed);
   w.Response = w.Response || Response;
-  w.eval(fs.readFileSync(path.join(ROOT, "shim.js"), "utf8"));
+  // The only rule the harness rewrites: what a training session costs in
+  // happiness. It is a module constant in shim.js, so substituting it at load
+  // time lets a scenario change the price without touching the shipped rule.
+  let source = fs.readFileSync(path.join(ROOT, "shim.js"), "utf8");
+  if (overrides && overrides.happyShare !== undefined) {
+    const from = "GYM_HAPPY_SHARE = 0.05";
+    if (source.indexOf(from) === -1) throw new Error("gym happiness share not found in shim.js");
+    source = source.replace(from, "GYM_HAPPY_SHARE = " + overrides.happyShare);
+  }
+  w.eval(source);
 
   const st = () => w.__rift && w.__rift.state;
   async function act(action, extra) {
@@ -166,6 +175,7 @@ const RULES = [
   [/^Weekly rent paid to .*: \$([\d,]+)/, "rent-out", -1],
   [/^Loan instalment taken: \$([\d,]+)/, "loan-interest", -1],
   [/^Property upkeep paid: \$([\d,]+)/, "upkeep", -1],
+  [/^Fitted a .* You paid \$([\d,]+)\./, "upgrade", -1],
   [/offset \$([\d,]+) against your arrears/, "arrears", -1]
 ];
 
@@ -187,12 +197,18 @@ function newLedger() {
 
 /* ------------------------------------------------------------------- runner */
 async function runScenario(cfg) {
-  const sim = makeSim(cfg.seed || 7);
+  const sim = makeSim(cfg.seed || 7, cfg);
+  // A session costs a share of the stack, with the flat 140 as the floor
+  // (shim.js: GYM_HAPPY / GYM_HAPPY_SHARE). The share is set per scenario.
+  const GYM_FLOOR = 140;
   let eventsSeen = new Set(), txSeen = new Set();
   const ledger = newLedger();
   const series = [];
   const notes = [];
   let interest = 0, trainStats = 0, trains = 0;
+  let fitted = 0, fitSpent = 0;
+  // The happiness a player may hold: the suite ladder lifts this above 50,000.
+  const happyCap = () => (sim.w && sim.w.__rift ? sim.w.__rift.upgrades.ceiling() : 50000);
   let spentEnergy = 0, spentHappy = 0, happyBought = 0, happyCost = 0, fought = 0;
 
   await sim.act("reset");
@@ -241,6 +257,7 @@ async function runScenario(cfg) {
       job: p.job ? p.job.id + ":" + p.job.rank : null,
       merits: p.merits, courses: p.courses.length, faction: p.faction,
       property: p.property, deedsOwned: (s.deeds || []).length,
+      ceiling: happyCap(),
       loans: (s.bank.loans || []).length, credit: s.bank.score,
       prices: s.prices ? { weed: s.prices.weed || 1 } : {},
       flows: JSON.parse(JSON.stringify(ledger.rows))
@@ -260,7 +277,12 @@ async function runScenario(cfg) {
       const st = sim.st(), pl = st.player;
       const need = target - pl.happiness;
       if (need < 240) break;
-      const qty = Math.min(40, Math.ceil(need / 240));
+      let qty = Math.min(40, Math.ceil(need / 240));
+      // The corner shop has a shelf, not a warehouse: take what is on it and
+      // come back after the restock.
+      const shelf = st.shopView && st.shopView["Bits 'n' Bobs"] && st.shopView["Bits 'n' Bobs"].weed;
+      if (shelf) qty = Math.min(qty, shelf.have);
+      if (qty < 1) break;
       if (pl.cash < itemPriceOf(st, "weed") * qty + 3000) break;
       const r = await A("buy", { id: "weed", qty });
       if (r.error) break;
@@ -272,6 +294,12 @@ async function runScenario(cfg) {
   /* --- one login session, every cfg.sessionHours of game time --- */
   async function session() {
     await T();
+    // cfg.dailyGrant models income the scenario does not earn itself (a richer
+    // player's take). It is deliberately outside the ledger.
+    if (cfg.dailyGrant) {
+      const st0 = sim.st();
+      st0.player.cash += Math.round((cfg.dailyGrant * cfg.sessionHours) / 24);
+    }
     let s = sim.st(), p = s.player;
 
     // out of jail as fast as a real player would pay for it
@@ -330,9 +358,9 @@ async function runScenario(cfg) {
     s = sim.st(); p = s.player;
     const sessions = Math.floor(p.energy / 50);
     if (cfg.trainer === "max") {
-      await stackHappiness(50000);
+      await stackHappiness(happyCap());
       s = sim.st(); p = s.player;
-      if (Math.floor(p.energy / 50) >= 1 && p.happiness >= 140) {
+      if (Math.floor(p.energy / 50) >= 1 && p.happiness >= GYM_FLOOR) {
         const r = await A("trainMax", { stat: lowestStat(p) });
         if (!r.error) {
           trainStats += r.result.gain; trains += r.result.sessions;
@@ -340,15 +368,15 @@ async function runScenario(cfg) {
         }
       }
     } else {
-      const target = cfg.trainer === "lean" ? Math.min(50000, 140 * Math.max(1, sessions) + 2000) : 50000;
+      const target = cfg.trainer === "lean" ? Math.min(happyCap(), GYM_FLOOR * Math.max(1, sessions) + 2000) : happyCap();
       await stackHappiness(target);
       for (let i = 0; i < 40; i++) {
         s = sim.st(); p = s.player;
-        if (p.energy < 50 || p.happiness < 140) break;
+        if (p.energy < 50 || p.happiness < GYM_FLOOR) break;
         const r = await A("train", { stat: lowestStat(p) });
         if (r.error) break;
         trainStats += r.result.gain; trains++;
-        spentEnergy += 50; spentHappy += 140;
+        spentEnergy += 50; spentHappy += r.result.happinessSpent;
       }
     }
 
@@ -383,6 +411,24 @@ async function runScenario(cfg) {
     const owned = PROPERTIES.filter(x => x.id === p.ownedProperty)[0];
     const next = PROPERTIES.filter(x => x.buy > (owned ? owned.buy : 0) && x.buy <= p.cash * (cfg.propertyCash || 0.6)).slice(-1)[0];
     if (next) await A("buyProperty", { id: next.id });
+
+    // fit out: a recovery suite whenever the cash is there and the float survives
+    if (cfg.upgrades) {
+      s = sim.st(); p = s.player;
+      if (p.ownedProperty && sim.w.__rift.upgrades.level("suite") < (cfg.maxSuites || 99)) {
+        const cost = sim.w.__rift.upgrades.cost("suite");
+        const reserve = cfg.upgradeReserve === undefined ? 150000 : cfg.upgradeReserve;
+        const pool = p.cash + (s.bank ? s.bank.balance : 0);
+        if (pool >= cost + reserve) {
+          if (p.cash < cost) await A("bankWithdraw", { amount: Math.ceil(cost - p.cash) });
+          s = sim.st();
+          if (s.player.cash >= cost) {
+            const r = await A("buyUpgrade", { id: "suite" });
+            if (!r.error) { fitted++; fitSpent += r.result.cost; }
+          }
+        }
+      }
+    }
 
     // investor: rent every spare deed out, and buy more to rent
     if (cfg.investor) {
@@ -425,11 +471,11 @@ async function runScenario(cfg) {
   ledger.add("bank-interest", 1, Math.round(interest));
   const s = sim.st();
   const out = {
-    cfg: { name: cfg.name, days: cfg.days, sessionHours: cfg.sessionHours, trainer: cfg.trainer, investor: !!cfg.investor, borrow: !!cfg.borrow, seed: cfg.seed },
+    cfg: { name: cfg.name, days: cfg.days, sessionHours: cfg.sessionHours, trainer: cfg.trainer, investor: !!cfg.investor, borrow: !!cfg.borrow, seed: cfg.seed, upgrades: !!cfg.upgrades, happyShare: cfg.happyShare === undefined ? 0.05 : cfg.happyShare },
     final: series[series.length - 1],
     series,
     ledger: ledger.rows,
-    stats: { trains, trainStats, fought, spentEnergy, spentHappy, happyBought, happyCost, interest: Math.round(interest) },
+    stats: { trains, trainStats, fought, spentEnergy, spentHappy, happyBought, happyCost, interest: Math.round(interest), fitted, fitSpent, ceiling: happyCap() },
     meta: { events: eventsSeen.size, notes }
   };
   try { sim.w.close(); } catch (e) { /* jsdom already closed */ }

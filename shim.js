@@ -53,7 +53,7 @@
     beer: { id: "beer", name: "Beer", cat: "drug", price: 18, nerve: 1, desc: "+1 nerve. Cheap courage." },
     weed: { id: "weed", name: "Cannabis", cat: "drug", price: 240, happiness: 240, desc: "+240 happiness." },
     lsd: { id: "lsd", name: "LSD", cat: "drug", price: 1600, happiness: 380, nerve: 2, desc: "+380 happiness, +2 nerve." },
-    xanax: { id: "xanax", name: "Xanax", cat: "drug", price: 15000, happiness: 520, energy: 15, desc: "+520 happiness, +15 energy." },
+    xanax: { id: "xanax", name: "Xanax", cat: "drug", price: 21000, happiness: 500, energy: 500, desc: "+500 happiness, +500 energy." },
     speed: { id: "speed", name: "Amphetamine", cat: "drug", price: 900, energy: 22, desc: "+22 energy. Your jaw will hurt." },
     edrink: { id: "edrink", name: "Energy Drink", cat: "booster", price: 1100, energy: 15, desc: "+15 energy." },
     fhc: { id: "fhc", name: "Feathery Hotel Coupon", cat: "booster", price: 4500, energy: 30, happiness: 260, desc: "+30 energy, +260 happiness." },
@@ -74,6 +74,21 @@
     "Iron & Oak": ["knife", "bat", "jacket", "vest"],
     "Blackline Arms": ["pistol", "smg", "rifle", "chainsaw", "riot", "exo"],
     "Night Pharmacy": ["sfak", "fak", "morphine", "blood", "speed", "xanax", "fhc"]
+  };
+
+  /* Shops keep a shelf, not a bottomless crate. Every item has a cap and a
+     per-unit refill time, and stock builds up continuously while the clock
+     runs, so a shop is a rate limit on buying rather than a wall you bounce
+     off: run the shelf dry and the next unit is minutes away, not a day.
+     Buying drains the shelf it came from; the same item in another shop keeps
+     its own count. */
+  var SHOP_STOCK = {
+    weapon: { cap: 3, ms: 45 * MIN },
+    armor: { cap: 3, ms: 30 * MIN },
+    medical: { cap: 15, ms: 5 * MIN },
+    drug: { cap: 10, ms: 10 * MIN },
+    booster: { cap: 8, ms: 8 * MIN },
+    collectible: { cap: 4, ms: 20 * MIN }
   };
 
   var GYMS = [
@@ -213,7 +228,7 @@
     { id: "m10", name: "Street Legend", desc: "Win 25 fights.", counter: "won", target: 25, cash: 60000, xp: 400, item: "smg" }
   ];
 
-  var GYM_ENERGY = 50, GYM_HAPPY = 140, ATTACK_ENERGY = 10;
+  var GYM_ENERGY = 50, GYM_HAPPY = 140, GYM_HAPPY_SHARE = 0.05, ATTACK_ENERGY = 10;
   // Losing a fight costs a slice of the cash you are carrying. Banked money is safe.
   var FIGHT_MUG_PCT = 0.15;
   var TRAVEL_COST = 1200, TRAVEL_CAP = 15, TRAVEL_LEVEL = 15, REHAB_COST = 8000;
@@ -280,6 +295,72 @@
   function itemPrice(s, id) {
     if (!ITEMS[id]) return 0;
     return Math.max(1, Math.round(ITEMS[id].price * priceMult(s, id)));
+  }
+
+  function shopStockCfg(id) {
+    var it = ITEMS[id];
+    return SHOP_STOCK[(it && it.cat) || "drug"] || SHOP_STOCK.drug;
+  }
+
+  // Which shop's shelf an item comes off when the caller does not say.
+  function shopOfItem(id) {
+    for (var name in SHOPS) {
+      if (!Object.prototype.hasOwnProperty.call(SHOPS, name)) continue;
+      if (SHOPS[name].indexOf(id) >= 0) return name;
+    }
+    return null;
+  }
+
+  function shopShelf(s, shop, id) {
+    if (!s.shopStock) s.shopStock = {};
+    if (!s.shopStock[shop]) s.shopStock[shop] = {};
+    var shelf = s.shopStock[shop];
+    if (typeof shelf[id] !== "number") shelf[id] = shopStockCfg(id).cap;
+    return shelf;
+  }
+
+  // Whole units on the shelf, and how long until the next one arrives.
+  function shopHave(s, shop, id) {
+    return Math.floor(shopShelf(s, shop, id)[id] + 1e-9);
+  }
+
+  function shopNextMs(s, shop, id) {
+    var cfg = shopStockCfg(id), cur = shopShelf(s, shop, id)[id];
+    var have = Math.floor(cur + 1e-9);
+    if (have >= cfg.cap) return 0;
+    return Math.max(0, Math.round((1 - (cur - have)) * cfg.ms));
+  }
+
+  function restockShops(s, now) {
+    now = now || Date.now();
+    if (!s.shopAt) s.shopAt = now;
+    var dt = clamp(now - s.shopAt, 0, 12 * HOUR);
+    s.shopAt = now;
+    if (!(dt > 0)) return;
+    for (var shop in SHOPS) {
+      if (!Object.prototype.hasOwnProperty.call(SHOPS, shop)) continue;
+      var rows = SHOPS[shop];
+      for (var i = 0; i < rows.length; i++) {
+        var id = rows[i], cfg = shopStockCfg(id), shelf = shopShelf(s, shop, id);
+        if (shelf[id] < cfg.cap) shelf[id] = Math.min(cfg.cap, shelf[id] + dt / cfg.ms);
+      }
+    }
+  }
+
+  // The UI renders straight from this map, so the shelf the player reads and
+  // the shelf the buy action enforces can never disagree.
+  function syncShops(s) {
+    var out = {};
+    for (var shop in SHOPS) {
+      if (!Object.prototype.hasOwnProperty.call(SHOPS, shop)) continue;
+      var rows = SHOPS[shop], row = out[shop] = {};
+      for (var i = 0; i < rows.length; i++) {
+        var id = rows[i], cfg = shopStockCfg(id);
+        row[id] = { have: shopHave(s, shop, id), cap: cfg.cap, nextMs: shopNextMs(s, shop, id) };
+      }
+    }
+    s.shopView = out;
+    return out;
   }
 
   function syncPrices(s) {
@@ -387,6 +468,51 @@
   function maxNerve(s) { return 20 + meritSpent(s, "nerve"); }
   function maxLife(s) { return Math.round((100 + s.player.level * 12 + meritSpent(s, "life") * 15) * (1 + bonus(s, "life"))); }
   function maxHappy(s) { return property(s).happy; }
+
+  /* ---------------------------------------------------------------- upgrades
+     The late-game sink. Happiness is the multiplier on every training session,
+     so the happiness ceiling is the exchange rate between cash and battle
+     stats. Each recovery suite lifts the ceiling by 5,000 and costs 55% more
+     than the last one, so the next million always has somewhere to go and
+     every level buys a little less than the one before it. */
+  var UPGRADES = {
+    suite: {
+      id: "suite", name: "Recovery suite", base: 500000, growth: 1.55, step: 5000, max: 20,
+      blurb: "Sauna, cold plunge and a blackout bed. Every level lifts the happiness ceiling by 5,000, up to 20 levels."
+    }
+  };
+  function upgradeLevel(s, id) {
+    var u = s.player.upgrades;
+    return (u && u[id || "suite"]) || 0;
+  }
+  function upgradeCost(s, id) {
+    var d = UPGRADES[id || "suite"];
+    return Math.round(d.base * Math.pow(d.growth, upgradeLevel(s, id)));
+  }
+  function upgradeMax(s, id) {
+    return UPGRADES[id || "suite"].max;
+  }
+  function upgradeMaxed(s, id) {
+    return upgradeLevel(s, id) >= upgradeMax(s, id);
+  }
+  // How much happiness a player may hold: the drug-stacking cap, not the
+  // property's regen ceiling.
+  function happyCeiling(s) {
+    return 50000 + upgradeLevel(s, "suite") * UPGRADES.suite.step;
+  }
+  // Whether a drug or booster would still move a meter. When energy is at the
+  // 1,500 stack cap and happiness is at its ceiling, a pill that only feeds
+  // those two would be eaten for nothing.
+  function itemUseHasEffect(s, item) {
+    var p = s.player;
+    if (!item.energy && !item.happiness) return true;
+    if (item.healPct && p.life < maxLife(s)) return true;
+    if (item.hospReduce && p.hospitalUntil > Date.now()) return true;
+    if (item.energy && p.energy < 1500) return true;
+    if (item.happiness && p.happiness < happyCeiling(s)) return true;
+    if (item.nerve && p.nerve < 100) return true;
+    return false;
+  }
   function xpForLevel(level) { return Math.round(80 * Math.pow(level, 1.55)); }
   function battleTotal(s) {
     var b = s.player.battle;
@@ -404,6 +530,13 @@
     return Math.max(1, Math.round(raw / 2));
   }
   function gymGain(s) { return gymGainAt(s, s.player.happiness); }
+  // What one session costs in happiness: a share of the stack the player is
+  // actually carrying, never less than the old flat 140. The gain is linear in
+  // happiness, so taking a share keeps the cash-to-stat rate steady instead of
+  // letting a 150,000 tank pay the same 140 a beginner with 2,000 pays.
+  function gymHappyCost(s) {
+    return Math.max(GYM_HAPPY, Math.round(s.player.happiness * GYM_HAPPY_SHARE));
+  }
   // Momentum: a Max Train pays 2% of the stat as it stood before the run, so a
   // bigger stat keeps training worthwhile. It is paid once per run, never per
   // click, and capped at four sessions of base gain so a huge stat cannot turn
@@ -1155,6 +1288,7 @@
     var dt = clamp(now - s.lastTick, 0, 12 * HOUR);
     s.lastTick = now;
     driftMarket(s, dt);
+    restockShops(s, now);
     processListings(s);
     processPropertyHoldings(s);
     processBank(s);
@@ -1172,9 +1306,10 @@
       p.happiness = Math.max(0, p.happiness - dt / 90000);
     }
     p.life = Math.min(p.life, maxLife(s));
-    // Drugs stack above the property's ceiling (up to 50,000 happiness and
-    // 1,500 energy), which is the whole point of a jump before a long session.
-    p.happiness = Math.min(p.happiness, 50000);
+    // Drugs stack above the property's ceiling, up to the happiness ceiling
+    // bought with recovery suites (50,000 to begin with) and 1,500 energy,
+    // which is the whole point of a jump before a long session.
+    p.happiness = Math.min(p.happiness, happyCeiling(s));
     p.energy = Math.min(p.energy, 1500);
     p.nerve = Math.min(p.nerve, 100);
 
@@ -1442,6 +1577,7 @@
         merits: 1,
         points: 0,
         meritSpent: {},
+        upgrades: {},
         awards: [],
         rentAcc: 0,
         homeDeed: null,
@@ -1585,44 +1721,48 @@
       if (s.player.energy < GYM_ENERGY) fail("Not enough energy. A session costs " + GYM_ENERGY + ".");
       if (s.player.happiness < GYM_HAPPY) fail("You are too miserable to train. Happiness is needed.");
       var gain = gymGain(s);
+      var cost = gymHappyCost(s);
       s.player.energy -= GYM_ENERGY;
-      s.player.happiness = Math.max(0, s.player.happiness - GYM_HAPPY);
+      s.player.happiness = Math.max(0, s.player.happiness - cost);
       s.player.battle[stat] += gain;
       s.player.stats.trains += 1;
       missionAdd(s, "trains", 1);
       checkAwards(s);
-      return { stat: stat, gain: gain };
+      return { stat: stat, gain: gain, happinessSpent: cost };
     },
 
-    // One click for the bar. Energy goes in 50-point sessions and each session
-    // costs the same 140 happiness a single session does. When the happiness bar
-    // is the shorter one the run empties it, right down to zero; when energy is
-    // the shorter one the happiness it could not spend is left alone, because
-    // burning it would just be a tax on having stocked up.
+    // One click for the bar. Energy goes in 50-point sessions; each session
+    // takes a share of the happiness still on the bar, with the old flat price
+    // as its floor, so a big stack pays its way and a small one pays what it
+    // always did. Nothing is spent that does not buy a session.
     trainMax: function (s, a) {
       var b = busy(s);
       if (b) fail(b);
       var stat = a.stat;
       if (!stat || !s.player.battle.hasOwnProperty(stat)) fail("Pick a stat to train.");
+      if (s.player.energy < GYM_ENERGY) fail("Not enough energy. A session costs " + GYM_ENERGY + ".");
+      if (s.player.happiness < GYM_HAPPY) fail("You are too miserable to train. Happiness is needed.");
       var energySessions = Math.floor(s.player.energy / GYM_ENERGY);
-      var happySessions = Math.floor(s.player.happiness / GYM_HAPPY);
-      var sessions = Math.min(energySessions, happySessions);
-      if (sessions < 1) fail("You need " + GYM_ENERGY + " energy and " + GYM_HAPPY + " happiness for a session.");
       var happinessBefore = s.player.happiness;
-      // The run spends what its sessions cost, and the whole stack when that is
-      // the limiting bar (including the sliver too small for another session).
-      var spend = happySessions <= energySessions ? happinessBefore : GYM_HAPPY * sessions;
+      // Walk the bar down session by session, because the next session's price
+      // follows the stack the last one left behind.
+      var costs = [], left = happinessBefore;
+      while (costs.length < energySessions && left >= GYM_HAPPY) {
+        var c = Math.max(GYM_HAPPY, Math.round(left * GYM_HAPPY_SHARE));
+        costs.push(c);
+        left -= c;
+      }
+      var sessions = costs.length;
+      if (sessions < 1) fail("You need " + GYM_ENERGY + " energy and " + GYM_HAPPY + " happiness for a session.");
+      var spend = happinessBefore - left;
       // Every session pays the multiplier the bar averages over the run, so the
       // gain is steady instead of a burst on the first session and crumbs after.
       var perSession = gymGainAt(s, happinessBefore - spend / 2);
       var momentum = statMomentum(s.player.battle[stat], perSession * 4);
-      var gain = 0, left = spend;
+      var gain = 0;
       for (var i = 0; i < sessions; i++) {
-        var cost = i === sessions - 1 ? left : Math.ceil(spend / sessions);
-        if (cost > left) cost = left;
         s.player.energy -= GYM_ENERGY;
-        s.player.happiness = Math.max(0, s.player.happiness - cost);
-        left -= cost;
+        s.player.happiness = Math.max(0, s.player.happiness - costs[i]);
         s.player.battle[stat] += perSession;
         gain += perSession;
       }
@@ -1804,6 +1944,21 @@
       if (!item) fail("Unknown item.");
       var qty = Math.max(1, Math.floor(a.qty || 1));
       var price = itemPrice(s, a.id);
+      var shelfShop = null;
+      if (a.source !== "abroad") {
+        // The shop page knows which counter it is standing at; a bare buy
+        // action comes off the first shelf that stocks the item.
+        shelfShop = a.shop && SHOPS[a.shop] && SHOPS[a.shop].indexOf(a.id) >= 0 ? a.shop : shopOfItem(a.id);
+        if (shelfShop) {
+          var have = shopHave(s, shelfShop, a.id);
+          if (have < qty) {
+            fail(have <= 0
+              ? item.name + " is sold out at " + shelfShop + " — next one in " +
+                Math.max(1, Math.ceil(shopNextMs(s, shelfShop, a.id) / MIN)) + "m."
+              : "Only " + have + " " + item.name + " left on the " + shelfShop + " shelf.");
+          }
+        }
+      }
       if (a.source === "abroad") {
         if (!abroad(s)) fail("You are not abroad.");
         var dest = null;
@@ -1820,6 +1975,10 @@
       s.player.cash -= total;
       if (a.source === "abroad") addItem(s.player.travel.bag, a.id, qty);
       else giveItem(s, a.id, qty);
+      if (shelfShop) {
+        var shelf = shopShelf(s, shelfShop, a.id);
+        shelf[a.id] = Math.max(0, shelf[a.id] - qty);
+      }
       trade(s, a.id, 1, qty, a.source === "abroad" ? 0.8 : 1);
       logEvent(s, "money", "Bought " + qty + "x " + item.name + " for " + fmt(total) + ".");
       return { item: a.id, qty: qty, cost: total };
@@ -1851,6 +2010,7 @@
       if (item.cat === "weapon") { p.equipped.weapon = a.id; return { equipped: a.id }; }
       if (item.cat === "armor") { p.equipped.armor = a.id; return { equipped: a.id }; }
       if (item.cat === "collectible") fail("Collectibles are for selling, not eating.");
+      if (!itemUseHasEffect(s, item)) fail("Max cap hit — " + item.name + " would change nothing right now.");
 
       takeItem(p.inventory, a.id, 1);
       if (item.healPct) {
@@ -1862,7 +2022,7 @@
         if (p.hospitalUntil <= Date.now() + 500) { p.hospitalUntil = 0; p.life = Math.max(p.life, maxLife(s) * 0.5); }
       }
       if (item.energy) p.energy = clamp(p.energy + item.energy, 0, 1500);
-      if (item.happiness) p.happiness = clamp(p.happiness + item.happiness, 0, 50000);
+      if (item.happiness) p.happiness = clamp(p.happiness + item.happiness, 0, happyCeiling(s));
       if (item.nerve) p.nerve = clamp(p.nerve + item.nerve, 0, 100);
       logEvent(s, "good", "Used " + item.name + ".");
       checkLevel(s);
@@ -2041,6 +2201,25 @@
       s.player.rentAcc = 0;
       logEvent(s, "good", "Moved into your " + def.name + ".");
       return {};
+    },
+
+    // The late-game sink, bought through the Fit out tab of the deed market.
+    // Repeatable, exponentially dearer and tied to a home you own.
+    buyUpgrade: function (s, a) {
+      var def = UPGRADES[a.id || "suite"];
+      if (!def) fail("Unknown upgrade.");
+      if (!s.player.homeDeed && !s.player.ownedProperty) fail("You need a home of your own before you can fit it out.");
+      if (upgradeMaxed(s, def.id)) fail("Your " + def.name.toLowerCase() + " is already fully fitted (level " + def.max + ").");
+      var cost = upgradeCost(s, def.id);
+      if (s.player.cash < cost) fail("That costs " + fmt(cost) + ". You are carrying " + fmt(s.player.cash) + " in cash.");
+      var was = happyCeiling(s), wasLevel = upgradeLevel(s, def.id);
+      s.player.cash -= cost;
+      if (!s.player.upgrades) s.player.upgrades = {};
+      s.player.upgrades[def.id] = wasLevel + 1;
+      logEvent(s, "money", "Fitted a " + def.name.toLowerCase() + ": happiness ceiling now " +
+        Math.round(happyCeiling(s)).toLocaleString("en-US") + ". You paid " + fmt(cost) + ".");
+      checkAwards(s);
+      return { id: def.id, level: wasLevel + 1, cost: cost, ceiling: happyCeiling(s), wasCeiling: was };
     },
 
     listDeed: function (s, a) {
@@ -2468,8 +2647,13 @@
     var s = getState();
 
     if (url.indexOf("/api/me") !== -1) {
+      // Shelves refill while the page is open and watching them. Prices do
+      // not: they only move on a tick, so a countdown can tick down on the
+      // shop screen without the market drifting just because you looked.
+      restockShops(s);
       save(s);
       syncPrices(s);
+      syncShops(s);
       return Promise.resolve(respond(200, { state: s, user: { name: s.player.name || "Player", id: "local" } }));
     }
 
@@ -2490,6 +2674,7 @@
       tick(s);
       save(s);
       syncPrices(s);
+      syncShops(s);
       return Promise.resolve(respond(200, { state: s, result: result }));
     } catch (err) {
       save(s);
@@ -2519,6 +2704,15 @@
   // Small hook used by the test harness; the UI never reads it.
   window.__rift = {
     get state() { return state; },
+    upgrades: {
+      list: UPGRADES,
+      level: function (id) { return upgradeLevel(state, id); },
+      cost: function (id) { return upgradeCost(state, id); },
+      max: function (id) { return upgradeMax(state, id); },
+      maxed: function (id) { return upgradeMaxed(state, id); },
+      ceiling: function () { return happyCeiling(state); },
+      base: 50000
+    },
     bank: {
       plans: BANK_PLANS,
       plan: function (id) { return bankPlan(id); },
@@ -2801,6 +2995,44 @@
     return rows;
   }
 
+  // ------------------------------------------------------------- fit out
+  // The money sink: each recovery suite lifts the happiness ceiling, and the
+  // happiness ceiling is what every training session is multiplied by.
+  function fitTab(s) {
+    var api = (window.__rift && window.__rift.upgrades) || null;
+    if (!api) return '<p class="note">Upgrades are not available right now.</p>';
+    var suite = api.list.suite;
+    var lvl = api.level("suite"), cost = api.cost("suite"), cap = api.ceiling();
+    var max = api.max("suite"), maxed = api.maxed("suite");
+    var home = !!(s.player.homeDeed || s.player.ownedProperty);
+    var gainPct = Math.round(((1 + cap / 520) / (1 + api.base / 520) - 1) * 1000) / 10;
+    var html = '<div class="row">' +
+      '<div class="row-main">' +
+        '<div class="row-title">' + suite.name + ' <span class="tag">Level ' + lvl + ' / ' + max + '</span></div>' +
+        '<div class="row-sub">' + suite.blurb + '</div>' +
+        '<div class="row-meta">Happiness ceiling ' + Math.round(cap).toLocaleString("en-US") +
+          ' · gym gains at a full stack +' + gainPct + '% against the base ceiling' +
+          (maxed ? ' · fully fitted' : ' · next level +' + suite.step.toLocaleString("en-US")) + '</div>' +
+      '</div>' +
+      '<div class="row-side">' +
+        (maxed
+          ? '<button class="btn btn-sm" disabled>Fully fitted</button>'
+          : '<button class="btn btn-sm btn-gold" data-act="buyUpgrade" data-up="suite"' +
+            (home ? "" : " disabled") + '>Fit out · ' + short(cost) + '</button>') +
+      '</div>' +
+    '</div>';
+    if (!home) {
+      html += '<p class="note">You need a home of your own before you can fit it out. Buy a deed, then come back.</p>';
+    } else {
+      html += '<p class="note">Happiness is the multiplier on every gym session and it is capped. ' +
+        'Each level raises that cap by ' + suite.step.toLocaleString("en-US") + ' and costs 55% more than the last. ' +
+        'It stops at level ' + max + ', where the ceiling is ' +
+        Math.round(api.base + max * suite.step).toLocaleString("en-US") + '. ' +
+        'The suite belongs to you, not the deed: sell the house and it stays with you.</p>';
+    }
+    return html;
+  }
+
   function summary(s) {
     var deeds = s.deeds || [], value = 0, income = 0;
     for (var i = 0; i < deeds.length; i++) {
@@ -2822,7 +3054,7 @@
     if (!root || !root.isConnected || !s) return;
 
     var tabs = root.querySelector("#rift-prop-tabs");
-    var defs = [["mine", "My deeds"], ["sale", "For sale"], ["rent", "For rent"]];
+    var defs = [["mine", "My deeds"], ["sale", "For sale"], ["rent", "For rent"], ["fit", "Fit out"]];
     var tabHtml = "";
     for (var i = 0; i < defs.length; i++) {
       tabHtml += '<button class="btn btn-sm ' + (tab === defs[i][0] ? "btn-dark" : "btn-ghost") +
@@ -2832,7 +3064,8 @@
 
     root.querySelector("#rift-prop-sum").innerHTML = summary(s);
     root.querySelector("#rift-prop-list").innerHTML =
-      tab === "sale" ? saleTab(s) : tab === "rent" ? rentTab(s) : mineTab(s);
+      tab === "sale" ? saleTab(s) : tab === "rent" ? rentTab(s) :
+      tab === "fit" ? fitTab(s) : mineTab(s);
   }
 
   function msg(text, bad) {
@@ -2873,6 +3106,7 @@
       case "payRent": return "Paid a week ahead.";
       case "moveIntoDeed": return "Moved in.";
       case "sellDeedToAgent": return "Sold to the agent. Cash is in hand.";
+      case "buyUpgrade": return "Fitted out. The happiness ceiling is higher.";
       case "moveOut": return "You are back on the street.";
       default: return "Done.";
     }
@@ -2983,8 +3217,10 @@
       var payload = {};
       var listing = btn.getAttribute("data-listing");
       var deed = btn.getAttribute("data-deed");
+      var up = btn.getAttribute("data-up");
       if (listing) payload.listingId = listing;
       if (deed) payload.deedId = deed;
+      if (up) payload.id = up;
       if (act === "listDeed") payload.price = numberIn(row, "sale", undefined);
       if (act === "rentOutDeed") payload.weekly = numberIn(row, "weekly", undefined);
       if (act === "moveOut") { run("moveIn", { id: "street" }); return; }

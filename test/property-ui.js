@@ -51,6 +51,14 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   $("form.start-form").dispatchEvent(new w.Event("submit", { bubbles: true, cancelable: true }));
   await wait(700);
 
+  // The happiness bar is measured against the stack ceiling the recovery
+  // suites buy, not the property's small figure: a full tank used to read as an
+  // overflow even with nothing wrong.
+  const happyMeter = $$(".meter").find((m) => /^Happy/.test((m.querySelector(".meter-label") || {}).textContent || ""));
+  expect("the happiness bar is measured against the stack ceiling",
+    !!happyMeter && /\/50000$/.test(happyMeter.querySelector(".meter-value").textContent.replace(/,/g, "")),
+    happyMeter ? happyMeter.textContent : "no happiness meter");
+
   const navItem = (label) => Array.from(doc.querySelectorAll(".sb-nav .nav-item")).find((b) => b.textContent.trim() === label);
   expect("the side slider has a Properties tab", !!navItem("Properties"));
   click(navItem("Properties"));
@@ -66,7 +74,7 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   expect("the button opens the deed market page", !!$("#rift-deed-page #rift-prop"));
   expect("the page title says Deed market", /Deed market/.test(($(".topbar h2") || {}).textContent || ""),
     (($(".topbar h2") || {}).textContent || "").trim());
-  expect("it has three tabs", $$("#rift-prop-tabs [data-tab]").length === 3, $$("#rift-prop-tabs [data-tab]").length + " tabs");
+  expect("it has four tabs", $$("#rift-prop-tabs [data-tab]").length === 4, $$("#rift-prop-tabs [data-tab]").length + " tabs");
   expect("the market is no longer under Properties", !$("#rift-prop-page #rift-prop"));
 
   // Buy a home through the app's own estate page.
@@ -75,6 +83,35 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   await act("refresh");
   click($('#rift-prop-tabs [data-tab="mine"]'));
   await wait(60);
+  // ------------------------------------------------------------- fit out
+  click($('#rift-prop-tabs [data-tab="fit"]'));
+  await wait(80);
+  const fitRow = $$("#rift-prop-list .row").find((r) => /Recovery suite/.test(r.textContent));
+  expect("the Fit out tab offers the recovery suite", !!fitRow && /Level 0/.test(fitRow.textContent),
+    fitRow ? fitRow.textContent.replace(/\s+/g, " ").slice(0, 80) : "missing");
+  expect("it prices the upgrade", !!button("Fit out", fitRow) && /\$500k|\$500,000/.test(fitRow.textContent),
+    fitRow ? fitRow.textContent.replace(/\s+/g, " ").slice(-60) : "missing");
+  const fitCash = st().player.cash;
+  click(button("Fit out", fitRow));
+  await wait(420);
+  expect("buying it raises the level", st().player.upgrades.suite === 1, String(st().player.upgrades.suite));
+  expect("and charges the player", st().player.cash === fitCash - 500000,
+    (fitCash - st().player.cash) + " charged");
+  // A maxed ladder says so instead of offering a dead button.
+  st().player.upgrades.suite = 20;
+  await act("refresh");
+  click($('#rift-prop-tabs [data-tab="fit"]'));
+  await wait(80);
+  const maxedRow = $$("#rift-prop-list .row").find((r) => /Recovery suite/.test(r.textContent));
+  expect("a maxed suite shows level 20 of 20", !!maxedRow && /Level 20 \/ 20/.test(maxedRow.textContent),
+    maxedRow ? maxedRow.textContent.replace(/\s+/g, " ").slice(0, 80) : "missing");
+  expect("and offers no further level", !!maxedRow && /Fully fitted/.test(maxedRow.textContent) && !button("Fit out", maxedRow),
+    maxedRow ? maxedRow.textContent.replace(/\s+/g, " ").slice(-80) : "missing");
+  st().player.upgrades.suite = 1;
+  await act("refresh");
+  click($('#rift-prop-tabs [data-tab="mine"]'));
+  await wait(80);
+
   const mineRow = $$("#rift-prop-list .row").find((r) => /Trailer Park/.test(r.textContent));
   expect("the deed appears in the portfolio", !!mineRow, mineRow ? "listed" : "missing");
   expect("the row compares agent price with resale", /Agent sells/.test(mineRow.textContent) && /resale now/.test(mineRow.textContent),
@@ -102,6 +139,8 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
     id: "ds_test_own", propId: boughtDeed.propId, price: 12345, sellerName: "Test Seller",
     mine: false, deedId: null, createdAt: Date.now(), sellsAt: Date.now() + 3600000
   });
+  w.dispatchEvent(new w.Event("visibilitychange"));   // the app's own refetch
+  await wait(600);
   click($('#rift-prop-tabs [data-tab="sale"]'));
   await wait(80);
   const saleRows = $$("#rift-prop-list .row");
@@ -222,6 +261,42 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   const sum = $("#rift-prop-sum").textContent;
   expect("the summary reports deeds and portfolio value", /Deeds/.test(sum) && /Portfolio value/.test(sum), sum.replace(/\s+/g, " ").slice(0, 80));
   expect("the summary shows weekly rent in and out", /Rent in/.test(sum) && /Rent out/.test(sum), sum.replace(/\s+/g, " ").slice(0, 120));
+
+  // Items: a drug the player cannot use any more stops the Take button.
+  await act("grantCash");
+  await act("buy", { id: "xanax", qty: 2, source: "shop" });
+  w.dispatchEvent(new w.Event("visibilitychange"));   // the app's own refetch
+  await wait(600);
+  click(navItem("Items"));
+  await wait(300);
+  st().player.energy = 1500;
+  st().player.happiness = w.__rift.upgrades.ceiling();
+  w.dispatchEvent(new w.Event("visibilitychange"));
+  await wait(600);
+  const pillRow = () => $$(".row").find((r) => /Xanax/.test(r.textContent));
+  const pillBtn = () => {
+    const row = pillRow();
+    return row && Array.from(row.querySelectorAll("button"))
+      .find((b) => /^(Max cap hit|Take|Use)$/.test(b.textContent.trim()));
+  };
+  expect("the pill row is on the Items page", !!pillRow(), pillRow() ? "listed" : "missing");
+  expect("a pill at both caps says Max cap hit on the button",
+    !!pillBtn() && pillBtn().textContent.trim() === "Max cap hit",
+    pillBtn() ? pillBtn().textContent.trim() : "no button");
+  const pillsBefore = (st().player.inventory.find((i) => i.id === "xanax") || {}).qty;
+  if (pillBtn()) { click(pillBtn()); await wait(200); }
+  const toasts = $$(".toast").map((n) => n.textContent.trim());
+  expect("tapping it notifies Max cap hit", toasts.some((x) => /Max cap hit/.test(x)),
+    toasts.join(" | ") || "no toast");
+  expect("and the pill is not eaten",
+    (st().player.inventory.find((i) => i.id === "xanax") || {}).qty === pillsBefore,
+    pillsBefore + " -> " + (st().player.inventory.find((i) => i.id === "xanax") || {}).qty);
+  st().player.energy = 0;
+  w.dispatchEvent(new w.Event("visibilitychange"));
+  await wait(600);
+  expect("with energy room the button is Take again",
+    !!pillBtn() && pillBtn().textContent.trim() === "Take",
+    pillBtn() ? pillBtn().textContent.trim() : "no button");
 
   console.log(results.join("\n"));
   const failed = results.filter((r) => r.startsWith("FAIL")).length;

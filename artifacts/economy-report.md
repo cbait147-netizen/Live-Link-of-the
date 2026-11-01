@@ -55,7 +55,28 @@ By day 90 the Clicker is sitting on
 - $24k of property, $104k of gear and drugs,
 - and $40,000 in cash.
 
-Battle stats cost money only through happiness, and happiness is capped at 50,000, so the money-to-power pipeline tops out around $50k. With the exploit faucets closed the remaining surplus is a design choice rather than a leak — section 8 has the open items.
+Battle stats cost money only through happiness, so the happiness ceiling is the exchange rate between cash and power. It used to stop at 50,000 with nothing to spend on; the recovery suite is now the sink that scales.
+
+### The sink that exists now: the recovery suite
+
+Bought from the **Fit out** tab of the deed market (you need a home of your own), each level lifts the happiness ceiling by 5,000 and costs 55% more than the last:
+
+| Level | Cost of this level | Spent so far | Happiness ceiling | Gain at a full stack |
+|---|---|---|---|---|
+| 1 | $500,000 | $500,000 | 55,000 | +9.9% |
+| 2 | $775,000 | $1,275,000 | 60,000 | +19.8% |
+| 3 | $1,201,250 | $2,476,250 | 65,000 | +29.7% |
+| 4 | $1,861,938 | $4,338,188 | 70,000 | +39.6% |
+| 5 | $2,886,003 | $7,224,191 | 75,000 | +49.5% |
+| 6 | $4,473,305 | $11,697,496 | 80,000 | +59.4% |
+| 7 | $6,933,623 | $18,631,119 | 85,000 | +69.3% |
+| 8 | $10,747,115 | $29,378,234 | 90,000 | +79.2% |
+| 10 | $25,819,944 | $71,856,206 | 100,000 | +99% |
+| 20 | $2,066,675,398 | $5,823,357,940 | 150,000 | +197.9% |
+
+The ladder is **capped at 20 levels**. Ten cost **$71.9M** and reach a 100,000 ceiling (+99% at a full stack); all 20 cost **$5.82B** and stop at 150,000 (**+198%**), with the last level alone priced at $2.07B. A day-90 player with $23.2M can buy seven levels outright, which is where the surplus now goes: money buys a bigger multiplier, and a bigger multiplier buys stats.
+
+What is still missing is the other half of a sink: once bought, a suite costs nothing to keep. Section 8 has that and the remaining open items.
 
 ## 4. Battle stats: the real bottleneck
 
@@ -140,7 +161,7 @@ The job still leads the faucet table, but at $263k a day for the top rank it is 
 
 ## 8. What is still open
 
-- **The money-to-spend ratio.** $24.2M created against $988k destroyed. Upkeep and the rate cuts remove the free money, but a long-lived player still ends a quarter with nothing left to buy. The next real sink has to scale with progress: gym equipment that raises the multiplier, a happiness ceiling bought with property, or business investments that pay weekly.
+- **The sink is a purchase, not a drain.** $24.2M created against $988k destroyed in these runs, because none of the four scenarios buys recovery suites; a player who does turns the surplus into stats instead (section 3). The suite is bought once and then costs nothing, so the next step is a recurring cost on it — upkeep that scales with the levels you own — rather than another one-off.
 - **The happiness ceiling (50,000).** Every stat in the game is ultimately bought with happiness, and that number is the whole money-to-power exchange rate.
 - **Smuggling.** A UK round trip still clears roughly a fifth of an hour of job pay for 36 minutes of travel, so travel remains a collectible system rather than a trade route.
 - **Fight losses** are the only sink that grows with activity, and rival cash is generated with the rival, so the mug win/loss columns cancel.

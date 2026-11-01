@@ -1,0 +1,150 @@
+{
+ "clicker": {
+  "off": {
+   "battle": 278514,
+   "str": 69502,
+   "def": 69796,
+   "spd": 69698,
+   "dex": 69518,
+   "level": 14,
+   "netWorth": 23315243.212273452,
+   "cash": 40000,
+   "bank": 23147139.67,
+   "ceiling": 50000,
+   "fitted": 0,
+   "fitSpent": 0,
+   "trainStats": 278474,
+   "trains": 691,
+   "happyBought": 264720,
+   "happyCost": 340038
+  },
+  "on": {
+   "battle": 417161,
+   "str": 104297,
+   "def": 103853,
+   "spd": 104621,
+   "dex": 104390,
+   "level": 14,
+   "netWorth": 4132252.084866953,
+   "cash": 40000,
+   "bank": 3988287.59,
+   "ceiling": 85000,
+   "fitted": 7,
+   "fitSpent": 18631119,
+   "trainStats": 417121,
+   "trains": 682,
+   "happyBought": 294720,
+   "happyCost": 378886
+  },
+  "curve": [
+   {
+    "day": 15,
+    "off": 15610,
+    "on": 15732
+   },
+   {
+    "day": 30,
+    "off": 43110,
+    "on": 46628
+   },
+   {
+    "day": 45,
+    "off": 90865,
+    "on": 106277
+   },
+   {
+    "day": 60,
+    "off": 154580,
+    "on": 194414
+   },
+   {
+    "day": 75,
+    "off": 213838,
+    "on": 298553
+   },
+   {
+    "day": 90,
+    "off": 278514,
+    "on": 417161
+   }
+  ],
+  "delta": {
+   "battle": 138647,
+   "pct": 49.8
+  }
+ },
+ "maxtrain": {
+  "off": {
+   "battle": 461387,
+   "str": 116101,
+   "def": 114113,
+   "spd": 115447,
+   "dex": 115726,
+   "level": 14,
+   "netWorth": 22869402.159483682,
+   "cash": 40000,
+   "bank": 22736550.52,
+   "ceiling": 50000,
+   "fitted": 0,
+   "fitSpent": 0,
+   "trainStats": 461347,
+   "trains": 661,
+   "happyBought": 259440,
+   "happyCost": 335967
+  },
+  "on": {
+   "battle": 719061,
+   "str": 177240,
+   "def": 178602,
+   "spd": 181472,
+   "dex": 181747,
+   "level": 14,
+   "netWorth": 3843309.2296659844,
+   "cash": 40000,
+   "bank": 3701423.8,
+   "ceiling": 85000,
+   "fitted": 7,
+   "fitSpent": 18631119,
+   "trainStats": 719021,
+   "trains": 686,
+   "happyBought": 294960,
+   "happyCost": 382691
+  },
+  "curve": [
+   {
+    "day": 15,
+    "off": 14533,
+    "on": 13877
+   },
+   {
+    "day": 30,
+    "off": 49807,
+    "on": 49460
+   },
+   {
+    "day": 45,
+    "off": 100116,
+    "on": 132197
+   },
+   {
+    "day": 60,
+    "off": 199137,
+    "on": 272780
+   },
+   {
+    "day": 75,
+    "off": 311533,
+    "on": 448836
+   },
+   {
+    "day": 90,
+    "off": 461387,
+    "on": 719061
+   }
+  ],
+  "delta": {
+   "battle": 257674,
+   "pct": 55.8
+  }
+ }
+}

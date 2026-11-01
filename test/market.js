@@ -25,6 +25,21 @@ const act = async (action, extra) => {
   return res.json();
 };
 const st = () => w.__rift.state;
+/* A shelf is a rate limit now, so a big order arrives in shelf-sized batches,
+   exactly as a player queueing at the counter would get it. Filling a shelf
+   directly here is test setup; the refill timer itself is covered by
+   test/actions.js. */
+const buyFromShop = async (id, qty, shop) => {
+  let left = qty, guard = 0;
+  while (left > 0 && guard++ < 200) {
+    const view = (st().shopView[shop] || {})[id];
+    if (!view) return;
+    if (view.have < 1) { st().shopStock[shop][id] = view.cap; await act("refresh"); continue; }
+    const n = Math.min(left, view.have);
+    await act("buy", { id, qty: n, source: "shop", shop });
+    left -= n;
+  }
+};
 const refreshUI = async () => {
   w.dispatchEvent(new w.Event("visibilitychange"));
   await wait(180);
@@ -54,12 +69,12 @@ const mult = (id) => {
   await act("grantCash");
   const base = 18;
   const p0 = Math.round(base * mult("beer"));
-  await act("buy", { id: "beer", qty: 10, source: "shop" });
+  await buyFromShop("beer", 10, "Bits 'n' Bobs");
   const m1 = mult("beer");
   const p1 = Math.round(base * m1);
   ok("buying raises the price", m1 > 1 && p1 > p0, `${p0} -> ${p1} (x${m1.toFixed(3)})`);
 
-  await act("buy", { id: "beer", qty: 40, source: "shop" });
+  await buyFromShop("beer", 40, "Bits 'n' Bobs");
   const m2 = mult("beer");
   ok("more buying raises it further", m2 > m1, `x${m1.toFixed(3)} -> x${m2.toFixed(3)}`);
   ok("price stays under the ceiling", m2 <= 2.8001, "x" + m2.toFixed(3));
@@ -84,6 +99,19 @@ const mult = (id) => {
   const expected = Math.round(base * mult("beer")).toLocaleString("en-US");
   ok("shop screen shows the market price", shown === expected, `shown ${shown} / expected ${expected}`);
 
+  // ---- the shelf the row shows is the shelf the buy action enforces
+  const beerShelf = () => st().shopView["Bits 'n' Bobs"].beer;
+  const buyBtn = (label) => Array.from(shopRow().querySelectorAll("button")).find((b) => b.textContent.trim() === label);
+  ok("a sold-out row says so", /Sold out/i.test(shopRow().textContent),
+    (shopRow().textContent.match(/Sold out[^·]*/) || [])[0]);
+  ok("a sold-out row disables Buy 1", !!buyBtn("Buy 1") && buyBtn("Buy 1").disabled, "disabled=" + (buyBtn("Buy 1") || {}).disabled);
+  ok("a sold-out row disables Buy 5", !!buyBtn("Buy 5") && buyBtn("Buy 5").disabled);
+  st().shopStock["Bits 'n' Bobs"].beer = 6;
+  await refreshUI();
+  ok("a stocked row shows the count", /Stock 6\/10/.test(shopRow().textContent),
+    (shopRow().textContent.match(/Stock \d+\/\d+/) || [])[0]);
+  ok("a stocked row re-enables Buy 1", !!buyBtn("Buy 1") && !buyBtn("Buy 1").disabled);
+
   // ---- selling should make it cheaper
   const beforeSell = mult("beer");
   await act("sell", { id: "beer", qty: 50 });
@@ -96,7 +124,7 @@ const mult = (id) => {
     `shown ${sellShown} / expected ${Math.round(base * afterSell * 0.6)}`);
 
   const peak = mult("beer");
-  await act("buy", { id: "beer", qty: 200, source: "shop" });
+  await buyFromShop("beer", 200, "Bits 'n' Bobs");
   const restocked = mult("beer");
   await act("sell", { id: "beer", qty: 200 });
   const dumped = mult("beer");

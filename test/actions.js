@@ -120,6 +120,29 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
     r.error || r.result.gain + " gain over " + (r.result.sessions || 0) + " sessions, flat would be ~" +
       singleGain * (r.result.sessions || 0));
 
+  // The price of a session follows the stack: 5% of what is carried, with the
+  // old flat 140 as the floor. A tank pays its way; a beginner pays what they
+  // always did.
+  p().energy = 100; p().happiness = 10000;
+  r = await act("train", { stat: "strength" });
+  expect("a session takes 5% of the stack",
+    !r.error && p().happiness === 9500 && r.result.happinessSpent === 500,
+    r.error || p().happiness + " left, spent " + (r.result && r.result.happinessSpent));
+  p().energy = 100; p().happiness = 10000;
+  r = await act("trainMax", { stat: "strength" });
+  expect("a Max Train prices each session off the bar it meets",
+    !r.error && r.result.sessions === 2 && r.result.happinessSpent === 975 && p().happiness === 9025,
+    r.error || p().happiness + " left, spent " + (r.result && r.result.happinessSpent));
+  p().energy = 50; p().happiness = 2000;
+  r = await act("train", { stat: "speed" });
+  expect("the flat 140 is the floor for a thin stack",
+    !r.error && p().happiness === 1860, r.error || p().happiness + " happiness left");
+  p().energy = 500; p().happiness = 200;
+  r = await act("trainMax", { stat: "speed" });
+  expect("a Max Train stops when the next session is not affordable",
+    !r.error && r.result.sessions === 1 && p().happiness === 60,
+    r.error || p().happiness + " left, " + (r.result && r.result.sessions) + " sessions");
+
   // Momentum: 2% of the stat, paid once by Max Train (never per click) and
   // capped at four sessions of base gain.
   const battleBefore = Object.assign({}, p().battle);
@@ -166,13 +189,59 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   expect("sell", !r.error && r.result.cash > 0, r.error);
 
   // Energy from drugs stacks past the property's ceiling and stays there.
+  r = await act("buy", { id: "xanax", qty: 1, source: "shop" });
+  expect("xanax costs 21,000", !r.error && r.result.cost === 21000,
+    r.error || ("cost " + (r.result && r.result.cost)));
   if (!p().inventory.some((i) => i.id === "xanax")) p().inventory.push({ id: "xanax", qty: 3 });
   p().energy = 140; p().happiness = 0;
   r = await act("useItem", { id: "xanax" });
   expect("drug energy stacks above the bar", !r.error && p().energy > 140, r.error || p().energy + " energy");
+  expect("xanax gives 500 energy", p().energy === 640, p().energy + " energy");
+  expect("xanax gives 500 happiness", p().happiness === 500, p().happiness + " happiness");
+
+  // A consumable that cannot move any meter is refused, never eaten.
+  p().inventory.push({ id: "xanax", qty: 2 });
+  p().energy = 1500;
+  p().happiness = w.__rift.upgrades.ceiling();
+  r = await act("useItem", { id: "xanax" });
+  expect("a pill is refused at both caps", !!r.error && /^Max cap hit/.test(r.error), r.error || "no error");
+  const heldPills = p().inventory.find((i) => i.id === "xanax");
+  expect("the refused pill is still in the bag", !!heldPills && heldPills.qty === 2,
+    heldPills ? heldPills.qty + " left" : "gone");
+  p().energy = 0;
+  r = await act("useItem", { id: "xanax" });
+  expect("the same pill works once energy has room", !r.error && p().energy === 500,
+    r.error || (p().energy + " energy"));
   p().energy = 2000;
   await act("buy", { id: "weed", qty: 1, source: "shop" });
   expect("stacked energy is capped at 1,500", p().energy === 1500, p().energy + " energy");
+
+  // Shops keep a finite shelf that refills on the clock.
+  const shelf = (shop, id) => st().shopView[shop][id];
+  expect("a pharmacy shelf starts full", shelf("Night Pharmacy", "morphine").have === 15,
+    JSON.stringify(shelf("Night Pharmacy", "morphine")));
+  p().cash = 1000000;
+  r = await act("buy", { id: "morphine", qty: 15, source: "shop", shop: "Night Pharmacy" });
+  expect("buying empties the shelf", !r.error && shelf("Night Pharmacy", "morphine").have === 0,
+    r.error || JSON.stringify(shelf("Night Pharmacy", "morphine")));
+  r = await act("buy", { id: "morphine", qty: 1, source: "shop", shop: "Night Pharmacy" });
+  expect("an empty shelf refuses the sale", !!r.error && /is sold out/.test(r.error), r.error || "sold anyway");
+  expect("a sold-out shelf says when it restocks", /next one in \d+m/.test(r.error || ""), r.error);
+  const keptOther = shelf("Night Pharmacy", "sfak").have;
+  r = await act("buy", { id: "sfak", qty: shelf("Bits 'n' Bobs", "sfak").have, source: "shop", shop: "Bits 'n' Bobs" });
+  expect("one shop's shelf does not drain another's", !r.error && shelf("Night Pharmacy", "sfak").have === keptOther,
+    r.error || (shelf("Night Pharmacy", "sfak").have + " vs " + keptOther));
+  expect("the shelf remembers what is left", shelf("Bits 'n' Bobs", "sfak").have === 0,
+    JSON.stringify(shelf("Bits 'n' Bobs", "sfak")));
+  st().shopAt -= 6 * 60000;
+  await act("refresh");
+  expect("six minutes puts a unit back on the shelf", shelf("Night Pharmacy", "morphine").have === 1,
+    JSON.stringify(shelf("Night Pharmacy", "morphine")));
+  st().shopAt -= 3 * 3600000;
+  await act("refresh");
+  expect("the shelf refills to its cap", shelf("Night Pharmacy", "morphine").have === 15,
+    JSON.stringify(shelf("Night Pharmacy", "morphine")));
+  p().cash = 1000000;
 
   // Market
   await act("buy", { id: "sfak", qty: 3, source: "shop" });

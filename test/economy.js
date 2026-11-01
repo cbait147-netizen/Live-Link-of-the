@@ -31,6 +31,21 @@ const act = async (action, extra) => {
   return res.json();
 };
 const st = () => w.__rift.state;
+/* A shelf is a rate limit now, so a big order arrives in shelf-sized batches,
+   exactly as a player queueing at the counter would get it. Filling a shelf
+   directly here is test setup; the refill timer itself is covered by
+   test/actions.js. */
+const buyFromShop = async (id, qty, shop) => {
+  let left = qty, guard = 0;
+  while (left > 0 && guard++ < 200) {
+    const view = (st().shopView[shop] || {})[id];
+    if (!view) return;
+    if (view.have < 1) { st().shopStock[shop][id] = view.cap; await act("refresh"); continue; }
+    const n = Math.min(left, view.have);
+    await act("buy", { id, qty: n, source: "shop", shop });
+    left -= n;
+  }
+};
 const cash = () => st().player.cash;
 const itemPrice = (id) => {
   const base = { beer: 18, sfak: 260 }[id];
@@ -60,7 +75,7 @@ const hush = () => st().listings.filter((l) => !l.mine && !l.parked).forEach((l)
   await act("grantCash");
 
   // ---------------------------------------------------------------- items
-  await act("buy", { id: "beer", qty: 20, source: "shop" });
+  await buyFromShop("beer", 20, "Bits 'n' Bobs");
   hush();
   const ask = itemPrice("beer");
   const beforeList = itemPrice("beer");
@@ -78,7 +93,7 @@ const hush = () => st().listings.filter((l) => !l.mine && !l.parked).forEach((l)
 
   // A big lot fills in tranches rather than vanishing all at once.
   await act("buy", { id: "street", qty: 1, source: "shop" });
-  await act("buy", { id: "sfak", qty: 20, source: "shop" });
+  await buyFromShop("sfak", 20, "Bits 'n' Bobs");
   hush();
   r = await act("listItem", { id: "sfak", qty: 20, price: itemPrice("sfak") });
   due(mine().find((l) => l.itemId === "sfak"));
@@ -89,7 +104,7 @@ const hush = () => st().listings.filter((l) => !l.mine && !l.parked).forEach((l)
   ok("a partial fill pays for what sold", cash() > lotCash, `${money(lotCash)} -> ${money(cash())}`);
 
   // An absurd ask sits on the shelf.
-  await act("buy", { id: "beer", qty: 5, source: "shop" });
+  await buyFromShop("beer", 5, "Bits 'n' Bobs");
   hush();
   r = await act("listItem", { id: "beer", qty: 5, price: itemPrice("beer") * 3 });
   const dreamer = mine().find((l) => l.unitPrice > itemPrice("beer") * 2);

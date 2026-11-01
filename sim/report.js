@@ -12,6 +12,14 @@ const S = sim.scenarios;
 const BEFORE_PATH = path.join(ROOT, "artifacts", "before-fixes", "economy-sim.json");
 const BEFORE = fs.existsSync(BEFORE_PATH) ? JSON.parse(fs.readFileSync(BEFORE_PATH, "utf8")) : null;
 
+// The recovery-suite ladder, mirrored from shim.js (UPGRADES.suite).
+const UPGRADE_BASE = 500000, UPGRADE_GROWTH = 1.55, UPGRADE_MAX = 20;
+const ladderCost = levels => {
+  let sum = 0;
+  for (let i = 0; i < levels; i++) sum += Math.round(UPGRADE_BASE * Math.pow(UPGRADE_GROWTH, i));
+  return sum;
+};
+
 const money = n => "$" + Math.round(n).toLocaleString("en-US");
 const short = n => {
   const a = Math.abs(n);
@@ -20,6 +28,8 @@ const short = n => {
   return "$" + Math.round(n);
 };
 const num = n => Math.round(n).toLocaleString("en-US");
+// Billions need their own unit: the suite ladder ends past $1B.
+const bigMoney = n => (Math.abs(n) >= 1e9 ? "$" + (n / 1e9).toFixed(2) + "B" : short(n));
 // Money that may be negative: a leading minus outside the currency symbol.
 const signedShort = n => (n < 0 ? "\u2212" + short(-n) : "+" + short(n));
 const pct = n => (n * 100).toFixed(1) + "%";
@@ -44,6 +54,7 @@ const LABEL = {
   shop: "Shop and drug purchases", mugged: "Muggings lost", "property-buy": "Property purchases (asset swap)",
   "loan-interest": "Loan interest", arrears: "Arrears seizures", bail: "Bail", "rent-out": "Rent paid",
   "upkeep": "Property upkeep",
+  upgrade: "Home upgrades (sink)",
   "deed-buy": "Deed purchases (asset swap)", "player-market-buy": "Player-market purchases",
   "item-sale-x": "Item sales"
 };
@@ -135,7 +146,28 @@ function buildMarkdown() {
     `- ${short(f.deeds)} of property, ${short(f.items)} of gear and drugs,`,
     `- and ${money(f.cash)} in cash.`,
     "",
-    "Battle stats cost money only through happiness, and happiness is capped at 50,000, so the money-to-power pipeline tops out around $50k. With the exploit faucets closed the remaining surplus is a design choice rather than a leak — section 8 has the open items.");
+    "Battle stats cost money only through happiness, so the happiness ceiling is the exchange rate between cash and power. It used to stop at 50,000 with nothing to spend on; the recovery suite is now the sink that scales.",
+    "",
+    "### The sink that exists now: the recovery suite",
+    "",
+    "Bought from the **Fit out** tab of the deed market (you need a home of your own), each level lifts the happiness ceiling by 5,000 and costs 55% more than the last:",
+    "",
+    "| Level | Cost of this level | Spent so far | Happiness ceiling | Gain at a full stack |",
+    "|---|---|---|---|---|",
+    ...probes.upgradeSink.rows.slice(0, 8).map(r =>
+      `| ${r.level} | ${money(r.cost)} | ${money(r.spent)} | ${num(r.ceiling)} | +${r.gainPct}% |`),
+    ...[10, 20].map(level => {
+      const cost = Math.round(UPGRADE_BASE * Math.pow(UPGRADE_GROWTH, level - 1));
+      let spent = 0;
+      for (let i = 0; i < level; i++) spent += Math.round(UPGRADE_BASE * Math.pow(UPGRADE_GROWTH, i));
+      const ceiling = 50000 + level * 5000;
+      const gain = Math.round(((1 + ceiling / 520) / (1 + 50000 / 520) - 1) * 1000) / 10;
+      return `| ${level} | ${money(cost)} | ${money(spent)} | ${num(ceiling)} | +${gain}% |`;
+    }),
+    "",
+    `The ladder is **capped at ${UPGRADE_MAX} levels**. Ten cost **${short(ladderCost(10))}** and reach a 100,000 ceiling (+99% at a full stack); all ${UPGRADE_MAX} cost **${bigMoney(ladderCost(UPGRADE_MAX))}** and stop at ${num(50000 + UPGRADE_MAX * 5000)} (**+198%**), with the last level alone priced at ${bigMoney(Math.round(UPGRADE_BASE * Math.pow(UPGRADE_GROWTH, UPGRADE_MAX - 1)))}. A day-90 player with ${short(f.bank + f.cash)} can buy seven levels outright, which is where the surplus now goes: money buys a bigger multiplier, and a bigger multiplier buys stats.`,
+    "",
+    "What is still missing is the other half of a sink: once bought, a suite costs nothing to keep. Section 8 has that and the remaining open items.");
 
   p("## 4. Battle stats: the real bottleneck",
     "",
@@ -225,7 +257,7 @@ function buildMarkdown() {
 
   p("## 8. What is still open",
     "",
-    `- **The money-to-spend ratio.** ${short(lc.fin)} created against ${short(lc.fout)} destroyed. Upkeep and the rate cuts remove the free money, but a long-lived player still ends a quarter with nothing left to buy. The next real sink has to scale with progress: gym equipment that raises the multiplier, a happiness ceiling bought with property, or business investments that pay weekly.`,
+    `- **The sink is a purchase, not a drain.** ${short(lc.fin)} created against ${short(lc.fout)} destroyed in these runs, because none of the four scenarios buys recovery suites; a player who does turns the surplus into stats instead (section 3). The suite is bought once and then costs nothing, so the next step is a recurring cost on it — upkeep that scales with the levels you own — rather than another one-off.`,
     "- **The happiness ceiling (50,000).** Every stat in the game is ultimately bought with happiness, and that number is the whole money-to-power exchange rate.",
     "- **Smuggling.** A UK round trip still clears roughly a fifth of an hour of job pay for 36 minutes of travel, so travel remains a collectible system rather than a trade route.",
     "- **Fight losses** are the only sink that grows with activity, and rival cash is generated with the rival, so the mug win/loss columns cancel.");
@@ -365,6 +397,12 @@ ${svgBars(flow, { title: "flows" })}
 <tr><td>1 × Max Train</td><td>+${num(probes.gym[1].gain)}</td><td>${num(probes.gym[1].happySpent)}</td><td>${num(probes.gym[1].happyLeft)}</td><td>${(probes.gym[1].happySpent / probes.gym[1].gain).toFixed(2)}</td></tr>
 </table>
 <div class="sub">The run now spends what its sessions cost and pays the bar's average, so the button is no longer a trap. Momentum is still paid once per run.</div>
+
+<h2>The sink: recovery suites</h2>
+<table><tr><th>Level</th><th>Cost of this level</th><th>Spent so far</th><th>Happiness ceiling</th><th>Gain at a full stack</th></tr>
+${probes.upgradeSink.rows.slice(0, 8).map(r => `<tr><td>${r.level}</td><td>${money(r.cost)}</td><td>${money(r.spent)}</td><td>${num(r.ceiling)}</td><td>+${r.gainPct}%</td></tr>`).join("")}
+</table>
+<div class="sub">Ten levels cost ${short(probes.upgradeSink.total)} and take a full-stack happiness multiplier to +99%. Bought from the Fit out tab of the deed market, one level at a time.</div>
 
 <h2>Bank rates</h2>
 <table><tr><th>Product</th><th>Lock</th><th>Weekly</th><th>APR</th></tr>

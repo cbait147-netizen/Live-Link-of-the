@@ -1,0 +1,397 @@
+{
+ "days": 90,
+ "shares": [
+  0,
+  0.02,
+  0.03,
+  0.05,
+  0.1
+ ],
+ "seeds": [
+  7,
+  11,
+  13
+ ],
+ "rows": [
+  {
+   "mode": "stacked",
+   "share": 0,
+   "battle": 673653,
+   "trainStats": 673613,
+   "trains": 661,
+   "happyBought": 290800,
+   "happyCost": 374188,
+   "spentHappy": 92493,
+   "fitted": 7,
+   "netWorth": 3811740,
+   "curve": [
+    {
+     "day": 15,
+     "battle": 15167
+    },
+    {
+     "day": 30,
+     "battle": 51278
+    },
+    {
+     "day": 45,
+     "battle": 130473
+    },
+    {
+     "day": 60,
+     "battle": 261404
+    },
+    {
+     "day": 75,
+     "battle": 426301
+    },
+    {
+     "day": 90,
+     "battle": 673653
+    }
+   ]
+  },
+  {
+   "mode": "stacked",
+   "share": 0.02,
+   "battle": 654487,
+   "trainStats": 654447,
+   "trains": 665,
+   "happyBought": 1141680,
+   "happyCost": 2126699,
+   "spentHappy": 947530,
+   "fitted": 7,
+   "netWorth": 1987336,
+   "curve": [
+    {
+     "day": 15,
+     "battle": 14933
+    },
+    {
+     "day": 30,
+     "battle": 53557
+    },
+    {
+     "day": 45,
+     "battle": 131643
+    },
+    {
+     "day": 60,
+     "battle": 250961
+    },
+    {
+     "day": 75,
+     "battle": 425418
+    },
+    {
+     "day": 90,
+     "battle": 654487
+    }
+   ]
+  },
+  {
+   "mode": "stacked",
+   "share": 0.03,
+   "battle": 620104,
+   "trainStats": 620064,
+   "trains": 652,
+   "happyBought": 1579760,
+   "happyCost": 3405494,
+   "spentHappy": 1368046,
+   "fitted": 7,
+   "netWorth": 759775,
+   "curve": [
+    {
+     "day": 15,
+     "battle": 15722
+    },
+    {
+     "day": 30,
+     "battle": 48741
+    },
+    {
+     "day": 45,
+     "battle": 123995
+    },
+    {
+     "day": 60,
+     "battle": 241040
+    },
+    {
+     "day": 75,
+     "battle": 400803
+    },
+    {
+     "day": 90,
+     "battle": 620104
+    }
+   ]
+  },
+  {
+   "mode": "stacked",
+   "share": 0.05,
+   "battle": 587800,
+   "trainStats": 587760,
+   "trains": 645,
+   "happyBought": 2379600,
+   "happyCost": 5749548,
+   "spentHappy": 2195339,
+   "fitted": 6,
+   "netWorth": 5319154,
+   "curve": [
+    {
+     "day": 15,
+     "battle": 12329
+    },
+    {
+     "day": 30,
+     "battle": 47193
+    },
+    {
+     "day": 45,
+     "battle": 115585
+    },
+    {
+     "day": 60,
+     "battle": 223613
+    },
+    {
+     "day": 75,
+     "battle": 382545
+    },
+    {
+     "day": 90,
+     "battle": 587800
+    }
+   ]
+  },
+  {
+   "mode": "stacked",
+   "share": 0.1,
+   "battle": 491343,
+   "trainStats": 491303,
+   "trains": 625,
+   "happyBought": 4030240,
+   "happyCost": 10459250,
+   "spentHappy": 3863791,
+   "fitted": 6,
+   "netWorth": 551999,
+   "curve": [
+    {
+     "day": 15,
+     "battle": 12926
+    },
+    {
+     "day": 30,
+     "battle": 43072
+    },
+    {
+     "day": 45,
+     "battle": 101384
+    },
+    {
+     "day": 60,
+     "battle": 187382
+    },
+    {
+     "day": 75,
+     "battle": 323878
+    },
+    {
+     "day": 90,
+     "battle": 491343
+    }
+   ]
+  },
+  {
+   "mode": "unfitted",
+   "share": 0,
+   "battle": 455818,
+   "trainStats": 455778,
+   "trains": 656,
+   "happyBought": 259280,
+   "happyCost": 333208,
+   "spentHappy": 91887,
+   "fitted": 0,
+   "netWorth": 22773866,
+   "curve": [
+    {
+     "day": 15,
+     "battle": 15351
+    },
+    {
+     "day": 30,
+     "battle": 46147
+    },
+    {
+     "day": 45,
+     "battle": 97940
+    },
+    {
+     "day": 60,
+     "battle": 190799
+    },
+    {
+     "day": 75,
+     "battle": 301036
+    },
+    {
+     "day": 90,
+     "battle": 455818
+    }
+   ]
+  },
+  {
+   "mode": "unfitted",
+   "share": 0.02,
+   "battle": 429661,
+   "trainStats": 429621,
+   "trains": 642,
+   "happyBought": 801920,
+   "happyCost": 1263190,
+   "spentHappy": 624221,
+   "fitted": 0,
+   "netWorth": 21696758,
+   "curve": [
+    {
+     "day": 15,
+     "battle": 14511
+    },
+    {
+     "day": 30,
+     "battle": 46190
+    },
+    {
+     "day": 45,
+     "battle": 97336
+    },
+    {
+     "day": 60,
+     "battle": 181059
+    },
+    {
+     "day": 75,
+     "battle": 292222
+    },
+    {
+     "day": 90,
+     "battle": 429661
+    }
+   ]
+  },
+  {
+   "mode": "unfitted",
+   "share": 0.03,
+   "battle": 415140,
+   "trainStats": 415100,
+   "trains": 634,
+   "happyBought": 1091440,
+   "happyCost": 1955562,
+   "spentHappy": 915822,
+   "fitted": 0,
+   "netWorth": 21082295,
+   "curve": [
+    {
+     "day": 15,
+     "battle": 15161
+    },
+    {
+     "day": 30,
+     "battle": 43953
+    },
+    {
+     "day": 45,
+     "battle": 94245
+    },
+    {
+     "day": 60,
+     "battle": 174828
+    },
+    {
+     "day": 75,
+     "battle": 279538
+    },
+    {
+     "day": 90,
+     "battle": 415140
+    }
+   ]
+  },
+  {
+   "mode": "unfitted",
+   "share": 0.05,
+   "battle": 394936,
+   "trainStats": 394896,
+   "trains": 624,
+   "happyBought": 1633600,
+   "happyCost": 3527293,
+   "spentHappy": 1476685,
+   "fitted": 0,
+   "netWorth": 19293181,
+   "curve": [
+    {
+     "day": 15,
+     "battle": 11861
+    },
+    {
+     "day": 30,
+     "battle": 37108
+    },
+    {
+     "day": 45,
+     "battle": 86732
+    },
+    {
+     "day": 60,
+     "battle": 163375
+    },
+    {
+     "day": 75,
+     "battle": 268003
+    },
+    {
+     "day": 90,
+     "battle": 394936
+    }
+   ]
+  },
+  {
+   "mode": "unfitted",
+   "share": 0.1,
+   "battle": 339495,
+   "trainStats": 339455,
+   "trains": 594,
+   "happyBought": 2840400,
+   "happyCost": 7031389,
+   "spentHappy": 2690630,
+   "fitted": 0,
+   "netWorth": 15520381,
+   "curve": [
+    {
+     "day": 15,
+     "battle": 12920
+    },
+    {
+     "day": 30,
+     "battle": 35062
+    },
+    {
+     "day": 45,
+     "battle": 77553
+    },
+    {
+     "day": 60,
+     "battle": 141327
+    },
+    {
+     "day": 75,
+     "battle": 229315
+    },
+    {
+     "day": 90,
+     "battle": 339495
+    }
+   ]
+  }
+ ]
+}

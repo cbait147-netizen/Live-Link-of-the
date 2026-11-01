@@ -59,6 +59,35 @@ The UI reads `state.prices[id]` (a multiplier per item), so shop rows, the
 buy-back price, the assessment of item value and the duty-free list abroad all
 move together.
 
+## Shop shelves
+
+Prices are one limit on a shop; stock is the other. Every shop keeps its own
+count of every item it sells — `shopStock[shop][id]` in the save — with a cap
+and a per-unit refill time, and the count climbs continuously as the clock runs.
+A shop is therefore a rate limit rather than a wall: empty the shelf and the
+next unit is minutes away, so the decision is *what to take now and what to
+come back for*, not whether you can shop at all.
+
+| category | shelf | one unit takes | full shelf |
+| --- | --- | --- | --- |
+| weapon | 3 | 45m | 2h15m |
+| armour | 3 | 30m | 1h30m |
+| medical | 15 | 5m | 1h15m |
+| drug | 10 | 10m | 1h40m |
+| booster | 8 | 8m | 1h04m |
+| collectible | 4 | 20m | 1h20m |
+
+Buying drains the shelf it came from, so the same item in two shops has two
+counts — running Bits 'n' Bobs out of small first aid kits leaves the Night
+Pharmacy's shelf untouched. The shop row shows `Stock 6/10`, a sold-out row
+reads *Sold out — restocks in 8m* and disables its buttons, and the buy action
+refuses an order the shelf cannot fill ("Only 4 Xanax left on the Night
+Pharmacy shelf.") instead of silently giving you a partial one. The UI renders
+straight from `state.shopView`, which the same tick that refills the shelf
+rebuilds, so what the row says and what the action enforces cannot disagree.
+Duty-free goods abroad are not shelved. A buy action that does not name a shop
+comes off the first shelf that stocks the item.
+
 ## Property
 
 Properties are deeds, and deeds are tradable. The estate agent's price (the
@@ -118,6 +147,32 @@ Every deed you hold also costs **upkeep**: 0.6% of its current resale value
 every week, home included, taken from your pocket and then from the current
 account. It is the one cost in the game that grows with a portfolio, so property
 is a place to live and rent out rather than a free warehouse for cash.
+
+### Fit out
+
+The **Fit out** tab of the Deed market is where money turns into battle stats. A
+**Recovery suite** lifts the happiness ceiling — the multiplier on every training
+session — by 5,000 a level, and each level costs 55% more than the one before
+($500,000, $775,000, $1.2M, and so on). The ladder is capped at 20 levels: the
+last one costs $2.07B and the whole run of twenty is $5.82B, which takes the
+ceiling from 50,000 to 150,000. You need a home of your own to install one, and
+the suite is yours: sell the house and it stays with you.
+
+Until you buy suites, happiness stops at 50,000 no matter how many drugs you
+stack, because that cap is the exchange rate between cash and power. The tick,
+the drugs that fill the bar and the training multiplier all read the bought
+ceiling, so a suite turns cash into a permanently bigger stack. The price curve
+is the brake: level 10 costs $25.8M on its own and the ceiling only reaches
+100,000 by then, so each level buys a little less than the last. At level 20 the
+ceiling stops at 150,000 — a full stack is worth **+198%** gym gains against the
+unfitted 50,000 — and the button reads *Fully fitted* rather than offering a
+level that does not exist.
+
+A drug or booster that can no longer move either meter is refused instead of
+being eaten: when energy is at the 1,500 stack cap and happiness is at the
+ceiling, the Items page's Take button reads *Max cap hit* and tapping it only
+notifies you. The action itself fails with `Max cap hit`, so no other path can
+burn a pill for nothing.
 
 Rent is weekly. A tenant pays a week up front when they move in, then every 7
 days; if you rent from another player and cannot cover a week, you are evicted
@@ -190,22 +245,28 @@ moved into the current account the first time the bank is opened.
 
 ## Gym
 
-A session costs 50 energy and 140 happiness, and the gain per session grows with
-level and with the happiness you are holding at the time — then it is halved, so
-stats climb at half the pace of the live site. The four stats are listed as
+A session costs 50 energy and **5% of the happiness you are carrying, with a
+floor of 140**, and the gain per session grows with level and with the happiness
+you are holding at the time — then it is halved, so stats climb at half the pace
+of the live site. Because the gain is linear in happiness, pricing a session as a
+share of the stack keeps the cash-to-stat rate steady: a beginner on 2,000
+happiness still pays the old 140, while a player sitting on a 150,000 tank pays
+7,500 and has to feed it. The four stats are listed as
 full-width rows rather than a grid of boxes: label and current value on one
 line, the description under it, and the buttons beneath on a phone (beside the
 text on a desktop). Each row carries two buttons: **Train +N** spends exactly
-one session for 50 energy and 140 happiness, and **Max Train** spends the whole
-bar in a single action.
+one session for 50 energy and that session's happiness price, and **Max Train**
+spends the whole bar in a single action.
 
 Max Train is deliberately different: it runs one session per 50 energy, and each
-session costs the same 140 happiness a single session does. When happiness is the
-shorter bar the run empties it — right down to the sliver too small for another
-session — so the multiplier drops back to ×1 and the player has to restock with
-drinks and drugs. When energy is the shorter bar the run stops at what the energy
-can use and leaves the rest of the bar alone: burning happiness it cannot turn
-into sessions would only punish a player for stocking up. Every session in the
+session is priced off the bar it meets — 5% of what is left, never under 140 — so
+the price falls as the tank drains and a full run spends roughly a tenth of a
+full stack rather than a flat 280. When happiness is the shorter bar the run
+empties it — down to the sliver too small to pay for another session — so the
+multiplier drops and the player has to restock with drinks and drugs. When energy
+is the shorter bar the run stops at what the energy can use and leaves the rest
+of the bar alone: burning happiness it cannot turn into sessions would only
+punish a player for stocking up. Every session in the
 run is paid at the multiplier the bar averages over the run, not at the starting
 peak, so one big train pays a steady amount per session instead of a burst on the
 first and crumbs on the last. The gym tier multiplier is not touched: it comes
@@ -247,7 +308,7 @@ desktop browser each keep their own city. Open `/?reset=1` to start over.
 node test/harness.js   # boots the real bundle in jsdom, walks all 19 sections, runs key actions
 node test/actions.js   # all 28 server actions, including travel, jail, market and losing a fight
 node test/theme.js     # titled boxes carry the themed accent band
-node test/market.js    # buying raises prices, selling drops them, UI follows
+node test/market.js    # buying raises prices, selling drops them, shelf stock, UI follows
 node test/deeds.js     # deeds, resale market, weekly rent, eviction
 node test/property-ui.js  # the Deed market page drives those actions
 node test/economy.js   # listings sell to real buyers; list/cancel cannot ratchet a price

@@ -266,5 +266,81 @@
   "pointsPerHour": 2.4,
   "capPoints": 20,
   "pointMinutes": 25
+ },
+ "upgradeSink": {
+  "rows": [
+   {
+    "level": 1,
+    "cost": 500000,
+    "spent": 500000,
+    "ceiling": 55000,
+    "gainPct": 9.9
+   },
+   {
+    "level": 2,
+    "cost": 775000,
+    "spent": 1275000,
+    "ceiling": 60000,
+    "gainPct": 19.8
+   },
+   {
+    "level": 3,
+    "cost": 1201250,
+    "spent": 2476250,
+    "ceiling": 65000,
+    "gainPct": 29.7
+   },
+   {
+    "level": 4,
+    "cost": 1861938,
+    "spent": 4338188,
+    "ceiling": 70000,
+    "gainPct": 39.6
+   },
+   {
+    "level": 5,
+    "cost": 2886003,
+    "spent": 7224191,
+    "ceiling": 75000,
+    "gainPct": 49.5
+   },
+   {
+    "level": 6,
+    "cost": 4473305,
+    "spent": 11697496,
+    "ceiling": 80000,
+    "gainPct": 59.4
+   },
+   {
+    "level": 7,
+    "cost": 6933623,
+    "spent": 18631119,
+    "ceiling": 85000,
+    "gainPct": 69.3
+   },
+   {
+    "level": 8,
+    "cost": 10747115,
+    "spent": 29378234,
+    "ceiling": 90000,
+    "gainPct": 79.2
+   },
+   {
+    "level": 9,
+    "cost": 16658028,
+    "spent": 46036262,
+    "ceiling": 95000,
+    "gainPct": 89.1
+   },
+   {
+    "level": 10,
+    "cost": 25819944,
+    "spent": 71856206,
+    "ceiling": 100000,
+    "gainPct": 99
+   }
+  ],
+  "total": 71856206,
+  "cashLeft": 28122294
  }
 }

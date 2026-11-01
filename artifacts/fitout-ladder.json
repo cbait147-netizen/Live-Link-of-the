@@ -1,0 +1,53 @@
+{
+ "base90": 278514,
+ "rows": [
+  {
+   "suites": 1,
+   "spent": 500000,
+   "ceiling": 55000,
+   "battle": 280554,
+   "pct": 0.7,
+   "perStat": 245
+  },
+  {
+   "suites": 2,
+   "spent": 1275000,
+   "ceiling": 60000,
+   "battle": 319707,
+   "pct": 14.8,
+   "perStat": 31
+  },
+  {
+   "suites": 3,
+   "spent": 2476250,
+   "ceiling": 65000,
+   "battle": 355334,
+   "pct": 27.6,
+   "perStat": 32
+  },
+  {
+   "suites": 5,
+   "spent": 7224191,
+   "ceiling": 75000,
+   "battle": 372839,
+   "pct": 33.9,
+   "perStat": 77
+  },
+  {
+   "suites": 7,
+   "spent": 18631119,
+   "ceiling": 85000,
+   "battle": 417161,
+   "pct": 49.8,
+   "perStat": 134
+  },
+  {
+   "suites": 7,
+   "spent": 18631119,
+   "ceiling": 85000,
+   "battle": 417161,
+   "pct": 49.8,
+   "perStat": 134
+  }
+ ]
+}

@@ -225,9 +225,13 @@ async function marketImpact() {
   const price0 = s.prices.weed;
   const buys = [];
   for (let i = 0; i < 5; i++) {
-    const r = await sim.act("buy", { id: "weed", qty: 40 });
+    // Buy in shelf-sized lots; the probe reports what the counter would sell.
+    const shelf = st(sim).shopView["Bits 'n' Bobs"].weed;
+    const take = Math.min(40, shelf.have);
+    if (take < 1) break;
+    const r = await sim.act("buy", { id: "weed", qty: take });
     if (r.error) break;
-    buys.push({ qty: 40, unit: Math.round(ITEM_PRICES.weed * st(sim).prices.weed), total: r.result.cost, mult: +st(sim).prices.weed.toFixed(2) });
+    buys.push({ qty: take, unit: Math.round(ITEM_PRICES.weed * st(sim).prices.weed), total: r.result.cost, mult: +st(sim).prices.weed.toFixed(2) });
   }
   sim.advance(6 * HOUR);
   await sim.me();
@@ -258,16 +262,40 @@ async function gymCompare() {
       rows.push({ mode, gain: r.result.gain, sessions: r.result.sessions, perSession: r.result.perSession, momentum: r.result.momentum, happySpent: r.result.happinessSpent, happyLeft: Math.round(st(sim).player.happiness), energyLeft: st(sim).player.energy });
     } else {
       const gains = [];
+      let happySpent = 0;
       for (let i = 0; i < 30; i++) {
         const r = await sim.act("train", { stat: "strength" });
         if (r.error) break;
         gains.push(r.result.gain);
+        happySpent += r.result.happinessSpent;
       }
-      rows.push({ mode, gain: gains.reduce((a, b) => a + b, 0), sessions: gains.length, perSession: gains[0], momentum: 0, happySpent: 140 * gains.length, happyLeft: Math.round(st(sim).player.happiness), energyLeft: st(sim).player.energy, gains });
+      rows.push({ mode, gain: gains.reduce((a, b) => a + b, 0), sessions: gains.length, perSession: gains[0], momentum: 0, happySpent: Math.round(happySpent), happyLeft: Math.round(st(sim).player.happiness), energyLeft: st(sim).player.energy, gains });
     }
   }
   out.gym = rows;
   try { /* windows closed in loop */ } catch (e) {}
+}
+
+/* 8. The one big sink: what the recovery-suite ladder costs, and what each
+      level buys on the happiness ceiling. */
+async function upgradeSink() {
+  const sim = await fresh(20, 10, 1);
+  await sim.act("buyProperty", { id: "trailer" });
+  const rows = [];
+  let spent = 0;
+  for (let i = 0; i < 10; i++) {
+    const before = st(sim).player.cash;
+    const r = await sim.act("buyUpgrade", { id: "suite" });
+    if (r.error) break;
+    const cost = before - st(sim).player.cash;
+    spent += cost;
+    rows.push({
+      level: r.result.level, cost, spent, ceiling: r.result.ceiling,
+      gainPct: Math.round(((1 + r.result.ceiling / 520) / (1 + 50000 / 520) - 1) * 1000) / 10
+    });
+  }
+  out.upgradeSink = { rows, total: spent, cashLeft: Math.round(st(sim).player.cash) };
+  try { sim.w.close(); } catch (e) {}
 }
 
 /* 7. Job pay per day: what the 20-point cap is actually worth. */
@@ -300,6 +328,7 @@ async function jobIncome() {
   await marketImpact();
   await gymCompare();
   await jobIncome();
+  await upgradeSink();
   fs.mkdirSync(path.join(ROOT, "artifacts"), { recursive: true });
   fs.writeFileSync(path.join(ROOT, "artifacts", "economy-probes.json"), JSON.stringify(out, null, 1));
   console.log(JSON.stringify(out, null, 1));
