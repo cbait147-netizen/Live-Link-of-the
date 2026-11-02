@@ -59,8 +59,8 @@
     /* Priced between the first aid kit and the amphetamine: five attacks is
        half an energy bar, and the swing it buys is worth well under the
        energy those attacks already cost. */
-    smoke: { id: "smoke", name: "Smoke Grenade", cat: "booster", price: 450, smokeFights: 5,
-      desc: "Thrown at the start of your next 5 attacks: +10% speed, -10% target dexterity." },
+    smoke: { id: "smoke", name: "Smoke Grenade", cat: "booster", price: 450, smokeTurns: 5,
+      desc: "Thrown into one fight: +10% speed and -10% target dexterity for your first 5 turns." },
     fhc: { id: "fhc", name: "Feathery Hotel Coupon", cat: "booster", price: 4500, energy: 30, happiness: 260, desc: "+30 energy, +260 happiness." },
     uk_plush: { id: "uk_plush", name: "Union Jack Plushie", cat: "collectible", price: 7570, desc: "A tourist trinket worth money back home." },
     uk_watch: { id: "uk_watch", name: "Pocket Watch", cat: "collectible", price: 18920, desc: "Antique, engraved, probably stolen." },
@@ -267,6 +267,9 @@
   ];
 
   var GYM_ENERGY = 50, GYM_HAPPY = 140, GYM_HAPPY_PER_STAT = 4, ATTACK_ENERGY = 10;
+  // How many of your own swings a smoke grenade covers. It is a fight's worth
+  // of cover, not a run of fights: thrown once, spent in one bout.
+  var SMOKE_TURNS = 5;
   // Losing a fight costs a slice of the cash you are carrying. Banked money is safe.
   var FIGHT_MUG_PCT = 0.15;
   var TRAVEL_COST = 1200, TRAVEL_CAP = 15, TRAVEL_LEVEL = 15, REHAB_COST = 8000;
@@ -935,7 +938,7 @@
     var on = smoke.left > 0;
     return {
       slot: "temp", label: "Temporary", icon: on ? "grenade" : "", kind: on ? "temp" : "",
-      name: on ? "Smoke Grenade" : "Empty", note: on ? smoke.left + " fights" : "",
+      name: on ? "Smoke Grenade" : "Empty", note: on ? smoke.left + " turns" : "",
       art: "", filled: on, hand: false, extra: ""
     };
   }
@@ -1093,6 +1096,7 @@
     };
   }
   /* === end solo attack preview === */
+
 
 
 
@@ -2412,11 +2416,12 @@
       var pSpd = p.battle.speed * (1 + gb.speed);
       var pDef = p.battle.defense * (1 + gb.defense);
       var pDex = p.battle.dexterity * (1 + gb.dexterity);
-      // Cover burns one attack at a time and tilts the exchange both ways:
-      // you move quicker, and they cannot pick you out of the haze.
-      var smokeLeft = Math.max(0, p.smoke || 0);
-      if (smokeLeft > 0) { p.smoke = smokeLeft - 1; pSpd *= 1.1; }
-      var theirDex = rival.stats.dexterity * (smokeLeft > 0 ? 0.9 : 1);
+      // A temp item is thrown once, into this fight, and what it buys is a run
+      // of your own turns - counted swing by swing, so a long fight gets no
+      // more of it than a short one and nothing carries to the next target.
+      var smokeTurns = Math.min(SMOKE_TURNS, Math.max(0, p.smoke || 0));
+      if (smokeTurns > 0) p.smoke = 0;
+      var theirDex = rival.stats.dexterity;
       var theirSpd = rival.stats.speed;
       var myWeapon = ITEMS[p.equipped.weapon] || { damage: 0 };
       var myArmor = ITEMS[p.equipped.armor] || { armor: 0 };
@@ -2425,8 +2430,16 @@
       var theirHp = theirMaxHp;
       var myHp = p.life;
       var myMaxHp = maxLife(s);
-      var log = [];
+      // Every line carries the two life totals it leaves behind, so the screen
+      // can walk the bars down in step with the log instead of snapping them
+      // at the end of the fight.
+      var log = [], hpAt = [];
       var rounds = 0;
+
+      function note(line) {
+        log.push(line);
+        hpAt.push({ you: Math.max(0, Math.round(myHp)), them: Math.max(0, Math.round(theirHp)) });
+      }
 
       function hitChance(spd, dex) { return clamp(0.55 + ((spd - dex) / Math.max(1, spd + dex)) * 0.4, 0.2, 0.94); }
       function damage(str, weapon, def, armour) {
@@ -2436,29 +2449,34 @@
         return { dmg: Math.max(1, Math.round(dmg)), crit: crit };
       }
 
-      var iGoFirst = pSpd + pDex >= theirSpd + theirDex;
-      log.push(iGoFirst ? "You move first." : rival.name + " moves first.");
-      if (smokeLeft > 0) log.push("Smoke blooms across the street. " + rival.name + " loses sight of you.");
+      var opening = smokeTurns > 0;
+      var iGoFirst = (pSpd * (opening ? 1.1 : 1)) + pDex >= theirSpd + (theirDex * (opening ? 0.9 : 1));
+      note(iGoFirst ? "You move first." : rival.name + " moves first.");
+      if (opening) note("Smoke blooms across the street. " + rival.name + " loses sight of you.");
 
       while (myHp > 0 && theirHp > 0 && rounds < 24) {
         rounds++;
         var order = iGoFirst ? ["you", "them"] : ["them", "you"];
         for (var o = 0; o < order.length && myHp > 0 && theirHp > 0; o++) {
           if (order[o] === "you") {
-            if (Math.random() < hitChance(pSpd, theirDex)) {
+            // The cover is spent on your swings only: it makes you quicker and
+            // hard to pick out, and it does not shorten their turns.
+            var haze = smokeTurns > 0;
+            if (haze) smokeTurns--;
+            if (Math.random() < hitChance(pSpd * (haze ? 1.1 : 1), theirDex * (haze ? 0.9 : 1))) {
               var r = damage(pStr, myWeapon.damage || 0, rival.stats.defense, 0);
               theirHp -= r.dmg;
-              log.push("You hit " + rival.name + " for " + r.dmg + (r.crit ? " (critical)" : "") + ".");
+              note("You hit " + rival.name + " for " + r.dmg + (r.crit ? " (critical)" : "") + ".");
             } else {
-              log.push("You miss " + rival.name + ".");
+              note("You miss " + rival.name + ".");
             }
           } else {
             if (Math.random() < hitChance(theirSpd, pDex)) {
               var t = damage(rival.stats.strength, theirWeapon.damage || 0, pDef, myArmor.armor || 0);
               myHp -= t.dmg;
-              log.push(rival.name + " hits you for " + t.dmg + (t.crit ? " (critical)" : "") + ".");
+              note(rival.name + " hits you for " + t.dmg + (t.crit ? " (critical)" : "") + ".");
             } else {
-              log.push(rival.name + " misses you.");
+              note(rival.name + " misses you.");
             }
           }
         }
@@ -2496,11 +2514,11 @@
         rival.status = "hospital";
         rival.until = Date.now() + irnd(3, 10) * MIN;
         p.life = Math.max(1, Math.round(myHp));
-        log.push("You win. " + fmt(mug) + " taken.");
+        note("You win. " + fmt(mug) + " taken.");
         logEvent(s, "fight", "You beat " + rival.name + " and mugged " + fmt(mug) + ".");
         checkLevel(s);
         checkAwards(s);
-        return { win: true, rival: rival.name, cash: mug, xp: xp, respect: respect, hospitalMs: 0, item: loot, log: log.slice(-40) };
+        return { win: true, rival: rival.name, cash: mug, xp: xp, respect: respect, hospitalMs: 0, item: loot, log: log.slice(-40), hp: hpAt.slice(-40) };
       }
 
       var hospitalMs = Math.round(clamp(45000 + (1 - Math.max(0, myHp) / myMaxHp) * (4 + s.player.level) * MIN, 45000, 15 * MIN));
@@ -2517,14 +2535,14 @@
         rival.cash += dropped;
         rival.holds = (rival.holds || 0) + dropped;
       }
-      log.push(dropped
+      note(dropped
         ? rival.name + " puts you down and takes " + fmt(dropped) + " from your pocket."
         : rival.name + " puts you down.");
       logEvent(s, "bad", rival.name + " beat you" +
         (dropped ? " and mugged " + fmt(dropped) + " off you" : "") +
         ". Hospital for " + Math.round(hospitalMs / MIN) + " minutes.");
       checkAwards(s);
-      return { win: false, rival: rival.name, cash: 0, mugged: dropped, xp: 0, respect: 0, hospitalMs: hospitalMs, item: null, log: log.slice(-40) };
+      return { win: false, rival: rival.name, cash: 0, mugged: dropped, xp: 0, respect: 0, hospitalMs: hospitalMs, item: null, log: log.slice(-40), hp: hpAt.slice(-40) };
     },
 
     buy: function (s, a) {
@@ -2615,12 +2633,15 @@
       if (item.cat === "weapon") { p.equipped.weapon = a.id; return { equipped: a.id }; }
       if (item.cat === "armor") { p.equipped.armor = a.id; return { equipped: a.id }; }
       if (item.cat === "collectible") fail("Collectibles are for selling, not eating.");
-      if (item.smokeFights) {
-        // A grenade buys a run of fights, not a stat: the count is spent by
-        // the attack handler, so it can never be banked or sold on.
-        p.smoke = item.smokeFights;
+      if (item.smokeTurns) {
+        // The slot holds one temp item. A second one popped over the top of a
+        // loaded grenade would be billed and then thrown away with it.
+        if ((p.smoke || 0) > 0) fail(item.name + " is already loaded. Throw it in a fight first.");
+        // The count lives on the player and is spent by the attack handler, so
+        // it can never be banked, sold on, or stacked.
+        p.smoke = item.smokeTurns;
         takeItem(p.inventory, a.id, 1);
-        logEvent(s, "good", "Popped a " + item.name + " \u2014 cover for " + p.smoke + " fights.");
+        logEvent(s, "good", "Popped a " + item.name + " \u2014 cover for your first " + p.smoke + " turns in the next fight.");
         return { item: a.id, smoke: p.smoke };
       }
       if (!itemUseHasEffect(s, item)) fail("Max cap hit — " + item.name + " would change nothing right now.");
@@ -3447,7 +3468,14 @@
     fight: {
       cost: ATTACK_ENERGY,
       preview: function (id) { return fightPreview(state, id); },
-      itemName: function (id) { return ITEMS[id] ? ITEMS[id].name : String(id || "").replace(/_/g, " "); }
+      itemName: function (id) { return ITEMS[id] ? ITEMS[id].name : String(id || "").replace(/_/g, " "); },
+      // The Items page lock asks which items occupy the temp slot rather than
+      // hard-coding a name, so the temp weapon section can add its own.
+      temps: function () {
+        var out = [];
+        for (var id in ITEMS) if (ITEMS[id] && ITEMS[id].smokeTurns) out.push(id);
+        return out;
+      }
     },
     reload: function () { state = null; return getState(); },
     reset: function () { try { localStorage.removeItem(SAVE_KEY); } catch (e) {} state = null; return getState(); }
@@ -5051,7 +5079,8 @@
       ".rf-body{display:flex;flex-direction:column;gap:8px;padding:10px;}",
       ".rf-vitals{display:flex;align-items:center;gap:8px;font-size:11.5px;color:#c8c2b8;}",
       ".rf-track{position:relative;flex:1 1 auto;height:8px;border-radius:5px;background:rgba(255,255,255,.09);overflow:hidden;}",
-      ".rf-fill{position:absolute;top:0;bottom:0;left:0;border-radius:5px;background:linear-gradient(90deg,#3fbf6b,#7ee39b);}",
+      ".rf-fill{position:absolute;top:0;bottom:0;left:0;border-radius:5px;background:linear-gradient(90deg,#3fbf6b,#7ee39b);",
+      "  transition:width .26s ease;}",
       ".rf-side.is-them .rf-fill{background:linear-gradient(90deg,#c2503f,#e8895e);}",
       ".rf-vitals b{font-family:'Barlow Condensed',sans-serif;font-size:13px;color:#fff;}",
       ".rf-gear{display:flex;flex-direction:column;gap:5px;}",
@@ -5182,7 +5211,7 @@
         "<strong>" + esc(side.name) + "</strong><em>Lv " + side.level + "</em></div>" +
       banner +
       '<div class="rf-body">' +
-        '<div class="rf-vitals"><span class="rf-track"><i class="rf-fill" style="width:' +
+        '<div class="rf-vitals" data-rf="hp"><span class="rf-track"><i class="rf-fill" style="width:' +
           width(side.hp / Math.max(1, side.maxHp)) + '"></i></span><b>' +
           num(side.hp) + " / " + num(side.maxHp) + "</b></div>" +
         second +
@@ -5220,7 +5249,7 @@
         '<div class="rf-mid"><span class="rf-vs">VS</span>' +
           '<div class="rf-odds"><b>' + preview.odds + "%</b><span>odds</span></div>" +
           (preview.smoke && preview.smoke.left > 0
-            ? '<div class="rf-smoke"><b>' + preview.smoke.left + "</b><span>smoke</span></div>" : "") +
+            ? '<div class="rf-smoke"><b>' + preview.smoke.left + "</b><span>turns</span></div>" : "") +
         "</div>" +
         card(preview.them, "them") +
       "</div>" +
@@ -5233,7 +5262,7 @@
           '<button class="btn btn-primary btn-lg btn-full" type="button" data-rf="fight"' +
             (preview.ready ? "" : " disabled") + ">Solo attack</button>" +
           '<p class="rf-reason"' + (preview.ready ? " hidden" : "") + ">" + esc(preview.reason) + "</p>" +
-          '<p class="rf-hint">Each lane shows what you have equipped in it, and the orange edge marks the one that deals the damage. The five smaller boxes are the armour set, one per piece. Arm a grenade from your Items page to fill the last box. Win and you take what they are carrying; lose and you wake up in hospital with a lighter pocket.</p>' +
+          '<p class="rf-hint">Each lane shows what you have equipped in it, and the orange edge marks the one that deals the damage. The five smaller boxes are the armour set, one per piece. Arm a grenade from your Items page and it covers your first five turns of the next fight. Win and you take what they are carrying; lose and you wake up in hospital with a lighter pocket.</p>' +
         "</section>" +
       "</div></div>";
     document.body.appendChild(backdrop);
@@ -5314,14 +5343,32 @@
 
   // The result arrives as a finished log, but a fight that resolves in one frame
   // reads as nothing happening, so the lines are laid down at reading speed.
+  /* The life bar walks down with the log. A fight arrives as a finished result,
+     but a bar that only moves once the fight is over reads as a freeze, so each
+     line lands with the life totals it left behind. */
+  function life(side, hp, max) {
+    var box = el('.rf-side.is-' + side + ' [data-rf="hp"]', shell);
+    if (!box) return;
+    var fill = box.querySelector(".rf-fill"), figure = box.querySelector("b");
+    var capped = Math.max(0, Math.min(max, hp));
+    if (fill) fill.style.width = width(capped / Math.max(1, max));
+    if (figure) figure.textContent = num(capped) + " / " + num(max);
+  }
+
   function stream(result, started) {
     var list = el(".rf-rows", shell);
     var lines = result.log && result.log.length ? result.log : ["You squared up, and nobody landed a blow."];
+    var trace = result.hp && result.hp.length && result.log && result.log.length ? result.hp : [];
     var i = 0;
     (function step() {
       if (!shell || !list) return;
       if (i >= lines.length) { finish(result); return; }
       var line = lines[i++];
+      var at = trace[i - 1];
+      if (at) {
+        life("me", at.you, preview.me.maxHp);
+        life("them", at.them, preview.them.maxHp);
+      }
       row(list, line, ((Date.now() - started) / 1000).toFixed(1) + "s", /^You /.test(line) ? "you" : "them");
       timer = setTimeout(step, 110);
     })();
@@ -5330,6 +5377,12 @@
   function finish(result) {
     running = false;
     timer = null;
+    // The bars end where the last line left them, whatever the stream skipped.
+    var last = result.hp && result.hp.length ? result.hp[result.hp.length - 1] : null;
+    if (last) {
+      life("me", last.you, preview.me.maxHp);
+      life("them", last.them, preview.them.maxHp);
+    }
     var btn = el('[data-rf="fight"]', shell);
     if (btn) {
       btn.disabled = false;
@@ -5390,4 +5443,76 @@
     e.preventDefault();
     e.stopPropagation();
   }, true);
+})();
+/* === Temp use lock ===
+   The temp slot holds one item until a fight spends it. While it does, the Use
+   button for every temp item on the Items page is disabled, so a second grenade
+   cannot be popped over the top of the one already loaded and quietly wasted.
+   The action layer refuses the same thing, so the lock is only the visible half.
+
+   The app owns that button and re-renders it whenever it refetches state, so the
+   lock is repainted on every DOM change instead of being set once. Buttons are
+   marked as ours while locked, which is what lets the lock come back off when
+   the slot empties. */
+(function () {
+  "use strict";
+
+  function api() { return window.__rift; }
+
+  function loaded() {
+    var r = api();
+    return !!(r && r.state && r.state.player && (r.state.player.smoke || 0) > 0);
+  }
+
+  function tempNames() {
+    var r = api(), ids = [], out = [], i;
+    if (!r || !r.fight || !r.fight.temps) return out;
+    ids = r.fight.temps();
+    for (i = 0; i < ids.length; i++) out.push(r.fight.itemName(ids[i]));
+    return out;
+  }
+
+  function paint() {
+    var on = loaded(), names = on ? tempNames() : [], rows = document.querySelectorAll(".row");
+    var i, j, k;
+    for (i = 0; i < rows.length; i++) {
+      var row = rows[i], txt = row.textContent || "", hit = false;
+      for (j = 0; j < names.length; j++) {
+        if (names[j] && txt.indexOf(names[j]) !== -1) { hit = true; break; }
+      }
+      var buttons = row.querySelectorAll("button");
+      for (k = 0; k < buttons.length; k++) {
+        var b = buttons[k];
+        if ((b.textContent || "").trim() !== "Use") continue;
+        if (hit) {
+          if (!b.disabled) b.disabled = true;
+          if (b.getAttribute("data-rift-lock") !== "1") b.setAttribute("data-rift-lock", "1");
+          var why = "This temp item is already loaded. Throw it in a fight first.";
+          if (b.getAttribute("title") !== why) b.title = why;
+        } else if (b.getAttribute("data-rift-lock") === "1") {
+          b.disabled = false;
+          b.removeAttribute("data-rift-lock");
+          b.removeAttribute("title");
+        }
+      }
+    }
+  }
+
+  function boot() {
+    paint();
+    if (typeof MutationObserver === "undefined") return;
+    var queued = false;
+    new MutationObserver(function () {
+      if (queued) return;
+      queued = true;
+      setTimeout(function () { queued = false; paint(); }, 40);
+    }).observe(document.body, {
+      childList: true, subtree: true,
+      // A re-render can keep the same button node and only flip it back on.
+      attributes: true, attributeFilter: ["disabled"]
+    });
+  }
+
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
+  else boot();
 })();

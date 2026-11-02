@@ -10,12 +10,20 @@ const read = (f) => fs.readFileSync(path.join(__dirname, f), "utf8");
 
 const previewBlock = read("preview-block.js");
 const screenBlock = read("screen-block.js");
+const lockBlock = read("temp-lock.js");
 const previewStart = "  /* --------------------------------------------------------- solo attack view";
 const previewEnd = "  /* === end solo attack preview === */";
 const exposeBlock = `    fight: {
       cost: ATTACK_ENERGY,
       preview: function (id) { return fightPreview(state, id); },
-      itemName: function (id) { return ITEMS[id] ? ITEMS[id].name : String(id || "").replace(/_/g, " "); }
+      itemName: function (id) { return ITEMS[id] ? ITEMS[id].name : String(id || "").replace(/_/g, " "); },
+      // The Items page lock asks which items occupy the temp slot rather than
+      // hard-coding a name, so the temp weapon section can add its own.
+      temps: function () {
+        var out = [];
+        for (var id in ITEMS) if (ITEMS[id] && ITEMS[id].smokeTurns) out.push(id);
+        return out;
+      }
     },
 `;
 // The weapon silhouettes live in the armory's closure, so that is where the
@@ -70,7 +78,7 @@ if (src.indexOf("window.__rift.icon =") < 0) {
 
 // 3. the screen itself
 src = src.replace(/\n\/\* === Solo attack ===[\s\S]*$/, "\n");
-src = src.replace(/\s*$/, "\n") + "\n" + screenBlock;
+src = src.replace(/\s*$/, "\n") + "\n" + screenBlock + lockBlock;
 
 fs.writeFileSync(FILE, src);
 console.log({

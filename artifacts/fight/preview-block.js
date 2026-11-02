@@ -91,7 +91,7 @@
     var on = smoke.left > 0;
     return {
       slot: "temp", label: "Temporary", icon: on ? "grenade" : "", kind: on ? "temp" : "",
-      name: on ? "Smoke Grenade" : "Empty", note: on ? smoke.left + " fights" : "",
+      name: on ? "Smoke Grenade" : "Empty", note: on ? smoke.left + " turns" : "",
       art: "", filled: on, hand: false, extra: ""
     };
   }

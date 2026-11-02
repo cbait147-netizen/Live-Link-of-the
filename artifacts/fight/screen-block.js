@@ -65,7 +65,8 @@
       ".rf-body{display:flex;flex-direction:column;gap:8px;padding:10px;}",
       ".rf-vitals{display:flex;align-items:center;gap:8px;font-size:11.5px;color:#c8c2b8;}",
       ".rf-track{position:relative;flex:1 1 auto;height:8px;border-radius:5px;background:rgba(255,255,255,.09);overflow:hidden;}",
-      ".rf-fill{position:absolute;top:0;bottom:0;left:0;border-radius:5px;background:linear-gradient(90deg,#3fbf6b,#7ee39b);}",
+      ".rf-fill{position:absolute;top:0;bottom:0;left:0;border-radius:5px;background:linear-gradient(90deg,#3fbf6b,#7ee39b);",
+      "  transition:width .26s ease;}",
       ".rf-side.is-them .rf-fill{background:linear-gradient(90deg,#c2503f,#e8895e);}",
       ".rf-vitals b{font-family:'Barlow Condensed',sans-serif;font-size:13px;color:#fff;}",
       ".rf-gear{display:flex;flex-direction:column;gap:5px;}",
@@ -196,7 +197,7 @@
         "<strong>" + esc(side.name) + "</strong><em>Lv " + side.level + "</em></div>" +
       banner +
       '<div class="rf-body">' +
-        '<div class="rf-vitals"><span class="rf-track"><i class="rf-fill" style="width:' +
+        '<div class="rf-vitals" data-rf="hp"><span class="rf-track"><i class="rf-fill" style="width:' +
           width(side.hp / Math.max(1, side.maxHp)) + '"></i></span><b>' +
           num(side.hp) + " / " + num(side.maxHp) + "</b></div>" +
         second +
@@ -234,7 +235,7 @@
         '<div class="rf-mid"><span class="rf-vs">VS</span>' +
           '<div class="rf-odds"><b>' + preview.odds + "%</b><span>odds</span></div>" +
           (preview.smoke && preview.smoke.left > 0
-            ? '<div class="rf-smoke"><b>' + preview.smoke.left + "</b><span>smoke</span></div>" : "") +
+            ? '<div class="rf-smoke"><b>' + preview.smoke.left + "</b><span>turns</span></div>" : "") +
         "</div>" +
         card(preview.them, "them") +
       "</div>" +
@@ -247,7 +248,7 @@
           '<button class="btn btn-primary btn-lg btn-full" type="button" data-rf="fight"' +
             (preview.ready ? "" : " disabled") + ">Solo attack</button>" +
           '<p class="rf-reason"' + (preview.ready ? " hidden" : "") + ">" + esc(preview.reason) + "</p>" +
-          '<p class="rf-hint">Each lane shows what you have equipped in it, and the orange edge marks the one that deals the damage. The five smaller boxes are the armour set, one per piece. Arm a grenade from your Items page to fill the last box. Win and you take what they are carrying; lose and you wake up in hospital with a lighter pocket.</p>' +
+          '<p class="rf-hint">Each lane shows what you have equipped in it, and the orange edge marks the one that deals the damage. The five smaller boxes are the armour set, one per piece. Arm a grenade from your Items page and it covers your first five turns of the next fight. Win and you take what they are carrying; lose and you wake up in hospital with a lighter pocket.</p>' +
         "</section>" +
       "</div></div>";
     document.body.appendChild(backdrop);
@@ -328,14 +329,32 @@
 
   // The result arrives as a finished log, but a fight that resolves in one frame
   // reads as nothing happening, so the lines are laid down at reading speed.
+  /* The life bar walks down with the log. A fight arrives as a finished result,
+     but a bar that only moves once the fight is over reads as a freeze, so each
+     line lands with the life totals it left behind. */
+  function life(side, hp, max) {
+    var box = el('.rf-side.is-' + side + ' [data-rf="hp"]', shell);
+    if (!box) return;
+    var fill = box.querySelector(".rf-fill"), figure = box.querySelector("b");
+    var capped = Math.max(0, Math.min(max, hp));
+    if (fill) fill.style.width = width(capped / Math.max(1, max));
+    if (figure) figure.textContent = num(capped) + " / " + num(max);
+  }
+
   function stream(result, started) {
     var list = el(".rf-rows", shell);
     var lines = result.log && result.log.length ? result.log : ["You squared up, and nobody landed a blow."];
+    var trace = result.hp && result.hp.length && result.log && result.log.length ? result.hp : [];
     var i = 0;
     (function step() {
       if (!shell || !list) return;
       if (i >= lines.length) { finish(result); return; }
       var line = lines[i++];
+      var at = trace[i - 1];
+      if (at) {
+        life("me", at.you, preview.me.maxHp);
+        life("them", at.them, preview.them.maxHp);
+      }
       row(list, line, ((Date.now() - started) / 1000).toFixed(1) + "s", /^You /.test(line) ? "you" : "them");
       timer = setTimeout(step, 110);
     })();
@@ -344,6 +363,12 @@
   function finish(result) {
     running = false;
     timer = null;
+    // The bars end where the last line left them, whatever the stream skipped.
+    var last = result.hp && result.hp.length ? result.hp[result.hp.length - 1] : null;
+    if (last) {
+      life("me", last.you, preview.me.maxHp);
+      life("them", last.them, preview.them.maxHp);
+    }
     var btn = el('[data-rf="fight"]', shell);
     if (btn) {
       btn.disabled = false;

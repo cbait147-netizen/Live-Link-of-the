@@ -75,7 +75,8 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   const solo = $('.rf-shell [data-rf="fight"]');
   expect("Solo attack is offered", !!solo && text(solo) === "Solo attack");
   click(solo);
-  await wait(4200);
+  // A long fight streams a line every 110ms, so the full log can take a while.
+  await wait(6000);
 
   expect("the fight happened once", st().player.stats.attacks === attacksBefore + 1,
     "attacks " + st().player.stats.attacks);
@@ -126,6 +127,8 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
     st().player.hospitalUntil = 0;
     st().player.jailUntil = 0;
     st().player.energy = 100;
+    // A lost fight leaves life at zero, and a fighter on zero cannot swing.
+    if (!(st().player.life > 20)) st().player.life = 100;
     w.dispatchEvent(new w.Event("visibilitychange"));
     await wait(300);
     click(navItem("Find Targets"));
@@ -265,35 +268,119 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   expect("the call box sits in the right card's track",
     /\.rf-foot \.rf-call\{grid-column:3;\}/.test(sheet), "call column");
 
-  // Cold grenade: bought, in the bag, still not on the strip.
-  const cold = await ask("buy", { id: "smoke", shop: "Bits 'n' Bobs" });
+  // Cold grenade: two bought, in the bag, still not on the strip.
+  const cold = await ask("buy", { id: "smoke", qty: 2, shop: "Bits 'n' Bobs" });
   expect("Bits 'n' Bobs stocks the smoke grenade", !cold.error, cold.error || "");
   expect("a carried grenade stays out of the temporary box",
     st().player.smoke === 0 && /Empty/.test(text($$(".rf-side.is-me .rf-gear > .rf-gearbox")[3])),
     "smoke " + st().player.smoke);
+  expect("and it draws nothing there yet",
+    !$$(".rf-side.is-me .rf-gear > .rf-gearbox")[3].querySelector(".rf-gearbox-art svg"),
+    "empty temp slot");
   expect("only the Items page can arm it", !$('[data-rf="smoke"]'));
 
   const used = await ask("useItem", { id: "smoke" });
-  expect("using it from the Items page arms five fights", !used.error && st().player.smoke === 5,
+  expect("using it arms five turns of cover", !used.error && st().player.smoke === 5,
     used.error || "smoke " + st().player.smoke);
+
+  // One temp item at a time: a second grenade cannot be popped over a loaded one.
+  const again = await ask("useItem", { id: "smoke" });
+  expect("a second temp item is refused while one is loaded",
+    !!again.error && /already loaded/.test(again.error) && st().player.smoke === 5,
+    again.error || "smoke " + st().player.smoke);
+  expect("and the spare grenade stays in the bag",
+    (st().player.inventory.find((i) => i.id === "smoke") || {}).qty === 1,
+    ((st().player.inventory.find((i) => i.id === "smoke") || {}).qty || 0) + " left");
+
+  // The Items page locks its own Use button while the slot is full.
+  const toItems = async () => {
+    if ($(".rf-x")) { click($(".rf-x")); await wait(140); }
+    w.dispatchEvent(new w.Event("visibilitychange"));
+    await wait(320);
+    click(navItem("Items"));
+    await wait(400);
+  };
+  const smokeRow = () => $$(".row").find((r) => /Smoke Grenade/.test(text(r)));
+  const smokeBtn = () => {
+    const row = smokeRow();
+    return row && Array.from(row.querySelectorAll("button")).find((b) => /^(Use|Take)$/.test(text(b)));
+  };
+  await toItems();
+  expect("the Items page lists the grenade", !!smokeRow(), smokeRow() ? text(smokeRow()).slice(0, 60) : "no row");
+  expect("its Use button is locked while the temp slot is full",
+    !!smokeBtn() && smokeBtn().disabled,
+    smokeBtn() ? text(smokeBtn()) + (smokeBtn().disabled ? " (disabled)" : " (live)") : "no button");
+  if (smokeBtn()) { click(smokeBtn()); await wait(200); }
+  expect("and pressing it loads nothing extra", st().player.smoke === 5, "smoke " + st().player.smoke);
+
   await street();
-  click($$(".row")[0]);
+  // Open on a target who is actually on the street: a hospitalised row opens a
+  // blocked screen, and a blocked screen cannot show a fight.
+  const openTarget = st().rivals.find((r) => r.status === "ok");
+  const openRow = openTarget && $$(".row").find((r) => text(r).indexOf(openTarget.name) !== -1);
+  if (openRow) click(openRow);
   await wait(250);
   const temp = $$(".rf-side.is-me .rf-gear > .rf-gearbox")[3];
-  expect("the temporary box now reads Smoke Grenade and 5 fights",
-    /Smoke Grenade/.test(text(temp)) && /5 fights/.test(text(temp)), text(temp));
-  expect("the middle of the screen counts the cover", !!$(".rf-smoke") && /5/.test(text($(".rf-smoke"))),
+  expect("the temporary box now reads Smoke Grenade and 5 turns",
+    /Smoke Grenade/.test(text(temp)) && /5 turns/.test(text(temp)), text(temp));
+  expect("the middle of the screen counts the turns", !!$(".rf-smoke") && /5/.test(text($(".rf-smoke"))),
     text($(".rf-smoke")));
 
-  const healthy = st().rivals.find((x) => x.status === "ok");
-  if (healthy && st().player.smoke > 0) {
-    const before = st().player.smoke;
-    const fought = await ask("attack", { targetId: healthy.id });
-    expect("a fight spends one charge of cover", st().player.smoke === before - 1,
-      before + " -> " + st().player.smoke);
+  // The life bars have to fall with the blows, not after the fight. Fixing the
+  // dice makes the exchange repeatable: both sides land every swing.
+  const barOf = (side) => {
+    const n = $('.rf-side.is-' + side + ' [data-rf="hp"] b');
+    if (!n) return NaN;
+    return Number(text(n).split("/")[0]);
+  };
+  expect("both cards carry a life bar the fight can move",
+    barOf("me") > 0 && barOf("them") > 0, barOf("me") + " vs " + barOf("them"));
+  const startTotal = barOf("me") + barOf("them");
+  const realRandom = w.Math.random;
+  let mid = null;
+  if ($('.rf-shell [data-rf="fight"]') && !$('.rf-shell [data-rf="fight"]').disabled) {
+    w.Math.random = () => 0.01;
+    click($('.rf-shell [data-rf="fight"]'));
+    await wait(340);
+    mid = { me: barOf("me"), them: barOf("them") };
+    w.Math.random = realRandom;
+    await wait(5200);
+    expect("the bars fall while the fight is still running",
+      mid.me + mid.them < startTotal, "start " + startTotal + " -> mid " + (mid.me + mid.them));
+    expect("the smoke is spent by the one fight", st().player.smoke === 0, "smoke " + st().player.smoke);
     expect("the log opens with the smoke",
-      (fought.result && fought.result.log || []).some((l) => /Smoke blooms/.test(l)),
-      (fought.result && fought.result.log || []).join(" | ").slice(0, 90));
+      /Smoke blooms/.test(text($(".rf-rows"))), text($(".rf-rows")).slice(0, 80));
+    expect("the life bar ends where the fight left it",
+      Math.abs(barOf("me") - Math.round(st().player.life)) <= 1,
+      barOf("me") + " on the bar vs " + Math.round(st().player.life) + " in the state");
+    expect("and the target's bar ends on its own life",
+      barOf("them") >= 0 && barOf("them") < startTotal, "them " + barOf("them"));
+  }
+
+  // The next fight gets nothing: the cover was thrown into the last one.
+  await street();
+  const healthy = st().rivals.find((x) => x.status === "ok");
+  if (healthy) {
+    const fought = await ask("attack", { targetId: healthy.id });
+    const res = (fought && fought.result) || {};
+    expect("a spent temp item is not carried to the next fight", st().player.smoke === 0,
+      "smoke " + st().player.smoke);
+    expect("and its line is absent from the log",
+      !(res.log || []).some((l) => /Smoke blooms/.test(l)), (res.log || []).slice(0, 2).join(" | "));
+    expect("every line carries the life totals it left behind",
+      Array.isArray(res.hp) && res.hp.length === (res.log || []).length,
+      (res.hp || []).length + " snapshots for " + (res.log || []).length + " lines");
+    const trace = res.hp || [];
+    const steady = trace.every((p, i) => i === 0 ||
+      (p.you <= trace[i - 1].you && p.them <= trace[i - 1].them));
+    expect("life in the trace only ever falls", steady,
+      trace.length ? "ends " + trace[trace.length - 1].you + "/" + trace[trace.length - 1].them : "no trace");
+
+    // With the slot empty again the Items page button works.
+    await toItems();
+    expect("the Use button unlocks once the slot is empty",
+      !!smokeBtn() && !smokeBtn().disabled,
+      smokeBtn() ? text(smokeBtn()) + (smokeBtn().disabled ? " (disabled)" : " (live)") : "no button");
   }
 
   console.log(results.join("\n"));
