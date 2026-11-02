@@ -1146,7 +1146,8 @@
         effects: buffMarks(buff, "me"),
         effect: buff ? buff.label : "",
         slots: boxesOf(s, smoke),
-        armourSlots: armourOf(s)
+        armourSlots: armourOf(s),
+        hand: p.hand || "a hand from your block"
       },
       them: {
         id: rival.id, name: rival.name, level: rival.level,
@@ -1158,6 +1159,7 @@
         armour: theirSuit ? theirSuit.name : "",
         armourValue: theirSuit ? (theirSuit.armor || 0) : 0,
         style: (RIVAL_STYLES[rival.style] || RIVAL_STYLES.brawler).label,
+        hand: rival.hand || "a hand",
         cash: rival.cash || 0, holds: rival.holds || 0,
         status: rival.status, until: rival.until || 0,
         stats: them,
@@ -2090,6 +2092,7 @@
       // targets with the same numbers do not fight the same fight.
       armor: Math.random() < 0.85 ? pick(suits) : "",
       style: rivalStyle(),
+      hand: npcName(),
       // Some of them bring a temp item of their own. It comes off the same table
       // the player's items use, so a new temp item is something they can throw
       // too instead of a second list to keep in step.
@@ -2325,6 +2328,12 @@
     bankOf(s);
     mercOf(s);
     restockDests(s);
+    // Everybody fights with somebody at their shoulder: a hand is a person, not
+    // a bonus, so the name is fixed to the fighter once and kept.
+    if (!s.player.hand) s.player.hand = npcName();
+    for (var hi = 0; hi < (s.rivals || []).length; hi++) {
+      if (s.rivals[hi] && !s.rivals[hi].hand) s.rivals[hi].hand = npcName();
+    }
     if (!s.deeds) s.deeds = [];
     if (!s.deedSales) s.deedSales = [];
     if (!s.deedRents) s.deedRents = [];
@@ -2759,6 +2768,8 @@
     var p = s.player, gb = gearBonus(s), i;
     var pDex = p.battle.dexterity * (1 + gb.dexterity);
     var pDef = p.battle.defense * (1 + gb.defense);
+    var pStr = p.battle.strength * (1 + gb.strength);
+    var pSpd = p.battle.speed * (1 + gb.speed);
     var armour = ITEMS[p.equipped.armor] || { armor: 0 };
     var lanes = fightLanes(s), lane = null;
     for (i = 0; i < lanes.length; i++) if (lanes[i].lane === laneId) lane = lanes[i];
@@ -2790,7 +2801,25 @@
       }
     }
 
+    // Your hand swings whether you did or not. A thrown item or a missed lane is
+    // your move, not theirs: the other body on your side of the street keeps
+    // working the whole round, with its own strength and its own roll to land.
     if (fightLive.theirHp > 0) {
+      var handMarks = fightMarks();
+      var handName = p.hand || "Your hand";
+      if (Math.random() < fightHitChance(pSpd * 0.7,
+          rival.stats.dexterity * (1 + (handMarks.them.dexterity || 0)))) {
+        var hd = fightDamage(pStr * 0.55, 0, rival.stats.defense,
+          (ITEMS[rival.armor] || {}).armor || 0);
+        fightLive.theirHp -= hd.dmg;
+        fightSay(handName + " steps in and catches " + rival.name + " for " + hd.dmg +
+          (hd.crit ? " (critical)" : "") + ".");
+      } else {
+        fightSay(handName + " steps in and misses " + rival.name + ".");
+      }
+    }
+
+    if (fightLive.theirHp > 0 && fightLive.hp > 0) {
       var move = rivalMove(s, rival, lanes, pDex, pDef, armour);
       for (i = 0; i < move.lines.length; i++) fightSay(move.lines[i]);
       if (move.escaped) {
@@ -2804,6 +2833,19 @@
         var escapeView = fightView(s, gone);
         fightLive = null;
         return escapeView;
+      }
+    }
+
+    // Their hand answers yours, on the same terms: one punch, their strength,
+    // their own chance to land, spent whether or not their fighter connected.
+    if (fightLive.theirHp > 0 && fightLive.hp > 0) {
+      var theirHand = rival.hand || "Their hand";
+      if (Math.random() < fightHitChance(rival.stats.speed * 0.7, pDex * (1 + (fightMarks().me.dexterity || 0)))) {
+        var htd = fightDamage(rival.stats.strength * 0.55, 0, pDef, (armour && armour.armor) || 0);
+        fightLive.hp -= htd.dmg;
+        fightSay(theirHand + " follows in and hits you for " + htd.dmg + (htd.crit ? " (critical)" : "") + ".");
+      } else {
+        fightSay(theirHand + " follows in and misses you.");
       }
     }
 
@@ -3052,6 +3094,17 @@
             } else {
               note("You miss " + rival.name + ".");
             }
+            // A second body on your side of the street, swinging on its own.
+            if (theirHp > 0) {
+              if (Math.random() < hitChance(pSpd * 0.7, theirDex)) {
+                var hr = damage(pStr * 0.55, 0, rival.stats.defense, (ITEMS[rival.armor] || {}).armor || 0);
+                theirHp -= hr.dmg;
+                note((p.hand || "Your hand") + " steps in and catches " + rival.name + " for " + hr.dmg +
+                  (hr.crit ? " (critical)" : "") + ".");
+              } else {
+                note((p.hand || "Your hand") + " steps in and misses " + rival.name + ".");
+              }
+            }
           } else {
             if (Math.random() < hitChance(theirSpd, pDex)) {
               var t = damage(rival.stats.strength, theirWeapon.damage || 0, pDef, myArmor.armor || 0);
@@ -3059,6 +3112,16 @@
               note(rival.name + " hits you for " + t.dmg + (t.crit ? " (critical)" : "") + ".");
             } else {
               note(rival.name + " misses you.");
+            }
+            if (myHp > 0) {
+              if (Math.random() < hitChance(theirSpd * 0.7, pDex)) {
+                var ht = damage(rival.stats.strength * 0.55, 0, pDef, myArmor.armor || 0);
+                myHp -= ht.dmg;
+                note((rival.hand || "Their hand") + " follows in and hits you for " + ht.dmg +
+                  (ht.crit ? " (critical)" : "") + ".");
+              } else {
+                note((rival.hand || "Their hand") + " follows in and misses you.");
+              }
             }
           }
         }
@@ -5656,6 +5719,9 @@
       ".rf-armour{display:flex;align-items:baseline;gap:6px;padding:4px 8px;border:1px solid #1f232c;",
       "  border-radius:7px;background:rgba(255,255,255,.03);font-size:11px;color:#a9a49b;}",
       ".rf-armour b{color:#e6e2da;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}",
+      ".rf-hand{display:flex;align-items:baseline;gap:6px;padding:4px 8px;border:1px solid #1f232c;",
+      "border-radius:6px;font-size:12px;color:#8b909b;}",
+      ".rf-hand b{color:#e6e2da;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}",
       ".rf-armour em{margin-left:auto;flex:0 0 auto;font-style:normal;font-family:'Barlow Condensed',sans-serif;color:#ffb347;}",
       ".rf-side.is-them .rf-armour em{color:#9fc0e8;}",
       ".rf-stats{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;}",
@@ -5818,6 +5884,7 @@
         '<div class="rf-gear">' + side.slots.map(gearBox).join("") + "</div>" +
         '<div class="rf-armour"><span>Armour</span><b>' + esc(side.armour || "None") + "</b>" +
           (side.armourValue ? "<em>ARM " + side.armourValue + "</em>" : "") + "</div>" +
+        '<div class="rf-hand"><span>Hand</span><b>' + esc(side.hand || "\u2014") + "</b></div>" +
         '<div class="rf-armour-set">' + (side.armourSlots || []).map(gearBox).join("") + "</div>" +
         '<div class="rf-stats">' +
           stat(side, "strength", "Str") + stat(side, "defense", "Def") +
@@ -5866,7 +5933,7 @@
             (preview.ready ? "" : " disabled") + ">Solo attack</button>" +
           '<p class="rf-reason"' + (preview.ready ? " hidden" : "") + ">" + esc(preview.reason) + "</p>" +
           '<p class="rf-turn" hidden></p>' +
-          '<p class="rf-hint">Each lane shows what you have equipped in it, and the orange edge marks the one that deals the damage. The five smaller boxes are the armour set, one per piece. Arm a grenade from your Items page and the trade it makes lands in the stat boxes - green for what it gives you, red for what it takes off them - covering your first five swings. Win and you take what they are carrying; lose and you wake up in hospital with a lighter pocket. Targets play for real: they wear a suit, throw what they brought, and break for the crowd when the fight turns.</p>' +
+          '<p class="rf-hint">Each lane shows what you have equipped in it, and the orange edge marks the one that deals the damage. The five smaller boxes are the armour set, one per piece. Arm a grenade from your Items page and the trade it makes lands in the stat boxes - green for what it gives you, red for what it takes off them - covering your first five swings. Win and you take what they are carrying; lose and you wake up in hospital with a lighter pocket. Nobody fights alone - both cards name a hand, and that hand swings every round whether its fighter lands or not. Targets play for real: they wear a suit, throw what they brought, and break for the crowd when the fight turns.</p>' +
         "</section>" +
       "</div></div>";
     document.body.appendChild(backdrop);

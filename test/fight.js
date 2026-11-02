@@ -545,8 +545,14 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
     const first = (fight0.lanes || []).find((l) => l.ready && !l.throw);
     const one = await ask("fightTurn", { lane: first.lane });
     const turn1 = one.result || {};
-    expect("one round is your swing and their reply",
-      turn1.round === 1 && (turn1.lines || []).length === 2, (turn1.lines || []).join(" | "));
+    // Four bodies on the street, four lines a round: your swing, your hand,
+    // their reply, their hand.
+    expect("one round is your swing, your hand, their reply, their hand",
+      turn1.round === 1 && (turn1.lines || []).length === 4, (turn1.lines || []).join(" | "));
+    expect("your hand swings on the same round as you",
+      /steps in/.test((turn1.lines || [])[1] || ""), (turn1.lines || [])[1]);
+    expect("and their hand answers before the round is over",
+      /follows in/.test((turn1.lines || [])[3] || ""), (turn1.lines || [])[3]);
     expect("the log names the weapon in the lane you picked",
       (turn1.lines || [])[0].indexOf(first.name) !== -1, (turn1.lines || [])[0]);
     expect("every line carries the life totals behind it",
@@ -775,8 +781,11 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   const oddly = await ready();
   oddly.temp = "smoke";
   // A trickster opens with the item, so the throw lands on their first turn
-  // instead of waiting for the health bar to make the decision for them.
+  // instead of waiting for the health bar to make the decision for them. The bar
+  // is deep enough that one round of your swing and your hand cannot put them
+  // past the point where they would rather leave than throw.
   oddly.style = "tricky";
+  oddly.hp = 50000;
   const theirBox = () => $('.rf-side.is-them .rf-gear > .rf-gearbox[data-lane="temp"]');
   const rowTheirs = $$(".row").find((r) => text(r).indexOf(oddly.name) !== -1);
   if (rowTheirs) click(rowTheirs);
@@ -871,6 +880,15 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
     /Armour/.test(text($(".rf-side.is-them .rf-armour"))) &&
       text($(".rf-side.is-them .rf-armour")).indexOf(theirCard.armour || "None") !== -1,
     text($(".rf-side.is-them .rf-armour")));
+  // Nobody walks into a Rift City fight alone: each card names the hand at that
+  // fighter's shoulder, and on the street that hand throws its own punch.
+  expect("their card names the hand they brought",
+    !!theirCard.hand && text($(".rf-side.is-them .rf-hand")).indexOf(theirCard.hand) !== -1,
+    text($(".rf-side.is-them .rf-hand")));
+  expect("and yours names the one you brought",
+    !!w.__rift.fight.preview(person.id).me.hand &&
+      text($(".rf-side.is-me .rf-hand")).indexOf(w.__rift.fight.preview(person.id).me.hand) !== -1,
+    text($(".rf-side.is-me .rf-hand")));
   if ($(".rf-x")) { click($(".rf-x")); await wait(160); }
 
   // Losing is a reason to leave. Their break is the same roll yours is, and a
@@ -914,13 +932,23 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   caught.temp = "";
   caught.hp = 9000;
   caught.stats.strength = 1;
-  caught.stats.speed = 1;
+  caught.stats.defense = 1;
+  caught.armor = "";
+  // Two legs and no hands: fast enough to be asked whether they want to leave,
+  // slow to aim, so your swings and both hands land while theirs only fan air.
+  caught.stats.speed = 2000000;
+  caught.stats.dexterity = 0;
+  const realBattle = Object.assign({}, st().player.battle);
+  st().player.battle.strength = 500;
+  st().player.battle.speed = 1000000;
+  st().player.battle.dexterity = 1000000000;
   const opened5 = await ask("fightStart", { targetId: caught.id });
   const lane5 = (opened5.result.lanes || []).find((l) => l.ready && !l.throw);
   const real5 = w.Math.random;
-  const cycle = [0, 0.99, 0.5, 0.99, 0.99, 0.99];   // your swing lands, their break does not
-  let ci = 0;
-  w.Math.random = () => cycle[ci++ % cycle.length];
+  // One roll, one meaning: high enough that a break fails, low enough that a
+  // swing lands. Every draw reads the same number, so the extra hands cost the
+  // test nothing.
+  w.Math.random = () => 0.7;
   let turn = null, guard5 = 0;
   while (guard5++ < 14 && lane5) {
     const step = await ask("fightTurn", { lane: lane5.lane });
@@ -930,9 +958,10 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
     if (turn.over) break;
   }
   w.Math.random = real5;
+  Object.assign(st().player.battle, realBattle);
   const caughtLog = ((turn || {}).lines || []).join(" | ");
   expect("a target whose break is read is caught turning",
-    /turns to run/.test(caughtLog) && /at their back/.test(caughtLog), caughtLog);
+    /turns to run/.test(caughtLog) && /(in the back|at their back)/.test(caughtLog), caughtLog);
   expect("and that free swing is the only thing they give you",
     !(turn || {}).over && ((turn || {}).lanes || []).some((l) => l.ready && !l.throw),
     "over " + ((turn || {}).over) + ", live lanes " +
