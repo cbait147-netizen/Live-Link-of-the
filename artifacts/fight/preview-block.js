@@ -16,6 +16,12 @@
   var SLOT_ICON = { long: "w_long", short: "w_short", melee: "w_melee" };
   var SLOT_ORDER = ["long", "short", "melee"];
 
+  /* The armory's other half: five armour slots, one piece each, worn together.
+     The strip gives them five boxes of their own so a fight shows the suit you
+     actually built rather than a single line naming the last thing bought. */
+  var ARMOUR_ORDER = ["helmet", "chest", "gloves", "boots", "trousers"];
+  var ARMOUR_LABEL = { helmet: "Helmet", chest: "Chest", gloves: "Gloves", boots: "Boots", trousers: "Trousers" };
+
   function gearRank(tierId) {
     for (var i = 0; i < GEAR_TIERS.length; i++) if (GEAR_TIERS[i].id === tierId) return i;
     return 0;
@@ -86,6 +92,51 @@
       name: on ? "Smoke Grenade" : "Empty", note: on ? smoke.left + " fights" : "not equipped",
       art: "", filled: on, hand: false, extra: ""
     };
+  }
+
+  /* The armory piece worn in an armour slot, if any. */
+  function armourGear(s, slot) {
+    var m = s.merc || {}, eq = m.equipped || {}, gear = m.gear || [], i;
+    var serial = eq[slot];
+    if (!serial) return null;
+    for (i = 0; i < gear.length; i++) {
+      if (gear[i].serial !== serial) continue;
+      var g = GEAR[gear[i].key];
+      if (g && g.slot === "armor" && g.kind === slot) return { piece: gear[i], gear: g };
+    }
+    return null;
+  }
+  /* One compact box per set piece: its own picture and tier glow when worn, the
+     bare slot name when not, so five boxes always say what the suit is. */
+  function armourBox(s, slot) {
+    var found = armourGear(s, slot), label = ARMOUR_LABEL[slot];
+    if (found) {
+      var g = found.gear, tier = gearTier(g.tier);
+      return {
+        slot: slot, label: label, icon: "armory", kind: "gear", compact: true,
+        name: g.name, note: pctOf(g.defense) + " def \u00b7 " + pctOf(g.dexterity) + " dex",
+        tier: tier.name, color: tier.color, rank: gearRank(g.tier),
+        art: gearArtOf(found.piece.key), filled: true, hand: false, extra: ""
+      };
+    }
+    return {
+      slot: slot, label: label, icon: "armory", kind: "", compact: true,
+      name: "Empty", note: "", art: "", filled: false, hand: false, extra: ""
+    };
+  }
+  function armourOf(s) {
+    var out = [], i;
+    for (i = 0; i < ARMOUR_ORDER.length; i++) out.push(armourBox(s, ARMOUR_ORDER[i]));
+    return out;
+  }
+  function armourEmpty() {
+    var out = [], i;
+    for (i = 0; i < ARMOUR_ORDER.length; i++) out.push({
+      slot: ARMOUR_ORDER[i], label: ARMOUR_LABEL[ARMOUR_ORDER[i]], icon: "armory",
+      kind: "", compact: true, name: "Empty", note: "", art: "",
+      filled: false, hand: false, extra: ""
+    });
+    return out;
   }
 
   function boxesOf(s, smoke) {
@@ -175,7 +226,8 @@
         armourValue: worn ? (worn.armor || 0) : 0,
         stats: me,
         bonus: { strength: gb.strength, defense: gb.defense, speed: gb.speed, dexterity: gb.dexterity },
-        slots: boxesOf(s, smoke)
+        slots: boxesOf(s, smoke),
+        armourSlots: armourOf(s)
       },
       them: {
         id: rival.id, name: rival.name, level: rival.level,
@@ -189,7 +241,8 @@
         status: rival.status, until: rival.until || 0,
         stats: them,
         bonus: { strength: 0, defense: 0, speed: 0, dexterity: 0 },
-        slots: theirSlots
+        slots: theirSlots,
+        armourSlots: armourEmpty()
       }
     };
   }

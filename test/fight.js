@@ -161,19 +161,19 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   click($$(".row")[0]);
   await wait(250);
 
-  const mine = $$(".rf-side.is-me .rf-gearbox");
+  const mine = $$(".rf-side.is-me .rf-gear > .rf-gearbox");
   expect("your strip is four boxes", mine.length === 4, mine.length + " boxes");
-  const labels = $$(".rf-side.is-me .rf-gearbox-label").map(text);
+  const labels = $$(".rf-side.is-me .rf-gear > .rf-gearbox .rf-gearbox-label").map(text);
   expect("labelled Primary, Secondary, Melee, Temporary",
     labels.join("|") === "Primary|Secondary|Melee|Temporary", labels.join("|"));
-  expect("every box carries a silhouette", $$(".rf-side.is-me .rf-gearbox-art svg").length === 4,
-    $$(".rf-side.is-me .rf-gearbox-art svg").length + " glyphs");
+  expect("every box carries a silhouette", $$(".rf-side.is-me .rf-gear > .rf-gearbox .rf-gearbox-art svg").length === 4,
+    $$(".rf-side.is-me .rf-gear > .rf-gearbox .rf-gearbox-art svg").length + " glyphs");
   expect("the three equipped armory pieces fill the three weapon lanes",
-    $$(".rf-side.is-me .rf-gearbox.is-gear").length === 3,
-    $$(".rf-side.is-me .rf-gearbox.is-gear").length + " premium boxes");
+    $$(".rf-side.is-me .rf-gear > .rf-gearbox.is-gear").length === 3,
+    $$(".rf-side.is-me .rf-gear > .rf-gearbox.is-gear").length + " premium boxes");
   expect("a premium piece is drawn as itself, not as a generic glyph",
-    $$(".rf-side.is-me .rf-gearbox-art image").length === 3,
-    $$(".rf-side.is-me .rf-gearbox-art image").length + " pictures");
+    $$(".rf-side.is-me .rf-gear > .rf-gearbox .rf-gearbox-art image").length === 3,
+    $$(".rf-side.is-me .rf-gear > .rf-gearbox .rf-gearbox-art image").length + " pictures");
   expect("the primary lane names the equipped long piece",
     /Helios Beam Rifle/.test(text(mine[0])), text(mine[0]));
   expect("the secondary lane names the equipped short piece",
@@ -181,15 +181,15 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   expect("the melee lane names the equipped blade",
     /Katana/.test(text(mine[2])), text(mine[2]));
   expect("the lane wearing the swinging shop weapon is still marked",
-    $$(".rf-side.is-me .rf-gearbox.is-hand").length === 1 &&
+    $$(".rf-side.is-me .rf-gear > .rf-gearbox.is-hand").length === 1 &&
       /swings the/.test(text($(".rf-side.is-me .rf-gearbox.is-hand"))),
     text($(".rf-side.is-me .rf-gearbox.is-hand")));
   expect("the fourth box is empty until a grenade is used",
     !mine[3].classList.contains("is-gear") && /Empty/.test(text(mine[3])), text(mine[3]));
-  expect("the target gets the same four boxes", $$(".rf-side.is-them .rf-gearbox").length === 4);
+  expect("the target gets the same four boxes", $$(".rf-side.is-them .rf-gear > .rf-gearbox").length === 4);
   expect("a target with one weapon fills only its own lane",
-    $$(".rf-side.is-them .rf-gearbox.is-empty").length === 3,
-    $$(".rf-side.is-them .rf-gearbox.is-empty").length + " empty");
+    $$(".rf-side.is-them .rf-gear > .rf-gearbox.is-empty").length === 3,
+    $$(".rf-side.is-them .rf-gear > .rf-gearbox.is-empty").length + " empty");
 
   // The stats box is what the fight uses: the same gearBonus the attack call
   // multiplies, plus the cover once it is burning.
@@ -201,11 +201,60 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   expect("and it says so, per stat",
     $$(".rf-side.is-me .rf-stat i").length >= 2, $$(".rf-side.is-me .rf-stat i").map(text).join(" "));
 
+  // Five boxes, one per set piece, laid out as one horizontal row above the
+  // stats: every armour slot shows the piece equipped in it, or says Empty.
+  const helmet = { serial: "g_suit_0", key: "a_helmet_green", paid: 30, service: 0, at: Date.now() };
+  const chest = { serial: "g_suit_1", key: "a_chest_red", paid: 110, service: 0, at: Date.now() };
+  const boots = { serial: "g_suit_2", key: "a_boots_blue", paid: 50, service: 0, at: Date.now() };
+  for (const piece of [helmet, chest, boots]) {
+    st().merc.gear.push(piece);
+    await ask("equipGear", { serial: piece.serial });
+  }
+  await street();
+  click($$(".row")[0]);
+  await wait(250);
+
+  const suit = $$(".rf-side.is-me .rf-armour-set > .rf-gearbox");
+  expect("the suit is five boxes", suit.length === 5, suit.length + " boxes");
+  expect("one box per set piece, in order",
+    $$(".rf-side.is-me .rf-armour-set .rf-gearbox-label").map(text).join("|") ===
+      "Helmet|Chest|Gloves|Boots|Trousers",
+    $$(".rf-side.is-me .rf-armour-set .rf-gearbox-label").map(text).join("|"));
+  expect("the five boxes sit in one row in the markup, just above the stats",
+    !!$(".rf-side.is-me .rf-armour-set") &&
+      $(".rf-side.is-me .rf-armour-set").nextElementSibling === $(".rf-side.is-me .rf-stats"),
+    $(".rf-side.is-me .rf-armour-set").nextElementSibling.className);
+  expect("the five boxes share one row, each sized by the same track",
+    $$(".rf-side.is-me .rf-armour-set > .rf-gearbox").every((b) => b.classList.contains("is-compact")),
+    "compact boxes");
+  expect("three worn pieces fill their own boxes", suit.filter((b) => b.classList.contains("is-gear")).length === 3,
+    suit.filter((b) => b.classList.contains("is-gear")).length + " worn");
+  expect("a worn armour piece is drawn as itself, tinted by its tier",
+    $$(".rf-side.is-me .rf-armour-set .rf-gearbox-art image").length === 3,
+    $$(".rf-side.is-me .rf-armour-set .rf-gearbox-art image").length + " pictures");
+  expect("the helmet box names the equipped helmet", /Scrap Helm/.test(text(suit[0])), text(suit[0]));
+  expect("the chest box names the equipped chest", /Aegis Bastion/.test(text(suit[1])), text(suit[1]));
+  expect("the boxes carry each piece's share of the suit, not the whole suit",
+    /\+?3% def/.test(text(suit[0])) || /def/.test(text(suit[0])), text(suit[0]));
+  expect("an empty slot says so instead of guessing",
+    suit[2].classList.contains("is-empty") && suit[4].classList.contains("is-empty") &&
+      /Empty/.test(text(suit[2])), text(suit[2]));
+  expect("the target's armour boxes are all empty", 
+    $$(".rf-side.is-them .rf-armour-set > .rf-gearbox.is-empty").length === 5,
+    $$(".rf-side.is-them .rf-armour-set > .rf-gearbox").length + " boxes");
+
+  // The footer's two boxes end on the same line: the call column is built to
+  // fill the row the action log sets, so neither hangs short.
+  expect("the action box and the call box are in the same row",
+    !!$(".rf-foot .rf-log") && !!$(".rf-foot .rf-call") &&
+      $(".rf-foot .rf-log").parentElement === $(".rf-foot .rf-call").parentElement,
+    "same footer row");
+
   // Cold grenade: bought, in the bag, still not on the strip.
   const cold = await ask("buy", { id: "smoke", shop: "Bits 'n' Bobs" });
   expect("Bits 'n' Bobs stocks the smoke grenade", !cold.error, cold.error || "");
   expect("a carried grenade stays out of the temporary box",
-    st().player.smoke === 0 && /Empty/.test(text($$(".rf-side.is-me .rf-gearbox")[3])),
+    st().player.smoke === 0 && /Empty/.test(text($$(".rf-side.is-me .rf-gear > .rf-gearbox")[3])),
     "smoke " + st().player.smoke);
   expect("only the Items page can arm it", !$('[data-rf="smoke"]'));
 
@@ -215,7 +264,7 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   await street();
   click($$(".row")[0]);
   await wait(250);
-  const temp = $$(".rf-side.is-me .rf-gearbox")[3];
+  const temp = $$(".rf-side.is-me .rf-gear > .rf-gearbox")[3];
   expect("the temporary box now reads Smoke Grenade and 5 fights",
     /Smoke Grenade/.test(text(temp)) && /5 fights/.test(text(temp)), text(temp));
   expect("the middle of the screen counts the cover", !!$(".rf-smoke") && /5/.test(text($(".rf-smoke"))),

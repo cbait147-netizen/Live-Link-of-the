@@ -860,6 +860,12 @@
   var SLOT_ICON = { long: "w_long", short: "w_short", melee: "w_melee" };
   var SLOT_ORDER = ["long", "short", "melee"];
 
+  /* The armory's other half: five armour slots, one piece each, worn together.
+     The strip gives them five boxes of their own so a fight shows the suit you
+     actually built rather than a single line naming the last thing bought. */
+  var ARMOUR_ORDER = ["helmet", "chest", "gloves", "boots", "trousers"];
+  var ARMOUR_LABEL = { helmet: "Helmet", chest: "Chest", gloves: "Gloves", boots: "Boots", trousers: "Trousers" };
+
   function gearRank(tierId) {
     for (var i = 0; i < GEAR_TIERS.length; i++) if (GEAR_TIERS[i].id === tierId) return i;
     return 0;
@@ -930,6 +936,51 @@
       name: on ? "Smoke Grenade" : "Empty", note: on ? smoke.left + " fights" : "not equipped",
       art: "", filled: on, hand: false, extra: ""
     };
+  }
+
+  /* The armory piece worn in an armour slot, if any. */
+  function armourGear(s, slot) {
+    var m = s.merc || {}, eq = m.equipped || {}, gear = m.gear || [], i;
+    var serial = eq[slot];
+    if (!serial) return null;
+    for (i = 0; i < gear.length; i++) {
+      if (gear[i].serial !== serial) continue;
+      var g = GEAR[gear[i].key];
+      if (g && g.slot === "armor" && g.kind === slot) return { piece: gear[i], gear: g };
+    }
+    return null;
+  }
+  /* One compact box per set piece: its own picture and tier glow when worn, the
+     bare slot name when not, so five boxes always say what the suit is. */
+  function armourBox(s, slot) {
+    var found = armourGear(s, slot), label = ARMOUR_LABEL[slot];
+    if (found) {
+      var g = found.gear, tier = gearTier(g.tier);
+      return {
+        slot: slot, label: label, icon: "armory", kind: "gear", compact: true,
+        name: g.name, note: pctOf(g.defense) + " def \u00b7 " + pctOf(g.dexterity) + " dex",
+        tier: tier.name, color: tier.color, rank: gearRank(g.tier),
+        art: gearArtOf(found.piece.key), filled: true, hand: false, extra: ""
+      };
+    }
+    return {
+      slot: slot, label: label, icon: "armory", kind: "", compact: true,
+      name: "Empty", note: "", art: "", filled: false, hand: false, extra: ""
+    };
+  }
+  function armourOf(s) {
+    var out = [], i;
+    for (i = 0; i < ARMOUR_ORDER.length; i++) out.push(armourBox(s, ARMOUR_ORDER[i]));
+    return out;
+  }
+  function armourEmpty() {
+    var out = [], i;
+    for (i = 0; i < ARMOUR_ORDER.length; i++) out.push({
+      slot: ARMOUR_ORDER[i], label: ARMOUR_LABEL[ARMOUR_ORDER[i]], icon: "armory",
+      kind: "", compact: true, name: "Empty", note: "", art: "",
+      filled: false, hand: false, extra: ""
+    });
+    return out;
   }
 
   function boxesOf(s, smoke) {
@@ -1019,7 +1070,8 @@
         armourValue: worn ? (worn.armor || 0) : 0,
         stats: me,
         bonus: { strength: gb.strength, defense: gb.defense, speed: gb.speed, dexterity: gb.dexterity },
-        slots: boxesOf(s, smoke)
+        slots: boxesOf(s, smoke),
+        armourSlots: armourOf(s)
       },
       them: {
         id: rival.id, name: rival.name, level: rival.level,
@@ -1033,11 +1085,15 @@
         status: rival.status, until: rival.until || 0,
         stats: them,
         bonus: { strength: 0, defense: 0, speed: 0, dexterity: 0 },
-        slots: theirSlots
+        slots: theirSlots,
+        armourSlots: armourEmpty()
       }
     };
   }
   /* === end solo attack preview === */
+
+
+
 
 
 
@@ -5012,6 +5068,14 @@
       ".rf-gearbox.is-hand{border-color:rgba(255,107,44,.6);box-shadow:inset 0 0 0 1px rgba(255,107,44,.16);}",
       ".rf-gearbox.is-hand .rf-gearbox-label{background:linear-gradient(90deg,#ff6b2c,#ff9a3d);color:#1c1206;}",
       ".rf-gearbox.is-empty .rf-gearbox-with{display:none;}",
+      ".rf-armour-set{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;}",
+      ".rf-gearbox.is-compact{padding:2px 3px 3px;gap:1px;justify-items:center;text-align:center;}",
+      ".rf-gearbox.is-compact .rf-gearbox-art{height:30px;}",
+      ".rf-gearbox.is-compact .rf-gearbox-art svg{width:30px;height:30px;}",
+      ".rf-gearbox.is-compact .rf-gearbox-label{font-size:7px;padding:0 3px;letter-spacing:.06em;}",
+      ".rf-gearbox.is-compact .rf-gearbox-foot{flex-direction:column;align-items:center;gap:0;width:100%;}",
+      ".rf-gearbox.is-compact .rf-gearbox-name{font-size:9.5px;max-width:100%;text-align:center;}",
+      ".rf-gearbox.is-compact .rf-gearbox-note{margin-left:0;font-size:8.5px;line-height:1.15;text-align:center;}",
       ".rf-armour{display:flex;align-items:baseline;gap:6px;padding:4px 8px;border:1px solid #1f232c;",
       "  border-radius:7px;background:rgba(255,255,255,.03);font-size:11px;color:#a9a49b;}",
       ".rf-armour b{color:#e6e2da;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}",
@@ -5032,7 +5096,7 @@
       ".rf-smoke{padding:2px 7px;border-radius:5px;background:rgba(200,210,225,.14);text-align:center;}",
       ".rf-smoke b{display:block;font-family:'Barlow Condensed',sans-serif;font-size:15px;line-height:1;color:#e9eef6;}",
       ".rf-smoke span{font-size:8.5px;letter-spacing:.14em;text-transform:uppercase;color:#9aa3b2;}",
-      ".rf-foot{display:grid;grid-template-columns:1.5fr 1fr;gap:10px;padding:0 14px 14px;}",
+      ".rf-foot{display:grid;grid-template-columns:1.5fr 1fr;gap:10px;padding:0 14px 14px;align-items:stretch;}",
       ".rf-log{border:1px solid var(--line,#262a34);border-radius:10px;overflow:hidden;background:#0e1015;}",
       ".rf-log-head{display:grid;grid-template-columns:1fr auto;gap:8px;padding:6px 10px;background:#171a21;",
       "  border-bottom:1px solid var(--line,#262a34);font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:#a9adb8;}",
@@ -5044,8 +5108,10 @@
       ".rf-rows li.is-them span{color:#f0b3a6;}",
       ".rf-rows time{font-variant-numeric:tabular-nums;font-size:11px;color:#7e8290;}",
       ".rf-rows li.rf-empty{display:block;border-top:0;color:#7e8290;font-style:italic;}",
-      ".rf-call{display:flex;flex-direction:column;gap:8px;min-width:0;}",
+      ".rf-call{display:flex;flex-direction:column;gap:8px;min-width:0;height:100%;",
+      "  box-sizing:border-box;padding:8px;border:1px solid var(--line,#262a34);border-radius:10px;background:#0e1015;}",
       ".rf-call .btn{width:100%;}",
+      ".rf-call .rf-hint{margin-top:auto;}",
       ".rf-hint{margin:0;font-size:11.5px;line-height:1.4;color:#9a9ea9;}",
       ".rf-reason{margin:0;padding:7px 9px;border-radius:8px;font-size:12px;line-height:1.35;",
       "  background:rgba(220,90,90,.12);border:1px solid rgba(220,90,90,.4);color:#f0c9c9;}",
@@ -5080,7 +5146,7 @@
      information, and "Unknown" told the player nothing. */
   function gearBox(b) {
     var cls = "rf-gearbox" + (b.filled ? "" : " is-empty") + (b.hand ? " is-hand" : "") +
-      (b.kind ? " is-" + b.kind : "");
+      (b.compact ? " is-compact" : "") + (b.kind ? " is-" + b.kind : "");
     // A premium piece is drawn as the thing itself, tinted by its tier; a shop
     // weapon keeps the game's icon language, because it has no portrait.
     return '<div class="' + cls + '"' + (b.color ? ' style="--gc:' + b.color + '"' : "") + ">" +
@@ -5115,6 +5181,7 @@
         '<div class="rf-gear">' + side.slots.map(gearBox).join("") + "</div>" +
         '<div class="rf-armour"><span>Armour</span><b>' + esc(side.armour || "None") + "</b>" +
           (side.armourValue ? "<em>ARM " + side.armourValue + "</em>" : "") + "</div>" +
+        '<div class="rf-armour-set">' + (side.armourSlots || []).map(gearBox).join("") + "</div>" +
         '<div class="rf-stats">' +
           stat(side, "strength", "Str") + stat(side, "defense", "Def") +
           stat(side, "speed", "Spd") + stat(side, "dexterity", "Dex") +
@@ -5158,7 +5225,7 @@
           '<button class="btn btn-primary btn-lg btn-full" type="button" data-rf="fight"' +
             (preview.ready ? "" : " disabled") + ">Solo attack</button>" +
           '<p class="rf-reason"' + (preview.ready ? " hidden" : "") + ">" + esc(preview.reason) + "</p>" +
-          '<p class="rf-hint">Each lane shows what you have equipped in it, and the orange edge marks the one that deals the damage. Arm a grenade from your Items page to fill the last box. A fight costs ' + preview.cost +
+          '<p class="rf-hint">Each lane shows what you have equipped in it, and the orange edge marks the one that deals the damage. The five smaller boxes are the armour set, one per piece. Arm a grenade from your Items page to fill the last box. A fight costs ' + preview.cost +
             " energy. Win and you take what they are carrying; lose and you wake up in hospital with a lighter pocket.</p>" +
         "</section>" +
       "</div></div>";
