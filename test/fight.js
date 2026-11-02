@@ -111,6 +111,70 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
     await wait(80);
   }
 
+  // The loadout strip is Torn's four boxes, and the temporary box is a live
+  // item: bought cold, popped on the screen, spent one attack at a time.
+  const ask = async (action, extra) => (await w.fetch("/api/action", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify(Object.assign({ action }, extra))
+  })).json();
+
+  let bought = await ask("buy", { id: "smoke", shop: "Bits 'n' Bobs" });
+  expect("Bits 'n' Bobs stocks the smoke grenade", !bought.error, bought.error || "");
+  expect("the grenade lands in the bag", w.__rift.mercenary.have("smoke") >= 1,
+    "have " + w.__rift.mercenary.have("smoke"));
+
+  // A lost fight can leave the player in a bed, and a bed hides the target
+  // list, so the strip is read from a clean street.
+  st().player.hospitalUntil = 0;
+  st().player.jailUntil = 0;
+  st().player.energy = 100;
+  w.dispatchEvent(new w.Event("visibilitychange"));
+  await wait(300);
+  click(navItem("Find Targets"));
+  await wait(400);
+  expect("the target list is back", $$(".row").length > 0, $$(".row").length + " rows");
+
+  click($$(".row")[0]);
+  await wait(250);
+  const mine = $$(".rf-side.is-me .rf-gearbox");
+  expect("your strip is four boxes", mine.length === 4, mine.length + " boxes");
+  const labels = $$(".rf-side.is-me .rf-gearbox-label").map(text);
+  expect("labelled Primary, Secondary, Melee, Temporary",
+    labels.join("|") === "Primary|Secondary|Melee|Temporary", labels.join("|"));
+  expect("every box carries a weapon silhouette", $$(".rf-side.is-me .rf-gearbox-art svg").length === 4,
+    $$(".rf-side.is-me .rf-gearbox-art svg").length + " glyphs");
+  expect("the weapon that swings is marked", $$(".rf-side.is-me .rf-gearbox.is-hand").length === 1,
+    $$(".rf-side.is-me .rf-gearbox.is-hand").length + " marked");
+  expect("the target gets the same four boxes", $$(".rf-side.is-them .rf-gearbox").length === 4);
+
+  const pop = $('.rf-gearbox [data-rf="smoke"]');
+  expect("the carried grenade offers Pop", !!pop);
+  if (pop) {
+    click(pop);
+    await wait(700);
+    expect("popping it arms five fights", st().player.smoke === 5, "smoke " + st().player.smoke);
+    const temp = $$(".rf-side.is-me .rf-gearbox").pop();
+    expect("the temporary box now reads Smoke Grenade and 5 fights",
+      /Smoke Grenade/.test(text(temp)) && /5 fights/.test(text(temp)), text(temp));
+    expect("the grenade left the bag", w.__rift.mercenary.have("smoke") === 0,
+      "have " + w.__rift.mercenary.have("smoke"));
+    expect("the middle of the screen counts the cover", !!$(".rf-smoke") && /5/.test(text($(".rf-smoke"))),
+      text($(".rf-smoke")));
+    click($(".rf-x"));
+    await wait(100);
+  }
+
+  const healthy = st().rivals.find((x) => x.status === "ok");
+  if (healthy && st().player.smoke > 0) {
+    const before = st().player.smoke;
+    const fought = await ask("attack", { targetId: healthy.id });
+    expect("a fight spends one charge of cover", st().player.smoke === before - 1,
+      before + " -> " + st().player.smoke);
+    expect("the log opens with the smoke",
+      (fought.result && fought.result.log || []).some((l) => /Smoke blooms/.test(l)),
+      (fought.result && fought.result.log || []).join(" | ").slice(0, 90));
+  }
+
   console.log(results.join("\n"));
   const failed = results.filter((r) => /^FAIL/.test(r)).length;
   console.log("\n" + (results.length - failed) + "/" + results.length + " solo attack checks passed");

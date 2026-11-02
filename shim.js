@@ -56,6 +56,11 @@
     xanax: { id: "xanax", name: "Xanax", cat: "drug", price: 21000, happiness: 500, energy: 500, desc: "+500 happiness, +500 energy." },
     speed: { id: "speed", name: "Amphetamine", cat: "drug", price: 900, energy: 22, desc: "+22 energy. Your jaw will hurt." },
     edrink: { id: "edrink", name: "Energy Drink", cat: "booster", price: 1100, energy: 15, desc: "+15 energy." },
+    /* Priced between the first aid kit and the amphetamine: five attacks is
+       half an energy bar, and the swing it buys is worth well under the
+       energy those attacks already cost. */
+    smoke: { id: "smoke", name: "Smoke Grenade", cat: "booster", price: 450, smokeFights: 5,
+      desc: "Thrown at the start of your next 5 attacks: +10% speed, -10% target dexterity." },
     fhc: { id: "fhc", name: "Feathery Hotel Coupon", cat: "booster", price: 4500, energy: 30, happiness: 260, desc: "+30 energy, +260 happiness." },
     uk_plush: { id: "uk_plush", name: "Union Jack Plushie", cat: "collectible", price: 7570, desc: "A tourist trinket worth money back home." },
     uk_watch: { id: "uk_watch", name: "Pocket Watch", cat: "collectible", price: 18920, desc: "Antique, engraved, probably stolen." },
@@ -75,7 +80,7 @@
   };
 
   var SHOPS = {
-    "Bits 'n' Bobs": ["beer", "weed", "sfak", "edrink"],
+    "Bits 'n' Bobs": ["beer", "weed", "sfak", "edrink", "smoke"],
     "Iron & Oak": ["knife", "bat", "jacket", "vest"],
     "Blackline Arms": ["pistol", "smg", "rifle", "chainsaw", "riot", "exo"],
     "Night Pharmacy": ["sfak", "fak", "morphine", "blood", "speed", "xanax", "fhc"]
@@ -828,6 +833,85 @@
      display data - names, bars, loadout, stats, odds and the reason a fight is
      refused - for the attack screen the UI opens. Each refusal is attributed to
      a side so only that card has to explain itself. */
+
+  /* The attack strip is Torn's: Primary, Secondary, Melee, Temporary. A shop
+     weapon only says what it is by its category, so the lanes are declared
+     here rather than on every item. */
+  var WEAPON_CLASS = {
+    rifle: "long", pistol: "short", smg: "short",
+    knife: "melee", bat: "melee", chainsaw: "melee"
+  };
+  var SLOT_LABEL = { long: "Primary", short: "Secondary", melee: "Melee" };
+  var SLOT_ICON = { long: "w_long", short: "w_short", melee: "w_melee" };
+  var SLOT_ORDER = ["long", "short", "melee"];
+
+  function gearRank(tierId) {
+    for (var i = 0; i < GEAR_TIERS.length; i++) if (GEAR_TIERS[i].id === tierId) return i;
+    return 0;
+  }
+
+  /* What fills the three weapon boxes. The game equips one weapon at a time,
+     so a box is filled by what the player owns: armory gear outranks the shop
+     rack in its lane, the equipped piece outranks everything, and the shop
+     piece with the most damage wins the rest. `hand` marks the one that
+     actually swings. */
+  function kitOf(s, rivalWeapon) {
+    var best = { long: null, short: null, melee: null }, i;
+    function offer(cls, cand) {
+      if (!cls || !Object.prototype.hasOwnProperty.call(best, cls)) return;
+      if (!best[cls] || cand.score > best[cls].score) best[cls] = cand;
+    }
+    var p = s.player;
+    if (!rivalWeapon) {
+      var gear = (s.merc && s.merc.gear) || [], eq = (s.merc && s.merc.equipped) || {};
+      for (i = 0; i < gear.length; i++) {
+        var piece = gear[i], g = GEAR[piece.key];
+        if (!g || g.slot !== "weapon") continue;
+        var hand = piece.serial === eq.weapon;
+        offer(g.kind, {
+          name: g.name, note: "premium",
+          hand: hand, score: (hand ? 1000 : 0) + 100 + gearRank(g.tier)
+        });
+      }
+      for (i = 0; i < (p.inventory || []).length; i++) {
+        var row = p.inventory[i], it = ITEMS[row.id];
+        if (!it || it.cat !== "weapon" || !(row.qty > 0)) continue;
+        var held = p.equipped.weapon === row.id, dmg = it.damage || 0;
+        offer(WEAPON_CLASS[row.id], {
+          name: it.name, note: "DMG " + dmg, hand: held,
+          score: (held ? 1000 : 0) + dmg
+        });
+      }
+    } else {
+      var theirs = ITEMS[rivalWeapon];
+      if (theirs) offer(WEAPON_CLASS[rivalWeapon], { name: theirs.name, note: "DMG " + (theirs.damage || 0), hand: true, score: 1 });
+    }
+    return best;
+  }
+
+  function boxesOf(kit, smoke) {
+    var out = [], i, cls, w;
+    for (i = 0; i < SLOT_ORDER.length; i++) {
+      cls = SLOT_ORDER[i];
+      w = kit[cls];
+      out.push({
+        slot: cls, label: SLOT_LABEL[cls], icon: SLOT_ICON[cls],
+        name: w ? w.name : "Empty", note: w ? w.note : "",
+        filled: !!w, hand: !!(w && w.hand)
+      });
+    }
+    // The box is full while cover is running or a grenade is in the bag, so a
+    // popped grenade keeps its count on the strip instead of reading "Empty".
+    out.push({
+      slot: "temp", label: "Temporary", icon: "grenade",
+      name: (smoke.carried || smoke.left > 0) ? "Smoke Grenade" : "Empty",
+      note: smoke.left > 0 ? smoke.left + " fights" : (smoke.carried ? "ready" : ""),
+      filled: smoke.carried || smoke.left > 0, hand: false,
+      action: smoke.carried ? "smoke" : ""
+    });
+    return out;
+  }
+
   function fightPreview(s, targetId) {
     var p = s.player, rival = null, i;
     for (i = 0; i < (s.rivals || []).length; i++) {
@@ -839,6 +923,8 @@
     var mine = ITEMS[p.equipped.weapon] || null;
     var worn = ITEMS[p.equipped.armor] || null;
     var theirs = ITEMS[rival.weapon] || null;
+    var smokeLeft = Math.max(0, p.smoke || 0);
+    var smokeQty = qtyOf(s, "smoke");
     function four(o) {
       return {
         strength: Math.round(o.strength), defense: Math.round(o.defense),
@@ -848,10 +934,16 @@
     var me = four({
       strength: p.battle.strength * (1 + gb.strength),
       defense: p.battle.defense * (1 + gb.defense),
-      speed: p.battle.speed * (1 + gb.speed),
+      // smoke is already in force on the next attack, so the strip shows the
+      // numbers the fight will actually use
+      speed: p.battle.speed * (1 + gb.speed) * (smokeLeft > 0 ? 1.1 : 1),
       dexterity: p.battle.dexterity * (1 + gb.dexterity)
     });
-    var them = four(rival.stats);
+    var them = four({
+      strength: rival.stats.strength, defense: rival.stats.defense,
+      speed: rival.stats.speed,
+      dexterity: rival.stats.dexterity * (smokeLeft > 0 ? 0.9 : 1)
+    });
 
     var reason = "", blockSide = "";
     var b = busy(s);
@@ -865,12 +957,17 @@
       blockSide = "them";
     }
 
+    var smoke = { carried: smokeQty > 0, qty: smokeQty, left: smokeLeft };
+    var mineKit = kitOf(s, null);
+    var theirKit = kitOf(s, rival.weapon);
+
     return {
       cost: ATTACK_ENERGY,
       ready: !reason,
       reason: reason,
       blockSide: blockSide,
       odds: attackChance(s, rival),
+      smoke: smoke,
       me: {
         name: p.name || "You", level: p.level,
         hp: Math.max(0, Math.round(p.life)), maxHp: maxLife(s),
@@ -881,7 +978,8 @@
         armour: worn ? worn.name : "",
         armourValue: worn ? (worn.armor || 0) : 0,
         stats: me,
-        bonus: { strength: gb.strength, defense: gb.defense, speed: gb.speed, dexterity: gb.dexterity }
+        bonus: { strength: gb.strength, defense: gb.defense, speed: gb.speed, dexterity: gb.dexterity },
+        slots: boxesOf(mineKit, smoke)
       },
       them: {
         id: rival.id, name: rival.name, level: rival.level,
@@ -894,10 +992,16 @@
         cash: rival.cash || 0, holds: rival.holds || 0,
         status: rival.status, until: rival.until || 0,
         stats: them,
-        bonus: { strength: 0, defense: 0, speed: 0, dexterity: 0 }
+        bonus: { strength: 0, defense: 0, speed: 0, dexterity: 0 },
+        slots: boxesOf(theirKit, { carried: false, qty: 0, left: 0 })
       }
     };
   }
+  /* === end solo attack preview === */
+
+
+
+
   function bailCost(s) {
     var mins = Math.ceil(Math.max(0, s.player.jailUntil - Date.now()) / MIN);
     return Math.max(100, mins * 90 * Math.max(1, s.player.level));
@@ -1924,6 +2028,7 @@
         travel: null,
         jailUntil: 0,
         hospitalUntil: 0,
+        smoke: 0,
         bustUntil: 0,
         merits: 1,
         points: 0,
@@ -2205,6 +2310,12 @@
       var pSpd = p.battle.speed * (1 + gb.speed);
       var pDef = p.battle.defense * (1 + gb.defense);
       var pDex = p.battle.dexterity * (1 + gb.dexterity);
+      // Cover burns one attack at a time and tilts the exchange both ways:
+      // you move quicker, and they cannot pick you out of the haze.
+      var smokeLeft = Math.max(0, p.smoke || 0);
+      if (smokeLeft > 0) { p.smoke = smokeLeft - 1; pSpd *= 1.1; }
+      var theirDex = rival.stats.dexterity * (smokeLeft > 0 ? 0.9 : 1);
+      var theirSpd = rival.stats.speed;
       var myWeapon = ITEMS[p.equipped.weapon] || { damage: 0 };
       var myArmor = ITEMS[p.equipped.armor] || { armor: 0 };
       var theirWeapon = ITEMS[rival.weapon] || { damage: 0 };
@@ -2223,15 +2334,16 @@
         return { dmg: Math.max(1, Math.round(dmg)), crit: crit };
       }
 
-      var iGoFirst = pSpd + pDex >= rival.stats.speed + rival.stats.dexterity;
+      var iGoFirst = pSpd + pDex >= theirSpd + theirDex;
       log.push(iGoFirst ? "You move first." : rival.name + " moves first.");
+      if (smokeLeft > 0) log.push("Smoke blooms across the street. " + rival.name + " loses sight of you.");
 
       while (myHp > 0 && theirHp > 0 && rounds < 24) {
         rounds++;
         var order = iGoFirst ? ["you", "them"] : ["them", "you"];
         for (var o = 0; o < order.length && myHp > 0 && theirHp > 0; o++) {
           if (order[o] === "you") {
-            if (Math.random() < hitChance(pSpd, rival.stats.dexterity)) {
+            if (Math.random() < hitChance(pSpd, theirDex)) {
               var r = damage(pStr, myWeapon.damage || 0, rival.stats.defense, 0);
               theirHp -= r.dmg;
               log.push("You hit " + rival.name + " for " + r.dmg + (r.crit ? " (critical)" : "") + ".");
@@ -2239,7 +2351,7 @@
               log.push("You miss " + rival.name + ".");
             }
           } else {
-            if (Math.random() < hitChance(rival.stats.speed, pDex)) {
+            if (Math.random() < hitChance(theirSpd, pDex)) {
               var t = damage(rival.stats.strength, theirWeapon.damage || 0, pDef, myArmor.armor || 0);
               myHp -= t.dmg;
               log.push(rival.name + " hits you for " + t.dmg + (t.crit ? " (critical)" : "") + ".");
@@ -2401,6 +2513,14 @@
       if (item.cat === "weapon") { p.equipped.weapon = a.id; return { equipped: a.id }; }
       if (item.cat === "armor") { p.equipped.armor = a.id; return { equipped: a.id }; }
       if (item.cat === "collectible") fail("Collectibles are for selling, not eating.");
+      if (item.smokeFights) {
+        // A grenade buys a run of fights, not a stat: the count is spent by
+        // the attack handler, so it can never be banked or sold on.
+        p.smoke = item.smokeFights;
+        takeItem(p.inventory, a.id, 1);
+        logEvent(s, "good", "Popped a " + item.name + " \u2014 cover for " + p.smoke + " fights.");
+        return { item: a.id, smoke: p.smoke };
+      }
       if (!itemUseHasEffect(s, item)) fail("Max cap hit — " + item.name + " would change nothing right now.");
 
       takeItem(p.inventory, a.id, 1);
@@ -4273,10 +4393,11 @@
      Specs are "code:path" parts joined by |: s shell, m recess, h specular,
      t metal, a amber, A lit amber, d edge. */
   var ICON_MAT = {"s":"#4b5563","m":"#232932","h":"#c2cbd6","t":"#8b95a3","a":"#ff8a00","A":"#ffc46b","d":"#0b0e12"};
-  var ICON_G = {"home":"s:M4 21V10.4L12 3.4l8 7V21h-5.4v-6.2H9.4V21z|h:M4 10.4L12 3.4l8 7-1.4 1.6L12 5.8 5.4 12z|a:M13.4 21v-6.2h2.2V21z|t:M9.4 21v-2.4h5.2V21z","items":"s:M3.4 8.2L12 3l8.6 5.2v9.6L12 23l-8.6-5.2z|m:M6.6 9.9h10.8v5.4H6.6z|a:M10.4 11.2h3.2v2.8h-3.2z|h:M12 3l8.6 5.2-1.4.9L12 4.6 4.8 9.1 3.4 8.2z|t:M4.8 9.1L12 13.4l7.2-4.3v1.8L12 15.2 4.8 10.9z","awards":"s:M12 2.6l2.6 5.4 5.9.8-4.3 4.1 1.1 5.9L12 16l-5.3 2.8 1.1-5.9L3.5 8.8l5.9-.8z|a:M12 6.2l1.4 3 3.3.4-2.4 2.3.6 3.3-2.9-1.6-2.9 1.6.6-3.3-2.4-2.3 3.3-.4z|t:M9.4 18.4l1 3.6 1.6-1.4 1.6 1.4 1-3.6-2.6.9z","events":"s:M3.6 5.4h16.8v15.2H3.6z|h:M3.6 5.4h16.8v4.2H3.6z|a:M7.4 12.4h3.4v3.4H7.4z|m:M13.2 12.4h3.4v3.4h-3.4z|m:M7.4 17.2h9.2v1.8H7.4z|t:M6.2 3.4h2.2v3.6H6.2zM15.6 3.4h2.2v3.6h-2.2z","crimes":"s:M4.4 10.6C4.4 6.4 7.8 3.6 12 3.6s7.6 2.8 7.6 7v6.2c0 2.4-1.6 3.6-3.6 3.6H8c-2 0-3.6-1.2-3.6-3.6z|m:M6.8 9.4h10.4v3H6.8z|a:M8.2 10.2h3v1.4h-3zM13 10.2h3v1.4h-3z|h:M7 6.4c1.4-1.6 3.2-2.4 5-2.6 1.4-.2 2.8.2 4 1-2.2-.2-5.4.4-9 1.6z|t:M6.6 15.6h10.8v1.6H6.6z","gym":"m:M2.6 10.4h18.8v3.2H2.6z|s:M4.4 5.8h4v12.4h-4zM15.6 5.8h4v12.4h-4z|h:M4.4 5.8h1.5v12.4H4.4zM15.6 5.8h1.5v12.4h-1.5z|a:M9.6 9.2h4.8v5.6H9.6z|t:M1.2 8h2.2v7.8H1.2zM20.6 8h2.2v7.8h-2.2z","attack":"s:M7.6 21.4c-2.4-1.6-3.8-4-3.8-6.8V8.4c0-.9.8-1.6 1.7-1.6s1.7.7 1.7 1.6v3.4h.8V4.6c0-.9.8-1.6 1.7-1.6s1.7.7 1.7 1.6v5.6h.8V3.4c0-.9.8-1.6 1.7-1.6s1.7.7 1.7 1.6v6.8h.8V6c0-.9.8-1.6 1.7-1.6s1.7.7 1.7 1.6v8.6c0 3-1.6 5.6-4.4 7z|a:M8.2 14.4h6.6v2.6H8.2z|h:M9.6 5.4h1v4.8h-1z|t:M7.6 21.4h8.2l-.6 1.6H8.2z","market":"s:M3.8 8.4h16.4L19 21.4H5z|h:M3.8 8.4h16.4l-.2 2H4z|a:M9.4 8.4V7c0-1.5 1.2-2.6 2.6-2.6s2.6 1.1 2.6 2.6v1.4h-1.8V7c0-.5-.4-.8-.8-.8s-.8.3-.8.8v1.4z|m:M8.6 13.4h6.8v5.2H8.6z|t:M10 14.6h4v2.8h-4z","jobs":"s:M2.8 8.4h18.4v11.8H2.8z|h:M2.8 8.4h18.4v3H2.8z|a:M10.2 13.6h3.6v2.4h-3.6z|t:M9 8.4V6.6c0-.9.7-1.6 1.6-1.6h2.8c.9 0 1.6.7 1.6 1.6v1.8h-1.8V6.8h-2.4v1.6z","education":"s:M2.2 9L12 4.4 21.8 9 12 13.6z|m:M5.4 11.6l6.6 3.2 6.6-3.2v4.8L12 19.6l-6.6-3.2z|h:M2.2 9L12 4.4v2.1L3.9 9.4z|a:M11.2 6.6h1.6v5.4h-1.6z|t:M19.6 9.8h1.5v5.4l-2.2 1-.7-1.4 1.4-.6z","property":"s:M3 21V9.2L12 3l9 6.2V21z|h:M3 9.2L12 3l9 6.2-.9 1.4L12 5 3.9 10.6z|m:M10.2 21v-6.4h3.6V21z|a:M6 12.4h3v3H6zM15 12.4h3v3h-3z","travel":"s:M12 1.6c.7 0 1.2.6 1.2 1.3v4.6l8.2 5.4v2.6l-8.2-2.2v3.9l2.8 2.1v2.1L12 20.2l-4 1.2v-2.1l2.8-2.1v-3.9l-8.2 2.2v-2.6l8.2-5.4V2.9c0-.7.5-1.3 1.2-1.3z|h:M11.2 2.6h1.6v4.4h-1.6z|a:M10 12.2h4v2h-4z","faction":"s:M5.4 21V3.2h13.2l-2.8 5.4 2.8 5.4H7.2V21z|h:M7.2 3.2h11.4l-2.4 4.6-9 .4z|a:M7.2 9.6h8.2l1 1.4H7.2z|m:M3.4 3.2h2.6v19.4H3.4z","armory":"s:M12 2.2l8.6 3.4v7.2c0 4.8-3.4 7.9-8.6 9.6-5.2-1.7-8.6-4.8-8.6-9.6V5.6z|m:M12 4.4l6.8 2.7v5.7c0 3.5-2.4 5.8-6.8 7.3-4.4-1.5-6.8-3.8-6.8-7.3V7.1z|h:M12 2.2l8.6 3.4v2.2L12 4.5z|a:M12 8.4l4 4.4-1.6 1.6-2.4-2.6-2.4 2.6-1.6-1.6z|A:M11.1 13.4h1.8v2.8h-1.8z","jail":"s:M4.6 3.4h14.8v17.2H4.6z|m:M7 5.6h1.8v12.8H7zM11.1 5.6H13v12.8h-1.9zM15.2 5.6h1.8v12.8h-1.8z|a:M7 10.8h10v1.6H7z|h:M4.6 3.4h14.8v1.6H4.6z","hospital":"s:M4 3.4h16v17.2H4z|m:M7.4 6.6h9.2v10.8H7.4z|a:M10.6 8.6h2.8v3.4h3.4v2.8h-3.4v3.4h-2.8v-3.4H7.2v-2.8h3.4z|h:M4 3.4h16v1.4H4z","missions":"s:M12 2.6c5.2 0 9.4 4.2 9.4 9.4s-4.2 9.4-9.4 9.4S2.6 17.2 2.6 12 6.8 2.6 12 2.6z|m:M12 5.4c3.6 0 6.6 3 6.6 6.6s-3 6.6-6.6 6.6S5.4 15.6 5.4 12 8.4 5.4 12 5.4z|a:M12 8.4c2 0 3.6 1.6 3.6 3.6s-1.6 3.6-3.6 3.6S8.4 14 8.4 12 10 8.4 12 8.4z|t:M11.1 1h1.8v2.6h-1.8zM11.1 20.4h1.8V23h-1.8zM1 11.1h2.6v1.8H1zM20.4 11.1H23v1.8h-2.6z","newspaper":"s:M3.2 5.6h13.4v13.4H3.2z|m:M16.6 8.2h2.4c1 0 1.8.8 1.8 1.8v6.6c0 1.2-1 2.2-2.2 2.2h-2z|a:M5.2 7.6h6.4v4.6H5.2z|t:M5.2 13.6h9.4v1.5H5.2zM5.2 16.1h6.6V17.6H5.2z","hof":"s:M3.2 20.4l1.4-12 4.6 4 2.8-7.2 2.8 7.2 4.6-4 1.4 12z|h:M4.4 9.6l4.4 3.8 3.2-6.6v10.4H4.9z|a:M4.6 21.4h14.8v1.6H4.6z|A:M11.1 12.6h1.8v3.4h-1.8z","bank":"s:M2.6 21V9.4L12 3.4l9.4 6V21z|h:M2.6 9.4L12 3.4l9.4 6-1 1.6L12 5.4 3.6 11z|m:M6.2 12.4h2.2v6.2H6.2zM10.9 12.4h2.2v6.2h-2.2zM15.6 12.4h2.2v6.2h-2.2z|a:M10.9 12.4h2.2v2H10.9z|t:M2.6 19.2h18.8v1.8H2.6z","more":"s:M3.6 5.2h16.8v13.6H3.6z|m:M3.6 5.2h16.8v3.2H3.6z|h:M3.6 5.2h16.8v1H3.6z|a:M6.2 12h3.2v3.4H6.2zM10.4 12h3.2v3.4h-3.2zM14.6 12h3.2v3.4h-3.2z","saw":"s:M3.4 9.4h6.2l2 5.2-2 5.2H3.4z|h:M4.8 10.8h4v7.6h-4z|s:M11.6 11.6h4.8v2.2h-4.8z|m:M17.4 11.6h3.4l-1 2.2h-2.4z|a:M17.8 13.8l1.8 3.6-1.8.9-1.8-3.6z|t:M5.6 7.2h2.4v2.2H5.6z","coat":"s:M8.2 3.2l3.8 2.4 3.8-2.4 4.2 3.4-2.2 4.2v11H6.2v-11L4 6.6z|m:M12 5.6v16.2M9.2 10h5.6v2H9.2z|h:M8.2 3.2l1.4 1.2-1.2 2-1.4-1.2z|a:M10.6 13.4h2.8V16h-2.8z|t:M10.6 7.4h2.8v1.8h-2.8z","vest":"s:M8.4 3.2h2.8l.8 2.2h.2l.8-2.2h2.8l3.2 3v12.2l-4.4 2.4-4-.4-4 .4-4.4-2.4V6.2z|m:M12 5.4v14.6|h:M8.4 3.2h2.8l-.6 3.4H8.2zM15.6 3.2h-2.8l.6 3.4h2.4z|a:M5.4 9.6h2.6v4.2H5.4zM16 9.6h2.6v4.2H16z|A:M11.1 10.2h1.8v5h-1.8z","robot":"s:M5.4 7.6h13.2c1 0 1.8.8 1.8 1.8v8.4c0 1-.8 1.8-1.8 1.8H5.4c-1 0-1.8-.8-1.8-1.8V9.4c0-1 .8-1.8 1.8-1.8z|m:M7.8 11h3.2v3H7.8zM13 11h3.2v3H13z|a:M7.8 11h3.2v3H7.8zM13 11h3.2v3H13z|t:M11.1 2.4h1.8v3.4h-1.8z|h:M5.4 7.6h13.2v1.6H5.4z|m:M9.4 16.4h5.2v1.6H9.4z","syringe":"s:M4.2 19.8l4-4M2.6 21.4l2.2-2.2|m:M7.8 16.2l9.6-9.6 2 2-9.6 9.6z|h:M17.4 6.6l2-2 2 2-2 2z|a:M8.6 16.6l1.4 1.4-2 2-1.4-1.4z|t:M11.4 12.2l1.4 1.4-1.6 1.6-1.4-1.4z","droplet":"s:M12 2.2c3.6 4 6.2 7 6.2 10.6 0 3.6-2.8 6.4-6.2 6.4s-6.2-2.8-6.2-6.4C5.8 9.2 8.4 6.2 12 2.2z|h:M8.4 12.4c0-1.8 1-3.6 2.4-5.2-1.2 2-1.6 3.8-1.4 5.4z|a:M9.6 15.2h4.8v1.6H9.6z","pill":"s:M3.4 13.4l10-10c1.6-1.6 4-1.6 5.6 0l1.6 1.6c1.6 1.6 1.6 4 0 5.6l-10 10c-1.6 1.6-4 1.6-5.6 0l-1.6-1.6c-1.6-1.6-1.6-4 0-5.6z|h:M5.2 11.6l9.8-9.8 2 2-9.8 9.8z|a:M11.1 8.4l4.5 4.5-2 2-4.5-4.5z","cup":"s:M5.6 6.4h10.8l-1.4 14.2H7z|m:M16.4 8.6h2.8c1 0 1.8.8 1.8 1.8v2.4c0 2-1.6 3.4-3.6 3.4h-1.6|h:M6.8 6.4h2.2v14.2H6.8z|a:M8.6 10.2h5.4v2.2H8.6z|t:M4.4 21.4h13.2v1.6H4.4z|A:M12.4 2.4h1.6v3.2h-1.6z","ticket":"s:M2.8 7.4h18.4v3.2c-1.4 0-2.4 1.1-2.4 2.4s1 2.4 2.4 2.4v3.2H2.8v-3.2c1.4 0 2.4-1.1 2.4-2.4s-1-2.4-2.4-2.4z|m:M7.4 7.4h1.8v11.2H7.4z|a:M11.4 10.4h6.6v1.8h-6.6zM11.4 14h4.4v1.8h-4.4z|t:M3.6 8.2h3V10h-3z","teddy":"s:M7.4 5.2a2.2 2.2 0 1 0 0 4.4 2.2 2.2 0 0 0 0-4.4zM16.6 5.2a2.2 2.2 0 1 0 0 4.4 2.2 2.2 0 0 0 0-4.4z|s:M12 6.6c4 0 6.8 2.8 6.8 6.4 0 3.6-2.6 6-6.8 6s-6.8-2.4-6.8-6c0-3.6 2.8-6.4 6.8-6.4z|m:M9 12.4h2v1.8H9zM13 12.4h2v1.8h-2z|a:M11.1 15.4h1.8V17h-1.8z|t:M10.6 18.6h2.8v1.6h-2.8z","moai":"s:M6.4 3.2h11.2c1.4 0 2.4 1 2.4 2.4v13.2c0 1.2-1 2.2-2.2 2.2H6.2C5 21 4 20 4 18.8V5.6c0-1.4 1-2.4 2.4-2.4z|m:M7.4 6.6h9.2v3.2H7.4z|h:M7.4 6.6h2.4v3.2H7.4z|a:M8.6 12.4h6.8v2.6H8.6z|A:M10.4 16.4h3.2v2H10.4z","ring":"s:M12 9.4c4 0 7.2 3.2 7.2 7.2S16 23.8 12 23.8 4.8 20.6 4.8 16.6 8 9.4 12 9.4z|m:M12 11.6c2.8 0 5 2.2 5 5s-2.2 5-5 5-5-2.2-5-5 2.2-5 5-5z|a:M12 13.6c1.6 0 3 1.4 3 3s-1.4 3-3 3-3-1.4-3-3 1.4-3 3-3z|h:M9.6 3.4l2.4-2 2.4 2-1.2 4.6h-2.4z|A:M11.2 6.4h1.6v3h-1.6z","bulb":"s:M12 2.2a6.4 6.4 0 0 1 3.4 11.8v2.4H8.6v-2.4A6.4 6.4 0 0 1 12 2.2z|m:M8.6 17.4h6.8v1.8H8.6zM9.4 20.2h5.2v1.8H9.4z|h:M9.4 6.4c.8-1.2 2-1.8 3.2-1.8-1.6.6-2.6 1.6-3.2 3z|a:M10.6 9.6h2.8v4.4h-2.8z","coin":"s:M12 2.6c5.2 0 9.4 4.2 9.4 9.4s-4.2 9.4-9.4 9.4S2.6 17.2 2.6 12 6.8 2.6 12 2.6z|h:M12 4.6c4 0 7.4 3.4 7.4 7.4l-2 .2c0-3-2.4-5.6-5.4-5.6z|a:M10.4 8.4h3.2v7.2h-3.2z|A:M11.2 6h1.6v12h-1.6z","gem":"s:M12 2.2l7.4 4.6 2.2 5.6L12 22 1.8 12.4 4 6.8z|h:M12 2.2l3.6 4.6L12 22 8.4 6.8z|a:M4.6 10.2h14.8v1.8H4.6z|A:M6.4 6.6h4L12 9H7.2z","box":"s:M3.4 7.2h17.2v13.6H3.4z|m:M3.4 7.2l3.2-3.6h10.8l3.2 3.6z|h:M3.4 7.2h17.2v1.8H3.4z|a:M10.4 7.2h3.2v6.4h-3.2z|t:M3.4 12.6h17.2v1.4H3.4z","wine":"s:M7.4 2.6h9.2l-.8 7.2c-.2 2.2-1.8 3.6-3.8 3.6s-3.6-1.4-3.8-3.6z|m:M11.1 13.4h1.8v5.4h-1.8z|s:M7.4 20.4h9.2v2.4H7.4z|h:M8.6 3.8h2.4l-.4 4.2H8.8z|a:M8 8.4h8v1.6H8z","trophy":"s:M6.4 3.2h11.2v5.2c0 3.6-2.4 6-5.6 6s-5.6-2.4-5.6-6z|m:M6.4 4.4H3.2v2.8c0 2.2 1.4 3.6 3.6 3.6M17.6 4.4h3.2v2.8c0 2.2-1.4 3.6-3.6 3.6|a:M11.1 13.6h1.8v4.4h-1.8z|t:M7.4 18h9.2v2.2H7.4zM6 20.8h12v2.2H6z|h:M7.6 3.2h2.2v4h-2.2z","chain":"s:M4.2 9.4h5.6c1.4 0 2.6 1.2 2.6 2.6s-1.2 2.6-2.6 2.6H4.2C2.8 14.6 1.6 13.4 1.6 12s1.2-2.6 2.6-2.6zM14.2 9.4h5.6c1.4 0 2.6 1.2 2.6 2.6s-1.2 2.6-2.6 2.6h-5.6c-1.4 0-2.6-1.2-2.6-2.6s1.2-2.6 2.6-2.6z|m:M9.4 11.1h5.2v1.8H9.4z|a:M3.2 11.1h4.4v1.8H3.2z|A:M16.4 11.1h4.4v1.8h-4.4z","chart":"s:M3.4 13.4h3.2v7.4H3.4zM9 8.6h3.2v12.2H9z|m:M14.6 3.4h3.2v17.4h-3.2z|a:M2.2 21.2h19.6v1.8H2.2z|h:M9.4 9.6h1.2v4.4H9.4z|t:M14.8 4.4h1.2v5h-1.2z","glove":"s:M7.4 21.4c-2.6-1.6-4-4.2-4-7V8.4c0-1 .8-1.8 1.8-1.8s1.8.8 1.8 1.8v3.2h.8V4.4c0-1 .8-1.8 1.8-1.8s1.8.8 1.8 1.8v6.2h.8V3.4c0-1 .8-1.8 1.8-1.8s1.8.8 1.8 1.8v7.2h.8V6.2c0-1 .8-1.8 1.8-1.8s1.8.8 1.8 1.8v8.6c0 3-1.8 5.6-4.6 6.8z|m:M4.4 15.4h11.4v2.4H4.4z|a:M6.4 13.4h4.2v3.4H6.4z|t:M11.6 18.6h4.2v1.8h-4.2z","store":"s:M3 9.4h18v12.2H3z|m:M2.2 4.6h19.6l1 4.8H1.2z|h:M4.4 9.4h4v6.2h-4z|a:M10.4 11.4h3.2v5.4h-3.2z|t:M15.4 9.4h4v4.2h-4z|A:M4.4 17.4h15.2V21H4.4z","axe":"s:M11.4 21.4l-1.8-1.8L18 5.2l1.8 1.8z|m:M14.4 2.4l7 7-3.4 3.4-7-7z|h:M16 3.8l5.6 5.6-1.4 1.4-5.6-5.6z|a:M9.4 15.4l2.2 2.2-1.6 1.6-2.2-2.2z|t:M3.4 19.2l2.6-2.6 2.2 2.2-2.6 2.6z","check":"s:M3.2 11.2l4.6-4.6 4.4 4.4 7.4-7.4 2.6 2.6-10 10z|h:M4.6 11.2l3.2-3.2 1.4 1.4-3.2 3.2z|a:M13.4 15.6h8v2.4h-8z","pin":"s:M12 2.2c3.6 0 6.6 3 6.6 6.6 0 4.6-6.6 12.2-6.6 12.2S5.4 13.4 5.4 8.8c0-3.6 3-6.6 6.6-6.6z|m:M12 6c1.6 0 2.8 1.2 2.8 2.8S13.6 11.6 12 11.6 9.2 10.4 9.2 8.8 10.4 6 12 6z|a:M11.1 16.4h1.8v3.2h-1.8z|h:M8.4 5.6c.8-1 2-1.6 3.2-1.6-1.4.6-2.4 1.4-3.2 2.6z","folder":"s:M2.6 6.4h6.6l2 2.4h10.2v12.4H2.6z|m:M2.6 10.4h18.8v10.8H2.6z|h:M2.6 6.4h6.6l2 2.4H2.6z|a:M5.4 13.4h7.2v1.8H5.4zM5.4 16.4h4.8v1.8H5.4z|t:M17.4 12.4h2.6v4h-2.6z","cash":"s:M2.4 6.2h19.2v11.6H2.4z|m:M5 8.6h6.4v6.8H5z|h:M2.4 6.2h19.2v1.6H2.4z|a:M13.6 10h2.8v2.6h-2.8zM17.4 10h2.8v2.6h-2.8z|t:M13.6 14h6.6v1.6h-6.6z","siren":"s:M6.4 20.6c-2.4 0-4.2-1.8-4.2-4.2v-4.6C2.2 7.4 6.6 3.4 12 3.4s9.8 4 9.8 8.4v4.6c0 2.4-1.8 4.2-4.2 4.2z|m:M5.6 13.4h12.8v4.2H5.6z|a:M6.6 14.4h3.6v3.2H6.6z|A:M11.4 14.4h3.6v3.2h-3.6z|h:M8.4 6.4c1-1 2.4-1.6 3.8-1.8-1.6.8-2.8 1.6-3.6 2.8z|t:M3 21.4h18v1.6H3z","w_melee":"s:M3 20.8l4.2-4.2 2.6 2.6-4.2 4.2z|s:M7.6 16.4L16.4 5c1.2-1.6 3.2-1.9 4.2-.7l.6.8c.8 1.1.3 2.8-.9 4.3l-9 10.3z|h:M10.6 12.6l6.4-8.6 1.1.9-6.1 9.2z|m:M15 18.6l3.4-3.4 2.4 2.4-3.4 3.4z|t:M14.4 13.6l2.6 2.6-1.2 1.2-2.6-2.6z|a:M12.4 17.2l2.4 2.4-1.5 1.5-2.4-2.4z","w_long":"s:M1.8 11.4h3.4v2.8H1.8z|s:M5 10.2h3.4v4.4H5z|s:M8.2 9.4h9.2v4.6H8.2z|m:M17.2 10.2h4.4v2.2h-4.4z|m:M21.4 9.8h1.6v3h-1.6z|h:M9 9.4h6.6v1.2H9z|a:M9.6 11.4h2.8v1.8H9.6z|m:M10.4 14h3.2l-.5 4.2h-2.7z|m:M14.6 14h2.6l-1.2 4.4h-2.4z|t:M15.6 12.6h2l-.6 1.6h-1.8z|m:M9.6 12.4h2.2v1.6H9.6z","w_short":"s:M3.2 6.6h14.4v5H3.2z|m:M17.6 7.4h3.2v3.4h-3.2z|h:M4 6.6h9.6v1.3H4z|a:M5.6 8h3.2v2.2H5.6z|s:M10.6 11.6h4.2l-2.3 8.4H8.6z|t:M9.2 12.6h2v2.4H9.2z|m:M6.8 15.2h1v2.6h-1z|t:M14.6 6.6h1.4v1.6h-1.4z|m:M11 19.4h3.4l.4 1.6h-3.4z","w_melee_h":"t:M9.2 14.4l2.6 2.6-2.2 2.6-2.6-2.6z","w_melee_m":"a:M13.6 15.8l2 2-1.6 1.8-2-2z","w_melee_x":"A:M16.6 6.4l2-2 1.4 1.4-2 2z","w_long_h":"t:M11 6.8h6.2v2.4H11zM11.6 9.2h1.4v1.2h-1.4zM15.2 9.2h1.4v1.2h-1.4z","w_long_m":"m:M10.6 14.2h3.4l-.5 4h-2.8z","w_long_x":"a:M20.2 8.6h2.2v1.4h-2.2zM20.2 13.4h2.2v1.4h-2.2z","w_short_h":"t:M9.4 4.4h5.4v2H9.4zM10 6.4h1.2v.8h-1.2zM12.8 6.4H14v.8h-1.2z","w_short_m":"a:M12 12.6h1.8l-1 3.4h-1.6z","w_short_x":"m:M18.6 11.2h2.2v1.4h-2.2z","run":"s:M14.6 3.2a2.1 2.1 0 1 0 0 4.2 2.1 2.1 0 0 0 0-4.2z|s:M9.4 8.2l3.6-1.2 2.4 2.6 3 1-1 2.2-3.6-1.4-1.4 3 3.2 3.4-1.6 4.2-2.4-.9 1.2-3.2-4.4-4.2z|a:M6.4 13.2h2.6l2.6 3.6-2.2 1.4z|t:M15.6 16.8l2.4-1 1.4 3.4-2.4 1z","bandage":"s:M8.8 2.6l12.6 12.6-6.2 6.2L2.6 8.8z|m:M11.8 5.6l6.6 6.6-4.6 4.6L7.2 10.2z|a:M9.4 8.4l2.2 2.2-1.6 1.6-2.2-2.2zM12.6 11.6l2.2 2.2-1.6 1.6-2.2-2.2z","book":"s:M2.8 4.2h8.4c1 0 1.6.6 1.6 1.6v14c0-.9-.7-1.5-1.6-1.5H2.8z|s:M21.2 4.2h-8.4c-1 0-1.6.6-1.6 1.6v14c0-.9.7-1.5 1.6-1.5h8.4z|h:M3.8 5.4h6.6v1.4H3.8z|a:M17.6 6.8h2.2v7.6h-2.2z","bolt":"s:M13.4 2L5.4 13.6h5l-1.8 8.4 8.2-11.8h-5.2z|h:M12.6 4.6l-3.4 5h3.4z|a:M11 15.4h3.4l-2 3z","brain":"s:M12 4.2c1.2-1.6 4.6-1.8 5.6.6 2.2.4 3.4 2.2 3.4 4.2 1.6 1.2 1.6 3.6.4 4.8.6 3.2-2.2 5.6-5 4.6-1.2 1.6-4 1.8-5.2 0-2.8 1-5.6-1.4-5-4.6-1.2-1.2-1.2-3.6.4-4.8 0-2 1.2-3.8 3.4-4.2 1-2.4 4.4-2.2 5.6-.6z|m:M12 7.6v9.6M9 9.4c1.4.4 2 1.4 2 2.6M15 9.4c-1.4.4-2 1.4-2 2.6M9.4 14.4c1.2.2 1.8 1 1.8 2M14.6 14.4c-1.2.2-1.8 1-1.8 2|a:M11.2 5.2h1.6v3h-1.6z","heart":"s:M12 21.2C6.6 17.6 3 14.4 3 10.2 3 7 5.4 4.4 8.4 4.4c1.6 0 3 .8 3.6 2 .6-1.2 2-2 3.6-2 3 0 5.4 2.6 5.4 5.8 0 4.2-3.6 7.4-9 11z|h:M6.6 6.8c1.2-.6 2.4-.2 3 .8l-3.6 3.6c-.6-1.6-.4-3.6.6-4.4z|a:M14.6 9.2h2.4v2.4h-2.4z","meat":"s:M15.6 2.8c3 0 5.6 2.4 5.6 5.4 0 2.2-1.4 3.6-2.6 5.2-.6.8-.6 1.8-1.4 2.8L12.4 21c-2.6 1.4-5.6.4-6.6-2-1-2.2 0-4.6 2.2-5.4l4-1.4c.6-.2 1-.6 1.4-1.2l.4-4.4c.2-2.2 1-3.8 1.8-3.8z|m:M13.6 14.6l4.6 4.6-2 2-4.4-4.6z|h:M16.8 5.2c1.4 0 2.4 1 2.4 2.2l-4.2 1c0-1.8.6-3.2 1.8-3.2z|t:M9 16.4l2.4-1 1 2.4-2.6.8z","watch":"s:M12 3.2c4.8 0 8.8 4 8.8 8.8s-4 8.8-8.8 8.8S3.2 16.8 3.2 12 7.2 3.2 12 3.2z|m:M12 5.8c3.4 0 6.2 2.8 6.2 6.2S15.4 18.2 12 18.2 5.8 15.4 5.8 12 8.6 5.8 12 5.8z|a:M11.1 7.4h1.8v4.2h3v1.8h-4.8z|t:M9.8 1.2h4.4v1.9H9.8zM9.8 20.9h4.4v1.9H9.8z","info":"s:M12 2.6c5.2 0 9.4 4.2 9.4 9.4s-4.2 9.4-9.4 9.4S2.6 17.2 2.6 12 6.8 2.6 12 2.6z|m:M12 5.4c3.6 0 6.6 3 6.6 6.6s-3 6.6-6.6 6.6S5.4 15.6 5.4 12 8.4 5.4 12 5.4z|a:M11 7.2h2v2.2h-2zM11 10.8h2v6h-2z","purse":"s:M3.4 9.4h17.2l-1.6 11.2H5z|h:M3.4 9.4h17.2l-.2 1.6H3.6z|a:M9.4 9.4V7.8c0-1.4 1.2-2.4 2.6-2.4s2.6 1 2.6 2.4v1.6h-1.9V7.8c0-.4-.3-.6-.7-.6s-.7.2-.7.6v1.6z|m:M9.6 14.2h4.8v3.6H9.6z|t:M10.8 15.2h2.4v1.6h-2.4z","car":"s:M2.6 15.2l1.4-5.4c.4-1.4 1.4-2.2 2.8-2.2h10.4c1.4 0 2.4.8 2.8 2.2l1.4 5.4v3.2H2.6z|m:M5.4 12h13.2l-.9-2.6c-.2-.6-.6-.9-1.2-.9H7.5c-.6 0-1 .3-1.2.9z|h:M6 9.6h9.2l.5 1.4H5.6z|a:M4.4 15.4h2.6V17H4.4zM17 15.4h2.6V17H17z|t:M9.4 18.6h1.6v2.2H9.4zM13 18.6h1.6v2.2H13z","id":"s:M2.8 5h18.4v14H2.8z|m:M5.4 8.2h4.4v7.6H5.4z|h:M11.4 8.4h7.2v1.6h-7.2z|t:M11.4 11.4h7.2v1.6h-7.2z|a:M11.4 14.4h4.6V16h-4.6z|m:M7.6 12.6a1.8 1.8 0 1 0 0-3.6 1.8 1.8 0 0 0 0 3.6zM5.9 14.8c0-1 1.5-1.4 1.7-1.4h.1c.2 0 1.7.4 1.7 1.4z","glasses":"s:M2.4 9.6h7.6c.6 0 1 .4 1 1v2.2c0 2.2-1.4 3.6-3.6 3.6H6c-2.2 0-3.6-1.4-3.6-3.6zM14 9.6h7.6v3.2c0 2.2-1.4 3.6-3.6 3.6h-1.4c-2.2 0-3.6-1.4-3.6-3.6v-2.2c0-.6.4-1 1-1z|m:M10 11.4h4v1.6h-4z|h:M3.6 10.6h5.2v1.4H3.6zM15.2 10.6h5.2v1.4h-5.2z|a:M4.8 12.8h2.4v1.8H4.8zM16.4 12.8h2.4v1.8h-2.4z","bat":"s:M2.2 8.4c2.6-.4 4.4.6 6 2.2.8.8 1.4 1 2.2 1 .8 0 1.4-.2 2.2-1 1.6-1.6 3.4-2.6 6-2.2 1.4.2 2.2 1.4 1.8 2.6-.4 1.6-2 2.2-3.4 3-1.6.8-2 1.6-2.4 3.4-.2 1.4-1.4 2.2-2.6 1.6-.8-.4-1-1.2-1.6-1.2s-.8.8-1.6 1.2c-1.2.6-2.4-.2-2.6-1.6-.4-1.8-.8-2.6-2.4-3.4-1.4-.8-3-1.4-3.4-3-.4-1.2.4-2.4 1.8-2.6z|a:M7.4 10.2h2.2v1.8H7.4zM14.4 10.2h2.2v1.8h-2.2z|t:M11.1 11.6h1.8v3.6h-1.8z","lion":"s:M4.6 4.2l3.2 2.2c2.6-1 6-1 8.6 0l3.2-2.2-.6 4.4c.9 1.4 1.4 3 1.4 4.8 0 4.6-3.9 7.6-8.8 7.6S3.4 17.8 3.4 13.2c0-1.8.5-3.4 1.4-4.8z|m:M7.6 12.2h2.6v1.8H7.6zM13.8 12.2h2.6v1.8h-2.6z|a:M10.6 15.6h2.8l-1.4 1.6z|h:M6.6 6.6c.8-1.2 2.6-2 4.4-2.2-1.6.8-2.8 1.8-3.4 3.2z|t:M9.6 17.4h4.8v1.4H9.6z","wolf":"s:M5.6 3.4l3.6 2.6c1.8-.6 3.8-.6 5.6 0l3.6-2.6-.4 5.2c.6 1.2 1 2.6 1 4 0 4.4-3.2 7.4-7 7.4s-7-3-7-7.4c0-1.4.4-2.8 1-4z|m:M8 11.8h2.4v1.6H8zM13.6 11.8H16v1.6h-2.4z|a:M10.8 15.2h2.4v1.4h-2.4z|t:M9.4 18.2h5.2v1.4H9.4z|h:M6.8 6.4c.6-1 1.8-1.8 3-2.2-1 1-1.8 2-2.2 3.2z","snake":"s:M17.6 3.2c2 0 3.6 1.4 3.6 3.4 0 2.6-2.4 3.4-4.8 3.8-2.4.4-4.6.8-6 2.2-1.2 1.2-1.4 3-.4 4.2.8 1 2.2 1.4 3.8 1.2 1.6-.2 3.2-.8 4.6-1.8l1.4 2.6c-1.8 1.2-4 2-6.2 2.2-3 .4-5.6-.8-6.8-2.8-1.6-2.6-.8-5.6 1.4-7.6 2-1.8 4.8-2.4 7.4-2.8 1.4-.2 2.6-.6 2.6-1.4 0-.6-.6-1-1.4-1z|a:M19 5.2h1.8v1.8H19z|h:M8.4 6.2c1.4-.6 3-.8 4.4-.8-1.4.6-2.8 1-4 1.8z|t:M19.6 18.6l1.8 2.6-2.6-.6z","boar":"s:M17.6 5.4c2.2 1 3.6 3 3.6 5.4 0 4-3.9 7-9.2 7-5 0-8.8-2.8-8.8-6.4 0-1.4.6-2.6 1.6-3.6L2.4 5.4l5.4 1.4c1.2-.4 2.6-.6 4-.6 1.8 0 3.4.4 4.8 1z|m:M6.4 9.6h2.6v1.8H6.4zM11.6 9.6h2.6v1.8h-2.6z|a:M8.4 13.4h5.2v1.8H8.4z|t:M15.4 13.2l2.4-1.4.6 1.6-2.4 1.4zM3.6 3.6l1.6 3.4-2.6.6z","club":"s:M3 20.8l3.6-3.6 2.4 2.4-3.6 3.6z|s:M8.4 15.6l1.8-2.6c-.8-1.4-.6-3.2.6-4.4l3-3c1-1 2.4-1.4 3.6-1.4l2.6 2.6c0 1.2-.4 2.6-1.4 3.6l-3 3c-1.2 1.2-3 1.4-4.4.6z|a:M12.4 10.2l1.8 1.8-1.4 1.4-1.8-1.8z|t:M15.6 18.4l3.2-3.2 2.2 2.2-3.2 3.2z","beer":"s:M4.6 5.4h10.8v15.2H4.6z|m:M15.4 8.6h3.2v3.4h-3.2z|h:M5.8 5.4h2v15.2h-2z|a:M7.8 8.6h6.4v2.6H7.8z|t:M7.8 13.4h6.4v1.8H7.8z|m:M4.6 3.4h10.8v2H4.6z|t:M7.4 20.6h4.6v1.4H7.4z","leaf":"s:M20.6 3.4c0 9.2-4.4 15-11.6 15-1.6 0-3-.4-4.2-1 0-8.6 5-12 10.4-12.6z|m:M4.8 17.4c1.2-4.6 4-8 8.4-10.2-3.6 3-6.2 6.4-7.2 10.2z|a:M14.4 6.2h3v2.6h-3z|h:M2.6 21.4L9 13l1.6 1.6-5.6 7z","cart":"s:M2.2 4h3.4l1 3.4h14.6l-2.6 8.2H7.4z|m:M7.4 15.6h11l.6 2H6.8z|a:M6.6 7.4h16l-2.4 7.4H8z|t:M9.6 19.4a1.8 1.8 0 1 0 0 3.6 1.8 1.8 0 0 0 0-3.6zM17 19.4a1.8 1.8 0 1 0 0 3.6 1.8 1.8 0 0 0 0-3.6z","medal":"s:M8.4 2.2h7.2l1.4 6.2-5 3.4-5-3.4z|m:M9.6 2.2l2.4 5.4 2.4-5.4z|s:M12 9.4c3.4 0 6.2 2.8 6.2 6.2s-2.8 6.2-6.2 6.2-6.2-2.8-6.2-6.2S8.6 9.4 12 9.4z|a:M12 12l1.4 3 3.2.4-2.4 2.2.6 3.2-2.8-1.6-2.8 1.6.6-3.2-2.4-2.2 3.2-.4z","stethoscope":"s:M4.6 2.6h2.4v6.6c0 2.6 1.8 4.4 4.4 4.4s4.4-1.8 4.4-4.4V2.6h2.4v6.6c0 3.8-2.6 6.6-6.2 6.8v2.6c0 1.4 1.2 2.4 2.6 2.4 1.2 0 2.2-.8 2.4-1.8l1.8.6c-.4 2-2.2 3.4-4.2 3.4-2.6 0-4.6-2-4.6-4.6v-2.6C6.8 17 4.2 14.2 4.2 10.4z|a:M15.4 13.2h2.6v2.6h-2.6z|h:M4.6 2.6h1v3.4h-1zM18.2 2.6h1v3.4h-1z|t:M4.6 2.2h2.4v1.4H4.6zM17 2.2h2.4v1.4H17z","scales":"s:M11.1 2.2h1.8v2.6h6v1.8H5.1V4.8h6z|m:M11.1 4.2h1.8v17.6h-1.8z|s:M2.6 8.2h18.8v1.8H2.6z|s:M2.6 10l3.6 6.4h-7.2z|s:M21.4 10l3.6 6.4h-7.2z|a:M9.4 7.4h1.8v1.8H9.4zM13 7.4h1.8v1.8H13z|t:M2.6 17.4h7.2v1.6H2.6zM14.2 17.4h7.2v1.6h-7.2zM8.6 21.4h6.8V23H8.6z","microscope":"s:M9.6 2.6h5.2c1 0 1.8.8 1.8 1.8v1.2l-2.2 5.4h-4.4L7.8 5.6V4.4c0-1 .8-1.8 1.8-1.8z|m:M12.6 11.2h3.4c2.6 0 4.6 2 4.6 4.6 0 2.4-1.8 4.4-4.2 4.6H7.4v-2.4h9c1.2 0 2.2-1 2.2-2.2 0-1.2-1-2.2-2.2-2.2h-3.8z|s:M3.4 20.8h17.2v1.8H3.4z|a:M4.2 10.4h6.2v2H4.2z|t:M13.6 6.6l2.2-1.2 2.4 4.6-2.2 1.2z","flask":"s:M9.4 2.2h5.2v1.6l-1 1.4v4.6l5.4 8.4c.8 1.2 0 2.8-1.4 2.8H6.4c-1.4 0-2.2-1.6-1.4-2.8l5.4-8.4V5.2l-1-1.4z|a:M7.6 14.4h8.8l2 3.2H5.6z|h:M9.6 3.6h1.2v5.2l-1.2 1.8z|t:M8.2 2.2h7.6v1.6H8.2z|A:M10.4 9.6h1.4v2h-1.4z","laptop":"s:M4.6 4.6h14.8v10.2H4.6z|m:M6.6 6.6h10.8v6.2H6.6z|s:M2.6 15.4h18.8l1.6 3.4H1z|h:M6.6 6.6h10.8v1.4H6.6z|a:M8.6 16.2h6.8v1.4H8.6z|t:M11.1 19.4h1.8v.8h-1.8z","van":"s:M2.6 6.4h11.2c1 0 1.8.4 2.4 1.2l3.4 4.2c.4.4.6 1 .6 1.6v4.6H2.6z|m:M4.4 8.2h8.2v5.2H4.4z|a:M3 18.2h2.8v2.2H3zM15.6 18.2h2.8v2.2h-2.8z|h:M4.4 8.2h8.2v1.4H4.4z|t:M13.6 8.8h2.4l2 2.6h-4.4z","tower":"s:M6.6 21.4V6.2h10.8v15.2z|m:M9 8.4h6v3h-6zM9 13h6v3h-6z|h:M6.6 6.2h10.8v1.6H6.6z|a:M11.1 17.4h1.8v4h-1.8z|t:M5.2 4.4h13.6v1.8H5.2zM11.1 1.6h1.8v2.8h-1.8z","courthouse":"s:M3 8.6L12 3.4l9 5.2v2H3z|s:M4.6 11.8h2.6v6.6H4.6zM10.7 11.8h2.6v6.6h-2.6zM16.8 11.8h2.6v6.6h-2.6z|h:M3 8.6L12 3.4v2.4L4.4 9.4z|a:M4.4 19.4h15.2v1.6H4.4z|t:M2.6 21.4h18.8v1.6H2.6z","city":"s:M2.6 21.4V10.6h5.2v10.8zM9.6 21.4V4.6h5.4v16.8zM16.8 21.4V12.4h4.6v9z|a:M4 12.6h1.4v1.4H4zM4 15.6h1.4v1.4H4zM11 6.6h1.4v1.4H11zM11 9.6h1.4v1.4H11zM11 12.6h1.4v1.4H11zM18.2 14.4h1.4v1.4h-1.4z|h:M9.6 4.6h5.4v1.4H9.6z|t:M11.6 16.6h1.6v4.8h-1.6z","castle":"s:M3 21.4V8.2h3.2v3.2h2.6V8.2h6.4v3.2h2.6V8.2H21v13.2z|m:M9 21.4v-5.4h6v5.4z|a:M5.2 12.4h2v2.6h-2zM16.8 12.4h2v2.6h-2z|h:M3 8.2h3.2v1.6H3zM8.8 8.2h6.4v1.6H8.8zM17.8 8.2H21v1.6h-3.2z|t:M11.4 16.6h1.4v4.8h-1.4z","island":"s:M2.4 17.6c2.4-1 5-1.4 9.6-1.4s7.2.4 9.6 1.4c-1.6 2.4-5 3.6-9.6 3.6s-8-1.2-9.6-3.6z|s:M12.6 15.4V9.2c2.6-2.6 5.4-3.2 8-2.6-.4 3.2-2.4 5.4-5.4 6.2z|a:M13.6 7.2c1.4-1.4 3.2-2 5-1.8-.6 1.6-1.8 2.8-3.4 3.4z|h:M4.6 18.6c2-.6 4.4-1 7.4-1-2.4.8-4.6 1.4-6.4 2z","scorpion":"s:M6.4 12.6c2-2.6 5.4-3.4 8.4-2 1.4.6 2.4 1.6 3 2.8l3.2-1.2c1.2-.4 2.2.8 1.6 1.8-.6 1.2-2 1.8-3.4 1.4l-2.4-.6c-.4 1.2-1.2 2.2-2.4 2.8-2.8 1.4-6.2.6-8-1.8-1-1.2-1.2-2.4-.6-3.6z|m:M6.6 5.4c1.6-1.2 3.8-1.2 5.2.2l1 1-1.6 1.6-1-1c-.6-.6-1.6-.6-2.2 0z|a:M9.4 11.6h2.2v1.8H9.4z|t:M7 15.6l-2 4.4-1.6-.8 2-4.4zM10 16.6l-1 4.6-1.8-.4 1-4.6zM13.4 16.6l1 4.6 1.8-.4-1-4.6zM16.4 15.6l2 4.4 1.6-.8-2-4.4z","swords":"s:M3.2 5.6L15.4 17.8l-2 2L1.2 7.6z|s:M20.8 5.6l-9.4 9.4-2-2 9.4-9.4z|m:M15.6 17.4l1.4-1.4 2.6 2.6c.6.6.6 1.4 0 2s-1.4.6-2 0z|m:M8.4 17.4L7 16l-2.6 2.6c-.6.6-.6 1.4 0 2s1.4.6 2 0z|a:M3.6 3.4l2.4-1.6 1.6 2.4-2.4 1.6zM20.4 3.4L18 1.8l-1.6 2.4 2.4 1.6z|h:M5.4 8.4l8.4 8.4-1 1-8.4-8.4z","lock":"s:M5.6 10.4h12.8v10.4H5.6z|m:M8.6 3.4h6.8c1.6 0 2.8 1.2 2.8 2.8v4.2h-2.8V6.4H8.6v4h-2.8V6.2c0-1.6 1.2-2.8 2.8-2.8z|a:M11 13.4h2v3.4h-2z|h:M5.6 10.4h12.8v1.4H5.6z|t:M9.4 5.4h5.2V7H9.4z","moneybag":"s:M12 4.6c3.4 0 6.6 2.8 8 6.2 1.6 3.8.6 8.2-2.6 10.2-3 1.8-7.8 1.8-10.8 0-3.2-2-4.2-6.4-2.6-10.2 1.4-3.4 4.6-6.2 8-6.2z|m:M9.6 3.2h4.8l1 1.8H8.6z|a:M8.6 12.4h6.8v1.9H8.6z|A:M11.1 10.4h1.8v6h-1.8z|t:M11.1 8.6h1.8v1.8h-1.8z","handshake":"s:M1.8 11.2l4.2-3.2 4.2 1.2 3 2.6 1.4-1 3.6 1.8 3.8-1.4v6.6l-4.4 2.6-4.2-1.6-3 1.6-4.4-2.2z|m:M8.6 13.6l3.4-1.6 3 2.8-2.6 2.2z|a:M10.4 15.4l1.6-1.6 1.6 1.6-1.6 1.6z|h:M2.6 11.6l3.6-2.6 3.2.8-3 2.6z|t:M17 11.8l4-1.4v1.8l-4 1.4z","hammer":"s:M12.6 2.2l9.2 9.2-3.4 3.4-9.2-9.2z|m:M4 9.4l4.6-4.6 6 6-4.6 4.6z|s:M3.2 20.6L9 14.8l2.8 2.8-5.8 5.8z|h:M14.2 3.8l6.8 6.8-1.2 1.2-6.8-6.8z|a:M7.6 11.4l2.8 2.8-1.4 1.4-2.8-2.8z|t:M3.6 19.4l1.8-1.8 2.8 2.8-1.8 1.8z","tophat":"s:M6.4 2.6h11.2v12.6H6.4z|m:M4 15.2h16l1.4 3.4H2.6z|h:M6.4 2.6h2.4v12.6H6.4z|a:M6.4 10.6h11.2v2.2H6.4z|t:M4 15.2h16v1.4H4z","anchor":"s:M11.1 4.6V2.6h-2.4V.8h6.6v1.8h-2.4v2h2.2v1.8h-6.4V4.6z|m:M11.1 6.6h1.8v14.2h-1.8z|s:M6.4 9.4h11.2v1.8H6.4z|a:M3.2 15.4h2.6c0 2.6 2.2 4.6 5.4 4.6v2.2c-4.6 0-8-3-8-6.8z|a:M18.2 15.4h2.6c0 3.8-3.4 6.8-8 6.8v-2.2c3.2 0 5.4-2 5.4-4.6z|t:M9.4 2.2h5.2v1.6H9.4z","moon":"s:M13.6 2.4c-5.4 0-9.6 4.2-9.6 9.6s4.2 9.6 9.6 9.6c2 0 3.8-.6 5.4-1.6-1.8-.4-3.2-1.4-4.2-2.8-2.2-3-1.6-7.4 1.2-9.8 1.2-1 2.6-1.6 3.8-1.8-1.6-1.8-3.8-3.2-6.2-3.2z|m:M11.2 6.6c-2.6 1.4-4 4.6-3.2 7.6.6 2.2 2.4 3.8 4.6 4.4-3.4.6-6.6-1.6-7.2-5-.6-3.4 1.8-6.6 5.8-7z|a:M17.4 8.4h1.8v1.8h-1.8z","shark":"s:M1.6 12.6c3.2-3.4 7.2-5 11.6-5 2.6 0 5 .6 7 1.8l2.2-2v5.4c0 .8-.4 1.4-1.2 1.8-2.6 1.2-5.6 1.8-9 1.8-4.4 0-8-1.4-10.6-3.8z|m:M4.6 15.4c2.8 1.6 6 2.2 9.6 2.2l-3 3.8H7.2z|a:M6.8 10.4h2.4v1.8H6.8z|h:M2.8 11.8c2.8-2.6 6.2-4 10-4.2-4 .8-7.4 2.4-10 4.2z|t:M20 9.4l1.6-1.6v2.8h-1.6z"};
+  var ICON_G = {"home":"s:M4 21V10.4L12 3.4l8 7V21h-5.4v-6.2H9.4V21z|h:M4 10.4L12 3.4l8 7-1.4 1.6L12 5.8 5.4 12z|a:M13.4 21v-6.2h2.2V21z|t:M9.4 21v-2.4h5.2V21z","items":"s:M3.4 8.2L12 3l8.6 5.2v9.6L12 23l-8.6-5.2z|m:M6.6 9.9h10.8v5.4H6.6z|a:M10.4 11.2h3.2v2.8h-3.2z|h:M12 3l8.6 5.2-1.4.9L12 4.6 4.8 9.1 3.4 8.2z|t:M4.8 9.1L12 13.4l7.2-4.3v1.8L12 15.2 4.8 10.9z","awards":"s:M12 2.6l2.6 5.4 5.9.8-4.3 4.1 1.1 5.9L12 16l-5.3 2.8 1.1-5.9L3.5 8.8l5.9-.8z|a:M12 6.2l1.4 3 3.3.4-2.4 2.3.6 3.3-2.9-1.6-2.9 1.6.6-3.3-2.4-2.3 3.3-.4z|t:M9.4 18.4l1 3.6 1.6-1.4 1.6 1.4 1-3.6-2.6.9z","events":"s:M3.6 5.4h16.8v15.2H3.6z|h:M3.6 5.4h16.8v4.2H3.6z|a:M7.4 12.4h3.4v3.4H7.4z|m:M13.2 12.4h3.4v3.4h-3.4z|m:M7.4 17.2h9.2v1.8H7.4z|t:M6.2 3.4h2.2v3.6H6.2zM15.6 3.4h2.2v3.6h-2.2z","crimes":"s:M4.4 10.6C4.4 6.4 7.8 3.6 12 3.6s7.6 2.8 7.6 7v6.2c0 2.4-1.6 3.6-3.6 3.6H8c-2 0-3.6-1.2-3.6-3.6z|m:M6.8 9.4h10.4v3H6.8z|a:M8.2 10.2h3v1.4h-3zM13 10.2h3v1.4h-3z|h:M7 6.4c1.4-1.6 3.2-2.4 5-2.6 1.4-.2 2.8.2 4 1-2.2-.2-5.4.4-9 1.6z|t:M6.6 15.6h10.8v1.6H6.6z","gym":"m:M2.6 10.4h18.8v3.2H2.6z|s:M4.4 5.8h4v12.4h-4zM15.6 5.8h4v12.4h-4z|h:M4.4 5.8h1.5v12.4H4.4zM15.6 5.8h1.5v12.4h-1.5z|a:M9.6 9.2h4.8v5.6H9.6z|t:M1.2 8h2.2v7.8H1.2zM20.6 8h2.2v7.8h-2.2z","attack":"s:M7.6 21.4c-2.4-1.6-3.8-4-3.8-6.8V8.4c0-.9.8-1.6 1.7-1.6s1.7.7 1.7 1.6v3.4h.8V4.6c0-.9.8-1.6 1.7-1.6s1.7.7 1.7 1.6v5.6h.8V3.4c0-.9.8-1.6 1.7-1.6s1.7.7 1.7 1.6v6.8h.8V6c0-.9.8-1.6 1.7-1.6s1.7.7 1.7 1.6v8.6c0 3-1.6 5.6-4.4 7z|a:M8.2 14.4h6.6v2.6H8.2z|h:M9.6 5.4h1v4.8h-1z|t:M7.6 21.4h8.2l-.6 1.6H8.2z","market":"s:M3.8 8.4h16.4L19 21.4H5z|h:M3.8 8.4h16.4l-.2 2H4z|a:M9.4 8.4V7c0-1.5 1.2-2.6 2.6-2.6s2.6 1.1 2.6 2.6v1.4h-1.8V7c0-.5-.4-.8-.8-.8s-.8.3-.8.8v1.4z|m:M8.6 13.4h6.8v5.2H8.6z|t:M10 14.6h4v2.8h-4z","jobs":"s:M2.8 8.4h18.4v11.8H2.8z|h:M2.8 8.4h18.4v3H2.8z|a:M10.2 13.6h3.6v2.4h-3.6z|t:M9 8.4V6.6c0-.9.7-1.6 1.6-1.6h2.8c.9 0 1.6.7 1.6 1.6v1.8h-1.8V6.8h-2.4v1.6z","education":"s:M2.2 9L12 4.4 21.8 9 12 13.6z|m:M5.4 11.6l6.6 3.2 6.6-3.2v4.8L12 19.6l-6.6-3.2z|h:M2.2 9L12 4.4v2.1L3.9 9.4z|a:M11.2 6.6h1.6v5.4h-1.6z|t:M19.6 9.8h1.5v5.4l-2.2 1-.7-1.4 1.4-.6z","property":"s:M3 21V9.2L12 3l9 6.2V21z|h:M3 9.2L12 3l9 6.2-.9 1.4L12 5 3.9 10.6z|m:M10.2 21v-6.4h3.6V21z|a:M6 12.4h3v3H6zM15 12.4h3v3h-3z","travel":"s:M12 1.6c.7 0 1.2.6 1.2 1.3v4.6l8.2 5.4v2.6l-8.2-2.2v3.9l2.8 2.1v2.1L12 20.2l-4 1.2v-2.1l2.8-2.1v-3.9l-8.2 2.2v-2.6l8.2-5.4V2.9c0-.7.5-1.3 1.2-1.3z|h:M11.2 2.6h1.6v4.4h-1.6z|a:M10 12.2h4v2h-4z","faction":"s:M5.4 21V3.2h13.2l-2.8 5.4 2.8 5.4H7.2V21z|h:M7.2 3.2h11.4l-2.4 4.6-9 .4z|a:M7.2 9.6h8.2l1 1.4H7.2z|m:M3.4 3.2h2.6v19.4H3.4z","armory":"s:M12 2.2l8.6 3.4v7.2c0 4.8-3.4 7.9-8.6 9.6-5.2-1.7-8.6-4.8-8.6-9.6V5.6z|m:M12 4.4l6.8 2.7v5.7c0 3.5-2.4 5.8-6.8 7.3-4.4-1.5-6.8-3.8-6.8-7.3V7.1z|h:M12 2.2l8.6 3.4v2.2L12 4.5z|a:M12 8.4l4 4.4-1.6 1.6-2.4-2.6-2.4 2.6-1.6-1.6z|A:M11.1 13.4h1.8v2.8h-1.8z","jail":"s:M4.6 3.4h14.8v17.2H4.6z|m:M7 5.6h1.8v12.8H7zM11.1 5.6H13v12.8h-1.9zM15.2 5.6h1.8v12.8h-1.8z|a:M7 10.8h10v1.6H7z|h:M4.6 3.4h14.8v1.6H4.6z","hospital":"s:M4 3.4h16v17.2H4z|m:M7.4 6.6h9.2v10.8H7.4z|a:M10.6 8.6h2.8v3.4h3.4v2.8h-3.4v3.4h-2.8v-3.4H7.2v-2.8h3.4z|h:M4 3.4h16v1.4H4z","missions":"s:M12 2.6c5.2 0 9.4 4.2 9.4 9.4s-4.2 9.4-9.4 9.4S2.6 17.2 2.6 12 6.8 2.6 12 2.6z|m:M12 5.4c3.6 0 6.6 3 6.6 6.6s-3 6.6-6.6 6.6S5.4 15.6 5.4 12 8.4 5.4 12 5.4z|a:M12 8.4c2 0 3.6 1.6 3.6 3.6s-1.6 3.6-3.6 3.6S8.4 14 8.4 12 10 8.4 12 8.4z|t:M11.1 1h1.8v2.6h-1.8zM11.1 20.4h1.8V23h-1.8zM1 11.1h2.6v1.8H1zM20.4 11.1H23v1.8h-2.6z","newspaper":"s:M3.2 5.6h13.4v13.4H3.2z|m:M16.6 8.2h2.4c1 0 1.8.8 1.8 1.8v6.6c0 1.2-1 2.2-2.2 2.2h-2z|a:M5.2 7.6h6.4v4.6H5.2z|t:M5.2 13.6h9.4v1.5H5.2zM5.2 16.1h6.6V17.6H5.2z","hof":"s:M3.2 20.4l1.4-12 4.6 4 2.8-7.2 2.8 7.2 4.6-4 1.4 12z|h:M4.4 9.6l4.4 3.8 3.2-6.6v10.4H4.9z|a:M4.6 21.4h14.8v1.6H4.6z|A:M11.1 12.6h1.8v3.4h-1.8z","bank":"s:M2.6 21V9.4L12 3.4l9.4 6V21z|h:M2.6 9.4L12 3.4l9.4 6-1 1.6L12 5.4 3.6 11z|m:M6.2 12.4h2.2v6.2H6.2zM10.9 12.4h2.2v6.2h-2.2zM15.6 12.4h2.2v6.2h-2.2z|a:M10.9 12.4h2.2v2H10.9z|t:M2.6 19.2h18.8v1.8H2.6z","more":"s:M3.6 5.2h16.8v13.6H3.6z|m:M3.6 5.2h16.8v3.2H3.6z|h:M3.6 5.2h16.8v1H3.6z|a:M6.2 12h3.2v3.4H6.2zM10.4 12h3.2v3.4h-3.2zM14.6 12h3.2v3.4h-3.2z","saw":"s:M3.4 9.4h6.2l2 5.2-2 5.2H3.4z|h:M4.8 10.8h4v7.6h-4z|s:M11.6 11.6h4.8v2.2h-4.8z|m:M17.4 11.6h3.4l-1 2.2h-2.4z|a:M17.8 13.8l1.8 3.6-1.8.9-1.8-3.6z|t:M5.6 7.2h2.4v2.2H5.6z","coat":"s:M8.2 3.2l3.8 2.4 3.8-2.4 4.2 3.4-2.2 4.2v11H6.2v-11L4 6.6z|m:M12 5.6v16.2M9.2 10h5.6v2H9.2z|h:M8.2 3.2l1.4 1.2-1.2 2-1.4-1.2z|a:M10.6 13.4h2.8V16h-2.8z|t:M10.6 7.4h2.8v1.8h-2.8z","vest":"s:M8.4 3.2h2.8l.8 2.2h.2l.8-2.2h2.8l3.2 3v12.2l-4.4 2.4-4-.4-4 .4-4.4-2.4V6.2z|m:M12 5.4v14.6|h:M8.4 3.2h2.8l-.6 3.4H8.2zM15.6 3.2h-2.8l.6 3.4h2.4z|a:M5.4 9.6h2.6v4.2H5.4zM16 9.6h2.6v4.2H16z|A:M11.1 10.2h1.8v5h-1.8z","robot":"s:M5.4 7.6h13.2c1 0 1.8.8 1.8 1.8v8.4c0 1-.8 1.8-1.8 1.8H5.4c-1 0-1.8-.8-1.8-1.8V9.4c0-1 .8-1.8 1.8-1.8z|m:M7.8 11h3.2v3H7.8zM13 11h3.2v3H13z|a:M7.8 11h3.2v3H7.8zM13 11h3.2v3H13z|t:M11.1 2.4h1.8v3.4h-1.8z|h:M5.4 7.6h13.2v1.6H5.4z|m:M9.4 16.4h5.2v1.6H9.4z","syringe":"s:M4.2 19.8l4-4M2.6 21.4l2.2-2.2|m:M7.8 16.2l9.6-9.6 2 2-9.6 9.6z|h:M17.4 6.6l2-2 2 2-2 2z|a:M8.6 16.6l1.4 1.4-2 2-1.4-1.4z|t:M11.4 12.2l1.4 1.4-1.6 1.6-1.4-1.4z","droplet":"s:M12 2.2c3.6 4 6.2 7 6.2 10.6 0 3.6-2.8 6.4-6.2 6.4s-6.2-2.8-6.2-6.4C5.8 9.2 8.4 6.2 12 2.2z|h:M8.4 12.4c0-1.8 1-3.6 2.4-5.2-1.2 2-1.6 3.8-1.4 5.4z|a:M9.6 15.2h4.8v1.6H9.6z","pill":"s:M3.4 13.4l10-10c1.6-1.6 4-1.6 5.6 0l1.6 1.6c1.6 1.6 1.6 4 0 5.6l-10 10c-1.6 1.6-4 1.6-5.6 0l-1.6-1.6c-1.6-1.6-1.6-4 0-5.6z|h:M5.2 11.6l9.8-9.8 2 2-9.8 9.8z|a:M11.1 8.4l4.5 4.5-2 2-4.5-4.5z","cup":"s:M5.6 6.4h10.8l-1.4 14.2H7z|m:M16.4 8.6h2.8c1 0 1.8.8 1.8 1.8v2.4c0 2-1.6 3.4-3.6 3.4h-1.6|h:M6.8 6.4h2.2v14.2H6.8z|a:M8.6 10.2h5.4v2.2H8.6z|t:M4.4 21.4h13.2v1.6H4.4z|A:M12.4 2.4h1.6v3.2h-1.6z","ticket":"s:M2.8 7.4h18.4v3.2c-1.4 0-2.4 1.1-2.4 2.4s1 2.4 2.4 2.4v3.2H2.8v-3.2c1.4 0 2.4-1.1 2.4-2.4s-1-2.4-2.4-2.4z|m:M7.4 7.4h1.8v11.2H7.4z|a:M11.4 10.4h6.6v1.8h-6.6zM11.4 14h4.4v1.8h-4.4z|t:M3.6 8.2h3V10h-3z","teddy":"s:M7.4 5.2a2.2 2.2 0 1 0 0 4.4 2.2 2.2 0 0 0 0-4.4zM16.6 5.2a2.2 2.2 0 1 0 0 4.4 2.2 2.2 0 0 0 0-4.4z|s:M12 6.6c4 0 6.8 2.8 6.8 6.4 0 3.6-2.6 6-6.8 6s-6.8-2.4-6.8-6c0-3.6 2.8-6.4 6.8-6.4z|m:M9 12.4h2v1.8H9zM13 12.4h2v1.8h-2z|a:M11.1 15.4h1.8V17h-1.8z|t:M10.6 18.6h2.8v1.6h-2.8z","moai":"s:M6.4 3.2h11.2c1.4 0 2.4 1 2.4 2.4v13.2c0 1.2-1 2.2-2.2 2.2H6.2C5 21 4 20 4 18.8V5.6c0-1.4 1-2.4 2.4-2.4z|m:M7.4 6.6h9.2v3.2H7.4z|h:M7.4 6.6h2.4v3.2H7.4z|a:M8.6 12.4h6.8v2.6H8.6z|A:M10.4 16.4h3.2v2H10.4z","ring":"s:M12 9.4c4 0 7.2 3.2 7.2 7.2S16 23.8 12 23.8 4.8 20.6 4.8 16.6 8 9.4 12 9.4z|m:M12 11.6c2.8 0 5 2.2 5 5s-2.2 5-5 5-5-2.2-5-5 2.2-5 5-5z|a:M12 13.6c1.6 0 3 1.4 3 3s-1.4 3-3 3-3-1.4-3-3 1.4-3 3-3z|h:M9.6 3.4l2.4-2 2.4 2-1.2 4.6h-2.4z|A:M11.2 6.4h1.6v3h-1.6z","bulb":"s:M12 2.2a6.4 6.4 0 0 1 3.4 11.8v2.4H8.6v-2.4A6.4 6.4 0 0 1 12 2.2z|m:M8.6 17.4h6.8v1.8H8.6zM9.4 20.2h5.2v1.8H9.4z|h:M9.4 6.4c.8-1.2 2-1.8 3.2-1.8-1.6.6-2.6 1.6-3.2 3z|a:M10.6 9.6h2.8v4.4h-2.8z","coin":"s:M12 2.6c5.2 0 9.4 4.2 9.4 9.4s-4.2 9.4-9.4 9.4S2.6 17.2 2.6 12 6.8 2.6 12 2.6z|h:M12 4.6c4 0 7.4 3.4 7.4 7.4l-2 .2c0-3-2.4-5.6-5.4-5.6z|a:M10.4 8.4h3.2v7.2h-3.2z|A:M11.2 6h1.6v12h-1.6z","gem":"s:M12 2.2l7.4 4.6 2.2 5.6L12 22 1.8 12.4 4 6.8z|h:M12 2.2l3.6 4.6L12 22 8.4 6.8z|a:M4.6 10.2h14.8v1.8H4.6z|A:M6.4 6.6h4L12 9H7.2z","box":"s:M3.4 7.2h17.2v13.6H3.4z|m:M3.4 7.2l3.2-3.6h10.8l3.2 3.6z|h:M3.4 7.2h17.2v1.8H3.4z|a:M10.4 7.2h3.2v6.4h-3.2z|t:M3.4 12.6h17.2v1.4H3.4z","wine":"s:M7.4 2.6h9.2l-.8 7.2c-.2 2.2-1.8 3.6-3.8 3.6s-3.6-1.4-3.8-3.6z|m:M11.1 13.4h1.8v5.4h-1.8z|s:M7.4 20.4h9.2v2.4H7.4z|h:M8.6 3.8h2.4l-.4 4.2H8.8z|a:M8 8.4h8v1.6H8z","trophy":"s:M6.4 3.2h11.2v5.2c0 3.6-2.4 6-5.6 6s-5.6-2.4-5.6-6z|m:M6.4 4.4H3.2v2.8c0 2.2 1.4 3.6 3.6 3.6M17.6 4.4h3.2v2.8c0 2.2-1.4 3.6-3.6 3.6|a:M11.1 13.6h1.8v4.4h-1.8z|t:M7.4 18h9.2v2.2H7.4zM6 20.8h12v2.2H6z|h:M7.6 3.2h2.2v4h-2.2z","chain":"s:M4.2 9.4h5.6c1.4 0 2.6 1.2 2.6 2.6s-1.2 2.6-2.6 2.6H4.2C2.8 14.6 1.6 13.4 1.6 12s1.2-2.6 2.6-2.6zM14.2 9.4h5.6c1.4 0 2.6 1.2 2.6 2.6s-1.2 2.6-2.6 2.6h-5.6c-1.4 0-2.6-1.2-2.6-2.6s1.2-2.6 2.6-2.6z|m:M9.4 11.1h5.2v1.8H9.4z|a:M3.2 11.1h4.4v1.8H3.2z|A:M16.4 11.1h4.4v1.8h-4.4z","chart":"s:M3.4 13.4h3.2v7.4H3.4zM9 8.6h3.2v12.2H9z|m:M14.6 3.4h3.2v17.4h-3.2z|a:M2.2 21.2h19.6v1.8H2.2z|h:M9.4 9.6h1.2v4.4H9.4z|t:M14.8 4.4h1.2v5h-1.2z","glove":"s:M7.4 21.4c-2.6-1.6-4-4.2-4-7V8.4c0-1 .8-1.8 1.8-1.8s1.8.8 1.8 1.8v3.2h.8V4.4c0-1 .8-1.8 1.8-1.8s1.8.8 1.8 1.8v6.2h.8V3.4c0-1 .8-1.8 1.8-1.8s1.8.8 1.8 1.8v7.2h.8V6.2c0-1 .8-1.8 1.8-1.8s1.8.8 1.8 1.8v8.6c0 3-1.8 5.6-4.6 6.8z|m:M4.4 15.4h11.4v2.4H4.4z|a:M6.4 13.4h4.2v3.4H6.4z|t:M11.6 18.6h4.2v1.8h-4.2z","store":"s:M3 9.4h18v12.2H3z|m:M2.2 4.6h19.6l1 4.8H1.2z|h:M4.4 9.4h4v6.2h-4z|a:M10.4 11.4h3.2v5.4h-3.2z|t:M15.4 9.4h4v4.2h-4z|A:M4.4 17.4h15.2V21H4.4z","axe":"s:M11.4 21.4l-1.8-1.8L18 5.2l1.8 1.8z|m:M14.4 2.4l7 7-3.4 3.4-7-7z|h:M16 3.8l5.6 5.6-1.4 1.4-5.6-5.6z|a:M9.4 15.4l2.2 2.2-1.6 1.6-2.2-2.2z|t:M3.4 19.2l2.6-2.6 2.2 2.2-2.6 2.6z","check":"s:M3.2 11.2l4.6-4.6 4.4 4.4 7.4-7.4 2.6 2.6-10 10z|h:M4.6 11.2l3.2-3.2 1.4 1.4-3.2 3.2z|a:M13.4 15.6h8v2.4h-8z","pin":"s:M12 2.2c3.6 0 6.6 3 6.6 6.6 0 4.6-6.6 12.2-6.6 12.2S5.4 13.4 5.4 8.8c0-3.6 3-6.6 6.6-6.6z|m:M12 6c1.6 0 2.8 1.2 2.8 2.8S13.6 11.6 12 11.6 9.2 10.4 9.2 8.8 10.4 6 12 6z|a:M11.1 16.4h1.8v3.2h-1.8z|h:M8.4 5.6c.8-1 2-1.6 3.2-1.6-1.4.6-2.4 1.4-3.2 2.6z","folder":"s:M2.6 6.4h6.6l2 2.4h10.2v12.4H2.6z|m:M2.6 10.4h18.8v10.8H2.6z|h:M2.6 6.4h6.6l2 2.4H2.6z|a:M5.4 13.4h7.2v1.8H5.4zM5.4 16.4h4.8v1.8H5.4z|t:M17.4 12.4h2.6v4h-2.6z","cash":"s:M2.4 6.2h19.2v11.6H2.4z|m:M5 8.6h6.4v6.8H5z|h:M2.4 6.2h19.2v1.6H2.4z|a:M13.6 10h2.8v2.6h-2.8zM17.4 10h2.8v2.6h-2.8z|t:M13.6 14h6.6v1.6h-6.6z","siren":"s:M6.4 20.6c-2.4 0-4.2-1.8-4.2-4.2v-4.6C2.2 7.4 6.6 3.4 12 3.4s9.8 4 9.8 8.4v4.6c0 2.4-1.8 4.2-4.2 4.2z|m:M5.6 13.4h12.8v4.2H5.6z|a:M6.6 14.4h3.6v3.2H6.6z|A:M11.4 14.4h3.6v3.2h-3.6z|h:M8.4 6.4c1-1 2.4-1.6 3.8-1.8-1.6.8-2.8 1.6-3.6 2.8z|t:M3 21.4h18v1.6H3z","grenade":"s:M9.4 9.6h5.2c1.7 0 3 1.3 3 3v3.8c0 2.7-2.1 4.8-4.8 4.8h-1.1c-2.7 0-4.8-2.1-4.8-4.8v-3.8c0-1.7 1.3-3 3-3z|h:M10.4 6.4h3.2v3.4h-3.2z|a:M13.4 3.8h5.4v1.8h-5.4z|t:M19 5.6h2.2v1.6h-2.2z|m:M10.6 12.8h2.4v2.4h-2.4z|s:M8.6 7.6h7.4v1.6H8.6z","w_melee":"s:M3 20.8l4.2-4.2 2.6 2.6-4.2 4.2z|s:M7.6 16.4L16.4 5c1.2-1.6 3.2-1.9 4.2-.7l.6.8c.8 1.1.3 2.8-.9 4.3l-9 10.3z|h:M10.6 12.6l6.4-8.6 1.1.9-6.1 9.2z|m:M15 18.6l3.4-3.4 2.4 2.4-3.4 3.4z|t:M14.4 13.6l2.6 2.6-1.2 1.2-2.6-2.6z|a:M12.4 17.2l2.4 2.4-1.5 1.5-2.4-2.4z","w_long":"s:M1.8 11.4h3.4v2.8H1.8z|s:M5 10.2h3.4v4.4H5z|s:M8.2 9.4h9.2v4.6H8.2z|m:M17.2 10.2h4.4v2.2h-4.4z|m:M21.4 9.8h1.6v3h-1.6z|h:M9 9.4h6.6v1.2H9z|a:M9.6 11.4h2.8v1.8H9.6z|m:M10.4 14h3.2l-.5 4.2h-2.7z|m:M14.6 14h2.6l-1.2 4.4h-2.4z|t:M15.6 12.6h2l-.6 1.6h-1.8z|m:M9.6 12.4h2.2v1.6H9.6z","w_short":"s:M3.2 6.6h14.4v5H3.2z|m:M17.6 7.4h3.2v3.4h-3.2z|h:M4 6.6h9.6v1.3H4z|a:M5.6 8h3.2v2.2H5.6z|s:M10.6 11.6h4.2l-2.3 8.4H8.6z|t:M9.2 12.6h2v2.4H9.2z|m:M6.8 15.2h1v2.6h-1z|t:M14.6 6.6h1.4v1.6h-1.4z|m:M11 19.4h3.4l.4 1.6h-3.4z","w_melee_h":"t:M9.2 14.4l2.6 2.6-2.2 2.6-2.6-2.6z","w_melee_m":"a:M13.6 15.8l2 2-1.6 1.8-2-2z","w_melee_x":"A:M16.6 6.4l2-2 1.4 1.4-2 2z","w_long_h":"t:M11 6.8h6.2v2.4H11zM11.6 9.2h1.4v1.2h-1.4zM15.2 9.2h1.4v1.2h-1.4z","w_long_m":"m:M10.6 14.2h3.4l-.5 4h-2.8z","w_long_x":"a:M20.2 8.6h2.2v1.4h-2.2zM20.2 13.4h2.2v1.4h-2.2z","w_short_h":"t:M9.4 4.4h5.4v2H9.4zM10 6.4h1.2v.8h-1.2zM12.8 6.4H14v.8h-1.2z","w_short_m":"a:M12 12.6h1.8l-1 3.4h-1.6z","w_short_x":"m:M18.6 11.2h2.2v1.4h-2.2z","run":"s:M14.6 3.2a2.1 2.1 0 1 0 0 4.2 2.1 2.1 0 0 0 0-4.2z|s:M9.4 8.2l3.6-1.2 2.4 2.6 3 1-1 2.2-3.6-1.4-1.4 3 3.2 3.4-1.6 4.2-2.4-.9 1.2-3.2-4.4-4.2z|a:M6.4 13.2h2.6l2.6 3.6-2.2 1.4z|t:M15.6 16.8l2.4-1 1.4 3.4-2.4 1z","bandage":"s:M8.8 2.6l12.6 12.6-6.2 6.2L2.6 8.8z|m:M11.8 5.6l6.6 6.6-4.6 4.6L7.2 10.2z|a:M9.4 8.4l2.2 2.2-1.6 1.6-2.2-2.2zM12.6 11.6l2.2 2.2-1.6 1.6-2.2-2.2z","book":"s:M2.8 4.2h8.4c1 0 1.6.6 1.6 1.6v14c0-.9-.7-1.5-1.6-1.5H2.8z|s:M21.2 4.2h-8.4c-1 0-1.6.6-1.6 1.6v14c0-.9.7-1.5 1.6-1.5h8.4z|h:M3.8 5.4h6.6v1.4H3.8z|a:M17.6 6.8h2.2v7.6h-2.2z","bolt":"s:M13.4 2L5.4 13.6h5l-1.8 8.4 8.2-11.8h-5.2z|h:M12.6 4.6l-3.4 5h3.4z|a:M11 15.4h3.4l-2 3z","brain":"s:M12 4.2c1.2-1.6 4.6-1.8 5.6.6 2.2.4 3.4 2.2 3.4 4.2 1.6 1.2 1.6 3.6.4 4.8.6 3.2-2.2 5.6-5 4.6-1.2 1.6-4 1.8-5.2 0-2.8 1-5.6-1.4-5-4.6-1.2-1.2-1.2-3.6.4-4.8 0-2 1.2-3.8 3.4-4.2 1-2.4 4.4-2.2 5.6-.6z|m:M12 7.6v9.6M9 9.4c1.4.4 2 1.4 2 2.6M15 9.4c-1.4.4-2 1.4-2 2.6M9.4 14.4c1.2.2 1.8 1 1.8 2M14.6 14.4c-1.2.2-1.8 1-1.8 2|a:M11.2 5.2h1.6v3h-1.6z","heart":"s:M12 21.2C6.6 17.6 3 14.4 3 10.2 3 7 5.4 4.4 8.4 4.4c1.6 0 3 .8 3.6 2 .6-1.2 2-2 3.6-2 3 0 5.4 2.6 5.4 5.8 0 4.2-3.6 7.4-9 11z|h:M6.6 6.8c1.2-.6 2.4-.2 3 .8l-3.6 3.6c-.6-1.6-.4-3.6.6-4.4z|a:M14.6 9.2h2.4v2.4h-2.4z","meat":"s:M15.6 2.8c3 0 5.6 2.4 5.6 5.4 0 2.2-1.4 3.6-2.6 5.2-.6.8-.6 1.8-1.4 2.8L12.4 21c-2.6 1.4-5.6.4-6.6-2-1-2.2 0-4.6 2.2-5.4l4-1.4c.6-.2 1-.6 1.4-1.2l.4-4.4c.2-2.2 1-3.8 1.8-3.8z|m:M13.6 14.6l4.6 4.6-2 2-4.4-4.6z|h:M16.8 5.2c1.4 0 2.4 1 2.4 2.2l-4.2 1c0-1.8.6-3.2 1.8-3.2z|t:M9 16.4l2.4-1 1 2.4-2.6.8z","watch":"s:M12 3.2c4.8 0 8.8 4 8.8 8.8s-4 8.8-8.8 8.8S3.2 16.8 3.2 12 7.2 3.2 12 3.2z|m:M12 5.8c3.4 0 6.2 2.8 6.2 6.2S15.4 18.2 12 18.2 5.8 15.4 5.8 12 8.6 5.8 12 5.8z|a:M11.1 7.4h1.8v4.2h3v1.8h-4.8z|t:M9.8 1.2h4.4v1.9H9.8zM9.8 20.9h4.4v1.9H9.8z","info":"s:M12 2.6c5.2 0 9.4 4.2 9.4 9.4s-4.2 9.4-9.4 9.4S2.6 17.2 2.6 12 6.8 2.6 12 2.6z|m:M12 5.4c3.6 0 6.6 3 6.6 6.6s-3 6.6-6.6 6.6S5.4 15.6 5.4 12 8.4 5.4 12 5.4z|a:M11 7.2h2v2.2h-2zM11 10.8h2v6h-2z","purse":"s:M3.4 9.4h17.2l-1.6 11.2H5z|h:M3.4 9.4h17.2l-.2 1.6H3.6z|a:M9.4 9.4V7.8c0-1.4 1.2-2.4 2.6-2.4s2.6 1 2.6 2.4v1.6h-1.9V7.8c0-.4-.3-.6-.7-.6s-.7.2-.7.6v1.6z|m:M9.6 14.2h4.8v3.6H9.6z|t:M10.8 15.2h2.4v1.6h-2.4z","car":"s:M2.6 15.2l1.4-5.4c.4-1.4 1.4-2.2 2.8-2.2h10.4c1.4 0 2.4.8 2.8 2.2l1.4 5.4v3.2H2.6z|m:M5.4 12h13.2l-.9-2.6c-.2-.6-.6-.9-1.2-.9H7.5c-.6 0-1 .3-1.2.9z|h:M6 9.6h9.2l.5 1.4H5.6z|a:M4.4 15.4h2.6V17H4.4zM17 15.4h2.6V17H17z|t:M9.4 18.6h1.6v2.2H9.4zM13 18.6h1.6v2.2H13z","id":"s:M2.8 5h18.4v14H2.8z|m:M5.4 8.2h4.4v7.6H5.4z|h:M11.4 8.4h7.2v1.6h-7.2z|t:M11.4 11.4h7.2v1.6h-7.2z|a:M11.4 14.4h4.6V16h-4.6z|m:M7.6 12.6a1.8 1.8 0 1 0 0-3.6 1.8 1.8 0 0 0 0 3.6zM5.9 14.8c0-1 1.5-1.4 1.7-1.4h.1c.2 0 1.7.4 1.7 1.4z","glasses":"s:M2.4 9.6h7.6c.6 0 1 .4 1 1v2.2c0 2.2-1.4 3.6-3.6 3.6H6c-2.2 0-3.6-1.4-3.6-3.6zM14 9.6h7.6v3.2c0 2.2-1.4 3.6-3.6 3.6h-1.4c-2.2 0-3.6-1.4-3.6-3.6v-2.2c0-.6.4-1 1-1z|m:M10 11.4h4v1.6h-4z|h:M3.6 10.6h5.2v1.4H3.6zM15.2 10.6h5.2v1.4h-5.2z|a:M4.8 12.8h2.4v1.8H4.8zM16.4 12.8h2.4v1.8h-2.4z","bat":"s:M2.2 8.4c2.6-.4 4.4.6 6 2.2.8.8 1.4 1 2.2 1 .8 0 1.4-.2 2.2-1 1.6-1.6 3.4-2.6 6-2.2 1.4.2 2.2 1.4 1.8 2.6-.4 1.6-2 2.2-3.4 3-1.6.8-2 1.6-2.4 3.4-.2 1.4-1.4 2.2-2.6 1.6-.8-.4-1-1.2-1.6-1.2s-.8.8-1.6 1.2c-1.2.6-2.4-.2-2.6-1.6-.4-1.8-.8-2.6-2.4-3.4-1.4-.8-3-1.4-3.4-3-.4-1.2.4-2.4 1.8-2.6z|a:M7.4 10.2h2.2v1.8H7.4zM14.4 10.2h2.2v1.8h-2.2z|t:M11.1 11.6h1.8v3.6h-1.8z","lion":"s:M4.6 4.2l3.2 2.2c2.6-1 6-1 8.6 0l3.2-2.2-.6 4.4c.9 1.4 1.4 3 1.4 4.8 0 4.6-3.9 7.6-8.8 7.6S3.4 17.8 3.4 13.2c0-1.8.5-3.4 1.4-4.8z|m:M7.6 12.2h2.6v1.8H7.6zM13.8 12.2h2.6v1.8h-2.6z|a:M10.6 15.6h2.8l-1.4 1.6z|h:M6.6 6.6c.8-1.2 2.6-2 4.4-2.2-1.6.8-2.8 1.8-3.4 3.2z|t:M9.6 17.4h4.8v1.4H9.6z","wolf":"s:M5.6 3.4l3.6 2.6c1.8-.6 3.8-.6 5.6 0l3.6-2.6-.4 5.2c.6 1.2 1 2.6 1 4 0 4.4-3.2 7.4-7 7.4s-7-3-7-7.4c0-1.4.4-2.8 1-4z|m:M8 11.8h2.4v1.6H8zM13.6 11.8H16v1.6h-2.4z|a:M10.8 15.2h2.4v1.4h-2.4z|t:M9.4 18.2h5.2v1.4H9.4z|h:M6.8 6.4c.6-1 1.8-1.8 3-2.2-1 1-1.8 2-2.2 3.2z","snake":"s:M17.6 3.2c2 0 3.6 1.4 3.6 3.4 0 2.6-2.4 3.4-4.8 3.8-2.4.4-4.6.8-6 2.2-1.2 1.2-1.4 3-.4 4.2.8 1 2.2 1.4 3.8 1.2 1.6-.2 3.2-.8 4.6-1.8l1.4 2.6c-1.8 1.2-4 2-6.2 2.2-3 .4-5.6-.8-6.8-2.8-1.6-2.6-.8-5.6 1.4-7.6 2-1.8 4.8-2.4 7.4-2.8 1.4-.2 2.6-.6 2.6-1.4 0-.6-.6-1-1.4-1z|a:M19 5.2h1.8v1.8H19z|h:M8.4 6.2c1.4-.6 3-.8 4.4-.8-1.4.6-2.8 1-4 1.8z|t:M19.6 18.6l1.8 2.6-2.6-.6z","boar":"s:M17.6 5.4c2.2 1 3.6 3 3.6 5.4 0 4-3.9 7-9.2 7-5 0-8.8-2.8-8.8-6.4 0-1.4.6-2.6 1.6-3.6L2.4 5.4l5.4 1.4c1.2-.4 2.6-.6 4-.6 1.8 0 3.4.4 4.8 1z|m:M6.4 9.6h2.6v1.8H6.4zM11.6 9.6h2.6v1.8h-2.6z|a:M8.4 13.4h5.2v1.8H8.4z|t:M15.4 13.2l2.4-1.4.6 1.6-2.4 1.4zM3.6 3.6l1.6 3.4-2.6.6z","club":"s:M3 20.8l3.6-3.6 2.4 2.4-3.6 3.6z|s:M8.4 15.6l1.8-2.6c-.8-1.4-.6-3.2.6-4.4l3-3c1-1 2.4-1.4 3.6-1.4l2.6 2.6c0 1.2-.4 2.6-1.4 3.6l-3 3c-1.2 1.2-3 1.4-4.4.6z|a:M12.4 10.2l1.8 1.8-1.4 1.4-1.8-1.8z|t:M15.6 18.4l3.2-3.2 2.2 2.2-3.2 3.2z","beer":"s:M4.6 5.4h10.8v15.2H4.6z|m:M15.4 8.6h3.2v3.4h-3.2z|h:M5.8 5.4h2v15.2h-2z|a:M7.8 8.6h6.4v2.6H7.8z|t:M7.8 13.4h6.4v1.8H7.8z|m:M4.6 3.4h10.8v2H4.6z|t:M7.4 20.6h4.6v1.4H7.4z","leaf":"s:M20.6 3.4c0 9.2-4.4 15-11.6 15-1.6 0-3-.4-4.2-1 0-8.6 5-12 10.4-12.6z|m:M4.8 17.4c1.2-4.6 4-8 8.4-10.2-3.6 3-6.2 6.4-7.2 10.2z|a:M14.4 6.2h3v2.6h-3z|h:M2.6 21.4L9 13l1.6 1.6-5.6 7z","cart":"s:M2.2 4h3.4l1 3.4h14.6l-2.6 8.2H7.4z|m:M7.4 15.6h11l.6 2H6.8z|a:M6.6 7.4h16l-2.4 7.4H8z|t:M9.6 19.4a1.8 1.8 0 1 0 0 3.6 1.8 1.8 0 0 0 0-3.6zM17 19.4a1.8 1.8 0 1 0 0 3.6 1.8 1.8 0 0 0 0-3.6z","medal":"s:M8.4 2.2h7.2l1.4 6.2-5 3.4-5-3.4z|m:M9.6 2.2l2.4 5.4 2.4-5.4z|s:M12 9.4c3.4 0 6.2 2.8 6.2 6.2s-2.8 6.2-6.2 6.2-6.2-2.8-6.2-6.2S8.6 9.4 12 9.4z|a:M12 12l1.4 3 3.2.4-2.4 2.2.6 3.2-2.8-1.6-2.8 1.6.6-3.2-2.4-2.2 3.2-.4z","stethoscope":"s:M4.6 2.6h2.4v6.6c0 2.6 1.8 4.4 4.4 4.4s4.4-1.8 4.4-4.4V2.6h2.4v6.6c0 3.8-2.6 6.6-6.2 6.8v2.6c0 1.4 1.2 2.4 2.6 2.4 1.2 0 2.2-.8 2.4-1.8l1.8.6c-.4 2-2.2 3.4-4.2 3.4-2.6 0-4.6-2-4.6-4.6v-2.6C6.8 17 4.2 14.2 4.2 10.4z|a:M15.4 13.2h2.6v2.6h-2.6z|h:M4.6 2.6h1v3.4h-1zM18.2 2.6h1v3.4h-1z|t:M4.6 2.2h2.4v1.4H4.6zM17 2.2h2.4v1.4H17z","scales":"s:M11.1 2.2h1.8v2.6h6v1.8H5.1V4.8h6z|m:M11.1 4.2h1.8v17.6h-1.8z|s:M2.6 8.2h18.8v1.8H2.6z|s:M2.6 10l3.6 6.4h-7.2z|s:M21.4 10l3.6 6.4h-7.2z|a:M9.4 7.4h1.8v1.8H9.4zM13 7.4h1.8v1.8H13z|t:M2.6 17.4h7.2v1.6H2.6zM14.2 17.4h7.2v1.6h-7.2zM8.6 21.4h6.8V23H8.6z","microscope":"s:M9.6 2.6h5.2c1 0 1.8.8 1.8 1.8v1.2l-2.2 5.4h-4.4L7.8 5.6V4.4c0-1 .8-1.8 1.8-1.8z|m:M12.6 11.2h3.4c2.6 0 4.6 2 4.6 4.6 0 2.4-1.8 4.4-4.2 4.6H7.4v-2.4h9c1.2 0 2.2-1 2.2-2.2 0-1.2-1-2.2-2.2-2.2h-3.8z|s:M3.4 20.8h17.2v1.8H3.4z|a:M4.2 10.4h6.2v2H4.2z|t:M13.6 6.6l2.2-1.2 2.4 4.6-2.2 1.2z","flask":"s:M9.4 2.2h5.2v1.6l-1 1.4v4.6l5.4 8.4c.8 1.2 0 2.8-1.4 2.8H6.4c-1.4 0-2.2-1.6-1.4-2.8l5.4-8.4V5.2l-1-1.4z|a:M7.6 14.4h8.8l2 3.2H5.6z|h:M9.6 3.6h1.2v5.2l-1.2 1.8z|t:M8.2 2.2h7.6v1.6H8.2z|A:M10.4 9.6h1.4v2h-1.4z","laptop":"s:M4.6 4.6h14.8v10.2H4.6z|m:M6.6 6.6h10.8v6.2H6.6z|s:M2.6 15.4h18.8l1.6 3.4H1z|h:M6.6 6.6h10.8v1.4H6.6z|a:M8.6 16.2h6.8v1.4H8.6z|t:M11.1 19.4h1.8v.8h-1.8z","van":"s:M2.6 6.4h11.2c1 0 1.8.4 2.4 1.2l3.4 4.2c.4.4.6 1 .6 1.6v4.6H2.6z|m:M4.4 8.2h8.2v5.2H4.4z|a:M3 18.2h2.8v2.2H3zM15.6 18.2h2.8v2.2h-2.8z|h:M4.4 8.2h8.2v1.4H4.4z|t:M13.6 8.8h2.4l2 2.6h-4.4z","tower":"s:M6.6 21.4V6.2h10.8v15.2z|m:M9 8.4h6v3h-6zM9 13h6v3h-6z|h:M6.6 6.2h10.8v1.6H6.6z|a:M11.1 17.4h1.8v4h-1.8z|t:M5.2 4.4h13.6v1.8H5.2zM11.1 1.6h1.8v2.8h-1.8z","courthouse":"s:M3 8.6L12 3.4l9 5.2v2H3z|s:M4.6 11.8h2.6v6.6H4.6zM10.7 11.8h2.6v6.6h-2.6zM16.8 11.8h2.6v6.6h-2.6z|h:M3 8.6L12 3.4v2.4L4.4 9.4z|a:M4.4 19.4h15.2v1.6H4.4z|t:M2.6 21.4h18.8v1.6H2.6z","city":"s:M2.6 21.4V10.6h5.2v10.8zM9.6 21.4V4.6h5.4v16.8zM16.8 21.4V12.4h4.6v9z|a:M4 12.6h1.4v1.4H4zM4 15.6h1.4v1.4H4zM11 6.6h1.4v1.4H11zM11 9.6h1.4v1.4H11zM11 12.6h1.4v1.4H11zM18.2 14.4h1.4v1.4h-1.4z|h:M9.6 4.6h5.4v1.4H9.6z|t:M11.6 16.6h1.6v4.8h-1.6z","castle":"s:M3 21.4V8.2h3.2v3.2h2.6V8.2h6.4v3.2h2.6V8.2H21v13.2z|m:M9 21.4v-5.4h6v5.4z|a:M5.2 12.4h2v2.6h-2zM16.8 12.4h2v2.6h-2z|h:M3 8.2h3.2v1.6H3zM8.8 8.2h6.4v1.6H8.8zM17.8 8.2H21v1.6h-3.2z|t:M11.4 16.6h1.4v4.8h-1.4z","island":"s:M2.4 17.6c2.4-1 5-1.4 9.6-1.4s7.2.4 9.6 1.4c-1.6 2.4-5 3.6-9.6 3.6s-8-1.2-9.6-3.6z|s:M12.6 15.4V9.2c2.6-2.6 5.4-3.2 8-2.6-.4 3.2-2.4 5.4-5.4 6.2z|a:M13.6 7.2c1.4-1.4 3.2-2 5-1.8-.6 1.6-1.8 2.8-3.4 3.4z|h:M4.6 18.6c2-.6 4.4-1 7.4-1-2.4.8-4.6 1.4-6.4 2z","scorpion":"s:M6.4 12.6c2-2.6 5.4-3.4 8.4-2 1.4.6 2.4 1.6 3 2.8l3.2-1.2c1.2-.4 2.2.8 1.6 1.8-.6 1.2-2 1.8-3.4 1.4l-2.4-.6c-.4 1.2-1.2 2.2-2.4 2.8-2.8 1.4-6.2.6-8-1.8-1-1.2-1.2-2.4-.6-3.6z|m:M6.6 5.4c1.6-1.2 3.8-1.2 5.2.2l1 1-1.6 1.6-1-1c-.6-.6-1.6-.6-2.2 0z|a:M9.4 11.6h2.2v1.8H9.4z|t:M7 15.6l-2 4.4-1.6-.8 2-4.4zM10 16.6l-1 4.6-1.8-.4 1-4.6zM13.4 16.6l1 4.6 1.8-.4-1-4.6zM16.4 15.6l2 4.4 1.6-.8-2-4.4z","swords":"s:M3.2 5.6L15.4 17.8l-2 2L1.2 7.6z|s:M20.8 5.6l-9.4 9.4-2-2 9.4-9.4z|m:M15.6 17.4l1.4-1.4 2.6 2.6c.6.6.6 1.4 0 2s-1.4.6-2 0z|m:M8.4 17.4L7 16l-2.6 2.6c-.6.6-.6 1.4 0 2s1.4.6 2 0z|a:M3.6 3.4l2.4-1.6 1.6 2.4-2.4 1.6zM20.4 3.4L18 1.8l-1.6 2.4 2.4 1.6z|h:M5.4 8.4l8.4 8.4-1 1-8.4-8.4z","lock":"s:M5.6 10.4h12.8v10.4H5.6z|m:M8.6 3.4h6.8c1.6 0 2.8 1.2 2.8 2.8v4.2h-2.8V6.4H8.6v4h-2.8V6.2c0-1.6 1.2-2.8 2.8-2.8z|a:M11 13.4h2v3.4h-2z|h:M5.6 10.4h12.8v1.4H5.6z|t:M9.4 5.4h5.2V7H9.4z","moneybag":"s:M12 4.6c3.4 0 6.6 2.8 8 6.2 1.6 3.8.6 8.2-2.6 10.2-3 1.8-7.8 1.8-10.8 0-3.2-2-4.2-6.4-2.6-10.2 1.4-3.4 4.6-6.2 8-6.2z|m:M9.6 3.2h4.8l1 1.8H8.6z|a:M8.6 12.4h6.8v1.9H8.6z|A:M11.1 10.4h1.8v6h-1.8z|t:M11.1 8.6h1.8v1.8h-1.8z","handshake":"s:M1.8 11.2l4.2-3.2 4.2 1.2 3 2.6 1.4-1 3.6 1.8 3.8-1.4v6.6l-4.4 2.6-4.2-1.6-3 1.6-4.4-2.2z|m:M8.6 13.6l3.4-1.6 3 2.8-2.6 2.2z|a:M10.4 15.4l1.6-1.6 1.6 1.6-1.6 1.6z|h:M2.6 11.6l3.6-2.6 3.2.8-3 2.6z|t:M17 11.8l4-1.4v1.8l-4 1.4z","hammer":"s:M12.6 2.2l9.2 9.2-3.4 3.4-9.2-9.2z|m:M4 9.4l4.6-4.6 6 6-4.6 4.6z|s:M3.2 20.6L9 14.8l2.8 2.8-5.8 5.8z|h:M14.2 3.8l6.8 6.8-1.2 1.2-6.8-6.8z|a:M7.6 11.4l2.8 2.8-1.4 1.4-2.8-2.8z|t:M3.6 19.4l1.8-1.8 2.8 2.8-1.8 1.8z","tophat":"s:M6.4 2.6h11.2v12.6H6.4z|m:M4 15.2h16l1.4 3.4H2.6z|h:M6.4 2.6h2.4v12.6H6.4z|a:M6.4 10.6h11.2v2.2H6.4z|t:M4 15.2h16v1.4H4z","anchor":"s:M11.1 4.6V2.6h-2.4V.8h6.6v1.8h-2.4v2h2.2v1.8h-6.4V4.6z|m:M11.1 6.6h1.8v14.2h-1.8z|s:M6.4 9.4h11.2v1.8H6.4z|a:M3.2 15.4h2.6c0 2.6 2.2 4.6 5.4 4.6v2.2c-4.6 0-8-3-8-6.8z|a:M18.2 15.4h2.6c0 3.8-3.4 6.8-8 6.8v-2.2c3.2 0 5.4-2 5.4-4.6z|t:M9.4 2.2h5.2v1.6H9.4z","moon":"s:M13.6 2.4c-5.4 0-9.6 4.2-9.6 9.6s4.2 9.6 9.6 9.6c2 0 3.8-.6 5.4-1.6-1.8-.4-3.2-1.4-4.2-2.8-2.2-3-1.6-7.4 1.2-9.8 1.2-1 2.6-1.6 3.8-1.8-1.6-1.8-3.8-3.2-6.2-3.2z|m:M11.2 6.6c-2.6 1.4-4 4.6-3.2 7.6.6 2.2 2.4 3.8 4.6 4.4-3.4.6-6.6-1.6-7.2-5-.6-3.4 1.8-6.6 5.8-7z|a:M17.4 8.4h1.8v1.8h-1.8z","shark":"s:M1.6 12.6c3.2-3.4 7.2-5 11.6-5 2.6 0 5 .6 7 1.8l2.2-2v5.4c0 .8-.4 1.4-1.2 1.8-2.6 1.2-5.6 1.8-9 1.8-4.4 0-8-1.4-10.6-3.8z|m:M4.6 15.4c2.8 1.6 6 2.2 9.6 2.2l-3 3.8H7.2z|a:M6.8 10.4h2.4v1.8H6.8z|h:M2.8 11.8c2.8-2.6 6.2-4 10-4.2-4 .8-7.4 2.4-10 4.2z|t:M20 9.4l1.6-1.6v2.8h-1.6z"};
   var ICON_EMOJI = {"💪":"attack","🛡️":"armory","🏃":"run","🎯":"missions","🔪":"w_melee","🩹":"bandage","📖":"book","⚡":"bolt","🧠":"brain","❤️":"heart","🍗":"meat","⏱️":"watch","ℹ️":"info","🛍️":"market","👛":"purse","🚗":"car","👊":"attack","🏚️":"property","🪪":"id","🔫":"w_short","🧳":"jobs","🏦":"bank","🕶️":"glasses","🏋️":"gym","🦹":"wolf","🦇":"bat","🦁":"lion","🐍":"snake","🐗":"boar","🏏":"club","🍺":"beer","🌿":"leaf","🛒":"cart","🎖️":"medal","🩺":"stethoscope","⚖️":"scales","📚":"book","💼":"jobs","🔬":"microscope","⚗️":"flask","💻":"laptop","🛖":"property","🚐":"van","🏢":"tower","🏡":"property","🏛️":"courthouse","🌃":"city","🏰":"castle","🏝️":"island","🐺":"wolf","🦂":"scorpion","⚔️":"swords","🔓":"lock","💰":"moneybag","✈️":"travel","🤝":"handshake","👑":"hof","🔨":"hammer","🎩":"tophat","⚓":"anchor","🌑":"moon","📰":"newspaper","🦈":"shark","🛡":"armory","🪚":"saw","🧥":"coat","🦺":"vest","🤖":"robot","💉":"syringe","🩸":"droplet","💊":"pill","🥤":"cup","🎟":"ticket","🧸":"teddy","🗿":"moai","💍":"ring","🍁":"leaf","🫎":"boar","💡":"bulb","🪙":"coin","💎":"gem","👒":"tophat","📦":"box","📿":"chain","🍷":"wine","🏆":"trophy","🧪":"flask","🗡":"w_melee","🤏":"attack","⛓":"chain","💹":"chart","🎓":"education","🥊":"glove","📈":"chart","🏅":"medal","🏪":"store","🪓":"axe","🦅":"wolf","🦊":"wolf","✓":"check","✅":"check","🗞":"newspaper","📌":"pin","🗂":"folder","💵":"cash","🚨":"siren","☆":"awards"};
   var ICON_NAV = {"Home":"home","Items":"items","Awards & Merits":"awards","Events":"events","Crimes":"crimes","Gym":"gym","Find Targets":"attack","Marketplace":"market","Job Centre":"jobs","Education":"education","Properties":"property","Bank":"bank","Travel Agency":"travel","Mercenary":"armory","Jail":"jail","Hospital":"hospital","Missions":"missions","Faction":"faction","Newspaper":"newspaper","Hall of Fame":"hof","More":"more","Armory":"armory"};
   var ICON_WEAPON = { melee: "w_melee", long: "w_long", short: "w_short" };
+  if (window.__rift) window.__rift.icon = function (key, size) { return iconSvg(key, size); };
   var ICON_WEAPON_TIER = { green: "", blue: "_h", purple: "_m", yellow: "_x", red: "_h_x" };
 
   function iconPaint(spec) {
@@ -4823,13 +4944,29 @@
       ".rf-fill{position:absolute;top:0;bottom:0;left:0;border-radius:5px;background:linear-gradient(90deg,#3fbf6b,#7ee39b);}",
       ".rf-side.is-them .rf-fill{background:linear-gradient(90deg,#c2503f,#e8895e);}",
       ".rf-vitals b{font-family:'Barlow Condensed',sans-serif;font-size:13px;color:#fff;}",
-      ".rf-slots{display:grid;gap:5px;}",
-      ".rf-slot{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:5px 8px;min-width:0;",
-      "  border:1px solid #1f232c;border-radius:7px;background:linear-gradient(180deg,#1a1e26,#14171d);}",
-      ".rf-slot b{display:block;font-size:9px;letter-spacing:.13em;text-transform:uppercase;color:#8b8f9a;font-weight:600;}",
-      ".rf-slot span{display:block;font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}",
-      ".rf-slot em{flex:0 0 auto;font-style:normal;font-family:'Barlow Condensed',sans-serif;font-size:11.5px;color:#ffb347;}",
-      ".rf-side.is-them .rf-slot em{color:#9fc0e8;}",
+      ".rf-gear{display:flex;flex-direction:column;gap:5px;}",
+      ".rf-gearbox{position:relative;display:grid;grid-template-rows:auto 1fr auto;gap:2px;padding:4px 6px 5px;",
+      "  border:1px solid #1f232c;border-radius:7px;background:linear-gradient(180deg,#1b1f27,#12151b);}",
+      ".rf-gearbox-label{justify-self:start;padding:1px 6px;border-radius:3px;background:#2a2f39;font-size:8.5px;",
+      "  letter-spacing:.13em;text-transform:uppercase;color:#c2cbd6;font-weight:600;}",
+      ".rf-gearbox-art{display:flex;align-items:center;justify-content:center;height:40px;}",
+      ".rf-gearbox-art svg{width:42px;height:42px;display:block;}",
+      ".rf-gearbox-foot{display:flex;align-items:baseline;gap:6px;min-width:0;}",
+      ".rf-gearbox-name{min-width:0;font-size:11.5px;color:#e6e2da;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}",
+      ".rf-gearbox-note{margin-left:auto;flex:0 0 auto;font-family:'Barlow Condensed',sans-serif;font-size:10.5px;color:#ffb347;}",
+      ".rf-side.is-them .rf-gearbox-note{color:#9fc0e8;}",
+      ".rf-gearbox.is-empty{opacity:.44;}",
+      ".rf-gearbox.is-hand{border-color:rgba(255,107,44,.6);box-shadow:inset 0 0 0 1px rgba(255,107,44,.16);}",
+      ".rf-gearbox.is-hand .rf-gearbox-label{background:linear-gradient(90deg,#ff6b2c,#ff9a3d);color:#1c1206;}",
+      ".rf-pop{position:absolute;top:4px;right:5px;padding:1px 7px;border-radius:4px;border:1px solid rgba(255,179,71,.5);",
+      "  background:rgba(255,179,71,.12);color:#ffd9a1;font-size:9.5px;letter-spacing:.1em;text-transform:uppercase;}",
+      ".rf-pop:hover{background:rgba(255,179,71,.24);}",
+      ".rf-pop:disabled{opacity:.5;}",
+      ".rf-armour{display:flex;align-items:baseline;gap:6px;padding:4px 8px;border:1px solid #1f232c;",
+      "  border-radius:7px;background:rgba(255,255,255,.03);font-size:11px;color:#a9a49b;}",
+      ".rf-armour b{color:#e6e2da;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}",
+      ".rf-armour em{margin-left:auto;flex:0 0 auto;font-style:normal;font-family:'Barlow Condensed',sans-serif;color:#ffb347;}",
+      ".rf-side.is-them .rf-armour em{color:#9fc0e8;}",
       ".rf-stats{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;}",
       ".rf-stat{min-width:0;padding:5px 2px;border-radius:6px;background:rgba(255,255,255,.03);text-align:center;}",
       ".rf-stat b{display:block;font-size:8.5px;letter-spacing:.06em;text-transform:uppercase;color:#8b8f9a;font-weight:600;",
@@ -4842,6 +4979,9 @@
       ".rf-odds{text-align:center;}",
       ".rf-odds b{display:block;font-family:'Barlow Condensed',sans-serif;font-size:22px;line-height:1;color:#ffb347;}",
       ".rf-odds span{font-size:9px;letter-spacing:.14em;text-transform:uppercase;color:#8b8f9a;}",
+      ".rf-smoke{padding:2px 7px;border-radius:5px;background:rgba(200,210,225,.14);text-align:center;}",
+      ".rf-smoke b{display:block;font-family:'Barlow Condensed',sans-serif;font-size:15px;line-height:1;color:#e9eef6;}",
+      ".rf-smoke span{font-size:8.5px;letter-spacing:.14em;text-transform:uppercase;color:#9aa3b2;}",
       ".rf-foot{display:grid;grid-template-columns:1.5fr 1fr;gap:10px;padding:0 14px 14px;}",
       ".rf-log{border:1px solid var(--line,#262a34);border-radius:10px;overflow:hidden;background:#0e1015;}",
       ".rf-log-head{display:grid;grid-template-columns:1fr auto;gap:8px;padding:6px 10px;background:#171a21;",
@@ -4885,9 +5025,22 @@
       (b ? "<i>+" + Math.round(b * 100) + "%</i>" : "") + "</div>";
   }
 
-  function slot(label, name, note) {
-    return '<div class="rf-slot"><div><b>' + label + "</b><span>" + esc(name) + "</span></div>" +
-      (note ? "<em>" + esc(note) + "</em>" : "") + "</div>";
+  /* Torn's strip: four boxes, one under the other, each a label plate over a
+     silhouette over the name. Empty boxes stay visible - a bare lane is
+     information, and "Unknown" told the player nothing. */
+  function gearBox(b, kind) {
+    var cls = "rf-gearbox" + (b.filled ? "" : " is-empty") + (b.hand ? " is-hand" : "");
+    return '<div class="' + cls + '">' +
+      '<span class="rf-gearbox-label">' + esc(b.label) + "</span>" +
+      (b.action ? '<button class="rf-pop" type="button" data-rf="' + b.action + '">Pop</button>' : "") +
+      '<span class="rf-gearbox-art">' + glyph(b.icon) + "</span>" +
+      '<span class="rf-gearbox-foot"><span class="rf-gearbox-name">' + esc(b.name) + "</span>" +
+        (b.note ? '<span class="rf-gearbox-note">' + esc(b.note) + "</span>" : "") + "</span></div>";
+  }
+
+  function glyph(key) {
+    var fn = window.__rift && window.__rift.icon;
+    return fn ? fn(key, 46) : "";
   }
 
   function card(side, kind) {
@@ -4906,10 +5059,9 @@
           width(side.hp / Math.max(1, side.maxHp)) + '"></i></span><b>' +
           num(side.hp) + " / " + num(side.maxHp) + "</b></div>" +
         second +
-        '<div class="rf-slots">' +
-          slot("Primary", side.weapon, side.damage ? "DMG " + side.damage : "unarmed") +
-          slot("Armour", side.armour || "None", side.armourValue ? "ARM " + side.armourValue : "no cover") +
-        "</div>" +
+        '<div class="rf-gear">' + side.slots.map(function (b) { return gearBox(b, kind); }).join("") + "</div>" +
+        '<div class="rf-armour"><span>Armour</span><b>' + esc(side.armour || "None") + "</b>" +
+          (side.armourValue ? "<em>ARM " + side.armourValue + "</em>" : "") + "</div>" +
         '<div class="rf-stats">' +
           stat(side, "strength", "Str") + stat(side, "defense", "Def") +
           stat(side, "speed", "Spd") + stat(side, "dexterity", "Dex") +
@@ -4938,7 +5090,10 @@
       '<div class="rf-duel">' +
         card(preview.me, "me") +
         '<div class="rf-mid"><span class="rf-vs">VS</span>' +
-          '<div class="rf-odds"><b>' + preview.odds + "%</b><span>odds</span></div></div>" +
+          '<div class="rf-odds"><b>' + preview.odds + "%</b><span>odds</span></div>" +
+          (preview.smoke && preview.smoke.left > 0
+            ? '<div class="rf-smoke"><b>' + preview.smoke.left + "</b><span>smoke</span></div>" : "") +
+        "</div>" +
         card(preview.them, "them") +
       "</div>" +
       '<div class="rf-foot">' +
@@ -4950,7 +5105,7 @@
           '<button class="btn btn-primary btn-lg btn-full" type="button" data-rf="fight"' +
             (preview.ready ? "" : " disabled") + ">Solo attack</button>" +
           '<p class="rf-reason"' + (preview.ready ? " hidden" : "") + ">" + esc(preview.reason) + "</p>" +
-          '<p class="rf-hint">A fight costs ' + preview.cost +
+          '<p class="rf-hint">The box with the orange edge is the weapon that swings. A fight costs ' + preview.cost +
             " energy. Win and you take what they are carrying; lose and you wake up in hospital with a lighter pocket.</p>" +
         "</section>" +
       "</div></div>";
@@ -4981,6 +5136,30 @@
     var what = b.getAttribute("data-rf");
     if (what === "close") close();
     else if (what === "fight") fight();
+    else if (what === "smoke") popSmoke();
+  }
+
+  /* Popping one spends a grenade and rebuilds the screen from a fresh preview,
+     so the box, the strip and the remaining cover all agree. */
+  function popSmoke() {
+    var btn = el('[data-rf="smoke"]', shell);
+    if (btn) { btn.disabled = true; btn.textContent = "Popping"; }
+    window.fetch("/api/action", {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ action: "useItem", id: "smoke" })
+    }).then(function (r) { return r.json(); }).then(function (res) {
+      if (!res || res.error) {
+        if (btn) { btn.disabled = false; btn.textContent = "Pop"; }
+        say((res && res.error) || "That did not pop.");
+        return;
+      }
+      var id = rivalId;
+      try { window.dispatchEvent(new Event("visibilitychange")); } catch (e) {}
+      timer = setTimeout(function () { timer = null; open(id); }, 260);
+    }).catch(function () {
+      if (btn) { btn.disabled = false; btn.textContent = "Pop"; }
+      say("That did not go through.");
+    });
   }
 
   function say(message) {
