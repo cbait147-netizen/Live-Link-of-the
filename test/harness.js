@@ -58,6 +58,12 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   await wait(400);
   check("enters the city after naming", /Vex Marlow/.test(body()) && /Vex Marlow/.test(body()), body().slice(0, 90));
 
+  // The home screen holds vitals, battle stats, record and mission. Equipment
+  // is read out on the Items page now, so no card for it belongs here.
+  const homeText = body();
+  check("home has no equipment card", !/Manage items/.test(homeText) && !/\bEquipment\b/.test(homeText),
+    (homeText.match(/Equipment[^.]{0,40}/) || [""])[0]);
+
   // 3. walk every section
   const sections = [
     "Home", "Items", "Awards & Merits", "Events", "Crimes", "Gym", "Find Targets",
