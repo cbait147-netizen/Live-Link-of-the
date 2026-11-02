@@ -6346,6 +6346,46 @@
     new window.MutationObserver(function () { mount(); }).observe(document.body, { childList: true, subtree: true });
   }
 })();
+
+/* === Held cash ===
+   The one thing a target row still says about them is how much of your money
+   they are sitting on, so it is painted in a red that cannot be read past: bright
+   enough to shout, with a slow shine travelling over it. The rule is injected
+   rather than edited into the app's stylesheet, because it belongs to the row we
+   render and nothing else on the page should inherit it. */
+(function () {
+  "use strict";
+
+  var CSS =
+    ".rift-holds{" +
+      "display:inline-flex;align-items:center;gap:.35em;" +
+      "padding:.08em .55em;border-radius:6px;" +
+      "color:#ff2b2b;font-weight:800;letter-spacing:.02em;" +
+      "background:linear-gradient(180deg,rgba(255,45,40,.20),rgba(255,45,40,.05));" +
+      "border:1px solid rgba(255,74,64,.60);" +
+      "text-shadow:0 0 6px rgba(255,45,40,.90),0 0 18px rgba(255,45,40,.50);" +
+      "box-shadow:0 0 12px rgba(255,45,40,.38),inset 0 0 9px rgba(255,120,110,.20);" +
+      "animation:rift-held-shine 3.2s ease-in-out infinite" +
+    "}" +
+    "@keyframes rift-held-shine{" +
+      "0%,100%{filter:brightness(1) saturate(1)}" +
+      "45%{filter:brightness(1.55) saturate(1.25)}" +
+    "}" +
+    "@media (prefers-reduced-motion:reduce){.rift-holds{animation:none}}";
+
+  function paint() {
+    if (document.getElementById("rift-held-style")) return;
+    var st = document.createElement("style");
+    st.id = "rift-held-style";
+    st.textContent = CSS;
+    (document.head || document.documentElement).appendChild(st);
+  }
+
+  paint();
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", paint);
+  }
+})();
 /* === Temp use lock ===
    The temp slot holds one item until a fight spends it. While it does, the Use
    button for every temp item on the Items page is disabled, so a second grenade

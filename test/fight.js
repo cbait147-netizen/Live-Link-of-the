@@ -949,6 +949,10 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   expect("and does not say what they carry or what they are armed with",
     !/Carrying |Armed:/.test(streetText), streetText.slice(0, 120));
 
+  expect("and the loadout and rules cards are gone from the page",
+    !/Your loadout|How fights resolve/.test(w.document.body.textContent),
+    "the old cards are still on the page");
+
   const holdFoe = st().rivals.find((r) => r.status === "ok");
   holdFoe.holds = 4321;
   w.dispatchEvent(new w.Event("visibilitychange"));
@@ -957,6 +961,10 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   expect("the money of yours they are holding stays on the row",
     !!holdRow && text(holdRow).indexOf("Holding $4,321 of your cash") !== -1,
     holdRow ? text(holdRow) : "no row");
+  const heldStyle = w.document.getElementById("rift-held-style");
+  expect("and it is painted in the red badge, not plain text",
+    !!$(".rift-holds") && !!heldStyle && /#ff2b2b/i.test(heldStyle.textContent || ""),
+    heldStyle ? "badge up" : "no style");
 
   // ---- a target in a bed leaves the street and turns up on the ward ----
   const hurtFoe = st().rivals.find((r) => r.status === "ok");
