@@ -422,10 +422,13 @@
       if (g && piece.serial === eq[gearSlotId(g)]) piece.service = (piece.service || 0) + (wins || 1);
     }
   }
-  // A weapon hangs in one slot; each armour kind has a ring of its own.
-  function gearSlotId(g) { return g.slot === "weapon" ? "weapon" : g.kind; }
+  // A lane is a lane: the three weapon kinds hang side by side and each armour
+  // kind has a ring of its own, so a long gun, a pistol and a blade are worn
+  // together instead of taking turns in one hand.
+  function gearSlotId(g) { return g.kind; }
   function emptyEquipped() {
-    return { weapon: null, helmet: null, chest: null, gloves: null, boots: null, trousers: null };
+    return { long: null, short: null, melee: null,
+      helmet: null, chest: null, gloves: null, boots: null, trousers: null };
   }
   function mercOf(s) {
     if (!s.merc) s.merc = { coins: 0, sets: 0, gear: [], made: {}, equipped: emptyEquipped() };
@@ -438,6 +441,18 @@
     if (s.merc.equipped.armor) {
       if (!s.merc.equipped.chest) s.merc.equipped.chest = s.merc.equipped.armor;
       delete s.merc.equipped.armor;
+    }
+    // and before the three lanes they kept one weapon under "weapon"
+    if (s.merc.equipped.weapon !== undefined) {
+      var oldWeapon = s.merc.equipped.weapon, oldPiece = null;
+      for (var oi = 0; oi < s.merc.gear.length; oi++) {
+        if (s.merc.gear[oi].serial === oldWeapon) oldPiece = s.merc.gear[oi];
+      }
+      var oldGear = oldPiece ? GEAR[oldPiece.key] : null;
+      if (oldGear && oldGear.slot === "weapon" && !s.merc.equipped[oldGear.kind]) {
+        s.merc.equipped[oldGear.kind] = oldWeapon;
+      }
+      delete s.merc.equipped.weapon;
     }
     for (var gi = 0; gi < s.merc.gear.length; gi++) {
       var gp = s.merc.gear[gi];
@@ -849,66 +864,78 @@
     for (var i = 0; i < GEAR_TIERS.length; i++) if (GEAR_TIERS[i].id === tierId) return i;
     return 0;
   }
-
-  /* What fills the three weapon boxes. The game equips one weapon at a time,
-     so a box is filled by what the player owns: armory gear outranks the shop
-     rack in its lane, the equipped piece outranks everything, and the shop
-     piece with the most damage wins the rest. `hand` marks the one that
-     actually swings. */
-  function kitOf(s, rivalWeapon) {
-    var best = { long: null, short: null, melee: null }, i;
-    function offer(cls, cand) {
-      if (!cls || !Object.prototype.hasOwnProperty.call(best, cls)) return;
-      if (!best[cls] || cand.score > best[cls].score) best[cls] = cand;
-    }
-    var p = s.player;
-    if (!rivalWeapon) {
-      var gear = (s.merc && s.merc.gear) || [], eq = (s.merc && s.merc.equipped) || {};
-      for (i = 0; i < gear.length; i++) {
-        var piece = gear[i], g = GEAR[piece.key];
-        if (!g || g.slot !== "weapon") continue;
-        var hand = piece.serial === eq.weapon;
-        offer(g.kind, {
-          name: g.name, note: "premium",
-          hand: hand, score: (hand ? 1000 : 0) + 100 + gearRank(g.tier)
-        });
-      }
-      for (i = 0; i < (p.inventory || []).length; i++) {
-        var row = p.inventory[i], it = ITEMS[row.id];
-        if (!it || it.cat !== "weapon" || !(row.qty > 0)) continue;
-        var held = p.equipped.weapon === row.id, dmg = it.damage || 0;
-        offer(WEAPON_CLASS[row.id], {
-          name: it.name, note: "DMG " + dmg, hand: held,
-          score: (held ? 1000 : 0) + dmg
-        });
-      }
-    } else {
-      var theirs = ITEMS[rivalWeapon];
-      if (theirs) offer(WEAPON_CLASS[rivalWeapon], { name: theirs.name, note: "DMG " + (theirs.damage || 0), hand: true, score: 1 });
-    }
-    return best;
+  function pctOf(v) { return (Math.round((v || 0) * 10) / 10) + "%"; }
+  function gearArtOf(key) {
+    var fn = window.__rift && window.__rift.gearArt;
+    return fn ? fn(key) : "";
   }
 
-  function boxesOf(kit, smoke) {
-    var out = [], i, cls, w;
-    for (i = 0; i < SLOT_ORDER.length; i++) {
-      cls = SLOT_ORDER[i];
-      w = kit[cls];
-      out.push({
-        slot: cls, label: SLOT_LABEL[cls], icon: SLOT_ICON[cls],
-        name: w ? w.name : "Empty", note: w ? w.note : "",
-        filled: !!w, hand: !!(w && w.hand)
-      });
+  /* The armory piece worn in a lane, if any. The three lanes are worn together,
+     which is why the slot is read off the piece's kind rather than a single
+     "weapon" ring. */
+  function laneGear(s, lane) {
+    var m = s.merc || {}, eq = m.equipped || {}, gear = m.gear || [], i;
+    var serial = eq[lane];
+    if (!serial) return null;
+    for (i = 0; i < gear.length; i++) {
+      if (gear[i].serial !== serial) continue;
+      var g = GEAR[gear[i].key];
+      if (g && g.slot === "weapon" && g.kind === lane) return { piece: gear[i], gear: g };
     }
-    // The box is full while cover is running or a grenade is in the bag, so a
-    // popped grenade keeps its count on the strip instead of reading "Empty".
-    out.push({
-      slot: "temp", label: "Temporary", icon: "grenade",
-      name: (smoke.carried || smoke.left > 0) ? "Smoke Grenade" : "Empty",
-      note: smoke.left > 0 ? smoke.left + " fights" : (smoke.carried ? "ready" : ""),
-      filled: smoke.carried || smoke.left > 0, hand: false,
-      action: smoke.carried ? "smoke" : ""
-    });
+    return null;
+  }
+  /* The shop weapon in the player's hands, and which lane it belongs to. It is
+     the one thing that actually deals damage, so it is the one marked as swung. */
+  function shopLane(p, lane) {
+    var it = ITEMS[p.equipped && p.equipped.weapon];
+    if (!it || it.cat !== "weapon") return null;
+    if (WEAPON_CLASS[p.equipped.weapon] !== lane) return null;
+    return { id: p.equipped.weapon, item: it };
+  }
+
+  /* One box per lane: the equipped armory piece with its own picture and its
+     stat bonus, else the equipped shop weapon, else nothing at all. `extra`
+     names the shop weapon when a lane is wearing both. */
+  function laneBox(s, lane) {
+    var p = s.player, gear = laneGear(s, lane), shop = shopLane(p, lane);
+    if (gear) {
+      var g = gear.gear, tier = gearTier(g.tier);
+      return {
+        slot: lane, label: SLOT_LABEL[lane], icon: SLOT_ICON[lane], kind: "gear",
+        name: g.name, note: pctOf(g.strength) + " str \u00b7 " + pctOf(g.speed) + " spd",
+        tier: tier.name, color: tier.color, rank: gearRank(g.tier),
+        art: gearArtOf(gear.piece.key), filled: true,
+        hand: !!shop, extra: shop ? "swings the " + shop.item.name : ""
+      };
+    }
+    if (shop) {
+      return {
+        slot: lane, label: SLOT_LABEL[lane], icon: SLOT_ICON[lane], kind: "shop",
+        name: shop.item.name, note: "DMG " + (shop.item.damage || 0),
+        art: "", filled: true, hand: true, extra: ""
+      };
+    }
+    return {
+      slot: lane, label: SLOT_LABEL[lane], icon: SLOT_ICON[lane], kind: "",
+      name: "Empty", note: "not equipped", art: "", filled: false, hand: false, extra: ""
+    };
+  }
+
+  /* The fourth box only fills while cover is actually burning: a grenade in the
+     bag is a grenade in the bag, not something already thrown. */
+  function tempBox(smoke) {
+    var on = smoke.left > 0;
+    return {
+      slot: "temp", label: "Temporary", icon: "grenade", kind: on ? "temp" : "",
+      name: on ? "Smoke Grenade" : "Empty", note: on ? smoke.left + " fights" : "not equipped",
+      art: "", filled: on, hand: false, extra: ""
+    };
+  }
+
+  function boxesOf(s, smoke) {
+    var out = [], i;
+    for (i = 0; i < SLOT_ORDER.length; i++) out.push(laneBox(s, SLOT_ORDER[i]));
+    out.push(tempBox(smoke));
     return out;
   }
 
@@ -957,9 +984,22 @@
       blockSide = "them";
     }
 
-    var smoke = { carried: smokeQty > 0, qty: smokeQty, left: smokeLeft };
-    var mineKit = kitOf(s, null);
-    var theirKit = kitOf(s, rival.weapon);
+    var smoke = { qty: smokeQty, left: smokeLeft, active: smokeLeft > 0 };
+    // A rival has one weapon, so only its own lane fills.
+    var theirSlots = [], theirLane = WEAPON_CLASS[rival.weapon];
+    for (i = 0; i < SLOT_ORDER.length; i++) {
+      var on = theirLane === SLOT_ORDER[i] && !!theirs;
+      theirSlots.push({
+        slot: SLOT_ORDER[i], label: SLOT_LABEL[SLOT_ORDER[i]], icon: SLOT_ICON[SLOT_ORDER[i]],
+        kind: on ? "shop" : "", name: on ? theirs.name : "Empty",
+        note: on ? "DMG " + (theirs.damage || 0) : "not equipped",
+        art: "", filled: on, hand: on, extra: ""
+      });
+    }
+    theirSlots.push({
+      slot: "temp", label: "Temporary", icon: "grenade", kind: "",
+      name: "Empty", note: "not equipped", art: "", filled: false, hand: false, extra: ""
+    });
 
     return {
       cost: ATTACK_ENERGY,
@@ -979,7 +1019,7 @@
         armourValue: worn ? (worn.armor || 0) : 0,
         stats: me,
         bonus: { strength: gb.strength, defense: gb.defense, speed: gb.speed, dexterity: gb.dexterity },
-        slots: boxesOf(mineKit, smoke)
+        slots: boxesOf(s, smoke)
       },
       them: {
         id: rival.id, name: rival.name, level: rival.level,
@@ -993,11 +1033,12 @@
         status: rival.status, until: rival.until || 0,
         stats: them,
         bonus: { strength: 0, defense: 0, speed: 0, dexterity: 0 },
-        slots: boxesOf(theirKit, { carried: false, qty: 0, left: 0 })
+        slots: theirSlots
       }
     };
   }
   /* === end solo attack preview === */
+
 
 
 
@@ -4398,6 +4439,7 @@
   var ICON_NAV = {"Home":"home","Items":"items","Awards & Merits":"awards","Events":"events","Crimes":"crimes","Gym":"gym","Find Targets":"attack","Marketplace":"market","Job Centre":"jobs","Education":"education","Properties":"property","Bank":"bank","Travel Agency":"travel","Mercenary":"armory","Jail":"jail","Hospital":"hospital","Missions":"missions","Faction":"faction","Newspaper":"newspaper","Hall of Fame":"hof","More":"more","Armory":"armory"};
   var ICON_WEAPON = { melee: "w_melee", long: "w_long", short: "w_short" };
   if (window.__rift) window.__rift.icon = function (key, size) { return iconSvg(key, size); };
+  if (window.__rift) window.__rift.gearArt = function (key) { return art(key); };
   var ICON_WEAPON_TIER = { green: "", blue: "_h", purple: "_m", yellow: "_x", red: "_h_x" };
 
   function iconPaint(spec) {
@@ -4536,7 +4578,7 @@
     return { id: id, name: id, color: "#8b8b8b", pct: 0 };
   }
   function gearDef(key) { var g = api(); return g && g.gear ? g.gear[key] : null; }
-  function slotOf(g) { return g.slot === "weapon" ? "weapon" : g.kind; }
+  function slotOf(g) { return g.kind; }
   function pips(tierId) {
     var tiers = (api() && api().tiers) || [], n = 0, i, html = "";
     for (i = 0; i < tiers.length; i++) if (tiers[i].id === tierId) n = i + 1;
@@ -4553,6 +4595,12 @@
     for (var i = 0; i < kinds.length; i++) if (eq[kinds[i].id]) n++;
     return n;
   }
+  // Three lanes, worn together: a long gun, a short gun and a blade.
+  function wornWeapons() {
+    var eq = merc().equipped || {}, kinds = (api() && api().kinds) || [], n = 0;
+    for (var i = 0; i < kinds.length; i++) if (eq[kinds[i].id]) n++;
+    return n;
+  }
   function summary() {
     var m = merc(), a = api(), bonus = (a && a.bonus) ? a.bonus() : null;
     var html = '<div class="rift-sum">' +
@@ -4560,6 +4608,7 @@
       '<div><span class="eyebrow">Manifests exchanged</span><strong>' + (m.sets || 0) + "</strong></div>" +
       '<div><span class="eyebrow">Commissions per design</span><strong>' + (a ? a.cap() : 0) + "</strong></div>" +
       '<div><span class="eyebrow">Pieces held</span><strong>' + (m.gear || []).length + "</strong></div>" +
+      '<div><span class="eyebrow">Weapon lanes</span><strong>' + wornWeapons() + "/3</strong></div>" +
       '<div><span class="eyebrow">Armour slots</span><strong>' + wornSlots() + "/5</strong></div>" +
     "</div>";
     if (bonus && (bonus.strength || bonus.speed || bonus.defense || bonus.dexterity)) {
@@ -4682,7 +4731,7 @@
     for (i = 0; i < tiers.length; i++) cards += gearCard("w_" + slot + "_" + tiers[i].id);
     return '<section class="panel"><header class="panel-head"><div>' +
         '<h2 class="panel-title">Weapons</h2>' +
-        '<p class="panel-sub">Strength and speed, by tier. Five tiers, three lanes.</p></div></header>' +
+        '<p class="panel-sub">Strength and speed, by tier. Five tiers, three lanes, all worn at once.</p></div></header>' +
       '<div class="panel-body">' +
         '<div class="rift-slots">' + tabs + "</div>" +
         ownedBlock(false) +
@@ -4949,8 +4998,12 @@
       "  border:1px solid #1f232c;border-radius:7px;background:linear-gradient(180deg,#1b1f27,#12151b);}",
       ".rf-gearbox-label{justify-self:start;padding:1px 6px;border-radius:3px;background:#2a2f39;font-size:8.5px;",
       "  letter-spacing:.13em;text-transform:uppercase;color:#c2cbd6;font-weight:600;}",
-      ".rf-gearbox-art{display:flex;align-items:center;justify-content:center;height:40px;}",
+      ".rf-gearbox-art{display:flex;align-items:center;justify-content:center;height:42px;}",
       ".rf-gearbox-art svg{width:42px;height:42px;display:block;}",
+      ".rf-gearbox.is-gear{box-shadow:inset 0 0 0 1px var(--gc,rgba(255,255,255,.22));}",
+      ".rf-gearbox.is-gear .rf-gearbox-art{filter:drop-shadow(0 0 7px var(--gc,rgba(255,255,255,.25)));}",
+      ".rf-gearbox.is-gear .rf-gearbox-label{color:var(--gc,#e6e2da);}",
+      ".rf-gearbox-with{font-size:8.5px;letter-spacing:.02em;color:#9aa3b2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}",
       ".rf-gearbox-foot{display:flex;align-items:baseline;gap:6px;min-width:0;}",
       ".rf-gearbox-name{min-width:0;font-size:11.5px;color:#e6e2da;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}",
       ".rf-gearbox-note{margin-left:auto;flex:0 0 auto;font-family:'Barlow Condensed',sans-serif;font-size:10.5px;color:#ffb347;}",
@@ -4958,10 +5011,7 @@
       ".rf-gearbox.is-empty{opacity:.44;}",
       ".rf-gearbox.is-hand{border-color:rgba(255,107,44,.6);box-shadow:inset 0 0 0 1px rgba(255,107,44,.16);}",
       ".rf-gearbox.is-hand .rf-gearbox-label{background:linear-gradient(90deg,#ff6b2c,#ff9a3d);color:#1c1206;}",
-      ".rf-pop{position:absolute;top:4px;right:5px;padding:1px 7px;border-radius:4px;border:1px solid rgba(255,179,71,.5);",
-      "  background:rgba(255,179,71,.12);color:#ffd9a1;font-size:9.5px;letter-spacing:.1em;text-transform:uppercase;}",
-      ".rf-pop:hover{background:rgba(255,179,71,.24);}",
-      ".rf-pop:disabled{opacity:.5;}",
+      ".rf-gearbox.is-empty .rf-gearbox-with{display:none;}",
       ".rf-armour{display:flex;align-items:baseline;gap:6px;padding:4px 8px;border:1px solid #1f232c;",
       "  border-radius:7px;background:rgba(255,255,255,.03);font-size:11px;color:#a9a49b;}",
       ".rf-armour b{color:#e6e2da;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}",
@@ -5028,14 +5078,17 @@
   /* Torn's strip: four boxes, one under the other, each a label plate over a
      silhouette over the name. Empty boxes stay visible - a bare lane is
      information, and "Unknown" told the player nothing. */
-  function gearBox(b, kind) {
-    var cls = "rf-gearbox" + (b.filled ? "" : " is-empty") + (b.hand ? " is-hand" : "");
-    return '<div class="' + cls + '">' +
+  function gearBox(b) {
+    var cls = "rf-gearbox" + (b.filled ? "" : " is-empty") + (b.hand ? " is-hand" : "") +
+      (b.kind ? " is-" + b.kind : "");
+    // A premium piece is drawn as the thing itself, tinted by its tier; a shop
+    // weapon keeps the game's icon language, because it has no portrait.
+    return '<div class="' + cls + '"' + (b.color ? ' style="--gc:' + b.color + '"' : "") + ">" +
       '<span class="rf-gearbox-label">' + esc(b.label) + "</span>" +
-      (b.action ? '<button class="rf-pop" type="button" data-rf="' + b.action + '">Pop</button>' : "") +
-      '<span class="rf-gearbox-art">' + glyph(b.icon) + "</span>" +
+      '<span class="rf-gearbox-art">' + (b.art || glyph(b.icon)) + "</span>" +
       '<span class="rf-gearbox-foot"><span class="rf-gearbox-name">' + esc(b.name) + "</span>" +
-        (b.note ? '<span class="rf-gearbox-note">' + esc(b.note) + "</span>" : "") + "</span></div>";
+        (b.note ? '<span class="rf-gearbox-note">' + esc(b.note) + "</span>" : "") + "</span>" +
+      (b.extra ? '<span class="rf-gearbox-with">' + esc(b.extra) + "</span>" : "") + "</div>";
   }
 
   function glyph(key) {
@@ -5059,7 +5112,7 @@
           width(side.hp / Math.max(1, side.maxHp)) + '"></i></span><b>' +
           num(side.hp) + " / " + num(side.maxHp) + "</b></div>" +
         second +
-        '<div class="rf-gear">' + side.slots.map(function (b) { return gearBox(b, kind); }).join("") + "</div>" +
+        '<div class="rf-gear">' + side.slots.map(gearBox).join("") + "</div>" +
         '<div class="rf-armour"><span>Armour</span><b>' + esc(side.armour || "None") + "</b>" +
           (side.armourValue ? "<em>ARM " + side.armourValue + "</em>" : "") + "</div>" +
         '<div class="rf-stats">' +
@@ -5105,7 +5158,7 @@
           '<button class="btn btn-primary btn-lg btn-full" type="button" data-rf="fight"' +
             (preview.ready ? "" : " disabled") + ">Solo attack</button>" +
           '<p class="rf-reason"' + (preview.ready ? " hidden" : "") + ">" + esc(preview.reason) + "</p>" +
-          '<p class="rf-hint">The box with the orange edge is the weapon that swings. A fight costs ' + preview.cost +
+          '<p class="rf-hint">Each lane shows what you have equipped in it, and the orange edge marks the one that deals the damage. Arm a grenade from your Items page to fill the last box. A fight costs ' + preview.cost +
             " energy. Win and you take what they are carrying; lose and you wake up in hospital with a lighter pocket.</p>" +
         "</section>" +
       "</div></div>";
@@ -5136,30 +5189,6 @@
     var what = b.getAttribute("data-rf");
     if (what === "close") close();
     else if (what === "fight") fight();
-    else if (what === "smoke") popSmoke();
-  }
-
-  /* Popping one spends a grenade and rebuilds the screen from a fresh preview,
-     so the box, the strip and the remaining cover all agree. */
-  function popSmoke() {
-    var btn = el('[data-rf="smoke"]', shell);
-    if (btn) { btn.disabled = true; btn.textContent = "Popping"; }
-    window.fetch("/api/action", {
-      method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ action: "useItem", id: "smoke" })
-    }).then(function (r) { return r.json(); }).then(function (res) {
-      if (!res || res.error) {
-        if (btn) { btn.disabled = false; btn.textContent = "Pop"; }
-        say((res && res.error) || "That did not pop.");
-        return;
-      }
-      var id = rivalId;
-      try { window.dispatchEvent(new Event("visibilitychange")); } catch (e) {}
-      timer = setTimeout(function () { timer = null; open(id); }, 260);
-    }).catch(function () {
-      if (btn) { btn.disabled = false; btn.textContent = "Pop"; }
-      say("That did not go through.");
-    });
   }
 
   function say(message) {

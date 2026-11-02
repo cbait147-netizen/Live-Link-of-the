@@ -20,66 +20,78 @@
     for (var i = 0; i < GEAR_TIERS.length; i++) if (GEAR_TIERS[i].id === tierId) return i;
     return 0;
   }
-
-  /* What fills the three weapon boxes. The game equips one weapon at a time,
-     so a box is filled by what the player owns: armory gear outranks the shop
-     rack in its lane, the equipped piece outranks everything, and the shop
-     piece with the most damage wins the rest. `hand` marks the one that
-     actually swings. */
-  function kitOf(s, rivalWeapon) {
-    var best = { long: null, short: null, melee: null }, i;
-    function offer(cls, cand) {
-      if (!cls || !Object.prototype.hasOwnProperty.call(best, cls)) return;
-      if (!best[cls] || cand.score > best[cls].score) best[cls] = cand;
-    }
-    var p = s.player;
-    if (!rivalWeapon) {
-      var gear = (s.merc && s.merc.gear) || [], eq = (s.merc && s.merc.equipped) || {};
-      for (i = 0; i < gear.length; i++) {
-        var piece = gear[i], g = GEAR[piece.key];
-        if (!g || g.slot !== "weapon") continue;
-        var hand = piece.serial === eq.weapon;
-        offer(g.kind, {
-          name: g.name, note: "premium",
-          hand: hand, score: (hand ? 1000 : 0) + 100 + gearRank(g.tier)
-        });
-      }
-      for (i = 0; i < (p.inventory || []).length; i++) {
-        var row = p.inventory[i], it = ITEMS[row.id];
-        if (!it || it.cat !== "weapon" || !(row.qty > 0)) continue;
-        var held = p.equipped.weapon === row.id, dmg = it.damage || 0;
-        offer(WEAPON_CLASS[row.id], {
-          name: it.name, note: "DMG " + dmg, hand: held,
-          score: (held ? 1000 : 0) + dmg
-        });
-      }
-    } else {
-      var theirs = ITEMS[rivalWeapon];
-      if (theirs) offer(WEAPON_CLASS[rivalWeapon], { name: theirs.name, note: "DMG " + (theirs.damage || 0), hand: true, score: 1 });
-    }
-    return best;
+  function pctOf(v) { return (Math.round((v || 0) * 10) / 10) + "%"; }
+  function gearArtOf(key) {
+    var fn = window.__rift && window.__rift.gearArt;
+    return fn ? fn(key) : "";
   }
 
-  function boxesOf(kit, smoke) {
-    var out = [], i, cls, w;
-    for (i = 0; i < SLOT_ORDER.length; i++) {
-      cls = SLOT_ORDER[i];
-      w = kit[cls];
-      out.push({
-        slot: cls, label: SLOT_LABEL[cls], icon: SLOT_ICON[cls],
-        name: w ? w.name : "Empty", note: w ? w.note : "",
-        filled: !!w, hand: !!(w && w.hand)
-      });
+  /* The armory piece worn in a lane, if any. The three lanes are worn together,
+     which is why the slot is read off the piece's kind rather than a single
+     "weapon" ring. */
+  function laneGear(s, lane) {
+    var m = s.merc || {}, eq = m.equipped || {}, gear = m.gear || [], i;
+    var serial = eq[lane];
+    if (!serial) return null;
+    for (i = 0; i < gear.length; i++) {
+      if (gear[i].serial !== serial) continue;
+      var g = GEAR[gear[i].key];
+      if (g && g.slot === "weapon" && g.kind === lane) return { piece: gear[i], gear: g };
     }
-    // The box is full while cover is running or a grenade is in the bag, so a
-    // popped grenade keeps its count on the strip instead of reading "Empty".
-    out.push({
-      slot: "temp", label: "Temporary", icon: "grenade",
-      name: (smoke.carried || smoke.left > 0) ? "Smoke Grenade" : "Empty",
-      note: smoke.left > 0 ? smoke.left + " fights" : (smoke.carried ? "ready" : ""),
-      filled: smoke.carried || smoke.left > 0, hand: false,
-      action: smoke.carried ? "smoke" : ""
-    });
+    return null;
+  }
+  /* The shop weapon in the player's hands, and which lane it belongs to. It is
+     the one thing that actually deals damage, so it is the one marked as swung. */
+  function shopLane(p, lane) {
+    var it = ITEMS[p.equipped && p.equipped.weapon];
+    if (!it || it.cat !== "weapon") return null;
+    if (WEAPON_CLASS[p.equipped.weapon] !== lane) return null;
+    return { id: p.equipped.weapon, item: it };
+  }
+
+  /* One box per lane: the equipped armory piece with its own picture and its
+     stat bonus, else the equipped shop weapon, else nothing at all. `extra`
+     names the shop weapon when a lane is wearing both. */
+  function laneBox(s, lane) {
+    var p = s.player, gear = laneGear(s, lane), shop = shopLane(p, lane);
+    if (gear) {
+      var g = gear.gear, tier = gearTier(g.tier);
+      return {
+        slot: lane, label: SLOT_LABEL[lane], icon: SLOT_ICON[lane], kind: "gear",
+        name: g.name, note: pctOf(g.strength) + " str \u00b7 " + pctOf(g.speed) + " spd",
+        tier: tier.name, color: tier.color, rank: gearRank(g.tier),
+        art: gearArtOf(gear.piece.key), filled: true,
+        hand: !!shop, extra: shop ? "swings the " + shop.item.name : ""
+      };
+    }
+    if (shop) {
+      return {
+        slot: lane, label: SLOT_LABEL[lane], icon: SLOT_ICON[lane], kind: "shop",
+        name: shop.item.name, note: "DMG " + (shop.item.damage || 0),
+        art: "", filled: true, hand: true, extra: ""
+      };
+    }
+    return {
+      slot: lane, label: SLOT_LABEL[lane], icon: SLOT_ICON[lane], kind: "",
+      name: "Empty", note: "not equipped", art: "", filled: false, hand: false, extra: ""
+    };
+  }
+
+  /* The fourth box only fills while cover is actually burning: a grenade in the
+     bag is a grenade in the bag, not something already thrown. */
+  function tempBox(smoke) {
+    var on = smoke.left > 0;
+    return {
+      slot: "temp", label: "Temporary", icon: "grenade", kind: on ? "temp" : "",
+      name: on ? "Smoke Grenade" : "Empty", note: on ? smoke.left + " fights" : "not equipped",
+      art: "", filled: on, hand: false, extra: ""
+    };
+  }
+
+  function boxesOf(s, smoke) {
+    var out = [], i;
+    for (i = 0; i < SLOT_ORDER.length; i++) out.push(laneBox(s, SLOT_ORDER[i]));
+    out.push(tempBox(smoke));
     return out;
   }
 
@@ -128,9 +140,22 @@
       blockSide = "them";
     }
 
-    var smoke = { carried: smokeQty > 0, qty: smokeQty, left: smokeLeft };
-    var mineKit = kitOf(s, null);
-    var theirKit = kitOf(s, rival.weapon);
+    var smoke = { qty: smokeQty, left: smokeLeft, active: smokeLeft > 0 };
+    // A rival has one weapon, so only its own lane fills.
+    var theirSlots = [], theirLane = WEAPON_CLASS[rival.weapon];
+    for (i = 0; i < SLOT_ORDER.length; i++) {
+      var on = theirLane === SLOT_ORDER[i] && !!theirs;
+      theirSlots.push({
+        slot: SLOT_ORDER[i], label: SLOT_LABEL[SLOT_ORDER[i]], icon: SLOT_ICON[SLOT_ORDER[i]],
+        kind: on ? "shop" : "", name: on ? theirs.name : "Empty",
+        note: on ? "DMG " + (theirs.damage || 0) : "not equipped",
+        art: "", filled: on, hand: on, extra: ""
+      });
+    }
+    theirSlots.push({
+      slot: "temp", label: "Temporary", icon: "grenade", kind: "",
+      name: "Empty", note: "not equipped", art: "", filled: false, hand: false, extra: ""
+    });
 
     return {
       cost: ATTACK_ENERGY,
@@ -150,7 +175,7 @@
         armourValue: worn ? (worn.armor || 0) : 0,
         stats: me,
         bonus: { strength: gb.strength, defense: gb.defense, speed: gb.speed, dexterity: gb.dexterity },
-        slots: boxesOf(mineKit, smoke)
+        slots: boxesOf(s, smoke)
       },
       them: {
         id: rival.id, name: rival.name, level: rival.level,
@@ -164,7 +189,7 @@
         status: rival.status, until: rival.until || 0,
         stats: them,
         bonus: { strength: 0, defense: 0, speed: 0, dexterity: 0 },
-        slots: boxesOf(theirKit, { carried: false, qty: 0, left: 0 })
+        slots: theirSlots
       }
     };
   }

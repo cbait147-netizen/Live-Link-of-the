@@ -73,8 +73,12 @@
       "  border:1px solid #1f232c;border-radius:7px;background:linear-gradient(180deg,#1b1f27,#12151b);}",
       ".rf-gearbox-label{justify-self:start;padding:1px 6px;border-radius:3px;background:#2a2f39;font-size:8.5px;",
       "  letter-spacing:.13em;text-transform:uppercase;color:#c2cbd6;font-weight:600;}",
-      ".rf-gearbox-art{display:flex;align-items:center;justify-content:center;height:40px;}",
+      ".rf-gearbox-art{display:flex;align-items:center;justify-content:center;height:42px;}",
       ".rf-gearbox-art svg{width:42px;height:42px;display:block;}",
+      ".rf-gearbox.is-gear{box-shadow:inset 0 0 0 1px var(--gc,rgba(255,255,255,.22));}",
+      ".rf-gearbox.is-gear .rf-gearbox-art{filter:drop-shadow(0 0 7px var(--gc,rgba(255,255,255,.25)));}",
+      ".rf-gearbox.is-gear .rf-gearbox-label{color:var(--gc,#e6e2da);}",
+      ".rf-gearbox-with{font-size:8.5px;letter-spacing:.02em;color:#9aa3b2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}",
       ".rf-gearbox-foot{display:flex;align-items:baseline;gap:6px;min-width:0;}",
       ".rf-gearbox-name{min-width:0;font-size:11.5px;color:#e6e2da;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}",
       ".rf-gearbox-note{margin-left:auto;flex:0 0 auto;font-family:'Barlow Condensed',sans-serif;font-size:10.5px;color:#ffb347;}",
@@ -82,10 +86,7 @@
       ".rf-gearbox.is-empty{opacity:.44;}",
       ".rf-gearbox.is-hand{border-color:rgba(255,107,44,.6);box-shadow:inset 0 0 0 1px rgba(255,107,44,.16);}",
       ".rf-gearbox.is-hand .rf-gearbox-label{background:linear-gradient(90deg,#ff6b2c,#ff9a3d);color:#1c1206;}",
-      ".rf-pop{position:absolute;top:4px;right:5px;padding:1px 7px;border-radius:4px;border:1px solid rgba(255,179,71,.5);",
-      "  background:rgba(255,179,71,.12);color:#ffd9a1;font-size:9.5px;letter-spacing:.1em;text-transform:uppercase;}",
-      ".rf-pop:hover{background:rgba(255,179,71,.24);}",
-      ".rf-pop:disabled{opacity:.5;}",
+      ".rf-gearbox.is-empty .rf-gearbox-with{display:none;}",
       ".rf-armour{display:flex;align-items:baseline;gap:6px;padding:4px 8px;border:1px solid #1f232c;",
       "  border-radius:7px;background:rgba(255,255,255,.03);font-size:11px;color:#a9a49b;}",
       ".rf-armour b{color:#e6e2da;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}",
@@ -152,14 +153,17 @@
   /* Torn's strip: four boxes, one under the other, each a label plate over a
      silhouette over the name. Empty boxes stay visible - a bare lane is
      information, and "Unknown" told the player nothing. */
-  function gearBox(b, kind) {
-    var cls = "rf-gearbox" + (b.filled ? "" : " is-empty") + (b.hand ? " is-hand" : "");
-    return '<div class="' + cls + '">' +
+  function gearBox(b) {
+    var cls = "rf-gearbox" + (b.filled ? "" : " is-empty") + (b.hand ? " is-hand" : "") +
+      (b.kind ? " is-" + b.kind : "");
+    // A premium piece is drawn as the thing itself, tinted by its tier; a shop
+    // weapon keeps the game's icon language, because it has no portrait.
+    return '<div class="' + cls + '"' + (b.color ? ' style="--gc:' + b.color + '"' : "") + ">" +
       '<span class="rf-gearbox-label">' + esc(b.label) + "</span>" +
-      (b.action ? '<button class="rf-pop" type="button" data-rf="' + b.action + '">Pop</button>' : "") +
-      '<span class="rf-gearbox-art">' + glyph(b.icon) + "</span>" +
+      '<span class="rf-gearbox-art">' + (b.art || glyph(b.icon)) + "</span>" +
       '<span class="rf-gearbox-foot"><span class="rf-gearbox-name">' + esc(b.name) + "</span>" +
-        (b.note ? '<span class="rf-gearbox-note">' + esc(b.note) + "</span>" : "") + "</span></div>";
+        (b.note ? '<span class="rf-gearbox-note">' + esc(b.note) + "</span>" : "") + "</span>" +
+      (b.extra ? '<span class="rf-gearbox-with">' + esc(b.extra) + "</span>" : "") + "</div>";
   }
 
   function glyph(key) {
@@ -183,7 +187,7 @@
           width(side.hp / Math.max(1, side.maxHp)) + '"></i></span><b>' +
           num(side.hp) + " / " + num(side.maxHp) + "</b></div>" +
         second +
-        '<div class="rf-gear">' + side.slots.map(function (b) { return gearBox(b, kind); }).join("") + "</div>" +
+        '<div class="rf-gear">' + side.slots.map(gearBox).join("") + "</div>" +
         '<div class="rf-armour"><span>Armour</span><b>' + esc(side.armour || "None") + "</b>" +
           (side.armourValue ? "<em>ARM " + side.armourValue + "</em>" : "") + "</div>" +
         '<div class="rf-stats">' +
@@ -229,7 +233,7 @@
           '<button class="btn btn-primary btn-lg btn-full" type="button" data-rf="fight"' +
             (preview.ready ? "" : " disabled") + ">Solo attack</button>" +
           '<p class="rf-reason"' + (preview.ready ? " hidden" : "") + ">" + esc(preview.reason) + "</p>" +
-          '<p class="rf-hint">The box with the orange edge is the weapon that swings. A fight costs ' + preview.cost +
+          '<p class="rf-hint">Each lane shows what you have equipped in it, and the orange edge marks the one that deals the damage. Arm a grenade from your Items page to fill the last box. A fight costs ' + preview.cost +
             " energy. Win and you take what they are carrying; lose and you wake up in hospital with a lighter pocket.</p>" +
         "</section>" +
       "</div></div>";
@@ -260,30 +264,6 @@
     var what = b.getAttribute("data-rf");
     if (what === "close") close();
     else if (what === "fight") fight();
-    else if (what === "smoke") popSmoke();
-  }
-
-  /* Popping one spends a grenade and rebuilds the screen from a fresh preview,
-     so the box, the strip and the remaining cover all agree. */
-  function popSmoke() {
-    var btn = el('[data-rf="smoke"]', shell);
-    if (btn) { btn.disabled = true; btn.textContent = "Popping"; }
-    window.fetch("/api/action", {
-      method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ action: "useItem", id: "smoke" })
-    }).then(function (r) { return r.json(); }).then(function (res) {
-      if (!res || res.error) {
-        if (btn) { btn.disabled = false; btn.textContent = "Pop"; }
-        say((res && res.error) || "That did not pop.");
-        return;
-      }
-      var id = rivalId;
-      try { window.dispatchEvent(new Event("visibilitychange")); } catch (e) {}
-      timer = setTimeout(function () { timer = null; open(id); }, 260);
-    }).catch(function () {
-      if (btn) { btn.disabled = false; btn.textContent = "Pop"; }
-      say("That did not go through.");
-    });
   }
 
   function say(message) {

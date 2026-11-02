@@ -111,58 +111,115 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
     await wait(80);
   }
 
-  // The loadout strip is Torn's four boxes, and the temporary box is a live
-  // item: bought cold, popped on the screen, spent one attack at a time.
+  // The strip is Torn's four boxes. The three weapon lanes show exactly what is
+  // equipped in them - the armory piece with its own picture, or the shop
+  // weapon, or nothing - and all three armory lanes are worn at once. The
+  // temporary box only fills once a grenade has been used from the Items page.
   const ask = async (action, extra) => (await w.fetch("/api/action", {
     method: "POST", headers: { "content-type": "application/json" },
     body: JSON.stringify(Object.assign({ action }, extra))
   })).json();
 
-  let bought = await ask("buy", { id: "smoke", shop: "Bits 'n' Bobs" });
-  expect("Bits 'n' Bobs stocks the smoke grenade", !bought.error, bought.error || "");
-  expect("the grenade lands in the bag", w.__rift.mercenary.have("smoke") >= 1,
-    "have " + w.__rift.mercenary.have("smoke"));
-
   // A lost fight can leave the player in a bed, and a bed hides the target
   // list, so the strip is read from a clean street.
-  st().player.hospitalUntil = 0;
-  st().player.jailUntil = 0;
-  st().player.energy = 100;
-  w.dispatchEvent(new w.Event("visibilitychange"));
-  await wait(300);
-  click(navItem("Find Targets"));
-  await wait(400);
-  expect("the target list is back", $$(".row").length > 0, $$(".row").length + " rows");
+  const street = async () => {
+    st().player.hospitalUntil = 0;
+    st().player.jailUntil = 0;
+    st().player.energy = 100;
+    w.dispatchEvent(new w.Event("visibilitychange"));
+    await wait(300);
+    click(navItem("Find Targets"));
+    await wait(400);
+  };
 
+  const lanes = ["long", "short", "melee"];
+  const keys = ["w_long_red", "w_short_red", "w_melee_red"];
+  const pieces = keys.map((key, i) => {
+    const piece = { serial: "g_lane" + i, key, paid: 110, service: 0, at: Date.now() };
+    st().merc.gear.push(piece);
+    return piece;
+  });
+  for (const piece of pieces) await ask("equipGear", { serial: piece.serial });
+
+  expect("all three armory lanes are worn at the same time",
+    lanes.every((lane) => st().merc.equipped[lane]) && lanes.length === 3,
+    lanes.map((l) => (st().merc.equipped[l] ? l : "-")).join("/"));
+  expect("one lane holds one piece, so equipping a second of the same lane replaces it",
+    st().merc.equipped.long === pieces[0].serial, st().merc.equipped.long);
+
+  const bonus = w.__rift.mercenary.bonus();
+  const longGear = w.__rift.mercenary.gear[keys[0]];
+  const shortGear = w.__rift.mercenary.gear[keys[1]];
+  const meleeGear = w.__rift.mercenary.gear[keys[2]];
+  const wantStr = Math.round((longGear.strength + shortGear.strength + meleeGear.strength)) / 100;
+  expect("the three lanes stack their stats instead of taking turns",
+    Math.abs(bonus.strength - wantStr) < 0.002 && bonus.strength > longGear.strength / 100,
+    "+" + Math.round(bonus.strength * 1000) / 10 + "% strength from three pieces");
+
+  await street();
+  expect("the target list is back", $$(".row").length > 0, $$(".row").length + " rows");
   click($$(".row")[0]);
   await wait(250);
+
   const mine = $$(".rf-side.is-me .rf-gearbox");
   expect("your strip is four boxes", mine.length === 4, mine.length + " boxes");
   const labels = $$(".rf-side.is-me .rf-gearbox-label").map(text);
   expect("labelled Primary, Secondary, Melee, Temporary",
     labels.join("|") === "Primary|Secondary|Melee|Temporary", labels.join("|"));
-  expect("every box carries a weapon silhouette", $$(".rf-side.is-me .rf-gearbox-art svg").length === 4,
+  expect("every box carries a silhouette", $$(".rf-side.is-me .rf-gearbox-art svg").length === 4,
     $$(".rf-side.is-me .rf-gearbox-art svg").length + " glyphs");
-  expect("the weapon that swings is marked", $$(".rf-side.is-me .rf-gearbox.is-hand").length === 1,
-    $$(".rf-side.is-me .rf-gearbox.is-hand").length + " marked");
+  expect("the three equipped armory pieces fill the three weapon lanes",
+    $$(".rf-side.is-me .rf-gearbox.is-gear").length === 3,
+    $$(".rf-side.is-me .rf-gearbox.is-gear").length + " premium boxes");
+  expect("a premium piece is drawn as itself, not as a generic glyph",
+    $$(".rf-side.is-me .rf-gearbox-art image").length === 3,
+    $$(".rf-side.is-me .rf-gearbox-art image").length + " pictures");
+  expect("the primary lane names the equipped long piece",
+    /Helios Beam Rifle/.test(text(mine[0])), text(mine[0]));
+  expect("the secondary lane names the equipped short piece",
+    /Singularity Cutter/.test(text(mine[1])), text(mine[1]));
+  expect("the melee lane names the equipped blade",
+    /Katana/.test(text(mine[2])), text(mine[2]));
+  expect("the lane wearing the swinging shop weapon is still marked",
+    $$(".rf-side.is-me .rf-gearbox.is-hand").length === 1 &&
+      /swings the/.test(text($(".rf-side.is-me .rf-gearbox.is-hand"))),
+    text($(".rf-side.is-me .rf-gearbox.is-hand")));
+  expect("the fourth box is empty until a grenade is used",
+    !mine[3].classList.contains("is-gear") && /Empty/.test(text(mine[3])), text(mine[3]));
   expect("the target gets the same four boxes", $$(".rf-side.is-them .rf-gearbox").length === 4);
+  expect("a target with one weapon fills only its own lane",
+    $$(".rf-side.is-them .rf-gearbox.is-empty").length === 3,
+    $$(".rf-side.is-them .rf-gearbox.is-empty").length + " empty");
 
-  const pop = $('.rf-gearbox [data-rf="smoke"]');
-  expect("the carried grenade offers Pop", !!pop);
-  if (pop) {
-    click(pop);
-    await wait(700);
-    expect("popping it arms five fights", st().player.smoke === 5, "smoke " + st().player.smoke);
-    const temp = $$(".rf-side.is-me .rf-gearbox").pop();
-    expect("the temporary box now reads Smoke Grenade and 5 fights",
-      /Smoke Grenade/.test(text(temp)) && /5 fights/.test(text(temp)), text(temp));
-    expect("the grenade left the bag", w.__rift.mercenary.have("smoke") === 0,
-      "have " + w.__rift.mercenary.have("smoke"));
-    expect("the middle of the screen counts the cover", !!$(".rf-smoke") && /5/.test(text($(".rf-smoke"))),
-      text($(".rf-smoke")));
-    click($(".rf-x"));
-    await wait(100);
-  }
+  // The stats box is what the fight uses: the same gearBonus the attack call
+  // multiplies, plus the cover once it is burning.
+  const strStat = $$(".rf-side.is-me .rf-stat").find((el) => /^Str/.test(text(el)));
+  const shownStr = strStat ? Number(text(strStat.querySelector("span"))) : NaN;
+  expect("the stats box carries the lane bonuses into the fight numbers",
+    shownStr === Math.round(st().player.battle.strength * (1 + bonus.strength)),
+    shownStr + " vs base " + st().player.battle.strength);
+  expect("and it says so, per stat",
+    $$(".rf-side.is-me .rf-stat i").length >= 2, $$(".rf-side.is-me .rf-stat i").map(text).join(" "));
+
+  // Cold grenade: bought, in the bag, still not on the strip.
+  const cold = await ask("buy", { id: "smoke", shop: "Bits 'n' Bobs" });
+  expect("Bits 'n' Bobs stocks the smoke grenade", !cold.error, cold.error || "");
+  expect("a carried grenade stays out of the temporary box",
+    st().player.smoke === 0 && /Empty/.test(text($$(".rf-side.is-me .rf-gearbox")[3])),
+    "smoke " + st().player.smoke);
+  expect("only the Items page can arm it", !$('[data-rf="smoke"]'));
+
+  const used = await ask("useItem", { id: "smoke" });
+  expect("using it from the Items page arms five fights", !used.error && st().player.smoke === 5,
+    used.error || "smoke " + st().player.smoke);
+  await street();
+  click($$(".row")[0]);
+  await wait(250);
+  const temp = $$(".rf-side.is-me .rf-gearbox")[3];
+  expect("the temporary box now reads Smoke Grenade and 5 fights",
+    /Smoke Grenade/.test(text(temp)) && /5 fights/.test(text(temp)), text(temp));
+  expect("the middle of the screen counts the cover", !!$(".rf-smoke") && /5/.test(text($(".rf-smoke"))),
+    text($(".rf-smoke")));
 
   const healthy = st().rivals.find((x) => x.status === "ok");
   if (healthy && st().player.smoke > 0) {
