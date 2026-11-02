@@ -4,7 +4,7 @@
   "description": "",
   "main": "shim.js",
   "scripts": {
-    "test": "node test/harness.js && node test/actions.js && node test/theme.js && node test/market.js && node test/deeds.js && node test/property-ui.js && node test/economy.js && node test/housing.js && node test/bank.js",
+    "test": "node test/harness.js && node test/actions.js && node test/theme.js && node test/market.js && node test/deeds.js && node test/property-ui.js && node test/economy.js && node test/housing.js && node test/bank.js && node test/mercenary.js && node test/fight.js",
     "start": "python3 -m http.server 3000 --bind 0.0.0.0",
     "sim": "node --max-old-space-size=3000 sim/sim.js 90 && node --max-old-space-size=3000 sim/probes.js > /dev/null && node sim/report.js"
   },

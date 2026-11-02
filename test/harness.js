@@ -62,7 +62,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const sections = [
     "Home", "Items", "Awards & Merits", "Events", "Crimes", "Gym", "Find Targets",
     "Marketplace", "Job Centre", "Education", "Properties", "Bank", "Travel Agency",
-    "Jail", "Hospital", "Missions", "Faction", "Newspaper", "Hall of Fame"
+    "Mercenary", "Jail", "Hospital", "Missions", "Faction", "Newspaper", "Hall of Fame"
   ];
   const markers = {
     "Home": /Cash on hand/, "Items": /Your items/, "Awards & Merits": /Merit allocation/,
@@ -70,7 +70,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     "Find Targets": /On the street/, "Marketplace": /Everything for sale/,
     "Job Centre": /Job Centre/, "Education": /Courses/, "Properties": /Estate agents/,
     "Bank": /Rift City Mutual/,
-    "Travel Agency": /Travel agency/, "Jail": /Inmates/, "Hospital": /Treatment/,
+    "Travel Agency": /Travel agency/, "Mercenary": /Mercenary Exchange/, "Jail": /Inmates/, "Hospital": /Treatment/,
     "Missions": /Mission log/, "Faction": /Factions recruiting/, "Newspaper": /The Rift Ledger/,
     "Hall of Fame": /Hall of Fame/
   };
@@ -185,10 +185,20 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const attackBefore = stateOf().player.stats.attacks;
   await clickAvailable("Attack");
   await wait(200);
+  check("Attack opens the solo attack screen", !!w.document.querySelector(".rf-backdrop"));
+  const soloBtn = w.document.querySelector('.rf-shell [data-rf="fight"]');
+  if (soloBtn) {
+    soloBtn.dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
+    await wait(3600);
+  }
   const s3 = stateOf();
   check("attack resolves and is recorded", s3 && s3.player.stats.attacks === attackBefore + 1,
     s3 ? "attacks=" + s3.player.stats.attacks + " won=" + s3.player.stats.won + " lost=" + s3.player.stats.lost : "no save");
-  check("attack produces a result modal", /Victory|Defeat/.test(body()), body().slice(-120));
+  const outcome = w.document.querySelector(".rf-outcome");
+  check("attack produces a result", !!outcome && /Victory|Defeat/.test(outcome.textContent),
+    outcome ? outcome.textContent.slice(0, 90) : "no result");
+  const shut = w.document.querySelector(".rf-shell [data-rf=\"close\"]");
+  if (shut) { shut.dispatchEvent(new w.MouseEvent("click", { bubbles: true })); await wait(150); }
 
   await go("Marketplace");
   await clickText("Buy 1");
