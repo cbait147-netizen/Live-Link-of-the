@@ -189,7 +189,17 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const soloBtn = w.document.querySelector('.rf-shell [data-rf="fight"]');
   if (soloBtn) {
     soloBtn.dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
-    await wait(3600);
+    await wait(500);
+    // The fight is played a round at a time now: click the lane that can swing
+    // until one of them goes down.
+    let turns = 0;
+    while (!w.document.querySelector(".rf-outcome") && turns < 60) {
+      const pick = w.document.querySelector(".rf-side.is-me .rf-gear > .rf-gearbox.is-live");
+      if (!pick) { await wait(120); turns++; continue; }
+      pick.dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
+      turns++;
+      await wait(300);
+    }
   }
   const s3 = stateOf();
   check("attack resolves and is recorded", s3 && s3.player.stats.attacks === attackBefore + 1,

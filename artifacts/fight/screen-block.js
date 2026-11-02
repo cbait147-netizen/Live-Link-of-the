@@ -11,6 +11,9 @@
    one instead, so a fight is still fought exactly once, by the button here. */
 (function () {
   var backdrop = null, shell = null, rivalId = null, preview = null, running = false, timer = null;
+  // The fight on the screen: "ready" before it starts, "live" while the player
+  // is choosing swings, "over" once one of them is on the floor.
+  var phase = "ready", live = null, startedAt = 0;
 
   function el(sel, scope) { return (scope || document).querySelector(sel); }
   function state() { return (window.__rift && window.__rift.state) || null; }
@@ -87,6 +90,15 @@
       ".rf-gearbox.is-empty{opacity:.44;}",
       ".rf-gearbox.is-hand{border-color:rgba(255,107,44,.6);box-shadow:inset 0 0 0 1px rgba(255,107,44,.16);}",
       ".rf-gearbox.is-hand .rf-gearbox-label{background:linear-gradient(90deg,#ff6b2c,#ff9a3d);color:#1c1206;}",
+      // A lane you can swing: it reads as a button on your turn and shows the
+      // lane is live rather than furniture.
+      ".rf-gearbox.is-live{cursor:pointer;box-shadow:inset 0 0 0 1px rgba(255,107,44,.75);}",
+      ".rf-gearbox.is-live:hover,.rf-gearbox.is-live:focus-visible{background:rgba(255,107,44,.16);outline:none;}",
+      ".rf-gearbox.is-live .rf-gearbox-label{background:linear-gradient(90deg,#ff6b2c,#ff9a3d);color:#1c1206;}",
+      ".rf-gearbox.is-live .rf-gearbox-note{color:#ffd9a1;}",
+      ".rf-turn{margin:6px 0 0;padding:5px 8px;border-radius:6px;background:rgba(255,107,44,.14);",
+      "  border:1px solid rgba(255,107,44,.45);font-family:'Barlow Condensed',sans-serif;font-size:12.5px;",
+      "  letter-spacing:.08em;text-transform:uppercase;color:#ffd9a1;text-align:center;}",
       ".rf-gearbox.is-empty .rf-gearbox-with{display:none;}",
       ".rf-armour-set{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;}",
       ".rf-gearbox.is-compact{padding:2px 3px 3px;gap:1px;justify-items:center;text-align:center;}",
@@ -172,7 +184,8 @@
       (b.compact ? " is-compact" : "") + (b.kind ? " is-" + b.kind : "");
     // A premium piece is drawn as the thing itself, tinted by its tier; a shop
     // weapon keeps the game's icon language, because it has no portrait.
-    return '<div class="' + cls + '"' + (b.color ? ' style="--gc:' + b.color + '"' : "") + ">" +
+    return '<div class="' + cls + '" data-lane="' + esc(b.slot) + '"' +
+      (b.color ? ' style="--gc:' + b.color + '"' : "") + ">" +
       '<span class="rf-gearbox-label">' + esc(b.label) + "</span>" +
       '<span class="rf-gearbox-art">' + (b.art || glyph(b.icon)) + "</span>" +
       '<span class="rf-gearbox-foot"><span class="rf-gearbox-name">' + esc(b.name) + "</span>" +
@@ -220,6 +233,9 @@
     if (!preview) return false;
     rivalId = id;
     running = false;
+    phase = "ready";
+    live = null;
+    startedAt = 0;
     css();
     if (backdrop && backdrop.parentNode) backdrop.parentNode.removeChild(backdrop);
     backdrop = document.createElement("div");
@@ -248,6 +264,7 @@
           '<button class="btn btn-primary btn-lg btn-full" type="button" data-rf="fight"' +
             (preview.ready ? "" : " disabled") + ">Solo attack</button>" +
           '<p class="rf-reason"' + (preview.ready ? " hidden" : "") + ">" + esc(preview.reason) + "</p>" +
+          '<p class="rf-turn" hidden></p>' +
           '<p class="rf-hint">Each lane shows what you have equipped in it, and the orange edge marks the one that deals the damage. The five smaller boxes are the armour set, one per piece. Arm a grenade from your Items page and it covers your first five turns of the next fight. Win and you take what they are carrying; lose and you wake up in hospital with a lighter pocket.</p>' +
         "</section>" +
       "</div></div>";
@@ -265,6 +282,7 @@
     document.removeEventListener("keydown", onKey, true);
     if (backdrop && backdrop.parentNode) backdrop.parentNode.removeChild(backdrop);
     backdrop = null; shell = null; rivalId = null; preview = null; running = false;
+    phase = "ready"; live = null;
   }
 
   function onKey(e) {
@@ -273,6 +291,9 @@
 
   function onClick(e) {
     if (e.target === backdrop) { close(); return; }
+    // A weapon box is a button while it is your turn: clicking it swings it.
+    var pick = e.target && e.target.closest ? e.target.closest("[data-pick]") : null;
+    if (pick) { choose(pick.getAttribute("data-pick")); return; }
     var b = e.target && e.target.closest ? e.target.closest("[data-rf]") : null;
     if (!b) return;
     var what = b.getAttribute("data-rf");
@@ -303,34 +324,129 @@
     list.scrollTop = list.scrollHeight;
   }
 
-  function fight() {
-    if (running || !rivalId || !preview || !preview.ready) return;
-    running = true;
-    var btn = el('[data-rf="fight"]', shell);
-    var started = Date.now();
-    if (btn) { btn.disabled = true; btn.textContent = "Fighting\u2026"; }
+  /* The fight on this screen is a live session, not one finished call: pressing
+     Solo attack opens it and then every click on a weapon box resolves that
+     swing and the target's reply. send() is the whole API surface it needs. */
+  function send(action, body, done) {
     window.fetch("/api/action", {
       method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ action: "attack", targetId: rivalId })
-    }).then(function (r) { return r.json(); }).then(function (res) {
+      body: JSON.stringify({
+        action: action,
+        targetId: body && body.targetId,
+        lane: body && body.lane
+      })
+    }).then(function (r) { return r.json(); }).then(done).catch(function () {
+      done({ error: "That did not go through." });
+    });
+  }
+
+  function fight() {
+    if (running || phase !== "ready" || !rivalId || !preview || !preview.ready) return;
+    running = true;
+    var btn = el(".rf-call .btn", shell);
+    if (btn) { btn.disabled = true; btn.textContent = "Stepping up\u2026"; }
+    startedAt = Date.now();
+    send("fightStart", { targetId: rivalId }, function (res) {
       if (!res || res.error) {
         running = false;
         if (btn) { btn.disabled = false; btn.textContent = "Solo attack"; }
         say((res && res.error) || "That did not work.");
         return;
       }
-      stream(res.result || {}, started);
-    }).catch(function () {
-      running = false;
-      if (btn) { btn.disabled = false; btn.textContent = "Solo attack"; }
-      say("That did not go through.");
+      beginLive(res.result);
     });
   }
 
-  // The result arrives as a finished log, but a fight that resolves in one frame
-  // reads as nothing happening, so the lines are laid down at reading speed.
-  /* The life bar walks down with the log. A fight arrives as a finished result,
-     but a bar that only moves once the fight is over reads as a freeze, so each
+  /* From here the call box is a Flee button: walking away spends the attack but
+     settles nothing, exactly like leaving a street mid-scrap. */
+  function beginLive(view) {
+    if (!view) { running = false; return; }
+    phase = "live";
+    var btn = el(".rf-call .btn", shell);
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = "Flee";
+      btn.setAttribute("data-rf", "close");
+    }
+    var hint = el(".rf-hint", shell);
+    if (hint) {
+      hint.textContent = "Your turn: click a weapon box to swing it, and the target answers every swing. " +
+        "The temp box throws whatever you loaded from the Items page instead of swinging. " +
+        "The fight ends when one of you goes down.";
+    }
+    applyView(view);
+  }
+
+  function choose(lane) {
+    if (running || phase !== "live" || !lane) return;
+    running = true;
+    markLanes({ lanes: [] });           // no second swing until this one lands
+    setTurn("The exchange\u2026");
+    send("fightTurn", { lane: lane }, function (res) {
+      if (!res || res.error) {
+        running = false;
+        say((res && res.error) || "That did not go through.");
+        if (live) { markLanes(live); setTurn(); }
+        return;
+      }
+      applyView(res.result);
+    });
+  }
+
+  /* Only the lanes that can actually swing are clickable, and only on your turn:
+     an empty lane has nothing to hit with, so it stays a read-out. */
+  function markLanes(view) {
+    if (!shell) return;
+    var ready = {}, lanes = (view && view.lanes) || [], i;
+    for (i = 0; i < lanes.length; i++) if (lanes[i].ready) ready[lanes[i].lane] = true;
+    var boxes = shell.querySelectorAll(".rf-side.is-me .rf-gear > .rf-gearbox");
+    for (i = 0; i < boxes.length; i++) {
+      var box = boxes[i], lane = box.getAttribute("data-lane");
+      var on = phase === "live" && !!ready[lane];
+      if (on) {
+        box.classList.add("is-live");
+        box.setAttribute("data-pick", lane);
+        box.setAttribute("role", "button");
+        box.setAttribute("tabindex", "0");
+        box.setAttribute("title", "Swing the " + (lane === "temp" ? "temp item" : "weapon in this lane"));
+      } else {
+        box.classList.remove("is-live");
+        box.removeAttribute("data-pick");
+        box.removeAttribute("role");
+        box.removeAttribute("tabindex");
+        box.removeAttribute("title");
+      }
+    }
+  }
+
+  function setTurn(text) {
+    var line = el(".rf-turn", shell);
+    if (!line) return;
+    if (text) { line.textContent = text; line.hidden = false; return; }
+    if (phase !== "live" || !live) { line.hidden = true; return; }
+    line.hidden = false;
+    line.textContent = "Round " + Math.max(1, live.round) + " \u00b7 your turn" +
+      (live.cover > 0 ? " \u00b7 " + live.cover + " smoke turn" + (live.cover === 1 ? "" : "s") + " left" : "");
+  }
+
+  function paintCover(n) {
+    var mid = el(".rf-mid", shell);
+    if (!mid) return;
+    var badge = el(".rf-smoke", shell);
+    if (!(n > 0)) {
+      if (badge && badge.parentNode) badge.parentNode.removeChild(badge);
+      return;
+    }
+    if (!badge) {
+      badge = document.createElement("div");
+      badge.className = "rf-smoke";
+      mid.appendChild(badge);
+    }
+    badge.innerHTML = "<b>" + n + "</b><span>turns</span>";
+  }
+
+  /* The life bar walks down with the log. The fight arrives a round at a time,
+     but a bar that only moves once the round is over reads as a freeze, so every
      line lands with the life totals it left behind. */
   function life(side, hp, max) {
     var box = el('.rf-side.is-' + side + ' [data-rf="hp"]', shell);
@@ -341,40 +457,64 @@
     if (figure) figure.textContent = num(capped) + " / " + num(max);
   }
 
-  function stream(result, started) {
-    var list = el(".rf-rows", shell);
-    var lines = result.log && result.log.length ? result.log : ["You squared up, and nobody landed a blow."];
-    var trace = result.hp && result.hp.length && result.log && result.log.length ? result.hp : [];
-    var i = 0;
+  function playLines(lines, trace, view, done) {
+    var list = el(".rf-rows", shell), i = 0;
+    if (!list) { done(); return; }
     (function step() {
       if (!shell || !list) return;
-      if (i >= lines.length) { finish(result); return; }
-      var line = lines[i++];
-      var at = trace[i - 1];
+      if (i >= lines.length) { done(); return; }
+      var at = trace && trace[i], line = lines[i];
+      i++;
       if (at) {
-        life("me", at.you, preview.me.maxHp);
-        life("them", at.them, preview.them.maxHp);
+        life("me", at.you, view.maxHp);
+        life("them", at.them, view.theirMaxHp);
       }
-      row(list, line, ((Date.now() - started) / 1000).toFixed(1) + "s", /^You /.test(line) ? "you" : "them");
-      timer = setTimeout(step, 110);
+      row(list, line, ((Date.now() - startedAt) / 1000).toFixed(1) + "s", /^You /.test(line) ? "you" : "them");
+      timer = setTimeout(step, 90);
     })();
+  }
+
+  /* The bars land on the totals the round ended with, whatever the log skipped. */
+  function settleView(view) {
+    live = view;
+    life("me", view.hp, view.maxHp);
+    life("them", view.theirHp, view.theirMaxHp);
+    paintCover(view.cover);
+    if (view.over) {
+      phase = "over";
+      markLanes(view);
+      setTurn();
+      finish(view.result);
+      return;
+    }
+    phase = "live";
+    markLanes(view);
+    setTurn();
+  }
+
+  function applyView(view) {
+    if (!view) { running = false; return; }
+    if (!view.lines || !view.lines.length) {
+      settleView(view);
+      running = false;
+      return;
+    }
+    playLines(view.lines, view.trace, view, function () {
+      settleView(view);
+      running = false;
+    });
   }
 
   function finish(result) {
     running = false;
     timer = null;
-    // The bars end where the last line left them, whatever the stream skipped.
-    var last = result.hp && result.hp.length ? result.hp[result.hp.length - 1] : null;
-    if (last) {
-      life("me", last.you, preview.me.maxHp);
-      life("them", last.them, preview.them.maxHp);
-    }
-    var btn = el('[data-rf="fight"]', shell);
+    var btn = el(".rf-call .btn", shell);
     if (btn) {
       btn.disabled = false;
       btn.textContent = "Close";
       btn.setAttribute("data-rf", "close");
     }
+    if (!result) return;
     var call = el(".rf-call", shell);
     var facts = [["Energy", "-" + preview.cost]];
     if (result.cash) facts.push(["Mugged", money(result.cash)]);

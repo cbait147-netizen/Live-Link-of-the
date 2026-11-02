@@ -43,12 +43,14 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   click(navItem("Find Targets"));
   await wait(400);
 
-  const attackBtn = $$("button").find((b) => text(b) === "Attack");
-  expect("Find Targets lists a target with an Attack button", !!attackBtn, attackBtn ? text(attackBtn) : "none");
-
-  const row = attackBtn && attackBtn.closest(".row");
   const rivals = st().rivals;
-  const target = rivals.find((r) => text(row).indexOf(r.name) !== -1);
+  // A target in a cell or a bed cannot be fought, so open the screen on one who
+  // is actually out on the street.
+  const rowFor = (r) => $$(".row").find((n) => text(n).indexOf(r.name) !== -1);
+  const target = rivals.find((r) => r.status === "ok" && rowFor(r)) || rivals[0];
+  const row = rowFor(target);
+  const attackBtn = row && Array.from(row.querySelectorAll("button")).find((b) => text(b) === "Attack");
+  expect("Find Targets lists a target with an Attack button", !!attackBtn, attackBtn ? text(attackBtn) : "none");
   expect("the row names one of the rivals", !!target, target ? target.name : "no match");
 
   const energyBefore = st().player.energy;
@@ -75,8 +77,34 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   const solo = $('.rf-shell [data-rf="fight"]');
   expect("Solo attack is offered", !!solo && text(solo) === "Solo attack");
   click(solo);
-  // A long fight streams a line every 110ms, so the full log can take a while.
-  await wait(6000);
+  await wait(600);
+
+  // The fight opens as a live session and waits for the player to pick a weapon.
+  const picks = () => $$(".rf-side.is-me .rf-gear > .rf-gearbox.is-live");
+  const turnLine = () => $(".rf-turn");
+  expect("the fight opens and waits for your pick",
+    !!turnLine() && !turnLine().hidden && /your turn/i.test(text(turnLine())), text(turnLine()));
+  expect("the lane you can swing is clickable", picks().length === 1 && !!picks()[0].getAttribute("data-pick"),
+    picks().length + " live lanes");
+  expect("an empty lane is not clickable", !$$(".rf-side.is-me .rf-gear > .rf-gearbox")[3].getAttribute("data-pick"));
+  expect("the fight did not resolve behind the pick", !$(".rf-outcome"));
+  expect("the button is a Flee while the fight is live",
+    text($('.rf-shell [data-rf="close"][class*="btn"]')) === "Flee",
+    text($('.rf-shell [data-rf="close"][class*="btn"]')));
+
+  // Play it out: one click per round until somebody goes down.
+  let rounds = 0;
+  while (!$(".rf-outcome") && rounds < 60) {
+    const pick = picks()[0];
+    if (!pick) { await wait(120); rounds++; continue; }
+    click(pick);
+    rounds++;
+    await wait(300);
+  }
+  if (!$(".rf-outcome")) {
+    console.log("STALL: reason=" + text($(".rf-reason")) + " | turn=" + text($(".rf-turn")) +
+      " | rows=" + $$(".rf-rows li").length + " | live=" + picks().length);
+  }
 
   expect("the fight happened once", st().player.stats.attacks === attacksBefore + 1,
     "attacks " + st().player.stats.attacks);
@@ -86,13 +114,18 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
     energyBefore + " -> " + st().player.energy);
   expect("the log has rows", $$(".rf-rows li").length > 1, $$(".rf-rows li").length + " rows");
   expect("each row carries a time", $$(".rf-rows li time").length > 0);
+  expect("every swing is its own round", rounds > 1, rounds + " rounds played");
   expect("the outcome is reported", !!$(".rf-outcome") && /Victory|Defeat/.test(text($(".rf-outcome"))),
     text($(".rf-outcome")).slice(0, 60));
-  expect("the button becomes Close", text($('.rf-shell [data-rf="close"][class*="btn"]')) === "Close");
+  expect("the button becomes Close", text($('.rf-shell [data-rf="close"][class*="btn"]')) === "Close",
+    text($('.rf-shell [data-rf="close"][class*="btn"]')) + " / " + $$(".rf-shell [data-rf]").map((b) => b.getAttribute("data-rf") + ":" + text(b)).join(" | "));
+  expect("no lane stays clickable once the fight is over",
+    $$(".rf-side.is-me .rf-gear > .rf-gearbox.is-live").length === 0);
 
   click($('.rf-shell [data-rf="close"][class*="btn"]'));
   await wait(120);
   expect("Close removes the screen", !$(".rf-backdrop"));
+
 
   // A target in hospital cannot be attacked: the screen explains it instead of
   // opening a fight, and no energy moves.
@@ -320,14 +353,23 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   const openRow = openTarget && $$(".row").find((r) => text(r).indexOf(openTarget.name) !== -1);
   if (openRow) click(openRow);
   await wait(250);
+  // The list re-renders under the click, so give the screen a couple of tries.
+  let openTries = 0;
+  while (!$(".rf-backdrop") && openTries++ < 3) {
+    const retry = st().rivals.find((r) => r.status === "ok");
+    const retryRow = retry && $$(".row").find((r) => text(r).indexOf(retry.name) !== -1);
+    if (retryRow) click(retryRow);
+    await wait(300);
+  }
   const temp = $$(".rf-side.is-me .rf-gear > .rf-gearbox")[3];
   expect("the temporary box now reads Smoke Grenade and 5 turns",
     /Smoke Grenade/.test(text(temp)) && /5 turns/.test(text(temp)), text(temp));
   expect("the middle of the screen counts the turns", !!$(".rf-smoke") && /5/.test(text($(".rf-smoke"))),
     text($(".rf-smoke")));
 
-  // The life bars have to fall with the blows, not after the fight. Fixing the
-  // dice makes the exchange repeatable: both sides land every swing.
+  // The fight is played by hand now, so the smoke is thrown by clicking the temp
+  // box: that spends the loaded item and covers the swings that follow. Fixing
+  // the dice makes the exchange repeatable: both sides land every swing.
   const barOf = (side) => {
     const n = $('.rf-side.is-' + side + ' [data-rf="hp"] b');
     if (!n) return NaN;
@@ -336,20 +378,37 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   expect("both cards carry a life bar the fight can move",
     barOf("me") > 0 && barOf("them") > 0, barOf("me") + " vs " + barOf("them"));
   const startTotal = barOf("me") + barOf("them");
-  const realRandom = w.Math.random;
-  let mid = null;
-  if ($('.rf-shell [data-rf="fight"]') && !$('.rf-shell [data-rf="fight"]').disabled) {
+  const fightBtn = () => $('.rf-shell [data-rf="fight"]');
+  const liveLane = (lane) => $('.rf-side.is-me .rf-gear > .rf-gearbox[data-lane="' + lane + '"].is-live');
+  if (fightBtn() && !fightBtn().disabled) {
+    const realRandom = w.Math.random;
     w.Math.random = () => 0.01;
-    click($('.rf-shell [data-rf="fight"]'));
-    await wait(340);
-    mid = { me: barOf("me"), them: barOf("them") };
+    click(fightBtn());
+    await wait(600);
+    expect("the grenade's box is a lane you can throw", !!liveLane("temp"),
+      $$(".rf-side.is-me .rf-gear > .rf-gearbox.is-live").map((b) => b.getAttribute("data-lane")).join(","));
+    click(liveLane("temp"));
+    await wait(500);
+    expect("throwing spends the loaded grenade", st().player.smoke === 0, "smoke " + st().player.smoke);
+    expect("the throw is the turn in the log", /pull the pin/.test(text($(".rf-rows"))),
+      text($(".rf-rows")).slice(0, 90));
+    expect("and the cover counts five turns on the screen",
+      /5/.test(text($(".rf-smoke") || w.document.createElement("b"))), text($(".rf-smoke")));
+
+    let mid = null, guard = 0;
+    while (!$(".rf-outcome") && guard < 80) {
+      const pick = $(".rf-side.is-me .rf-gear > .rf-gearbox.is-live");
+      if (!pick) { await wait(120); guard++; continue; }
+      click(pick);
+      guard++;
+      await wait(240);
+      if (!mid) mid = { me: barOf("me"), them: barOf("them") };
+    }
     w.Math.random = realRandom;
-    await wait(5200);
+
     expect("the bars fall while the fight is still running",
-      mid.me + mid.them < startTotal, "start " + startTotal + " -> mid " + (mid.me + mid.them));
-    expect("the smoke is spent by the one fight", st().player.smoke === 0, "smoke " + st().player.smoke);
-    expect("the log opens with the smoke",
-      /Smoke blooms/.test(text($(".rf-rows"))), text($(".rf-rows")).slice(0, 80));
+      !!mid && mid.me + mid.them < startTotal,
+      "start " + startTotal + " -> mid " + (mid ? mid.me + mid.them : "none"));
     expect("the life bar ends where the fight left it",
       Math.abs(barOf("me") - Math.round(st().player.life)) <= 1,
       barOf("me") + " on the bar vs " + Math.round(st().player.life) + " in the state");
@@ -381,6 +440,86 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
     expect("the Use button unlocks once the slot is empty",
       !!smokeBtn() && !smokeBtn().disabled,
       smokeBtn() ? text(smokeBtn()) + (smokeBtn().disabled ? " (disabled)" : " (live)") : "no button");
+  }
+
+  // ---- the turn engine itself, straight through the action layer ----
+  await street();
+  const fresh = () => st().rivals.find((r) => r.status === "ok" || r.status === undefined);
+  const live = fresh();
+  if (live) {
+    const energyAtStart = st().player.energy;
+    const opened = await ask("fightStart", { targetId: live.id });
+    const fight0 = opened.result || {};
+    expect("starting a fight spends the attack once and opens round zero",
+      !opened.error && st().player.energy <= energyAtStart - 9 && fight0.round === 0 && fight0.rivalId === live.id,
+      opened.error || "energy " + energyAtStart + " -> " + st().player.energy);
+    expect("it opens on your turn with the lanes that can swing",
+      Array.isArray(fight0.lanes) && fight0.lanes.some((l) => l.ready && !l.throw) &&
+        !fight0.over && fight0.result === null,
+      (fight0.lanes || []).map((l) => l.lane + (l.ready ? "+" : "-")).join(","));
+    expect("the opening line arrives with both fighters at full life",
+      (fight0.lines || []).length === 1 && fight0.trace && fight0.trace[0].them === fight0.theirMaxHp,
+      (fight0.lines || []).join(" | "));
+
+    const cold = (fight0.lanes || []).find((l) => !l.ready);
+    if (cold) {
+      const emptyLane = await ask("fightTurn", { lane: cold.lane });
+      expect("an empty lane cannot be swung", !!emptyLane.error && /empty/i.test(emptyLane.error),
+        emptyLane.error || "no error on " + cold.lane);
+    }
+
+    const first = (fight0.lanes || []).find((l) => l.ready && !l.throw);
+    const one = await ask("fightTurn", { lane: first.lane });
+    const turn1 = one.result || {};
+    expect("one round is your swing and their reply",
+      turn1.round === 1 && (turn1.lines || []).length === 2, (turn1.lines || []).join(" | "));
+    expect("the log names the weapon in the lane you picked",
+      (turn1.lines || [])[0].indexOf(first.name) !== -1, (turn1.lines || [])[0]);
+    expect("every line carries the life totals behind it",
+      (turn1.trace || []).length === (turn1.lines || []).length, (turn1.trace || []).length + " snapshots");
+
+    let final = null, guard = 0;
+    while (guard++ < 40 && (!final || !final.over)) {
+      const next = ((final || turn1).lanes || []).find((l) => l.ready && !l.throw);
+      if (!next) break;
+      const step = await ask("fightTurn", { lane: next.lane });
+      if (step.error) break;
+      final = step.result;
+    }
+    expect("the fight settles when somebody goes down",
+      !!final && final.over === true && !!final.result && typeof final.result.win === "boolean",
+      final ? "round " + final.round + " win " + (final.result && final.result.win) : "never ended");
+    expect("and the settled fight says so in the log",
+      !!final && /^You win|puts you down/.test((final.lines || [])[(final.lines || []).length - 1] || ""),
+      final ? (final.lines || []).slice(-1)[0] : "");
+  }
+
+  // The temp lane is a lane: it throws what is loaded, spends the turn, and the
+  // cover then counts down on your swings.
+  // A lost fight leaves you in a bed, so clear it before the next one.
+  await street();
+  const loaded = await ask("useItem", { id: "smoke" });
+  const second = fresh();
+  if (!loaded.error && second) {
+    const openedTwo = await ask("fightStart", { targetId: second.id });
+    expect("the loaded grenade is a lane you can throw", !openedTwo.error &&
+      ((openedTwo.result || {}).lanes || []).some((l) => l.lane === "temp" && l.ready),
+      openedTwo.error || "no temp lane");
+    const threw = await ask("fightTurn", { lane: "temp" });
+    const view = threw.result || {};
+    expect("throwing the temp item covers five of your turns",
+      view.cover === 5 && st().player.smoke === 0, "cover " + view.cover + " smoke " + st().player.smoke);
+    expect("the throw is the turn, not a free swing",
+      /pull the pin/.test((view.lines || [])[0] || ""), (view.lines || [])[0]);
+    expect("the temp box is empty once it has been thrown",
+      !(view.lanes || []).some((l) => l.lane === "temp" && l.ready),
+      (view.lanes || []).map((l) => l.lane + (l.ready ? "+" : "-")).join(","));
+    const swing = ((view.lanes || []).find((l) => l.ready && !l.throw));
+    if (swing) {
+      const covered = await ask("fightTurn", { lane: swing.lane });
+      expect("and the cover is spent on your next swing",
+        (covered.result || {}).cover === 4, "cover " + ((covered.result || {}).cover));
+    }
   }
 
   console.log(results.join("\n"));

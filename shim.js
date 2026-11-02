@@ -1108,6 +1108,9 @@
 
 
 
+
+
+
   function bailCost(s) {
     var mins = Math.ceil(Math.max(0, s.player.jailUntil - Date.now()) / MIN);
     return Math.max(100, mins * 90 * Math.max(1, s.player.level));
@@ -2248,6 +2251,245 @@
   function inHospital(s) { return s.player.hospitalUntil > Date.now(); }
   function abroad(s) { return !!(s.player.travel && s.player.travel.phase === "abroad"); }
 
+  /* ------------------------------------------------------- live fight engine
+
+     A fight on the attack screen is a session, not a single call: the screen
+     asks for one round at a time so the player can choose the weapon. The
+     session lives in memory - it is a stance in a street fight, not something
+     to save - and it is settled by the same code the instant fight uses. */
+
+  var fightLive = null;
+
+  function fightHitChance(spd, dex) {
+    return clamp(0.55 + ((spd - dex) / Math.max(1, spd + dex)) * 0.4, 0.2, 0.94);
+  }
+
+  function fightDamage(str, weapon, def, armour) {
+    var raw = str * 1.15 + weapon * 2.2;
+    var crit = Math.random() < 0.12;
+    var dmg = raw * rnd(0.85, 1.15) * (crit ? 1.6 : 1) - (def * 0.55 + armour * 0.9);
+    return { dmg: Math.max(1, Math.round(dmg)), crit: crit };
+  }
+
+  /* Every fight ends the same way, whichever mode ran it: the winner takes what
+     the loser was carrying, the loser wakes up in a bed. Returns the result the
+     screen reports plus the lines that belong in the log. */
+  function fightSettle(s, rival, myHp, myMaxHp, theirHp, theirMaxHp) {
+    var p = s.player;
+    var win = theirHp <= 0 || (myHp > 0 && myHp / myMaxHp > theirHp / theirMaxHp);
+    var lines = [];
+    if (win) {
+      var mug = Math.round(rival.cash * rnd(0.1, 0.25));
+      if (mug < 1) mug = 0;
+      rival.cash = Math.max(0, rival.cash - mug);
+      if (rival.holds > 0) rival.holds = Math.max(0, rival.holds - mug);
+      p.cash += mug;
+      var xp = Math.round((30 + rival.level * 8) * (1 + bonus(s, "xp")));
+      p.xp += xp;
+      p.stats.won += 1;
+      p.stats.mugs += 1;
+      // A piece that has been carried through fights is worth more back at
+      // the agency than one that sat in the locker. Use is the only thing
+      // that grows its value, so parking gear earns nothing.
+      gearService(s, 1);
+      missionAdd(s, "won", 1);
+      var respect = 0;
+      if (p.faction) {
+        var now = Date.now();
+        p.chain = p.chainUntil > now ? p.chain + 1 : 1;
+        p.chainUntil = now + 5 * MIN;
+        respect = Math.max(1, Math.round(rival.level / 2 + p.chain));
+        p.respect += respect;
+      }
+      var loot = null;
+      if (Math.random() < 0.14) {
+        loot = rival.weapon && ITEMS[rival.weapon] ? rival.weapon : "knife";
+        giveItem(s, loot, 1);
+      }
+      rival.status = "hospital";
+      rival.until = Date.now() + irnd(3, 10) * MIN;
+      p.life = Math.max(1, Math.round(myHp));
+      lines.push("You win. " + fmt(mug) + " taken.");
+      logEvent(s, "fight", "You beat " + rival.name + " and mugged " + fmt(mug) + ".");
+      checkLevel(s);
+      checkAwards(s);
+      return { win: true, rival: rival.name, cash: mug, xp: xp, respect: respect,
+        hospitalMs: 0, item: loot, lines: lines };
+    }
+
+    var hospitalMs = Math.round(clamp(45000 + (1 - Math.max(0, myHp) / myMaxHp) * (4 + s.player.level) * MIN, 45000, 15 * MIN));
+    p.hospitalUntil = Date.now() + hospitalMs;
+    p.life = 0;
+    p.stats.lost += 1;
+    p.chain = 0;
+    var dropped = Math.round(p.cash * FIGHT_MUG_PCT);
+    if (dropped < 1) dropped = 0;
+    if (dropped > 0) {
+      // The winner actually pockets it, so it shows up in what they are
+      // carrying and you can win it back by beating them.
+      p.cash = Math.max(0, p.cash - dropped);
+      rival.cash += dropped;
+      rival.holds = (rival.holds || 0) + dropped;
+    }
+    lines.push(dropped
+      ? rival.name + " puts you down and takes " + fmt(dropped) + " from your pocket."
+      : rival.name + " puts you down.");
+    logEvent(s, "bad", rival.name + " beat you" +
+      (dropped ? " and mugged " + fmt(dropped) + " off you" : "") +
+      ". Hospital for " + Math.round(hospitalMs / MIN) + " minutes.");
+    checkAwards(s);
+    return { win: false, rival: rival.name, cash: 0, mugged: dropped, xp: 0, respect: 0,
+      hospitalMs: hospitalMs, item: null, lines: lines };
+  }
+
+  /* What the player can swing, lane by lane. The armory piece worn in a lane
+     lends that lane its own strength and speed; the lane holding the shop weapon
+     swings its damage. The temp lane holds whatever the Items page loaded. */
+  function fightLanes(s) {
+    var p = s.player, gb = gearBonus(s), hand = ITEMS[p.equipped.weapon] || null;
+    var handLane = hand && hand.cat === "weapon" ? WEAPON_CLASS[hand.id] || "" : "";
+    var out = [], i;
+    for (i = 0; i < SLOT_ORDER.length; i++) {
+      var lane = SLOT_ORDER[i], found = laneGear(s, lane), holds = !!hand && lane === handLane;
+      var strength = p.battle.strength * (1 + gb.strength);
+      var speed = p.battle.speed * (1 + gb.speed);
+      var name = holds ? hand.name : found ? found.gear.name : "Empty";
+      if (found) {
+        strength *= 1 + (found.gear.strength || 0) / 100;
+        speed *= 1 + (found.gear.speed || 0) / 100;
+      }
+      out.push({
+        lane: lane, label: SLOT_LABEL[lane], name: name,
+        damage: holds ? (hand.damage || 0) : 0,
+        strength: strength, speed: speed,
+        ready: !!(found || holds), throw: false
+      });
+    }
+    out.push({
+      lane: "temp", label: "Temporary",
+      name: (p.smoke || 0) > 0 ? ITEMS.smoke.name : "Empty",
+      damage: 0, strength: 0, speed: 0,
+      ready: (p.smoke || 0) > 0, throw: true
+    });
+    return out;
+  }
+
+  function fightRivalOf(s) {
+    if (!fightLive) return null;
+    for (var i = 0; i < s.rivals.length; i++) {
+      if (s.rivals[i].id === fightLive.rivalId) return s.rivals[i];
+    }
+    return null;
+  }
+
+  /* Every line carries the life totals it leaves behind, exactly like the instant
+     fight's trace, so the screen walks the bars down with the log. */
+  function fightSay(line) {
+    fightLive.lines.push(line);
+    fightLive.trace.push({
+      you: Math.max(0, Math.round(fightLive.hp)),
+      them: Math.max(0, Math.round(fightLive.theirHp))
+    });
+  }
+
+  function fightView(s, result) {
+    var take = {
+      lines: fightLive.lines.splice(0, fightLive.lines.length),
+      trace: fightLive.trace.splice(0, fightLive.trace.length)
+    };
+    return {
+      rivalId: fightLive.rivalId, round: fightLive.round,
+      hp: Math.max(0, Math.round(fightLive.hp)), maxHp: fightLive.maxHp,
+      theirHp: Math.max(0, Math.round(fightLive.theirHp)), theirMaxHp: fightLive.theirMaxHp,
+      cover: fightLive.cover, lanes: fightLanes(s),
+      over: !!result, result: result || null,
+      lines: take.lines, trace: take.trace
+    };
+  }
+
+  function fightBegin(s, targetId) {
+    // A fight still on the screen is walked away from, not resumed: the energy
+    // for it has already been spent, and nothing is owed either way.
+    fightLive = null;
+    var b = busy(s);
+    if (b) fail(b);
+    if (inJail(s) || inHospital(s)) fail("You cannot fight right now.");
+    var p = s.player;
+    if (p.energy < ATTACK_ENERGY) fail("Attacks cost " + ATTACK_ENERGY + " energy.");
+    var rival = null, i;
+    for (i = 0; i < s.rivals.length; i++) if (s.rivals[i].id === targetId) rival = s.rivals[i];
+    if (!rival) fail("That target is gone. Refresh the list.");
+    if (rival.status !== "ok") fail("They are not on the street right now.");
+    var lanes = fightLanes(s), swingable = false;
+    for (i = 0; i < lanes.length; i++) if (lanes[i].ready && !lanes[i].throw) swingable = true;
+    if (!swingable) fail("You have nothing to swing. Equip a weapon or an armory piece first.");
+
+    p.energy -= ATTACK_ENERGY;
+    p.stats.attacks += 1;
+    fightLive = {
+      rivalId: rival.id, round: 0, cover: 0,
+      hp: p.life, maxHp: maxLife(s),
+      theirHp: rival.hp || 110, theirMaxHp: rival.hp || 110,
+      lines: [], trace: []
+    };
+    fightSay("You square up with " + rival.name + ".");
+    return fightView(s);
+  }
+
+  function fightTakeTurn(s, laneId) {
+    if (!fightLive) fail("No fight is running.");
+    var rival = fightRivalOf(s);
+    if (!rival) { fightLive = null; fail("That target is gone."); }
+    var p = s.player, gb = gearBonus(s), i;
+    var pDex = p.battle.dexterity * (1 + gb.dexterity);
+    var pDef = p.battle.defense * (1 + gb.defense);
+    var armour = ITEMS[p.equipped.armor] || { armor: 0 };
+    var theirWeapon = ITEMS[rival.weapon] || { damage: 0 };
+    var lanes = fightLanes(s), lane = null;
+    for (i = 0; i < lanes.length; i++) if (lanes[i].lane === laneId) lane = lanes[i];
+    if (!lane || !lane.ready) fail("That lane is empty.");
+
+    fightLive.round++;
+    if (lane.throw) {
+      // Throwing spends the turn: the grenade is the move, not a bonus on top
+      // of one, and it covers the swings that follow.
+      p.smoke = 0;
+      fightLive.cover = SMOKE_TURNS;
+      fightSay("You pull the pin and throw the " + lane.name + ". " + rival.name + " loses sight of you.");
+    } else {
+      var haze = fightLive.cover > 0;
+      if (haze) fightLive.cover--;
+      if (Math.random() < fightHitChance(lane.speed * (haze ? 1.1 : 1), rival.stats.dexterity * (haze ? 0.9 : 1))) {
+        var d = fightDamage(lane.strength, lane.damage, rival.stats.defense, 0);
+        fightLive.theirHp -= d.dmg;
+        fightSay("You swing the " + lane.name + " at " + rival.name + " for " + d.dmg +
+          (d.crit ? " (critical)" : "") + ".");
+      } else {
+        fightSay("You swing the " + lane.name + " and miss " + rival.name + ".");
+      }
+    }
+
+    if (fightLive.theirHp > 0) {
+      var t = fightDamage(rival.stats.strength, theirWeapon.damage || 0, pDef, armour.armor || 0);
+      if (Math.random() < fightHitChance(rival.stats.speed, pDex)) {
+        fightLive.hp -= t.dmg;
+        fightSay(rival.name + " hits you for " + t.dmg + (t.crit ? " (critical)" : "") + ".");
+      } else {
+        fightSay(rival.name + " misses you.");
+      }
+    }
+
+    var over = fightLive.theirHp <= 0 || fightLive.hp <= 0 || fightLive.round >= 24;
+    if (!over) return fightView(s);
+
+    var outcome = fightSettle(s, rival, fightLive.hp, fightLive.maxHp, fightLive.theirHp, fightLive.theirMaxHp);
+    for (i = 0; i < outcome.lines.length; i++) fightSay(outcome.lines[i]);
+    delete outcome.lines;
+    var view = fightView(s, outcome);
+    fightLive = null;
+    return view;
+  }
+
   /* ------------------------------------------------------------------ actions */
   var ACTIONS = {
     rename: function (s, a) {
@@ -2394,6 +2636,10 @@
       return { success: false, crime: crime, cash: 0, xp: 0, jailedMs: jailedMs };
     },
 
+    /* The attack screen's live fight: open it, then play it a round at a time. */
+    fightStart: function (s, a) { return fightBegin(s, a.targetId); },
+    fightTurn: function (s, a) { return fightTakeTurn(s, a.lane); },
+
     attack: function (s, a) {
       var b = busy(s);
       if (b) fail(b);
@@ -2482,67 +2728,12 @@
         }
       }
 
-      var win = theirHp <= 0 || (myHp > 0 && myHp / myMaxHp > theirHp / theirMaxHp);
-      if (win) {
-        var mug = Math.round(rival.cash * rnd(0.1, 0.25));
-        if (mug < 1) mug = 0;
-        rival.cash = Math.max(0, rival.cash - mug);
-        if (rival.holds > 0) rival.holds = Math.max(0, rival.holds - mug);
-        s.player.cash += mug;
-        var xp = Math.round((30 + rival.level * 8) * (1 + bonus(s, "xp")));
-        s.player.xp += xp;
-        s.player.stats.won += 1;
-        s.player.stats.mugs += 1;
-        // A piece that has been carried through fights is worth more back at
-        // the agency than one that sat in the locker. Use is the only thing
-        // that grows its value, so parking gear earns nothing.
-        gearService(s, 1);
-        missionAdd(s, "won", 1);
-        var respect = 0;
-        if (p.faction) {
-          var now = Date.now();
-          p.chain = p.chainUntil > now ? p.chain + 1 : 1;
-          p.chainUntil = now + 5 * MIN;
-          respect = Math.max(1, Math.round(rival.level / 2 + p.chain));
-          p.respect += respect;
-        }
-        var loot = null;
-        if (Math.random() < 0.14) {
-          loot = rival.weapon && ITEMS[rival.weapon] ? rival.weapon : "knife";
-          giveItem(s, loot, 1);
-        }
-        rival.status = "hospital";
-        rival.until = Date.now() + irnd(3, 10) * MIN;
-        p.life = Math.max(1, Math.round(myHp));
-        note("You win. " + fmt(mug) + " taken.");
-        logEvent(s, "fight", "You beat " + rival.name + " and mugged " + fmt(mug) + ".");
-        checkLevel(s);
-        checkAwards(s);
-        return { win: true, rival: rival.name, cash: mug, xp: xp, respect: respect, hospitalMs: 0, item: loot, log: log.slice(-40), hp: hpAt.slice(-40) };
-      }
-
-      var hospitalMs = Math.round(clamp(45000 + (1 - Math.max(0, myHp) / myMaxHp) * (4 + s.player.level) * MIN, 45000, 15 * MIN));
-      s.player.hospitalUntil = Date.now() + hospitalMs;
-      s.player.life = 0;
-      s.player.stats.lost += 1;
-      s.player.chain = 0;
-      var dropped = Math.round(s.player.cash * FIGHT_MUG_PCT);
-      if (dropped < 1) dropped = 0;
-      if (dropped > 0) {
-        // The winner actually pockets it, so it shows up in what they are
-        // carrying and you can win it back by beating them.
-        s.player.cash = Math.max(0, s.player.cash - dropped);
-        rival.cash += dropped;
-        rival.holds = (rival.holds || 0) + dropped;
-      }
-      note(dropped
-        ? rival.name + " puts you down and takes " + fmt(dropped) + " from your pocket."
-        : rival.name + " puts you down.");
-      logEvent(s, "bad", rival.name + " beat you" +
-        (dropped ? " and mugged " + fmt(dropped) + " off you" : "") +
-        ". Hospital for " + Math.round(hospitalMs / MIN) + " minutes.");
-      checkAwards(s);
-      return { win: false, rival: rival.name, cash: 0, mugged: dropped, xp: 0, respect: 0, hospitalMs: hospitalMs, item: null, log: log.slice(-40), hp: hpAt.slice(-40) };
+      var outcome = fightSettle(s, rival, myHp, myMaxHp, theirHp, theirMaxHp);
+      for (var q = 0; q < outcome.lines.length; q++) note(outcome.lines[q]);
+      delete outcome.lines;
+      outcome.log = log.slice(-40);
+      outcome.hp = hpAt.slice(-40);
+      return outcome;
     },
 
     buy: function (s, a) {
@@ -5025,6 +5216,9 @@
    one instead, so a fight is still fought exactly once, by the button here. */
 (function () {
   var backdrop = null, shell = null, rivalId = null, preview = null, running = false, timer = null;
+  // The fight on the screen: "ready" before it starts, "live" while the player
+  // is choosing swings, "over" once one of them is on the floor.
+  var phase = "ready", live = null, startedAt = 0;
 
   function el(sel, scope) { return (scope || document).querySelector(sel); }
   function state() { return (window.__rift && window.__rift.state) || null; }
@@ -5101,6 +5295,15 @@
       ".rf-gearbox.is-empty{opacity:.44;}",
       ".rf-gearbox.is-hand{border-color:rgba(255,107,44,.6);box-shadow:inset 0 0 0 1px rgba(255,107,44,.16);}",
       ".rf-gearbox.is-hand .rf-gearbox-label{background:linear-gradient(90deg,#ff6b2c,#ff9a3d);color:#1c1206;}",
+      // A lane you can swing: it reads as a button on your turn and shows the
+      // lane is live rather than furniture.
+      ".rf-gearbox.is-live{cursor:pointer;box-shadow:inset 0 0 0 1px rgba(255,107,44,.75);}",
+      ".rf-gearbox.is-live:hover,.rf-gearbox.is-live:focus-visible{background:rgba(255,107,44,.16);outline:none;}",
+      ".rf-gearbox.is-live .rf-gearbox-label{background:linear-gradient(90deg,#ff6b2c,#ff9a3d);color:#1c1206;}",
+      ".rf-gearbox.is-live .rf-gearbox-note{color:#ffd9a1;}",
+      ".rf-turn{margin:6px 0 0;padding:5px 8px;border-radius:6px;background:rgba(255,107,44,.14);",
+      "  border:1px solid rgba(255,107,44,.45);font-family:'Barlow Condensed',sans-serif;font-size:12.5px;",
+      "  letter-spacing:.08em;text-transform:uppercase;color:#ffd9a1;text-align:center;}",
       ".rf-gearbox.is-empty .rf-gearbox-with{display:none;}",
       ".rf-armour-set{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;}",
       ".rf-gearbox.is-compact{padding:2px 3px 3px;gap:1px;justify-items:center;text-align:center;}",
@@ -5186,7 +5389,8 @@
       (b.compact ? " is-compact" : "") + (b.kind ? " is-" + b.kind : "");
     // A premium piece is drawn as the thing itself, tinted by its tier; a shop
     // weapon keeps the game's icon language, because it has no portrait.
-    return '<div class="' + cls + '"' + (b.color ? ' style="--gc:' + b.color + '"' : "") + ">" +
+    return '<div class="' + cls + '" data-lane="' + esc(b.slot) + '"' +
+      (b.color ? ' style="--gc:' + b.color + '"' : "") + ">" +
       '<span class="rf-gearbox-label">' + esc(b.label) + "</span>" +
       '<span class="rf-gearbox-art">' + (b.art || glyph(b.icon)) + "</span>" +
       '<span class="rf-gearbox-foot"><span class="rf-gearbox-name">' + esc(b.name) + "</span>" +
@@ -5234,6 +5438,9 @@
     if (!preview) return false;
     rivalId = id;
     running = false;
+    phase = "ready";
+    live = null;
+    startedAt = 0;
     css();
     if (backdrop && backdrop.parentNode) backdrop.parentNode.removeChild(backdrop);
     backdrop = document.createElement("div");
@@ -5262,6 +5469,7 @@
           '<button class="btn btn-primary btn-lg btn-full" type="button" data-rf="fight"' +
             (preview.ready ? "" : " disabled") + ">Solo attack</button>" +
           '<p class="rf-reason"' + (preview.ready ? " hidden" : "") + ">" + esc(preview.reason) + "</p>" +
+          '<p class="rf-turn" hidden></p>' +
           '<p class="rf-hint">Each lane shows what you have equipped in it, and the orange edge marks the one that deals the damage. The five smaller boxes are the armour set, one per piece. Arm a grenade from your Items page and it covers your first five turns of the next fight. Win and you take what they are carrying; lose and you wake up in hospital with a lighter pocket.</p>' +
         "</section>" +
       "</div></div>";
@@ -5279,6 +5487,7 @@
     document.removeEventListener("keydown", onKey, true);
     if (backdrop && backdrop.parentNode) backdrop.parentNode.removeChild(backdrop);
     backdrop = null; shell = null; rivalId = null; preview = null; running = false;
+    phase = "ready"; live = null;
   }
 
   function onKey(e) {
@@ -5287,6 +5496,9 @@
 
   function onClick(e) {
     if (e.target === backdrop) { close(); return; }
+    // A weapon box is a button while it is your turn: clicking it swings it.
+    var pick = e.target && e.target.closest ? e.target.closest("[data-pick]") : null;
+    if (pick) { choose(pick.getAttribute("data-pick")); return; }
     var b = e.target && e.target.closest ? e.target.closest("[data-rf]") : null;
     if (!b) return;
     var what = b.getAttribute("data-rf");
@@ -5317,34 +5529,129 @@
     list.scrollTop = list.scrollHeight;
   }
 
-  function fight() {
-    if (running || !rivalId || !preview || !preview.ready) return;
-    running = true;
-    var btn = el('[data-rf="fight"]', shell);
-    var started = Date.now();
-    if (btn) { btn.disabled = true; btn.textContent = "Fighting\u2026"; }
+  /* The fight on this screen is a live session, not one finished call: pressing
+     Solo attack opens it and then every click on a weapon box resolves that
+     swing and the target's reply. send() is the whole API surface it needs. */
+  function send(action, body, done) {
     window.fetch("/api/action", {
       method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ action: "attack", targetId: rivalId })
-    }).then(function (r) { return r.json(); }).then(function (res) {
+      body: JSON.stringify({
+        action: action,
+        targetId: body && body.targetId,
+        lane: body && body.lane
+      })
+    }).then(function (r) { return r.json(); }).then(done).catch(function () {
+      done({ error: "That did not go through." });
+    });
+  }
+
+  function fight() {
+    if (running || phase !== "ready" || !rivalId || !preview || !preview.ready) return;
+    running = true;
+    var btn = el(".rf-call .btn", shell);
+    if (btn) { btn.disabled = true; btn.textContent = "Stepping up\u2026"; }
+    startedAt = Date.now();
+    send("fightStart", { targetId: rivalId }, function (res) {
       if (!res || res.error) {
         running = false;
         if (btn) { btn.disabled = false; btn.textContent = "Solo attack"; }
         say((res && res.error) || "That did not work.");
         return;
       }
-      stream(res.result || {}, started);
-    }).catch(function () {
-      running = false;
-      if (btn) { btn.disabled = false; btn.textContent = "Solo attack"; }
-      say("That did not go through.");
+      beginLive(res.result);
     });
   }
 
-  // The result arrives as a finished log, but a fight that resolves in one frame
-  // reads as nothing happening, so the lines are laid down at reading speed.
-  /* The life bar walks down with the log. A fight arrives as a finished result,
-     but a bar that only moves once the fight is over reads as a freeze, so each
+  /* From here the call box is a Flee button: walking away spends the attack but
+     settles nothing, exactly like leaving a street mid-scrap. */
+  function beginLive(view) {
+    if (!view) { running = false; return; }
+    phase = "live";
+    var btn = el(".rf-call .btn", shell);
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = "Flee";
+      btn.setAttribute("data-rf", "close");
+    }
+    var hint = el(".rf-hint", shell);
+    if (hint) {
+      hint.textContent = "Your turn: click a weapon box to swing it, and the target answers every swing. " +
+        "The temp box throws whatever you loaded from the Items page instead of swinging. " +
+        "The fight ends when one of you goes down.";
+    }
+    applyView(view);
+  }
+
+  function choose(lane) {
+    if (running || phase !== "live" || !lane) return;
+    running = true;
+    markLanes({ lanes: [] });           // no second swing until this one lands
+    setTurn("The exchange\u2026");
+    send("fightTurn", { lane: lane }, function (res) {
+      if (!res || res.error) {
+        running = false;
+        say((res && res.error) || "That did not go through.");
+        if (live) { markLanes(live); setTurn(); }
+        return;
+      }
+      applyView(res.result);
+    });
+  }
+
+  /* Only the lanes that can actually swing are clickable, and only on your turn:
+     an empty lane has nothing to hit with, so it stays a read-out. */
+  function markLanes(view) {
+    if (!shell) return;
+    var ready = {}, lanes = (view && view.lanes) || [], i;
+    for (i = 0; i < lanes.length; i++) if (lanes[i].ready) ready[lanes[i].lane] = true;
+    var boxes = shell.querySelectorAll(".rf-side.is-me .rf-gear > .rf-gearbox");
+    for (i = 0; i < boxes.length; i++) {
+      var box = boxes[i], lane = box.getAttribute("data-lane");
+      var on = phase === "live" && !!ready[lane];
+      if (on) {
+        box.classList.add("is-live");
+        box.setAttribute("data-pick", lane);
+        box.setAttribute("role", "button");
+        box.setAttribute("tabindex", "0");
+        box.setAttribute("title", "Swing the " + (lane === "temp" ? "temp item" : "weapon in this lane"));
+      } else {
+        box.classList.remove("is-live");
+        box.removeAttribute("data-pick");
+        box.removeAttribute("role");
+        box.removeAttribute("tabindex");
+        box.removeAttribute("title");
+      }
+    }
+  }
+
+  function setTurn(text) {
+    var line = el(".rf-turn", shell);
+    if (!line) return;
+    if (text) { line.textContent = text; line.hidden = false; return; }
+    if (phase !== "live" || !live) { line.hidden = true; return; }
+    line.hidden = false;
+    line.textContent = "Round " + Math.max(1, live.round) + " \u00b7 your turn" +
+      (live.cover > 0 ? " \u00b7 " + live.cover + " smoke turn" + (live.cover === 1 ? "" : "s") + " left" : "");
+  }
+
+  function paintCover(n) {
+    var mid = el(".rf-mid", shell);
+    if (!mid) return;
+    var badge = el(".rf-smoke", shell);
+    if (!(n > 0)) {
+      if (badge && badge.parentNode) badge.parentNode.removeChild(badge);
+      return;
+    }
+    if (!badge) {
+      badge = document.createElement("div");
+      badge.className = "rf-smoke";
+      mid.appendChild(badge);
+    }
+    badge.innerHTML = "<b>" + n + "</b><span>turns</span>";
+  }
+
+  /* The life bar walks down with the log. The fight arrives a round at a time,
+     but a bar that only moves once the round is over reads as a freeze, so every
      line lands with the life totals it left behind. */
   function life(side, hp, max) {
     var box = el('.rf-side.is-' + side + ' [data-rf="hp"]', shell);
@@ -5355,40 +5662,64 @@
     if (figure) figure.textContent = num(capped) + " / " + num(max);
   }
 
-  function stream(result, started) {
-    var list = el(".rf-rows", shell);
-    var lines = result.log && result.log.length ? result.log : ["You squared up, and nobody landed a blow."];
-    var trace = result.hp && result.hp.length && result.log && result.log.length ? result.hp : [];
-    var i = 0;
+  function playLines(lines, trace, view, done) {
+    var list = el(".rf-rows", shell), i = 0;
+    if (!list) { done(); return; }
     (function step() {
       if (!shell || !list) return;
-      if (i >= lines.length) { finish(result); return; }
-      var line = lines[i++];
-      var at = trace[i - 1];
+      if (i >= lines.length) { done(); return; }
+      var at = trace && trace[i], line = lines[i];
+      i++;
       if (at) {
-        life("me", at.you, preview.me.maxHp);
-        life("them", at.them, preview.them.maxHp);
+        life("me", at.you, view.maxHp);
+        life("them", at.them, view.theirMaxHp);
       }
-      row(list, line, ((Date.now() - started) / 1000).toFixed(1) + "s", /^You /.test(line) ? "you" : "them");
-      timer = setTimeout(step, 110);
+      row(list, line, ((Date.now() - startedAt) / 1000).toFixed(1) + "s", /^You /.test(line) ? "you" : "them");
+      timer = setTimeout(step, 90);
     })();
+  }
+
+  /* The bars land on the totals the round ended with, whatever the log skipped. */
+  function settleView(view) {
+    live = view;
+    life("me", view.hp, view.maxHp);
+    life("them", view.theirHp, view.theirMaxHp);
+    paintCover(view.cover);
+    if (view.over) {
+      phase = "over";
+      markLanes(view);
+      setTurn();
+      finish(view.result);
+      return;
+    }
+    phase = "live";
+    markLanes(view);
+    setTurn();
+  }
+
+  function applyView(view) {
+    if (!view) { running = false; return; }
+    if (!view.lines || !view.lines.length) {
+      settleView(view);
+      running = false;
+      return;
+    }
+    playLines(view.lines, view.trace, view, function () {
+      settleView(view);
+      running = false;
+    });
   }
 
   function finish(result) {
     running = false;
     timer = null;
-    // The bars end where the last line left them, whatever the stream skipped.
-    var last = result.hp && result.hp.length ? result.hp[result.hp.length - 1] : null;
-    if (last) {
-      life("me", last.you, preview.me.maxHp);
-      life("them", last.them, preview.them.maxHp);
-    }
-    var btn = el('[data-rf="fight"]', shell);
+    var btn = el(".rf-call .btn", shell);
     if (btn) {
       btn.disabled = false;
       btn.textContent = "Close";
       btn.setAttribute("data-rf", "close");
     }
+    if (!result) return;
     var call = el(".rf-call", shell);
     var facts = [["Energy", "-" + preview.cost]];
     if (result.cash) facts.push(["Mugged", money(result.cash)]);
