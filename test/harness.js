@@ -229,7 +229,28 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   await go("Missions");
   check("mission UI renders progress", /0 \/|1 \/|2 \/|3 \//.test(body()));
 
-  // 5. no accumulated render errors
+  // 5. The page loads the shim from its head, before there is a body to watch.
+  //    Booted that way the shim has to survive the wait: an observer registered
+  //    on a null body throws, and every block after it in the file never runs -
+  //    which is how the red held-cash badge and the ward went missing on the
+  //    live site while every test here still passed.
+  {
+    const early = [];
+    const earlyVc = new VirtualConsole();
+    earlyVc.on("jsdomError", (e) => early.push(String((e && e.message) || e)));
+    const shimSource = fs.readFileSync(path.join(root, "shim.js"), "utf8");
+    const head = new JSDOM(
+      `<!doctype html><html><head><script>${shimSource}<\/script></head><body><div id="root"></div></body></html>`,
+      { url: "http://localhost:3000/", runScripts: "dangerously", pretendToBeVisual: true, virtualConsole: earlyVc }
+    );
+    await wait(600);
+    check("the shim boots clean from the head", early.length === 0, early.slice(0, 2).join(" | "));
+    check("and paints its styles before the body exists",
+      !!head.window.document.getElementById("rift-held-style"));
+    head.window.close();
+  }
+
+  // 6. no accumulated render errors
   check("no uncaught render errors", errors.length === 0, errors.slice(0, 2).join(" | "));
 
   console.log(results.join("\n"));

@@ -6336,14 +6336,25 @@
     paint();
   }
 
-  mount();
-  setInterval(function () {
-    if (!host()) return;
+  function boot() {
     mount();
-    paint();
-  }, 1000);
-  if (window.MutationObserver) {
-    new window.MutationObserver(function () { mount(); }).observe(document.body, { childList: true, subtree: true });
+    setInterval(function () {
+      if (!host()) return;
+      mount();
+      paint();
+    }, 1000);
+    if (window.MutationObserver && document.body) {
+      new window.MutationObserver(function () { mount(); }).observe(document.body, { childList: true, subtree: true });
+    }
+  }
+
+  // The shim is read from the head, before there is a body to watch, so the
+  // watcher has to wait for one: observing a null body throws, and everything
+  // declared after this point in the file would never run.
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", boot);
+  } else {
+    boot();
   }
 })();
 
@@ -6356,13 +6367,17 @@
 (function () {
   "use strict";
 
+  // Both selectors are listed on purpose: the row's own rule is
+  // `.row-meta span{...}`, which outranks one class, and the badge must win the
+  // cascade on the page it actually renders on, not only in a test.
+  var WHERE = ".rift-holds,.row-meta span.rift-holds";
   var CSS =
-    ".rift-holds{" +
+    WHERE + "{" +
       "display:inline-flex;align-items:center;gap:.35em;" +
-      "padding:.08em .55em;border-radius:6px;" +
-      "color:#ff2b2b;font-weight:800;letter-spacing:.02em;" +
-      "background:linear-gradient(180deg,rgba(255,45,40,.20),rgba(255,45,40,.05));" +
-      "border:1px solid rgba(255,74,64,.60);" +
+      "padding:.12em .6em;border-radius:6px;" +
+      "color:#ff2b2b;font-weight:800;font-size:12.5px;letter-spacing:.04em;" +
+      "background:linear-gradient(180deg,rgba(255,45,40,.22),rgba(255,45,40,.06));" +
+      "border:1px solid rgba(255,74,64,.65);" +
       "text-shadow:0 0 6px rgba(255,45,40,.90),0 0 18px rgba(255,45,40,.50);" +
       "box-shadow:0 0 12px rgba(255,45,40,.38),inset 0 0 9px rgba(255,120,110,.20);" +
       "animation:rift-held-shine 3.2s ease-in-out infinite" +
@@ -6371,7 +6386,7 @@
       "0%,100%{filter:brightness(1) saturate(1)}" +
       "45%{filter:brightness(1.55) saturate(1.25)}" +
     "}" +
-    "@media (prefers-reduced-motion:reduce){.rift-holds{animation:none}}";
+    "@media (prefers-reduced-motion:reduce){" + WHERE + "{animation:none}}";
 
   function paint() {
     if (document.getElementById("rift-held-style")) return;
