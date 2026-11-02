@@ -243,12 +243,22 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
     $$(".rf-side.is-them .rf-armour-set > .rf-gearbox.is-empty").length === 5,
     $$(".rf-side.is-them .rf-armour-set > .rf-gearbox").length + " boxes");
 
-  // The footer's two boxes end on the same line: the call column is built to
-  // fill the row the action log sets, so neither hangs short.
+  // The footer's two boxes end on the same line and are exactly as wide as the
+  // cards above them: the foot uses the duel's own three tracks, so the action
+  // box sits under the left card and the call box under the right one.
+  const sheet = $("#rift-fight-style").textContent;
+  const tracks = (sel) => (sheet.match(new RegExp("\\" + sel + "\\{[^}]*grid-template-columns:([^;]+);")) || [])[1];
   expect("the action box and the call box are in the same row",
     !!$(".rf-foot .rf-log") && !!$(".rf-foot .rf-call") &&
       $(".rf-foot .rf-log").parentElement === $(".rf-foot .rf-call").parentElement,
     "same footer row");
+  expect("the footer splits into the same three tracks as the cards",
+    tracks(".rf-duel") === tracks(".rf-foot") && /1fr 78px 1fr/.test(tracks(".rf-foot") || ""),
+    "duel=" + tracks(".rf-duel") + " foot=" + tracks(".rf-foot"));
+  expect("the action box sits in the left card's track",
+    /\.rf-foot \.rf-log\{grid-column:1;\}/.test(sheet), "log column");
+  expect("the call box sits in the right card's track",
+    /\.rf-foot \.rf-call\{grid-column:3;\}/.test(sheet), "call column");
 
   // Cold grenade: bought, in the bag, still not on the strip.
   const cold = await ask("buy", { id: "smoke", shop: "Bits 'n' Bobs" });

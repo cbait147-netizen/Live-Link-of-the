@@ -1099,6 +1099,8 @@
 
 
 
+
+
   function bailCost(s) {
     var mins = Math.ceil(Math.max(0, s.player.jailUntil - Date.now()) / MIN);
     return Math.max(100, mins * 90 * Math.max(1, s.player.level));
@@ -5096,7 +5098,9 @@
       ".rf-smoke{padding:2px 7px;border-radius:5px;background:rgba(200,210,225,.14);text-align:center;}",
       ".rf-smoke b{display:block;font-family:'Barlow Condensed',sans-serif;font-size:15px;line-height:1;color:#e9eef6;}",
       ".rf-smoke span{font-size:8.5px;letter-spacing:.14em;text-transform:uppercase;color:#9aa3b2;}",
-      ".rf-foot{display:grid;grid-template-columns:1.5fr 1fr;gap:10px;padding:0 14px 14px;align-items:stretch;}",
+      ".rf-foot{display:grid;grid-template-columns:1fr 78px 1fr;gap:10px;padding:0 14px 14px;align-items:stretch;}",
+      ".rf-foot .rf-log{grid-column:1;}",
+      ".rf-foot .rf-call{grid-column:3;}",
       ".rf-log{border:1px solid var(--line,#262a34);border-radius:10px;overflow:hidden;background:#0e1015;}",
       ".rf-log-head{display:grid;grid-template-columns:1fr auto;gap:8px;padding:6px 10px;background:#171a21;",
       "  border-bottom:1px solid var(--line,#262a34);font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:#a9adb8;}",
@@ -5128,6 +5132,7 @@
       "  .rf-duel{grid-template-columns:1fr;}",
       "  .rf-mid{flex-direction:row;gap:10px;}",
       "  .rf-foot{grid-template-columns:1fr;}",
+      "  .rf-foot .rf-log,.rf-foot .rf-call{grid-column:1;}",
       "  .rf-stats{grid-template-columns:repeat(3,minmax(0,1fr));}",
       "  .rf-x{width:34px;height:34px;}",
       "}"
@@ -5225,8 +5230,7 @@
           '<button class="btn btn-primary btn-lg btn-full" type="button" data-rf="fight"' +
             (preview.ready ? "" : " disabled") + ">Solo attack</button>" +
           '<p class="rf-reason"' + (preview.ready ? " hidden" : "") + ">" + esc(preview.reason) + "</p>" +
-          '<p class="rf-hint">Each lane shows what you have equipped in it, and the orange edge marks the one that deals the damage. The five smaller boxes are the armour set, one per piece. Arm a grenade from your Items page to fill the last box. A fight costs ' + preview.cost +
-            " energy. Win and you take what they are carrying; lose and you wake up in hospital with a lighter pocket.</p>" +
+          '<p class="rf-hint">Each lane shows what you have equipped in it, and the orange edge marks the one that deals the damage. The five smaller boxes are the armour set, one per piece. Arm a grenade from your Items page to fill the last box. Win and you take what they are carrying; lose and you wake up in hospital with a lighter pocket.</p>' +
         "</section>" +
       "</div></div>";
     document.body.appendChild(backdrop);
