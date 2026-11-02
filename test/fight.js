@@ -965,6 +965,12 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   expect("and it is painted in the red badge, not plain text",
     !!$(".rift-holds") && !!heldStyle && /#ff2b2b/i.test(heldStyle.textContent || ""),
     heldStyle ? "badge up" : "no style");
+  // The style tag existing is not the same as the row winning the cascade: the
+  // app's own `.row-meta span` rule is in play on the real page.
+  const heldPaint = $(".rift-holds") ? w.getComputedStyle($(".rift-holds")) : null;
+  expect("and the row actually paints it red",
+    !!heldPaint && heldPaint.color === "rgb(255, 43, 43)" && heldPaint.fontWeight === "800",
+    heldPaint ? heldPaint.color + " / " + heldPaint.fontWeight : "no badge");
 
   // ---- a target in a bed leaves the street and turns up on the ward ----
   const hurtFoe = st().rivals.find((r) => r.status === "ok");
