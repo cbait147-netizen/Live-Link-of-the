@@ -1,8 +1,17 @@
 {
-  "entrypoint": "site-worker.js",
+  "entrypoint": "site-worker.mjs",
   "compatibilityDate": "2026-10-31",
   "modules": [
-    { "name": "site-worker.js", "type": "esm", "path": "./site-worker.js" }
+    {
+      "name": "site-worker.mjs",
+      "type": "esm",
+      "path": "./site-worker.mjs"
+    },
+    {
+      "name": "room-core.mjs",
+      "type": "esm",
+      "path": "./room-core.mjs"
+    }
   ],
   "assetsDirectory": "./dist",
   "spa": true

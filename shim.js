@@ -2969,6 +2969,68 @@
     fightTurn: function (s, a) { return fightTakeTurn(s, a.lane); },
     fightFlee: function (s) { return fightFlee(s); },
 
+    /* A group fight is decided on the server, because two people are watching the
+       same bars. What comes back is this seat's share of it, and it is applied
+       here so a fight with a friend leaves the save in the same shape as one
+       fought alone: the same mug, the same bed, the same street afterwards. */
+    groupOutcome: function (s, a) {
+      var p = s.player, rival = null, i;
+      for (i = 0; i < s.rivals.length; i++) if (s.rivals[i].id === a.rivalId) rival = s.rivals[i];
+      var seat = +a.seat || 0;
+      var hp = Math.max(0, Math.round(+a.hp || 0));
+      var taken = Math.max(0, Math.round(+a.taken || 0));
+      var mug = Math.max(0, Math.round(+a.mug || 0));
+      var name = rival ? rival.name : "the target";
+      if (a.win) {
+        p.life = Math.max(1, hp);
+        p.stats.won += 1;
+        var xp = Math.round((30 + (rival ? rival.level : 1) * 8) * (1 + bonus(s, "xp")));
+        p.xp += xp;
+        if (a.mugSeat === seat && mug > 0) {
+          p.cash += mug;
+          p.stats.mugs += 1;
+          if (rival) {
+            rival.cash = Math.max(0, rival.cash - mug);
+            rival.holds = Math.max(0, (rival.holds || 0) - mug);
+          }
+        }
+        if (rival) {
+          rival.status = "hospital";
+          rival.until = Date.now() + hospitalMs(Math.max(0, +a.enemyTaken || 0));
+        }
+        gearService(s, 1);
+        missionAdd(s, "won", 1);
+        checkLevel(s);
+        checkAwards(s);
+        logEvent(s, "fight", "Group fight: " + p.name + " and " + (a.friend || "backup") + " put " +
+          name + " in hospital" + (a.mugSeat === seat && mug > 0 ? " and you took " + fmt(mug) : "") + ".");
+        return { win: true, xp: xp, cash: a.mugSeat === seat ? mug : 0, hospitalMs: 0 };
+      }
+      p.stats.lost += 1;
+      p.chain = 0;
+      if (a.hospital) {
+        var stay = hospitalMs(Math.max(1, taken || hp));
+        p.hospitalUntil = Date.now() + stay;
+        p.life = 0;
+        var dropped = Math.round(p.cash * FIGHT_MUG_PCT);
+        if (dropped < 1) dropped = 0;
+        if (dropped > 0) {
+          p.cash = Math.max(0, p.cash - dropped);
+          if (rival) { rival.cash += dropped; rival.holds = (rival.holds || 0) + dropped; }
+        }
+        checkAwards(s);
+        logEvent(s, "bad", "Group fight: " + p.name + " went down against " + name +
+          " and woke up in hospital for " + hospitalText(stay) + ".");
+        return { win: false, cash: 0, mugged: dropped, hospitalMs: stay };
+      }
+      // A friend can lose the fight without being dropped - the clock runs out
+      // and the street empties. That is a loss, not a beating.
+      p.life = Math.max(1, hp);
+      checkAwards(s);
+      logEvent(s, "bad", "Group fight: the ten minutes ran out against " + name + " and it was called.");
+      return { win: false, cash: 0, mugged: 0, hospitalMs: 0 };
+    },
+
     attack: function (s, a) {
       var b = busy(s);
       if (b) fail(b);
@@ -3999,6 +4061,18 @@
     fight: {
       cost: ATTACK_ENERGY,
       preview: function (id) { return fightPreview(state, id); },
+      // The group screen needs its own body and its own weapon boxes before it
+      // hands the fight to the server, so both are readable from outside.
+      maxLife: function () { return maxLife(state); },
+      lanes: function () { return fightLanes(state); },
+      armor: function () {
+        var a = ITEMS[state.player.equipped.armor];
+        return { name: a ? a.name : "No armour", armor: a ? (a.armor || 0) : 0 };
+      },
+      item: function (id) {
+        var it = ITEMS[id];
+        return it ? { name: it.name, damage: it.damage || 0, armor: it.armor || 0 } : null;
+      },
       itemName: function (id) { return ITEMS[id] ? ITEMS[id].name : String(id || "").replace(/_/g, " "); },
       // The Items page lock asks which items occupy the temp slot rather than
       // hard-coding a name, so the temp weapon section can add its own.
@@ -5879,6 +5953,7 @@
   }
 
   function close() {
+    if (window.__riftGroup) window.__riftGroup.withdraw();
     if (timer) { clearTimeout(timer); timer = null; }
     document.removeEventListener("keydown", onKey, true);
     if (backdrop && backdrop.parentNode) backdrop.parentNode.removeChild(backdrop);
@@ -5984,6 +6059,7 @@
         "out with nothing won, a bad one leaves your back to a swinging target.";
     }
     applyView(view);
+    if (window.__riftGroup) window.__riftGroup.offer(rivalId, live);
   }
 
   function choose(lane) {
