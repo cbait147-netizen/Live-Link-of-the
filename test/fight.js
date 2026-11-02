@@ -89,8 +89,8 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   expect("an empty lane is not clickable", !$$(".rf-side.is-me .rf-gear > .rf-gearbox")[3].getAttribute("data-pick"));
   expect("the fight did not resolve behind the pick", !$(".rf-outcome"));
   expect("the button is a Flee while the fight is live",
-    text($('.rf-shell [data-rf="close"][class*="btn"]')) === "Flee",
-    text($('.rf-shell [data-rf="close"][class*="btn"]')));
+    text($('.rf-shell [data-rf="flee"]')) === "Flee",
+    text($('.rf-shell [data-rf="flee"]')));
 
   // Play it out: one click per round until somebody goes down.
   let rounds = 0;
@@ -617,6 +617,125 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
     ratio > 0.7 && ratio < 1.4,
     "yours " + heavy.mine + " vs theirs " + heavy.theirs + " (" + ratio.toFixed(2) + "x)");
   if ($(".rf-x")) { click($(".rf-x")); await wait(160); }
+
+  // ---- Flee is a roll, not a door ----
+  // The button used to just shut the screen, so the cheap way out of a lost fight
+  // was to leave one. Walking away now goes through the fight's own dice: a good
+  // roll gets you clear with nothing won, a bad one leaves your back to a target
+  // who can finish the fight you were trying to escape.
+  const dice = (vals) => {
+    const real = w.Math.random;
+    let i = 0;
+    w.Math.random = () => (i < vals.length ? vals[i++] : vals[vals.length - 1]);
+    return () => { w.Math.random = real; };
+  };
+  const ready = async () => {
+    const p = st().player;
+    p.energy = 1000; p.hospitalUntil = 0; p.jailUntil = 0;
+    st().rivals = []; st().targetsAt = 0;
+    await ask("refresh");
+    const foe = st().rivals.find((r) => r.status === "ok");
+    // A full bar of the size the fight would use, so the flee rolls are read
+    // against the same life the screen would show.
+    if (foe) {
+      const view = w.__rift.fight.preview(foe.id);
+      if (view && view.me) p.life = view.me.maxHp;
+    }
+    await street();
+    return foe;
+  };
+
+  let foe = await ready();
+  expect("the street offers someone to walk out on", !!foe, foe ? foe.name : "none");
+  let unpin = dice([0]);          // every roll lands under the odds
+  let opened2 = await ask("fightStart", { targetId: foe.id });
+  unpin();
+  expect("a fight opens for the flee test", !opened2.error && opened2.result && !opened2.result.over,
+    opened2.error || "round " + ((opened2.result || {}).round));
+  const hpAtStart = (opened2.result || {}).hp;
+  const attacksAtStart = st().player.stats.attacks;
+  const cashAtStart = st().player.cash;
+
+  unpin = dice([0]);
+  const ran = await ask("fightFlee", {});
+  unpin();
+  const ranView = ran.result || {}, ranOut = ranView.result || {};
+  expect("a good roll gets you out of the fight", !ran.error && ranView.over === true && ranOut.fled === true,
+    ran.error || JSON.stringify(ranOut).slice(0, 70));
+  expect("walking out is not a win and wins you nothing",
+    ranOut.win === false && !ranOut.cash && !ranOut.xp, "win " + ranOut.win + " cash " + ranOut.cash + " xp " + ranOut.xp);
+  expect("and it costs no life", ranView.hp === hpAtStart, hpAtStart + " -> " + ranView.hp);
+  expect("the target is left standing on the street",
+    foe.status === "ok" && !(st().player.hospitalUntil > Date.now()),
+    "target " + foe.status + ", hospital " + (st().player.hospitalUntil > Date.now()));
+  expect("the attack is still spent, so fleeing is not free",
+    st().player.stats.attacks === attacksAtStart && st().player.cash === cashAtStart,
+    "attacks " + st().player.stats.attacks + ", cash " + st().player.cash);
+  expect("the log says you got clear", /lose /.test((ranView.lines || []).join(" | ")),
+    (ranView.lines || []).join(" | "));
+
+  // The other side of the same roll: they read the break and swing into your back.
+  foe = await ready();
+  unpin = dice([0.99, 0]);        // the break fails, then their hit lands
+  opened2 = await ask("fightStart", { targetId: foe.id });
+  unpin();
+  const lifeBeforeFlee = (opened2.result || {}).hp;
+  unpin = dice([0.99, 0]);
+  const broke = await ask("fightFlee", {});
+  unpin();
+  const failedView = broke.result || {};
+  expect("a bad roll does not get you out", !broke.error && !failedView.over,
+    broke.error || "over " + failedView.over);
+  expect("the log admits they read the break", /reads it/.test((failedView.lines || []).join(" | ")),
+    (failedView.lines || []).join(" | "));
+  expect("a failed break costs you a hit", failedView.hp < lifeBeforeFlee,
+    lifeBeforeFlee + " -> " + failedView.hp);
+  expect("the attempt still spends the round", failedView.round === 1, "round " + failedView.round);
+  expect("and it is still your turn afterwards",
+    (failedView.lanes || []).some((l) => l.ready && !l.throw),
+    (failedView.lanes || []).map((l) => l.lane + (l.ready ? "+" : "-")).join(","));
+
+  // Keep pressing it with the dice against you and the swings add up: a fight you
+  // tried to leave becomes a fight you lost, which is the point of the roll.
+  let lastFlee = failedView, tries = 0;
+  while (!lastFlee.over && tries++ < 40) {
+    const pin = dice([0.99, 0]);   // the break fails and their hit lands, every time
+    const step = await ask("fightFlee", {});
+    pin();
+    if (step.error) break;
+    lastFlee = step.result || {};
+  }
+  expect("trying again and again can end in a loss", lastFlee.over === true && !!lastFlee.result &&
+    lastFlee.result.win === false && lastFlee.result.fled === undefined,
+    lastFlee.result ? JSON.stringify(lastFlee.result).slice(0, 70) : "never ended after " + tries);
+  expect("and a flee gone wrong can put you in a bed",
+    st().player.hospitalUntil > Date.now(), "hospital " + (st().player.hospitalUntil > Date.now()));
+
+  // The screen's own button: it must send the roll, not close the overlay.
+  const lastOne = await ready();
+  const rowLast = lastOne && $$(".row").find((r) => text(r).indexOf(lastOne.name) !== -1);
+  if (rowLast) click(rowLast);
+  await wait(250);
+  const openLive = $('.rf-shell [data-rf="fight"]');
+  if (openLive && !openLive.disabled) {
+    click(openLive);
+    await wait(600);
+    expect("the live button is a Flee that no longer closes the screen",
+      !!$('.rf-shell [data-rf="flee"]') && text($('.rf-shell [data-rf="flee"]')) === "Flee" && !!$(".rf-backdrop"),
+      text($('.rf-shell [data-rf="flee"]')));
+    const real = w.Math.random;
+    w.Math.random = () => 0;
+    click($('.rf-shell [data-rf="flee"]'));
+    await wait(900);
+    w.Math.random = real;
+    const boxed = $(".rf-outcome");
+    expect("pressing Flee plays the roll and can walk you out", !!boxed && /Escaped/.test(text(boxed)),
+      text(boxed || w.document.createElement("div")).slice(0, 70));
+    expect("the screen stays open with a Close after it",
+      !!$('.rf-shell [data-rf="close"]'), text($('.rf-shell [data-rf="close"]')));
+    if ($('.rf-shell [data-rf="close"]')) { click($('.rf-shell [data-rf="close"]')); await wait(160); }
+    expect("Close still shuts it afterwards", !$(".rf-backdrop"));
+  }
 
   console.log(results.join("\n"));
   const failed = results.filter((r) => /^FAIL/.test(r)).length;

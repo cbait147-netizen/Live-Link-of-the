@@ -2501,6 +2501,71 @@
     return fightView(s);
   }
 
+  /* Walking out is a roll, not a door. The target is between you and the street,
+     so how fast you are against how fast they are decides whether you get past -
+     and a bad roll leaves your back turned to a swinging target, which is exactly
+     the moment a losing fight can turn into a lost one. */
+  function fleeOdds(s, rival) {
+    var p = s.player, gb = gearBonus(s);
+    var mine = p.battle.speed * (1 + gb.speed);
+    var theirs = (rival.stats.speed + rival.stats.dexterity) / 2;
+    var odds = 0.5 + ((mine - theirs) / Math.max(1, mine + theirs)) * 0.45;
+    // Hurt legs are slow legs: the bar you have left shapes how clean the break is.
+    odds *= 0.75 + 0.25 * clamp(fightLive.hp / Math.max(1, fightLive.maxHp), 0, 1);
+    // A face full of smoke is exactly how you buy a head start.
+    if (fightLive.cover > 0) odds += 0.15;
+    return clamp(odds, 0.1, 0.9);
+  }
+
+  function fightFlee(s) {
+    if (!fightLive) fail("No fight is running.");
+    var rival = fightRivalOf(s);
+    if (!rival) { fightLive = null; fail("That target is gone."); }
+    var p = s.player, gb = gearBonus(s), i;
+    var odds = fleeOdds(s, rival);
+    // Fleeing still costs the moment: a failed break is a round they get for free.
+    fightLive.round++;
+
+    if (Math.random() < odds) {
+      var escaped = {
+        win: false, fled: true, rival: rival.name, cash: 0, mugged: 0, xp: 0, respect: 0,
+        hospitalMs: 0, item: null,
+        lines: ["You break for the alley and lose " + rival.name + " (" +
+          Math.round(odds * 100) + "%). Nothing won, nothing lost."]
+      };
+      logEvent(s, "info", "You slipped away from " + rival.name + ".");
+      fightSay(escaped.lines[0]);
+      var out = fightView(s, escaped);
+      fightLive = null;
+      return out;
+    }
+
+    fightSay("You turn to run and " + rival.name + " reads it (" + Math.round(odds * 100) + "%).");
+    var armour = ITEMS[p.equipped.armor] || { armor: 0 };
+    var theirWeapon = ITEMS[rival.weapon] || { damage: 0 };
+    // A back turned is a back that cannot dodge: your defence still counts, your
+    // footwork mostly does not.
+    var pDex = p.battle.dexterity * (1 + gb.dexterity) * 0.65;
+    var pDef = p.battle.defense * (1 + gb.defense);
+    if (Math.random() < fightHitChance(rival.stats.speed, pDex)) {
+      var t = fightDamage(rival.stats.strength, theirWeapon.damage || 0, pDef, armour.armor || 0);
+      fightLive.hp -= t.dmg;
+      fightSay(rival.name + " catches you in the back for " + t.dmg + (t.crit ? " (critical)" : "") + ".");
+    } else {
+      fightSay(rival.name + " swings at your back and misses. You are still in it.");
+    }
+
+    var over = fightLive.hp <= 0 || fightLive.round >= 24;
+    if (!over) return fightView(s);
+
+    var outcome = fightSettle(s, rival, fightLive.hp, fightLive.maxHp, fightLive.theirHp, fightLive.theirMaxHp);
+    for (i = 0; i < outcome.lines.length; i++) fightSay(outcome.lines[i]);
+    delete outcome.lines;
+    var view = fightView(s, outcome);
+    fightLive = null;
+    return view;
+  }
+
   function fightTakeTurn(s, laneId) {
     if (!fightLive) fail("No fight is running.");
     var rival = fightRivalOf(s);
@@ -2707,6 +2772,7 @@
     /* The attack screen's live fight: open it, then play it a round at a time. */
     fightStart: function (s, a) { return fightBegin(s, a.targetId); },
     fightTurn: function (s, a) { return fightTakeTurn(s, a.lane); },
+    fightFlee: function (s) { return fightFlee(s); },
 
     attack: function (s, a) {
       var b = busy(s);
@@ -5596,18 +5662,25 @@
   }
 
   function onKey(e) {
-    if (e.key === "Escape" || e.keyCode === 27) close();
+    if (e.key === "Escape" || e.keyCode === 27) {
+      if (phase === "live") fleeNow(); else close();
+    }
   }
 
   function onClick(e) {
-    if (e.target === backdrop) { close(); return; }
+    if (e.target === backdrop) {
+      if (phase !== "live") close();
+      return;
+    }
     // A weapon box is a button while it is your turn: clicking it swings it.
     var pick = e.target && e.target.closest ? e.target.closest("[data-pick]") : null;
     if (pick) { choose(pick.getAttribute("data-pick")); return; }
     var b = e.target && e.target.closest ? e.target.closest("[data-rf]") : null;
     if (!b) return;
     var what = b.getAttribute("data-rf");
-    if (what === "close") close();
+    // While the fight is live the X and Flee both take the roll: shutting the
+    // screen is what walking away means, and walking away is no longer certain.
+    if (what === "flee" || what === "close") { if (phase === "live") fleeNow(); else close(); }
     else if (what === "fight") fight();
   }
 
@@ -5676,13 +5749,14 @@
     if (btn) {
       btn.disabled = false;
       btn.textContent = "Flee";
-      btn.setAttribute("data-rf", "close");
+      btn.setAttribute("data-rf", "flee");
     }
     var hint = el(".rf-hint", shell);
     if (hint) {
       hint.textContent = "Your turn: click a weapon box to swing it, and the target answers every swing. " +
         "The temp box throws whatever you loaded from the Items page instead of swinging. " +
-        "The fight ends when one of you goes down.";
+        "The fight ends when one of you goes down. Flee is a gamble: a good break gets you " +
+        "out with nothing won, a bad one leaves your back to a swinging target.";
     }
     applyView(view);
   }
@@ -5696,6 +5770,25 @@
       if (!res || res.error) {
         running = false;
         say((res && res.error) || "That did not go through.");
+        if (live) { markLanes(live); setTurn(); }
+        return;
+      }
+      applyView(res.result);
+    });
+  }
+
+  /* Flee goes through the fight's own dice instead of just shutting the screen: a
+     good roll walks you out with nothing gained, a bad one hands them a free swing
+     at your back and leaves you in the fight you were trying to leave. */
+  function fleeNow() {
+    if (running || phase !== "live" || !live) return;
+    running = true;
+    markLanes({ lanes: [] });
+    setTurn("Breaking for the alley\u2026");
+    send("fightFlee", {}, function (res) {
+      if (!res || res.error) {
+        running = false;
+        say((res && res.error) || "That did not work.");
         if (live) { markLanes(live); setTurn(); }
         return;
       }
@@ -5880,8 +5973,8 @@
     if (result.item) facts.push(["Loot", fightApi().itemName(result.item)]);
     if (result.hospitalMs) facts.push(["Hospital", Math.max(1, Math.round(result.hospitalMs / 60000)) + "m"]);
     var box = document.createElement("div");
-    box.className = "rf-outcome" + (result.win ? "" : " is-bad");
-    box.innerHTML = "<strong>" + (result.win ? "Victory" : "Defeat") + "</strong><dl>" +
+    box.className = "rf-outcome" + (result.win || result.fled ? "" : " is-bad");
+    box.innerHTML = "<strong>" + (result.fled ? "Escaped" : result.win ? "Victory" : "Defeat") + "</strong><dl>" +
       facts.map(function (f) {
         return "<dt>" + esc(f[0]) + "</dt><dd>" + esc(f[1]) + "</dd>";
       }).join("") + "</dl>";
