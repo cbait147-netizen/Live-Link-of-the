@@ -370,18 +370,13 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   // A temp item is a trade, and the trade is printed where it lands: green on
   // the stat it gives you, red on the stat it takes off them.
   const effCell = (side, key) => $('.rf-side.is-' + side + ' .rf-stat[data-stat="' + key + '"] .rf-eff');
-  expect("the grenade's speed goes on your card in green",
-    !!effCell("me", "speed") && /\+10%/.test(text(effCell("me", "speed"))) &&
-      effCell("me", "speed").classList.contains("is-up"),
-    effCell("me", "speed") ? text(effCell("me", "speed")) : "no marker");
-  expect("and the dexterity it takes off the target shows red on their card",
-    !!effCell("them", "dexterity") && /-10%/.test(text(effCell("them", "dexterity"))) &&
-      effCell("them", "dexterity").classList.contains("is-down"),
-    effCell("them", "dexterity") ? text(effCell("them", "dexterity")) : "no marker");
-  expect("both stats boxes name the buff behind the numbers",
-    /Smoke cover/.test(text($(".rf-side.is-me .rf-eff-note") || w.document.createElement("p"))) &&
-      /Smoke cover/.test(text($(".rf-side.is-them .rf-eff-note") || w.document.createElement("p"))),
-    text($(".rf-side.is-me .rf-eff-note") || w.document.createElement("p")));
+  // Carrying the grenade is not using it. Until it is thrown the cards show the
+  // numbers you actually walk in with, with nothing marked up.
+  expect("a loaded grenade marks nothing up yet",
+    !effCell("me", "speed") && !effCell("them", "dexterity") &&
+      !$(".rf-side.is-me .rf-eff-note") && !$(".rf-side.is-them .rf-eff-note"),
+    (effCell("me", "speed") ? text(effCell("me", "speed")) : "clean") + " / " +
+      (effCell("them", "dexterity") ? text(effCell("them", "dexterity")) : "clean"));
   const tempPic = $('.rf-side.is-me .rf-gear > .rf-gearbox[data-lane="temp"] img');
   expect("the temp box shows the grenade itself, not a drawing",
     !!tempPic && /smoke-grenade\.png$/.test(tempPic.getAttribute("src") || ""),
@@ -402,7 +397,10 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   const liveLane = (lane) => $('.rf-side.is-me .rf-gear > .rf-gearbox[data-lane="' + lane + '"].is-live');
   if (fightBtn() && !fightBtn().disabled) {
     const realRandom = w.Math.random;
-    w.Math.random = () => 0.01;
+    // Fixed dice for a repeatable exchange: 0.25 lands every swing on both sides
+    // without rolling the 12% critical, so neither fighter can be dropped by one
+    // lucky blow and the bars have several rounds to fall through.
+    w.Math.random = () => 0.25;
     click(fightBtn());
     await wait(600);
     expect("the grenade's box is a lane you can throw", !!liveLane("temp"),
@@ -414,9 +412,20 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
       text($(".rf-rows")).slice(0, 90));
     expect("and the cover counts five turns on the screen",
       /5/.test(text($(".rf-smoke") || w.document.createElement("b"))), text($(".rf-smoke")));
-    expect("the green and the red hold while the cover does",
-      !!effCell("me", "speed") && !!effCell("them", "dexterity"),
-      [effCell("me", "speed"), effCell("them", "dexterity")].map((n) => (n ? text(n) : "- ")).join(" / "));
+    // It is only once thrown that the trade appears: green on the speed you
+    // gained, red on the dexterity they lost, not a round before.
+    expect("the thrown grenade's speed goes on your card in green",
+      !!effCell("me", "speed") && /\+10%/.test(text(effCell("me", "speed"))) &&
+        effCell("me", "speed").classList.contains("is-up"),
+      effCell("me", "speed") ? text(effCell("me", "speed")) : "no marker");
+    expect("and the dexterity it took off the target shows red on their card",
+      !!effCell("them", "dexterity") && /-10%/.test(text(effCell("them", "dexterity"))) &&
+        effCell("them", "dexterity").classList.contains("is-down"),
+      effCell("them", "dexterity") ? text(effCell("them", "dexterity")) : "no marker");
+    expect("both stats boxes name the buff behind the numbers",
+      /Smoke cover/.test(text($(".rf-side.is-me .rf-eff-note") || w.document.createElement("p"))) &&
+        /Smoke cover/.test(text($(".rf-side.is-them .rf-eff-note") || w.document.createElement("p"))),
+      text($(".rf-side.is-me .rf-eff-note") || w.document.createElement("p")));
 
     let mid = null, guard = 0;
     while (!$(".rf-outcome") && guard < 80) {
@@ -477,6 +486,10 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   const fresh = () => st().rivals.find((r) => r.status === "ok" || r.status === undefined);
   const live = fresh();
   if (live) {
+    // Pinned dice here too: a single critical on the reply can end the fight in
+    // round one, which tells us nothing about a round being a swing and a reply.
+    const realRandom = w.Math.random;
+    w.Math.random = () => 0.25;
     const energyAtStart = st().player.energy;
     const opened = await ask("fightStart", { targetId: live.id });
     const fight0 = opened.result || {};
@@ -516,6 +529,7 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
       if (step.error) break;
       final = step.result;
     }
+    w.Math.random = realRandom;
     expect("the fight settles when somebody goes down",
       !!final && final.over === true && !!final.result && typeof final.result.win === "boolean",
       final ? "round " + final.round + " win " + (final.result && final.result.win) : "never ended");
@@ -535,6 +549,10 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
     expect("the loaded grenade is a lane you can throw", !openedTwo.error &&
       ((openedTwo.result || {}).lanes || []).some((l) => l.lane === "temp" && l.ready),
       openedTwo.error || "no temp lane");
+    expect("holding it changes no numbers on the opening round",
+      !((openedTwo.result || {}).effects || {}).me ||
+        !(((openedTwo.result || {}).effects || {}).me || {}).speed,
+      JSON.stringify((openedTwo.result || {}).effects || {}));
     const threw = await ask("fightTurn", { lane: "temp" });
     const view = threw.result || {};
     expect("throwing the temp item covers five of your turns",

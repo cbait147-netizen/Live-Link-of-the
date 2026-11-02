@@ -35,9 +35,6 @@
     var src = TEMP_ART[id];
     return src ? '<img class="rf-item-art" src="' + src + '" alt="">' : "";
   }
-  /* Armed counts as in force for the preview: the numbers shown are the ones the
-     first swing after the throw will use. */
-  function armedBuff(p) { return p && (p.smoke || 0) > 0 ? TEMP_BUFFS.smoke : null; }
   function buffFactor(buff, side, key) {
     var f = buff && buff[side] ? buff[side][key] : 0;
     return 1 + (f || 0);
@@ -200,9 +197,10 @@
         speed: Math.round(o.speed), dexterity: Math.round(o.dexterity)
       };
     }
-    // A loaded grenade is thrown on your first turn, so the strip shows the
-    // numbers that fight will use - boosted on your card, cut on theirs.
-    var buff = armedBuff(p);
+    // Nothing is applied until the grenade is actually thrown: a loaded slot is
+    // just something you are carrying, and the cards show the numbers you walk
+    // in with. The trade appears on the round the throw lands, not before.
+    var buff = null;
     var me = four({
       strength: p.battle.strength * (1 + gb.strength),
       defense: p.battle.defense * (1 + gb.defense),

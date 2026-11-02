@@ -165,8 +165,9 @@ const engine = `  /* ------------------------------------------------------- liv
   /* The stat trade travels with every view so the cards can colour it in: the
      cover is spent a swing at a time, and the green has to leave with it. */
   function fightBuff(s, cover) {
-    if (cover > 0) return TEMP_BUFFS.smoke;
-    return armedBuff(s.player);
+    // Cover is the whole condition: while it is spent down to nothing there is no
+    // smoke on the street, whether or not another grenade is sitting in the slot.
+    return cover > 0 ? TEMP_BUFFS.smoke : null;
   }
 
   function fightView(s, result) {
