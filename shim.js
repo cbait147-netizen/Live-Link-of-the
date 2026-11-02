@@ -5526,16 +5526,38 @@
 
   var STAT_LABEL = { strength: "Str", defense: "Def", speed: "Spd", dexterity: "Dex" };
 
-  /* A temp item's trade belongs in the same box as the number it moves: the plus
-     in green on your card, the cut in red on theirs, next to the figure it lands
-     on. The armour bonus keeps its own quiet marker so the two never read as the
-     same thing. */
+  /* One number per stat. The armour set and a temp item both land here, added
+     into a single percentage, because two marks on one stat read as two stats:
+     +33% from the suit and +10% from the smoke is +43% of speed, not two speeds
+     and not a third line to work out. The figure beside it is what the fight's
+     dice actually use, so the box and the fight cannot disagree, and an
+     opponent's temp item cutting your speed shows up in your own box in red. */
+  function statPct(side, key) {
+    return ((side.bonus && side.bonus[key]) || 0) + ((side.effects && side.effects[key]) || 0);
+  }
+  function statBase(side, key) {
+    var b = (side.bonus && side.bonus[key]) || 0;
+    return side.stats[key] / (1 + b);
+  }
+  function statShown(side, key) {
+    return Math.round(statBase(side, key) * (1 + statPct(side, key)));
+  }
+  function statMark(pct) {
+    var p = Math.round(pct * 100);
+    if (!p) return "";
+    return '<i class="rf-eff ' + (pct > 0 ? "is-up" : "is-down") + '">' +
+      (p > 0 ? "+" : "") + p + "%</i>";
+  }
   function stat(side, key, label) {
-    var b = side.bonus[key] || 0, e = (side.effects && side.effects[key]) || 0;
-    return '<div class="rf-stat" data-stat="' + key + '"><b>' + label + "</b><span>" + num(side.stats[key]) + "</span>" +
-      (b ? "<i>+" + Math.round(b * 100) + "%</i>" : "") +
-      (e ? '<i class="rf-eff ' + (e > 0 ? "is-up" : "is-down") + '">' +
-        (e > 0 ? "+" : "") + Math.round(e * 100) + "%</i>" : "") + "</div>";
+    return '<div class="rf-stat" data-stat="' + key + '" data-base="' + statBase(side, key) + '">' +
+      "<b>" + label + "</b><span>" + num(statShown(side, key)) + "</span>" +
+      statMark(statPct(side, key)) + "</div>";
+  }
+  /* Power is the four stats added up, so it has to move with them: a buffed card
+     whose four figures no longer add to its Power reads as broken arithmetic. */
+  function powerShown(side) {
+    return statShown(side, "strength") + statShown(side, "defense") +
+      statShown(side, "speed") + statShown(side, "dexterity");
   }
 
   function effectText(eff, key) {
@@ -5597,7 +5619,7 @@
         '<div class="rf-stats">' +
           stat(side, "strength", "Str") + stat(side, "defense", "Def") +
           stat(side, "speed", "Spd") + stat(side, "dexterity", "Dex") +
-          '<div class="rf-stat"><b>Power</b><span>' + num(side.power) + "</span></div>" +
+          '<div class="rf-stat"><b>Power</b><span data-power="1">' + num(powerShown(side)) + "</span></div>" +
         "</div>" + effectLine(side) +
       "</div></article>";
   }
@@ -5887,10 +5909,20 @@
       var side = sides[i], cardEl = el(".rf-side.is-" + side, shell);
       if (!cardEl) continue;
       var eff = (view.effects && view.effects[side]) || {};
+      // The armour's share of the percentage is fixed for the life of the card;
+      // only the temp half moves, so the two are added up again on every round
+      // and the figure under them is rebuilt from the base it started at.
+      var bonus = (preview && preview[side] && preview[side].bonus) || {};
       var cells = cardEl.querySelectorAll(".rf-stat[data-stat]");
+      var power = 0;
       for (var c = 0; c < cells.length; c++) {
         var key = cells[c].getAttribute("data-stat");
-        var mark = cells[c].querySelector(".rf-eff"), value = eff[key] || 0;
+        var base = Number(cells[c].getAttribute("data-base")) || 0;
+        var pct = (bonus[key] || 0) + (eff[key] || 0), shown = Math.round(base * (1 + pct));
+        power += shown;
+        var figure = cells[c].querySelector("span");
+        if (figure) figure.textContent = num(shown);
+        var mark = cells[c].querySelector(".rf-eff"), value = Math.round(pct * 100);
         if (!value) {
           if (mark && mark.parentNode) mark.parentNode.removeChild(mark);
           continue;
@@ -5899,9 +5931,11 @@
           mark = document.createElement("i");
           cells[c].appendChild(mark);
         }
-        mark.className = "rf-eff " + (value > 0 ? "is-up" : "is-down");
-        mark.textContent = (value > 0 ? "+" : "") + Math.round(value * 100) + "%";
+        mark.className = "rf-eff " + (pct > 0 ? "is-up" : "is-down");
+        mark.textContent = (pct > 0 ? "+" : "") + value + "%";
       }
+      var powerCell = el("[data-power]", cardEl);
+      if (powerCell) powerCell.textContent = num(power);
       var keys = [];
       for (k in eff) if (eff[k]) keys.push(k);
       var note = el(".rf-eff-note", cardEl);

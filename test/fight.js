@@ -370,13 +370,18 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   // A temp item is a trade, and the trade is printed where it lands: green on
   // the stat it gives you, red on the stat it takes off them.
   const effCell = (side, key) => $('.rf-side.is-' + side + ' .rf-stat[data-stat="' + key + '"] .rf-eff');
-  // Carrying the grenade is not using it. Until it is thrown the cards show the
-  // numbers you actually walk in with, with nothing marked up.
-  expect("a loaded grenade marks nothing up yet",
-    !effCell("me", "speed") && !effCell("them", "dexterity") &&
+  // Carrying the grenade is not using it: until it is thrown every stat box holds
+  // one figure and one percentage, and that percentage is only the suit's.
+  const gearSpeed = Math.round((w.__rift.mercenary.bonus().speed || 0) * 100);
+  expect("a loaded grenade adds no percentage to the boxes",
+    text(effCell("me", "speed")) === "+" + gearSpeed + "%" && !effCell("them", "dexterity") &&
       !$(".rf-side.is-me .rf-eff-note") && !$(".rf-side.is-them .rf-eff-note"),
-    (effCell("me", "speed") ? text(effCell("me", "speed")) : "clean") + " / " +
+    text(effCell("me", "speed")) + " / " +
       (effCell("them", "dexterity") ? text(effCell("them", "dexterity")) : "clean"));
+  // One mark per stat, not one for the suit and one for the item.
+  expect("each stat box carries a single percentage",
+    $$(".rf-side.is-me .rf-stat").every((el) => el.querySelectorAll("i").length <= 1),
+    $$(".rf-side.is-me .rf-stat").map((el) => el.querySelectorAll("i").length).join(","));
   const tempPic = $('.rf-side.is-me .rf-gear > .rf-gearbox[data-lane="temp"] img');
   expect("the temp box shows the grenade itself, not a drawing",
     !!tempPic && /smoke-grenade\.png$/.test(tempPic.getAttribute("src") || ""),
@@ -414,10 +419,24 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
       /5/.test(text($(".rf-smoke") || w.document.createElement("b"))), text($(".rf-smoke")));
     // It is only once thrown that the trade appears: green on the speed you
     // gained, red on the dexterity they lost, not a round before.
-    expect("the thrown grenade's speed goes on your card in green",
-      !!effCell("me", "speed") && /\+10%/.test(text(effCell("me", "speed"))) &&
-        effCell("me", "speed").classList.contains("is-up"),
-      effCell("me", "speed") ? text(effCell("me", "speed")) : "no marker");
+    // The suit's share and the grenade's share add up in the same box: one
+    // figure, one percentage, and the figure is the speed the dice now use.
+    const combinedSpeed = gearSpeed + 10;
+    const spdCell = $('.rf-side.is-me .rf-stat[data-stat="speed"]');
+    expect("the thrown grenade adds its share to the suit's, in one percentage",
+      !!effCell("me", "speed") && text(effCell("me", "speed")) === "+" + combinedSpeed + "%" &&
+        effCell("me", "speed").classList.contains("is-up") && spdCell.querySelectorAll("i").length === 1,
+      effCell("me", "speed") ? text(effCell("me", "speed")) + " from suit +" + gearSpeed + "%" : "no marker");
+    expect("and the figure beside it moves by the whole percentage",
+      Number(text(spdCell.querySelector("span"))) ===
+        Math.round((Number(spdCell.getAttribute("data-base")) || 0) * (1 + combinedSpeed / 100)),
+      text(spdCell.querySelector("span")) + " on a base of " + spdCell.getAttribute("data-base"));
+    expect("power is the four figures added up, buffed ones included",
+      Number(text($('.rf-side.is-me .rf-stat [data-power="1"]'))) ===
+        ["strength", "defense", "speed", "dexterity"]
+          .map((k) => Number(text($('.rf-side.is-me .rf-stat[data-stat="' + k + '"] span'))))
+          .reduce((a, b) => a + b, 0),
+      text($('.rf-side.is-me .rf-stat [data-power="1"]')));
     expect("and the dexterity it took off the target shows red on their card",
       !!effCell("them", "dexterity") && /-10%/.test(text(effCell("them", "dexterity"))) &&
         effCell("them", "dexterity").classList.contains("is-down"),
@@ -446,13 +465,20 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
       barOf("me") + " on the bar vs " + Math.round(st().player.life) + " in the state");
     expect("and the target's bar ends on its own life",
       barOf("them") >= 0 && barOf("them") < startTotal, "them " + barOf("them"));
-    // A marker may not outlive the cover it describes: the badge in the middle
-    // and the green in the boxes have to agree on every frame of the fight.
-    expect("the markers never outlive the cover they describe",
-      !!effCell("me", "speed") === !!$(".rf-smoke") &&
-        !!effCell("them", "dexterity") === !!$(".rf-smoke"),
-      (effCell("me", "speed") ? "marker" : "no marker") + " with " +
-        ($(".rf-smoke") ? text($(".rf-smoke")) + " of cover" : "no cover badge"));
+    // The temp share may not outlive the cover it describes: once the badge in
+    // the middle is gone, the boxes fall back to the suit's percentage alone,
+    // which is the only share that was ever permanent.
+    const gearNow = Math.round((w.__rift.mercenary.bonus().speed || 0) * 100);
+    const coverUp = !!$(".rf-smoke");
+    expect("the temp share never outlives the cover it describes",
+      coverUp
+        ? Number(text(effCell("me", "speed")).replace(/[^\d-]/g, "")) > gearNow &&
+          Number(text(effCell("them", "dexterity")).replace(/[^\d-]/g, "")) < 0
+        : text(effCell("me", "speed")) === "+" + gearNow + "%" && !effCell("them", "dexterity"),
+      (coverUp ? "cover up" : "no cover badge") + ": mine " +
+        (effCell("me", "speed") ? text(effCell("me", "speed")) : "none") + ", theirs " +
+        (effCell("them", "dexterity") ? text(effCell("them", "dexterity")) : "none") +
+        ", suit " + gearNow + "%");
   }
 
   // The next fight gets nothing: the cover was thrown into the last one.
