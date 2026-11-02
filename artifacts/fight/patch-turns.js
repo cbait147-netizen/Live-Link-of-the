@@ -162,16 +162,26 @@ const engine = `  /* ------------------------------------------------------- liv
     });
   }
 
+  /* The stat trade travels with every view so the cards can colour it in: the
+     cover is spent a swing at a time, and the green has to leave with it. */
+  function fightBuff(s, cover) {
+    if (cover > 0) return TEMP_BUFFS.smoke;
+    return armedBuff(s.player);
+  }
+
   function fightView(s, result) {
     var take = {
       lines: fightLive.lines.splice(0, fightLive.lines.length),
       trace: fightLive.trace.splice(0, fightLive.trace.length)
     };
+    var buff = fightBuff(s, fightLive.cover);
     return {
       rivalId: fightLive.rivalId, round: fightLive.round,
       hp: Math.max(0, Math.round(fightLive.hp)), maxHp: fightLive.maxHp,
       theirHp: Math.max(0, Math.round(fightLive.theirHp)), theirMaxHp: fightLive.theirMaxHp,
       cover: fightLive.cover, lanes: fightLanes(s),
+      effects: { me: buffMarks(buff, "me"), them: buffMarks(buff, "them") },
+      effect: buff ? buff.label : "",
       over: !!result, result: result || null,
       lines: take.lines, trace: take.trace
     };
@@ -227,9 +237,12 @@ const engine = `  /* ------------------------------------------------------- liv
       fightLive.cover = SMOKE_TURNS;
       fightSay("You pull the pin and throw the " + lane.name + ". " + rival.name + " loses sight of you.");
     } else {
-      var haze = fightLive.cover > 0;
+      // The temp item's trade, from the table the cards read: your lane swings
+      // faster and their guard is slower for as long as the cover holds.
+      var haze = fightLive.cover > 0 ? TEMP_BUFFS.smoke : null;
       if (haze) fightLive.cover--;
-      if (Math.random() < fightHitChance(lane.speed * (haze ? 1.1 : 1), rival.stats.dexterity * (haze ? 0.9 : 1))) {
+      if (Math.random() < fightHitChance(lane.speed * buffFactor(haze, "me", "speed"),
+          rival.stats.dexterity * buffFactor(haze, "them", "dexterity"))) {
         var d = fightDamage(lane.strength, lane.damage, rival.stats.defense, 0);
         fightLive.theirHp -= d.dmg;
         fightSay("You swing the " + lane.name + " at " + rival.name + " for " + d.dmg +
@@ -262,11 +275,16 @@ const engine = `  /* ------------------------------------------------------- liv
 
 `;
 
-// 1. the engine, before the action table
+// 1. the engine, before the action table. Re-running replaces the region, so
+//    editing the engine above is enough to get it into the game layer.
 const banner = "  /* ------------------------------------------------------------------ actions */\n  var ACTIONS = {\n";
-if (src.indexOf("function fightBegin(s, targetId)") < 0) {
-  const at = src.indexOf(banner);
-  if (at < 0) throw new Error("actions banner missing");
+const engineStart = "  /* ------------------------------------------------------- live fight engine";
+const at = src.indexOf(banner);
+if (at < 0) throw new Error("actions banner missing");
+const from = src.indexOf(engineStart);
+if (from >= 0 && from < at) {
+  src = src.slice(0, from) + engine + src.slice(at);
+} else {
   src = src.slice(0, at) + engine + src.slice(at);
 }
 
@@ -298,6 +316,26 @@ if (src.indexOf("var outcome = fightSettle(s, rival, myHp") < 0) {
     "      outcome.hp = hpAt.slice(-40);\n" +
     "      return outcome;\n" +
     src.slice(to + toMark.length);
+}
+
+// 4. the instant fight applies the same trade, from the same numbers, so a
+//    grenade is worth the same whether the fight is played or resolved in one go
+if (src.indexOf("var hazeBuff = haze ? TEMP_BUFFS.smoke : null;") < 0) {
+  const firstFrom = "      var iGoFirst = (pSpd * (opening ? 1.1 : 1)) + pDex >= theirSpd + (theirDex * (opening ? 0.9 : 1));\n";
+  const firstTo =
+    "      var buff = opening ? TEMP_BUFFS.smoke : null;\n" +
+    "      var iGoFirst = (pSpd * buffFactor(buff, \"me\", \"speed\")) + pDex >=\n" +
+    "        theirSpd + (theirDex * buffFactor(buff, \"them\", \"dexterity\"));\n";
+  if (src.indexOf(firstFrom) < 0) throw new Error("opening order line missing");
+  src = src.replace(firstFrom, firstTo);
+
+  const swingFrom = "            if (Math.random() < hitChance(pSpd * (haze ? 1.1 : 1), theirDex * (haze ? 0.9 : 1))) {\n";
+  const swingTo =
+    "            var hazeBuff = haze ? TEMP_BUFFS.smoke : null;\n" +
+    "            if (Math.random() < hitChance(pSpd * buffFactor(hazeBuff, \"me\", \"speed\"),\n" +
+    "                theirDex * buffFactor(hazeBuff, \"them\", \"dexterity\"))) {\n";
+  if (src.indexOf(swingFrom) < 0) throw new Error("instant swing line missing");
+  src = src.replace(swingFrom, swingTo);
 }
 
 fs.writeFileSync(path.join(ROOT, FILE), src);

@@ -367,6 +367,26 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   expect("the middle of the screen counts the turns", !!$(".rf-smoke") && /5/.test(text($(".rf-smoke"))),
     text($(".rf-smoke")));
 
+  // A temp item is a trade, and the trade is printed where it lands: green on
+  // the stat it gives you, red on the stat it takes off them.
+  const effCell = (side, key) => $('.rf-side.is-' + side + ' .rf-stat[data-stat="' + key + '"] .rf-eff');
+  expect("the grenade's speed goes on your card in green",
+    !!effCell("me", "speed") && /\+10%/.test(text(effCell("me", "speed"))) &&
+      effCell("me", "speed").classList.contains("is-up"),
+    effCell("me", "speed") ? text(effCell("me", "speed")) : "no marker");
+  expect("and the dexterity it takes off the target shows red on their card",
+    !!effCell("them", "dexterity") && /-10%/.test(text(effCell("them", "dexterity"))) &&
+      effCell("them", "dexterity").classList.contains("is-down"),
+    effCell("them", "dexterity") ? text(effCell("them", "dexterity")) : "no marker");
+  expect("both stats boxes name the buff behind the numbers",
+    /Smoke cover/.test(text($(".rf-side.is-me .rf-eff-note") || w.document.createElement("p"))) &&
+      /Smoke cover/.test(text($(".rf-side.is-them .rf-eff-note") || w.document.createElement("p"))),
+    text($(".rf-side.is-me .rf-eff-note") || w.document.createElement("p")));
+  const tempPic = $('.rf-side.is-me .rf-gear > .rf-gearbox[data-lane="temp"] img');
+  expect("the temp box shows the grenade itself, not a drawing",
+    !!tempPic && /smoke-grenade\.png$/.test(tempPic.getAttribute("src") || ""),
+    tempPic ? tempPic.getAttribute("src") : "no picture");
+
   // The fight is played by hand now, so the smoke is thrown by clicking the temp
   // box: that spends the loaded item and covers the swings that follow. Fixing
   // the dice makes the exchange repeatable: both sides land every swing.
@@ -394,6 +414,9 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
       text($(".rf-rows")).slice(0, 90));
     expect("and the cover counts five turns on the screen",
       /5/.test(text($(".rf-smoke") || w.document.createElement("b"))), text($(".rf-smoke")));
+    expect("the green and the red hold while the cover does",
+      !!effCell("me", "speed") && !!effCell("them", "dexterity"),
+      [effCell("me", "speed"), effCell("them", "dexterity")].map((n) => (n ? text(n) : "- ")).join(" / "));
 
     let mid = null, guard = 0;
     while (!$(".rf-outcome") && guard < 80) {
@@ -414,6 +437,13 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
       barOf("me") + " on the bar vs " + Math.round(st().player.life) + " in the state");
     expect("and the target's bar ends on its own life",
       barOf("them") >= 0 && barOf("them") < startTotal, "them " + barOf("them"));
+    // A marker may not outlive the cover it describes: the badge in the middle
+    // and the green in the boxes have to agree on every frame of the fight.
+    expect("the markers never outlive the cover they describe",
+      !!effCell("me", "speed") === !!$(".rf-smoke") &&
+        !!effCell("them", "dexterity") === !!$(".rf-smoke"),
+      (effCell("me", "speed") ? "marker" : "no marker") + " with " +
+        ($(".rf-smoke") ? text($(".rf-smoke")) + " of cover" : "no cover badge"));
   }
 
   // The next fight gets nothing: the cover was thrown into the last one.
@@ -514,11 +544,31 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
     expect("the temp box is empty once it has been thrown",
       !(view.lanes || []).some((l) => l.lane === "temp" && l.ready),
       (view.lanes || []).map((l) => l.lane + (l.ready ? "+" : "-")).join(","));
+    expect("the thrown trade rides on the round it arrives in",
+      ((view.effects || {}).me || {}).speed === 0.1 && ((view.effects || {}).them || {}).dexterity === -0.1,
+      JSON.stringify(view.effects || {}));
     const swing = ((view.lanes || []).find((l) => l.ready && !l.throw));
     if (swing) {
       const covered = await ask("fightTurn", { lane: swing.lane });
       expect("and the cover is spent on your next swing",
         (covered.result || {}).cover === 4, "cover " + ((covered.result || {}).cover));
+      expect("the trade is still on the numbers while the cover holds",
+        ((covered.result || {}).effects || {}).me && ((covered.result.effects.me || {}).speed === 0.1),
+        JSON.stringify((covered.result || {}).effects || {}));
+
+      // Burn the rest of the cover: the trade has to come off the round the
+      // fifth swing spends it, not linger as a marker with nothing behind it.
+      let spent = covered.result, left = 4;
+      while (left-- > 0 && spent && !spent.over) {
+        const nextLane = (spent.lanes || []).find((l) => l.ready && !l.throw);
+        if (!nextLane) break;
+        const step = await ask("fightTurn", { lane: nextLane.lane });
+        if (step.error) break;
+        spent = step.result;
+      }
+      expect("the trade comes off the stat boxes when the cover runs out",
+        !spent || spent.cover > 0 || !((spent.effects || {}).me || {}).speed,
+        spent ? "cover " + spent.cover + " effects " + JSON.stringify(spent.effects || {}) : "no view");
     }
   }
 

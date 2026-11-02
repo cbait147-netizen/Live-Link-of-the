@@ -120,6 +120,17 @@
       ".rf-stat span{display:block;font-family:'Barlow Condensed',sans-serif;font-size:14px;line-height:1.15;color:#fff;}",
       ".rf-stat i{display:block;font-style:normal;font-size:9.5px;color:#7ee39b;}",
       ".rf-side.is-them .rf-stat i{color:#9fc0e8;}",
+      ".rf-stat i.rf-eff{font-weight:700;}",
+      ".rf-stat i.rf-eff.is-up{color:#59d98a;}",
+      ".rf-stat i.rf-eff.is-down{color:#ff6b6b;}",
+      ".rf-side.is-them .rf-stat i.rf-eff.is-down{color:#ff6b6b;}",
+      ".rf-eff-note{margin:5px 0 0;font-family:'Barlow Condensed',sans-serif;font-size:11px;",
+      "  letter-spacing:.05em;text-transform:uppercase;color:#8b8f9a;}",
+      ".rf-eff-note.is-up{color:#59d98a;}",
+      ".rf-eff-note.is-down{color:#ff6b6b;}",
+      ".rf-item-art{display:block;width:42px;height:42px;object-fit:contain;",
+      "  filter:drop-shadow(0 3px 5px rgba(0,0,0,.55));}",
+      ".rf-gearbox.is-compact .rf-item-art{width:30px;height:30px;}",
       ".rf-mid{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;min-width:0;}",
       ".rf-vs{font-family:'Barlow Condensed',sans-serif;font-size:19px;letter-spacing:.14em;color:#5d6270;}",
       ".rf-odds{text-align:center;}",
@@ -170,10 +181,32 @@
     document.head.appendChild(s);
   }
 
+  var STAT_LABEL = { strength: "Str", defense: "Def", speed: "Spd", dexterity: "Dex" };
+
+  /* A temp item's trade belongs in the same box as the number it moves: the plus
+     in green on your card, the cut in red on theirs, next to the figure it lands
+     on. The armour bonus keeps its own quiet marker so the two never read as the
+     same thing. */
   function stat(side, key, label) {
-    var b = side.bonus[key] || 0;
-    return '<div class="rf-stat"><b>' + label + "</b><span>" + num(side.stats[key]) + "</span>" +
-      (b ? "<i>+" + Math.round(b * 100) + "%</i>" : "") + "</div>";
+    var b = side.bonus[key] || 0, e = (side.effects && side.effects[key]) || 0;
+    return '<div class="rf-stat" data-stat="' + key + '"><b>' + label + "</b><span>" + num(side.stats[key]) + "</span>" +
+      (b ? "<i>+" + Math.round(b * 100) + "%</i>" : "") +
+      (e ? '<i class="rf-eff ' + (e > 0 ? "is-up" : "is-down") + '">' +
+        (e > 0 ? "+" : "") + Math.round(e * 100) + "%</i>" : "") + "</div>";
+  }
+
+  function effectText(eff, key) {
+    var v = Math.round(eff[key] * 100);
+    return (STAT_LABEL[key] || key) + " " + (v > 0 ? "+" : "") + v + "%";
+  }
+  function effectLine(side) {
+    var eff = side.effects || {}, keys = [], k, i;
+    for (k in eff) if (eff[k]) keys.push(k);
+    if (!keys.length) return "";
+    var parts = [];
+    for (i = 0; i < keys.length; i++) parts.push(effectText(eff, keys[i]));
+    return '<p class="rf-eff-note ' + (eff[keys[0]] > 0 ? "is-up" : "is-down") + '">' +
+      esc(side.effect || "Temp item") + ": " + esc(parts.join(" \u00b7 ")) + "</p>";
   }
 
   /* Torn's strip: four boxes, one under the other, each a label plate over a
@@ -222,7 +255,7 @@
           stat(side, "strength", "Str") + stat(side, "defense", "Def") +
           stat(side, "speed", "Spd") + stat(side, "dexterity", "Dex") +
           '<div class="rf-stat"><b>Power</b><span>' + num(side.power) + "</span></div>" +
-        "</div>" +
+        "</div>" + effectLine(side) +
       "</div></article>";
   }
 
@@ -265,7 +298,7 @@
             (preview.ready ? "" : " disabled") + ">Solo attack</button>" +
           '<p class="rf-reason"' + (preview.ready ? " hidden" : "") + ">" + esc(preview.reason) + "</p>" +
           '<p class="rf-turn" hidden></p>' +
-          '<p class="rf-hint">Each lane shows what you have equipped in it, and the orange edge marks the one that deals the damage. The five smaller boxes are the armour set, one per piece. Arm a grenade from your Items page and it covers your first five turns of the next fight. Win and you take what they are carrying; lose and you wake up in hospital with a lighter pocket.</p>' +
+          '<p class="rf-hint">Each lane shows what you have equipped in it, and the orange edge marks the one that deals the damage. The five smaller boxes are the armour set, one per piece. Arm a grenade from your Items page and the trade it makes lands in the stat boxes - green for what it gives you, red for what it takes off them - covering your first five swings. Win and you take what they are carrying; lose and you wake up in hospital with a lighter pocket.</p>' +
         "</section>" +
       "</div></div>";
     document.body.appendChild(backdrop);
@@ -474,12 +507,58 @@
     })();
   }
 
+  /* The buff lasts exactly as long as the cover does, so the green and the red
+     are repainted from the round that just landed instead of left saying what
+     was true when the card was drawn. */
+  function paintEffects(view) {
+    if (!shell || !view) return;
+    var sides = ["me", "them"], i, k;
+    for (i = 0; i < sides.length; i++) {
+      var side = sides[i], cardEl = el(".rf-side.is-" + side, shell);
+      if (!cardEl) continue;
+      var eff = (view.effects && view.effects[side]) || {};
+      var cells = cardEl.querySelectorAll(".rf-stat[data-stat]");
+      for (var c = 0; c < cells.length; c++) {
+        var key = cells[c].getAttribute("data-stat");
+        var mark = cells[c].querySelector(".rf-eff"), value = eff[key] || 0;
+        if (!value) {
+          if (mark && mark.parentNode) mark.parentNode.removeChild(mark);
+          continue;
+        }
+        if (!mark) {
+          mark = document.createElement("i");
+          cells[c].appendChild(mark);
+        }
+        mark.className = "rf-eff " + (value > 0 ? "is-up" : "is-down");
+        mark.textContent = (value > 0 ? "+" : "") + Math.round(value * 100) + "%";
+      }
+      var keys = [];
+      for (k in eff) if (eff[k]) keys.push(k);
+      var note = el(".rf-eff-note", cardEl);
+      if (!keys.length) {
+        if (note && note.parentNode) note.parentNode.removeChild(note);
+        continue;
+      }
+      if (!note) {
+        var stats = el(".rf-stats", cardEl);
+        if (!stats || !stats.parentNode) continue;
+        note = document.createElement("p");
+        stats.parentNode.insertBefore(note, stats.nextSibling);
+      }
+      var parts = [];
+      for (c = 0; c < keys.length; c++) parts.push(effectText(eff, keys[c]));
+      note.className = "rf-eff-note " + (eff[keys[0]] > 0 ? "is-up" : "is-down");
+      note.textContent = (view.effect || "Temp item") + ": " + parts.join(" \u00b7 ");
+    }
+  }
+
   /* The bars land on the totals the round ended with, whatever the log skipped. */
   function settleView(view) {
     live = view;
     life("me", view.hp, view.maxHp);
     life("them", view.theirHp, view.theirMaxHp);
     paintCover(view.cover);
+    paintEffects(view);
     if (view.over) {
       phase = "over";
       markLanes(view);

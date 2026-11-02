@@ -16,6 +16,39 @@
   var SLOT_ICON = { long: "w_long", short: "w_short", melee: "w_melee" };
   var SLOT_ORDER = ["long", "short", "melee"];
 
+  /* What a thrown temp item is worth, written once because two things read it:
+     the stat boxes that show the trade and the fight maths that applies it.
+     Your side takes the plus, theirs the minus, always as a fraction of the
+     number already there - so a boost is worth the same at level 3 and level
+     40, and a marker on the card can never disagree with the hit chance
+     underneath it. */
+  var TEMP_BUFFS = {
+    smoke: {
+      label: "Smoke cover", turns: 5,
+      me: { speed: 0.1 },
+      them: { dexterity: -0.1 }
+    }
+  };
+  /* The grenade itself, not a silhouette of it. */
+  var TEMP_ART = { smoke: "/assets/items/smoke-grenade.png" };
+  function tempArt(id) {
+    var src = TEMP_ART[id];
+    return src ? '<img class="rf-item-art" src="' + src + '" alt="">' : "";
+  }
+  /* Armed counts as in force for the preview: the numbers shown are the ones the
+     first swing after the throw will use. */
+  function armedBuff(p) { return p && (p.smoke || 0) > 0 ? TEMP_BUFFS.smoke : null; }
+  function buffFactor(buff, side, key) {
+    var f = buff && buff[side] ? buff[side][key] : 0;
+    return 1 + (f || 0);
+  }
+  /* Just the stat swaps, as fractions, for the card to colour in. */
+  function buffMarks(buff, side) {
+    var out = {}, src = buff && buff[side], k;
+    for (k in src || {}) if (src[k]) out[k] = src[k];
+    return out;
+  }
+
   /* The armory's other half: five armour slots, one piece each, worn together.
      The strip gives them five boxes of their own so a fight shows the suit you
      actually built rather than a single line naming the last thing bought. */
@@ -92,7 +125,7 @@
     return {
       slot: "temp", label: "Temporary", icon: on ? "grenade" : "", kind: on ? "temp" : "",
       name: on ? "Smoke Grenade" : "Empty", note: on ? smoke.left + " turns" : "",
-      art: "", filled: on, hand: false, extra: ""
+      art: on ? tempArt("smoke") : "", filled: on, hand: false, extra: ""
     };
   }
 
@@ -167,18 +200,19 @@
         speed: Math.round(o.speed), dexterity: Math.round(o.dexterity)
       };
     }
+    // A loaded grenade is thrown on your first turn, so the strip shows the
+    // numbers that fight will use - boosted on your card, cut on theirs.
+    var buff = armedBuff(p);
     var me = four({
       strength: p.battle.strength * (1 + gb.strength),
       defense: p.battle.defense * (1 + gb.defense),
-      // smoke is already in force on the next attack, so the strip shows the
-      // numbers the fight will actually use
-      speed: p.battle.speed * (1 + gb.speed) * (smokeLeft > 0 ? 1.1 : 1),
+      speed: p.battle.speed * (1 + gb.speed) * buffFactor(buff, "me", "speed"),
       dexterity: p.battle.dexterity * (1 + gb.dexterity)
     });
     var them = four({
       strength: rival.stats.strength, defense: rival.stats.defense,
       speed: rival.stats.speed,
-      dexterity: rival.stats.dexterity * (smokeLeft > 0 ? 0.9 : 1)
+      dexterity: rival.stats.dexterity * buffFactor(buff, "them", "dexterity")
     });
 
     var reason = "", blockSide = "";
@@ -228,6 +262,8 @@
         armourValue: worn ? (worn.armor || 0) : 0,
         stats: me,
         bonus: { strength: gb.strength, defense: gb.defense, speed: gb.speed, dexterity: gb.dexterity },
+        effects: buffMarks(buff, "me"),
+        effect: buff ? buff.label : "",
         slots: boxesOf(s, smoke),
         armourSlots: armourOf(s)
       },
@@ -243,6 +279,8 @@
         status: rival.status, until: rival.until || 0,
         stats: them,
         bonus: { strength: 0, defense: 0, speed: 0, dexterity: 0 },
+        effects: buffMarks(buff, "them"),
+        effect: buff ? buff.label : "",
         slots: theirSlots,
         armourSlots: armourEmpty()
       }
