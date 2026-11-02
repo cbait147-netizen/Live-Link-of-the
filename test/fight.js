@@ -590,6 +590,34 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
     }
   }
 
+  // ---- both life bars come off the same recipe ----
+  // The street sizes a fighter off the weight in its four battle stats, so the
+  // player's own ceiling has to carry that weight too. Built from level alone it
+  // never moved as you trained, and a trained street walked all over it.
+  await street();
+  const ceiling = async (perStat) => {
+    const p = st().player;
+    p.hospitalUntil = 0; p.jailUntil = 0; p.energy = 1000; p.life = 1e9;
+    p.battle = { strength: perStat, defense: perStat, speed: perStat, dexterity: perStat };
+    st().rivals = [];
+    st().targetsAt = 0;
+    await ask("refresh");
+    const target = st().rivals.find((r) => r.status === "ok");
+    const view = w.__rift.fight.preview(target.id);
+    return { mine: view.me.maxHp, theirs: view.them.maxHp };
+  };
+  const light = await ceiling(100);
+  const heavy = await ceiling(600);
+  const grown = heavy.mine - light.mine;
+  expect("training raises your own life ceiling, not only the street's",
+    grown > 0 && Math.abs(grown - 1000) <= 12,
+    "max life " + light.mine + " -> " + heavy.mine + " for +2,000 stat points");
+  const ratio = heavy.theirs / heavy.mine;
+  expect("a trained body's bar is in the same class as the target's",
+    ratio > 0.7 && ratio < 1.4,
+    "yours " + heavy.mine + " vs theirs " + heavy.theirs + " (" + ratio.toFixed(2) + "x)");
+  if ($(".rf-x")) { click($(".rf-x")); await wait(160); }
+
   console.log(results.join("\n"));
   const failed = results.filter((r) => /^FAIL/.test(r)).length;
   console.log("\n" + (results.length - failed) + "/" + results.length + " solo attack checks passed");

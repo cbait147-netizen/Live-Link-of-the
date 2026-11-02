@@ -760,7 +760,16 @@
 
   function maxEnergy(s) { return Math.round(100 + meritSpent(s, "energy") * 5 + (property(s).energy || 0)); }
   function maxNerve(s) { return 20 + meritSpent(s, "nerve"); }
-  function maxLife(s) { return Math.round((100 + s.player.level * 12 + meritSpent(s, "life") * 15) * (1 + bonus(s, "life"))); }
+  /* One recipe for both life bars. The street sizes a fighter off the weight it
+     is carrying - its four battle stats - so a body's hit points have to come
+     from the same two things: the level it has reached, and the weight it has
+     trained into. Built separately, the player's bar only ever grew with level
+     while a trained street grew four times faster, and every fight past the
+     middle of the game was lost on arrival. */
+  function lifeBase(level, total) { return 100 + level * 12 + total * 0.5; }
+  function maxLife(s) {
+    return Math.round((lifeBase(s.player.level, battleTotal(s)) + meritSpent(s, "life") * 15) * (1 + bonus(s, "life")));
+  }
   function maxHappy(s) { return property(s).happy; }
 
   /* ---------------------------------------------------------------- upgrades
@@ -1908,7 +1917,13 @@
     if (!(p.hospitalUntil > now)) {
       p.happiness = Math.max(0, p.happiness - dt / 90000);
     }
-    p.life = Math.min(p.life, maxLife(s));
+    // A ceiling that has just been raised - by a level, by merits, or by this
+    // rule change - keeps the share of the bar you were standing on instead of
+    // leaving a full-health player on an empty-looking strip.
+    var cap = maxLife(s);
+    if (p.lifeCap && cap > p.lifeCap && p.life > 0) p.life = Math.min(cap, (p.life * cap) / p.lifeCap);
+    p.lifeCap = cap;
+    p.life = Math.min(p.life, cap);
     // Drugs stack above the property's ceiling, up to the happiness ceiling
     // bought with recovery suites (50,000 to begin with) and 1,500 energy,
     // which is the whole point of a jump before a long session.
@@ -2011,7 +2026,7 @@
         speed: Math.max(1, Math.round((pool * weights[2]) / sum)),
         dexterity: Math.max(1, Math.round((pool * weights[3]) / sum))
       },
-      hp: Math.round(80 + pool * 0.5),
+      hp: Math.round(lifeBase(lvl, pool)),
       cash: irnd(150, 900) * Math.max(1, lvl),
       holds: 0,
       weapon: pick(weapons),
