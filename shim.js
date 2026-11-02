@@ -1093,9 +1093,15 @@
         art: "", filled: on, hand: on, extra: ""
       });
     }
+    // What they brought to throw at you is on the card before the first punch,
+    // so a temp item is something to plan around instead of an ambush.
+    var rivalTemp = rival.temp && TEMP_BUFFS[rival.temp] ? rival.temp : "";
     theirSlots.push({
-      slot: "temp", label: "Temporary", icon: "", kind: "",
-      name: "Empty", note: "", art: "", filled: false, hand: false, extra: ""
+      slot: "temp", label: "Temporary", icon: "", kind: rivalTemp ? "shop" : "",
+      name: rivalTemp ? ITEMS[rivalTemp].name : "Empty",
+      note: rivalTemp ? "carried" : "",
+      art: rivalTemp ? tempArt(rivalTemp) : "",
+      filled: !!rivalTemp, hand: false, extra: ""
     });
 
     return {
@@ -2030,6 +2036,10 @@
       cash: irnd(150, 900) * Math.max(1, lvl),
       holds: 0,
       weapon: pick(weapons),
+      // Some of them bring a temp item of their own. It comes off the same table
+      // the player's items use, so a new temp item is something they can throw
+      // too instead of a second list to keep in step.
+      temp: Math.random() < 0.45 ? pick(Object.keys(TEMP_BUFFS)) : "",
       status: Math.random() < 0.12 ? pick(["jail", "hospital"]) : "ok",
       until: Date.now() + irnd(1, 9) * MIN
     };
@@ -2446,27 +2456,55 @@
     });
   }
 
-  /* The stat trade travels with every view so the cards can colour it in: the
-     cover is spent a swing at a time, and the green has to leave with it. */
-  function fightBuff(s, cover) {
-    // Cover is the whole condition: while it is spent down to nothing there is no
-    // smoke on the street, whether or not another grenade is sitting in the slot.
-    return cover > 0 ? TEMP_BUFFS.smoke : null;
+  /* Every temp item in the air, from either hand, added up per side. A table is
+     written from the seat of whoever threw it - its "me" half goes to the thrower
+     and its "them" half to the other hand - so one entry covers a grenade thrown
+     at you as well as one you threw. The cards, the dice and the numbers all read
+     this, which is why an item thrown at you lands in your own stat box. */
+  function fightMarks() {
+    var out = { me: {}, them: {} };
+    if (!fightLive) return out;
+    var live = [], i, k;
+    if (fightLive.cover > 0) live.push({ id: "smoke", thrower: "me" });
+    if (fightLive.theirCover > 0 && fightLive.theirTemp && TEMP_BUFFS[fightLive.theirTemp]) {
+      live.push({ id: fightLive.theirTemp, thrower: "them" });
+    }
+    for (i = 0; i < live.length; i++) {
+      var buff = TEMP_BUFFS[live[i].id], thrower = live[i].thrower;
+      var other = thrower === "me" ? "them" : "me", give = buff.me || {}, take = buff.them || {};
+      for (k in give) out[thrower][k] = (out[thrower][k] || 0) + give[k];
+      for (k in take) out[other][k] = (out[other][k] || 0) + take[k];
+    }
+    return out;
   }
+  /* The name of whatever is in the air, for the line under the boxes. */
+  function fightEffectLabel() {
+    var names = [], i, src = [];
+    if (!fightLive) return "";
+    if (fightLive.cover > 0) src.push("smoke");
+    if (fightLive.theirCover > 0 && fightLive.theirTemp) src.push(fightLive.theirTemp);
+    for (i = 0; i < src.length; i++) {
+      var buff = TEMP_BUFFS[src[i]];
+      if (!buff) continue;
+      if (names.indexOf(buff.label) === -1) names.push(buff.label);
+    }
+    return names.join(" \u00b7 ");
+  }
+
 
   function fightView(s, result) {
     var take = {
       lines: fightLive.lines.splice(0, fightLive.lines.length),
       trace: fightLive.trace.splice(0, fightLive.trace.length)
     };
-    var buff = fightBuff(s, fightLive.cover);
     return {
       rivalId: fightLive.rivalId, round: fightLive.round,
       hp: Math.max(0, Math.round(fightLive.hp)), maxHp: fightLive.maxHp,
       theirHp: Math.max(0, Math.round(fightLive.theirHp)), theirMaxHp: fightLive.theirMaxHp,
-      cover: fightLive.cover, lanes: fightLanes(s),
-      effects: { me: buffMarks(buff, "me"), them: buffMarks(buff, "them") },
-      effect: buff ? buff.label : "",
+      cover: fightLive.cover, theirCover: fightLive.theirCover,
+      theirTemp: fightLive.theirTemp, theirThrown: fightLive.theirThrown,
+      lanes: fightLanes(s),
+      effects: fightMarks(), effect: fightEffectLabel(),
       over: !!result, result: result || null,
       lines: take.lines, trace: take.trace
     };
@@ -2493,6 +2531,7 @@
     p.stats.attacks += 1;
     fightLive = {
       rivalId: rival.id, round: 0, cover: 0,
+      theirCover: 0, theirTemp: rival.temp || "", theirThrown: false,
       hp: p.life, maxHp: maxLife(s),
       theirHp: rival.hp || 110, theirMaxHp: rival.hp || 110,
       lines: [], trace: []
@@ -2513,7 +2552,7 @@
     // Hurt legs are slow legs: the bar you have left shapes how clean the break is.
     odds *= 0.75 + 0.25 * clamp(fightLive.hp / Math.max(1, fightLive.maxHp), 0, 1);
     // A face full of smoke is exactly how you buy a head start.
-    if (fightLive.cover > 0) odds += 0.15;
+    if (fightLive.cover > 0 || fightLive.theirCover > 0) odds += 0.15;
     return clamp(odds, 0.1, 0.9);
   }
 
@@ -2545,7 +2584,7 @@
     var theirWeapon = ITEMS[rival.weapon] || { damage: 0 };
     // A back turned is a back that cannot dodge: your defence still counts, your
     // footwork mostly does not.
-    var pDex = p.battle.dexterity * (1 + gb.dexterity) * 0.65;
+    var pDex = p.battle.dexterity * (1 + gb.dexterity) * 0.65 * (1 + (fightMarks().me.dexterity || 0));
     var pDef = p.battle.defense * (1 + gb.defense);
     if (Math.random() < fightHitChance(rival.stats.speed, pDex)) {
       var t = fightDamage(rival.stats.strength, theirWeapon.damage || 0, pDef, armour.armor || 0);
@@ -2589,10 +2628,12 @@
     } else {
       // The temp item's trade, from the table the cards read: your lane swings
       // faster and their guard is slower for as long as the cover holds.
-      var haze = fightLive.cover > 0 ? TEMP_BUFFS.smoke : null;
-      if (haze) fightLive.cover--;
-      if (Math.random() < fightHitChance(lane.speed * buffFactor(haze, "me", "speed"),
-          rival.stats.dexterity * buffFactor(haze, "them", "dexterity"))) {
+      // The cover is spent a swing at a time, and only after this swing has had
+      // the benefit of it.
+      var marks = fightMarks();
+      if (fightLive.cover > 0) fightLive.cover--;
+      if (Math.random() < fightHitChance(lane.speed * (1 + (marks.me.speed || 0)),
+          rival.stats.dexterity * (1 + (marks.them.dexterity || 0)))) {
         var d = fightDamage(lane.strength, lane.damage, rival.stats.defense, 0);
         fightLive.theirHp -= d.dmg;
         fightSay("You swing the " + lane.name + " at " + rival.name + " for " + d.dmg +
@@ -2603,12 +2644,25 @@
     }
 
     if (fightLive.theirHp > 0) {
-      var t = fightDamage(rival.stats.strength, theirWeapon.damage || 0, pDef, armour.armor || 0);
-      if (Math.random() < fightHitChance(rival.stats.speed, pDex)) {
-        fightLive.hp -= t.dmg;
-        fightSay(rival.name + " hits you for " + t.dmg + (t.crit ? " (critical)" : "") + ".");
+      if (fightLive.theirTemp && !fightLive.theirThrown && TEMP_BUFFS[fightLive.theirTemp]) {
+        // Their temp item is their move, so it costs them the swing: the trade
+        // lands on you before the first punch of theirs that can use it.
+        var tid = fightLive.theirTemp, tb = TEMP_BUFFS[tid];
+        fightLive.theirThrown = true;
+        fightLive.theirCover = tb.turns;
+        fightSay(rival.name + " pulls a " + ((ITEMS[tid] && ITEMS[tid].name) || "temp item") +
+          " and uses it on you.");
       } else {
-        fightSay(rival.name + " misses you.");
+        var theirMarks = fightMarks();
+        if (fightLive.theirCover > 0) fightLive.theirCover--;
+        var t = fightDamage(rival.stats.strength, theirWeapon.damage || 0, pDef, armour.armor || 0);
+        if (Math.random() < fightHitChance(rival.stats.speed * (1 + (theirMarks.them.speed || 0)),
+            pDex * (1 + (theirMarks.me.dexterity || 0)))) {
+          fightLive.hp -= t.dmg;
+          fightSay(rival.name + " hits you for " + t.dmg + (t.crit ? " (critical)" : "") + ".");
+        } else {
+          fightSay(rival.name + " misses you.");
+        }
       }
     }
 
@@ -5851,7 +5905,8 @@
     if (phase !== "live" || !live) { line.hidden = true; return; }
     line.hidden = false;
     line.textContent = "Round " + Math.max(1, live.round) + " \u00b7 your turn" +
-      (live.cover > 0 ? " \u00b7 " + live.cover + " smoke turn" + (live.cover === 1 ? "" : "s") + " left" : "");
+      (live.cover > 0 ? " \u00b7 " + live.cover + " smoke turn" + (live.cover === 1 ? "" : "s") + " left" : "") +
+      (live.theirCover > 0 ? " \u00b7 " + live.theirCover + " of theirs" : "");
   }
 
   function paintCover(n) {
@@ -5936,6 +5991,10 @@
       }
       var powerCell = el("[data-power]", cardEl);
       if (powerCell) powerCell.textContent = num(power);
+      if (side === "them" && view.theirThrown) {
+        var used = el('.rf-gear > .rf-gearbox[data-lane="temp"] .rf-gearbox-note', cardEl);
+        if (used) used.textContent = "used";
+      }
       var keys = [];
       for (k in eff) if (eff[k]) keys.push(k);
       var note = el(".rf-eff-note", cardEl);

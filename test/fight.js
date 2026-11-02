@@ -228,9 +228,13 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
     !mine[3].querySelector(".rf-gearbox-art svg") && !mine[3].querySelector(".rf-gearbox-note"),
     mine[3].innerHTML);
   expect("the target gets the same four boxes", $$(".rf-side.is-them .rf-gear > .rf-gearbox").length === 4);
+  // Their temp slot is filled only when they actually brought something.
+  const theirTempFilled = $$(".rf-side.is-them .rf-gear > .rf-gearbox[data-lane=\"temp\"]").length === 1 &&
+    !$$(".rf-side.is-them .rf-gear > .rf-gearbox[data-lane=\"temp\"]")[0].classList.contains("is-empty");
   expect("a target with one weapon fills only its own lane",
-    $$(".rf-side.is-them .rf-gear > .rf-gearbox.is-empty").length === 3,
-    $$(".rf-side.is-them .rf-gear > .rf-gearbox.is-empty").length + " empty");
+    $$(".rf-side.is-them .rf-gear > .rf-gearbox.is-empty").length === (theirTempFilled ? 2 : 3),
+    $$(".rf-side.is-them .rf-gear > .rf-gearbox.is-empty").length + " empty, temp " +
+      (theirTempFilled ? "carried" : "none"));
 
   // The stats box is what the fight uses: the same gearBonus the attack call
   // multiplies, plus the cover once it is burning.
@@ -762,6 +766,82 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
     if ($('.rf-shell [data-rf="close"]')) { click($('.rf-shell [data-rf="close"]')); await wait(160); }
     expect("Close still shuts it afterwards", !$(".rf-backdrop"));
   }
+
+  // ---- a rival's temp item is aimed at you ----
+  // Their side of the table is the mirror of yours: the half that would be yours
+  // when you throw it is theirs when they throw it, and the half that lands on
+  // the other hand lands on you - in your own box, and in your own dice.
+  const oddly = await ready();
+  oddly.temp = "smoke";
+  const theirBox = () => $('.rf-side.is-them .rf-gear > .rf-gearbox[data-lane="temp"]');
+  const rowTheirs = $$(".row").find((r) => text(r).indexOf(oddly.name) !== -1);
+  if (rowTheirs) click(rowTheirs);
+  await wait(280);
+  expect("their temp slot names the item they brought",
+    !!theirBox() && /Smoke Grenade/.test(text(theirBox())), text(theirBox()));
+  expect("and draws the item itself, not a glyph",
+    !!$('.rf-side.is-them .rf-gear > .rf-gearbox[data-lane="temp"] img'),
+    theirBox() ? theirBox().innerHTML.slice(0, 60) : "no box");
+  const gearDex = Math.round((w.__rift.mercenary.bonus().dexterity || 0) * 100);
+  expect("carrying it marks nothing up yet",
+    text(effCell("me", "dexterity")) === (gearDex ? (gearDex > 0 ? "+" : "") + gearDex + "%" : "") &&
+      !effCell("them", "speed"),
+    text(effCell("me", "dexterity")) + " / " +
+      (effCell("them", "speed") ? text(effCell("them", "speed")) : "clean"));
+
+  const startTheirs = $('.rf-shell [data-rf="fight"]');
+  if (startTheirs && !startTheirs.disabled) {
+    const real2 = w.Math.random;
+    w.Math.random = () => 0.25;
+    click(startTheirs);
+    await wait(600);
+    const myLane = $('.rf-side.is-me .rf-gear > .rf-gearbox.is-live:not([data-lane="temp"])');
+    if (myLane) { click(myLane); await wait(900); }
+    w.Math.random = real2;
+    expect("they throw it on their first reply instead of swinging",
+      /pulls a Smoke Grenade/.test(text($(".rf-rows"))), text($(".rf-rows")).slice(-90));
+    expect("their box says the item is spent", /used/.test(text(theirBox())), text(theirBox()));
+    const want = gearDex - 10;
+    expect("the cut they land on you shows in your own box, on top of the suit's",
+      text(effCell("me", "dexterity")) === (want ? (want > 0 ? "+" : "") + want + "%" : ""),
+      text(effCell("me", "dexterity")) + " (suit " + gearDex + "%, their smoke -10%)");
+    expect("and the speed they bought shows on their card",
+      text(effCell("them", "speed")) === "+10%", text(effCell("them", "speed")));
+    expect("the line under the boxes names what is in the air",
+      /Smoke cover/.test(text($(".rf-side.is-me .rf-eff-note") || w.document.createElement("p"))),
+      text($(".rf-side.is-me .rf-eff-note") || w.document.createElement("p")));
+    if ($('.rf-shell [data-rf="close"]')) { click($('.rf-shell [data-rf="close"]')); await wait(160); }
+  }
+
+  // Straight through the action layer: the trade is in the multipliers, spends
+  // itself a swing at a time, and is gone when it has been paid for.
+  const belt = await ready();
+  belt.temp = "smoke";
+  // Both bars are stacked so a dozen rounds of watching the trade burn down
+  // cannot be cut short by one of them falling over.
+  belt.hp = 90000;
+  st().player.life = 90000;
+  const opened3 = await ask("fightStart", { targetId: belt.id });
+  const live0 = opened3.result || {};
+  const firstLane = (live0.lanes || []).find((l) => l.ready && !l.throw);
+  const pin = dice([0.25]);
+  let view3 = (await ask("fightTurn", { lane: firstLane.lane })).result || {};
+  pin();
+  expect("an item thrown at you lands on your side of the table",
+    view3.effects && view3.effects.me.dexterity === -0.1 && view3.effects.them.speed === 0.1,
+    JSON.stringify((view3.effects || {})));
+  expect("and it is counted in turns on their side", view3.theirCover === 5, "their cover " + view3.theirCover);
+  let spent = view3, guard2 = 0;
+  while (spent.theirCover > 0 && !spent.over && guard2++ < 12) {
+    const pin2 = dice([0.25]);
+    const step = await ask("fightTurn", { lane: firstLane.lane });
+    pin2();
+    if (step.error) break;
+    spent = step.result || {};
+  }
+  expect("the trade is spent on their swings, one turn at a time",
+    spent.theirCover === 0 && !(spent.effects.me.dexterity),
+    "their cover " + spent.theirCover + ", my dex " + ((spent.effects || {}).me || {}).dexterity);
 
   console.log(results.join("\n"));
   const failed = results.filter((r) => /^FAIL/.test(r)).length;
