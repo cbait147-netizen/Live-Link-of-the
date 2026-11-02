@@ -885,6 +885,26 @@
       them: { dexterity: -0.1 }
     }
   };
+
+  /* How a rival carries themselves. Three tempers, and each one turns the same
+     two decisions a person makes in a fight - when to spend the thing they
+     brought, and when this is no longer worth the hospital bill. A brawler
+     throws late and stays until the floor; a trickster opens with the item; a
+     cautious one reaches for the door while there is still time to use it. */
+  var RIVAL_STYLES = {
+    brawler: { label: "Brawler", throwAt: 0.75, fleeAt: 0.16 },
+    tricky: { label: "Trickster", throwAt: 1.01, fleeAt: 0.28 },
+    cautious: { label: "Cautious", throwAt: 0.85, fleeAt: 0.4 }
+  };
+  var RIVAL_STYLE_ODDS = { brawler: 0.5, tricky: 0.25, cautious: 0.25 };
+  function rivalStyle() {
+    var roll = Math.random(), key;
+    for (key in RIVAL_STYLE_ODDS) {
+      roll -= RIVAL_STYLE_ODDS[key];
+      if (roll <= 0) return key;
+    }
+    return "brawler";
+  }
   /* The grenade itself, not a silhouette of it. */
   var TEMP_ART = { smoke: "/assets/items/smoke-grenade.png" };
   function tempArt(id) {
@@ -1045,6 +1065,7 @@
     var mine = ITEMS[p.equipped.weapon] || null;
     var worn = ITEMS[p.equipped.armor] || null;
     var theirs = ITEMS[rival.weapon] || null;
+    var theirSuit = ITEMS[rival.armor] || null;
     var smokeLeft = Math.max(0, p.smoke || 0);
     var smokeQty = qtyOf(s, "smoke");
     function four(o) {
@@ -1134,7 +1155,9 @@
         power: them.strength + them.defense + them.speed + them.dexterity,
         weapon: theirs ? theirs.name : "Bare hands",
         damage: theirs ? (theirs.damage || 0) : 0,
-        armour: "", armourValue: 0,
+        armour: theirSuit ? theirSuit.name : "",
+        armourValue: theirSuit ? (theirSuit.armor || 0) : 0,
+        style: (RIVAL_STYLES[rival.style] || RIVAL_STYLES.brawler).label,
         cash: rival.cash || 0, holds: rival.holds || 0,
         status: rival.status, until: rival.until || 0,
         stats: them,
@@ -2022,6 +2045,15 @@
       return it.cat === "weapon" && it.damage <= mineDmg * 1.15 && it.damage >= mineDmg * 0.45;
     });
     if (!weapons.length) weapons = ["knife"];
+    // A suit, tracked the same way as the gun: the same weight class, never a
+    // naked target, and never a military frame on someone fresh off the street.
+    var mineArm = (ITEMS[s.player.equipped.armor] || {}).armor || 0;
+    var suits = Object.keys(ITEMS).filter(function (k) {
+      var it = ITEMS[k];
+      return it.cat === "armor" && (it.armor || 0) <= Math.max(6, mineArm * 1.3) &&
+        (it.armor || 0) >= Math.max(6, mineArm * 0.45);
+    });
+    if (!suits.length) suits = ["jacket"];
     return {
       id: "r" + i + "_" + Math.random().toString(36).slice(2, 6),
       name: npcName(),
@@ -2036,6 +2068,10 @@
       cash: irnd(150, 900) * Math.max(1, lvl),
       holds: 0,
       weapon: pick(weapons),
+      // They wear something, and they have a temper of their own, so two
+      // targets with the same numbers do not fight the same fight.
+      armor: Math.random() < 0.85 ? pick(suits) : "",
+      style: rivalStyle(),
       // Some of them bring a temp item of their own. It comes off the same table
       // the player's items use, so a new temp item is something they can throw
       // too instead of a second list to keep in step.
@@ -2605,6 +2641,86 @@
     return view;
   }
 
+  /* Whether they get away is the same roll you take, read from their side of the
+     table: their legs against yours, worse when they are hurt, better when there
+     is smoke in the air for either of you to hide in. */
+  function rivalFleeOdds(s, rival) {
+    var p = s.player, gb = gearBonus(s);
+    var theirs = rival.stats.speed;
+    var mine = p.battle.speed * (1 + gb.speed);
+    var odds = 0.5 + ((theirs - mine) / Math.max(1, theirs + mine)) * 0.45;
+    odds *= 0.75 + 0.25 * clamp(fightLive.theirHp / Math.max(1, fightLive.theirMaxHp), 0, 1);
+    if (fightLive.cover > 0 || fightLive.theirCover > 0) odds += 0.15;
+    return clamp(odds, 0.1, 0.9);
+  }
+
+  /* Their move, decided the way a person decides it instead of scripted a round
+     ahead: reach for what they brought when the moment says so, run when the
+     fight has turned and they still have legs, swing otherwise. Every branch
+     reads the same mark table, the same hit roll and the same damage formula as
+     the rest of the fight, so a rival plays by the player's own rules. */
+  function rivalMove(s, rival, lanes, pDex, pDef, myArmour) {
+    var out = { kind: "swing", escaped: false, lines: [] };
+    var style = RIVAL_STYLES[rival.style] || RIVAL_STYLES.brawler;
+    var myShare = fightLive.hp / Math.max(1, fightLive.maxHp);
+    var theirShare = fightLive.theirHp / Math.max(1, fightLive.theirMaxHp);
+    var theirSuit = ITEMS[rival.armor] || { armor: 0 };
+
+    // Running is a move of its own, so it comes before the item and the swing:
+    // nobody stops to throw a grenade on the way out of a fight they are losing.
+    if (theirShare <= style.fleeAt && theirShare < myShare - 0.08) {
+      var odds = rivalFleeOdds(s, rival), i, best = null;
+      if (Math.random() < odds) {
+        out.kind = "flee";
+        out.escaped = true;
+        out.lines.push(rival.name + " has had enough and breaks for the crowd (" +
+          Math.round(odds * 100) + "%).");
+        return out;
+      }
+      out.kind = "flee";
+      out.lines.push(rival.name + " turns to run (" + Math.round(odds * 100) + "%) and you read it.");
+      for (i = 0; i < lanes.length; i++) {
+        if (!lanes[i].ready || lanes[i].throw) continue;
+        if (!best || (lanes[i].damage || 0) > (best.damage || 0)) best = lanes[i];
+      }
+      if (best && Math.random() < fightHitChance(best.speed, rival.stats.dexterity * 0.65)) {
+        var bd = fightDamage(best.strength, best.damage, rival.stats.defense, theirSuit.armor || 0);
+        fightLive.theirHp -= bd.dmg;
+        out.lines.push("You catch " + rival.name + " in the back with the " + best.name +
+          " for " + bd.dmg + (bd.crit ? " (critical)" : "") + ".");
+      } else {
+        out.lines.push("You swing at their back and miss. " + rival.name + " is still in it.");
+      }
+      return out;
+    }
+
+    if (fightLive.theirTemp && !fightLive.theirThrown && TEMP_BUFFS[fightLive.theirTemp] &&
+        theirShare <= style.throwAt) {
+      // Their temp item is their move, so it costs them the swing: the trade
+      // lands on you before the first punch of theirs that can use it.
+      var tid = fightLive.theirTemp, tb = TEMP_BUFFS[tid];
+      fightLive.theirThrown = true;
+      fightLive.theirCover = tb.turns;
+      out.kind = "throw";
+      out.lines.push(rival.name + " pulls a " + ((ITEMS[tid] && ITEMS[tid].name) || "temp item") +
+        " and uses it on you.");
+      return out;
+    }
+
+    var marks = fightMarks();
+    if (fightLive.theirCover > 0) fightLive.theirCover--;
+    var t = fightDamage(rival.stats.strength, (ITEMS[rival.weapon] || {}).damage || 0, pDef,
+      (myArmour && myArmour.armor) || 0);
+    if (Math.random() < fightHitChance(rival.stats.speed * (1 + (marks.them.speed || 0)),
+        pDex * (1 + (marks.me.dexterity || 0)))) {
+      fightLive.hp -= t.dmg;
+      out.lines.push(rival.name + " hits you for " + t.dmg + (t.crit ? " (critical)" : "") + ".");
+    } else {
+      out.lines.push(rival.name + " misses you.");
+    }
+    return out;
+  }
+
   function fightTakeTurn(s, laneId) {
     if (!fightLive) fail("No fight is running.");
     var rival = fightRivalOf(s);
@@ -2613,7 +2729,6 @@
     var pDex = p.battle.dexterity * (1 + gb.dexterity);
     var pDef = p.battle.defense * (1 + gb.defense);
     var armour = ITEMS[p.equipped.armor] || { armor: 0 };
-    var theirWeapon = ITEMS[rival.weapon] || { damage: 0 };
     var lanes = fightLanes(s), lane = null;
     for (i = 0; i < lanes.length; i++) if (lanes[i].lane === laneId) lane = lanes[i];
     if (!lane || !lane.ready) fail("That lane is empty.");
@@ -2634,7 +2749,8 @@
       if (fightLive.cover > 0) fightLive.cover--;
       if (Math.random() < fightHitChance(lane.speed * (1 + (marks.me.speed || 0)),
           rival.stats.dexterity * (1 + (marks.them.dexterity || 0)))) {
-        var d = fightDamage(lane.strength, lane.damage, rival.stats.defense, 0);
+        var d = fightDamage(lane.strength, lane.damage, rival.stats.defense,
+          (ITEMS[rival.armor] || {}).armor || 0);
         fightLive.theirHp -= d.dmg;
         fightSay("You swing the " + lane.name + " at " + rival.name + " for " + d.dmg +
           (d.crit ? " (critical)" : "") + ".");
@@ -2644,25 +2760,19 @@
     }
 
     if (fightLive.theirHp > 0) {
-      if (fightLive.theirTemp && !fightLive.theirThrown && TEMP_BUFFS[fightLive.theirTemp]) {
-        // Their temp item is their move, so it costs them the swing: the trade
-        // lands on you before the first punch of theirs that can use it.
-        var tid = fightLive.theirTemp, tb = TEMP_BUFFS[tid];
-        fightLive.theirThrown = true;
-        fightLive.theirCover = tb.turns;
-        fightSay(rival.name + " pulls a " + ((ITEMS[tid] && ITEMS[tid].name) || "temp item") +
-          " and uses it on you.");
-      } else {
-        var theirMarks = fightMarks();
-        if (fightLive.theirCover > 0) fightLive.theirCover--;
-        var t = fightDamage(rival.stats.strength, theirWeapon.damage || 0, pDef, armour.armor || 0);
-        if (Math.random() < fightHitChance(rival.stats.speed * (1 + (theirMarks.them.speed || 0)),
-            pDex * (1 + (theirMarks.me.dexterity || 0)))) {
-          fightLive.hp -= t.dmg;
-          fightSay(rival.name + " hits you for " + t.dmg + (t.crit ? " (critical)" : "") + ".");
-        } else {
-          fightSay(rival.name + " misses you.");
-        }
+      var move = rivalMove(s, rival, lanes, pDex, pDef, armour);
+      for (i = 0; i < move.lines.length; i++) fightSay(move.lines[i]);
+      if (move.escaped) {
+        // They are gone, so nothing is settled: no mug, no hospital, and the
+        // energy is simply spent on a fight that did not finish.
+        logEvent(s, "info", rival.name + " slipped away from you.");
+        var gone = {
+          win: false, escaped: true, rival: rival.name, cash: 0, mugged: 0, xp: 0, respect: 0,
+          hospitalMs: 0, item: null, lines: []
+        };
+        var escapeView = fightView(s, gone);
+        fightLive = null;
+        return escapeView;
       }
     }
 
@@ -2902,7 +3012,10 @@
             var hazeBuff = haze ? TEMP_BUFFS.smoke : null;
             if (Math.random() < hitChance(pSpd * buffFactor(hazeBuff, "me", "speed"),
                 theirDex * buffFactor(hazeBuff, "them", "dexterity"))) {
-              var r = damage(pStr, myWeapon.damage || 0, rival.stats.defense, 0);
+              // The suit they walked in with stops the same damage here as it
+              // does on the screen, so a target is not softer in one path.
+              var r = damage(pStr, myWeapon.damage || 0, rival.stats.defense,
+                (ITEMS[rival.armor] || {}).armor || 0);
               theirHp -= r.dmg;
               note("You hit " + rival.name + " for " + r.dmg + (r.crit ? " (critical)" : "") + ".");
             } else {
@@ -5659,7 +5772,8 @@
         (side.holds > 0 ? "<span>of it yours</span>" : "") + "</div>";
     return '<article class="rf-side is-' + kind + '">' +
       '<div class="rf-namebar"><span class="rf-tag">' + (kind === "me" ? "You" : "Target") + "</span>" +
-        "<strong>" + esc(side.name) + "</strong><em>Lv " + side.level + "</em></div>" +
+        "<strong>" + esc(side.name) + "</strong><em>Lv " + side.level +
+          (side.style ? " \u00b7 " + esc(side.style) : "") + "</em></div>" +
       banner +
       '<div class="rf-body">' +
         '<div class="rf-vitals" data-rf="hp"><span class="rf-track"><i class="rf-fill" style="width:' +
@@ -5717,7 +5831,7 @@
             (preview.ready ? "" : " disabled") + ">Solo attack</button>" +
           '<p class="rf-reason"' + (preview.ready ? " hidden" : "") + ">" + esc(preview.reason) + "</p>" +
           '<p class="rf-turn" hidden></p>' +
-          '<p class="rf-hint">Each lane shows what you have equipped in it, and the orange edge marks the one that deals the damage. The five smaller boxes are the armour set, one per piece. Arm a grenade from your Items page and the trade it makes lands in the stat boxes - green for what it gives you, red for what it takes off them - covering your first five swings. Win and you take what they are carrying; lose and you wake up in hospital with a lighter pocket.</p>' +
+          '<p class="rf-hint">Each lane shows what you have equipped in it, and the orange edge marks the one that deals the damage. The five smaller boxes are the armour set, one per piece. Arm a grenade from your Items page and the trade it makes lands in the stat boxes - green for what it gives you, red for what it takes off them - covering your first five swings. Win and you take what they are carrying; lose and you wake up in hospital with a lighter pocket. Targets play for real: they wear a suit, throw what they brought, and break for the crowd when the fight turns.</p>' +
         "</section>" +
       "</div></div>";
     document.body.appendChild(backdrop);
@@ -6066,8 +6180,9 @@
     if (result.item) facts.push(["Loot", fightApi().itemName(result.item)]);
     if (result.hospitalMs) facts.push(["Hospital", Math.max(1, Math.round(result.hospitalMs / 60000)) + "m"]);
     var box = document.createElement("div");
-    box.className = "rf-outcome" + (result.win || result.fled ? "" : " is-bad");
-    box.innerHTML = "<strong>" + (result.fled ? "Escaped" : result.win ? "Victory" : "Defeat") + "</strong><dl>" +
+    box.className = "rf-outcome" + (result.win || result.fled || result.escaped ? "" : " is-bad");
+    box.innerHTML = "<strong>" + (result.fled ? "Escaped" : result.escaped ? "Got away" :
+      result.win ? "Victory" : "Defeat") + "</strong><dl>" +
       facts.map(function (f) {
         return "<dt>" + esc(f[0]) + "</dt><dd>" + esc(f[1]) + "</dd>";
       }).join("") + "</dl>";

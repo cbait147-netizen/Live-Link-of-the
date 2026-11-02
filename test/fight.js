@@ -115,7 +115,8 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   expect("the log has rows", $$(".rf-rows li").length > 1, $$(".rf-rows li").length + " rows");
   expect("each row carries a time", $$(".rf-rows li time").length > 0);
   expect("every swing is its own round", rounds > 1, rounds + " rounds played");
-  expect("the outcome is reported", !!$(".rf-outcome") && /Victory|Defeat/.test(text($(".rf-outcome"))),
+  // A target who runs leaves no win and no loss behind, which is an outcome too.
+  expect("the outcome is reported", !!$(".rf-outcome") && /Victory|Defeat|Got away/.test(text($(".rf-outcome"))),
     text($(".rf-outcome")).slice(0, 60));
   expect("the button becomes Close", text($('.rf-shell [data-rf="close"][class*="btn"]')) === "Close",
     text($('.rf-shell [data-rf="close"][class*="btn"]')) + " / " + $$(".rf-shell [data-rf]").map((b) => b.getAttribute("data-rf") + ":" + text(b)).join(" | "));
@@ -773,6 +774,9 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   // the other hand lands on you - in your own box, and in your own dice.
   const oddly = await ready();
   oddly.temp = "smoke";
+  // A trickster opens with the item, so the throw lands on their first turn
+  // instead of waiting for the health bar to make the decision for them.
+  oddly.style = "tricky";
   const theirBox = () => $('.rf-side.is-them .rf-gear > .rf-gearbox[data-lane="temp"]');
   const rowTheirs = $$(".row").find((r) => text(r).indexOf(oddly.name) !== -1);
   if (rowTheirs) click(rowTheirs);
@@ -817,10 +821,13 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   // itself a swing at a time, and is gone when it has been paid for.
   const belt = await ready();
   belt.temp = "smoke";
-  // Both bars are stacked so a dozen rounds of watching the trade burn down
-  // cannot be cut short by one of them falling over.
+  belt.style = "tricky";
+  // The trade needs six rounds to burn through, so the rival is made harmless
+  // rather than the player made immortal: their side of the table has to play
+  // its part, and the fight must not end before the cover does.
   belt.hp = 90000;
-  st().player.life = 90000;
+  belt.stats.strength = 1;
+  belt.stats.speed = 1;
   const opened3 = await ask("fightStart", { targetId: belt.id });
   const live0 = opened3.result || {};
   const firstLane = (live0.lanes || []).find((l) => l.ready && !l.throw);
@@ -842,6 +849,94 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   expect("the trade is spent on their swings, one turn at a time",
     spent.theirCover === 0 && !(spent.effects.me.dexterity),
     "their cover " + spent.theirCover + ", my dex " + ((spent.effects || {}).me || {}).dexterity);
+
+  // ---- a rival plays the fight, not just the numbers ----
+  // A target used to be a set of stats that swung on cue. They now walk in with
+  // a suit, they decide when the thing in their pocket is worth spending, and
+  // they decide when the fight is no longer worth the hospital bill - the same
+  // decisions you make from the other side of the table.
+  const person = await ready();
+  person.style = "cautious";
+  const theirCard = w.__rift.fight.preview(person.id).them;
+  const rowPerson = $$(".row").find((r) => text(r).indexOf(person.name) !== -1);
+  if (rowPerson) click(rowPerson);
+  await wait(280);
+  expect("their card says how they fight",
+    /Lv \d+ \u00b7 (Brawler|Trickster|Cautious)/.test(text($(".rf-side.is-them .rf-namebar"))),
+    text($(".rf-side.is-them .rf-namebar")));
+  expect("and shows the suit they walked in with",
+    person.armor ? (!!theirCard.armour && theirCard.armourValue > 0) : (!theirCard.armour && !theirCard.armourValue),
+    (theirCard.armour || "none") + " ARM " + theirCard.armourValue);
+  expect("the armour is on the card's own line",
+    /Armour/.test(text($(".rf-side.is-them .rf-armour"))) &&
+      text($(".rf-side.is-them .rf-armour")).indexOf(theirCard.armour || "None") !== -1,
+    text($(".rf-side.is-them .rf-armour")));
+  if ($(".rf-x")) { click($(".rf-x")); await wait(160); }
+
+  // Losing is a reason to leave. Their break is the same roll yours is, and a
+  // good one ends the fight with nothing won and nothing lost.
+  const runner = await ready();
+  runner.style = "cautious";
+  runner.temp = "";
+  // Enough health that the fight cannot end before they have a reason to leave,
+  // and no teeth, so the rounds are theirs to lose slowly.
+  runner.hp = 6000;
+  runner.stats.strength = 1;
+  runner.stats.speed = 1;
+  const opened4 = await ask("fightStart", { targetId: runner.id });
+  const lane4 = (opened4.result.lanes || []).find((l) => l.ready && !l.throw);
+  let away = null, guard4 = 0;
+  const allIn = dice([0]);             // every roll lands: they see the door and take it
+  while (guard4++ < 14 && lane4) {
+    const step = await ask("fightTurn", { lane: lane4.lane });
+    if (step.error) break;
+    away = step.result || {};
+    if (away.over) break;
+  }
+  allIn();
+  const awayOut = (away && away.result) || {};
+  expect("a target who is losing decides to leave",
+    !!away && away.over === true && awayOut.escaped === true,
+    JSON.stringify(awayOut).slice(0, 80));
+  expect("and the log says they broke for the crowd",
+    /breaks for the crowd/.test(((away || {}).lines || []).join(" | ")),
+    ((away || {}).lines || []).join(" | "));
+  expect("running away is not a win and pays you nothing",
+    awayOut.win === false && !awayOut.cash && !awayOut.xp && !awayOut.item,
+    "win " + awayOut.win + " cash " + awayOut.cash + " xp " + awayOut.xp);
+  expect("and nobody ends up in a bed over it",
+    !(st().player.hospitalUntil > Date.now()), "hospital " + (st().player.hospitalUntil > Date.now()));
+
+  // The other side of that roll: you read the break and get a free swing at
+  // their back, which is exactly the moment the fight can turn.
+  const caught = await ready();
+  caught.style = "cautious";
+  caught.temp = "";
+  caught.hp = 9000;
+  caught.stats.strength = 1;
+  caught.stats.speed = 1;
+  const opened5 = await ask("fightStart", { targetId: caught.id });
+  const lane5 = (opened5.result.lanes || []).find((l) => l.ready && !l.throw);
+  const real5 = w.Math.random;
+  const cycle = [0, 0.99, 0.5, 0.99, 0.99, 0.99];   // your swing lands, their break does not
+  let ci = 0;
+  w.Math.random = () => cycle[ci++ % cycle.length];
+  let turn = null, guard5 = 0;
+  while (guard5++ < 14 && lane5) {
+    const step = await ask("fightTurn", { lane: lane5.lane });
+    if (step.error) break;
+    turn = step.result || {};
+    if (/turns to run/.test((turn.lines || []).join(" | "))) break;
+    if (turn.over) break;
+  }
+  w.Math.random = real5;
+  const caughtLog = ((turn || {}).lines || []).join(" | ");
+  expect("a target whose break is read is caught turning",
+    /turns to run/.test(caughtLog) && /at their back/.test(caughtLog), caughtLog);
+  expect("and that free swing is the only thing they give you",
+    !(turn || {}).over && ((turn || {}).lanes || []).some((l) => l.ready && !l.throw),
+    "over " + ((turn || {}).over) + ", live lanes " +
+      ((turn || {}).lanes || []).filter((l) => l.ready && !l.throw).length);
 
   console.log(results.join("\n"));
   const failed = results.filter((r) => /^FAIL/.test(r)).length;
