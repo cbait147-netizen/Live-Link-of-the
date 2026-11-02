@@ -927,13 +927,15 @@
     };
   }
 
-  /* The fourth box only fills while cover is actually burning: a grenade in the
-     bag is a grenade in the bag, not something already thrown. */
+  /* The fourth box only fills while a temp weapon is actually in force: a
+     grenade in the bag is a grenade in the bag, not something already thrown.
+     An unused slot draws no picture and no note at all - a grenade silhouette
+     in a slot nothing has been used from reads as "smoke already equipped". */
   function tempBox(smoke) {
     var on = smoke.left > 0;
     return {
-      slot: "temp", label: "Temporary", icon: "grenade", kind: on ? "temp" : "",
-      name: on ? "Smoke Grenade" : "Empty", note: on ? smoke.left + " fights" : "not equipped",
+      slot: "temp", label: "Temporary", icon: on ? "grenade" : "", kind: on ? "temp" : "",
+      name: on ? "Smoke Grenade" : "Empty", note: on ? smoke.left + " fights" : "",
       art: "", filled: on, hand: false, extra: ""
     };
   }
@@ -1048,8 +1050,8 @@
       });
     }
     theirSlots.push({
-      slot: "temp", label: "Temporary", icon: "grenade", kind: "",
-      name: "Empty", note: "not equipped", art: "", filled: false, hand: false, extra: ""
+      slot: "temp", label: "Temporary", icon: "", kind: "",
+      name: "Empty", note: "", art: "", filled: false, hand: false, extra: ""
     });
 
     return {
@@ -1091,6 +1093,7 @@
     };
   }
   /* === end solo attack preview === */
+
 
 
 

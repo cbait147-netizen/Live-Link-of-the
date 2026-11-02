@@ -166,7 +166,7 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   const labels = $$(".rf-side.is-me .rf-gear > .rf-gearbox .rf-gearbox-label").map(text);
   expect("labelled Primary, Secondary, Melee, Temporary",
     labels.join("|") === "Primary|Secondary|Melee|Temporary", labels.join("|"));
-  expect("every box carries a silhouette", $$(".rf-side.is-me .rf-gear > .rf-gearbox .rf-gearbox-art svg").length === 4,
+  expect("every armed box carries a silhouette", $$(".rf-side.is-me .rf-gear > .rf-gearbox .rf-gearbox-art svg").length === 3,
     $$(".rf-side.is-me .rf-gear > .rf-gearbox .rf-gearbox-art svg").length + " glyphs");
   expect("the three equipped armory pieces fill the three weapon lanes",
     $$(".rf-side.is-me .rf-gear > .rf-gearbox.is-gear").length === 3,
@@ -186,6 +186,11 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
     text($(".rf-side.is-me .rf-gearbox.is-hand")));
   expect("the fourth box is empty until a grenade is used",
     !mine[3].classList.contains("is-gear") && /Empty/.test(text(mine[3])), text(mine[3]));
+  // The temp slot waits for the temp weapon section: with nothing used from the
+  // Items page it must not even draw a grenade, or it reads as already equipped.
+  expect("an unused temporary slot draws no grenade and no note",
+    !mine[3].querySelector(".rf-gearbox-art svg") && !mine[3].querySelector(".rf-gearbox-note"),
+    mine[3].innerHTML);
   expect("the target gets the same four boxes", $$(".rf-side.is-them .rf-gear > .rf-gearbox").length === 4);
   expect("a target with one weapon fills only its own lane",
     $$(".rf-side.is-them .rf-gear > .rf-gearbox.is-empty").length === 3,
