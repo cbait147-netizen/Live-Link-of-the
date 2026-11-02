@@ -938,6 +938,72 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
     "over " + ((turn || {}).over) + ", live lanes " +
       ((turn || {}).lanes || []).filter((l) => l.ready && !l.throw).length);
 
+  // ---- the street is a name and what they owe you ----
+  // The row used to carry a full stat block and two money figures. What you pick
+  // on is who they are and how much of your own cash they are sitting on, so that
+  // is all the row keeps.
+  await street();
+  const streetText = $$(".row").map((r) => text(r)).join(" || ");
+  expect("a target row shows no battle stats",
+    !/Power |S \d|Sp \d|Dx \d/.test(streetText), streetText.slice(0, 120));
+  expect("and does not say what they carry or what they are armed with",
+    !/Carrying |Armed:/.test(streetText), streetText.slice(0, 120));
+
+  const holdFoe = st().rivals.find((r) => r.status === "ok");
+  holdFoe.holds = 4321;
+  w.dispatchEvent(new w.Event("visibilitychange"));
+  await wait(320);
+  const holdRow = $$(".row").find((r) => text(r).indexOf(holdFoe.name) !== -1);
+  expect("the money of yours they are holding stays on the row",
+    !!holdRow && text(holdRow).indexOf("Holding $4,321 of your cash") !== -1,
+    holdRow ? text(holdRow) : "no row");
+
+  // ---- a target in a bed leaves the street and turns up on the ward ----
+  const hurtFoe = st().rivals.find((r) => r.status === "ok");
+  hurtFoe.status = "hospital";
+  hurtFoe.until = Date.now() + 3 * 60 * 60 * 1000;
+  w.dispatchEvent(new w.Event("visibilitychange"));
+  await wait(320);
+  expect("a hospitalised target leaves Find Targets",
+    $$(".row").every((r) => text(r).indexOf(hurtFoe.name) === -1),
+    hurtFoe.name + " still on the street");
+
+  click(navItem("Hospital"));
+  await wait(420);
+  const ward = $("#rift-ward-panel");
+  expect("and turns up on the hospital page instead", !!ward, ward ? "panel up" : "no panel");
+  expect("with the time they are due out",
+    !!ward && text(ward).indexOf(hurtFoe.name) !== -1 && /Out in \dh/.test(text(ward)),
+    ward ? text(ward).slice(0, 140) : "no ward");
+
+  // ---- a bed lasts as long as the beating deserves, never a set number ----
+  const stayOf = (taken) => w.__rift.hospitalMs(taken);
+  const hour = 60 * 60 * 1000;
+  expect("a scrap is about an hour, not a fixed stay",
+    stayOf(150) >= hour && stayOf(150) < 3 * hour,
+    Math.round(stayOf(150) / 60000) + "m for 150");
+  expect("more damage means more time in the bed",
+    stayOf(150) < stayOf(4000) && stayOf(4000) < stayOf(20000),
+    [150, 4000, 20000].map((t) => Math.round(stayOf(t) / 60000) + "m").join(" < "));
+  expect("and the worst beating is capped at ten hours",
+    stayOf(1e9) === 10 * hour, Math.round(stayOf(1e9) / 60000) + "m");
+
+  st().player.hospitalUntil = 0;
+  st().player.jailUntil = 0;
+  st().player.life = 300;
+  st().player.energy = 100;
+  const brute = st().rivals.find((r) => r.status === "ok");
+  brute.stats.strength = 1e6;
+  brute.stats.speed = 1e6;
+  brute.stats.dexterity = 1e6;
+  brute.hp = 1e6;
+  const lost = await ask("attack", { targetId: brute.id });
+  expect("losing puts you in a bed for one to ten hours",
+    !!lost.result && lost.result.win === false &&
+      lost.result.hospitalMs >= hour && lost.result.hospitalMs <= 10 * hour &&
+      st().player.hospitalUntil > Date.now(),
+    lost.result ? Math.round(lost.result.hospitalMs / 60000) + "m" : lost.error);
+
   console.log(results.join("\n"));
   const failed = results.filter((r) => /^FAIL/.test(r)).length;
   console.log("\n" + (results.length - failed) + "/" + results.length + " solo attack checks passed");

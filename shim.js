@@ -2028,6 +2028,24 @@
 
   function fmt(n) { return "$" + Math.round(n).toLocaleString("en-US"); }
 
+  /* Time in a bed is read off the damage that landed, never off a constant. A
+     bar grows with level, so the hours are taken on a log scale: two hundred
+     points is an hour's rest, a beating of twenty thousand is the full ten.
+     The curve is logarithmic on purpose - it is the order of magnitude of the
+     beating that matters, so a level 3 and a level 30 end up on the same 1h..10h
+     band instead of the toughest getting a rounding error of a stay. */
+  var HOSPITAL_FLOOR = 60 * MIN, HOSPITAL_CEIL = 10 * 60 * MIN, HOSPITAL_STEP = 140;
+  function hospitalMs(taken) {
+    var top = Math.log(1 + 40000 / HOSPITAL_STEP);
+    var part = Math.log(1 + Math.max(0, taken || 0) / HOSPITAL_STEP) / top;
+    return Math.round(HOSPITAL_FLOOR + (HOSPITAL_CEIL - HOSPITAL_FLOOR) * clamp(part, 0, 1));
+  }
+  function hospitalText(ms) {
+    var mins = Math.max(1, Math.round((ms || 0) / MIN));
+    var hours = Math.floor(mins / 60), rest = mins % 60;
+    return hours ? hours + "h" + (rest ? " " + rest + "m" : "") : rest + "m";
+  }
+
   /* -------------------------------------------------------------- city fabric */
   function makeRival(s, i) {
     var lvl = clamp(s.player.level + irnd(-2, 2), 1, 99);
@@ -2076,7 +2094,7 @@
       // the player's items use, so a new temp item is something they can throw
       // too instead of a second list to keep in step.
       temp: Math.random() < 0.45 ? pick(Object.keys(TEMP_BUFFS)) : "",
-      status: Math.random() < 0.12 ? pick(["jail", "hospital"]) : "ok",
+      status: Math.random() < 0.08 ? "jail" : "ok",
       until: Date.now() + irnd(1, 9) * MIN
     };
   }
@@ -2085,12 +2103,20 @@
     // Somebody still carrying money they took off you stays on the street
     // until it is won back, so losing a fight is never a one-way loss and
     // pressing New targets cannot make your cash vanish.
-    var now = Date.now(), kept = [];
+    var now = Date.now(), kept = [], laid = 0;
     var old = s.rivals || [];
     for (var k = 0; k < old.length; k++) {
       var r = old[k];
-      if (!r || !(r.holds > 0)) continue;
+      if (!r) continue;
       if (r.status !== "ok" && (r.until || 0) <= now) { r.status = "ok"; r.until = 0; }
+      // A target in a bed is still a person: they keep their name, their cash
+      // and any of your money they are sitting on, and come back when the timer
+      // runs down. The ward is capped though, because a whole hospital's worth
+      // of patients would leave nothing to hit; past that they are replaced.
+      if (r.status !== "ok") {
+        if (!(r.holds > 0) && laid >= 3) continue;
+        laid++;
+      }
       kept.push(r);
     }
     s.rivals = kept.slice(0, 6);
@@ -2406,8 +2432,10 @@
         loot = rival.weapon && ITEMS[rival.weapon] ? rival.weapon : "knife";
         giveItem(s, loot, 1);
       }
+      // The target is off the street until they are patched up, and the bed is
+      // timed off what they actually absorbed rather than a flat few minutes.
       rival.status = "hospital";
-      rival.until = Date.now() + irnd(3, 10) * MIN;
+      rival.until = Date.now() + hospitalMs(Math.max(0, theirMaxHp - Math.max(0, theirHp)));
       p.life = Math.max(1, Math.round(myHp));
       lines.push("You win. " + fmt(mug) + " taken.");
       logEvent(s, "fight", "You beat " + rival.name + " and mugged " + fmt(mug) + ".");
@@ -2417,8 +2445,11 @@
         hospitalMs: 0, item: loot, lines: lines };
     }
 
-    var hospitalMs = Math.round(clamp(45000 + (1 - Math.max(0, myHp) / myMaxHp) * (4 + s.player.level) * MIN, 45000, 15 * MIN));
-    p.hospitalUntil = Date.now() + hospitalMs;
+    // What put you here is the beating you took: every point of the bar you
+    // brought to the fight is a point they had to land, so the bed is timed off
+    // that, from an hour for a short scrap to ten for a war you lost at full.
+    var stay = hospitalMs(Math.max(0, p.life));
+    p.hospitalUntil = Date.now() + stay;
     p.life = 0;
     p.stats.lost += 1;
     p.chain = 0;
@@ -2436,10 +2467,10 @@
       : rival.name + " puts you down.");
     logEvent(s, "bad", rival.name + " beat you" +
       (dropped ? " and mugged " + fmt(dropped) + " off you" : "") +
-      ". Hospital for " + Math.round(hospitalMs / MIN) + " minutes.");
+      ". Hospital for " + hospitalText(stay) + ".");
     checkAwards(s);
     return { win: false, rival: rival.name, cash: 0, mugged: dropped, xp: 0, respect: 0,
-      hospitalMs: hospitalMs, item: null, lines: lines };
+      hospitalMs: stay, item: null, lines: lines };
   }
 
   /* What the player can swing, lane by lane. The armory piece worn in a lane
@@ -3911,6 +3942,10 @@
   // Small hook used by the test harness; the UI never reads it.
   window.__rift = {
     get state() { return state; },
+    // Hospital stays are read in hours now, so the screen and the log use the
+    // same wording for them.
+    when: function (ms) { return hospitalText(ms); },
+    hospitalMs: function (taken) { return hospitalMs(taken); },
     upgrades: {
       list: UPGRADES,
       level: function (id) { return upgradeLevel(state, id); },
@@ -6178,7 +6213,7 @@
     if (result.xp) facts.push(["XP", "+" + num(result.xp)]);
     if (result.respect) facts.push(["Respect", "+" + num(result.respect)]);
     if (result.item) facts.push(["Loot", fightApi().itemName(result.item)]);
-    if (result.hospitalMs) facts.push(["Hospital", Math.max(1, Math.round(result.hospitalMs / 60000)) + "m"]);
+    if (result.hospitalMs) facts.push(["Hospital", window.__rift.when(result.hospitalMs)]);
     var box = document.createElement("div");
     box.className = "rf-outcome" + (result.win || result.fled || result.escaped ? "" : " is-bad");
     box.innerHTML = "<strong>" + (result.fled ? "Escaped" : result.escaped ? "Got away" :
@@ -6226,6 +6261,90 @@
     e.preventDefault();
     e.stopPropagation();
   }, true);
+})();
+
+/* === Ward ===
+   A target put in a bed is off the street: their Find Targets row disappears and
+   the name turns up here instead, on the hospital page, with the time they are
+   due out. The list is read off the same rivals the street reads, so there is no
+   second copy of anybody to keep in step, and it repaints every second because
+   the times are the point of the page. */
+(function () {
+  "use strict";
+
+  function state() { var r = window.__rift; return r && r.state ? r.state : null; }
+  function host() { return document.getElementById("rift-ward-page"); }
+  function panel() { return document.getElementById("rift-ward-panel"); }
+
+  function esc(v) {
+    return String(v == null ? "" : v).replace(/[&<>"]/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c];
+    });
+  }
+  function span(ms) {
+    var mins = Math.ceil(Math.max(0, ms || 0) / 60000);
+    if (!mins) return "due out";
+    var h = Math.floor(mins / 60), m = mins % 60;
+    return h ? h + "h" + (m ? " " + m + "m" : "") : m + "m";
+  }
+
+  function patients() {
+    var s = state(), now = Date.now(), out = [], i, r;
+    if (!s || !s.rivals) return out;
+    for (i = 0; i < s.rivals.length; i++) {
+      r = s.rivals[i];
+      if (!r || r.status !== "hospital") continue;
+      out.push({ name: r.name, level: r.level, left: (r.until || 0) - now });
+    }
+    out.sort(function (a, b) { return a.left - b.left; });
+    return out;
+  }
+
+  function build() {
+    var node = document.createElement("section");
+    node.className = "panel";
+    node.id = "rift-ward-panel";
+    node.innerHTML =
+      '<header class="panel-head"><div><h2 class="panel-title">Ward</h2>' +
+      '<p class="panel-sub">Names the street took off it. They stay out of the target list until the timer runs down.</p></div></header>' +
+      '<div class="panel-body"><div class="rows" id="rift-ward-list"></div></div>';
+    return node;
+  }
+
+  function paint() {
+    var h = host();
+    if (!h) return;
+    if (!panel()) h.appendChild(build());
+    var list = document.getElementById("rift-ward-list");
+    if (!list) return;
+    var rows = patients(), html = "", i;
+    for (i = 0; i < rows.length; i++) {
+      html += '<div class="row"><div class="row-main">' +
+        '<div class="row-title">' + esc(rows[i].name) +
+        ' <span class="small muted">Level ' + esc(rows[i].level) + '</span></div>' +
+        '<div class="row-meta"><span>Out in ' + esc(span(rows[i].left)) + '</span></div>' +
+        '</div></div>';
+    }
+    list.innerHTML = html ||
+      '<p class="muted small">The ward is empty. Anyone you put down is laid up here until they are patched up.</p>';
+  }
+
+  function mount() {
+    var h = host();
+    if (!h || h.querySelector("#rift-ward-panel")) return;
+    h.appendChild(build());
+    paint();
+  }
+
+  mount();
+  setInterval(function () {
+    if (!host()) return;
+    mount();
+    paint();
+  }, 1000);
+  if (window.MutationObserver) {
+    new window.MutationObserver(function () { mount(); }).observe(document.body, { childList: true, subtree: true });
+  }
 })();
 /* === Temp use lock ===
    The temp slot holds one item until a fight spends it. While it does, the Use
