@@ -42,10 +42,6 @@
     smg: { id: "smg", name: "MP5", cat: "weapon", price: 16000, damage: 29, desc: "Spray and pray, mostly spray." },
     rifle: { id: "rifle", name: "AK-47", cat: "weapon", price: 42000, damage: 44, desc: "Loud enough to end an argument." },
     chainsaw: { id: "chainsaw", name: "Chainsaw", cat: "weapon", price: 120000, damage: 72, desc: "Theatre. Expensive, terrifying theatre." },
-    jacket: { id: "jacket", name: "Leather Jacket", cat: "armor", price: 900, armor: 6, desc: "Better than skin. Barely." },
-    vest: { id: "vest", name: "Kevlar Vest", cat: "armor", price: 8500, armor: 18, desc: "Stops most of the small stuff." },
-    riot: { id: "riot", name: "Riot Gear", cat: "armor", price: 35000, armor: 34, desc: "Borrowed from a very unlucky cop." },
-    exo: { id: "exo", name: "Exo-Frame", cat: "armor", price: 110000, armor: 60, desc: "Military surplus with the serials filed off." },
     sfak: { id: "sfak", name: "Small First Aid Kit", cat: "medical", price: 260, healPct: 5, hospReduce: 20, desc: "Heals 5% life, cuts 20m of hospital time." },
     fak: { id: "fak", name: "First Aid Kit", cat: "medical", price: 620, healPct: 10, hospReduce: 40, desc: "Heals 10% life, cuts 40m of hospital time." },
     morphine: { id: "morphine", name: "Morphine", cat: "medical", price: 1250, healPct: 15, hospReduce: 70, desc: "Heals 15% life, cuts 70m of hospital time." },
@@ -81,8 +77,8 @@
 
   var SHOPS = {
     "Bits 'n' Bobs": ["beer", "weed", "sfak", "edrink", "smoke"],
-    "Iron & Oak": ["knife", "bat", "jacket", "vest"],
-    "Blackline Arms": ["pistol", "smg", "rifle", "chainsaw", "riot", "exo"],
+    "Iron & Oak": ["knife", "bat"],
+    "Blackline Arms": ["pistol", "smg", "rifle", "chainsaw"],
     "Night Pharmacy": ["sfak", "fak", "morphine", "blood", "speed", "xanax", "fhc"]
   };
 
@@ -2089,15 +2085,6 @@
       return it.cat === "weapon" && it.damage <= mineDmg * 1.15 && it.damage >= mineDmg * 0.45;
     });
     if (!weapons.length) weapons = ["knife"];
-    // A suit, tracked the same way as the gun: the same weight class, never a
-    // naked target, and never a military frame on someone fresh off the street.
-    var mineArm = (ITEMS[s.player.equipped.armor] || {}).armor || 0;
-    var suits = Object.keys(ITEMS).filter(function (k) {
-      var it = ITEMS[k];
-      return it.cat === "armor" && (it.armor || 0) <= Math.max(6, mineArm * 1.3) &&
-        (it.armor || 0) >= Math.max(6, mineArm * 0.45);
-    });
-    if (!suits.length) suits = ["jacket"];
     return {
       id: "r" + i + "_" + Math.random().toString(36).slice(2, 6),
       name: npcName(),
@@ -2112,9 +2099,9 @@
       cash: irnd(150, 900) * Math.max(1, lvl),
       holds: 0,
       weapon: pick(weapons),
-      // They wear something, and they have a temper of their own, so two
-      // targets with the same numbers do not fight the same fight.
-      armor: Math.random() < 0.85 ? pick(suits) : "",
+      // Nobody in the street wears a suit any more: the shop shelves are
+      // weapons and supplies, and the armory's pieces are the player's alone.
+      armor: "",
       style: rivalStyle(),
       // Some of them bring a temp item of their own. It comes off the same table
       // the player's items use, so a new temp item is something they can throw
@@ -2211,7 +2198,7 @@
   }
 
   function seedListings(s, affectMarket) {
-    var pool = ["knife", "bat", "jacket", "sfak", "beer", "weed", "edrink", "vest", "pistol", "fak"];
+    var pool = ["knife", "bat", "sfak", "beer", "weed", "edrink", "pistol", "fak"];
     for (var i = 0; i < 7; i++) {
       var id = pick(pool);
       var qty = irnd(1, 4);
@@ -2348,6 +2335,19 @@
   var state = null;
 
   function upgradeState(s) {
+    // Items that no longer exist leave no trace: the shop suits (jacket, vest,
+    // riot gear, exo-frame) were deleted outright, so a save that still holds
+    // one loses the row, the equipped slot and any listing of it.
+    (function dropDeadItems() {
+      var p = s.player;
+      if (p.inventory) p.inventory = p.inventory.filter(function (row) { return row && ITEMS[row.id]; });
+      if (p.equipped) {
+        if (p.equipped.armor && !ITEMS[p.equipped.armor]) p.equipped.armor = null;
+        if (p.equipped.weapon && !ITEMS[p.equipped.weapon]) p.equipped.weapon = "knife";
+      }
+      if (s.listings) s.listings = s.listings.filter(function (l) { return l && ITEMS[l.itemId]; });
+      (s.rivals || []).forEach(function (r) { if (r.armor && !ITEMS[r.armor]) r.armor = ""; });
+    })();
     bankOf(s);
     mercOf(s);
     restockDests(s);
@@ -3046,7 +3046,7 @@
         logEvent(s, "money", crime.name + " paid " + fmt(cash) + " and " + xp + " XP.");
         var drop = null;
         if (Math.random() < 0.18) {
-          var pool = ["beer", "weed", "sfak", "bat", "knife", "jacket", "edrink"];
+          var pool = ["beer", "weed", "sfak", "bat", "knife", "edrink"];
           drop = pick(pool);
           giveItem(s, drop, 1);
           logEvent(s, "good", "You picked up a " + ITEMS[drop].name + " along the way.");

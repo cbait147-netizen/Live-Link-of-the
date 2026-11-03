@@ -194,9 +194,12 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   await act("buy", { id: "weed", qty: 2, source: "shop" });
   r = await act("useItem", { id: "weed" });
   expect("useItem (drug)", !r.error, r.error);
+  // The shop suits were deleted from the game outright. The row is gone, so the
+  // buy has nothing to name and the old equip path has nothing to equip.
   r = await act("buy", { id: "vest", qty: 1, source: "shop" });
+  expect("a deleted armour item cannot be bought", !!r.error, r.error);
   r = await act("equipItem", { id: "vest" });
-  expect("equipItem", !r.error && p().equipped.armor === "vest", r.error);
+  expect("and cannot be equipped", !!r.error, r.error);
   r = await act("sell", { id: "weed", qty: 1 });
   expect("sell", !r.error && r.result.cash > 0, r.error);
 
