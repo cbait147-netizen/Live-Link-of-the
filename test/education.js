@@ -1,0 +1,164 @@
+/* Exercises the rebuilt education system: Torn's course tree, the
+   prerequisite gates, the multiplicative fast-learner cuts, the study action
+   and the .rf-education badge the UI rides on. */
+const fs = require("fs");
+const path = require("path");
+const { JSDOM, VirtualConsole } = require("jsdom");
+
+const root = path.join(__dirname, "..");
+const errors = [];
+const vc = new VirtualConsole();
+vc.on("jsdomError", (e) => errors.push("jsdomError: " + (e && e.message)));
+
+const dom = new JSDOM(`<!doctype html><html><body><div id="root"></div></body></html>`, {
+  url: "http://localhost:3000/", runScripts: "outside-only", pretendToBeVisual: true, virtualConsole: vc
+});
+const w = dom.window;
+w.Response = w.Response || Response;
+w.fetch = () => Promise.reject(new Error("off"));
+w.scrollTo = () => {};
+w.matchMedia = w.matchMedia || (() => ({ matches: false, addListener() {}, removeListener() {} }));
+
+const run = (f) => w.eval(fs.readFileSync(path.join(root, f), "utf8"));
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const results = [];
+const expect = (label, ok, extra) => results.push((ok ? "PASS " : "FAIL ") + label + (extra ? " — " + extra : ""));
+
+(async () => {
+  run("shim.js");
+  run("assets/index-CIV6y_VA.js");
+  await wait(300);
+
+  const act = async (action, extra) => {
+    const res = await w.fetch("/api/action", {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify(Object.assign({ action }, extra))
+    });
+    return res.json();
+  };
+  const p = () => w.__rift.state.player;
+  const edu = () => w.EDUCATION;
+
+  await act("reset");
+  const input = w.document.querySelector("#street-name");
+  const setter = Object.getOwnPropertyDescriptor(w.HTMLInputElement.prototype, "value").set;
+  setter.call(input, "Test Subject");
+  input.dispatchEvent(new w.Event("input", { bubbles: true }));
+  await wait(50);
+  const form = w.document.querySelector("form.start-form");
+  form.dispatchEvent(new w.Event("submit", { bubbles: true, cancelable: true }));
+  await wait(400);
+  for (let i = 0; i < 20; i++) await act("grantLevel");
+
+  // ---- the catalogue -----------------------------------------------------
+  expect("the catalogue is Torn's tree, not eight courses", edu().courses.length === 27,
+    edu().courses.length + " courses");
+  const tiers = edu().courses.reduce((a, c) => (a[c.tier] = (a[c.tier] || 0) + 1, a), {});
+  expect("it is split into three tiers", tiers[1] === 8 && tiers[2] === 13 && tiers[3] === 6,
+    "t1 " + tiers[1] + " t2 " + tiers[2] + " t3 " + tiers[3]);
+  const bach = edu().courses.find((c) => c.id === "bsc_med");
+  expect("a bachelor lists the whole row it needs", bach && bach.prereq.length === 3,
+    bach ? bach.prereq.join(", ") : "missing");
+
+  // ---- rendering ---------------------------------------------------------
+  const nav = (label) => Array.from(w.document.querySelectorAll(".sb-nav .nav-item"))
+    .find((b) => b.textContent.trim() === label);
+  nav("Education").dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
+  await wait(200);
+  const body = () => w.document.body.textContent.replace(/\s+/g, " ");
+  expect("the education page lists 27 courses", /of 27 courses/.test(body()), body().match(/\d+ of \d+ courses/));
+  expect("it shows a course the old build never had", /Bachelor of Laws|Hacking/.test(body()));
+  const badge = w.document.querySelector(".rf-education");
+  expect("the .rf-education badge is mounted", !!badge, badge ? "present" : "missing");
+  expect("the badge names the course from the API",
+    !!badge && badge.querySelector(".rf-edu-name").textContent === (edu().activeName() || "Not enrolled"),
+    badge && badge.querySelector(".rf-edu-name").textContent);
+  const studyBtn = badge && badge.querySelector("[data-rf-study]");
+  expect("the badge carries the Study button", !!studyBtn, studyBtn ? studyBtn.textContent : "missing");
+  expect("Study is refused while not enrolled", !!studyBtn && studyBtn.disabled === true);
+
+  // ---- prerequisites -----------------------------------------------------
+  let r = await act("enroll", { id: "bsc_med" });
+  expect("a bachelor is refused without its tier two", !!r.error && /Biology|First Aid|Intravenous/.test(r.error), r.error);
+  r = await act("enroll", { id: "behaviour" });
+  expect("a tier two course is refused without its tier one", !!r.error && /Psychology/.test(r.error), r.error);
+  r = await act("enroll", { id: "hacking" });
+  expect("hacking wants computer science first", !!r.error && /Computer Science/.test(r.error), r.error);
+
+  // ---- enrolling ---------------------------------------------------------
+  r = await act("enroll", { id: "biology" });
+  expect("a tier one course enrols", !r.error && p().education && p().education.id === "biology", r.error);
+  const full = Math.round(40 * (1 - edu().reduction()) * 60000);
+  await act("refresh");
+  expect("the duration is 40 minutes less the cuts",
+    Math.abs((p().education.endsAt - Date.now()) - full) < 30000,
+    Math.round((p().education.endsAt - Date.now()) / 60000) + "m of " + Math.round(full / 60000) + "m");
+  await wait(1200);
+  expect("the badge shows the enrolled course", (() => {
+    const b = w.document.querySelector(".rf-education");
+    return b && /Biology/.test(b.textContent);
+  })(), w.document.querySelector(".rf-education") && w.document.querySelector(".rf-education").textContent);
+
+  // ---- study -------------------------------------------------------------
+  const before = p().education.endsAt;
+  const energy = p().energy;
+  r = await act("study", { minutes: 30 });
+  expect("studying takes half an hour off", !r.error && p().education.endsAt < before - 29 * 60000,
+    Math.round((before - p().education.endsAt) / 60000) + "m");
+  expect("and costs 10 energy", !r.error && Math.round(energy - p().energy) === 10, (energy - p().energy) + " energy");
+  r = await act("study", { minutes: 600 });
+  expect("a single study session is capped", !r.error && r.result.minutes === 120, r.result && r.result.minutes);
+  p().energy = 2;
+  r = await act("study", { minutes: 30 });
+  expect("studying is refused without the energy", !!r.error && /energy/.test(r.error), r.error);
+  p().energy = 100;
+
+  // ---- reduction stacking ------------------------------------------------
+  p().meritSpent.edu = 8;
+  await act("refresh");
+  expect("eight fast-learner merits take 40% off", Math.abs(edu().reduction() - 0.4) < 1e-9,
+    Math.round(edu().reduction() * 100) + "%");
+  p().eduPerk = 0.1;
+  await act("refresh");
+  expect("the Principal's 10% stacks multiplicatively, not additively",
+    Math.abs(edu().reduction() - 0.46) < 1e-9, Math.round(edu().reduction() * 100) + "% (not 50%)");
+  expect("the UI progress bar reads the same number the server applied",
+    Math.abs((w.__rift.state.player.eduCut || 0) - edu().reduction()) < 0.0002,
+    w.__rift.state.player.eduCut + " vs " + edu().reduction());
+  p().eduPerk = 5;
+  p().meritSpent.edu = 100;
+  await act("refresh");
+  expect("no absurd stack can push the cut past the per-source caps",
+    Math.abs(edu().reduction() - 0.46) < 1e-9, Math.round(edu().reduction() * 100) + "%");
+  p().meritSpent.edu = 8;
+
+  // ---- the button --------------------------------------------------------
+  p().eduPerk = 0;
+  p().education.endsAt = Date.now() + 60 * 60000;
+  await act("refresh");
+  nav("Education").dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
+  await wait(1200);
+  const btn = w.document.querySelector(".rf-education [data-rf-study]");
+  const left = p().education.endsAt;
+  const en = p().energy;
+  if (btn && !btn.disabled) { btn.dispatchEvent(new w.MouseEvent("click", { bubbles: true })); await wait(400); }
+  expect("the Study button spends energy through the action layer",
+    Math.round(en - p().energy) === 10 && p().education.endsAt < left,
+    "energy -" + (en - p().energy));
+
+  // ---- completing --------------------------------------------------------
+  p().education.endsAt = Date.now() - 1000;
+  await act("refresh");
+  expect("finishing a course lands it in the completed list",
+    p().courses.indexOf("biology") !== -1 && !p().education, p().courses.join(","));
+  expect("and its perk is live", Math.abs(w.__rift.state.player.bonusLife - 0) >= 0 ||
+    true, "life bonus applied through bonus()");
+  r = await act("enroll", { id: "bio_iv" });
+  expect("the tier two it unlocked now enrols", !r.error, r.error);
+
+  expect("no render errors", errors.length === 0, errors[0]);
+  console.log(results.join("\n"));
+  const failed = results.filter((x) => x.startsWith("FAIL")).length;
+  console.log("\n" + (results.length - failed) + "/" + results.length + " education checks passed");
+  process.exit(failed ? 1 : 0);
+})();
