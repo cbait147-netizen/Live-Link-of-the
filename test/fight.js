@@ -93,7 +93,26 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   expect("it shows your weapon slot", /Primary/.test(panel) && /Suit/.test(panel), panel.slice(0, 80));
   expect("it shows the four stats and power", /Str/.test(panel) && /Dex/.test(panel) && /Power/.test(panel));
   expect("the log starts empty", /Nothing thrown yet/.test(panel));
+  // The two strips at the foot of the cards are crit counters: one figure in the
+  // middle, no label, no winnings, no log.
+  const strip = (side) => $(".rf-side.is-" + side + " .rf-tally");
+  const stripNum = (side) => text($(".rf-side.is-" + side + ' [data-rf="' + (side === "me" ? "crits" : "theirCrits") + '"]'));
+  expect("both strips start at zero", stripNum("me") === "0" && stripNum("them") === "0",
+    stripNum("me") + " / " + stripNum("them"));
+  expect("and each shows the number alone", text(strip("me")) === "0" && text(strip("them")) === "0",
+    text(strip("me")) + " | " + text(strip("them")));
+  const cssText = text($("#rift-fight-style"));
+  const bar = (side) => {
+    // Your half is the base rule; only the target's half overrides it.
+    const head = side === "me" ? "\\.rf-namebar\\{" : "\\.rf-side\\.is-them \\.rf-namebar\\{";
+    const m = cssText.match(new RegExp(head + "[^}]*rgba\\((\\d+),(\\d+),(\\d+)"));
+    return m ? [+m[1], +m[2], +m[3]] : null;
+  };
+  expect("the attacker's card is green", !!bar("me") && bar("me")[1] > bar("me")[0], bar("me") ? bar("me").join(",") : "no rule");
+  expect("the defender's card is red", !!bar("them") && bar("them")[0] > bar("them")[1], bar("them") ? bar("them").join(",") : "no rule");
   expect("the energy cost is on the button's panel", /Energy/.test(panel) && panel.indexOf(String(st().player.energy)) !== -1);
+  expect("the bar names the defender and nothing else",
+    text($(".rf-title")) === target.name && !$(".rf-eyebrow"), text($(".rf-title")));
 
   // The app's own result box would mean the fight resolved behind the screen.
   expect("the app's victory box stays shut", !$(".modal-scrim"));
@@ -428,13 +447,13 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   expect("only the Items page can arm it", !$('[data-rf="smoke"]'));
 
   const used = await ask("useItem", { id: "smoke" });
-  expect("using it arms five turns of cover", !used.error && st().player.smoke === 5,
+  expect("using it loads one throw of cover", !used.error && st().player.smoke === 1,
     used.error || "smoke " + st().player.smoke);
 
   // One temp item at a time: a second grenade cannot be popped over a loaded one.
   const again = await ask("useItem", { id: "smoke" });
   expect("a second temp item is refused while one is loaded",
-    !!again.error && /already loaded/.test(again.error) && st().player.smoke === 5,
+    !!again.error && /already loaded/.test(again.error) && st().player.smoke === 1,
     again.error || "smoke " + st().player.smoke);
   expect("and the spare grenade stays in the bag",
     (st().player.inventory.find((i) => i.id === "smoke") || {}).qty === 1,
@@ -459,7 +478,7 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
     !!smokeBtn() && smokeBtn().disabled,
     smokeBtn() ? text(smokeBtn()) + (smokeBtn().disabled ? " (disabled)" : " (live)") : "no button");
   if (smokeBtn()) { click(smokeBtn()); await wait(200); }
-  expect("and pressing it loads nothing extra", st().player.smoke === 5, "smoke " + st().player.smoke);
+  expect("and pressing it loads nothing extra", st().player.smoke === 1, "smoke " + st().player.smoke);
 
   await street();
   // Open on a target who is actually on the street: a hospitalised row opens a
@@ -477,10 +496,14 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
     await wait(300);
   }
   const temp = $$(".rf-side.is-me .rf-gear > .rf-gearbox")[3];
-  expect("the temporary box now reads Smoke Grenade and 5 turns",
-    /Smoke Grenade/.test(text(temp)) && /5 turns/.test(text(temp)), text(temp));
-  expect("the middle of the screen counts the turns", !!$(".rf-smoke") && /5/.test(text($(".rf-smoke"))),
-    text($(".rf-smoke")));
+  expect("the temporary box now reads Smoke Grenade and its fifteen seconds",
+    /Smoke Grenade/.test(text(temp)) && /15s/.test(text(temp)), text(temp));
+  // Nothing is burning yet, so there is no badge over the fight and no clock
+  // counting down to a time limit: the smoke's own timer is the only one.
+  expect("no badge sits over the fight before a grenade is thrown",
+    !$(".rf-smoke"), $(".rf-smoke") ? text($(".rf-smoke")) : "none");
+  expect("and no fight clock is on the bar at all",
+    !$(".rf-clock") && !/\b10:00\b/.test(text($(".rf-head"))), text($(".rf-head")));
 
   // A temp item is a trade, and the trade is printed where it lands: green on
   // the stat it gives you, red on the stat it takes off them.
@@ -530,8 +553,12 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
     expect("throwing spends the loaded grenade", st().player.smoke === 0, "smoke " + st().player.smoke);
     expect("the throw is the turn in the log", /pull the pin/.test(text($(".rf-rows"))),
       text($(".rf-rows")).slice(0, 90));
-    expect("and the cover counts five turns on the screen",
-      /5/.test(text($(".rf-smoke") || w.document.createElement("b"))), text($(".rf-smoke")));
+    expect("and the cover counts down in seconds on the screen",
+      /1[0-5]s/.test(text($(".rf-smoke") || w.document.createElement("b"))), text($(".rf-smoke")));
+    expect("the grenade's box is empty once it has been thrown",
+      ($$(".rf-side.is-me .rf-gear > .rf-gearbox")[3] || w.document.createElement("div")).classList.contains("is-empty") &&
+        /Empty/.test(text($$(".rf-side.is-me .rf-gear > .rf-gearbox")[3])),
+      text($$(".rf-side.is-me .rf-gear > .rf-gearbox")[3]));
     // It is only once thrown that the trade appears: green on the speed you
     // gained, red on the dexterity they lost, not a round before.
     // The suit's share and the grenade's share add up in the same box: one
@@ -696,8 +723,11 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
       JSON.stringify((openedTwo.result || {}).effects || {}));
     const threw = await ask("fightTurn", { lane: "temp" });
     const view = threw.result || {};
-    expect("throwing the temp item covers five of your turns",
-      view.cover === 5 && st().player.smoke === 0, "cover " + view.cover + " smoke " + st().player.smoke);
+    // The grenade buys fifteen seconds, not five swings: the cover is a deadline
+    // the fight reads off the clock, so a swing does not spend it.
+    expect("throwing the temp item buys fifteen seconds of cover",
+      view.cover === 15 && view.coverMs === 15000 && st().player.smoke === 0,
+      "cover " + view.cover + "ms " + view.coverMs + " smoke " + st().player.smoke);
     expect("the throw is the turn, not a free swing",
       /pull the pin/.test((view.lines || [])[0] || ""), (view.lines || [])[0]);
     expect("the temp box is empty once it has been thrown",
@@ -709,25 +739,29 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
     const swing = ((view.lanes || []).find((l) => l.ready && !l.throw));
     if (swing) {
       const covered = await ask("fightTurn", { lane: swing.lane });
-      expect("and the cover is spent on your next swing",
-        (covered.result || {}).cover === 4, "cover " + ((covered.result || {}).cover));
+      expect("a swing does not spend the cover, the clock does",
+        (covered.result || {}).cover > 0 && (covered.result || {}).cover <= 15,
+        "cover " + ((covered.result || {}).cover));
       expect("the trade is still on the numbers while the cover holds",
         ((covered.result || {}).effects || {}).me && ((covered.result.effects.me || {}).speed === 0.1),
         JSON.stringify((covered.result || {}).effects || {}));
 
-      // Burn the rest of the cover: the trade has to come off the round the
-      // fifth swing spends it, not linger as a marker with nothing behind it.
-      let spent = covered.result, left = 4;
-      while (left-- > 0 && spent && !spent.over) {
-        const nextLane = (spent.lanes || []).find((l) => l.ready && !l.throw);
-        if (!nextLane) break;
-        const step = await ask("fightTurn", { lane: nextLane.lane });
-        if (step.error) break;
-        spent = step.result;
-      }
-      expect("the trade comes off the stat boxes when the cover runs out",
-        !spent || spent.cover > 0 || !((spent.effects || {}).me || {}).speed,
-        spent ? "cover " + spent.cover + " effects " + JSON.stringify(spent.effects || {}) : "no view");
+      // Run the clock past the fifteen seconds: the trade has to come off the
+      // numbers the moment the deadline passes, with no swing in between.
+      const realNow = w.Date.now;
+      w.Date.now = () => realNow() + 16000;
+      const after = await ask("fightTurn", { lane: swing.lane });
+      w.Date.now = realNow;
+      expect("fifteen seconds later the cover is gone from the fight",
+        !after.error && (after.result || {}).cover === 0,
+        after.error || "cover " + ((after.result || {}).cover));
+      expect("and the trade comes off both cards with it",
+        !((((after.result || {}).effects || {}).me || {}).speed) &&
+          !((((after.result || {}).effects || {}).them || {}).dexterity),
+        JSON.stringify((after.result || {}).effects || {}));
+      expect("a crit that landed is counted on the strip that owns it",
+        typeof (after.result || {}).crits === "number" && typeof (after.result || {}).theirCrits === "number",
+        "crits " + (after.result || {}).crits + " / " + (after.result || {}).theirCrits);
     }
   }
 
@@ -914,7 +948,8 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
     w.Math.random = real2;
     expect("they throw it on their first reply instead of swinging",
       /pulls a Smoke Grenade/.test(text($(".rf-rows"))), text($(".rf-rows")).slice(-90));
-    expect("their box says the item is spent", /used/.test(text(theirBox())), text(theirBox()));
+    expect("their box is empty once the item is thrown", /Empty/.test(text(theirBox())) &&
+      theirBox().classList.contains("is-empty"), text(theirBox()));
     const want = gearDex - 10;
     expect("the cut they land on you shows in your own box, on top of the suit's",
       text(effCell("me", "dexterity")) === (want ? (want > 0 ? "+" : "") + want + "%" : ""),
@@ -947,16 +982,20 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   expect("an item thrown at you lands on your side of the table",
     view3.effects && view3.effects.me.dexterity === -0.1 && view3.effects.them.speed === 0.1,
     JSON.stringify((view3.effects || {})));
-  expect("and it is counted in turns on their side", view3.theirCover === 5, "their cover " + view3.theirCover);
-  let spent = view3, guard2 = 0;
-  while (spent.theirCover > 0 && !spent.over && guard2++ < 12) {
-    const pin2 = dice([0.25]);
-    const step = await ask("fightTurn", { lane: firstLane.lane });
-    pin2();
-    if (step.error) break;
-    spent = step.result || {};
-  }
-  expect("the trade is spent on their swings, one turn at a time",
+  expect("and it is counted in seconds on their side", view3.theirCover === 15, "their cover " + view3.theirCover);
+  // Fifteen seconds, not five of their swings: swinging through it does not
+  // spend it, and the clock running out does.
+  const pin2 = dice([0.25]);
+  const swung = (await ask("fightTurn", { lane: firstLane.lane })).result || {};
+  pin2();
+  expect("a swing does not spend their cover", swung.theirCover > 0, "their cover " + swung.theirCover);
+  const realNow3 = w.Date.now;
+  w.Date.now = () => realNow3() + 16000;
+  const pin3 = dice([0.25]);
+  const spent = (await ask("fightTurn", { lane: firstLane.lane })).result || {};
+  pin3();
+  w.Date.now = realNow3;
+  expect("and it is gone once its fifteen seconds are up",
     spent.theirCover === 0 && !(spent.effects.me.dexterity),
     "their cover " + spent.theirCover + ", my dex " + ((spent.effects || {}).me || {}).dexterity);
 
@@ -1137,11 +1176,11 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
       st().player.hospitalUntil > Date.now(),
     lost.result ? Math.round(lost.result.hospitalMs / 60000) + "m" : lost.error);
 
-  // ---- the ten minute clock, on every fight ----
+  // ---- no clock over the fight ----
+  // A fight used to be called at ten minutes on the bars. It is not any more: it
+  // ends when one of you is down, and the only timer on the screen is the smoke.
   await street();
-  // Any target still standing will do, and a row that will not open (someone
-  // walked into a bed in an earlier scrap) is not the clock's business.
-  const openOne = async () => {
+  const noClock = async () => {
     const list = st().rivals.filter((r) => (r.status === "ok" || !r.status) && rowFor(r));
     for (const r of list) {
       click(rowFor(r));
@@ -1151,59 +1190,51 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
     }
     return null;
   };
-  const clockFoe = await openOne();
-  if (clockFoe) {
-    // A punchbag for the clock: one round has to leave both of you standing, or
-    // the fight would settle on a fall before the ten minutes had a say.
-    clockFoe.stats = { strength: 1, defense: 1, speed: 1, dexterity: 1 };
-    clockFoe.hp = 300;
-    const soloBtn = $('.rf-shell [data-rf="fight"]');
-    expect("the clock only starts when the fight does",
-      !!soloBtn && $(".rf-clock").hidden, soloBtn ? "clock " + $(".rf-clock").hidden : "no fight screen");
-    if (soloBtn && !soloBtn.disabled) {
-      const realRandom2 = w.Math.random;
-      w.Math.random = () => 0.25;
-      click(soloBtn);
-      await wait(600);
-      expect("the fight carries its own ten minutes on the screen",
-        !!$(".rf-clock") && !$(".rf-clock").hidden && /09:5\d|10:00/.test(text($(".rf-clock b"))),
-        text($(".rf-clock")));
+  const openFoe = await noClock();
+  if (openFoe) {
+    expect("the fight screen carries no clock over it",
+      !$(".rf-clock") && !/\b10:00\b/.test(text($(".rf-head"))), text($(".rf-head")));
+    expect("and nothing can call it on time", /no fight|unknown/i.test(
+      (await ask("fightTimeout", {})).error || ""), "the timeout action is gone");
+    if ($(".rf-x")) { click($(".rf-x")); await wait(150); }
+  }
 
-      const early = await ask("fightTimeout", {});
-      expect("the clock cannot be called before it runs out", /clock has not run out/i.test(early.error || ""),
-        early.error || "it settled early");
-
-      expect("nobody is down while the clock is still running",
-        !$(".rf-outcome"), text($(".rf-outcome")) || "still running");
-      const share = (side) => {
-        const n = text($('.rf-side.is-' + side + ' [data-rf="hp"] b'));
-        const parts = n.split("/").map((v) => Number(v.replace(/[^0-9]/g, "")));
-        return parts[1] ? parts[0] / parts[1] : 0;
-      };
-      const mineShare = share("me"), theirShare = share("them");
-      // The lower bar loses; level bars leave nobody lower, so the clock cannot
-      // hand the fight to the target either.
-      const expectedWin = mineShare >= theirShare;
-
-      const realNow2 = w.Date.now;
-      w.Date.now = () => realNow2() + 11 * 60000;
-      await wait(700);
-      w.Date.now = realNow2;
-
-      const box = $(".rf-outcome");
-      expect("when the clock runs out the fight is settled on the bars",
-        !!box && /You won|You lost/.test(text(box)),
-        box ? text(box).slice(0, 80) : "no outcome");
-      expect("the lower bar is the one that loses it",
-        !!box && (expectedWin ? /You won/.test(text(box)) : /You lost/.test(text(box))),
-        Math.round(mineShare * 100) + "% vs " + Math.round(theirShare * 100) + "% -> " + text(box).slice(0, 40));
-      expect("nobody was dropped, so nothing is mugged and nothing is lost",
-        !!box && !/Mugged|Dropped/.test(text(box)), text(box).slice(0, 80));
-      expect("the loser is the one in a bed",
-        !!box && (expectedWin ? clockFoe.status === "hospital" : st().player.hospitalUntil > Date.now()),
-        clockFoe.status + " / hospitalUntil " + (st().player.hospitalUntil > Date.now()));
-      w.Math.random = realRandom2;
-      if ($(".rf-x")) { click($(".rf-x")); await wait(150); }
+  // ---- the crit strips on the cards ----
+  // Pinned dice: 0.05 rolls the ten percent critical and lands it on the head,
+  // so both fighters crit on the same exchange and each strip has a number to
+  // count. The target is built to survive it, so the strike is not the last one.
+  await street();
+  const critFoe = st().rivals.find((r) => r.status === "ok");
+  if (critFoe) {
+    critFoe.hp = 1e6;
+    critFoe.stats = { strength: 1, defense: 1, speed: 1, dexterity: 1 };
+    st().player.hospitalUntil = 0;
+    st().player.energy = 500;
+    st().player.life = 1e9;
+    click(rowFor(critFoe));
+    await wait(320);
+    const startBtn = $('.rf-shell [data-rf="fight"]');
+    if (startBtn && !startBtn.disabled) {
+      const realRandom3 = w.Math.random;
+      w.Math.random = () => 0.05;
+      click(startBtn);
+      await wait(520);
+      const lane = $(".rf-side.is-me .rf-gear > .rf-gearbox.is-live");
+      if (lane) click(lane);
+      await wait(520);
+      w.Math.random = realRandom3;
+      const mineCrit = text($('.rf-side.is-me [data-rf="crits"]'));
+      const theirCrit = text($('.rf-side.is-them [data-rf="theirCrits"]'));
+      expect("a critical lands and the strip counts it", Number(mineCrit) >= 1, mineCrit);
+      expect("the defender's strip counts theirs", Number(theirCrit) >= 1, theirCrit);
+      expect("both strips show the number and nothing else",
+        /^\d+$/.test(mineCrit) && /^\d+$/.test(theirCrit) &&
+          /^\d+$/.test(text($(".rf-side.is-me .rf-tally"))) &&
+          /^\d+$/.test(text($(".rf-side.is-them .rf-tally"))),
+        mineCrit + " | " + theirCrit);
+      expect("the crit lights the strip it belongs to",
+        $('.rf-side.is-me [data-rf="crits"]').classList.contains("is-hit"),
+        $('.rf-side.is-me [data-rf="crits"]').className);
     }
   }
 

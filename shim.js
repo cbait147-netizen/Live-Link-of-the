@@ -65,8 +65,8 @@
     /* Priced between the first aid kit and the amphetamine: five attacks is
        half an energy bar, and the swing it buys is worth well under the
        energy those attacks already cost. */
-    smoke: { id: "smoke", name: "Smoke Grenade", cat: "booster", price: 450, smokeTurns: 5,
-      desc: "Thrown into one fight: +10% speed and -10% target dexterity for your first 5 turns." },
+    smoke: { id: "smoke", name: "Smoke Grenade", cat: "booster", price: 450, smokeCover: 1,
+      desc: "Thrown into one fight: +10% speed and -10% target dexterity for fifteen seconds." },
     fhc: { id: "fhc", name: "Feathery Hotel Coupon", cat: "booster", price: 4500, energy: 30, happiness: 260, desc: "+30 energy, +260 happiness." },
     uk_plush: { id: "uk_plush", name: "Union Jack Plushie", cat: "collectible", price: 7570, desc: "A tourist trinket worth money back home." },
     uk_watch: { id: "uk_watch", name: "Pocket Watch", cat: "collectible", price: 18920, desc: "Antique, engraved, probably stolen." },
@@ -338,16 +338,16 @@
   ];
 
   var GYM_ENERGY = 50, GYM_HAPPY = 140, GYM_HAPPY_PER_STAT = 4, ATTACK_ENERGY = 10;
-  // How many of your own swings a smoke grenade covers. It is a fight's worth
-  // of cover, not a run of fights: thrown once, spent in one bout.
-  var SMOKE_TURNS = 5;
+  // How long a smoke grenade covers you. It is fifteen seconds of the fight,
+  // not fifteen swings: throw it and the clock is what spends it, whether you
+  // stand still behind it or swing through it.
+  var SMOKE_MS = 15000;
   // Losing a fight costs a slice of the cash you are carrying. Banked money is safe.
   var FIGHT_MUG_PCT = 0.15;
-  // Every fight is a ten minute affair, solo or with friends. The clock starts
-  // when the fight does and the first of win, loss or a clean break ends it.
+  // A fight has no clock over it any more: it ends when one of you is on the
+  // floor, when someone breaks for the crowd, or when the turns run out.
   var RIFT_COMBAT = {
     maxTurns: 25,
-    fightMinutes: 10,
     multipliers: {
       head: 3.5, throat: 3.5, heart: 3.5,
       chest: 2.0, stomach: 2.0, groin: 2.0,
@@ -357,7 +357,6 @@
     tempDebuff: { defense: 0.30, dexterity: 0.30 },
     groupDebuffPerExtra: 0.50
   };
-  var FIGHT_MS = RIFT_COMBAT.fightMinutes * MIN;
 
   /* Torn's body table, read the way a fight reads it: where the swing lands is
      what it is worth. A head, throat or heart is three and a half times a plain
@@ -1006,7 +1005,7 @@
      underneath it. */
   var TEMP_BUFFS = {
     smoke: {
-      label: "Smoke cover", turns: 5,
+      label: "Smoke cover", seconds: 15,
       me: { speed: 0.1 },
       them: { dexterity: -0.1 }
     }
@@ -1124,7 +1123,7 @@
     var on = smoke.left > 0;
     return {
       slot: "temp", label: "Temporary", icon: on ? "grenade" : "", kind: on ? "temp" : "",
-      name: on ? "Smoke Grenade" : "Empty", note: on ? smoke.left + " turns" : "",
+      name: on ? "Smoke Grenade" : "Empty", note: on ? TEMP_BUFFS.smoke.seconds + "s" : "",
       art: on ? tempArt("smoke") : "", filled: on, hand: false, extra: ""
     };
   }
@@ -2742,12 +2741,18 @@
      and its "them" half to the other hand - so one entry covers a grenade thrown
      at you as well as one you threw. The cards, the dice and the numbers all read
      this, which is why an item thrown at you lands in your own stat box. */
+  /* Cover is a deadline, not a count: what is in the air is whatever has not
+     run out yet. Reading it off the clock here is what makes one throw cover a
+     single fast exchange and a long stand-off for the same fifteen seconds. */
+  function coverLeft(until) { return Math.max(0, (until || 0) - Date.now()); }
+  function coverSecs(until) { return Math.ceil(coverLeft(until) / 1000); }
+
   function fightMarks() {
     var out = { me: {}, them: {} };
     if (!fightLive) return out;
     var live = [], i, k;
-    if (fightLive.cover > 0) live.push({ id: "smoke", thrower: "me" });
-    if (fightLive.theirCover > 0 && fightLive.theirTemp && TEMP_BUFFS[fightLive.theirTemp]) {
+    if (coverLeft(fightLive.coverUntil) > 0) live.push({ id: "smoke", thrower: "me" });
+    if (coverLeft(fightLive.theirCoverUntil) > 0 && fightLive.theirTemp && TEMP_BUFFS[fightLive.theirTemp]) {
       live.push({ id: fightLive.theirTemp, thrower: "them" });
     }
     for (i = 0; i < live.length; i++) {
@@ -2762,8 +2767,8 @@
   function fightEffectLabel() {
     var names = [], i, src = [];
     if (!fightLive) return "";
-    if (fightLive.cover > 0) src.push("smoke");
-    if (fightLive.theirCover > 0 && fightLive.theirTemp) src.push(fightLive.theirTemp);
+    if (coverLeft(fightLive.coverUntil) > 0) src.push("smoke");
+    if (coverLeft(fightLive.theirCoverUntil) > 0 && fightLive.theirTemp) src.push(fightLive.theirTemp);
     for (i = 0; i < src.length; i++) {
       var buff = TEMP_BUFFS[src[i]];
       if (!buff) continue;
@@ -2786,7 +2791,10 @@
       endsAt: fightLive.endsAt, now: Date.now(), serverNow: Date.now(),
       hp: Math.max(0, Math.round(fightLive.hp)), maxHp: fightLive.maxHp,
       theirHp: Math.max(0, Math.round(fightLive.theirHp)), theirMaxHp: fightLive.theirMaxHp,
-      cover: fightLive.cover, theirCover: fightLive.theirCover,
+      cover: coverSecs(fightLive.coverUntil), coverMs: SMOKE_MS,
+      theirCover: coverSecs(fightLive.theirCoverUntil),
+      coverUntil: fightLive.coverUntil, theirCoverUntil: fightLive.theirCoverUntil,
+      crits: fightLive.crits || 0, theirCrits: fightLive.theirCrits || 0,
       theirTemp: fightLive.theirTemp, theirThrown: fightLive.theirThrown,
       lanes: fightLanes(s),
       effects: fightMarks(), effect: fightEffectLabel(),
@@ -2815,7 +2823,8 @@
     p.energy -= ATTACK_ENERGY;
     p.stats.attacks += 1;
     fightLive = {
-      rivalId: rival.id, round: 0, cover: 0, endsAt: Date.now() + FIGHT_MS,
+      rivalId: rival.id, round: 0, endsAt: 0,
+      coverUntil: 0, theirCoverUntil: 0, crits: 0, theirCrits: 0,
       theirArmour: rival.armor || "", lastPart: "", 
       theirCover: 0, theirTemp: rival.temp || "", theirThrown: false,
       hp: p.life, maxHp: maxLife(s),
@@ -2838,7 +2847,7 @@
     // Hurt legs are slow legs: the bar you have left shapes how clean the break is.
     odds *= 0.75 + 0.25 * clamp(fightLive.hp / Math.max(1, fightLive.maxHp), 0, 1);
     // A face full of smoke is exactly how you buy a head start.
-    if (fightLive.cover > 0 || fightLive.theirCover > 0) odds += 0.15;
+    if (coverLeft(fightLive.coverUntil) > 0 || coverLeft(fightLive.theirCoverUntil) > 0) odds += 0.15;
     return clamp(odds, 0.1, 0.9);
   }
 
@@ -2894,54 +2903,6 @@
     return view;
   }
 
-  /* The clock runs out on a fight that neither of you has finished. No one is on
-     the floor, so the two bars that started it decide it: the higher share of
-     life wins it, the lower one goes to the ward, and - because nobody was
-     dropped - no money changes hands and nothing is mugged. */
-  function fightTimeout(s) {
-    if (!fightLive) fail("No fight is running.");
-    if (Date.now() < fightLive.endsAt) fail("The clock has not run out.");
-    var rival = fightRivalOf(s);
-    if (!rival) { fightLive = null; fail("That target is gone."); }
-    var p = s.player;
-    var mine = fightLive.hp / Math.max(1, fightLive.maxHp);
-    var theirs = fightLive.theirHp / Math.max(1, fightLive.theirMaxHp);
-    // The lower bar is the one the street takes. Level bars leave nobody lower,
-    // and a stalemate at time is not something the clock should punish you for.
-    var win = mine >= theirs;
-    var result;
-    if (win) {
-      var xp = Math.round((30 + rival.level * 8) * (1 + bonus(s, "xp")));
-      p.xp += xp;
-      p.stats.won += 1;
-      p.life = Math.max(1, Math.round(fightLive.hp));
-      rival.status = "hospital";
-      rival.until = Date.now() + hospitalMs(Math.max(0, fightLive.theirMaxHp - fightLive.theirHp));
-      gearService(s, 1);
-      missionAdd(s, "won", 1);
-      checkLevel(s);
-      checkAwards(s);
-      logEvent(s, "fight", "Ten minutes on " + rival.name + ": the clock called it for you.");
-      result = { win: true, timedOut: true, rival: rival.name, cash: 0, mugged: 0, xp: xp,
-        respect: 0, hospitalMs: 0, item: null };
-    } else {
-      var stay = hospitalMs(Math.max(1, Math.round(fightLive.maxHp - fightLive.hp)));
-      p.hospitalUntil = Date.now() + stay;
-      p.life = 0;
-      p.stats.lost += 1;
-      p.chain = 0;
-      checkAwards(s);
-      logEvent(s, "bad", "Ten minutes on " + rival.name + " and the clock put you in a bed.");
-      result = { win: false, timedOut: true, rival: rival.name, cash: 0, mugged: 0, xp: 0,
-        respect: 0, hospitalMs: stay, item: null };
-    }
-    fightSay("Ten minutes gone. The street empties out and the clock picks " +
-      (win ? rival.name : "you") + " for the ward.");
-    var view = fightView(s, result);
-    fightLive = null;
-    return view;
-  }
-
   /* Whether they get away is the same roll you take, read from their side of the
      table: their legs against yours, worse when they are hurt, better when there
      is smoke in the air for either of you to hide in. */
@@ -2951,7 +2912,7 @@
     var mine = p.battle.speed * (1 + gb.speed);
     var odds = 0.5 + ((theirs - mine) / Math.max(1, theirs + mine)) * 0.45;
     odds *= 0.75 + 0.25 * clamp(fightLive.theirHp / Math.max(1, fightLive.theirMaxHp), 0, 1);
-    if (fightLive.cover > 0 || fightLive.theirCover > 0) odds += 0.15;
+    if (coverLeft(fightLive.coverUntil) > 0 || coverLeft(fightLive.theirCoverUntil) > 0) odds += 0.15;
     return clamp(odds, 0.1, 0.9);
   }
 
@@ -2988,6 +2949,7 @@
         var bd = fightDamage(best.strength, best.damage, rival.stats.defense, theirSuit.armor || 0,
           armourShare(s, "them"));
         fightLive.theirHp -= bd.dmg;
+        if (bd.mult >= 1.5) fightLive.crits += 1;
         out.lines.push("You catch " + rival.name + " in " + bd.label + " with the " + best.name +
           " for " + bd.dmg + (bd.mult >= 1.5 ? " (critical)" : "") + ".");
       } else {
@@ -3002,7 +2964,7 @@
       // lands on you before the first punch of theirs that can use it.
       var tid = fightLive.theirTemp, tb = TEMP_BUFFS[tid];
       fightLive.theirThrown = true;
-      fightLive.theirCover = tb.turns;
+      fightLive.theirCoverUntil = Date.now() + (tb.seconds || 15) * 1000;
       out.kind = "throw";
       out.lines.push(rival.name + " pulls a " + ((ITEMS[tid] && ITEMS[tid].name) || "temp item") +
         " and uses it on you.");
@@ -3010,12 +2972,12 @@
     }
 
     var marks = fightMarks();
-    if (fightLive.theirCover > 0) fightLive.theirCover--;
     var t = fightDamage(rival.stats.strength, (ITEMS[rival.weapon] || {}).damage || 0, pDef,
       (myArmour && myArmour.armor) || 0, armourShare(s, "me"));
     if (Math.random() < fightHitChance(rival.stats.speed * (1 + (marks.them.speed || 0)),
         pDex * (1 + (marks.me.dexterity || 0)))) {
       fightLive.hp -= t.dmg;
+      if (t.mult >= 1.5) fightLive.theirCrits += 1;
       out.lines.push(rival.name + " catches you in " + t.label + " for " + t.dmg +
         (t.mult >= 1.5 ? " (critical)" : "") + ".");
     } else {
@@ -3041,7 +3003,7 @@
       // Throwing spends the turn: the grenade is the move, not a bonus on top
       // of one, and it covers the swings that follow.
       p.smoke = 0;
-      fightLive.cover = SMOKE_TURNS;
+      fightLive.coverUntil = Date.now() + SMOKE_MS;
       fightSay("You pull the pin and throw the " + lane.name + ". " + rival.name + " loses sight of you.");
     } else {
       // The temp item's trade, from the table the cards read: your lane swings
@@ -3049,12 +3011,12 @@
       // The cover is spent a swing at a time, and only after this swing has had
       // the benefit of it.
       var marks = fightMarks();
-      if (fightLive.cover > 0) fightLive.cover--;
       if (Math.random() < fightHitChance(lane.speed * (1 + (marks.me.speed || 0)),
           rival.stats.dexterity * (1 + (marks.them.dexterity || 0)))) {
         var d = fightDamage(lane.strength, lane.damage, rival.stats.defense,
           (ITEMS[rival.armor] || {}).armor || 0, armourShare(s, "them"));
         fightLive.theirHp -= d.dmg;
+        if (d.mult >= 1.5) fightLive.crits += 1;
         fightLive.lastPart = d.part;
         fightSay("You swing the " + lane.name + " into " + d.label + " for " + d.dmg +
           (d.mult >= 1.5 ? " (critical)" : "") + ".");
@@ -3272,7 +3234,6 @@
     fightStart: function (s, a) { return fightBegin(s, a.targetId); },
     fightTurn: function (s, a) { return fightTakeTurn(s, a.lane); },
     fightFlee: function (s) { return fightFlee(s); },
-    fightTimeout: function (s) { return fightTimeout(s); },
 
     /* A group fight is decided on the server, because two people are watching the
        same bars. What comes back is this seat's share of it, and it is applied
@@ -3358,10 +3319,9 @@
       var pSpd = p.battle.speed * (1 + gb.speed);
       var pDef = p.battle.defense * (1 + gb.defense);
       var pDex = p.battle.dexterity * (1 + gb.dexterity);
-      // A temp item is thrown once, into this fight, and what it buys is a run
-      // of your own turns - counted swing by swing, so a long fight gets no
-      // more of it than a short one and nothing carries to the next target.
-      var smokeTurns = Math.min(SMOKE_TURNS, Math.max(0, p.smoke || 0));
+      // The instant fight plays out in one call, so fifteen seconds of smoke has
+      // no seam to land in: thrown into it, it covers the whole scrap.
+      var smokeTurns = Math.max(0, p.smoke || 0) > 0 ? 1 : 0;
       if (smokeTurns > 0) p.smoke = 0;
       var theirDex = rival.stats.dexterity;
       var theirSpd = rival.stats.speed;
@@ -3406,7 +3366,6 @@
             // The cover is spent on your swings only: it makes you quicker and
             // hard to pick out, and it does not shorten their turns.
             var haze = smokeTurns > 0;
-            if (haze) smokeTurns--;
             var hazeBuff = haze ? TEMP_BUFFS.smoke : null;
             if (Math.random() < hitChance(pSpd * buffFactor(hazeBuff, "me", "speed"),
                 theirDex * buffFactor(hazeBuff, "them", "dexterity"))) {
@@ -3527,15 +3486,15 @@
       if (item.cat === "weapon") { p.equipped.weapon = a.id; return { equipped: a.id }; }
       if (item.cat === "armor") { p.equipped.armor = a.id; return { equipped: a.id }; }
       if (item.cat === "collectible") fail("Collectibles are for selling, not eating.");
-      if (item.smokeTurns) {
+      if (item.smokeCover) {
         // The slot holds one temp item. A second one popped over the top of a
         // loaded grenade would be billed and then thrown away with it.
         if ((p.smoke || 0) > 0) fail(item.name + " is already loaded. Throw it in a fight first.");
         // The count lives on the player and is spent by the attack handler, so
         // it can never be banked, sold on, or stacked.
-        p.smoke = item.smokeTurns;
+        p.smoke = 1;
         takeItem(p.inventory, a.id, 1);
-        logEvent(s, "good", "Popped a " + item.name + " \u2014 cover for your first " + p.smoke + " turns in the next fight.");
+        logEvent(s, "good", "Popped a " + item.name + " \u2014 fifteen seconds of cover in the next fight.");
         return { item: a.id, smoke: p.smoke };
       }
       if (!itemUseHasEffect(s, item)) fail("Max cap hit — " + item.name + " would change nothing right now.");
@@ -4400,6 +4359,8 @@
       // The attack screen lives in its own closure: the turn budget, the body
       // table and the armour readings have to be readable from out there.
       maxTurns: RIFT_COMBAT.maxTurns,
+      coverMs: SMOKE_MS,
+      tempBuff: function () { return TEMP_BUFFS.smoke; },
       hitParts: function () { return HIT_PARTS.slice(); },
       armour: function () { return Math.round(armourShare(state, "me") * 100); },
       preview: function (id) { return fightPreview(state, id); },
@@ -4420,7 +4381,7 @@
       // hard-coding a name, so the temp weapon section can add its own.
       temps: function () {
         var out = [];
-        for (var id in ITEMS) if (ITEMS[id] && ITEMS[id].smokeTurns) out.push(id);
+        for (var id in ITEMS) if (ITEMS[id] && ITEMS[id].smokeCover) out.push(id);
         return out;
       }
     },
@@ -6074,23 +6035,23 @@
       ".rf-duel{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:6px;}",
       ".rf-side{display:flex;flex-direction:column;min-width:0;background:#11141a;",
       "  border:1px solid #262a34;border-radius:9px;overflow:hidden;}",
-      ".rf-side.is-me{border-color:rgba(255,107,44,.38);}",
-      ".rf-side.is-them{border-color:rgba(90,116,158,.45);}",
+      ".rf-side.is-me{border-color:rgba(63,168,103,.5);}",
+      ".rf-side.is-them{border-color:rgba(214,68,58,.6);}",
       // the header of each half: who, how strong, how much life is left
       ".rf-namebar{display:grid;gap:2px 6px;padding:5px 7px 6px;",
       "  grid-template-columns:auto minmax(0,1fr) auto;",
       "  grid-template-areas:'tag name lv' 'life life life' 'bs bs bs';",
-      "  background:linear-gradient(100deg,rgba(255,107,44,.52),rgba(255,107,44,.1));}",
-      ".rf-side.is-them .rf-namebar{background:linear-gradient(100deg,rgba(90,116,158,.55),rgba(90,116,158,.1));}",
+      "  background:linear-gradient(100deg,rgba(52,148,92,.6),rgba(52,148,92,.12));}",
+      ".rf-side.is-them .rf-namebar{background:linear-gradient(100deg,rgba(178,52,42,.62),rgba(178,52,42,.12));}",
       ".rf-tag{grid-area:tag;align-self:center;padding:1px 5px;border-radius:3px;background:rgba(0,0,0,.36);",
-      "  font-size:8px;letter-spacing:.14em;text-transform:uppercase;color:#ffd9a1;}",
-      ".rf-side.is-them .rf-tag{color:#cfe0f5;}",
+      "  font-size:8px;letter-spacing:.14em;text-transform:uppercase;color:#d8ffe6;}",
+      ".rf-side.is-them .rf-tag{color:#ffd3cb;}",
       ".rf-namebar strong{grid-area:name;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;",
       "  font-family:'Barlow Condensed',sans-serif;font-size:15px;letter-spacing:.03em;color:#fff;}",
       ".rf-namebar em{grid-area:lv;font-style:normal;font-size:9px;color:#e3d8c9;white-space:nowrap;}",
       ".rf-bstats{grid-area:bs;font-size:9px;letter-spacing:.03em;color:#cfc4b8;white-space:nowrap;}",
       ".rf-bstats b{font-family:'Barlow Condensed',sans-serif;font-size:12px;letter-spacing:.04em;color:#fff;}",
-      ".rf-side.is-them .rf-bstats{color:#c3d3e8;}",
+      ".rf-side.is-them .rf-bstats{color:#f0c6be;}",
       // life: the bar under the numbers, exactly as the reference splits them
       ".rf-vitals{display:flex;align-items:center;gap:6px;font-size:10px;color:#c9ced9;}",
       ".rf-vitals b{font-family:'Barlow Condensed',sans-serif;font-size:12px;color:#fff;letter-spacing:.03em;}",
@@ -6110,10 +6071,13 @@
       ".rf-namebar .rf-vitals b{align-self:flex-end;font-size:11px;}",
       ".rf-banner{padding:3px 7px;font-size:10px;color:#ffd9a1;background:rgba(255,107,44,.16);",
       "  border-bottom:1px solid rgba(255,107,44,.3);}",
-      ".rf-side.is-them .rf-banner{color:#dbe6f5;border-color:rgba(90,116,158,.4);background:rgba(90,116,158,.16);}",
+      ".rf-side.is-them .rf-banner{color:#ffd9d1;border-color:rgba(214,68,58,.45);background:rgba(214,68,58,.16);}",
       // ---- body: the four lanes stacked full width, the armour under them ---
       ".rf-body{display:grid;grid-template-columns:1fr;gap:5px;padding:5px;flex:1 1 auto;min-height:0;}",
-      ".rf-body .rf-vitals{padding:0 1px;}",
+      // energy line 18, the four lanes take the rest, the armour count 20, the
+      // six armour boxes under it as tall as they need to be.
+      ".rf-body:has(> .rf-gear){grid-template-rows:18px minmax(0,1fr) 20px auto;}",
+      ".rf-body .rf-vitals{padding:0 1px;height:18px;line-height:18px;}",
       // The line over the boxes: the word, the suit the fighter walked in with
       // and the rating that suit is worth.
       ".rf-armour{display:flex;align-items:baseline;gap:6px;padding:0 1px;min-width:0;",
@@ -6121,8 +6085,8 @@
       ".rf-armour i{min-width:0;font-style:normal;letter-spacing:.02em;text-transform:none;",
       "  font-size:10px;color:#e6e2da;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}",
       ".rf-armour em{margin-left:auto;flex:0 0 auto;font-style:normal;",
-      "  font-family:'Barlow Condensed',sans-serif;font-size:11px;letter-spacing:.04em;color:#ffb347;}",
-      ".rf-side.is-them .rf-armour em{color:#9fc0e8;}",
+      "  font-family:'Barlow Condensed',sans-serif;font-size:11px;letter-spacing:.04em;color:#8fd6a4;}",
+      ".rf-side.is-them .rf-armour em{color:#f0998a;}",
       // lanes: the label plate on top, the thing drawn large, the numbers under
       // Four lanes, four boxes of one size: the rows share the column, so a
       // tall picture or an extra line cannot make one box taller than its twins.
@@ -6147,8 +6111,8 @@
       ".rf-gearbox-foot{display:flex;align-items:baseline;gap:4px;min-width:0;}",
       ".rf-gearbox-name{min-width:0;font-size:10px;color:#e6e2da;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}",
       ".rf-gearbox-note{margin-left:auto;flex:0 0 auto;font-family:'Barlow Condensed',sans-serif;",
-      "  font-size:9.5px;color:#ffb347;}",
-      ".rf-side.is-them .rf-gearbox-note{color:#9fc0e8;}",
+      "  font-size:9.5px;color:#8fd6a4;}",
+      ".rf-side.is-them .rf-gearbox-note{color:#f0998a;}",
       ".rf-gearbox-with{font-size:8px;letter-spacing:.02em;color:#9aa3b2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}",
       ".rf-gearbox.is-gear{box-shadow:inset 0 0 0 1px var(--gc,rgba(255,255,255,.22));}",
       ".rf-gearbox.is-gear .rf-gearbox-art{filter:drop-shadow(0 0 7px var(--gc,rgba(255,255,255,.25)));}",
@@ -6186,14 +6150,22 @@
       ".rf-eff-note{margin:0 5px 5px;font-size:9px;line-height:1.3;color:#9aa3b2;}",
       ".rf-eff-note.is-up{color:#8fd6a4;}",
       ".rf-eff-note.is-down{color:#ff8f83;}",
-      // ---- tally bar at the foot of each half ------------------------------
-      ".rf-tally{display:flex;align-items:center;gap:6px;margin-top:auto;padding:5px 8px;",
-      "  font-family:'Barlow Condensed',sans-serif;font-size:13px;letter-spacing:.06em;color:#fff;}",
-      ".rf-tally b{font-weight:700;}",
-      ".rf-tally em{font-style:normal;margin-left:4px;}",
-      ".rf-side.is-me .rf-tally{background:linear-gradient(90deg,#7d2a1e,#b8402a);}",
-      ".rf-side.is-them .rf-tally{background:linear-gradient(90deg,#2e5b34,#437a45);}",
-      ".rf-tally .rf-knives{opacity:.85;font-size:12px;}",
+      // ---- the crit strip at the foot of each half -------------------------
+      // One number, in the middle of the strip: the criticals that fighter has
+      // landed. No label, no winnings - the glow is what says a hit mattered.
+      ".rf-tally{display:flex;align-items:center;justify-content:center;margin-top:auto;",
+      "  padding:4px 8px 6px;min-height:46px;}",
+      ".rf-tally b{font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:32px;",
+      "  line-height:1;letter-spacing:.02em;text-align:center;}",
+      ".rf-side.is-me .rf-tally{background:linear-gradient(90deg,#123a24,#1d5c36);}",
+      ".rf-side.is-me .rf-tally b{color:#e9fff2;",
+      "  text-shadow:0 0 6px rgba(96,255,166,.95),0 0 18px rgba(60,230,120,.6),0 0 34px rgba(40,200,100,.35);}",
+      ".rf-side.is-them .rf-tally{background:linear-gradient(90deg,#4a1712,#7c221a);}",
+      ".rf-side.is-them .rf-tally b{color:#fff1ed;",
+      "  text-shadow:0 0 6px rgba(255,116,96,.95),0 0 18px rgba(240,70,50,.62),0 0 34px rgba(210,50,35,.36);}",
+      // A crit that lands flashes once, so the figure is felt before it is read.
+      "@keyframes rf-crit-hit{0%{transform:scale(1.5);filter:brightness(2);}100%{transform:scale(1);filter:none;}}",
+      ".rf-tally b.is-hit{animation:rf-crit-hit .45s ease-out;}",
       // ---- log and call ----------------------------------------------------
       ".rf-foot{display:grid;grid-template-columns:1fr;gap:6px;padding:0 6px 12px;}",
       ".rf-log{border:1px solid #262a34;border-radius:8px;overflow:hidden;background:#0e1015;}",
@@ -6356,10 +6328,47 @@
         stat(side, "speed", "Spd") + stat(side, "dexterity", "Dex") +
         '<div class="rf-stat"><b>Power</b><span data-power="1">' + num(powerShown(side)) + "</span></div>" +
       "</div>" + effectLine(side) +
-      '<div class="rf-tally">' + (kind === "me"
-        ? '<span class="rf-knives">\u2694</span><b>WON <em data-rf="won">' + money(0) + "</em></b>"
-        : '<b>HIT <em data-rf="hit">' + num(0) + "</em></b>") + "</div>" +
+      // The strip at the foot is a count of criticals and nothing else: one
+      // figure, centred, lit in the card's own colour.
+      '<div class="rf-tally" title="Critical hits landed">' +
+        '<b data-rf="' + (kind === "me" ? "crits" : "theirCrits") + '" aria-label="Critical hits">0</b>' +
+      "</div>" +
     "</article>";
+  }
+
+  /* The two halves are built from different things - an energy line here, an
+     empty one there, a longer name, a warning banner on one side only - and any
+     difference in the rows above the weapon boxes walks every box on that card
+     out of step with its twin. So those rows are measured once and both cards
+     are given the taller height, which puts the first box on the same line
+     whatever is written above it. */
+  function matchHalves() {
+    if (!shell) return;
+    var cards = shell.querySelectorAll(".rf-duel > .rf-side");
+    if (cards.length < 2) return;
+    // The namebar sits outside the body grid; the six armour boxes sit inside it
+    // and their height is what is left over, so levelling them levels the four
+    // lanes above them as well.
+    var rows = [".rf-namebar", ".rf-armour-set"], pass, i, k;
+    for (pass = 0; pass < rows.length; pass++) {
+      var found = [], tallest = 0;
+      for (i = 0; i < cards.length; i++) {
+        var row = el(rows[pass], cards[i]);
+        if (!row) { found = []; break; }
+        row.style.height = "";
+        found.push(row);
+      }
+      for (i = 0; i < found.length; i++) {
+        var h = found[i].getBoundingClientRect().height;
+        if (h > tallest) tallest = h;
+      }
+      if (!tallest) continue;
+      // A height, not a floor: the blank line under the target name is a hair
+      // taller than the player energy line, and a min-height cannot pull a row
+      // back down to its twin. The taller of the two is never smaller than
+      // either, so nothing is ever clipped by this.
+      for (k = 0; k < found.length; k++) found[k].style.height = tallest + "px";
+    }
   }
 
   function open(id) {
@@ -6381,16 +6390,14 @@
       // odds, the clock and what the attack costs.
       '<header class="rf-head">' +
         '<button class="rf-x" type="button" data-rf="close" aria-label="Back to the street">\u2190</button>' +
-        '<div class="rf-title"><span class="rf-eyebrow">Find targets \u00b7 solo attack</span>' +
-          '<h2 id="rf-title">' + esc(preview.them.name) + "</h2></div>" +
+        // The bar says whose fight this is and nothing else: the defender's
+        // name, with no eyebrow over it to read first.
+        '<div class="rf-title"><h2 id="rf-title">' + esc(preview.them.name) + "</h2></div>" +
         '<div class="rf-grow"></div>' +
         '<div class="rf-mid"><span class="rf-vs">VS</span>' +
           '<div class="rf-odds"><b>' + preview.odds + "%</b><span>odds</span></div>" +
-          (preview.smoke && preview.smoke.left > 0
-            ? '<div class="rf-smoke"><b>' + preview.smoke.left + "</b><span>turns</span></div>" : "") +
         "</div>" +
         '<div class="rf-turns"><span>Turn</span><b>0 / ' + (fightApi() ? fightApi().maxTurns : 25) + '</b></div>' +
-        '<div class="rf-clock" hidden><span>Time</span><b>10:00</b></div>' +
         '<div class="rf-cost"><span>Energy</span><b>' + preview.cost + "</b></div>" +
       "</header>" +
       '<div class="rf-duel">' +
@@ -6415,6 +6422,8 @@
       "</div></div>";
     document.body.appendChild(backdrop);
     shell = backdrop.firstChild;
+    matchHalves();
+    window.addEventListener("resize", matchHalves);
     backdrop.addEventListener("click", onClick);
     document.addEventListener("keydown", onKey, true);
     var focus = el(preview.ready ? '[data-rf="fight"]' : '[data-rf="close"]', shell);
@@ -6423,10 +6432,11 @@
   }
 
   function close() {
-    stopClock();
+    stopCover();
     if (window.__riftGroup) window.__riftGroup.withdraw();
     if (timer) { clearTimeout(timer); timer = null; }
     document.removeEventListener("keydown", onKey, true);
+    window.removeEventListener("resize", matchHalves);
     if (backdrop && backdrop.parentNode) backdrop.parentNode.removeChild(backdrop);
     backdrop = null; shell = null; rivalId = null; preview = null; running = false;
     phase = "ready"; live = null;
@@ -6513,48 +6523,64 @@
     });
   }
 
-  /* The clock in the header. It is the fight's clock, not the screen's: it is
-     read off the fight's own endsAt, so a group room and this screen always
-     show the same second. When it reaches zero the fight is settled on the two
-     bars - nobody was dropped, so nobody is mugged. */
-  var clockEnds = 0, clockTimer = null;
+  var coverUntil = 0, coverTimer = null;
   function groupHolds() {
     return !!(window.__riftGroup && window.__riftGroup.active && window.__riftGroup.active());
   }
-  function paintClock() {
+
+  /* The smoke is a clock now, not a count of swings: the badge in the middle of
+     the bar says how many seconds of cover are left and ticks down while you
+     stand there deciding. The moment it reaches zero the badge comes off the
+     bar and the buff comes off both cards on the same tick. */
+  function paintCover(left) {
     if (!shell) return;
-    var box = el(".rf-clock", shell);
-    if (!box) return;
-    box.hidden = !clockEnds;
-    if (!clockEnds) return;
-    var left = Math.max(0, clockEnds - Date.now());
-    var secs = Math.ceil(left / 1000), m = Math.floor(secs / 60), sec = secs % 60;
-    var b = box.querySelector("b");
-    if (b) b.textContent = (m < 10 ? "0" : "") + m + ":" + (sec < 10 ? "0" : "") + sec;
-    box.className = "rf-clock" + (left <= 60000 ? " is-low" : "");
-    if (left > 0 || phase !== "live" || running || groupHolds()) return;
-    running = true;
-    markLanes({ lanes: [] });
-    setTurn("The clock runs out\u2026");
-    send("fightTimeout", {}, function (res) {
-      if (!res || res.error) {
-        running = false;
-        say((res && res.error) || "That did not go through.");
-        if (live) { markLanes(live); setTurn(); }
-        return;
-      }
-      applyView(res.result);
-    });
+    var mid = el(".rf-mid", shell);
+    if (!mid) return;
+    var badge = el(".rf-smoke", shell);
+    if (!(left > 0)) {
+      if (badge && badge.parentNode) badge.parentNode.removeChild(badge);
+      return;
+    }
+    if (!badge) {
+      badge = document.createElement("div");
+      badge.className = "rf-smoke";
+      mid.appendChild(badge);
+    }
+    badge.innerHTML = "<b>" + left + "s</b><span>smoke</span>";
   }
-  function startClock(view) {
-    clockEnds = (view && view.endsAt) || 0;
-    if (clockTimer) { clearInterval(clockTimer); clockTimer = null; }
-    paintClock();
-    if (clockEnds) clockTimer = setInterval(paintClock, 250);
+  function tickCover() {
+    if (!shell) return;
+    var left = Math.max(0, coverUntil - Date.now());
+    paintCover(Math.ceil(left / 1000));
+    if (left > 0) return;
+    stopCover();
+    dropCover("me");
+    if (phase === "live" && live) { markLanes(live); setTurn(); }
   }
-  function stopClock() {
-    if (clockTimer) { clearInterval(clockTimer); clockTimer = null; }
-    clockEnds = 0;
+  function startCover(until) {
+    coverUntil = until || 0;
+    if (coverTimer) { clearInterval(coverTimer); coverTimer = null; }
+    tickCover();
+    if (coverUntil) coverTimer = setInterval(tickCover, 250);
+  }
+  function stopCover() {
+    if (coverTimer) { clearInterval(coverTimer); coverTimer = null; }
+    coverUntil = 0;
+  }
+
+  /* The share the grenade put on the numbers goes with the grenade: the boxes
+     are put back to the suit's percentages on the tick the badge goes, so they
+     never keep claiming cover that has run out. */
+  function dropCover(side) {
+    var api = fightApi(), buff = api && api.tempBuff ? api.tempBuff() : null;
+    if (!buff || !live || !live.effects) return;
+    var other = side === "me" ? "them" : "me";
+    var give = buff[side] || {}, take = buff[other] || {}, k;
+    var mine = live.effects[side] || (live.effects[side] = {});
+    var theirs = live.effects[other] || (live.effects[other] = {});
+    for (k in give) mine[k] = 0;
+    for (k in take) theirs[k] = 0;
+    paintEffects(live);
   }
 
   /* From here the call box is a Flee button: walking away spends the attack but
@@ -6576,7 +6602,6 @@
         "out with nothing won, a bad one leaves your back to a swinging target.";
     }
     applyView(view);
-    startClock(view);
     if (window.__riftGroup) window.__riftGroup.offer(rivalId, function () { return live; });
   }
 
@@ -6649,25 +6674,10 @@
     if (text) { line.textContent = text; line.hidden = false; return; }
     if (phase !== "live" || !live) { line.hidden = true; return; }
     line.hidden = false;
+    var mine = Math.ceil(Math.max(0, coverUntil - Date.now()) / 1000);
     line.textContent = "Round " + Math.max(1, live.round) + " \u00b7 your turn" +
-      (live.cover > 0 ? " \u00b7 " + live.cover + " smoke turn" + (live.cover === 1 ? "" : "s") + " left" : "") +
-      (live.theirCover > 0 ? " \u00b7 " + live.theirCover + " of theirs" : "");
-  }
-
-  function paintCover(n) {
-    var mid = el(".rf-mid", shell);
-    if (!mid) return;
-    var badge = el(".rf-smoke", shell);
-    if (!(n > 0)) {
-      if (badge && badge.parentNode) badge.parentNode.removeChild(badge);
-      return;
-    }
-    if (!badge) {
-      badge = document.createElement("div");
-      badge.className = "rf-smoke";
-      mid.appendChild(badge);
-    }
-    badge.innerHTML = "<b>" + n + "</b><span>turns</span>";
+      (mine > 0 ? " \u00b7 smoke " + mine + "s left" : "") +
+      (live.theirCover > 0 ? " \u00b7 " + live.theirCover + "s of theirs" : "");
   }
 
   /* The life bar walks down with the log. The fight arrives a round at a time,
@@ -6739,10 +6749,6 @@
       }
       var powerCell = el("[data-power]", cardEl);
       if (powerCell) powerCell.textContent = num(power);
-      if (side === "them" && view.theirThrown) {
-        var used = el('.rf-gear > .rf-gearbox[data-lane="temp"] .rf-gearbox-note', cardEl);
-        if (used) used.textContent = "used";
-      }
       var keys = [];
       for (k in eff) if (eff[k]) keys.push(k);
       var note = el(".rf-eff-note", cardEl);
@@ -6780,12 +6786,45 @@
     box.className = "rf-turns" + (cap - used <= 5 ? " is-low" : "");
   }
 
+  /* A crit that has just landed flashes: the figure is put in, then the strip
+     is keyed so the glow pops instead of the number changing quietly. */
+  function critCount(node, n) {
+    if (!node) return;
+    var next = Math.max(0, Math.round(n || 0));
+    if (node.textContent === String(next)) return;
+    var grew = next > (Number(node.textContent) || 0);
+    node.textContent = next;
+    if (!grew || !next) return;
+    node.classList.remove("is-hit");
+    void node.offsetWidth;
+    node.classList.add("is-hit");
+  }
   function paintTally(view) {
     if (!shell || !view) return;
-    var hit = el('.rf-side.is-them [data-rf="hit"]', shell);
-    if (hit) hit.textContent = num(Math.max(0, view.maxHp - view.hp));
-    var mine = el('.rf-side.is-me .rf-posture', shell);
-    if (mine) mine.textContent = view.cover > 0 ? "Cover " + view.cover : "";
+    critCount(el('.rf-side.is-me [data-rf="crits"]', shell), view.crits);
+    critCount(el('.rf-side.is-them [data-rf="theirCrits"]', shell), view.theirCrits);
+  }
+
+  /* A temp item is spent the moment it is thrown, so the box it was carried in
+     goes back to being an empty lane: nothing on the card should still claim you
+     are holding a grenade you just threw. */
+  function blankTemp(cardEl) {
+    var box = cardEl && el('.rf-gear > .rf-gearbox[data-lane="temp"]', cardEl);
+    if (!box || box.classList.contains("is-empty")) return;
+    box.className = "rf-gearbox is-empty";
+    box.removeAttribute("data-pick");
+    box.removeAttribute("role");
+    box.removeAttribute("tabindex");
+    box.innerHTML = '<span class="rf-gearbox-label">Temporary</span>' +
+      '<span class="rf-gearbox-art"></span>' +
+      '<span class="rf-gearbox-foot"><span class="rf-gearbox-name">Empty</span></span>';
+  }
+  function paintTemp(view) {
+    if (!shell || !view) return;
+    var lanes = view.lanes || [], i, temp = null;
+    for (i = 0; i < lanes.length; i++) if (lanes[i].lane === "temp") temp = lanes[i];
+    if (temp && !temp.ready) blankTemp(el(".rf-side.is-me", shell));
+    if (view.theirThrown) blankTemp(el(".rf-side.is-them", shell));
   }
 
   /* The bars land on the totals the round ended with, whatever the log skipped. */
@@ -6795,7 +6834,8 @@
     life("them", view.theirHp, view.theirMaxHp);
     paintTally(view);
     paintTurns(view);
-    paintCover(view.cover);
+    paintTemp(view);
+    startCover(view.coverUntil || 0);
     paintEffects(view);
     if (view.over) {
       phase = "over";
@@ -6826,7 +6866,7 @@
   function finish(result) {
     running = false;
     timer = null;
-    stopClock();
+    stopCover();
     var btn = el(".rf-call .btn", shell);
     if (btn) {
       btn.disabled = false;
