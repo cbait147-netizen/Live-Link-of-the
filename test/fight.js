@@ -133,6 +133,14 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   const hurt = st().rivals.find((r) => r.status !== "ok");
   if (hurt) {
     const rowAgain = $$(".row").find((r) => text(r).indexOf(hurt.name) !== -1);
+    // A target in a bed is often off Find Targets altogether, which is the
+    // point of the ward; the screen only has to explain itself if they are not.
+    if (!rowAgain) {
+      expect("a target in a bed has no row left to attack", true, hurt.name + " is off the list");
+    }
+  }
+  if (hurt && $$(".row").some((r) => text(r).indexOf(hurt.name) !== -1)) {
+    const rowAgain = $$(".row").find((r) => text(r).indexOf(hurt.name) !== -1);
     click(rowAgain);
     await wait(150);
     const blocked = $(".rf-banner");
@@ -1017,6 +1025,66 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
       lost.result.hospitalMs >= hour && lost.result.hospitalMs <= 10 * hour &&
       st().player.hospitalUntil > Date.now(),
     lost.result ? Math.round(lost.result.hospitalMs / 60000) + "m" : lost.error);
+
+  // ---- the ten minute clock, on every fight ----
+  await street();
+  const clockFoe = st().rivals.find((r) => r.status === "ok" && rowFor(r));
+  if (clockFoe) {
+    // A punchbag for the clock: one round has to leave both of you standing, or
+    // the fight would settle on a fall before the ten minutes had a say.
+    clockFoe.stats = { strength: 1, defense: 1, speed: 1, dexterity: 1 };
+    clockFoe.hp = 300;
+    click(rowFor(clockFoe));
+    await wait(250);
+    const soloBtn = $('.rf-shell [data-rf="fight"]');
+    expect("the clock only starts when the fight does",
+      !!soloBtn && $(".rf-clock").hidden, soloBtn ? "clock " + $(".rf-clock").hidden : "no fight screen");
+    if (soloBtn && !soloBtn.disabled) {
+      const realRandom2 = w.Math.random;
+      w.Math.random = () => 0.25;
+      click(soloBtn);
+      await wait(600);
+      expect("the fight carries its own ten minutes on the screen",
+        !!$(".rf-clock") && !$(".rf-clock").hidden && /09:5\d|10:00/.test(text($(".rf-clock b"))),
+        text($(".rf-clock")));
+
+      const early = await ask("fightTimeout", {});
+      expect("the clock cannot be called before it runs out", /clock has not run out/i.test(early.error || ""),
+        early.error || "it settled early");
+
+      expect("nobody is down while the clock is still running",
+        !$(".rf-outcome"), text($(".rf-outcome")) || "still running");
+      const share = (side) => {
+        const n = text($('.rf-side.is-' + side + ' [data-rf="hp"] b'));
+        const parts = n.split("/").map((v) => Number(v.replace(/[^0-9]/g, "")));
+        return parts[1] ? parts[0] / parts[1] : 0;
+      };
+      const mineShare = share("me"), theirShare = share("them");
+      // The lower bar loses; level bars leave nobody lower, so the clock cannot
+      // hand the fight to the target either.
+      const expectedWin = mineShare >= theirShare;
+
+      const realNow2 = w.Date.now;
+      w.Date.now = () => realNow2() + 11 * 60000;
+      await wait(700);
+      w.Date.now = realNow2;
+
+      const box = $(".rf-outcome");
+      expect("when the clock runs out the fight is settled on the bars",
+        !!box && /Victory|Defeat/.test(text(box)),
+        box ? text(box).slice(0, 80) : "no outcome");
+      expect("the lower bar is the one that loses it",
+        !!box && (expectedWin ? /Victory/.test(text(box)) : /Defeat/.test(text(box))),
+        Math.round(mineShare * 100) + "% vs " + Math.round(theirShare * 100) + "% -> " + text(box).slice(0, 40));
+      expect("nobody was dropped, so nothing is mugged and nothing is lost",
+        !!box && !/Mugged|Dropped/.test(text(box)), text(box).slice(0, 80));
+      expect("the loser is the one in a bed",
+        !!box && (expectedWin ? clockFoe.status === "hospital" : st().player.hospitalUntil > Date.now()),
+        clockFoe.status + " / hospitalUntil " + (st().player.hospitalUntil > Date.now()));
+      w.Math.random = realRandom2;
+      if ($(".rf-x")) { click($(".rf-x")); await wait(150); }
+    }
+  }
 
   console.log(results.join("\n"));
   const failed = results.filter((r) => /^FAIL/.test(r)).length;

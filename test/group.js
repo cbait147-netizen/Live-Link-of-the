@@ -1,7 +1,9 @@
-/* The group screen, driven in a real DOM with a stubbed server. The point of
-   these checks is not that the markup exists but that the two rules hold: the
-   link puts a second body in the room, and nothing on the page gets away from
-   the fight until it is settled. */
+/* The group fight, driven in a real DOM with a stubbed server. The point of
+   these checks is not that markup exists but that the rules hold: the link puts
+   a second body in the room, the fight is fought on the game's own fight screen
+   with the friend's bar under yours and one shared Action/Time table, the
+   Backup press both makes the link and copies it, and nothing on the page gets
+   away from the fight until it is settled. */
 const assert = require("assert");
 const fs = require("fs");
 const path = require("path");
@@ -26,7 +28,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 function save() {
   return {
     player: {
-      name: "Rae Mercer", level: 7, life: 180, cash: 4000, xp: 0,
+      name: "Rae Mercer", level: 7, life: 180, cash: 4000, xp: 0, hospitalUntil: 0,
       battle: { strength: 60, defense: 20, speed: 40, dexterity: 35 },
       equipped: { armor: "vest" }
     },
@@ -44,7 +46,9 @@ function fightApi() {
     lanes: () => [
       { lane: "short", label: "Short", name: "Bat", damage: 8, strength: 60, speed: 40, ready: true, throw: false },
       { lane: "temp", label: "Temporary", name: "Empty", damage: 0, strength: 0, speed: 0, ready: false, throw: true }
-    ]
+    ],
+    css: () => {},
+    close: () => {}
   };
 }
 
@@ -57,9 +61,9 @@ function view(over) {
     enemy: { name: "Marla Voss", hp: 120, maxHp: 200, cash: 900 },
     cover: 0,
     log: [
-      { n: 1, text: "Rae Mercer squares up with Marla Voss.", kind: "meet" },
-      { n: 2, text: "Silas Ito pushes through the crowd and stands with Rae Mercer.", kind: "meet" },
-      { n: 3, text: "Rae Mercer swings the Bat at Marla Voss for 80.", kind: "hit" }
+      { n: 1, t: 0, text: "Rae Mercer squares up with Marla Voss.", kind: "meet" },
+      { n: 2, t: 12, text: "Silas Ito pushes through the crowd and stands with Rae Mercer.", kind: "meet" },
+      { n: 3, t: 46, text: "Rae Mercer swings the Bat at Marla Voss for 80.", kind: "hit" }
     ],
     result: null
   }, over || {});
@@ -73,6 +77,9 @@ function boot(opts) {
   const w = dom.window;
   w.__rift = { state: save(), fight: fightApi() };
   if (opts.lock) w.localStorage.setItem("rift.group", JSON.stringify(opts.lock));
+  // jsdom has no clipboard; the fallback selection path is what a browser
+  // without clipboard permission uses, and its success is what the note says.
+  w.document.execCommand = () => true;
   const calls = [];
   w.fetch = (input, init) => {
     const url = String(input);
@@ -97,7 +104,7 @@ function boot(opts) {
       return { error: "unexpected " + url };
     }
   });
-  await sleep(60);
+  await sleep(80);
 
   await ok("the link sends this player's own body into the room", () => {
     assert.ok(joinCall, "no join call");
@@ -109,18 +116,34 @@ function boot(opts) {
     assert.strictEqual(joinCall.me.armor.name, "Riot Vest");
   });
 
-  await ok("the shared screen opens on the same fight, not on the game", () => {
-    const shell = host.doc.querySelector(".rg-backdrop .rg-shell");
-    assert.ok(shell, "no group screen");
+  await ok("the fight is fought on the game's own fight screen, not a second window", () => {
+    assert.strictEqual(host.doc.querySelectorAll(".rf-backdrop").length, 1, "one fight screen");
+    assert.ok(host.doc.querySelector(".rf-backdrop .rf-shell"), "the fight frame");
     assert.strictEqual(host.doc.querySelector(".rg-name").textContent, "Marla Voss");
-    assert.strictEqual(host.doc.body.querySelectorAll(".rg-bars .rg-bar").length, 3, "you, your friend, the target");
-    assert.ok(/Silas Ito/.test(host.doc.querySelector(".rg-bars").textContent));
+    assert.strictEqual(host.doc.querySelector(".rf-side.is-them .rg-them-name").textContent, "Marla Voss");
+    assert.strictEqual(host.doc.querySelector(".rf-side.is-me .rg-you-name").textContent, "Rae Mercer");
   });
 
-  await ok("the whole shared log is on the screen above the buttons", () => {
-    const lines = host.doc.querySelectorAll(".rg-log li");
-    assert.strictEqual(lines.length, 3);
-    assert.ok(/pushes through the crowd/.test(lines[1].textContent));
+  await ok("the friend's life bar sits under yours in the same card", () => {
+    const body = host.doc.querySelector(".rf-side.is-me .rf-body");
+    const mates = body.querySelector(".rg-mates");
+    assert.ok(mates, "no friends' bars");
+    assert.ok(mates.previousElementSibling.classList.contains("rf-vitals"), "the friend goes under your bar");
+    assert.strictEqual(mates.querySelectorAll(".rg-mate").length, 1);
+    assert.ok(/Silas Ito/.test(mates.textContent));
+    assert.ok(/200/.test(mates.textContent), "their own life, not yours");
+  });
+
+  await ok("one Action/Time table, with every line the room has", () => {
+    const rows = host.doc.querySelectorAll(".rf-log .rf-rows li");
+    assert.strictEqual(rows.length, 3);
+    assert.ok(/pushes through the crowd/.test(rows[1].textContent));
+    assert.strictEqual(rows[1].querySelector("time").textContent, "0:12", "the line's own clock");
+    assert.strictEqual(rows[2].querySelector("time").textContent, "0:46");
+  });
+
+  await ok("the clock is the fight's clock", () => {
+    assert.strictEqual(host.doc.querySelector(".rf-clock b").textContent, "05:00");
   });
 
   await ok("the fight is written into the save as a lock, not just a screen", () => {
@@ -158,7 +181,7 @@ function boot(opts) {
       return {};
     }
   });
-  await sleep(60);
+  await sleep(80);
   await sleep(1700);
 
   await ok("the verdict is written into this seat's save exactly once", () => {
@@ -174,14 +197,16 @@ function boot(opts) {
     assert.strictEqual(count, 1, "the save must not be paid twice");
   });
 
-  await ok("the outcome is shown and the fight can be left", () => {
-    assert.ok(done.doc.querySelector(".rg-outcome"), "no outcome box");
-    assert.ok(/Victory/.test(done.doc.querySelector(".rg-outcome").textContent));
+  await ok("the outcome is shown on the fight screen and the fight can be left", () => {
+    const out = done.doc.querySelector(".rg-outcome");
+    assert.ok(out && !out.hidden, "no outcome box");
+    assert.ok(/Victory/.test(out.textContent));
+    assert.ok(done.doc.querySelector('.rf-call [data-rg="flee"]').hidden, "Flee is gone once it is settled");
     const leave = done.doc.querySelector('[data-rg="leave"]');
-    assert.ok(leave, "no leave button");
+    assert.ok(leave && !leave.hidden, "no leave button");
     leave.click();
     assert.strictEqual(done.w.localStorage.getItem("rift.group"), null);
-    assert.strictEqual(done.doc.querySelector(".rg-backdrop"), null);
+    assert.strictEqual(done.doc.querySelector(".rf-backdrop"), null);
   });
 
   /* ------------------------------------------------------- calling backup */
@@ -191,7 +216,7 @@ function boot(opts) {
       if (url.indexOf("/api/room/create") === 0) {
         return { code: "ZZZ999", seat: 0, token: "t1", state: view({ status: "open", others: [], code: "ZZZ999" }) };
       }
-      if (url.indexOf("/api/room/state") === 0) return { state: view({ status: "open", others: [] }) };
+      if (url.indexOf("/api/room/state") === 0) return { state: view({ status: "open", others: [], code: "ZZZ999" }) };
       return {};
     }
   });
@@ -202,9 +227,15 @@ function boot(opts) {
     head.className = "rf-head";
     head.innerHTML = '<div class="rf-grow"></div><button class="rf-x"></button>';
     db.doc.body.appendChild(head);
+    // The solo screen it was on: the group fight takes this frame over.
+    const solo = db.doc.createElement("div");
+    solo.className = "rf-backdrop";
+    solo.innerHTML = '<div class="rf-shell"></div>';
+    db.doc.body.appendChild(solo);
     assert.strictEqual(db.w.localStorage.getItem("rift.group"), null);
-    // A fight already five rounds deep: the room must take the bars as they are now.
-    db.w.__riftGroup.offer("r1", function () { return { hp: 120, maxHp: 300, theirHp: 150 }; });
+    db.w.__riftGroup.offer("r1", function () {
+      return { hp: 120, maxHp: 300, theirHp: 150, endsAt: Date.now() + 240000 };
+    });
     const btn = db.doc.querySelector(".rg-backup");
     assert.ok(btn, "no backup button");
     assert.strictEqual(btn.textContent, "Backup");
@@ -223,16 +254,25 @@ function boot(opts) {
     assert.strictEqual(call.body.rival.cash, 900);
     assert.strictEqual(call.body.rival.weapon.name, "Knife");
     assert.strictEqual(call.body.rival.armor.armor, 3);
+    assert.ok(call.body.remainingMs > 230000 && call.body.remainingMs <= 240000,
+      "the room takes the rest of the fight's ten minutes: " + call.body.remainingMs);
   });
 
-  await ok("the share box carries a link that opens the same room", () => {
-    const share = db.doc.querySelector(".rg-share");
-    assert.ok(share && !share.hidden, "share box should be up");
-    const input = share.querySelector("input");
+  await ok("the link is made and copied on the one press", async () => {
+    const note = db.doc.querySelector(".rg-share-note");
+    assert.ok(note && !note.hidden, "the receipt should be up");
+    assert.ok(/Link copied/.test(note.textContent), note.textContent);
+    const input = note.querySelector("input");
     assert.ok(/\?join=ZZZ999$/.test(input.value), input.value);
     const lock = JSON.parse(db.w.localStorage.getItem("rift.group"));
     assert.strictEqual(lock.seat, 0);
     assert.strictEqual(lock.rivalId, "r1");
+  });
+
+  await ok("the fight carries on in the same screen, with your friend's slot empty", () => {
+    assert.strictEqual(db.doc.querySelectorAll(".rf-backdrop").length, 1, "the solo screen was replaced, not stacked");
+    assert.strictEqual(db.doc.querySelectorAll(".rg-mate").length, 0, "nobody has joined yet");
+    assert.ok(/No one has taken the other side/.test(db.doc.querySelector(".rf-turn").textContent));
   });
 
   /* --------------------------------------------------------- clock + resume */
@@ -249,20 +289,20 @@ function boot(opts) {
       return {};
     }
   });
-  await sleep(40);
+  await sleep(80);
 
   await ok("a reopened tab walks back into the fight it was in", () => {
-    assert.ok(expired.doc.querySelector(".rg-backdrop"), "the fight should be on the screen again");
+    assert.ok(expired.doc.querySelector(".rf-backdrop"), "the fight should be on the screen again");
     assert.ok(expired.w.localStorage.getItem("rift.group"), "lock kept while the fight is still live");
   });
 
   await ok("when the server says the fight is gone the lock goes with it", async () => {
     await sleep(1700);
     assert.strictEqual(expired.w.localStorage.getItem("rift.group"), null, "stale lock should be cleared");
-    assert.strictEqual(expired.doc.querySelector(".rg-backdrop"), null);
+    assert.strictEqual(expired.doc.querySelector(".rf-backdrop"), null);
   });
 
-  console.log("\n" + pass + "/" + (pass + fail) + " group screen checks passed");
+  console.log("\n" + pass + "/" + (pass + fail) + " group fight checks passed");
   if (fail) process.exit(1);
   process.exit(0);
 })();

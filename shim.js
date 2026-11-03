@@ -272,6 +272,9 @@
   var SMOKE_TURNS = 5;
   // Losing a fight costs a slice of the cash you are carrying. Banked money is safe.
   var FIGHT_MUG_PCT = 0.15;
+  // Every fight is a ten minute affair, solo or with friends. The clock starts
+  // when the fight does and the first of win, loss or a clean break ends it.
+  var FIGHT_MS = 10 * MIN;
   var TRAVEL_COST = 1200, TRAVEL_CAP = 15, TRAVEL_LEVEL = 15, REHAB_COST = 8000;
   var BAG_CAP = 15, JOB_POINT_MAX = 20;
 
@@ -2566,6 +2569,7 @@
     };
     return {
       rivalId: fightLive.rivalId, round: fightLive.round,
+      endsAt: fightLive.endsAt, now: Date.now(), serverNow: Date.now(),
       hp: Math.max(0, Math.round(fightLive.hp)), maxHp: fightLive.maxHp,
       theirHp: Math.max(0, Math.round(fightLive.theirHp)), theirMaxHp: fightLive.theirMaxHp,
       cover: fightLive.cover, theirCover: fightLive.theirCover,
@@ -2597,7 +2601,7 @@
     p.energy -= ATTACK_ENERGY;
     p.stats.attacks += 1;
     fightLive = {
-      rivalId: rival.id, round: 0, cover: 0,
+      rivalId: rival.id, round: 0, cover: 0, endsAt: Date.now() + FIGHT_MS,
       theirCover: 0, theirTemp: rival.temp || "", theirThrown: false,
       hp: p.life, maxHp: maxLife(s),
       theirHp: rival.hp || 110, theirMaxHp: rival.hp || 110,
@@ -2668,6 +2672,54 @@
     for (i = 0; i < outcome.lines.length; i++) fightSay(outcome.lines[i]);
     delete outcome.lines;
     var view = fightView(s, outcome);
+    fightLive = null;
+    return view;
+  }
+
+  /* The clock runs out on a fight that neither of you has finished. No one is on
+     the floor, so the two bars that started it decide it: the higher share of
+     life wins it, the lower one goes to the ward, and - because nobody was
+     dropped - no money changes hands and nothing is mugged. */
+  function fightTimeout(s) {
+    if (!fightLive) fail("No fight is running.");
+    if (Date.now() < fightLive.endsAt) fail("The clock has not run out.");
+    var rival = fightRivalOf(s);
+    if (!rival) { fightLive = null; fail("That target is gone."); }
+    var p = s.player;
+    var mine = fightLive.hp / Math.max(1, fightLive.maxHp);
+    var theirs = fightLive.theirHp / Math.max(1, fightLive.theirMaxHp);
+    // The lower bar is the one the street takes. Level bars leave nobody lower,
+    // and a stalemate at time is not something the clock should punish you for.
+    var win = mine >= theirs;
+    var result;
+    if (win) {
+      var xp = Math.round((30 + rival.level * 8) * (1 + bonus(s, "xp")));
+      p.xp += xp;
+      p.stats.won += 1;
+      p.life = Math.max(1, Math.round(fightLive.hp));
+      rival.status = "hospital";
+      rival.until = Date.now() + hospitalMs(Math.max(0, fightLive.theirMaxHp - fightLive.theirHp));
+      gearService(s, 1);
+      missionAdd(s, "won", 1);
+      checkLevel(s);
+      checkAwards(s);
+      logEvent(s, "fight", "Ten minutes on " + rival.name + ": the clock called it for you.");
+      result = { win: true, timedOut: true, rival: rival.name, cash: 0, mugged: 0, xp: xp,
+        respect: 0, hospitalMs: 0, item: null };
+    } else {
+      var stay = hospitalMs(Math.max(1, Math.round(fightLive.maxHp - fightLive.hp)));
+      p.hospitalUntil = Date.now() + stay;
+      p.life = 0;
+      p.stats.lost += 1;
+      p.chain = 0;
+      checkAwards(s);
+      logEvent(s, "bad", "Ten minutes on " + rival.name + " and the clock put you in a bed.");
+      result = { win: false, timedOut: true, rival: rival.name, cash: 0, mugged: 0, xp: 0,
+        respect: 0, hospitalMs: stay, item: null };
+    }
+    fightSay("Ten minutes gone. The street empties out and the clock picks " +
+      (win ? rival.name : "you") + " for the ward.");
+    var view = fightView(s, result);
     fightLive = null;
     return view;
   }
@@ -2968,6 +3020,7 @@
     fightStart: function (s, a) { return fightBegin(s, a.targetId); },
     fightTurn: function (s, a) { return fightTakeTurn(s, a.lane); },
     fightFlee: function (s) { return fightFlee(s); },
+    fightTimeout: function (s) { return fightTimeout(s); },
 
     /* A group fight is decided on the server, because two people are watching the
        same bars. What comes back is this seat's share of it, and it is applied
@@ -5662,6 +5715,10 @@
       "  text-transform:uppercase;color:var(--accent-2,#ffb347);line-height:1.05;}",
       ".rf-eyebrow{display:block;font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;color:#cfc4b8;}",
       ".rf-grow{flex:1 1 auto;}",
+      ".rf-clock{display:flex;flex-direction:column;align-items:flex-end;line-height:1.1;}",
+      ".rf-clock span{font-size:9.5px;letter-spacing:.14em;text-transform:uppercase;color:#cfc4b8;}",
+      ".rf-clock b{font-family:'Barlow Condensed',sans-serif;font-size:21px;color:#ffd9a1;letter-spacing:.04em;}",
+      ".rf-clock.is-low b{color:#ff6b6b;}",
       ".rf-cost{display:flex;flex-direction:column;align-items:flex-end;line-height:1.1;}",
       ".rf-cost span{font-size:9.5px;letter-spacing:.14em;text-transform:uppercase;color:#cfc4b8;}",
       ".rf-cost b{font-family:'Barlow Condensed',sans-serif;font-size:19px;color:#ffd9a1;}",
@@ -5919,6 +5976,7 @@
       '<header class="rf-head"><div><span class="rf-eyebrow">Find targets \u00b7 solo attack</span>' +
         '<h2 id="rf-title">' + esc(preview.them.name) + "</h2></div>" +
       '<div class="rf-grow"></div>' +
+      '<div class="rf-clock" hidden><span>Time left</span><b>10:00</b></div>' +
       '<div class="rf-cost"><span>Energy</span><b>' + preview.cost + "</b></div>" +
       '<button class="rf-x" type="button" data-rf="close" aria-label="Close">\u2715</button></header>' +
       '<div class="rf-duel">' +
@@ -5953,6 +6011,7 @@
   }
 
   function close() {
+    stopClock();
     if (window.__riftGroup) window.__riftGroup.withdraw();
     if (timer) { clearTimeout(timer); timer = null; }
     document.removeEventListener("keydown", onKey, true);
@@ -5962,6 +6021,7 @@
   }
 
   function onKey(e) {
+    if (groupHolds()) return;
     if (e.key === "Escape" || e.keyCode === 27) {
       if (phase === "live") fleeNow(); else close();
     }
@@ -6024,6 +6084,7 @@
   }
 
   function fight() {
+    if (groupHolds()) return;
     if (running || phase !== "ready" || !rivalId || !preview || !preview.ready) return;
     running = true;
     var btn = el(".rf-call .btn", shell);
@@ -6038,6 +6099,50 @@
       }
       beginLive(res.result);
     });
+  }
+
+  /* The clock in the header. It is the fight's clock, not the screen's: it is
+     read off the fight's own endsAt, so a group room and this screen always
+     show the same second. When it reaches zero the fight is settled on the two
+     bars - nobody was dropped, so nobody is mugged. */
+  var clockEnds = 0, clockTimer = null;
+  function groupHolds() {
+    return !!(window.__riftGroup && window.__riftGroup.active && window.__riftGroup.active());
+  }
+  function paintClock() {
+    if (!shell) return;
+    var box = el(".rf-clock", shell);
+    if (!box) return;
+    box.hidden = !clockEnds;
+    if (!clockEnds) return;
+    var left = Math.max(0, clockEnds - Date.now());
+    var secs = Math.ceil(left / 1000), m = Math.floor(secs / 60), sec = secs % 60;
+    var b = box.querySelector("b");
+    if (b) b.textContent = (m < 10 ? "0" : "") + m + ":" + (sec < 10 ? "0" : "") + sec;
+    box.className = "rf-clock" + (left <= 60000 ? " is-low" : "");
+    if (left > 0 || phase !== "live" || running || groupHolds()) return;
+    running = true;
+    markLanes({ lanes: [] });
+    setTurn("The clock runs out\u2026");
+    send("fightTimeout", {}, function (res) {
+      if (!res || res.error) {
+        running = false;
+        say((res && res.error) || "That did not go through.");
+        if (live) { markLanes(live); setTurn(); }
+        return;
+      }
+      applyView(res.result);
+    });
+  }
+  function startClock(view) {
+    clockEnds = (view && view.endsAt) || 0;
+    if (clockTimer) { clearInterval(clockTimer); clockTimer = null; }
+    paintClock();
+    if (clockEnds) clockTimer = setInterval(paintClock, 250);
+  }
+  function stopClock() {
+    if (clockTimer) { clearInterval(clockTimer); clockTimer = null; }
+    clockEnds = 0;
   }
 
   /* From here the call box is a Flee button: walking away spends the attack but
@@ -6059,10 +6164,12 @@
         "out with nothing won, a bad one leaves your back to a swinging target.";
     }
     applyView(view);
+    startClock(view);
     if (window.__riftGroup) window.__riftGroup.offer(rivalId, function () { return live; });
   }
 
   function choose(lane) {
+    if (groupHolds()) return;
     if (running || phase !== "live" || !lane) return;
     running = true;
     markLanes({ lanes: [] });           // no second swing until this one lands
@@ -6082,6 +6189,7 @@
      good roll walks you out with nothing gained, a bad one hands them a free swing
      at your back and leaves you in the fight you were trying to leave. */
   function fleeNow() {
+    if (groupHolds()) return;
     if (running || phase !== "live" || !live) return;
     running = true;
     markLanes({ lanes: [] });
@@ -6260,6 +6368,7 @@
   }
 
   function applyView(view) {
+    if (groupHolds()) { running = false; return; }
     if (!view) { running = false; return; }
     if (!view.lines || !view.lines.length) {
       settleView(view);
@@ -6275,6 +6384,7 @@
   function finish(result) {
     running = false;
     timer = null;
+    stopClock();
     var btn = el(".rf-call .btn", shell);
     if (btn) {
       btn.disabled = false;
@@ -6324,6 +6434,16 @@
       found = r;
     }
     return found;
+  }
+
+  // The group fight is fought in this same frame, so it borrows this stylesheet
+  // rather than carrying a second copy of it, and it shuts the screen itself
+  // once the room is settled.
+  var shared = window.__rift && window.__rift.fight;
+  if (shared) {
+    shared.css = css;
+    shared.close = function () { close(); };
+    shared.groupHolds = groupHolds;
   }
 
   document.addEventListener("click", function (e) {

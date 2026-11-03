@@ -22,6 +22,9 @@
    the verdict. A room is never reopened - the fight is spent. */
 
 export const ROOM_MS = 10 * 60 * 1000;
+// A room may only take the rest of a fight that is already running, so the
+// shortest usable clock is a minute rather than nothing at all.
+export const MIN_ROOM_MS = 60 * 1000;
 export const MUG_PCT = 0.15;
 export const SMOKE_TURNS = 5;
 
@@ -41,7 +44,7 @@ export function damage(str, weapon, def, armour, rnd = Math.random) {
 }
 
 function say(state, text, kind) {
-  state.log.push({ n: state.log.length + 1, text: text, kind: kind || "line" });
+  state.log.push({ n: state.log.length + 1, at: Date.now(), text: text, kind: kind || "line" });
 }
 
 function stats(raw) {
@@ -116,10 +119,16 @@ function enemyOf(rival) {
 
 export function createRoom(opts) {
   const now = (opts && opts.now) || Date.now();
+  // The ten minutes belong to the fight, not to the room: a friend called in
+  // five minutes into a scrap gets the five minutes that are left, and the
+  // room's clock and the host's clock are the same clock.
+  const asked = +((opts && opts.remainingMs) || 0);
+  const span = clamp(asked || ROOM_MS, MIN_ROOM_MS, ROOM_MS);
   const state = {
     code: String((opts && opts.code) || ""),
     createdAt: now,
-    endsAt: now + ROOM_MS,
+    startedAt: now - (ROOM_MS - span),
+    endsAt: now + span,
     status: "open",
     round: 0,
     cover: 0,
@@ -284,7 +293,8 @@ export function timeout(state, rnd = Math.random) {
   const enemy = state.enemy;
   const mine = host && !host.fled ? host.hp / Math.max(1, host.maxHp) : 0;
   const theirs = enemy.hp / Math.max(1, enemy.maxHp);
-  const win = mine > theirs;
+  // Level bars leave nobody lower, and a stalemate is not a loss.
+  const win = mine >= theirs;
   state.status = "done";
   state.result = {
     kind: "timeout",
@@ -386,7 +396,14 @@ export function view(state, seatNo, now = Date.now()) {
       cash: state.enemy.cash
     },
     cover: state.cover,
-    log: state.log.slice(-40),
+    log: state.log.slice(-40).map((l) => ({
+      n: l.n,
+      text: l.text,
+      kind: l.kind,
+      // Seconds into the fight, so a log line called at 4:12 into a scrap reads
+      // the same on both phones.
+      t: Math.max(0, Math.round(((l.at || state.createdAt) - (state.startedAt || state.createdAt)) / 1000))
+    })),
     result: state.result
   };
 }

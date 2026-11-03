@@ -87,6 +87,23 @@ const steady = () => 0.5;      // hits, never crits, average variance
     assert.ok(/squares up with Marla Voss/.test(s.log[0].text));
   });
 
+  await ok("a room takes the rest of the fight's clock, not a fresh ten minutes", () => {
+    const now = Date.now();
+    const s = core.createRoom({ code: "AAA111", host: host, rival: rival(), now: now, remainingMs: 4 * 60000 });
+    assert.strictEqual(s.endsAt - now, 4 * 60000, "four minutes left is four minutes");
+    assert.strictEqual(s.startedAt, now - 6 * 60000, "the fight started six minutes ago");
+    assert.ok(core.view(s, 0, now).log.every((l) => typeof l.t === "number" && l.t >= 0),
+      "every line carries its place in the fight");
+  });
+
+  await ok("a room never gets more than the ten minutes, or none at all", () => {
+    const now = Date.now();
+    assert.strictEqual(core.createRoom({ code: "A", host: host, rival: rival(), now: now, remainingMs: 99 * 60000 }).endsAt - now,
+      core.ROOM_MS);
+    assert.strictEqual(core.createRoom({ code: "A", host: host, rival: rival(), now: now, remainingMs: 4000 }).endsAt - now,
+      core.MIN_ROOM_MS);
+  });
+
   await ok("the second friend steps in and the room goes live", () => {
     const s = core.createRoom({ code: "AAA111", host: host, rival: rival() });
     const out = core.joinRoom(s, friend);
