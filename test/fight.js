@@ -90,7 +90,7 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
 
   const panel = text(screen);
   expect("both fighters are on it", !!target && panel.indexOf("Vex Marlow") !== -1 && panel.indexOf(target.name) !== -1);
-  expect("it shows your weapon slot", /Primary/.test(panel) && /Armour/.test(panel), panel.slice(0, 80));
+  expect("it shows your weapon slot", /Primary/.test(panel) && /Suit/.test(panel), panel.slice(0, 80));
   expect("it shows the four stats and power", /Str/.test(panel) && /Dex/.test(panel) && /Power/.test(panel));
   expect("the log starts empty", /Nothing thrown yet/.test(panel));
   expect("the energy cost is on the button's panel", /Energy/.test(panel) && panel.indexOf(String(st().player.energy)) !== -1);
@@ -355,17 +355,17 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   expect("an empty slot says so instead of guessing",
     boxes[3].classList.contains("is-empty") && boxes[5].classList.contains("is-empty") &&
       /Empty/.test(text(boxes[3])), text(boxes[3]));
-  // The line over the boxes is the suit the fighter walked in with and what it
-  // is worth, the same line the older card ran above a five-box strip.
+  // The line over the boxes is the count alone: the suit is named on its own
+  // box and the boxes are the pieces, so nothing is said twice.
   const armourLine = $(".rf-side.is-me .rf-armour");
-  expect("the armour line names the suit and counts the pieces worn",
-    !!armourLine && /Armour/.test(text(armourLine)) && /ARM 3\b/.test(text(armourLine)),
-    text(armourLine));
+  expect("the armour line is the number of pieces worn out of six",
+    !!armourLine && /^3 \/ 6$/.test(text(armourLine)), text(armourLine));
   expect("the count is the number of filled boxes, not the suit's rating",
-    Number((text(armourLine).match(/ARM (\d+)/) || [])[1]) ===
-      boxes.filter((b) => b.classList.contains("is-empty")).length === 3 ?
-      boxes.filter((b) => !b.classList.contains("is-empty")).length : -1,
+    Number((text(armourLine).match(/^(\d+) \/ 6$/) || [])[1]) ===
+      boxes.filter((b) => !b.classList.contains("is-empty")).length,
     text(armourLine) + " vs " + boxes.filter((b) => !b.classList.contains("is-empty")).length + " filled");
+  expect("the line does not name the suit or say None",
+    !/Armour|None|\bARM\b/i.test(text(armourLine)), text(armourLine));
 
   // The lanes are four boxes of one size whatever is in them: a grenade photo is
   // tall and a lane that also names the swung weapon carries an extra line, and
@@ -971,19 +971,22 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   const rowPerson = $$(".row").find((r) => text(r).indexOf(person.name) !== -1);
   if (rowPerson) click(rowPerson);
   await wait(280);
-  expect("their card says how they fight",
-    /Lv \d+ \u00b7 (Brawler|Trickster|Cautious)/.test(text($(".rf-side.is-them .rf-namebar"))),
+  // The attitude word was only ever read by a group fight that was never built;
+  // the board you pick a target on still names it.
+  expect("their card gives their level and no attitude word",
+    /Lv \d+/.test(text($(".rf-side.is-them .rf-namebar"))) &&
+      !/Brawler|Trickster|Cautious/.test(text($(".rf-side.is-them .rf-namebar"))),
     text($(".rf-side.is-them .rf-namebar")));
   expect("and shows the suit they walked in with",
     person.armor ? (!!theirCard.armour && theirCard.armourValue > 0) : (!theirCard.armour && !theirCard.armourValue),
     (theirCard.armour || "none") + " ARM " + theirCard.armourValue);
-  // A target walks in wearing nothing, so the line says None and the six boxes
+  // A target walks in wearing nothing, so the count is zero and the six boxes
   // under it are all empty: the strip is a picture of what they are wearing.
-  expect("their armour line says None when they own no armour",
-    /Armour/.test(text($(".rf-side.is-them .rf-armour"))) &&
-      /None/.test(text($(".rf-side.is-them .rf-armour"))) &&
-      /ARM 0/.test(text($(".rf-side.is-them .rf-armour"))),
+  expect("their armour count is zero when they own no armour",
+    /^0 \/ 6$/.test(text($(".rf-side.is-them .rf-armour"))),
     text($(".rf-side.is-them .rf-armour")));
+  expect("their purse stays on the board that lists them",
+    !/Carrying|\$/.test(text($(".rf-side.is-them"))), text($(".rf-side.is-them")).slice(0, 120));
   expect("and their six boxes are all empty",
     $$(".rf-side.is-them .rf-armour-set > .rf-gearbox.is-empty").length === 6,
     $$(".rf-side.is-them .rf-armour-set > .rf-gearbox.is-empty").length + " empty");

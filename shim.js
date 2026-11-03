@@ -6325,7 +6325,7 @@
       ? '<div class="rf-banner">' + esc(preview.reason) + "</div>" : "";
     var second = kind === "me"
       ? '<div class="rf-vitals"><span>Energy</span><b>' + num(side.energy) + " / " + num(side.maxEnergy) + "</b></div>"
-      : '<div class="rf-vitals"><span>Carrying</span><b>' + money(side.cash) + "</b></div>";
+      : '<div class="rf-vitals is-spacer" aria-hidden="true">&#160;</div>';
     var battle = side.stats.strength + side.stats.defense + side.stats.speed + side.stats.dexterity;
     return '<article class="rf-side is-' + kind + '">' +
       // The half's own header: who, how strong, and how much life is left under
@@ -6333,7 +6333,7 @@
       '<div class="rf-namebar">' +
         '<span class="rf-tag">' + (kind === "me" ? "You" : "Target") + "</span>" +
         "<strong>" + esc(side.name) + "</strong>" +
-        "<em>Lv " + side.level + (side.style ? " \u00b7 " + esc(side.style) : "") + "</em>" +
+        "<em>Lv " + side.level + "</em>" +
         '<div class="rf-vitals" data-rf="hp">' +
           '<span class="rf-track"><i class="rf-chip" style="width:' +
             width(side.hp / Math.max(1, side.maxHp)) + '"></i><i class="rf-fill" style="width:' +
@@ -6347,8 +6347,8 @@
         '<div class="rf-gear">' + side.slots.map(gearBox).join("") + "</div>" +
         // The suit is named on the line, and the count beside it is how many of
         // the six boxes are filled; the boxes themselves are the pieces.
-        '<div class="rf-armour"><span>Armour</span><i>' + esc(side.armour || "None") +
-          "</i><em>ARM " + num(armourWorn(side)) + " / 6</em></div>" +
+        '<div class="rf-armour" title="Armour pieces worn"><em>' +
+          num(armourWorn(side)) + " / 6</em></div>" +
         '<div class="rf-armour-set">' + (side.armourSlots || []).map(gearBox).join("") + "</div>" +
       "</div>" +
       '<div class="rf-stats">' +
