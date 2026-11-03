@@ -76,6 +76,10 @@ function boot(opts) {
   });
   const w = dom.window;
   w.__rift = { state: save(), fight: fightApi() };
+  // PvP ships 1v1 only: the group fight is reachable behind this switch, and
+  // these checks are the engine's, so they open it first. The default - no
+  // Backup, no room - is checked on its own at the end.
+  if (!opts.solo) w.__riftGroupPvp = true;
   if (opts.lock) w.localStorage.setItem("rift.group", JSON.stringify(opts.lock));
   // jsdom has no clipboard; the fallback selection path is what a browser
   // without clipboard permission uses, and its success is what the note says.
@@ -300,6 +304,44 @@ function boot(opts) {
     await sleep(1700);
     assert.strictEqual(expired.w.localStorage.getItem("rift.group"), null, "stale lock should be cleared");
     assert.strictEqual(expired.doc.querySelector(".rf-backdrop"), null);
+  });
+
+  /* ------------------------------------------------- the solo-only default */
+  // No switch, no group fight: the screen offers no way in, and a ?join= link
+  // that is still floating around opens the game and no room.
+  let soloJoin = null;
+  const solo = boot({
+    url: "https://rift.test/?join=ABC123",
+    solo: true,
+    reply: (url, body) => {
+      if (url.indexOf("/api/room/join") === 0) { soloJoin = body; return { code: "ABC123", seat: 1, token: "t2", state: view() }; }
+      if (url.indexOf("/api/room/state") === 0) return { state: view() };
+      return {};
+    }
+  });
+  await sleep(80);
+
+  await ok("PvP is 1v1 for now: the group fight is off by default", () => {
+    assert.strictEqual(solo.w.__riftGroup.soloOnly(), true);
+  });
+
+  await ok("a live fight offers no Backup button while it is off", () => {
+    const head = solo.doc.createElement("header");
+    head.className = "rf-head";
+    head.innerHTML = '<div class="rf-grow"></div><button class="rf-x"></button>';
+    solo.doc.body.appendChild(head);
+    solo.w.__riftGroup.offer("r1", () => ({ hp: 120, maxHp: 300, theirHp: 150, endsAt: Date.now() + 240000 }));
+    assert.strictEqual(solo.doc.querySelector(".rg-backup"), null, "a Backup button was drawn");
+  });
+
+  await ok("and a ?join= link opens the game, not a room", () => {
+    assert.strictEqual(soloJoin, null, "the link joined a room");
+    assert.strictEqual(solo.doc.querySelector(".rf-backdrop"), null, "a group fight was mounted");
+  });
+
+  await ok("calling the join in by hand does nothing either", () => {
+    solo.w.__riftGroup.joinCode("ABC123");
+    assert.strictEqual(soloJoin, null, "joinCode still reached the server");
   });
 
   console.log("\n" + pass + "/" + (pass + fail) + " group fight checks passed");

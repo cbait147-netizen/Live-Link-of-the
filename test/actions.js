@@ -194,12 +194,17 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   await act("buy", { id: "weed", qty: 2, source: "shop" });
   r = await act("useItem", { id: "weed" });
   expect("useItem (drug)", !r.error, r.error);
-  // The shop suits were deleted from the game outright. The row is gone, so the
-  // buy has nothing to name and the old equip path has nothing to equip.
+  // Armour is a category of its own again: a shell off a shelf, worn in the
+  // suit slot, worth the rating printed on it. The armory's commissioned
+  // pieces are armour of the same type, bought with coins instead of cash.
+  p().cash = Math.max(p().cash, 200000);
   r = await act("buy", { id: "vest", qty: 1, source: "shop" });
-  expect("a deleted armour item cannot be bought", !!r.error, r.error);
+  expect("armour is bought as its own category",
+    !r.error && p().inventory.some((i) => i.id === "vest"), r.error);
   r = await act("equipItem", { id: "vest" });
-  expect("and cannot be equipped", !!r.error, r.error);
+  expect("and it equips into the suit slot", !r.error && p().equipped.armor === "vest",
+    r.error || ("equipped " + p().equipped.armor));
+
   r = await act("sell", { id: "weed", qty: 1 });
   expect("sell", !r.error && r.result.cash > 0, r.error);
 

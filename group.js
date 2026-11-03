@@ -19,6 +19,12 @@
   var LOCK = "rift.group";
   var POLL = 1500;
   var TICK = 250;
+  /* PvP is 1v1 for now. The group fight is held behind this switch instead of
+     being deleted: the room, the engine and its screen stay whole underneath,
+     but nothing can reach them - no Backup button is drawn, and a ?join= link
+     opens the game and no fight. Set window.__riftGroupPvp = true before this
+     file boots and a fight with a friend is back exactly as it was. */
+  var SOLO_ONLY = !(window.__riftGroupPvp);
 
   var backdrop = null, shell = null, state = null, lock = null, busy = false;
   var poller = null, ticker = null, offerBtn = null, context = null, appliedFor = "";
@@ -152,6 +158,7 @@
   /* The view is a getter, not a copy: a fight that has been running for five
      rounds has to hand the room the bars as they are now, not as they opened. */
   function offer(rivalId, view) {
+    if (SOLO_ONLY) return;
     context = { rivalId: rivalId, view: view };
     withdraw();
     var head = document.querySelector(".rf-head");
@@ -200,6 +207,7 @@
 
   /* ---------------------------------------------------------------- the join */
   function joinCode(code) {
+    if (SOLO_ONLY) return;
     whenReady(function () {
       var me = myFighter();
       if (!me) return;
@@ -584,6 +592,7 @@
 
   /* ------------------------------------------------------------------- boot */
   function boot() {
+    if (SOLO_ONLY) return;
     var join = /[?&]join=([A-Za-z0-9]{4,12})/.exec(location.search || "");
     var saved = readLock();
     if (join) {
@@ -600,6 +609,8 @@
   document.addEventListener("keydown", onKey, true);
 
   window.__riftGroup = {
+    // Whether a fight can be shared at all: false while PvP is 1v1 only.
+    soloOnly: function () { return SOLO_ONLY; },
     offer: offer,
     withdraw: withdraw,
     joinCode: joinCode,

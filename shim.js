@@ -42,6 +42,16 @@
     smg: { id: "smg", name: "MP5", cat: "weapon", price: 16000, damage: 29, desc: "Spray and pray, mostly spray." },
     rifle: { id: "rifle", name: "AK-47", cat: "weapon", price: 42000, damage: 44, desc: "Loud enough to end an argument." },
     chainsaw: { id: "chainsaw", name: "Chainsaw", cat: "weapon", price: 120000, damage: 72, desc: "Theatre. Expensive, terrifying theatre." },
+    /* Armour is a category of its own: a shell worn over the body, not a thing
+       swung with a hand, so it fills the suit slot and never a weapon lane. Its
+       rating comes straight off every hit that lands, and it is capped together
+       with the armory's pieces, so a suit is an edge and never a licence to
+       stand still. The armory's commissioned pieces are armour of this same
+       type; they are priced in coins because they are not sold for cash. */
+    jacket: { id: "jacket", name: "Leather Jacket", cat: "armor", price: 900, armor: 6, desc: "Better than skin. Barely." },
+    vest: { id: "vest", name: "Kevlar Vest", cat: "armor", price: 8500, armor: 18, desc: "Stops most of the small stuff." },
+    riot: { id: "riot", name: "Riot Gear", cat: "armor", price: 35000, armor: 34, desc: "Borrowed from a very unlucky cop." },
+    exo: { id: "exo", name: "Exo-Frame", cat: "armor", price: 110000, armor: 60, desc: "Military surplus with the serials filed off." },
     sfak: { id: "sfak", name: "Small First Aid Kit", cat: "medical", price: 260, healPct: 5, hospReduce: 20, desc: "Heals 5% life, cuts 20m of hospital time." },
     fak: { id: "fak", name: "First Aid Kit", cat: "medical", price: 620, healPct: 10, hospReduce: 40, desc: "Heals 10% life, cuts 40m of hospital time." },
     morphine: { id: "morphine", name: "Morphine", cat: "medical", price: 1250, healPct: 15, hospReduce: 70, desc: "Heals 15% life, cuts 70m of hospital time." },
@@ -77,8 +87,8 @@
 
   var SHOPS = {
     "Bits 'n' Bobs": ["beer", "weed", "sfak", "edrink", "smoke"],
-    "Iron & Oak": ["knife", "bat"],
-    "Blackline Arms": ["pistol", "smg", "rifle", "chainsaw"],
+    "Iron & Oak": ["knife", "bat", "jacket", "vest"],
+    "Blackline Arms": ["pistol", "smg", "rifle", "chainsaw", "riot", "exo"],
     "Night Pharmacy": ["sfak", "fak", "morphine", "blood", "speed", "xanax", "fhc"]
   };
 
@@ -1135,6 +1145,7 @@
      bare slot name when not, so five boxes always say what the suit is. */
   function armourBox(s, slot) {
     var found = armourGear(s, slot), label = ARMOUR_LABEL[slot];
+    if (!found && slot === "coat") return suitBox(s.player && s.player.equipped && s.player.equipped.armor);
     if (found) {
       var g = found.gear, tier = gearTier(g.tier);
       return {
@@ -1149,37 +1160,38 @@
       name: "Empty", note: "", art: "", filled: false, hand: false, extra: ""
     };
   }
-  /* The suit bought off a shelf, in a box of its own. Whatever is worn in any
-     box of the strip is armour, so the word above it labels the strip and each
-     box names its own piece: a leather jacket and a scrap helm are both just
-     armour worn, and neither has to be read off a line of text to be seen. The
-     commissioned coat gets the next box, under the name the armory gives it. */
+  /* The suit is the one slot with two ways in: the commissioned coat the armory
+     makes, or an armour item off a shelf. Both are armour of the same type, so
+     they share the box - the paid-for coat first, because it is the better of
+     the two, and the shop's suit only when no coat is worn. Six boxes, six
+     pieces: suit, helmet, chest, gloves, boots, trousers. */
   function suitBox(id) {
     var it = ITEMS[id];
     if (!it || it.cat !== "armor") {
       return {
-        slot: "suit", label: "Shop suit", icon: "armory", kind: "", compact: true,
+        slot: "coat", label: ARMOUR_LABEL.coat, icon: "armory", kind: "", compact: true,
         name: "Empty", note: "", art: "", filled: false, hand: false, extra: ""
       };
     }
     return {
-      slot: "suit", label: "Shop suit", icon: "armory", kind: "shop", compact: true,
+      slot: "coat", label: ARMOUR_LABEL.coat, icon: "armory", kind: "shop", compact: true,
       name: it.name, note: "ARM " + (it.armor || 0), art: "", filled: true,
       hand: false, extra: ""
     };
   }
   function armourOf(s) {
-    var out = [suitBox(s.player.equipped.armor)], i;
+    var out = [], i;
     for (i = 0; i < ARMOUR_ORDER.length; i++) out.push(armourBox(s, ARMOUR_ORDER[i]));
     return out;
   }
   function armourEmpty(suitId) {
-    var out = [suitBox(suitId)], i;
+    var out = [], i;
     for (i = 0; i < ARMOUR_ORDER.length; i++) out.push({
       slot: ARMOUR_ORDER[i], label: ARMOUR_LABEL[ARMOUR_ORDER[i]], icon: "armory",
       kind: "", compact: true, name: "Empty", note: "", art: "",
       filled: false, hand: false, extra: ""
     });
+    if (suitId && ITEMS[suitId] && ITEMS[suitId].cat === "armor") out[0] = suitBox(suitId);
     return out;
   }
 
@@ -2316,7 +2328,7 @@
   }
 
   function seedListings(s, affectMarket) {
-    var pool = ["knife", "bat", "sfak", "beer", "weed", "edrink", "pistol", "fak"];
+    var pool = ["knife", "bat", "sfak", "beer", "weed", "edrink", "pistol", "fak", "jacket", "vest"];
     for (var i = 0; i < 7; i++) {
       var id = pick(pool);
       var qty = irnd(1, 4);
@@ -6092,37 +6104,20 @@
       ".rf-banner{padding:3px 7px;font-size:10px;color:#ffd9a1;background:rgba(255,107,44,.16);",
       "  border-bottom:1px solid rgba(255,107,44,.3);}",
       ".rf-side.is-them .rf-banner{color:#dbe6f5;border-color:rgba(90,116,158,.4);background:rgba(90,116,158,.16);}",
-      // ---- body: portrait on one side, the four lanes on the other ---------
-      ".rf-body{display:grid;grid-template-columns:minmax(0,1fr) clamp(96px,34%,132px);",
-      "  gap:5px;padding:5px;flex:1 1 auto;min-height:0;}",
-      ".rf-figure{display:flex;flex-direction:column;gap:4px;min-width:0;}",
-      // The body panel: the reference's tall stage, faint hazard stripes, a warm
-      // pool of light at the feet. The fighter stands in it and the worn pieces
-      // are drawn on the fighter.
-      ".rf-portrait{position:relative;flex:1 1 auto;min-height:158px;overflow:hidden;border-radius:6px;",
-      "  background:repeating-linear-gradient(135deg,rgba(255,255,255,.016) 0 5px,transparent 5px 11px),",
-      "  radial-gradient(64% 30% at 50% 101%,rgba(255,140,60,.26),transparent 72%),",
-      "  radial-gradient(90% 70% at 50% 34%,rgba(255,255,255,.05),transparent 74%),#0c1015;",
-      "  box-shadow:inset 0 0 0 1px rgba(255,255,255,.045);}",
-      // the doll is exactly the body's own proportions, so a worn piece can be
-      // placed as a percentage of the fighter rather than of the panel
-      ".rf-doll{position:absolute;left:50%;bottom:4%;height:94%;aspect-ratio:64/120;",
-      "  transform:translateX(-50%);}",
-      ".rf-doll > .rf-body{position:absolute;inset:0;width:100%;height:100%;fill:#242b36;",
-      "  filter:drop-shadow(0 0 14px var(--fc,rgba(255,255,255,.10)));}",
-      ".rf-doll > .rf-worn{position:absolute;display:block;pointer-events:none;}",
-      ".rf-doll > .rf-worn svg{width:100%;height:100%;display:block;",
-      "  filter:drop-shadow(0 2px 3px rgba(0,0,0,.75)) drop-shadow(0 0 7px var(--gc,rgba(255,255,255,.18)));}",
-      ".rf-portrait .rf-hitmark{position:absolute;top:34%;left:38%;width:7px;height:7px;border-radius:50%;",
-      "  background:#ff5a4d;box-shadow:0 0 8px rgba(255,90,77,.9);}",
-      ".rf-figure .rf-vitals{padding:0 2px;}",
-      ".rf-armour{display:flex;align-items:baseline;gap:5px;padding:1px 2px;font-size:8.5px;",
-      "  letter-spacing:.12em;text-transform:uppercase;color:#9aa3b2;}",
-      ".rf-armour em{margin-left:auto;font-style:normal;font-family:'Barlow Condensed',sans-serif;",
-      "  font-size:11px;letter-spacing:.04em;color:#ffb347;}",
+      // ---- body: the four lanes stacked full width, the armour under them ---
+      ".rf-body{display:grid;grid-template-columns:1fr;gap:5px;padding:5px;flex:1 1 auto;min-height:0;}",
+      ".rf-body .rf-vitals{padding:0 1px;}",
+      // The line over the boxes: the word, the suit the fighter walked in with
+      // and the rating that suit is worth.
+      ".rf-armour{display:flex;align-items:baseline;gap:6px;padding:0 1px;min-width:0;",
+      "  font-size:8.5px;letter-spacing:.12em;text-transform:uppercase;color:#9aa3b2;}",
+      ".rf-armour i{min-width:0;font-style:normal;letter-spacing:.02em;text-transform:none;",
+      "  font-size:10px;color:#e6e2da;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}",
+      ".rf-armour em{margin-left:auto;flex:0 0 auto;font-style:normal;",
+      "  font-family:'Barlow Condensed',sans-serif;font-size:11px;letter-spacing:.04em;color:#ffb347;}",
       ".rf-side.is-them .rf-armour em{color:#9fc0e8;}",
       // lanes: the label plate on top, the thing drawn large, the numbers under
-      ".rf-gear{display:grid;grid-auto-rows:1fr;gap:4px;min-width:0;min-height:0;}",
+      ".rf-gear{display:grid;gap:5px;min-width:0;}",
       ".rf-gearbox{position:relative;display:grid;grid-template-columns:1fr;",
       "  grid-template-rows:10px auto 1fr auto;gap:1px;padding:2px 4px 4px;background:#141922;",
       "  border:1px solid #262c36;border-radius:5px;min-width:0;overflow:hidden;}",
@@ -6156,8 +6151,10 @@
       ".rf-gearbox.is-live .rf-gearbox-label{background:linear-gradient(90deg,#ff6b2c,#ff9a3d);color:#1c1206;}",
       ".rf-gearbox.is-live .rf-gearbox-note{color:#ffd9a1;}",
       ".rf-gearbox.is-shop .rf-gearbox-label{background:#2b3340;color:#cfe0f5;}",
-      // the seven worn pieces ride under the portrait, small
-      ".rf-armour-set{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:3px;}",
+      // Six armour boxes: three on one row, three under them, one per piece.
+      ".rf-armour-set{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;}",
+      ".rf-armour-set .rf-gearbox.is-compact{padding:3px 2px 4px;}",
+      ".rf-armour-set .rf-item-art{width:24px;height:24px;}",
       ".rf-gearbox.is-compact{padding:2px 2px 3px;justify-items:center;text-align:center;}",
       ".rf-gearbox.is-compact .rf-gearbox-art{height:24px;}",
       ".rf-gearbox.is-compact .rf-gearbox-art svg{width:24px;height:24px;}",
@@ -6165,7 +6162,6 @@
       ".rf-gearbox.is-compact .rf-gearbox-foot{flex-direction:column;align-items:center;gap:0;width:100%;}",
       ".rf-gearbox.is-compact .rf-gearbox-name{font-size:7.5px;max-width:100%;text-align:center;}",
       ".rf-gearbox.is-compact .rf-gearbox-note{margin-left:0;font-size:7px;line-height:1.1;text-align:center;}",
-      ".rf-armour-set .rf-item-art{width:24px;height:24px;}",
       // ---- bonus row: the reference's five cells, our five numbers ---------
       ".rf-stats{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:2px;padding:0 5px 5px;}",
       ".rf-stat{display:flex;flex-direction:column;align-items:center;gap:0;padding:3px 2px;",
@@ -6304,56 +6300,6 @@
     return fn ? fn(key, 46) : "";
   }
 
-  /* The fighter is a paper doll, the way the reference does it: a body, and the
-     worn pieces drawn onto it at the place they belong, in the colour of their
-     tier. Nothing about the gear is listed in a box any more - a helmet is read
-     as a helmet because it is on the head.
-
-     Every piece uses the same 128x128 canvas the armory cards use, so a layer is
-     only a box on the body: the art inside is untouched and stays registered. */
-  var WORN_BOX = {
-    coat:     "left:14%;top:15%;width:72%;height:56%",
-    chest:    "left:23%;top:20%;width:54%;height:30%",
-    helmet:   "left:31%;top:1%;width:38%;height:22%",
-    gloves:   "left:4%;top:45%;width:26%;height:18%",
-    gloves2:  "right:4%;top:45%;width:26%;height:18%;transform:scaleX(-1)",
-    trousers: "left:29%;top:52%;width:42%;height:26%",
-    boots:    "left:24%;top:78%;width:52%;height:17%"
-  };
-
-  function worn(side, slot) {
-    var slots = side.armourSlots || [], i;
-    for (i = 0; i < slots.length; i++) {
-      if (slots[i].slot === slot && slots[i].filled && slots[i].art) return slots[i];
-    }
-    return null;
-  }
-
-  function wornLayer(side, slot, boxKey) {
-    var b = worn(side, slot);
-    if (!b) return "";
-    return '<span class="rf-worn" style="' + (WORN_BOX[boxKey || slot]) +
-      (b.color ? ";--gc:" + b.color : "") + '">' + b.art + "</span>";
-  }
-
-  function portrait(side) {
-    var colour = "", i, slots = side.armourSlots || [];
-    for (i = 0; i < slots.length; i++) {
-      if (slots[i].filled && slots[i].color) colour = slots[i].color;
-    }
-    var hurt = side.maxHp && side.hp / side.maxHp < 0.55 ? '<span class="rf-hitmark"></span>' : "";
-    return '<div class="rf-portrait"' + (colour ? ' style="--fc:' + colour + '"' : "") + ">" +
-      '<div class="rf-doll">' +
-        '<svg class="rf-body" viewBox="0 0 64 120" aria-hidden="true">' +
-          '<circle cx="32" cy="13" r="9"/>' +
-          '<path d="M24 25h16c6 0 9 4 10 9l3 19-5 2-2-9v18l4 41h-8l-6-30-6 30h-8l4-41V46l-2 9-5-2 3-19c1-5 4-9 10-9z"/>' +
-        "</svg>" +
-        wornLayer(side, "coat") + wornLayer(side, "trousers") + wornLayer(side, "boots") +
-        wornLayer(side, "chest") + wornLayer(side, "gloves") + wornLayer(side, "gloves", "gloves2") +
-        wornLayer(side, "helmet") +
-      "</div>" + hurt + "</div>";
-  }
-
   function card(side, kind) {
     var banner = preview.blockSide === kind && preview.reason
       ? '<div class="rf-banner">' + esc(preview.reason) + "</div>" : "";
@@ -6361,7 +6307,6 @@
       ? '<div class="rf-vitals"><span>Energy</span><b>' + num(side.energy) + " / " + num(side.maxEnergy) + "</b></div>"
       : '<div class="rf-vitals"><span>Carrying</span><b>' + money(side.cash) + "</b></div>";
     var battle = side.stats.strength + side.stats.defense + side.stats.speed + side.stats.dexterity;
-    var count = (side.armourSlots || []).filter(function (b) { return b.filled; }).length;
     return '<article class="rf-side is-' + kind + '">' +
       // The half's own header: who, how strong, and how much life is left under
       // it - the same three things the reference puts on its top line.
@@ -6378,10 +6323,13 @@
         '<span class="rf-bstats">Battle stats <b>' + num(battle) + "</b></span>" +
       "</div>" + banner +
       '<div class="rf-body">' +
-        '<div class="rf-figure">' + portrait(side) + second +
-          '<div class="rf-armour"><span>Armour</span><em>' + count + " / 7</em></div>" +
-        "</div>" +
+        second +
         '<div class="rf-gear">' + side.slots.map(gearBox).join("") + "</div>" +
+        // The suit is named on the line and its rating printed beside it; the
+        // six boxes under it are the pieces themselves, three to a row.
+        '<div class="rf-armour"><span>Armour</span><i>' + esc(side.armour || "None") +
+          "</i><em>ARM " + num(side.armourValue || 0) + "</em></div>" +
+        '<div class="rf-armour-set">' + (side.armourSlots || []).map(gearBox).join("") + "</div>" +
       "</div>" +
       '<div class="rf-stats">' +
         stat(side, "strength", "Str") + stat(side, "defense", "Def") +
