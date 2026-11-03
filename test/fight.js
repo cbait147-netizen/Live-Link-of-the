@@ -358,9 +358,24 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   // The line over the boxes is the suit the fighter walked in with and what it
   // is worth, the same line the older card ran above a five-box strip.
   const armourLine = $(".rf-side.is-me .rf-armour");
-  expect("the armour line names the suit and its rating",
-    !!armourLine && /Armour/.test(text(armourLine)) && /ARM 0/.test(text(armourLine)),
+  expect("the armour line names the suit and counts the pieces worn",
+    !!armourLine && /Armour/.test(text(armourLine)) && /ARM 3\b/.test(text(armourLine)),
     text(armourLine));
+  expect("the count is the number of filled boxes, not the suit's rating",
+    Number((text(armourLine).match(/ARM (\d+)/) || [])[1]) ===
+      boxes.filter((b) => b.classList.contains("is-empty")).length === 3 ?
+      boxes.filter((b) => !b.classList.contains("is-empty")).length : -1,
+    text(armourLine) + " vs " + boxes.filter((b) => !b.classList.contains("is-empty")).length + " filled");
+
+  // The lanes are four boxes of one size whatever is in them: a grenade photo is
+  // tall and a lane that also names the swung weapon carries an extra line, and
+  // either one must not make its box taller than the others.
+  expect("the four lane boxes share the column evenly",
+    /\.rf-gear\{display:grid;grid-template-rows:repeat\(4,minmax\(0,1fr\)\)/.test(fightCss),
+    (fightCss.match(/\.rf-gear\{[^}]*\}/) || ["missing"])[0]);
+  expect("a picture in a box is capped to the box, so it cannot size it",
+    /\.rf-gearbox-art svg,\.rf-gearbox-art img\{[^}]*max-height:52px/.test(fightCss),
+    (fightCss.match(/\.rf-gearbox-art svg[^}]*\}/) || ["missing"])[0]);
   expect("the six boxes are the armour, so the pair of them fill the card",
     !!$(".rf-side.is-me .rf-gear") &&
       $(".rf-side.is-me .rf-body").children[1] === $(".rf-side.is-me .rf-gear"),

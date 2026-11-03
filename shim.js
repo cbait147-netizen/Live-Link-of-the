@@ -6124,7 +6124,9 @@
       "  font-family:'Barlow Condensed',sans-serif;font-size:11px;letter-spacing:.04em;color:#ffb347;}",
       ".rf-side.is-them .rf-armour em{color:#9fc0e8;}",
       // lanes: the label plate on top, the thing drawn large, the numbers under
-      ".rf-gear{display:grid;gap:5px;min-width:0;}",
+      // Four lanes, four boxes of one size: the rows share the column, so a
+      // tall picture or an extra line cannot make one box taller than its twins.
+      ".rf-gear{display:grid;grid-template-rows:repeat(4,minmax(0,1fr));gap:5px;min-width:0;}",
       ".rf-gearbox{position:relative;display:grid;grid-template-columns:1fr;",
       "  grid-template-rows:10px auto 1fr auto;gap:1px;padding:2px 4px 4px;background:#141922;",
       "  border:1px solid #262c36;border-radius:5px;min-width:0;overflow:hidden;}",
@@ -6138,8 +6140,10 @@
       ".rf-gearbox-label{justify-self:center;padding:1px 9px;border-radius:0 0 7px 7px;",
       "  background:#2b313b;box-shadow:0 1px 2px rgba(0,0,0,.5);",
       "  font-size:7.5px;letter-spacing:.09em;text-transform:uppercase;color:#c9ced9;white-space:nowrap;}",
-      ".rf-gearbox-art{display:flex;align-items:center;justify-content:center;min-height:30px;padding:2px 0;}",
-      ".rf-gearbox-art svg{width:100%;height:100%;max-height:52px;max-width:96%;display:block;}",
+      ".rf-gearbox-art{display:flex;align-items:center;justify-content:center;min-height:0;",
+      "  padding:2px 0;overflow:hidden;}",
+      ".rf-gearbox-art svg,.rf-gearbox-art img{width:100%;height:100%;max-height:52px;max-width:96%;",
+      "  object-fit:contain;display:block;}",
       ".rf-gearbox-foot{display:flex;align-items:baseline;gap:4px;min-width:0;}",
       ".rf-gearbox-name{min-width:0;font-size:10px;color:#e6e2da;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}",
       ".rf-gearbox-note{margin-left:auto;flex:0 0 auto;font-family:'Barlow Condensed',sans-serif;",
@@ -6164,7 +6168,8 @@
       ".rf-armour-set .rf-item-art{width:24px;height:24px;}",
       ".rf-gearbox.is-compact{padding:2px 2px 3px;justify-items:center;text-align:center;}",
       ".rf-gearbox.is-compact .rf-gearbox-art{height:24px;}",
-      ".rf-gearbox.is-compact .rf-gearbox-art svg{width:24px;height:24px;}",
+      ".rf-gearbox.is-compact .rf-gearbox-art svg,.rf-gearbox.is-compact .rf-gearbox-art img{",
+      "  width:24px;height:24px;}",
       ".rf-gearbox.is-compact .rf-gearbox-label{font-size:6px;padding:0 2px;letter-spacing:.04em;}",
       ".rf-gearbox.is-compact .rf-gearbox-foot{flex-direction:column;align-items:center;gap:0;width:100%;}",
       ".rf-gearbox.is-compact .rf-gearbox-name{font-size:7.5px;max-width:100%;text-align:center;}",
@@ -6307,6 +6312,14 @@
     return fn ? fn(key, 46) : "";
   }
 
+  /* How many of the six armour boxes have something in them: the number beside
+     "Armour" is the pieces you are wearing, not the suit's rating. */
+  function armourWorn(side) {
+    var slots = (side && side.armourSlots) || [], n = 0, i;
+    for (i = 0; i < slots.length; i++) if (slots[i].filled) n++;
+    return n;
+  }
+
   function card(side, kind) {
     var banner = preview.blockSide === kind && preview.reason
       ? '<div class="rf-banner">' + esc(preview.reason) + "</div>" : "";
@@ -6332,10 +6345,10 @@
       '<div class="rf-body">' +
         second +
         '<div class="rf-gear">' + side.slots.map(gearBox).join("") + "</div>" +
-        // The suit is named on the line and its rating printed beside it; the
-        // six boxes under it are the pieces themselves, three to a row.
+        // The suit is named on the line, and the count beside it is how many of
+        // the six boxes are filled; the boxes themselves are the pieces.
         '<div class="rf-armour"><span>Armour</span><i>' + esc(side.armour || "None") +
-          "</i><em>ARM " + num(side.armourValue || 0) + "</em></div>" +
+          "</i><em>ARM " + num(armourWorn(side)) + " / 6</em></div>" +
         '<div class="rf-armour-set">' + (side.armourSlots || []).map(gearBox).join("") + "</div>" +
       "</div>" +
       '<div class="rf-stats">' +
