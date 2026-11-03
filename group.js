@@ -233,6 +233,9 @@
     st.id = "rift-group-style";
     st.textContent = [
       ".rg-backup{flex:0 0 auto;}",
+      // The fight frame hides what it is not using; a display rule of its own
+      // would otherwise beat the hidden attribute.
+      ".rf-shell [hidden]{display:none !important;}",
       // The friend's bar lives under yours, inside the same card: one side, one
       // stack of lives.
       ".rg-mates{display:flex;flex-direction:column;gap:5px;}",

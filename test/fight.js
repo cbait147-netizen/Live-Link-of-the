@@ -1028,14 +1028,24 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
 
   // ---- the ten minute clock, on every fight ----
   await street();
-  const clockFoe = st().rivals.find((r) => r.status === "ok" && rowFor(r));
+  // Any target still standing will do, and a row that will not open (someone
+  // walked into a bed in an earlier scrap) is not the clock's business.
+  const openOne = async () => {
+    const list = st().rivals.filter((r) => (r.status === "ok" || !r.status) && rowFor(r));
+    for (const r of list) {
+      click(rowFor(r));
+      await wait(260);
+      if ($('.rf-shell [data-rf="fight"]')) return r;
+      if ($(".rf-x")) { click($(".rf-x")); await wait(140); }
+    }
+    return null;
+  };
+  const clockFoe = await openOne();
   if (clockFoe) {
     // A punchbag for the clock: one round has to leave both of you standing, or
     // the fight would settle on a fall before the ten minutes had a say.
     clockFoe.stats = { strength: 1, defense: 1, speed: 1, dexterity: 1 };
     clockFoe.hp = 300;
-    click(rowFor(clockFoe));
-    await wait(250);
     const soloBtn = $('.rf-shell [data-rf="fight"]');
     expect("the clock only starts when the fight does",
       !!soloBtn && $(".rf-clock").hidden, soloBtn ? "clock " + $(".rf-clock").hidden : "no fight screen");

@@ -5719,6 +5719,9 @@
       ".rf-clock span{font-size:9.5px;letter-spacing:.14em;text-transform:uppercase;color:#cfc4b8;}",
       ".rf-clock b{font-family:'Barlow Condensed',sans-serif;font-size:21px;color:#ffd9a1;letter-spacing:.04em;}",
       ".rf-clock.is-low b{color:#ff6b6b;}",
+      // A display rule of its own would beat the hidden attribute, so the
+      // fight frame says it once and every panel in it obeys.
+      ".rf-shell [hidden]{display:none !important;}",
       ".rf-cost{display:flex;flex-direction:column;align-items:flex-end;line-height:1.1;}",
       ".rf-cost span{font-size:9.5px;letter-spacing:.14em;text-transform:uppercase;color:#cfc4b8;}",
       ".rf-cost b{font-family:'Barlow Condensed',sans-serif;font-size:19px;color:#ffd9a1;}",
