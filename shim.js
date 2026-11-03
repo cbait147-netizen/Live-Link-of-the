@@ -6140,6 +6140,13 @@
       ".rf-gearbox.is-compact .rf-gearbox-note{margin-left:0;font-size:7px;line-height:1.1;text-align:center;}",
       // ---- bonus row: the reference's five cells, our five numbers ---------
       ".rf-stats{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:2px;padding:0 5px 5px;}",
+      // Everything under the lanes - the five numbers, a buff chip and the
+      // cover note - is one block that matchHalves measures and gives both
+      // cards the same height, so whatever is written there cannot take room
+      // from the four weapon boxes above it.
+      ".rf-info{flex:0 0 auto;display:flow-root;}",
+      // The blocked-fight banner lands on one card only; its slot is on both.
+      ".rf-alert{flex:0 0 auto;}",
       ".rf-stat{display:flex;flex-direction:column;align-items:center;gap:0;padding:3px 2px;",
       "  background:#12161d;border:1px solid #222732;border-radius:5px;min-width:0;}",
       ".rf-stat .rf-eff{order:-1;font-style:normal;font-family:'Barlow Condensed',sans-serif;",
@@ -6313,7 +6320,7 @@
           "<b>" + num(side.hp) + " / " + num(side.maxHp) + "</b>" +
         "</div>" +
         '<span class="rf-bstats">Battle stats <b>' + num(battle) + "</b></span>" +
-      "</div>" + banner +
+      "</div>" + '<div class="rf-alert">' + banner + "</div>" +
       '<div class="rf-body">' +
         second +
         '<div class="rf-gear">' + side.slots.map(gearBox).join("") + "</div>" +
@@ -6323,11 +6330,13 @@
           num(armourWorn(side)) + " / 6</em></div>" +
         '<div class="rf-armour-set">' + (side.armourSlots || []).map(gearBox).join("") + "</div>" +
       "</div>" +
-      '<div class="rf-stats">' +
-        stat(side, "strength", "Str") + stat(side, "defense", "Def") +
-        stat(side, "speed", "Spd") + stat(side, "dexterity", "Dex") +
-        '<div class="rf-stat"><b>Power</b><span data-power="1">' + num(powerShown(side)) + "</span></div>" +
-      "</div>" + effectLine(side) +
+      '<div class="rf-info">' +
+        '<div class="rf-stats">' +
+          stat(side, "strength", "Str") + stat(side, "defense", "Def") +
+          stat(side, "speed", "Spd") + stat(side, "dexterity", "Dex") +
+          '<div class="rf-stat"><b>Power</b><span data-power="1">' + num(powerShown(side)) + "</span></div>" +
+        "</div>" + effectLine(side) +
+      "</div>" +
       // The strip at the foot is a count of criticals and nothing else: one
       // figure, centred, lit in the card's own colour.
       '<div class="rf-tally" title="Critical hits landed">' +
@@ -6348,8 +6357,10 @@
     if (cards.length < 2) return;
     // The namebar sits outside the body grid; the six armour boxes sit inside it
     // and their height is what is left over, so levelling them levels the four
-    // lanes above them as well.
-    var rows = [".rf-namebar", ".rf-armour-set"], pass, i, k;
+    // lanes above them as well. The stack under the body is levelled for the
+    // same reason: a buff chip or a cover note adds a line to one card only,
+    // and that line used to be paid for out of that card's four lanes.
+    var rows = [".rf-namebar", ".rf-alert", ".rf-armour-set", ".rf-info"], pass, i, k;
     for (pass = 0; pass < rows.length; pass++) {
       var found = [], tallest = 0;
       for (i = 0; i < cards.length; i++) {
@@ -6767,6 +6778,9 @@
       note.className = "rf-eff-note " + (eff[keys[0]] > 0 ? "is-up" : "is-down");
       note.textContent = (view.effect || "Temp item") + ": " + parts.join(" \u00b7 ");
     }
+    // A chip that just appeared made the block taller on one side; the lanes
+    // are put back on their shared grid on the same tick, before it is painted.
+    matchHalves();
   }
 
   /* The two bars at the foot of the halves: what the fight has paid you so far,

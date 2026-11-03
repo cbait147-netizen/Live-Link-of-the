@@ -587,6 +587,15 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
       /Smoke cover/.test(text($(".rf-side.is-me .rf-eff-note") || w.document.createElement("p"))) &&
         /Smoke cover/.test(text($(".rf-side.is-them .rf-eff-note") || w.document.createElement("p"))),
       text($(".rf-side.is-me .rf-eff-note") || w.document.createElement("p")));
+    // The block under the lanes is why a chip on one card costs nothing on the
+    // other: both cards carry the same slots, and the cover note is written
+    // inside the block whose height the two cards are made to share.
+    expect("the cover note sits inside the block the cards share a height for",
+      !!$(".rf-side.is-me .rf-info > .rf-eff-note") && !!$(".rf-side.is-them .rf-info > .rf-eff-note"),
+      !!$(".rf-side.is-me .rf-info > .rf-eff-note") + " / " + !!$(".rf-side.is-them .rf-info > .rf-eff-note"));
+    expect("and both cards carry that block, and a banner slot, whether or not they use it",
+      $$(".rf-side > .rf-info > .rf-stats").length === 2 && $$(".rf-side > .rf-alert").length === 2,
+      $$(".rf-info").length + " info, " + $$(".rf-alert").length + " alert");
 
     let mid = null, guard = 0;
     while (!$(".rf-outcome") && guard < 80) {
