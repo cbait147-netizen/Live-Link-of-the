@@ -6059,7 +6059,7 @@
         "out with nothing won, a bad one leaves your back to a swinging target.";
     }
     applyView(view);
-    if (window.__riftGroup) window.__riftGroup.offer(rivalId, live);
+    if (window.__riftGroup) window.__riftGroup.offer(rivalId, function () { return live; });
   }
 
   function choose(lane) {

@@ -203,7 +203,8 @@ function boot(opts) {
     head.innerHTML = '<div class="rf-grow"></div><button class="rf-x"></button>';
     db.doc.body.appendChild(head);
     assert.strictEqual(db.w.localStorage.getItem("rift.group"), null);
-    db.w.__riftGroup.offer("r1", { hp: 180, maxHp: 300, theirHp: 200 });
+    // A fight already five rounds deep: the room must take the bars as they are now.
+    db.w.__riftGroup.offer("r1", function () { return { hp: 120, maxHp: 300, theirHp: 150 }; });
     const btn = db.doc.querySelector(".rg-backup");
     assert.ok(btn, "no backup button");
     assert.strictEqual(btn.textContent, "Backup");
@@ -215,10 +216,10 @@ function boot(opts) {
     await sleep(40);
     const call = db.calls.filter((c) => c.url.indexOf("/api/room/create") === 0)[0];
     assert.ok(call, "no create call");
-    assert.strictEqual(call.body.me.hp, 180);
+    assert.strictEqual(call.body.me.hp, 120, "current life, not the opening total");
     assert.strictEqual(call.body.me.maxHp, 300);
     assert.strictEqual(call.body.rival.name, "Marla Voss");
-    assert.strictEqual(call.body.rival.hp, 200);
+    assert.strictEqual(call.body.rival.hp, 150, "current life, not the opening total");
     assert.strictEqual(call.body.rival.cash, 900);
     assert.strictEqual(call.body.rival.weapon.name, "Knife");
     assert.strictEqual(call.body.rival.armor.armor, 3);

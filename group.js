@@ -93,6 +93,8 @@
   }
 
   /* ------------------------------------------------------------- the offer */
+  /* The view is a getter, not a copy: a fight that has been running for five
+     rounds has to hand the room the bars as they are now, not as they opened. */
   function offer(rivalId, view) {
     context = { rivalId: rivalId, view: view };
     withdraw();
@@ -114,9 +116,11 @@
   }
 
   function host() {
-    if (busy || !context || !context.view) return;
-    var me = myFighter(context.view.hp, context.view.maxHp);
-    var rival = rivalPayload(context.rivalId, context.view.theirHp);
+    var now = null;
+    if (context) now = typeof context.view === "function" ? context.view() : context.view;
+    if (busy || !context || !now) return;
+    var me = myFighter(now.hp, now.maxHp);
+    var rival = rivalPayload(context.rivalId, now.theirHp);
     if (!me || !rival) return;
     busy = true;
     if (offerBtn) { offerBtn.disabled = true; offerBtn.textContent = "Calling\u2026"; }
