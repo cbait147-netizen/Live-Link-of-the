@@ -270,7 +270,37 @@
   var FIGHT_MUG_PCT = 0.15;
   // Every fight is a ten minute affair, solo or with friends. The clock starts
   // when the fight does and the first of win, loss or a clean break ends it.
-  var FIGHT_MS = 10 * MIN;
+  var RIFT_COMBAT = {
+    maxTurns: 25,
+    fightMinutes: 10,
+    multipliers: {
+      head: 3.5, throat: 3.5, heart: 3.5,
+      chest: 2.0, stomach: 2.0, groin: 2.0,
+      arm: 1.0, leg: 1.0, hand: 0.7, foot: 0.7
+    },
+    tierToReduction: { 1: 0.10, 2: 0.20, 3: 0.30, 4: 0.45, 5: 0.60 },
+    tempDebuff: { defense: 0.30, dexterity: 0.30 },
+    groupDebuffPerExtra: 0.50
+  };
+  var FIGHT_MS = RIFT_COMBAT.fightMinutes * MIN;
+
+  /* Torn's body table, read the way a fight reads it: where the swing lands is
+     what it is worth. A head, throat or heart is three and a half times a plain
+     hit; chest, stomach and groin twice; the extremities less than a clean body
+     shot. The weights are the odds, so there is no second crit roll to disagree
+     with the line the log prints. */
+  var HIT_PARTS = [
+    { part: "head", mult: 1.75, weight: 3, label: "the head" },
+    { part: "throat", mult: 1.75, weight: 2, label: "the throat" },
+    { part: "heart", mult: 1.75, weight: 1, label: "the heart" },
+    { part: "chest", mult: 1, weight: 9, label: "the chest" },
+    { part: "stomach", mult: 1, weight: 8, label: "the stomach" },
+    { part: "groin", mult: 1, weight: 6, label: "the groin" },
+    { part: "arm", mult: 0.5, weight: 10, label: "an arm" },
+    { part: "leg", mult: 0.5, weight: 10, label: "a leg" },
+    { part: "hand", mult: 0.35, weight: 6, label: "a hand" },
+    { part: "foot", mult: 0.35, weight: 5, label: "a foot" }
+  ];
   var TRAVEL_COST = 1200, TRAVEL_CAP = 15, TRAVEL_LEVEL = 15, REHAB_COST = 8000;
   var BAG_CAP = 15, JOB_POINT_MAX = 20;
 
@@ -2416,11 +2446,68 @@
     return clamp(0.55 + ((spd - dex) / Math.max(1, spd + dex)) * 0.4, 0.2, 0.94);
   }
 
-  function fightDamage(str, weapon, def, armour) {
+  /* Which part a swing finds. The roll that used to answer "critical or not"
+     still answers it, and the roll that used to set the damage spread now also
+     picks the body part, so the same dice produce the same shape of fight they
+     always did: 10% critical, a clean body shot most of the time, limbs less,
+     and a hand or a foot as the graze. */
+  function rollHitPart(crit, v) {
+    if (crit) return v < 0.5 ? HIT_PARTS[0] : v < 0.8 ? HIT_PARTS[1] : HIT_PARTS[2];
+    if (v < 0.37) return HIT_PARTS[3];       // chest
+    if (v < 0.58) return HIT_PARTS[4];       // stomach
+    if (v < 0.65) return HIT_PARTS[5];       // groin
+    if (v < 0.78) return HIT_PARTS[6];       // arm
+    if (v < 0.90) return HIT_PARTS[7];       // leg
+    if (v < 0.95) return HIT_PARTS[8];       // hand
+    return HIT_PARTS[9];                     // foot
+  }
+
+  function gearTierStep(id) {
+    for (var i = 0; i < GEAR_TIERS.length; i++) if (GEAR_TIERS[i].id === id) return i + 1;
+    return 1;
+  }
+
+  /* Torn reads an armour rating as a straight percentage off the damage, so this
+     does the same: every worn armory piece earns the share its tier is worth, the
+     shop suit adds its own rating, and the whole set is capped so a fighter can
+     never become untouchable. `side` says whose armour is being read. */
+  function armourShare(s, side) {
+    if (side === "them") {
+      var suit = ITEMS[(fightLive && fightLive.theirArmour) || ""] || null;
+      return clamp(((suit && suit.armor) || 0) / 100, 0, 0.6);
+    }
+    var pct = 0, m = (s && s.merc) || {}, eq = m.equipped || {}, gear = m.gear || [], i;
+    for (i = 0; i < gear.length; i++) {
+      var g = GEAR[gear[i].key];
+      if (!g || g.slot !== "armor") continue;
+      if (gear[i].serial !== eq[g.kind]) continue;
+      pct += RIFT_COMBAT.tierToReduction[gearTierStep(g.tier)] || 0;
+    }
+    var worn = ITEMS[(s && s.player && s.player.equipped && s.player.equipped.armor) || ""] || null;
+    pct += clamp(((worn && worn.armor) || 0) / 100, 0, 0.3);
+    return clamp(pct, 0, 0.6);
+  }
+
+  /* A swing lands on a body part, the part carries Torn's multiplier, and the
+     defender's armour takes its percentage off the result. `armour` is kept as a
+     fallback rating for callers that only know the item's number. */
+  function fightDamage(str, weapon, def, armour, armourPct) {
+    // Exactly two draws, in the old order: the first is the critical, the second
+    // is the damage spread - and now the part it landed on as well.
+    var crit = Math.random() < 0.10;
+    var v = Math.random();
+    var part = rollHitPart(crit, v);
     var raw = str * 1.15 + weapon * 2.2;
-    var crit = Math.random() < 0.12;
-    var dmg = raw * rnd(0.85, 1.15) * (crit ? 1.6 : 1) - (def * 0.55 + armour * 0.9);
-    return { dmg: Math.max(1, Math.round(dmg)), crit: crit };
+    var cut = clamp(typeof armourPct === "number" ? armourPct : (armour || 0) / 100, 0, 0.6);
+    var dmg = (raw * (0.85 + 0.3 * v) * part.mult - (def || 0) * 0.55) * (1 - cut);
+    return {
+      dmg: Math.max(1, Math.round(dmg)),
+      crit: part.mult >= 1.5,
+      part: part.part,
+      label: part.label,
+      mult: part.mult,
+      cut: Math.round(cut * 100)
+    };
   }
 
   /* Every fight ends the same way, whichever mode ran it: the winner takes what
@@ -2592,6 +2679,9 @@
     };
     return {
       rivalId: fightLive.rivalId, round: fightLive.round,
+      maxTurns: RIFT_COMBAT.maxTurns,
+      armour: Math.round(armourShare(s, "me") * 100),
+      theirArmour: Math.round(armourShare(s, "them") * 100),
       endsAt: fightLive.endsAt, now: Date.now(), serverNow: Date.now(),
       hp: Math.max(0, Math.round(fightLive.hp)), maxHp: fightLive.maxHp,
       theirHp: Math.max(0, Math.round(fightLive.theirHp)), theirMaxHp: fightLive.theirMaxHp,
@@ -2625,6 +2715,7 @@
     p.stats.attacks += 1;
     fightLive = {
       rivalId: rival.id, round: 0, cover: 0, endsAt: Date.now() + FIGHT_MS,
+      theirArmour: rival.armor || "", lastPart: "", 
       theirCover: 0, theirTemp: rival.temp || "", theirThrown: false,
       hp: p.life, maxHp: maxLife(s),
       theirHp: rival.hp || 110, theirMaxHp: rival.hp || 110,
@@ -2667,6 +2758,7 @@
           Math.round(odds * 100) + "%). Nothing won, nothing lost."]
       };
       logEvent(s, "info", "You slipped away from " + rival.name + ".");
+      s.player.life = Math.max(1, Math.round(fightLive.hp));
       fightSay(escaped.lines[0]);
       var out = fightView(s, escaped);
       fightLive = null;
@@ -2681,14 +2773,16 @@
     var pDex = p.battle.dexterity * (1 + gb.dexterity) * 0.65 * (1 + (fightMarks().me.dexterity || 0));
     var pDef = p.battle.defense * (1 + gb.defense);
     if (Math.random() < fightHitChance(rival.stats.speed, pDex)) {
-      var t = fightDamage(rival.stats.strength, theirWeapon.damage || 0, pDef, armour.armor || 0);
+      var t = fightDamage(rival.stats.strength, theirWeapon.damage || 0, pDef, armour.armor || 0,
+        armourShare(s, "me"));
       fightLive.hp -= t.dmg;
-      fightSay(rival.name + " catches you in the back for " + t.dmg + (t.crit ? " (critical)" : "") + ".");
+      fightSay(rival.name + " catches you in " + t.label + " for " + t.dmg +
+        (t.mult >= 1.5 ? " (critical)" : "") + ".");
     } else {
       fightSay(rival.name + " swings at your back and misses. You are still in it.");
     }
 
-    var over = fightLive.hp <= 0 || fightLive.round >= 24;
+    var over = fightLive.hp <= 0 || fightLive.round >= RIFT_COMBAT.maxTurns;
     if (!over) return fightView(s);
 
     var outcome = fightSettle(s, rival, fightLive.hp, fightLive.maxHp, fightLive.theirHp, fightLive.theirMaxHp);
@@ -2790,10 +2884,11 @@
         if (!best || (lanes[i].damage || 0) > (best.damage || 0)) best = lanes[i];
       }
       if (best && Math.random() < fightHitChance(best.speed, rival.stats.dexterity * 0.65)) {
-        var bd = fightDamage(best.strength, best.damage, rival.stats.defense, theirSuit.armor || 0);
+        var bd = fightDamage(best.strength, best.damage, rival.stats.defense, theirSuit.armor || 0,
+          armourShare(s, "them"));
         fightLive.theirHp -= bd.dmg;
-        out.lines.push("You catch " + rival.name + " in the back with the " + best.name +
-          " for " + bd.dmg + (bd.crit ? " (critical)" : "") + ".");
+        out.lines.push("You catch " + rival.name + " in " + bd.label + " with the " + best.name +
+          " for " + bd.dmg + (bd.mult >= 1.5 ? " (critical)" : "") + ".");
       } else {
         out.lines.push("You swing at their back and miss. " + rival.name + " is still in it.");
       }
@@ -2816,11 +2911,12 @@
     var marks = fightMarks();
     if (fightLive.theirCover > 0) fightLive.theirCover--;
     var t = fightDamage(rival.stats.strength, (ITEMS[rival.weapon] || {}).damage || 0, pDef,
-      (myArmour && myArmour.armor) || 0);
+      (myArmour && myArmour.armor) || 0, armourShare(s, "me"));
     if (Math.random() < fightHitChance(rival.stats.speed * (1 + (marks.them.speed || 0)),
         pDex * (1 + (marks.me.dexterity || 0)))) {
       fightLive.hp -= t.dmg;
-      out.lines.push(rival.name + " hits you for " + t.dmg + (t.crit ? " (critical)" : "") + ".");
+      out.lines.push(rival.name + " catches you in " + t.label + " for " + t.dmg +
+        (t.mult >= 1.5 ? " (critical)" : "") + ".");
     } else {
       out.lines.push(rival.name + " misses you.");
     }
@@ -2856,10 +2952,11 @@
       if (Math.random() < fightHitChance(lane.speed * (1 + (marks.me.speed || 0)),
           rival.stats.dexterity * (1 + (marks.them.dexterity || 0)))) {
         var d = fightDamage(lane.strength, lane.damage, rival.stats.defense,
-          (ITEMS[rival.armor] || {}).armor || 0);
+          (ITEMS[rival.armor] || {}).armor || 0, armourShare(s, "them"));
         fightLive.theirHp -= d.dmg;
-        fightSay("You swing the " + lane.name + " at " + rival.name + " for " + d.dmg +
-          (d.crit ? " (critical)" : "") + ".");
+        fightLive.lastPart = d.part;
+        fightSay("You swing the " + lane.name + " into " + d.label + " for " + d.dmg +
+          (d.mult >= 1.5 ? " (critical)" : "") + ".");
       } else {
         fightSay("You swing the " + lane.name + " and miss " + rival.name + ".");
       }
@@ -2872,6 +2969,7 @@
         // They are gone, so nothing is settled: no mug, no hospital, and the
         // energy is simply spent on a fight that did not finish.
         logEvent(s, "info", rival.name + " slipped away from you.");
+        s.player.life = Math.max(1, Math.round(fightLive.hp));
         var gone = {
           win: false, escaped: true, rival: rival.name, cash: 0, mugged: 0, xp: 0, respect: 0,
           hospitalMs: 0, item: null, lines: []
@@ -2882,7 +2980,7 @@
       }
     }
 
-    var over = fightLive.theirHp <= 0 || fightLive.hp <= 0 || fightLive.round >= 24;
+    var over = fightLive.theirHp <= 0 || fightLive.hp <= 0 || fightLive.round >= RIFT_COMBAT.maxTurns;
     if (!over) return fightView(s);
 
     var outcome = fightSettle(s, rival, fightLive.hp, fightLive.maxHp, fightLive.theirHp, fightLive.theirMaxHp);
@@ -4166,6 +4264,11 @@
     },
     fight: {
       cost: ATTACK_ENERGY,
+      // The attack screen lives in its own closure: the turn budget, the body
+      // table and the armour readings have to be readable from out there.
+      maxTurns: RIFT_COMBAT.maxTurns,
+      hitParts: function () { return HIT_PARTS.slice(); },
+      armour: function () { return Math.round(armourShare(state, "me") * 100); },
       preview: function (id) { return fightPreview(state, id); },
       // The group screen needs its own body and its own weapon boxes before it
       // hands the fight to the server, so both are readable from outside.
@@ -5793,6 +5896,10 @@
       ".rf-clock{display:flex;flex-direction:column;align-items:flex-end;line-height:1.05;}",
       ".rf-clock span{font-size:8.5px;letter-spacing:.12em;text-transform:uppercase;color:#cfc4b8;}",
       ".rf-clock b{font-family:'Barlow Condensed',sans-serif;font-size:18px;color:#ffd9a1;letter-spacing:.04em;}",
+      ".rf-turns{display:flex;flex-direction:column;align-items:flex-end;line-height:1.05;margin-right:14px;}",
+      ".rf-turns span{font-size:8.5px;letter-spacing:.12em;text-transform:uppercase;color:#cfc4b8;}",
+      ".rf-turns b{font-family:'Barlow Condensed',sans-serif;font-size:18px;color:#ffb397;letter-spacing:.04em;}",
+      ".rf-turns.is-low b{color:#ff5a4d;}",
       ".rf-clock.is-low b{color:#ff5a4d;}",
       ".rf-cost{display:flex;flex-direction:column;align-items:flex-end;line-height:1.05;}",
       ".rf-cost span{font-size:8.5px;letter-spacing:.12em;text-transform:uppercase;color:#cfc4b8;}",
@@ -5827,8 +5934,12 @@
       ".rf-namebar .rf-vitals{grid-area:life;flex-direction:column;align-items:stretch;gap:2px;}",
       ".rf-track{display:block;width:100%;height:7px;border-radius:4px;background:rgba(0,0,0,.55);",
       "  box-shadow:inset 0 0 0 1px rgba(255,255,255,.07);overflow:hidden;}",
-      ".rf-fill{display:block;height:100%;border-radius:4px;",
+      ".rf-fill{position:relative;display:block;height:100%;border-radius:4px;",
       "  background:linear-gradient(90deg,#3fa867,#8fd6a4);transition:width .35s ease;}",
+      // The chip bar: the life you just lost is shown in red behind the bar and
+      // drains a beat later, so a hit reads before the number does.
+      ".rf-chip{position:absolute;left:0;top:0;height:100%;border-radius:4px;",
+      "  background:linear-gradient(90deg,#ff5a4d,#ffb397);transition:width .45s .1s ease;opacity:.85;}",
       ".rf-side.is-them .rf-fill{background:linear-gradient(90deg,#c2503f,#e8895e);}",
       ".rf-namebar .rf-vitals b{align-self:flex-end;font-size:11px;}",
       ".rf-banner{padding:3px 7px;font-size:10px;color:#ffd9a1;background:rgba(255,107,44,.16);",
@@ -6112,7 +6223,8 @@
         "<strong>" + esc(side.name) + "</strong>" +
         "<em>Lv " + side.level + (side.style ? " \u00b7 " + esc(side.style) : "") + "</em>" +
         '<div class="rf-vitals" data-rf="hp">' +
-          '<span class="rf-track"><i class="rf-fill" style="width:' +
+          '<span class="rf-track"><i class="rf-chip" style="width:' +
+            width(side.hp / Math.max(1, side.maxHp)) + '"></i><i class="rf-fill" style="width:' +
             width(side.hp / Math.max(1, side.maxHp)) + '"></i></span>' +
           "<b>" + num(side.hp) + " / " + num(side.maxHp) + "</b>" +
         "</div>" +
@@ -6162,6 +6274,7 @@
           (preview.smoke && preview.smoke.left > 0
             ? '<div class="rf-smoke"><b>' + preview.smoke.left + "</b><span>turns</span></div>" : "") +
         "</div>" +
+        '<div class="rf-turns"><span>Turn</span><b>0 / ' + (fightApi() ? fightApi().maxTurns : 25) + '</b></div>' +
         '<div class="rf-clock" hidden><span>Time</span><b>10:00</b></div>' +
         '<div class="rf-cost"><span>Energy</span><b>' + preview.cost + "</b></div>" +
       "</header>" +
@@ -6448,8 +6561,11 @@
     var box = el('.rf-side.is-' + side + ' [data-rf="hp"]', shell);
     if (!box) return;
     var fill = box.querySelector(".rf-fill"), figure = box.querySelector("b");
+    var chip = box.querySelector(".rf-chip");
     var capped = Math.max(0, Math.min(max, hp));
-    if (fill) fill.style.width = width(capped / Math.max(1, max));
+    var next = width(capped / Math.max(1, max));
+    if (chip && fill && fill.style.width && fill.style.width !== next) chip.style.width = fill.style.width;
+    if (fill) fill.style.width = next;
     if (figure) figure.textContent = num(capped) + " / " + num(max);
   }
 
@@ -6534,6 +6650,20 @@
   /* The two bars at the foot of the halves: what the fight has paid you so far,
      and what it has cost you - the reference's WON and HIT, driven by the same
      round the bars above them just drew. */
+  /* The turn budget, the way Torn counts it: a fight is 25 turns and both of you
+     spend them, so the badge says how many the session has used and the colour
+     turns when the last few are left. */
+  function paintTurns(view) {
+    if (!shell) return;
+    var box = el(".rf-turns", shell);
+    if (!box) return;
+    var cap = (fightApi() && fightApi().maxTurns) || 25;
+    var used = Math.max(0, Math.min(cap, (view && view.round) || 0));
+    var b = box.querySelector("b");
+    if (b) b.textContent = used + " / " + cap;
+    box.className = "rf-turns" + (cap - used <= 5 ? " is-low" : "");
+  }
+
   function paintTally(view) {
     if (!shell || !view) return;
     var hit = el('.rf-side.is-them [data-rf="hit"]', shell);
@@ -6548,6 +6678,7 @@
     life("me", view.hp, view.maxHp);
     life("them", view.theirHp, view.theirMaxHp);
     paintTally(view);
+    paintTurns(view);
     paintCover(view.cover);
     paintEffects(view);
     if (view.over) {

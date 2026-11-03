@@ -142,6 +142,16 @@ const steady = () => 0.5;      // hits, never crits, average variance
     assert.ok(rae >= 0 && silas > rae && marla > silas, lines.join(" | "));
   });
 
+  await ok("extra friends on him halve his guard (while distracted)", () => {
+    assert.strictEqual(core.distracted(1), 1, "one attacker, no penalty");
+    assert.strictEqual(core.distracted(2), 0.5, "two attackers, half guard");
+    assert.strictEqual(core.distracted(3), 0.25, "three attackers, a quarter");
+    assert.strictEqual(core.HIT_PARTS.length, 10, "the body table is there");
+    assert.strictEqual(core.HIT_PARTS[0].mult, 1.75, "a head is the critical");
+    assert.strictEqual(core.armourCut(40), 0.4, "armour 40 takes 40% off");
+    assert.strictEqual(core.armourCut(999), 0.6, "and the cap holds");
+  });
+
   await ok("the target turns to the other friend every round", () => {
     const s = core.createRoom({ code: "AAA111", host: host, rival: rival(9000, 0) });
     core.joinRoom(s, friend);

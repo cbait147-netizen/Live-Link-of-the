@@ -36,11 +36,53 @@ export function hitChance(spd, dex) {
   return clamp(0.55 + ((spd - dex) / Math.max(1, spd + dex)) * 0.4, 0.2, 0.94);
 }
 
+/* Torn's body table, at the game's own scale: a clean body shot is the
+   baseline, a head/throat/heart is the critical, limbs are worth less and a
+   hand or a foot is a graze. Two draws, in the order the old crit and spread
+   used, so a seated round still replays the same way. */
+export const HIT_PARTS = [
+  { part: "head", mult: 1.75, label: "the head" },
+  { part: "throat", mult: 1.75, label: "the throat" },
+  { part: "heart", mult: 1.75, label: "the heart" },
+  { part: "chest", mult: 1, label: "the chest" },
+  { part: "stomach", mult: 1, label: "the stomach" },
+  { part: "groin", mult: 1, label: "the groin" },
+  { part: "arm", mult: 0.5, label: "an arm" },
+  { part: "leg", mult: 0.5, label: "a leg" },
+  { part: "hand", mult: 0.35, label: "a hand" },
+  { part: "foot", mult: 0.35, label: "a foot" }
+];
+
+export function rollHitPart(crit, v) {
+  if (crit) return v < 0.5 ? HIT_PARTS[0] : v < 0.8 ? HIT_PARTS[1] : HIT_PARTS[2];
+  if (v < 0.37) return HIT_PARTS[3];
+  if (v < 0.58) return HIT_PARTS[4];
+  if (v < 0.65) return HIT_PARTS[5];
+  if (v < 0.78) return HIT_PARTS[6];
+  if (v < 0.90) return HIT_PARTS[7];
+  if (v < 0.95) return HIT_PARTS[8];
+  return HIT_PARTS[9];
+}
+
+/* Armour is a rating, and a rating is the percentage it takes off a hit. */
+export function armourCut(armour) {
+  return clamp((+armour || 0) / 100, 0, 0.6);
+}
+
 export function damage(str, weapon, def, armour, rnd = Math.random) {
+  const crit = rnd() < 0.10;
+  const v = rnd();
+  const part = rollHitPart(crit, v);
   const raw = str * 1.15 + weapon * 2.2;
-  const crit = rnd() < 0.12;
-  const dmg = raw * (0.85 + 0.3 * rnd()) * (crit ? 1.6 : 1) - (def * 0.55 + armour * 0.9);
-  return { dmg: Math.max(1, round(dmg)), crit: crit };
+  const dmg = (raw * (0.85 + 0.3 * v) * part.mult - (def || 0) * 0.55) * (1 - armourCut(armour));
+  return { dmg: Math.max(1, round(dmg)), crit: crit, part: part.part, label: part.label, mult: part.mult };
+}
+
+/* "While distracted": every extra friend on the other side halves the guard of
+   the one they are all swinging at. One attacker, no change; two, half defence
+   and half dexterity; three, a quarter of each. */
+export function distracted(attackers) {
+  return Math.pow(0.5, Math.max(0, (+attackers || 1) - 1));
 }
 
 function say(state, text, kind) {
@@ -190,16 +232,17 @@ export function pick(state, seatNo, laneId, rnd = Math.random) {
 
 function swing(state, seat, lane, rnd) {
   const enemy = state.enemy;
+  const onHim = distracted(activeSeats(state).filter((s) => !s.down && !s.fled).length);
   if (lane.throw) {
     state.cover = SMOKE_TURNS;
     say(state, seat.name + " throws the " + lane.name + ". " + enemy.name + " loses sight of the fight.", "throw");
     return;
   }
-  if (rnd() < hitChance(lane.speed, enemy.stats.dexterity)) {
-    const d = damage(lane.strength, lane.damage, enemy.stats.defense, enemy.armor.armor, rnd);
+  if (rnd() < hitChance(lane.speed, enemy.stats.dexterity * onHim)) {
+    const d = damage(lane.strength, lane.damage, enemy.stats.defense * onHim, enemy.armor.armor, rnd);
     enemy.hp = Math.max(0, enemy.hp - d.dmg);
-    say(state, seat.name + " swings the " + lane.name + " at " + enemy.name + " for " + d.dmg +
-      (d.crit ? " (critical)" : "") + ".", "hit");
+    say(state, seat.name + " swings the " + lane.name + " into " + d.label + " of " + enemy.name +
+      " for " + d.dmg + (d.crit ? " (critical)" : "") + ".", "hit");
     if (enemy.hp <= 0) state.lastHit = seat.seat;
   } else {
     say(state, seat.name + " swings the " + lane.name + " and misses " + enemy.name + ".", "miss");
@@ -223,8 +266,8 @@ function enemyMove(state, rnd) {
   if (rnd() < chance) {
     const d = damage(enemy.stats.strength, enemy.weapon.damage, seat.stats.defense, seat.armor.armor, rnd);
     seat.hp = Math.max(0, seat.hp - d.dmg);
-    say(state, enemy.name + " turns on " + seat.name + " for " + d.dmg +
-      (d.crit ? " (critical)" : "") + ".", "hit");
+    say(state, enemy.name + " turns on " + seat.name + " and catches them in " + d.label +
+      " for " + d.dmg + (d.crit ? " (critical)" : "") + ".", "hit");
     if (seat.hp <= 0) {
       seat.down = true;
       say(state, seat.name + " goes down in the street.", "down");

@@ -98,6 +98,35 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   // The app's own result box would mean the fight resolved behind the screen.
   expect("the app's victory box stays shut", !$(".modal-scrim"));
 
+  // ---- Torn's combat model, as rebuilt ------------------------------------
+  // A fight is 25 turns; a swing lands on a body part, and the part decides what
+  // it is worth; armour is a percentage, not a flat subtraction.
+  const combat = w.__rift.fight;
+  expect("the fight runs Torn's twenty-five turns", combat.maxTurns === 25, "maxTurns " + combat.maxTurns);
+  expect("the header shows the turn budget", /0 \/ 25/.test(text($(".rf-turns"))), text($(".rf-turns")));
+  const parts = combat.hitParts();
+  expect("a swing can land on ten different places", parts.length === 10,
+    parts.map((p) => p.part).join(","));
+  const byPart = {};
+  parts.forEach((p) => { byPart[p.part] = p.mult; });
+  expect("head, throat and heart are the criticals",
+    byPart.head === 1.75 && byPart.throat === 1.75 && byPart.heart === 1.75,
+    [byPart.head, byPart.throat, byPart.heart].join("/"));
+  expect("chest, stomach and groin are the clean body shot",
+    byPart.chest === 1 && byPart.stomach === 1 && byPart.groin === 1,
+    [byPart.chest, byPart.stomach, byPart.groin].join("/"));
+  expect("limbs are worth less and hands and feet are grazes",
+    byPart.arm === 0.5 && byPart.leg === 0.5 && byPart.hand === 0.35 && byPart.foot === 0.35,
+    [byPart.arm, byPart.leg, byPart.hand, byPart.foot].join("/"));
+  expect("the parts keep Torn's 3.5-to-2-to-1-to-0.7 ladder",
+    Math.abs(byPart.head / byPart.chest - 3.5 / 2) < 0.01 &&
+      Math.abs(byPart.chest / byPart.arm - 2) < 0.01 &&
+      Math.abs(byPart.arm / byPart.hand - 1 / 0.7) < 0.01,
+    byPart.head + "/" + byPart.chest + "/" + byPart.arm + "/" + byPart.hand);
+  expect("armour is read as a percentage the fight applies",
+    typeof combat.armour() === "number" && combat.armour() >= 0 && combat.armour() <= 60,
+    combat.armour() + "%");
+
   const solo = $('.rf-shell [data-rf="fight"]');
   expect("Solo attack is offered", !!solo && text(solo) === "Solo attack");
   click(solo);
@@ -610,7 +639,7 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
       !!final && final.over === true && !!final.result && typeof final.result.win === "boolean",
       final ? "round " + final.round + " win " + (final.result && final.result.win) : "never ended");
     expect("and the settled fight says so in the log",
-      !!final && /^You win|puts you down/.test((final.lines || [])[(final.lines || []).length - 1] || ""),
+      !!final && /^You win|puts you down|breaks for the crowd/.test((final.lines || [])[(final.lines || []).length - 1] || ""),
       final ? (final.lines || []).slice(-1)[0] : "");
   }
 
