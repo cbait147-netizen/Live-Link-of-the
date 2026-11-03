@@ -380,6 +380,16 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   // is not a fighter - the log and the one button that starts or ends it - sits
   // under them, full width, in that order.
   const sheet = $("#rift-fight-style").textContent;
+  // A stylesheet with one unclosed brace silently swallows every rule after it,
+  // which is how the six boxes once stacked one per row. Count the braces.
+  expect("the fight stylesheet is balanced",
+    (sheet.match(/{/g) || []).length === (sheet.match(/}/g) || []).length,
+    (sheet.match(/{/g) || []).length + " open, " + (sheet.match(/}/g) || []).length + " close");
+  expect("and the chip bar is clipped by its own track, not the page",
+    /\.rf-track\{[^}]*position:relative/.test(sheet), (sheet.match(/\.rf-track\{[^}]*\}/) || ["missing"])[0]);
+  expect("the armour strip is a three-column grid",
+    /\.rf-armour-set\{display:grid;grid-template-columns:repeat\(3/.test(sheet),
+    (sheet.match(/\.rf-armour-set\{[^}]*\}/) || ["missing"])[0]);
   expect("the action box sits directly under the duel",
     !!$(".rf-shell > .rf-duel") && !!$(".rf-shell > .rf-foot") &&
       $(".rf-shell > .rf-duel").nextElementSibling === $(".rf-shell > .rf-foot"),

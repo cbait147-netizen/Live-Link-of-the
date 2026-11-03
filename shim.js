@@ -6035,34 +6035,38 @@
       "  background:linear-gradient(180deg,#101319,#0b0d12);}",
       ".rf-shell [hidden]{display:none !important;}",
       // ---- bar -------------------------------------------------------------
-      ".rf-head{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:8px;padding:7px 10px;",
+      ".rf-head{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:6px;padding:6px 8px;",
       "  background:linear-gradient(100deg,rgba(255,107,44,.34) 0%,rgba(21,24,31,.97) 58%);",
       "  border-bottom:1px solid rgba(255,107,44,.45);box-shadow:inset 3px 0 0 var(--accent,#ff6b2c);}",
       ".rf-title{min-width:0;flex:1 1 auto;}",
-      ".rf-eyebrow{display:block;font-size:9px;letter-spacing:.16em;text-transform:uppercase;color:#cfc4b8;}",
-      ".rf-title h2{margin:0;font-family:'Barlow Condensed',sans-serif;font-size:18px;letter-spacing:.05em;",
+      ".rf-eyebrow{display:block;font-size:8.5px;letter-spacing:.12em;text-transform:uppercase;color:#cfc4b8;",
+      "  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}",
+      ".rf-title h2{margin:0;font-family:'Barlow Condensed',sans-serif;font-size:16px;letter-spacing:.04em;",
       "  text-transform:uppercase;color:var(--accent-2,#ffb347);line-height:1.05;",
       "  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}",
       ".rf-grow{flex:1 1 auto;}",
       ".rf-mid{display:flex;align-items:center;gap:6px;}",
       ".rf-vs{font-family:'Barlow Condensed',sans-serif;font-size:13px;letter-spacing:.14em;color:#7f8592;}",
       ".rf-odds{text-align:center;line-height:1;}",
-      ".rf-odds b{display:block;font-family:'Barlow Condensed',sans-serif;font-size:18px;line-height:1;color:#ffb347;}",
-      ".rf-odds span{font-size:8px;letter-spacing:.14em;text-transform:uppercase;color:#8b8f9a;}",
+      ".rf-odds b{display:block;font-family:'Barlow Condensed',sans-serif;font-size:16px;line-height:1;color:#ffb347;",
+      "  white-space:nowrap;}",
+      ".rf-odds span{font-size:7.5px;letter-spacing:.12em;text-transform:uppercase;color:#8b8f9a;white-space:nowrap;}",
       ".rf-smoke{padding:2px 6px;border-radius:5px;background:rgba(200,210,225,.14);text-align:center;}",
       ".rf-smoke b{display:block;font-family:'Barlow Condensed',sans-serif;font-size:13px;line-height:1;color:#e9eef6;}",
       ".rf-smoke span{font-size:7.5px;letter-spacing:.12em;text-transform:uppercase;color:#9aa3b2;}",
       ".rf-clock{display:flex;flex-direction:column;align-items:flex-end;line-height:1.05;}",
-      ".rf-clock span{font-size:8.5px;letter-spacing:.12em;text-transform:uppercase;color:#cfc4b8;}",
+      ".rf-clock span{font-size:8px;letter-spacing:.1em;text-transform:uppercase;color:#cfc4b8;}",
       ".rf-clock b{font-family:'Barlow Condensed',sans-serif;font-size:18px;color:#ffd9a1;letter-spacing:.04em;}",
-      ".rf-turns{display:flex;flex-direction:column;align-items:flex-end;line-height:1.05;margin-right:14px;}",
+      ".rf-turns{display:flex;flex-direction:column;align-items:flex-end;line-height:1.05;margin-right:10px;",
+      "  flex:0 0 auto;}",
       ".rf-turns span{font-size:8.5px;letter-spacing:.12em;text-transform:uppercase;color:#cfc4b8;}",
-      ".rf-turns b{font-family:'Barlow Condensed',sans-serif;font-size:18px;color:#ffb397;letter-spacing:.04em;}",
+      ".rf-turns b{font-family:'Barlow Condensed',sans-serif;font-size:16px;color:#ffb397;letter-spacing:.04em;",
+      "  white-space:nowrap;}",
       ".rf-turns.is-low b{color:#ff5a4d;}",
       ".rf-clock.is-low b{color:#ff5a4d;}",
-      ".rf-cost{display:flex;flex-direction:column;align-items:flex-end;line-height:1.05;}",
-      ".rf-cost span{font-size:8.5px;letter-spacing:.12em;text-transform:uppercase;color:#cfc4b8;}",
-      ".rf-cost b{font-family:'Barlow Condensed',sans-serif;font-size:17px;color:#ffd9a1;}",
+      ".rf-cost{display:flex;flex-direction:column;align-items:flex-end;line-height:1.05;flex:0 0 auto;}",
+      ".rf-cost span{font-size:8px;letter-spacing:.1em;text-transform:uppercase;color:#cfc4b8;}",
+      ".rf-cost b{font-family:'Barlow Condensed',sans-serif;font-size:16px;color:#ffd9a1;white-space:nowrap;}",
       ".rf-x{width:30px;height:30px;flex:0 0 auto;border-radius:8px;background:rgba(0,0,0,.3);",
       "  border:1px solid rgba(255,255,255,.18);color:#ffd9a1;font-size:15px;line-height:1;}",
       ".rf-x:hover{background:rgba(255,255,255,.1);}",
@@ -6091,8 +6095,11 @@
       ".rf-vitals{display:flex;align-items:center;gap:6px;font-size:10px;color:#c9ced9;}",
       ".rf-vitals b{font-family:'Barlow Condensed',sans-serif;font-size:12px;color:#fff;letter-spacing:.03em;}",
       ".rf-namebar .rf-vitals{grid-area:life;flex-direction:column;align-items:stretch;gap:2px;}",
-      ".rf-track{display:block;width:100%;height:7px;border-radius:4px;background:rgba(0,0,0,.55);",
-      "  box-shadow:inset 0 0 0 1px rgba(255,255,255,.07);overflow:hidden;}",
+      // The track is the chip bar's own box: the chip is absolutely placed, and
+      // without this it anchors to the page instead, painting a bar the height of
+      // the whole fight screen over everything.
+      ".rf-track{position:relative;display:block;width:100%;height:7px;border-radius:4px;",
+      "  background:rgba(0,0,0,.55);box-shadow:inset 0 0 0 1px rgba(255,255,255,.07);overflow:hidden;}",
       ".rf-fill{position:relative;display:block;height:100%;border-radius:4px;",
       "  background:linear-gradient(90deg,#3fa867,#8fd6a4);transition:width .35s ease;}",
       // The chip bar: the life you just lost is shown in red behind the bar and
@@ -6388,7 +6395,8 @@
           '<p class="rf-reason"' + (preview.ready ? " hidden" : "") + ">" + esc(preview.reason) + "</p>" +
           '<p class="rf-turn" hidden></p>' +
           '<p class="rf-hint">Each lane shows what you have equipped in it, and the orange edge marks the one that deals the damage. ' +
-            "The boxes under Armour are the suit off the shelf, the coat the armory made you and the five pieces under it. " +
+            "The six boxes under Armour are the suit, helmet, chest, gloves, boots and trousers: the coat the armory " +
+            "made you or the suit off the shelf in the first one, three boxes to a row. " +
             "Swing a lane, throw your temp item, and watch the two bars.</p>" +
         "</section>" +
       "</div></div>";
