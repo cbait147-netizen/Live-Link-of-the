@@ -2794,7 +2794,8 @@
       cover: coverSecs(fightLive.coverUntil), coverMs: SMOKE_MS,
       theirCover: coverSecs(fightLive.theirCoverUntil),
       coverUntil: fightLive.coverUntil, theirCoverUntil: fightLive.theirCoverUntil,
-      crits: fightLive.crits || 0, theirCrits: fightLive.theirCrits || 0,
+      critDmg: fightLive.critDmg || 0, theirCritDmg: fightLive.theirCritDmg || 0,
+      critSeq: fightLive.critSeq || 0, theirCritSeq: fightLive.theirCritSeq || 0,
       theirTemp: fightLive.theirTemp, theirThrown: fightLive.theirThrown,
       lanes: fightLanes(s),
       effects: fightMarks(), effect: fightEffectLabel(),
@@ -2824,7 +2825,8 @@
     p.stats.attacks += 1;
     fightLive = {
       rivalId: rival.id, round: 0, endsAt: 0,
-      coverUntil: 0, theirCoverUntil: 0, crits: 0, theirCrits: 0,
+      coverUntil: 0, theirCoverUntil: 0, critDmg: 0, theirCritDmg: 0,
+      critSeq: 0, theirCritSeq: 0,
       theirArmour: rival.armor || "", lastPart: "", 
       theirCover: 0, theirTemp: rival.temp || "", theirThrown: false,
       hp: p.life, maxHp: maxLife(s),
@@ -2949,7 +2951,7 @@
         var bd = fightDamage(best.strength, best.damage, rival.stats.defense, theirSuit.armor || 0,
           armourShare(s, "them"));
         fightLive.theirHp -= bd.dmg;
-        if (bd.mult >= 1.5) fightLive.crits += 1;
+        if (bd.mult >= 1.5) { fightLive.critDmg = bd.dmg; fightLive.critSeq += 1; }
         out.lines.push("You catch " + rival.name + " in " + bd.label + " with the " + best.name +
           " for " + bd.dmg + (bd.mult >= 1.5 ? " (critical)" : "") + ".");
       } else {
@@ -2977,7 +2979,7 @@
     if (Math.random() < fightHitChance(rival.stats.speed * (1 + (marks.them.speed || 0)),
         pDex * (1 + (marks.me.dexterity || 0)))) {
       fightLive.hp -= t.dmg;
-      if (t.mult >= 1.5) fightLive.theirCrits += 1;
+      if (t.mult >= 1.5) { fightLive.theirCritDmg = t.dmg; fightLive.theirCritSeq += 1; }
       out.lines.push(rival.name + " catches you in " + t.label + " for " + t.dmg +
         (t.mult >= 1.5 ? " (critical)" : "") + ".");
     } else {
@@ -3016,7 +3018,7 @@
         var d = fightDamage(lane.strength, lane.damage, rival.stats.defense,
           (ITEMS[rival.armor] || {}).armor || 0, armourShare(s, "them"));
         fightLive.theirHp -= d.dmg;
-        if (d.mult >= 1.5) fightLive.crits += 1;
+        if (d.mult >= 1.5) { fightLive.critDmg = d.dmg; fightLive.critSeq += 1; }
         fightLive.lastPart = d.part;
         fightSay("You swing the " + lane.name + " into " + d.label + " for " + d.dmg +
           (d.mult >= 1.5 ? " (critical)" : "") + ".");
@@ -6158,8 +6160,9 @@
       ".rf-eff-note.is-up{color:#8fd6a4;}",
       ".rf-eff-note.is-down{color:#ff8f83;}",
       // ---- the crit strip at the foot of each half -------------------------
-      // One number, in the middle of the strip: the criticals that fighter has
-      // landed. No label, no winnings - the glow is what says a hit mattered.
+      // One number, in the middle of the strip: the damage that fighter's last
+      // critical did. A newer crit overwrites it - this is not a tally. No
+      // label, no winnings - the glow is what says a crit has just landed.
       ".rf-tally{display:flex;align-items:center;justify-content:center;margin-top:auto;",
       "  padding:4px 8px 6px;min-height:46px;}",
       ".rf-tally b{font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:32px;",
@@ -6337,10 +6340,11 @@
           '<div class="rf-stat"><b>Power</b><span data-power="1">' + num(powerShown(side)) + "</span></div>" +
         "</div>" + effectLine(side) +
       "</div>" +
-      // The strip at the foot is a count of criticals and nothing else: one
-      // figure, centred, lit in the card's own colour.
-      '<div class="rf-tally" title="Critical hits landed">' +
-        '<b data-rf="' + (kind === "me" ? "crits" : "theirCrits") + '" aria-label="Critical hits">0</b>' +
+      // The strip at the foot is the last critical's damage and nothing else:
+      // one figure, centred, lit in the card's own colour, swapped the moment a
+      // newer crit lands on that side.
+      '<div class="rf-tally" title="Last critical damage">' +
+        '<b data-rf="' + (kind === "me" ? "critDmg" : "theirCritDmg") + '" aria-label="Last critical damage">0</b>' +
       "</div>" +
     "</article>";
   }
@@ -6800,23 +6804,26 @@
     box.className = "rf-turns" + (cap - used <= 5 ? " is-low" : "");
   }
 
-  /* A crit that has just landed flashes: the figure is put in, then the strip
-     is keyed so the glow pops instead of the number changing quietly. */
-  function critCount(node, n) {
+  /* The strip carries one figure: the damage of the last crit that landed on
+     that side. It is replaced, never added to. The count of crits is kept apart
+     from the figure only so a crit for the same damage as the one before it
+     still flashes - the strip has to show that a new one landed. */
+  function critFigure(node, n, seq) {
     if (!node) return;
     var next = Math.max(0, Math.round(n || 0));
-    if (node.textContent === String(next)) return;
-    var grew = next > (Number(node.textContent) || 0);
-    node.textContent = next;
-    if (!grew || !next) return;
+    var mark = String(seq == null ? "" : seq);
+    var fresh = node.getAttribute("data-crit") !== mark;
+    if (node.textContent !== String(next)) node.textContent = next;
+    node.setAttribute("data-crit", mark);
+    if (!fresh || !next) return;
     node.classList.remove("is-hit");
     void node.offsetWidth;
     node.classList.add("is-hit");
   }
   function paintTally(view) {
     if (!shell || !view) return;
-    critCount(el('.rf-side.is-me [data-rf="crits"]', shell), view.crits);
-    critCount(el('.rf-side.is-them [data-rf="theirCrits"]', shell), view.theirCrits);
+    critFigure(el('.rf-side.is-me [data-rf="critDmg"]', shell), view.critDmg, view.critSeq);
+    critFigure(el('.rf-side.is-them [data-rf="theirCritDmg"]', shell), view.theirCritDmg, view.theirCritSeq);
   }
 
   /* A temp item is spent the moment it is thrown, so the box it was carried in

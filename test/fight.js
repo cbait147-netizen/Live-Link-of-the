@@ -96,7 +96,7 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   // The two strips at the foot of the cards are crit counters: one figure in the
   // middle, no label, no winnings, no log.
   const strip = (side) => $(".rf-side.is-" + side + " .rf-tally");
-  const stripNum = (side) => text($(".rf-side.is-" + side + ' [data-rf="' + (side === "me" ? "crits" : "theirCrits") + '"]'));
+  const stripNum = (side) => text($(".rf-side.is-" + side + ' [data-rf="' + (side === "me" ? "critDmg" : "theirCritDmg") + '"]'));
   expect("both strips start at zero", stripNum("me") === "0" && stripNum("them") === "0",
     stripNum("me") + " / " + stripNum("them"));
   expect("and each shows the number alone", text(strip("me")) === "0" && text(strip("them")) === "0",
@@ -768,9 +768,9 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
         !((((after.result || {}).effects || {}).me || {}).speed) &&
           !((((after.result || {}).effects || {}).them || {}).dexterity),
         JSON.stringify((after.result || {}).effects || {}));
-      expect("a crit that landed is counted on the strip that owns it",
-        typeof (after.result || {}).crits === "number" && typeof (after.result || {}).theirCrits === "number",
-        "crits " + (after.result || {}).crits + " / " + (after.result || {}).theirCrits);
+      expect("a crit that landed leaves its damage on the strip that owns it",
+        typeof (after.result || {}).critDmg === "number" && typeof (after.result || {}).theirCritDmg === "number",
+        "damage " + (after.result || {}).critDmg + " / " + (after.result || {}).theirCritDmg);
     }
   }
 
@@ -1232,18 +1232,47 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
       if (lane) click(lane);
       await wait(520);
       w.Math.random = realRandom3;
-      const mineCrit = text($('.rf-side.is-me [data-rf="crits"]'));
-      const theirCrit = text($('.rf-side.is-them [data-rf="theirCrits"]'));
-      expect("a critical lands and the strip counts it", Number(mineCrit) >= 1, mineCrit);
-      expect("the defender's strip counts theirs", Number(theirCrit) >= 1, theirCrit);
+      const critStrip = (side) => text($('.rf-side.is-' + side + ' [data-rf="' + (side === "me" ? "critDmg" : "theirCritDmg") + '"]'));
+      // Every crit the log has on one side, as the damage figures it reports.
+      const critLog = (mine) => $$(".rf-log .rf-rows li").map(text)
+        .filter((t) => /\(critical\)/.test(t) && (mine ? /^You\b/.test(t) : !/^You\b/.test(t)))
+        .map((t) => Number((t.match(/for (\d+)\b/) || [])[1]) || 0)
+        .filter((n) => n > 0);
+      const mineCrit = critStrip("me");
+      const theirCrit = critStrip("them");
+      expect("a critical lands and its damage goes in the strip", critLog(true).indexOf(Number(mineCrit)) !== -1,
+        mineCrit + " vs log " + critLog(true).join(","));
+      expect("the defender's strip takes the damage of theirs", critLog(false).indexOf(Number(theirCrit)) !== -1,
+        theirCrit + " vs log " + critLog(false).join(","));
       expect("both strips show the number and nothing else",
         /^\d+$/.test(mineCrit) && /^\d+$/.test(theirCrit) &&
           /^\d+$/.test(text($(".rf-side.is-me .rf-tally"))) &&
           /^\d+$/.test(text($(".rf-side.is-them .rf-tally"))),
         mineCrit + " | " + theirCrit);
       expect("the crit lights the strip it belongs to",
-        $('.rf-side.is-me [data-rf="crits"]').classList.contains("is-hit"),
-        $('.rf-side.is-me [data-rf="crits"]').className);
+        $('.rf-side.is-me [data-rf="critDmg"]').classList.contains("is-hit"),
+        $('.rf-side.is-me [data-rf="critDmg"]').className);
+      // A second exchange on the same pinned dice: two crits land on each side,
+      // which is where a running total would show itself. The strip has to hold
+      // the newer figure alone.
+      const realNow4 = w.Date.now;
+      w.Date.now = () => realNow4() + 20000;
+      w.Math.random = () => 0.05;
+      const again = $(".rf-side.is-me .rf-gear > .rf-gearbox.is-live");
+      if (again) click(again);
+      await wait(520);
+      w.Math.random = realRandom3;
+      w.Date.now = realNow4;
+      const mineLog = critLog(true), theirLog = critLog(false);
+      const sum = (a) => a.reduce((x, y) => x + y, 0);
+      expect("a second crit on each side replaces the figure instead of adding to it",
+        mineLog.length > 1 && theirLog.length > 1 &&
+          critStrip("me") === String(mineLog[mineLog.length - 1]) &&
+          Number(critStrip("me")) !== sum(mineLog) &&
+          critStrip("them") === String(theirLog[theirLog.length - 1]) &&
+          Number(critStrip("them")) !== sum(theirLog),
+        "mine " + critStrip("me") + " of " + mineLog.join("+") +
+          ", theirs " + critStrip("them") + " of " + theirLog.join("+"));
     }
   }
 
