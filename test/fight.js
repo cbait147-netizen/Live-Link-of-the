@@ -293,51 +293,48 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   click($$(".row")[0]);
   await wait(250);
 
-  const suit = $$(".rf-side.is-me .rf-armour-set > .rf-gearbox");
-  // Both kinds of armour load here: the suit bought off a shelf, the coat from
-  // the armory and the five pieces under it. Whatever sits in one of these
-  // boxes is armour, so the word above them labels the strip and every box
-  // names its own piece.
-  expect("the armour strip is seven boxes: the shop suit, the coat and five set pieces",
-    suit.length === 7, suit.length + " boxes");
-  expect("one box per piece, in order",
-    $$(".rf-side.is-me .rf-armour-set .rf-gearbox-label").map(text).join("|") ===
-      "Shop suit|Suit|Helmet|Chest|Gloves|Boots|Trousers",
-    $$(".rf-side.is-me .rf-armour-set .rf-gearbox-label").map(text).join("|"));
-  expect("the armour sits under the portrait, in one block with it",
-    !!$(".rf-side.is-me .rf-figure .rf-armour-set"), "in the figure column");
+  // No armour boxes any more: the pieces are worn. Three pieces are equipped,
+  // so three layers stand on the fighter, each in the place that piece belongs.
+  const doll = $(".rf-side.is-me .rf-doll");
+  expect("the fighter is a body with pieces drawn on it",
+    !!$(".rf-side.is-me .rf-doll > .rf-body"), "body");
+  expect("no armour is listed in boxes any more",
+    $$(".rf-armour-set").length === 0 && $$(".rf-side.is-me .rf-figure .rf-gearbox").length === 0,
+    $$(".rf-armour-set").length + " strips");
+  expect("the three equipped pieces are three layers on the body",
+    $$(".rf-side.is-me .rf-doll > .rf-worn").length === 3,
+    $$(".rf-side.is-me .rf-doll > .rf-worn").length + " layers");
+  expect("every layer actually draws its piece",
+    $$(".rf-side.is-me .rf-doll > .rf-worn svg").length === 3,
+    $$(".rf-side.is-me .rf-doll > .rf-worn svg").length + " drawings");
+  expect("the layers are placed on the fighter, not stacked in a list",
+    $$(".rf-side.is-me .rf-doll > .rf-worn").every((el) => /left|right/.test(el.getAttribute("style")) && /top/.test(el.getAttribute("style"))),
+    "positioned");
+  const helmetLayer = $$(".rf-side.is-me .rf-doll > .rf-worn").find((el) => /top:1%/.test(el.getAttribute("style")));
+  expect("the helmet layer sits on the head, above the chest layer",
+    !!helmetLayer && /width:38%/.test(helmetLayer.getAttribute("style")),
+    helmetLayer && helmetLayer.getAttribute("style"));
+  expect("a worn layer keeps its tier colour as a glow",
+    $$(".rf-side.is-me .rf-doll > .rf-worn").every((el) => /--gc:/.test(el.getAttribute("style"))),
+    "tier colours");
+  expect("worn pieces come after the body, so they draw over it",
+    doll && doll.children[0].classList.contains("rf-body") &&
+      Array.from(doll.children).slice(1).every((el) => el.classList.contains("rf-worn")),
+    doll && doll.children.length + " children");
+  expect("the word above the panel still counts what is worn",
+    /\d \/ 7/.test(text($(".rf-side.is-me .rf-armour"))), text($(".rf-side.is-me .rf-armour")));
+  expect("and it no longer names a jacket",
+    !/Jacket|Vest|Riot|Exo/i.test(text($(".rf-side.is-me .rf-armour"))), text($(".rf-side.is-me .rf-armour")));
   expect("the picture comes before the lanes in each half",
     !!$(".rf-side.is-me .rf-figure") && !!$(".rf-side.is-me .rf-gear") &&
       $(".rf-side.is-me .rf-body").children[0] === $(".rf-side.is-me .rf-figure"),
     $(".rf-side.is-me .rf-body").children[0].className);
-  expect("every box is compact, so seven of them fit",
-    suit.every((b) => b.classList.contains("is-compact")),
-    "compact boxes");
-  expect("three worn pieces fill their own boxes", suit.filter((b) => b.classList.contains("is-gear")).length === 3,
-    suit.filter((b) => b.classList.contains("is-gear")).length + " worn");
-  expect("a worn armour piece is drawn as itself, tinted by its tier",
-    $$(".rf-side.is-me .rf-armour-set .rf-gearbox-art image").length === 3,
-    $$(".rf-side.is-me .rf-armour-set .rf-gearbox-art image").length + " pictures");
-  expect("the helmet box names the equipped helmet", /Scrap Helm/.test(text(suit[2])), text(suit[2]));
-  expect("the chest box names the equipped chest", /Aegis Bastion/.test(text(suit[3])), text(suit[3]));
-  expect("the boxes carry each piece's share of the suit, not the whole suit",
-    /\+?3% def/.test(text(suit[2])) || /def/.test(text(suit[2])), text(suit[2]));
-  expect("an empty slot says so instead of guessing",
-    suit[4].classList.contains("is-empty") && suit[6].classList.contains("is-empty") &&
-      /Empty/.test(text(suit[4])), text(suit[4]));
-  expect("the word above the strip labels the boxes, it does not name a jacket",
-    !/Jacket|Vest|Riot|Exo/i.test(text($(".rf-side.is-me .rf-armour"))) &&
-      /Armour/.test(text($(".rf-side.is-me .rf-armour"))),
-    text($(".rf-side.is-me .rf-armour")));
-  expect("and it counts how much of the strip is worn",
-    /\d \/ 7/.test(text($(".rf-side.is-me .rf-armour"))), text($(".rf-side.is-me .rf-armour")));
-  expect("an empty shop suit box is one of the seven, not a missing row",
-    suit[0].classList.contains("is-empty") && /Shop suit/.test(text(suit[0])), text(suit[0]));
-  expect("the armory suit has its own box beside the shop suit, and it is empty until worn",
-    suit[1].classList.contains("is-empty") && /Suit/.test(text(suit[1])), text(suit[1]));
-  expect("the target's six armory boxes are all empty",
-    $$(".rf-side.is-them .rf-armour-set > .rf-gearbox").slice(1).every((b) => b.classList.contains("is-empty")),
-    $$(".rf-side.is-them .rf-armour-set > .rf-gearbox").length + " boxes");
+  expect("the weapon lanes are still boxes, four of them",
+    $$(".rf-side.is-me .rf-gear > .rf-gearbox").length === 4,
+    $$(".rf-side.is-me .rf-gear > .rf-gearbox").length + " boxes");
+  expect("the target wears nothing, so no layers stand on the target",
+    $$(".rf-side.is-them .rf-doll > .rf-worn").length === 0,
+    $$(".rf-side.is-them .rf-doll > .rf-worn").length + " layers");
 
   // The reference has no footer: the two halves fill the page. Everything that
   // is not a fighter - the log and the one button that starts or ends it - sits
@@ -915,13 +912,13 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   expect("and shows the suit they walked in with",
     person.armor ? (!!theirCard.armour && theirCard.armourValue > 0) : (!theirCard.armour && !theirCard.armourValue),
     (theirCard.armour || "none") + " ARM " + theirCard.armourValue);
-  const themSuit = $$(".rf-side.is-them .rf-armour-set > .rf-gearbox")[0];
-  expect("the suit is in the first of the boxes under the word",
-    /Armour/.test(text($(".rf-side.is-them .rf-armour"))) && !!themSuit &&
-      (theirCard.armour
-        ? text(themSuit).indexOf(theirCard.armour) !== -1
-        : themSuit.classList.contains("is-empty")),
-    text(themSuit));
+  // The target walks in wearing nothing from the armory, so their fighter is a
+  // bare body and the count under the word says so.
+  expect("their fighter stands bare when they own no armour",
+    /Armour/.test(text($(".rf-side.is-them .rf-armour"))) &&
+      /0 \/ 7/.test(text($(".rf-side.is-them .rf-armour"))) &&
+      $$(".rf-side.is-them .rf-doll > .rf-worn").length === 0,
+    text($(".rf-side.is-them .rf-armour")));
   if ($(".rf-x")) { click($(".rf-x")); await wait(160); }
 
   // Losing is a reason to leave. Their break is the same roll yours is, and a

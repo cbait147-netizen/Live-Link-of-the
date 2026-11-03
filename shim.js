@@ -5835,15 +5835,26 @@
       "  border-bottom:1px solid rgba(255,107,44,.3);}",
       ".rf-side.is-them .rf-banner{color:#dbe6f5;border-color:rgba(90,116,158,.4);background:rgba(90,116,158,.16);}",
       // ---- body: portrait on one side, the four lanes on the other ---------
-      ".rf-body{display:grid;grid-template-columns:1fr 122px;gap:5px;padding:5px;}",
+      ".rf-body{display:grid;grid-template-columns:minmax(0,1fr) clamp(96px,34%,132px);",
+      "  gap:5px;padding:5px;flex:1 1 auto;min-height:0;}",
       ".rf-figure{display:flex;flex-direction:column;gap:4px;min-width:0;}",
-      ".rf-portrait{position:relative;flex:1 1 auto;min-height:104px;display:flex;align-items:flex-end;",
-      "  justify-content:center;padding:4px 0 6px;border-radius:7px;overflow:hidden;",
-      "  background:radial-gradient(70% 62% at 50% 34%,rgba(255,255,255,.07),rgba(0,0,0,.34));",
-      "  box-shadow:inset 0 0 0 1px rgba(255,255,255,.05);}",
-      ".rf-portrait svg{width:88px;height:132px;display:block;fill:currentColor;color:#2c323e;",
-      "  filter:drop-shadow(0 0 10px var(--fc,rgba(255,255,255,.14)));}",
-      ".rf-side.is-them .rf-portrait svg{color:#333b49;}",
+      // The body panel: the reference's tall stage, faint hazard stripes, a warm
+      // pool of light at the feet. The fighter stands in it and the worn pieces
+      // are drawn on the fighter.
+      ".rf-portrait{position:relative;flex:1 1 auto;min-height:158px;overflow:hidden;border-radius:6px;",
+      "  background:repeating-linear-gradient(135deg,rgba(255,255,255,.016) 0 5px,transparent 5px 11px),",
+      "  radial-gradient(64% 30% at 50% 101%,rgba(255,140,60,.26),transparent 72%),",
+      "  radial-gradient(90% 70% at 50% 34%,rgba(255,255,255,.05),transparent 74%),#0c1015;",
+      "  box-shadow:inset 0 0 0 1px rgba(255,255,255,.045);}",
+      // the doll is exactly the body's own proportions, so a worn piece can be
+      // placed as a percentage of the fighter rather than of the panel
+      ".rf-doll{position:absolute;left:50%;bottom:4%;height:94%;aspect-ratio:64/120;",
+      "  transform:translateX(-50%);}",
+      ".rf-doll > .rf-body{position:absolute;inset:0;width:100%;height:100%;fill:#242b36;",
+      "  filter:drop-shadow(0 0 14px var(--fc,rgba(255,255,255,.10)));}",
+      ".rf-doll > .rf-worn{position:absolute;display:block;pointer-events:none;}",
+      ".rf-doll > .rf-worn svg{width:100%;height:100%;display:block;",
+      "  filter:drop-shadow(0 2px 3px rgba(0,0,0,.75)) drop-shadow(0 0 7px var(--gc,rgba(255,255,255,.18)));}",
       ".rf-portrait .rf-hitmark{position:absolute;top:34%;left:38%;width:7px;height:7px;border-radius:50%;",
       "  background:#ff5a4d;box-shadow:0 0 8px rgba(255,90,77,.9);}",
       ".rf-figure .rf-vitals{padding:0 2px;}",
@@ -5853,13 +5864,22 @@
       "  font-size:11px;letter-spacing:.04em;color:#ffb347;}",
       ".rf-side.is-them .rf-armour em{color:#9fc0e8;}",
       // lanes: the label plate on top, the thing drawn large, the numbers under
-      ".rf-gear{display:flex;flex-direction:column;gap:4px;min-width:0;}",
-      ".rf-gearbox{position:relative;display:grid;grid-template-columns:1fr;grid-template-rows:auto 1fr auto;",
-      "  gap:1px;padding:4px 5px 5px;background:#151922;border:1px solid #262a34;border-radius:7px;min-width:0;}",
-      ".rf-gearbox-label{justify-self:start;padding:0 5px;border-radius:3px;background:#2a2f39;",
-      "  font-size:7.5px;letter-spacing:.1em;text-transform:uppercase;color:#c9ced9;white-space:nowrap;}",
-      ".rf-gearbox-art{display:flex;align-items:center;justify-content:center;height:38px;}",
-      ".rf-gearbox-art svg{width:38px;height:38px;display:block;}",
+      ".rf-gear{display:grid;grid-auto-rows:1fr;gap:4px;min-width:0;min-height:0;}",
+      ".rf-gearbox{position:relative;display:grid;grid-template-columns:1fr;",
+      "  grid-template-rows:10px auto 1fr auto;gap:1px;padding:2px 4px 4px;background:#141922;",
+      "  border:1px solid #262c36;border-radius:5px;min-width:0;overflow:hidden;}",
+      // two studs either side of the band, exactly where the reference has them
+      ".rf-gearbox::before{content:'';display:block;height:10px;",
+      "  background:radial-gradient(circle at 4px 50%,#59616f 2px,transparent 2.6px),",
+      "    radial-gradient(circle at 12px 50%,#59616f 2px,transparent 2.6px),",
+      "    radial-gradient(circle at calc(100% - 4px) 50%,#59616f 2px,transparent 2.6px),",
+      "    radial-gradient(circle at calc(100% - 12px) 50%,#59616f 2px,transparent 2.6px);",
+      "  background-repeat:no-repeat;}",
+      ".rf-gearbox-label{justify-self:center;padding:1px 9px;border-radius:0 0 7px 7px;",
+      "  background:#2b313b;box-shadow:0 1px 2px rgba(0,0,0,.5);",
+      "  font-size:7.5px;letter-spacing:.09em;text-transform:uppercase;color:#c9ced9;white-space:nowrap;}",
+      ".rf-gearbox-art{display:flex;align-items:center;justify-content:center;min-height:30px;padding:2px 0;}",
+      ".rf-gearbox-art svg{width:100%;height:100%;max-height:52px;max-width:96%;display:block;}",
       ".rf-gearbox-foot{display:flex;align-items:baseline;gap:4px;min-width:0;}",
       ".rf-gearbox-name{min-width:0;font-size:10px;color:#e6e2da;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}",
       ".rf-gearbox-note{margin-left:auto;flex:0 0 auto;font-family:'Barlow Condensed',sans-serif;",
@@ -6026,9 +6046,38 @@
     return fn ? fn(key, 46) : "";
   }
 
-  /* The portrait is where the reference puts the fighter, and it is how the
-     gear gets a face: one silhouette, lit in the colour of the best tier worn,
-     with a hit marker on it while the bar is under half. */
+  /* The fighter is a paper doll, the way the reference does it: a body, and the
+     worn pieces drawn onto it at the place they belong, in the colour of their
+     tier. Nothing about the gear is listed in a box any more - a helmet is read
+     as a helmet because it is on the head.
+
+     Every piece uses the same 128x128 canvas the armory cards use, so a layer is
+     only a box on the body: the art inside is untouched and stays registered. */
+  var WORN_BOX = {
+    coat:     "left:14%;top:15%;width:72%;height:56%",
+    chest:    "left:23%;top:20%;width:54%;height:30%",
+    helmet:   "left:31%;top:1%;width:38%;height:22%",
+    gloves:   "left:4%;top:45%;width:26%;height:18%",
+    gloves2:  "right:4%;top:45%;width:26%;height:18%;transform:scaleX(-1)",
+    trousers: "left:29%;top:52%;width:42%;height:26%",
+    boots:    "left:24%;top:78%;width:52%;height:17%"
+  };
+
+  function worn(side, slot) {
+    var slots = side.armourSlots || [], i;
+    for (i = 0; i < slots.length; i++) {
+      if (slots[i].slot === slot && slots[i].filled && slots[i].art) return slots[i];
+    }
+    return null;
+  }
+
+  function wornLayer(side, slot, boxKey) {
+    var b = worn(side, slot);
+    if (!b) return "";
+    return '<span class="rf-worn" style="' + (WORN_BOX[boxKey || slot]) +
+      (b.color ? ";--gc:" + b.color : "") + '">' + b.art + "</span>";
+  }
+
   function portrait(side) {
     var colour = "", i, slots = side.armourSlots || [];
     for (i = 0; i < slots.length; i++) {
@@ -6036,10 +6085,15 @@
     }
     var hurt = side.maxHp && side.hp / side.maxHp < 0.55 ? '<span class="rf-hitmark"></span>' : "";
     return '<div class="rf-portrait"' + (colour ? ' style="--fc:' + colour + '"' : "") + ">" +
-      '<svg viewBox="0 0 64 120" aria-hidden="true">' +
-        '<circle cx="32" cy="13" r="9"/>' +
-        '<path d="M24 25h16c6 0 9 4 10 9l3 19-5 2-2-9v18l4 41h-8l-6-30-6 30h-8l4-41V46l-2 9-5-2 3-19c1-5 4-9 10-9z"/>' +
-      "</svg>" + hurt + "</div>";
+      '<div class="rf-doll">' +
+        '<svg class="rf-body" viewBox="0 0 64 120" aria-hidden="true">' +
+          '<circle cx="32" cy="13" r="9"/>' +
+          '<path d="M24 25h16c6 0 9 4 10 9l3 19-5 2-2-9v18l4 41h-8l-6-30-6 30h-8l4-41V46l-2 9-5-2 3-19c1-5 4-9 10-9z"/>' +
+        "</svg>" +
+        wornLayer(side, "coat") + wornLayer(side, "trousers") + wornLayer(side, "boots") +
+        wornLayer(side, "chest") + wornLayer(side, "gloves") + wornLayer(side, "gloves", "gloves2") +
+        wornLayer(side, "helmet") +
+      "</div>" + hurt + "</div>";
   }
 
   function card(side, kind) {
@@ -6049,7 +6103,7 @@
       ? '<div class="rf-vitals"><span>Energy</span><b>' + num(side.energy) + " / " + num(side.maxEnergy) + "</b></div>"
       : '<div class="rf-vitals"><span>Carrying</span><b>' + money(side.cash) + "</b></div>";
     var battle = side.stats.strength + side.stats.defense + side.stats.speed + side.stats.dexterity;
-    var worn = (side.armourSlots || []).filter(function (b) { return b.filled; }).length;
+    var count = (side.armourSlots || []).filter(function (b) { return b.filled; }).length;
     return '<article class="rf-side is-' + kind + '">' +
       // The half's own header: who, how strong, and how much life is left under
       // it - the same three things the reference puts on its top line.
@@ -6066,8 +6120,7 @@
       "</div>" + banner +
       '<div class="rf-body">' +
         '<div class="rf-figure">' + portrait(side) + second +
-          '<div class="rf-armour"><span>Armour</span><em>' + worn + " / 7</em></div>" +
-          '<div class="rf-armour-set">' + (side.armourSlots || []).map(gearBox).join("") + "</div>" +
+          '<div class="rf-armour"><span>Armour</span><em>' + count + " / 7</em></div>" +
         "</div>" +
         '<div class="rf-gear">' + side.slots.map(gearBox).join("") + "</div>" +
       "</div>" +
