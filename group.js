@@ -251,14 +251,6 @@
       ".rg-lanes .rf-gearbox{appearance:none;font:inherit;text-align:left;cursor:default;}",
       ".rg-lanes .rf-gearbox.is-live{cursor:pointer;}",
       ".rg-lanes .rf-gearbox[disabled]{opacity:.5;}",
-      // The link line sits in the same column as Flee: it is part of the fight,
-      // not a second window over it.
-      ".rg-share-note{margin:0;padding:7px 9px;border-radius:8px;font-size:11.5px;line-height:1.35;",
-      "  border:1px solid rgba(255,107,44,.4);background:rgba(255,107,44,.1);color:#ffd9a1;}",
-      ".rg-share-note p{margin:0 0 5px;}",
-      ".rg-link{display:flex;gap:6px;}",
-      ".rg-link input{flex:1 1 auto;min-width:0;padding:5px 7px;border-radius:6px;background:#0a0c11;",
-      "  border:1px solid rgba(255,107,44,.4);color:#ffd9a1;font-size:11.5px;}",
       ".rg-taken{color:#a9e7bf;font-weight:600;}",
       ".rg-log .rf-rows li.is-down span,.rg-log .rf-rows li.is-end span{color:#ff8f7a;font-weight:600;}",
       ".rg-log .rf-rows li.is-hit span{color:#ffd9a1;}",
@@ -312,7 +304,6 @@
             '<ol class="rf-rows"><li class="rf-empty">Waiting on the room\u2026</li></ol>' +
           "</section>" +
           '<section class="rf-call">' +
-            '<div class="rg-share-note" hidden></div>' +
             '<p class="rf-turn"></p>' +
             '<div class="rg-outcome" hidden></div>' +
             '<button class="btn btn-primary btn-lg btn-full" type="button" data-rg="flee">Flee</button>' +
@@ -446,26 +437,10 @@
       rows.scrollTop = rows.scrollHeight;
     }
 
-    paintShare(v);
     paintCall(v);
     paintClock();
   }
 
-  /* The link is made and copied on the press, so this is the receipt, not a
-     second step: it stays up while the fight is still waiting for a backup. */
-  function paintShare(v) {
-    var note = el(".rg-share-note");
-    if (!note) return;
-    var open = v.status === "open" && !v.result && v.code;
-    note.hidden = !open;
-    if (!open) return;
-    var link = linkFor(v.code);
-    var fresh = copiedFor === v.code;
-    note.innerHTML = "<p>" + (fresh ? "Link copied." : "Send this link.") +
-      " The fight is already running and it will still be running when they open it.</p>" +
-      '<div class="rg-link"><input readonly value="' + esc(link) + '" aria-label="Join link">' +
-      '<button class="btn btn-sm" type="button" data-rg="copy">' + (fresh ? "Copied" : "Copy") + "</button></div>";
-  }
 
   function paintCall(v) {
     var turn = el(".rf-turn");
@@ -494,9 +469,13 @@
       turn.textContent = "You have swung. Waiting for " + ((v.others && v.others[0] && v.others[0].name) || "your backup") + "\u2026";
       return;
     }
-    turn.textContent = v.status === "open"
-      ? "No one has taken the other side yet. You can keep swinging while you wait."
-      : "Pick a box. Everyone in the fight swings before the target answers.";
+    if (v.status === "open") {
+      turn.textContent = copiedFor === v.code
+        ? "Link copied. No one has taken the other side yet \u2014 keep swinging while you wait."
+        : "No one has taken the other side yet. You can keep swinging while you wait.";
+      return;
+    }
+    turn.textContent = "Pick a box. Everyone in the fight swings before the target answers.";
   }
 
   function won(res) {
@@ -524,11 +503,7 @@
     if (lane) { pick(lane); return; }
     var what = b.getAttribute("data-rg");
     if (what === "flee") fleeOrLeave();
-    else if (what === "copy") {
-      if (!state || !state.code) return;
-      copiedFor = copyText(linkFor(state.code)) ? state.code : "";
-      render();
-    } else if (what === "leave") leave();
+    else if (what === "leave") leave();
   }
 
   function onKey(e) {

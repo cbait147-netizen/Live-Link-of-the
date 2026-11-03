@@ -258,12 +258,12 @@ function boot(opts) {
       "the room takes the rest of the fight's ten minutes: " + call.body.remainingMs);
   });
 
-  await ok("the link is made and copied on the one press", async () => {
-    const note = db.doc.querySelector(".rg-share-note");
-    assert.ok(note && !note.hidden, "the receipt should be up");
-    assert.ok(/Link copied/.test(note.textContent), note.textContent);
-    const input = note.querySelector("input");
-    assert.ok(/\?join=ZZZ999$/.test(input.value), input.value);
+  await ok("the link is made and copied on the one press, with no box to dismiss", async () => {
+    assert.strictEqual(db.doc.querySelectorAll(".rg-share-note").length, 0, "no share box");
+    assert.strictEqual(db.doc.querySelectorAll(".rf-call input").length, 0, "no link field");
+    assert.strictEqual(db.doc.querySelectorAll('[data-rg="copy"]').length, 0, "no copy button");
+    const turn = db.doc.querySelector(".rf-turn");
+    assert.ok(/Link copied/.test(turn.textContent), turn.textContent);
     const lock = JSON.parse(db.w.localStorage.getItem("rift.group"));
     assert.strictEqual(lock.seat, 0);
     assert.strictEqual(lock.rivalId, "r1");
