@@ -1035,13 +1035,31 @@
       name: "Empty", note: "", art: "", filled: false, hand: false, extra: ""
     };
   }
+  /* The suit bought off a shelf, in a box of its own. Whatever is worn in any
+     box of the strip is armour, so the word above it labels the strip and each
+     box names its own piece: a leather jacket and a scrap helm are both just
+     armour worn, and neither has to be read off a line of text to be seen. */
+  function suitBox(id) {
+    var it = ITEMS[id];
+    if (!it || it.cat !== "armor") {
+      return {
+        slot: "suit", label: "Suit", icon: "armory", kind: "", compact: true,
+        name: "Empty", note: "", art: "", filled: false, hand: false, extra: ""
+      };
+    }
+    return {
+      slot: "suit", label: "Suit", icon: "armory", kind: "shop", compact: true,
+      name: it.name, note: "ARM " + (it.armor || 0), art: "", filled: true,
+      hand: false, extra: ""
+    };
+  }
   function armourOf(s) {
-    var out = [], i;
+    var out = [suitBox(s.player.equipped.armor)], i;
     for (i = 0; i < ARMOUR_ORDER.length; i++) out.push(armourBox(s, ARMOUR_ORDER[i]));
     return out;
   }
-  function armourEmpty() {
-    var out = [], i;
+  function armourEmpty(suitId) {
+    var out = [suitBox(suitId)], i;
     for (i = 0; i < ARMOUR_ORDER.length; i++) out.push({
       slot: ARMOUR_ORDER[i], label: ARMOUR_LABEL[ARMOUR_ORDER[i]], icon: "armory",
       kind: "", compact: true, name: "Empty", note: "", art: "",
@@ -1168,7 +1186,7 @@
         effects: buffMarks(buff, "them"),
         effect: buff ? buff.label : "",
         slots: theirSlots,
-        armourSlots: armourEmpty()
+        armourSlots: armourEmpty(rival.armor)
       }
     };
   }
@@ -2904,6 +2922,36 @@
     refresh: function (s) {
       if (busy(s)) fail(busy(s));
       refreshRivals(s);
+      s.targetsAt = Date.now() + 2 * MIN;
+      return {};
+    },
+
+    /* Finding a face by name, which is what the street page asks for now. The
+       roster is six people; a search narrows it to the name you typed, and if
+       nobody on the street answers to it the city sends somebody who does, so
+       typing a name always finds that player. An empty box puts the whole
+       street back, with new faces in the places a search emptied. */
+    search: function (s, a) {
+      if (busy(s)) fail(busy(s));
+      var q = String(a.name || "").replace(/[^A-Za-z0-9 _.\-']/g, " ").replace(/\s+/g, " ").trim().slice(0, 18);
+      if (q.length < 2) {
+        refreshRivals(s);
+        s.targetsAt = Date.now() + 2 * MIN;
+        return {};
+      }
+      if (q.toLowerCase() === String(s.player.name || "").toLowerCase()) {
+        fail("That is you out there. Search for somebody else.");
+      }
+      var lower = q.toLowerCase(), hits = [], all = s.rivals || [], i;
+      for (i = 0; i < all.length; i++) {
+        if (String(all[i].name || "").toLowerCase().indexOf(lower) !== -1) hits.push(all[i]);
+      }
+      if (!hits.length) {
+        var found = makeRival(s, 0);
+        found.name = q;
+        hits.push(found);
+      }
+      s.rivals = hits.slice(0, 6);
       s.targetsAt = Date.now() + 2 * MIN;
       return {};
     },
@@ -5779,7 +5827,10 @@
       "  border:1px solid rgba(255,107,44,.45);font-family:'Barlow Condensed',sans-serif;font-size:12.5px;",
       "  letter-spacing:.08em;text-transform:uppercase;color:#ffd9a1;text-align:center;}",
       ".rf-gearbox.is-empty .rf-gearbox-with{display:none;}",
-      ".rf-armour-set{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;}",
+      ".rf-armour-set{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;}",
+      // The head sits on the armory's blue-grey so the shop suit reads as the
+      // same kind of thing as the five pieces under it.
+      ".rf-gearbox.is-shop .rf-gearbox-label{background:#2b3340;color:#cfe0f5;}",
       ".rf-gearbox.is-compact{padding:2px 3px 3px;gap:1px;justify-items:center;text-align:center;}",
       ".rf-gearbox.is-compact .rf-gearbox-art{height:30px;}",
       ".rf-gearbox.is-compact .rf-gearbox-art svg{width:30px;height:30px;}",
@@ -5950,8 +6001,8 @@
           num(side.hp) + " / " + num(side.maxHp) + "</b></div>" +
         second +
         '<div class="rf-gear">' + side.slots.map(gearBox).join("") + "</div>" +
-        '<div class="rf-armour"><span>Armour</span><b>' + esc(side.armour || "None") + "</b>" +
-          (side.armourValue ? "<em>ARM " + side.armourValue + "</em>" : "") + "</div>" +
+        '<div class="rf-armour"><span>Armour</span><em>' +
+          (side.armourSlots || []).filter(function (b) { return b.filled; }).length + " / 6</em></div>" +
         '<div class="rf-armour-set">' + (side.armourSlots || []).map(gearBox).join("") + "</div>" +
         '<div class="rf-stats">' +
           stat(side, "strength", "Str") + stat(side, "defense", "Def") +
@@ -6001,7 +6052,7 @@
             (preview.ready ? "" : " disabled") + ">Solo attack</button>" +
           '<p class="rf-reason"' + (preview.ready ? " hidden" : "") + ">" + esc(preview.reason) + "</p>" +
           '<p class="rf-turn" hidden></p>' +
-          '<p class="rf-hint">Each lane shows what you have equipped in it, and the orange edge marks the one that deals the damage. The five smaller boxes are the armour set, one per piece. Arm a grenade from your Items page and the trade it makes lands in the stat boxes - green for what it gives you, red for what it takes off them - covering your first five swings. Win and you take what they are carrying; lose and you wake up in hospital with a lighter pocket. Targets play for real: they wear a suit, throw what they brought, and break for the crowd when the fight turns.</p>' +
+          '<p class="rf-hint">Each lane shows what you have equipped in it, and the orange edge marks the one that deals the damage. The six boxes under Armour are the suit off the shelf and the five armory pieces, one per box. Arm a grenade from your Items page and the trade it makes lands in the stat boxes - green for what it gives you, red for what it takes off them - covering your first five swings. Win and you take what they are carrying; lose and you wake up in hospital with a lighter pocket. Targets play for real: they wear a suit, throw what they brought, and break for the crowd when the fight turns.</p>' +
         "</section>" +
       "</div></div>";
     document.body.appendChild(backdrop);

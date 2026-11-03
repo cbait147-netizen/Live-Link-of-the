@@ -43,6 +43,30 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   click(navItem("Find Targets"));
   await wait(400);
 
+  // The roster used to be re-rolled with a New targets button. It is a search
+  // box now: type a player's name, get that player.
+  const searchForm = $(".rift-search");
+  const searchInput = searchForm && searchForm.querySelector('input[name="name"]');
+  expect("Find Targets searches for a player by name",
+    !!searchInput && !$$("button").some((b) => text(b) === "New targets"),
+    searchInput ? searchInput.getAttribute("placeholder") : "no search box");
+  const typeSearch = async (value) => {
+    setValue.call(searchInput, value);
+    searchInput.dispatchEvent(new w.Event("input", { bubbles: true }));
+    searchForm.dispatchEvent(new w.Event("submit", { bubbles: true, cancelable: true }));
+    await wait(450);
+  };
+  await typeSearch("Ada Vance");
+  expect("a name that is not on the street still finds that player",
+    st().rivals.length === 1 && st().rivals[0].name === "Ada Vance",
+    st().rivals.map((r) => r.name).join(", "));
+  expect("and the street shows only the row that was searched for",
+    $$(".row").length === 1 && text($(".row")).indexOf("Ada Vance") !== -1,
+    $$(".row").length + " rows");
+  await typeSearch("");
+  expect("clearing the box puts the whole street back",
+    st().rivals.length === 6, st().rivals.length + " faces");
+
   const rivals = st().rivals;
   // A target in a cell or a bed cannot be fought, so open the screen on one who
   // is actually out on the street.
@@ -269,32 +293,43 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   await wait(250);
 
   const suit = $$(".rf-side.is-me .rf-armour-set > .rf-gearbox");
-  expect("the suit is five boxes", suit.length === 5, suit.length + " boxes");
-  expect("one box per set piece, in order",
+  // Both kinds of armour load here: the suit bought off a shelf and the five
+  // armory pieces. Whatever sits in one of these boxes is armour, so the word
+  // above them labels the strip and every box names its own piece.
+  expect("the armour strip is six boxes: a suit and five set pieces", suit.length === 6, suit.length + " boxes");
+  expect("one box per piece, in order",
     $$(".rf-side.is-me .rf-armour-set .rf-gearbox-label").map(text).join("|") ===
-      "Helmet|Chest|Gloves|Boots|Trousers",
+      "Suit|Helmet|Chest|Gloves|Boots|Trousers",
     $$(".rf-side.is-me .rf-armour-set .rf-gearbox-label").map(text).join("|"));
-  expect("the five boxes sit in one row in the markup, just above the stats",
+  expect("the strip sits in one block in the markup, just above the stats",
     !!$(".rf-side.is-me .rf-armour-set") &&
       $(".rf-side.is-me .rf-armour-set").nextElementSibling === $(".rf-side.is-me .rf-stats"),
     $(".rf-side.is-me .rf-armour-set").nextElementSibling.className);
-  expect("the five boxes share one row, each sized by the same track",
-    $$(".rf-side.is-me .rf-armour-set > .rf-gearbox").every((b) => b.classList.contains("is-compact")),
+  expect("every box is compact, so six of them fit",
+    suit.every((b) => b.classList.contains("is-compact")),
     "compact boxes");
   expect("three worn pieces fill their own boxes", suit.filter((b) => b.classList.contains("is-gear")).length === 3,
     suit.filter((b) => b.classList.contains("is-gear")).length + " worn");
   expect("a worn armour piece is drawn as itself, tinted by its tier",
     $$(".rf-side.is-me .rf-armour-set .rf-gearbox-art image").length === 3,
     $$(".rf-side.is-me .rf-armour-set .rf-gearbox-art image").length + " pictures");
-  expect("the helmet box names the equipped helmet", /Scrap Helm/.test(text(suit[0])), text(suit[0]));
-  expect("the chest box names the equipped chest", /Aegis Bastion/.test(text(suit[1])), text(suit[1]));
+  expect("the helmet box names the equipped helmet", /Scrap Helm/.test(text(suit[1])), text(suit[1]));
+  expect("the chest box names the equipped chest", /Aegis Bastion/.test(text(suit[2])), text(suit[2]));
   expect("the boxes carry each piece's share of the suit, not the whole suit",
-    /\+?3% def/.test(text(suit[0])) || /def/.test(text(suit[0])), text(suit[0]));
+    /\+?3% def/.test(text(suit[1])) || /def/.test(text(suit[1])), text(suit[1]));
   expect("an empty slot says so instead of guessing",
-    suit[2].classList.contains("is-empty") && suit[4].classList.contains("is-empty") &&
-      /Empty/.test(text(suit[2])), text(suit[2]));
-  expect("the target's armour boxes are all empty", 
-    $$(".rf-side.is-them .rf-armour-set > .rf-gearbox.is-empty").length === 5,
+    suit[3].classList.contains("is-empty") && suit[5].classList.contains("is-empty") &&
+      /Empty/.test(text(suit[3])), text(suit[3]));
+  expect("the word above the strip labels the boxes, it does not name a jacket",
+    !/Jacket|Vest|Riot|Exo/i.test(text($(".rf-side.is-me .rf-armour"))) &&
+      /Armour/.test(text($(".rf-side.is-me .rf-armour"))),
+    text($(".rf-side.is-me .rf-armour")));
+  expect("and it counts how much of the strip is worn",
+    /\d \/ 6/.test(text($(".rf-side.is-me .rf-armour"))), text($(".rf-side.is-me .rf-armour")));
+  expect("an empty suit box is one of the six, not a missing row",
+    suit[0].classList.contains("is-empty") && /Suit/.test(text(suit[0])), text(suit[0]));
+  expect("the target's five armory boxes are all empty",
+    $$(".rf-side.is-them .rf-armour-set > .rf-gearbox").slice(1).every((b) => b.classList.contains("is-empty")),
     $$(".rf-side.is-them .rf-armour-set > .rf-gearbox").length + " boxes");
 
   // The footer's two boxes end on the same line and are exactly as wide as the
@@ -875,10 +910,13 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   expect("and shows the suit they walked in with",
     person.armor ? (!!theirCard.armour && theirCard.armourValue > 0) : (!theirCard.armour && !theirCard.armourValue),
     (theirCard.armour || "none") + " ARM " + theirCard.armourValue);
-  expect("the armour is on the card's own line",
-    /Armour/.test(text($(".rf-side.is-them .rf-armour"))) &&
-      text($(".rf-side.is-them .rf-armour")).indexOf(theirCard.armour || "None") !== -1,
-    text($(".rf-side.is-them .rf-armour")));
+  const themSuit = $$(".rf-side.is-them .rf-armour-set > .rf-gearbox")[0];
+  expect("the suit is in the first of the boxes under the word",
+    /Armour/.test(text($(".rf-side.is-them .rf-armour"))) && !!themSuit &&
+      (theirCard.armour
+        ? text(themSuit).indexOf(theirCard.armour) !== -1
+        : themSuit.classList.contains("is-empty")),
+    text(themSuit));
   if ($(".rf-x")) { click($(".rf-x")); await wait(160); }
 
   // Losing is a reason to leave. Their break is the same roll yours is, and a
