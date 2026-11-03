@@ -140,7 +140,7 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   expect("each row carries a time", $$(".rf-rows li time").length > 0);
   expect("every swing is its own round", rounds > 1, rounds + " rounds played");
   // A target who runs leaves no win and no loss behind, which is an outcome too.
-  expect("the outcome is reported", !!$(".rf-outcome") && /Victory|Defeat|Got away/.test(text($(".rf-outcome"))),
+  expect("the outcome is reported", !!$(".rf-outcome") && /You won|You lost|Got away/.test(text($(".rf-outcome"))),
     text($(".rf-outcome")).slice(0, 60));
   expect("the button becomes Close", text($('.rf-shell [data-rf="close"][class*="btn"]')) === "Close",
     text($('.rf-shell [data-rf="close"][class*="btn"]')) + " / " + $$(".rf-shell [data-rf]").map((b) => b.getAttribute("data-rf") + ":" + text(b)).join(" | "));
@@ -304,10 +304,12 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
     $$(".rf-side.is-me .rf-armour-set .rf-gearbox-label").map(text).join("|") ===
       "Shop suit|Suit|Helmet|Chest|Gloves|Boots|Trousers",
     $$(".rf-side.is-me .rf-armour-set .rf-gearbox-label").map(text).join("|"));
-  expect("the strip sits in one block in the markup, just above the stats",
-    !!$(".rf-side.is-me .rf-armour-set") &&
-      $(".rf-side.is-me .rf-armour-set").nextElementSibling === $(".rf-side.is-me .rf-stats"),
-    $(".rf-side.is-me .rf-armour-set").nextElementSibling.className);
+  expect("the armour sits under the portrait, in one block with it",
+    !!$(".rf-side.is-me .rf-figure .rf-armour-set"), "in the figure column");
+  expect("the picture comes before the lanes in each half",
+    !!$(".rf-side.is-me .rf-figure") && !!$(".rf-side.is-me .rf-gear") &&
+      $(".rf-side.is-me .rf-body").children[0] === $(".rf-side.is-me .rf-figure"),
+    $(".rf-side.is-me .rf-body").children[0].className);
   expect("every box is compact, so seven of them fit",
     suit.every((b) => b.classList.contains("is-compact")),
     "compact boxes");
@@ -337,22 +339,20 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
     $$(".rf-side.is-them .rf-armour-set > .rf-gearbox").slice(1).every((b) => b.classList.contains("is-empty")),
     $$(".rf-side.is-them .rf-armour-set > .rf-gearbox").length + " boxes");
 
-  // The footer's two boxes end on the same line and are exactly as wide as the
-  // cards above them: the foot uses the duel's own three tracks, so the action
-  // box sits under the left card and the call box under the right one.
+  // The reference has no footer: the two halves fill the page. Everything that
+  // is not a fighter - the log and the one button that starts or ends it - sits
+  // under them, full width, in that order.
   const sheet = $("#rift-fight-style").textContent;
-  const tracks = (sel) => (sheet.match(new RegExp("\\" + sel + "\\{[^}]*grid-template-columns:([^;]+);")) || [])[1];
-  expect("the action box and the call box are in the same row",
-    !!$(".rf-foot .rf-log") && !!$(".rf-foot .rf-call") &&
-      $(".rf-foot .rf-log").parentElement === $(".rf-foot .rf-call").parentElement,
-    "same footer row");
-  expect("the footer splits into the same three tracks as the cards",
-    tracks(".rf-duel") === tracks(".rf-foot") && /1fr 78px 1fr/.test(tracks(".rf-foot") || ""),
-    "duel=" + tracks(".rf-duel") + " foot=" + tracks(".rf-foot"));
-  expect("the action box sits in the left card's track",
-    /\.rf-foot \.rf-log\{grid-column:1;\}/.test(sheet), "log column");
-  expect("the call box sits in the right card's track",
-    /\.rf-foot \.rf-call\{grid-column:3;\}/.test(sheet), "call column");
+  expect("the action box sits directly under the duel",
+    !!$(".rf-shell > .rf-duel") && !!$(".rf-shell > .rf-foot") &&
+      $(".rf-shell > .rf-duel").nextElementSibling === $(".rf-shell > .rf-foot"),
+    "duel then foot");
+  expect("the log comes before the call",
+    $(".rf-foot").children[0] === $(".rf-foot .rf-log") &&
+      $(".rf-foot").children[1] === $(".rf-foot .rf-call"),
+    "log then call");
+  expect("the two halves are the same width as each other",
+    /\.rf-duel\{display:grid;grid-template-columns:1fr 1fr;/.test(sheet), "1fr 1fr");
 
   // Cold grenade: two bought, in the bag, still not on the strip.
   const cold = await ask("buy", { id: "smoke", qty: 2, shop: "Bits 'n' Bobs" });
@@ -1124,10 +1124,10 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
 
       const box = $(".rf-outcome");
       expect("when the clock runs out the fight is settled on the bars",
-        !!box && /Victory|Defeat/.test(text(box)),
+        !!box && /You won|You lost/.test(text(box)),
         box ? text(box).slice(0, 80) : "no outcome");
       expect("the lower bar is the one that loses it",
-        !!box && (expectedWin ? /Victory/.test(text(box)) : /Defeat/.test(text(box))),
+        !!box && (expectedWin ? /You won/.test(text(box)) : /You lost/.test(text(box))),
         Math.round(mineShare * 100) + "% vs " + Math.round(theirShare * 100) + "% -> " + text(box).slice(0, 40));
       expect("nobody was dropped, so nothing is mugged and nothing is lost",
         !!box && !/Mugged|Dropped/.test(text(box)), text(box).slice(0, 80));

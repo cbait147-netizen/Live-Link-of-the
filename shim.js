@@ -5764,163 +5764,192 @@
     var s = document.createElement("style");
     s.id = "rift-fight-style";
     s.textContent = [
-      ".rf-backdrop{position:fixed;top:0;right:0;bottom:0;left:0;z-index:130;display:flex;align-items:flex-start;",
-      "  justify-content:center;padding:clamp(8px,2vw,28px);background:rgba(5,6,9,.84);overflow:auto;}",
-      ".rf-shell{width:100%;max-width:1020px;margin:auto;background:linear-gradient(180deg,#12141a,#0c0e13);",
-      "  border:1px solid var(--line,#262a34);border-radius:14px;box-shadow:0 30px 90px rgba(0,0,0,.75);}",
-      ".rf-head{display:flex;align-items:center;gap:12px;padding:11px 14px;border-bottom:1px solid rgba(255,107,44,.45);",
-      "  background:linear-gradient(100deg,rgba(255,107,44,.42) 0%,rgba(255,95,95,.18) 46%,rgba(23,26,33,0) 88%);",
-      "  box-shadow:inset 3px 0 0 var(--accent,#ff6b2c);border-radius:13px 13px 0 0;}",
-      ".rf-head h2{margin:0;font-family:'Barlow Condensed',sans-serif;font-size:21px;letter-spacing:.04em;",
-      "  text-transform:uppercase;color:var(--accent-2,#ffb347);line-height:1.05;}",
-      ".rf-eyebrow{display:block;font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;color:#cfc4b8;}",
-      ".rf-grow{flex:1 1 auto;}",
-      ".rf-clock{display:flex;flex-direction:column;align-items:flex-end;line-height:1.1;}",
-      ".rf-clock span{font-size:9.5px;letter-spacing:.14em;text-transform:uppercase;color:#cfc4b8;}",
-      ".rf-clock b{font-family:'Barlow Condensed',sans-serif;font-size:21px;color:#ffd9a1;letter-spacing:.04em;}",
-      ".rf-clock.is-low b{color:#ff6b6b;}",
-      // A display rule of its own would beat the hidden attribute, so the
-      // fight frame says it once and every panel in it obeys.
+      // The fight is a page of its own, not a card floating over the street:
+      // it takes the whole screen, scrolls on its own, and the only way out is
+      // the back arrow or the call button.
+      ".rf-backdrop{position:fixed;top:0;right:0;bottom:0;left:0;z-index:130;overflow:auto;",
+      "  background:#0b0d12;color:#e8e6e1;-webkit-overflow-scrolling:touch;}",
+      ".rf-shell{position:relative;width:100%;max-width:820px;margin:0 auto;min-height:100%;",
+      "  background:linear-gradient(180deg,#101319,#0b0d12);}",
       ".rf-shell [hidden]{display:none !important;}",
-      ".rf-cost{display:flex;flex-direction:column;align-items:flex-end;line-height:1.1;}",
-      ".rf-cost span{font-size:9.5px;letter-spacing:.14em;text-transform:uppercase;color:#cfc4b8;}",
-      ".rf-cost b{font-family:'Barlow Condensed',sans-serif;font-size:19px;color:#ffd9a1;}",
-      ".rf-x{width:30px;height:30px;border-radius:8px;background:rgba(0,0,0,.25);border:1px solid rgba(255,255,255,.18);",
-      "  color:#e9e7e3;font-size:14px;line-height:1;}",
+      // ---- bar -------------------------------------------------------------
+      ".rf-head{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:8px;padding:7px 10px;",
+      "  background:linear-gradient(100deg,rgba(255,107,44,.34) 0%,rgba(21,24,31,.97) 58%);",
+      "  border-bottom:1px solid rgba(255,107,44,.45);box-shadow:inset 3px 0 0 var(--accent,#ff6b2c);}",
+      ".rf-title{min-width:0;flex:1 1 auto;}",
+      ".rf-eyebrow{display:block;font-size:9px;letter-spacing:.16em;text-transform:uppercase;color:#cfc4b8;}",
+      ".rf-title h2{margin:0;font-family:'Barlow Condensed',sans-serif;font-size:18px;letter-spacing:.05em;",
+      "  text-transform:uppercase;color:var(--accent-2,#ffb347);line-height:1.05;",
+      "  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}",
+      ".rf-grow{flex:1 1 auto;}",
+      ".rf-mid{display:flex;align-items:center;gap:6px;}",
+      ".rf-vs{font-family:'Barlow Condensed',sans-serif;font-size:13px;letter-spacing:.14em;color:#7f8592;}",
+      ".rf-odds{text-align:center;line-height:1;}",
+      ".rf-odds b{display:block;font-family:'Barlow Condensed',sans-serif;font-size:18px;line-height:1;color:#ffb347;}",
+      ".rf-odds span{font-size:8px;letter-spacing:.14em;text-transform:uppercase;color:#8b8f9a;}",
+      ".rf-smoke{padding:2px 6px;border-radius:5px;background:rgba(200,210,225,.14);text-align:center;}",
+      ".rf-smoke b{display:block;font-family:'Barlow Condensed',sans-serif;font-size:13px;line-height:1;color:#e9eef6;}",
+      ".rf-smoke span{font-size:7.5px;letter-spacing:.12em;text-transform:uppercase;color:#9aa3b2;}",
+      ".rf-clock{display:flex;flex-direction:column;align-items:flex-end;line-height:1.05;}",
+      ".rf-clock span{font-size:8.5px;letter-spacing:.12em;text-transform:uppercase;color:#cfc4b8;}",
+      ".rf-clock b{font-family:'Barlow Condensed',sans-serif;font-size:18px;color:#ffd9a1;letter-spacing:.04em;}",
+      ".rf-clock.is-low b{color:#ff5a4d;}",
+      ".rf-cost{display:flex;flex-direction:column;align-items:flex-end;line-height:1.05;}",
+      ".rf-cost span{font-size:8.5px;letter-spacing:.12em;text-transform:uppercase;color:#cfc4b8;}",
+      ".rf-cost b{font-family:'Barlow Condensed',sans-serif;font-size:17px;color:#ffd9a1;}",
+      ".rf-x{width:30px;height:30px;flex:0 0 auto;border-radius:8px;background:rgba(0,0,0,.3);",
+      "  border:1px solid rgba(255,255,255,.18);color:#ffd9a1;font-size:15px;line-height:1;}",
       ".rf-x:hover{background:rgba(255,255,255,.1);}",
-      ".rf-duel{display:grid;grid-template-columns:1fr 78px 1fr;gap:10px;padding:14px;}",
-      ".rf-side{display:flex;flex-direction:column;min-width:0;border:1px solid var(--line,#262a34);",
-      "  border-radius:11px;overflow:hidden;background:#12141a;}",
-      ".rf-namebar{display:flex;align-items:center;gap:7px;padding:6px 10px;font-family:'Barlow Condensed',sans-serif;",
-      "  font-size:16px;font-weight:700;letter-spacing:.03em;background:linear-gradient(90deg,rgba(255,107,44,.6),rgba(255,107,44,.13));}",
-      ".rf-side.is-them .rf-namebar{background:linear-gradient(90deg,rgba(90,116,158,.6),rgba(90,116,158,.13));}",
-      ".rf-tag{flex:0 0 auto;padding:2px 5px;border-radius:4px;background:rgba(0,0,0,.34);font-size:9.5px;",
-      "  letter-spacing:.14em;text-transform:uppercase;color:#ffd9a1;}",
+      // ---- two halves ------------------------------------------------------
+      ".rf-duel{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:6px;}",
+      ".rf-side{display:flex;flex-direction:column;min-width:0;background:#11141a;",
+      "  border:1px solid #262a34;border-radius:9px;overflow:hidden;}",
+      ".rf-side.is-me{border-color:rgba(255,107,44,.38);}",
+      ".rf-side.is-them{border-color:rgba(90,116,158,.45);}",
+      // the header of each half: who, how strong, how much life is left
+      ".rf-namebar{display:grid;gap:2px 6px;padding:5px 7px 6px;",
+      "  grid-template-columns:auto minmax(0,1fr) auto;",
+      "  grid-template-areas:'tag name lv' 'life life life' 'bs bs bs';",
+      "  background:linear-gradient(100deg,rgba(255,107,44,.52),rgba(255,107,44,.1));}",
+      ".rf-side.is-them .rf-namebar{background:linear-gradient(100deg,rgba(90,116,158,.55),rgba(90,116,158,.1));}",
+      ".rf-tag{grid-area:tag;align-self:center;padding:1px 5px;border-radius:3px;background:rgba(0,0,0,.36);",
+      "  font-size:8px;letter-spacing:.14em;text-transform:uppercase;color:#ffd9a1;}",
       ".rf-side.is-them .rf-tag{color:#cfe0f5;}",
-      ".rf-namebar strong{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#fff;}",
-      ".rf-namebar em{font-style:normal;flex:0 0 auto;font-size:11.5px;letter-spacing:.08em;color:#ffe6c9;opacity:.85;}",
-      ".rf-banner{padding:8px 10px;font-family:'Barlow Condensed',sans-serif;font-size:13px;letter-spacing:.05em;",
-      "  line-height:1.3;text-transform:uppercase;color:#ffd9a1;border-top:1px solid rgba(255,107,44,.3);",
-      "  border-bottom:1px solid rgba(255,107,44,.3);background:linear-gradient(100deg,rgba(255,107,44,.26),rgba(255,107,44,.06));}",
-      ".rf-side.is-them .rf-banner{color:#dbe6f5;border-color:rgba(90,116,158,.45);",
-      "  background:linear-gradient(100deg,rgba(90,116,158,.3),rgba(90,116,158,.07));}",
-      ".rf-body{display:flex;flex-direction:column;gap:8px;padding:10px;}",
-      ".rf-vitals{display:flex;align-items:center;gap:8px;font-size:11.5px;color:#c8c2b8;}",
-      ".rf-track{position:relative;flex:1 1 auto;height:8px;border-radius:5px;background:rgba(255,255,255,.09);overflow:hidden;}",
-      ".rf-fill{position:absolute;top:0;bottom:0;left:0;border-radius:5px;background:linear-gradient(90deg,#3fbf6b,#7ee39b);",
-      "  transition:width .26s ease;}",
+      ".rf-namebar strong{grid-area:name;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;",
+      "  font-family:'Barlow Condensed',sans-serif;font-size:15px;letter-spacing:.03em;color:#fff;}",
+      ".rf-namebar em{grid-area:lv;font-style:normal;font-size:9px;color:#e3d8c9;white-space:nowrap;}",
+      ".rf-bstats{grid-area:bs;font-size:9px;letter-spacing:.03em;color:#cfc4b8;white-space:nowrap;}",
+      ".rf-bstats b{font-family:'Barlow Condensed',sans-serif;font-size:12px;letter-spacing:.04em;color:#fff;}",
+      ".rf-side.is-them .rf-bstats{color:#c3d3e8;}",
+      // life: the bar under the numbers, exactly as the reference splits them
+      ".rf-vitals{display:flex;align-items:center;gap:6px;font-size:10px;color:#c9ced9;}",
+      ".rf-vitals b{font-family:'Barlow Condensed',sans-serif;font-size:12px;color:#fff;letter-spacing:.03em;}",
+      ".rf-namebar .rf-vitals{grid-area:life;flex-direction:column;align-items:stretch;gap:2px;}",
+      ".rf-track{display:block;width:100%;height:7px;border-radius:4px;background:rgba(0,0,0,.55);",
+      "  box-shadow:inset 0 0 0 1px rgba(255,255,255,.07);overflow:hidden;}",
+      ".rf-fill{display:block;height:100%;border-radius:4px;",
+      "  background:linear-gradient(90deg,#3fa867,#8fd6a4);transition:width .35s ease;}",
       ".rf-side.is-them .rf-fill{background:linear-gradient(90deg,#c2503f,#e8895e);}",
-      ".rf-vitals b{font-family:'Barlow Condensed',sans-serif;font-size:13px;color:#fff;}",
-      ".rf-gear{display:flex;flex-direction:column;gap:5px;}",
-      ".rf-gearbox{position:relative;display:grid;grid-template-rows:auto 1fr auto;gap:2px;padding:4px 6px 5px;",
-      "  border:1px solid #1f232c;border-radius:7px;background:linear-gradient(180deg,#1b1f27,#12151b);}",
-      ".rf-gearbox-label{justify-self:start;padding:1px 6px;border-radius:3px;background:#2a2f39;font-size:8.5px;",
-      "  letter-spacing:.13em;text-transform:uppercase;color:#c2cbd6;font-weight:600;}",
-      ".rf-gearbox-art{display:flex;align-items:center;justify-content:center;height:42px;}",
-      ".rf-gearbox-art svg{width:42px;height:42px;display:block;}",
+      ".rf-namebar .rf-vitals b{align-self:flex-end;font-size:11px;}",
+      ".rf-banner{padding:3px 7px;font-size:10px;color:#ffd9a1;background:rgba(255,107,44,.16);",
+      "  border-bottom:1px solid rgba(255,107,44,.3);}",
+      ".rf-side.is-them .rf-banner{color:#dbe6f5;border-color:rgba(90,116,158,.4);background:rgba(90,116,158,.16);}",
+      // ---- body: portrait on one side, the four lanes on the other ---------
+      ".rf-body{display:grid;grid-template-columns:1fr 122px;gap:5px;padding:5px;}",
+      ".rf-figure{display:flex;flex-direction:column;gap:4px;min-width:0;}",
+      ".rf-portrait{position:relative;flex:1 1 auto;min-height:104px;display:flex;align-items:flex-end;",
+      "  justify-content:center;padding:4px 0 6px;border-radius:7px;overflow:hidden;",
+      "  background:radial-gradient(70% 62% at 50% 34%,rgba(255,255,255,.07),rgba(0,0,0,.34));",
+      "  box-shadow:inset 0 0 0 1px rgba(255,255,255,.05);}",
+      ".rf-portrait svg{width:88px;height:132px;display:block;fill:currentColor;color:#2c323e;",
+      "  filter:drop-shadow(0 0 10px var(--fc,rgba(255,255,255,.14)));}",
+      ".rf-side.is-them .rf-portrait svg{color:#333b49;}",
+      ".rf-portrait .rf-hitmark{position:absolute;top:34%;left:38%;width:7px;height:7px;border-radius:50%;",
+      "  background:#ff5a4d;box-shadow:0 0 8px rgba(255,90,77,.9);}",
+      ".rf-figure .rf-vitals{padding:0 2px;}",
+      ".rf-armour{display:flex;align-items:baseline;gap:5px;padding:1px 2px;font-size:8.5px;",
+      "  letter-spacing:.12em;text-transform:uppercase;color:#9aa3b2;}",
+      ".rf-armour em{margin-left:auto;font-style:normal;font-family:'Barlow Condensed',sans-serif;",
+      "  font-size:11px;letter-spacing:.04em;color:#ffb347;}",
+      ".rf-side.is-them .rf-armour em{color:#9fc0e8;}",
+      // lanes: the label plate on top, the thing drawn large, the numbers under
+      ".rf-gear{display:flex;flex-direction:column;gap:4px;min-width:0;}",
+      ".rf-gearbox{position:relative;display:grid;grid-template-columns:1fr;grid-template-rows:auto 1fr auto;",
+      "  gap:1px;padding:4px 5px 5px;background:#151922;border:1px solid #262a34;border-radius:7px;min-width:0;}",
+      ".rf-gearbox-label{justify-self:start;padding:0 5px;border-radius:3px;background:#2a2f39;",
+      "  font-size:7.5px;letter-spacing:.1em;text-transform:uppercase;color:#c9ced9;white-space:nowrap;}",
+      ".rf-gearbox-art{display:flex;align-items:center;justify-content:center;height:38px;}",
+      ".rf-gearbox-art svg{width:38px;height:38px;display:block;}",
+      ".rf-gearbox-foot{display:flex;align-items:baseline;gap:4px;min-width:0;}",
+      ".rf-gearbox-name{min-width:0;font-size:10px;color:#e6e2da;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}",
+      ".rf-gearbox-note{margin-left:auto;flex:0 0 auto;font-family:'Barlow Condensed',sans-serif;",
+      "  font-size:9.5px;color:#ffb347;}",
+      ".rf-side.is-them .rf-gearbox-note{color:#9fc0e8;}",
+      ".rf-gearbox-with{font-size:8px;letter-spacing:.02em;color:#9aa3b2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}",
       ".rf-gearbox.is-gear{box-shadow:inset 0 0 0 1px var(--gc,rgba(255,255,255,.22));}",
       ".rf-gearbox.is-gear .rf-gearbox-art{filter:drop-shadow(0 0 7px var(--gc,rgba(255,255,255,.25)));}",
       ".rf-gearbox.is-gear .rf-gearbox-label{color:var(--gc,#e6e2da);}",
-      ".rf-gearbox-with{font-size:8.5px;letter-spacing:.02em;color:#9aa3b2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}",
-      ".rf-gearbox-foot{display:flex;align-items:baseline;gap:6px;min-width:0;}",
-      ".rf-gearbox-name{min-width:0;font-size:11.5px;color:#e6e2da;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}",
-      ".rf-gearbox-note{margin-left:auto;flex:0 0 auto;font-family:'Barlow Condensed',sans-serif;font-size:10.5px;color:#ffb347;}",
-      ".rf-side.is-them .rf-gearbox-note{color:#9fc0e8;}",
       ".rf-gearbox.is-empty{opacity:.44;}",
+      ".rf-gearbox.is-empty .rf-gearbox-with{display:none;}",
       ".rf-gearbox.is-hand{border-color:rgba(255,107,44,.6);box-shadow:inset 0 0 0 1px rgba(255,107,44,.16);}",
       ".rf-gearbox.is-hand .rf-gearbox-label{background:linear-gradient(90deg,#ff6b2c,#ff9a3d);color:#1c1206;}",
-      // A lane you can swing: it reads as a button on your turn and shows the
-      // lane is live rather than furniture.
-      ".rf-gearbox.is-live{cursor:pointer;box-shadow:inset 0 0 0 1px rgba(255,107,44,.75);}",
+      ".rf-gearbox.is-live{cursor:pointer;box-shadow:inset 0 0 0 1px rgba(255,107,44,.8);}",
       ".rf-gearbox.is-live:hover,.rf-gearbox.is-live:focus-visible{background:rgba(255,107,44,.16);outline:none;}",
       ".rf-gearbox.is-live .rf-gearbox-label{background:linear-gradient(90deg,#ff6b2c,#ff9a3d);color:#1c1206;}",
       ".rf-gearbox.is-live .rf-gearbox-note{color:#ffd9a1;}",
-      ".rf-turn{margin:6px 0 0;padding:5px 8px;border-radius:6px;background:rgba(255,107,44,.14);",
-      "  border:1px solid rgba(255,107,44,.45);font-family:'Barlow Condensed',sans-serif;font-size:12.5px;",
-      "  letter-spacing:.08em;text-transform:uppercase;color:#ffd9a1;text-align:center;}",
-      ".rf-gearbox.is-empty .rf-gearbox-with{display:none;}",
-      // Seven boxes: four over three, so the only odd box is not left alone on
-      // a row of its own.
-      ".rf-armour-set{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;}",
-      // The head sits on the armory's blue-grey so the shop suit reads as the
-      // same kind of thing as the five pieces under it.
       ".rf-gearbox.is-shop .rf-gearbox-label{background:#2b3340;color:#cfe0f5;}",
-      ".rf-gearbox.is-compact{padding:2px 3px 3px;gap:1px;justify-items:center;text-align:center;}",
-      ".rf-gearbox.is-compact .rf-gearbox-art{height:30px;}",
-      ".rf-gearbox.is-compact .rf-gearbox-art svg{width:30px;height:30px;}",
-      ".rf-gearbox.is-compact .rf-gearbox-label{font-size:7px;padding:0 3px;letter-spacing:.06em;}",
+      // the seven worn pieces ride under the portrait, small
+      ".rf-armour-set{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:3px;}",
+      ".rf-gearbox.is-compact{padding:2px 2px 3px;justify-items:center;text-align:center;}",
+      ".rf-gearbox.is-compact .rf-gearbox-art{height:24px;}",
+      ".rf-gearbox.is-compact .rf-gearbox-art svg{width:24px;height:24px;}",
+      ".rf-gearbox.is-compact .rf-gearbox-label{font-size:6px;padding:0 2px;letter-spacing:.04em;}",
       ".rf-gearbox.is-compact .rf-gearbox-foot{flex-direction:column;align-items:center;gap:0;width:100%;}",
-      ".rf-gearbox.is-compact .rf-gearbox-name{font-size:9.5px;max-width:100%;text-align:center;}",
-      ".rf-gearbox.is-compact .rf-gearbox-note{margin-left:0;font-size:8.5px;line-height:1.15;text-align:center;}",
-      ".rf-armour{display:flex;align-items:baseline;gap:6px;padding:4px 8px;border:1px solid #1f232c;",
-      "  border-radius:7px;background:rgba(255,255,255,.03);font-size:11px;color:#a9a49b;}",
-      ".rf-armour b{color:#e6e2da;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}",
-      ".rf-armour em{margin-left:auto;flex:0 0 auto;font-style:normal;font-family:'Barlow Condensed',sans-serif;color:#ffb347;}",
-      ".rf-side.is-them .rf-armour em{color:#9fc0e8;}",
-      ".rf-stats{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;}",
-      ".rf-stat{min-width:0;padding:5px 2px;border-radius:6px;background:rgba(255,255,255,.03);text-align:center;}",
-      ".rf-stat b{display:block;font-size:8.5px;letter-spacing:.06em;text-transform:uppercase;color:#8b8f9a;font-weight:600;",
-      "  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}",
-      ".rf-stat span{display:block;font-family:'Barlow Condensed',sans-serif;font-size:14px;line-height:1.15;color:#fff;}",
-      ".rf-stat i{display:block;font-style:normal;font-size:9.5px;color:#7ee39b;}",
-      ".rf-side.is-them .rf-stat i{color:#9fc0e8;}",
-      ".rf-stat i.rf-eff{font-weight:700;}",
-      ".rf-stat i.rf-eff.is-up{color:#59d98a;}",
-      ".rf-stat i.rf-eff.is-down{color:#ff6b6b;}",
-      ".rf-side.is-them .rf-stat i.rf-eff.is-down{color:#ff6b6b;}",
-      ".rf-eff-note{margin:5px 0 0;font-family:'Barlow Condensed',sans-serif;font-size:11px;",
-      "  letter-spacing:.05em;text-transform:uppercase;color:#8b8f9a;}",
-      ".rf-eff-note.is-up{color:#59d98a;}",
-      ".rf-eff-note.is-down{color:#ff6b6b;}",
-      ".rf-item-art{display:block;width:42px;height:42px;object-fit:contain;",
-      "  filter:drop-shadow(0 3px 5px rgba(0,0,0,.55));}",
-      ".rf-gearbox.is-compact .rf-item-art{width:30px;height:30px;}",
-      ".rf-mid{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;min-width:0;}",
-      ".rf-vs{font-family:'Barlow Condensed',sans-serif;font-size:19px;letter-spacing:.14em;color:#5d6270;}",
-      ".rf-odds{text-align:center;}",
-      ".rf-odds b{display:block;font-family:'Barlow Condensed',sans-serif;font-size:22px;line-height:1;color:#ffb347;}",
-      ".rf-odds span{font-size:9px;letter-spacing:.14em;text-transform:uppercase;color:#8b8f9a;}",
-      ".rf-smoke{padding:2px 7px;border-radius:5px;background:rgba(200,210,225,.14);text-align:center;}",
-      ".rf-smoke b{display:block;font-family:'Barlow Condensed',sans-serif;font-size:15px;line-height:1;color:#e9eef6;}",
-      ".rf-smoke span{font-size:8.5px;letter-spacing:.14em;text-transform:uppercase;color:#9aa3b2;}",
-      ".rf-foot{display:grid;grid-template-columns:1fr 78px 1fr;gap:10px;padding:0 14px 14px;align-items:stretch;}",
-      ".rf-foot .rf-log{grid-column:1;}",
-      ".rf-foot .rf-call{grid-column:3;}",
-      ".rf-log{border:1px solid var(--line,#262a34);border-radius:10px;overflow:hidden;background:#0e1015;}",
-      ".rf-log-head{display:grid;grid-template-columns:1fr auto;gap:8px;padding:6px 10px;background:#171a21;",
-      "  border-bottom:1px solid var(--line,#262a34);font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:#a9adb8;}",
-      ".rf-rows{list-style:none;margin:0;padding:0;min-height:126px;max-height:196px;overflow:auto;font-size:12.5px;}",
-      ".rf-rows li{display:grid;grid-template-columns:1fr auto;gap:8px;padding:5px 10px;color:#d7d3cb;",
+      ".rf-gearbox.is-compact .rf-gearbox-name{font-size:7.5px;max-width:100%;text-align:center;}",
+      ".rf-gearbox.is-compact .rf-gearbox-note{margin-left:0;font-size:7px;line-height:1.1;text-align:center;}",
+      ".rf-armour-set .rf-item-art{width:24px;height:24px;}",
+      // ---- bonus row: the reference's five cells, our five numbers ---------
+      ".rf-stats{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:2px;padding:0 5px 5px;}",
+      ".rf-stat{display:flex;flex-direction:column;align-items:center;gap:0;padding:3px 2px;",
+      "  background:#12161d;border:1px solid #222732;border-radius:5px;min-width:0;}",
+      ".rf-stat .rf-eff{order:-1;font-style:normal;font-family:'Barlow Condensed',sans-serif;",
+      "  font-size:14px;line-height:1;color:#8fd6a4;}",
+      ".rf-stat .rf-eff.is-down{color:#ff6b6b;}",
+      ".rf-stat b{font-size:7.5px;letter-spacing:.08em;text-transform:uppercase;color:#8f96a3;font-weight:600;}",
+      ".rf-stat span{font-family:'Barlow Condensed',sans-serif;font-size:11.5px;line-height:1;color:#e8e6e1;}",
+      ".rf-eff-note{margin:0 5px 5px;font-size:9px;line-height:1.3;color:#9aa3b2;}",
+      ".rf-eff-note.is-up{color:#8fd6a4;}",
+      ".rf-eff-note.is-down{color:#ff8f83;}",
+      // ---- tally bar at the foot of each half ------------------------------
+      ".rf-tally{display:flex;align-items:center;gap:6px;margin-top:auto;padding:5px 8px;",
+      "  font-family:'Barlow Condensed',sans-serif;font-size:13px;letter-spacing:.06em;color:#fff;}",
+      ".rf-tally b{font-weight:700;}",
+      ".rf-tally em{font-style:normal;margin-left:4px;}",
+      ".rf-side.is-me .rf-tally{background:linear-gradient(90deg,#7d2a1e,#b8402a);}",
+      ".rf-side.is-them .rf-tally{background:linear-gradient(90deg,#2e5b34,#437a45);}",
+      ".rf-tally .rf-knives{opacity:.85;font-size:12px;}",
+      // ---- log and call ----------------------------------------------------
+      ".rf-foot{display:grid;grid-template-columns:1fr;gap:6px;padding:0 6px 12px;}",
+      ".rf-log{border:1px solid #262a34;border-radius:8px;overflow:hidden;background:#0e1015;}",
+      ".rf-log-head{display:grid;grid-template-columns:1fr auto;gap:8px;padding:5px 9px;background:#171a21;",
+      "  border-bottom:1px solid #262a34;font-size:9px;letter-spacing:.14em;text-transform:uppercase;color:#a9adb8;}",
+      ".rf-rows{list-style:none;margin:0;padding:0;min-height:96px;max-height:168px;overflow:auto;font-size:12px;}",
+      ".rf-rows li{display:grid;grid-template-columns:1fr auto;gap:8px;padding:4px 9px;color:#d7d3cb;",
       "  border-top:1px solid rgba(255,255,255,.045);}",
       ".rf-rows li:nth-child(odd){background:rgba(255,255,255,.022);}",
       ".rf-rows li.is-you span{color:#a9e7bf;}",
       ".rf-rows li.is-them span{color:#f0b3a6;}",
-      ".rf-rows time{font-variant-numeric:tabular-nums;font-size:11px;color:#7e8290;}",
+      ".rf-rows time{font-variant-numeric:tabular-nums;font-size:10.5px;color:#7e8290;}",
       ".rf-rows li.rf-empty{display:block;border-top:0;color:#7e8290;font-style:italic;}",
-      ".rf-call{display:flex;flex-direction:column;gap:8px;min-width:0;height:100%;",
-      "  box-sizing:border-box;padding:8px;border:1px solid var(--line,#262a34);border-radius:10px;background:#0e1015;}",
+      ".rf-call{display:flex;flex-direction:column;gap:6px;padding:8px;border:1px solid #262a34;",
+      "  border-radius:8px;background:#0e1015;}",
       ".rf-call .btn{width:100%;}",
-      ".rf-call .rf-hint{margin-top:auto;}",
-      ".rf-hint{margin:0;font-size:11.5px;line-height:1.4;color:#9a9ea9;}",
-      ".rf-reason{margin:0;padding:7px 9px;border-radius:8px;font-size:12px;line-height:1.35;",
+      ".rf-hint{margin:0;font-size:11px;line-height:1.4;color:#9a9ea9;}",
+      ".rf-reason{margin:0;padding:6px 8px;border-radius:7px;font-size:11.5px;line-height:1.35;",
       "  background:rgba(220,90,90,.12);border:1px solid rgba(220,90,90,.4);color:#f0c9c9;}",
-      ".rf-outcome{margin:0;padding:8px 10px;border-radius:9px;border:1px solid rgba(122,214,142,.35);",
-      "  background:rgba(122,214,142,.08);font-size:12px;}",
-      ".rf-outcome.is-bad{border-color:rgba(220,90,90,.4);background:rgba(220,90,90,.1);}",
-      ".rf-outcome strong{display:block;margin-bottom:4px;font-family:'Barlow Condensed',sans-serif;font-size:17px;",
-      "  letter-spacing:.05em;text-transform:uppercase;color:#a9e7bf;}",
-      ".rf-outcome.is-bad strong{color:#f0b3a6;}",
-      ".rf-outcome dl{display:grid;grid-template-columns:1fr auto;gap:2px 10px;margin:0;}",
+      ".rf-turn{margin:0;font-size:10.5px;letter-spacing:.04em;color:#ffb347;}",
+      // ---- the result: one card over the whole page ------------------------
+      ".rf-result{position:fixed;top:0;right:0;bottom:0;left:0;z-index:140;display:flex;align-items:center;",
+      "  justify-content:center;padding:20px;background:rgba(4,5,8,.66);}",
+      ".rf-outcome{width:100%;max-width:330px;padding:16px 16px 14px;border-radius:12px;",
+      "  background:linear-gradient(180deg,#151a22,#0e1116);border:1px solid rgba(255,107,44,.45);",
+      "  box-shadow:0 26px 70px rgba(0,0,0,.7);text-align:center;}",
+      ".rf-outcome.is-bad{border-color:rgba(220,90,90,.5);}",
+      ".rf-outcome strong{display:block;margin-bottom:10px;font-family:'Barlow Condensed',sans-serif;",
+      "  font-size:26px;letter-spacing:.08em;text-transform:uppercase;color:#ffb347;}",
+      ".rf-outcome.is-bad strong{color:#ff6b5c;}",
+      ".rf-outcome dl{display:grid;grid-template-columns:1fr auto;gap:3px 12px;margin:0 0 12px;",
+      "  padding:8px 0 0;border-top:1px solid rgba(255,255,255,.08);font-size:12px;text-align:left;}",
       ".rf-outcome dt{color:#b3b7c2;}",
       ".rf-outcome dd{margin:0;text-align:right;color:#fff;}",
-      "@media(max-width:760px){",
-      "  .rf-duel{grid-template-columns:1fr;}",
-      "  .rf-mid{flex-direction:row;gap:10px;}",
-      "  .rf-foot{grid-template-columns:1fr;}",
-      "  .rf-foot .rf-log,.rf-foot .rf-call{grid-column:1;}",
-      "  .rf-stats{grid-template-columns:repeat(3,minmax(0,1fr));}",
-      "  .rf-x{width:34px;height:34px;}",
-      "}"
+      ".rf-outcome .btn{width:100%;}",
+      // The group room shares this stylesheet but brings its own body: a team
+      // list where the solo screen has a portrait, and its VS block still
+      // between the halves. Both fall back to the solo grid where :has is not
+      // supported, which is a wider page, not a broken one.
+      ".rf-body:has(.rg-mates){grid-template-columns:1fr;}",
+      ".rf-duel:has(> .rf-mid){grid-template-columns:1fr auto 1fr;}",
+      ".rf-duel > .rf-mid{flex-direction:column;justify-content:center;padding:0 2px;}"
     ].join("\n");
     document.head.appendChild(s);
   }
@@ -5997,33 +6026,60 @@
     return fn ? fn(key, 46) : "";
   }
 
+  /* The portrait is where the reference puts the fighter, and it is how the
+     gear gets a face: one silhouette, lit in the colour of the best tier worn,
+     with a hit marker on it while the bar is under half. */
+  function portrait(side) {
+    var colour = "", i, slots = side.armourSlots || [];
+    for (i = 0; i < slots.length; i++) {
+      if (slots[i].filled && slots[i].color) colour = slots[i].color;
+    }
+    var hurt = side.maxHp && side.hp / side.maxHp < 0.55 ? '<span class="rf-hitmark"></span>' : "";
+    return '<div class="rf-portrait"' + (colour ? ' style="--fc:' + colour + '"' : "") + ">" +
+      '<svg viewBox="0 0 64 120" aria-hidden="true">' +
+        '<circle cx="32" cy="13" r="9"/>' +
+        '<path d="M24 25h16c6 0 9 4 10 9l3 19-5 2-2-9v18l4 41h-8l-6-30-6 30h-8l4-41V46l-2 9-5-2 3-19c1-5 4-9 10-9z"/>' +
+      "</svg>" + hurt + "</div>";
+  }
+
   function card(side, kind) {
     var banner = preview.blockSide === kind && preview.reason
       ? '<div class="rf-banner">' + esc(preview.reason) + "</div>" : "";
     var second = kind === "me"
       ? '<div class="rf-vitals"><span>Energy</span><b>' + num(side.energy) + " / " + num(side.maxEnergy) + "</b></div>"
-      : '<div class="rf-vitals"><span>Carrying</span><b>' + money(side.cash) + "</b>" +
-        (side.holds > 0 ? "<span>of it yours</span>" : "") + "</div>";
+      : '<div class="rf-vitals"><span>Carrying</span><b>' + money(side.cash) + "</b></div>";
+    var battle = side.stats.strength + side.stats.defense + side.stats.speed + side.stats.dexterity;
+    var worn = (side.armourSlots || []).filter(function (b) { return b.filled; }).length;
     return '<article class="rf-side is-' + kind + '">' +
-      '<div class="rf-namebar"><span class="rf-tag">' + (kind === "me" ? "You" : "Target") + "</span>" +
-        "<strong>" + esc(side.name) + "</strong><em>Lv " + side.level +
-          (side.style ? " \u00b7 " + esc(side.style) : "") + "</em></div>" +
-      banner +
+      // The half's own header: who, how strong, and how much life is left under
+      // it - the same three things the reference puts on its top line.
+      '<div class="rf-namebar">' +
+        '<span class="rf-tag">' + (kind === "me" ? "You" : "Target") + "</span>" +
+        "<strong>" + esc(side.name) + "</strong>" +
+        "<em>Lv " + side.level + (side.style ? " \u00b7 " + esc(side.style) : "") + "</em>" +
+        '<div class="rf-vitals" data-rf="hp">' +
+          '<span class="rf-track"><i class="rf-fill" style="width:' +
+            width(side.hp / Math.max(1, side.maxHp)) + '"></i></span>' +
+          "<b>" + num(side.hp) + " / " + num(side.maxHp) + "</b>" +
+        "</div>" +
+        '<span class="rf-bstats">Battle stats <b>' + num(battle) + "</b></span>" +
+      "</div>" + banner +
       '<div class="rf-body">' +
-        '<div class="rf-vitals" data-rf="hp"><span class="rf-track"><i class="rf-fill" style="width:' +
-          width(side.hp / Math.max(1, side.maxHp)) + '"></i></span><b>' +
-          num(side.hp) + " / " + num(side.maxHp) + "</b></div>" +
-        second +
+        '<div class="rf-figure">' + portrait(side) + second +
+          '<div class="rf-armour"><span>Armour</span><em>' + worn + " / 7</em></div>" +
+          '<div class="rf-armour-set">' + (side.armourSlots || []).map(gearBox).join("") + "</div>" +
+        "</div>" +
         '<div class="rf-gear">' + side.slots.map(gearBox).join("") + "</div>" +
-        '<div class="rf-armour"><span>Armour</span><em>' +
-          (side.armourSlots || []).filter(function (b) { return b.filled; }).length + " / 7</em></div>" +
-        '<div class="rf-armour-set">' + (side.armourSlots || []).map(gearBox).join("") + "</div>" +
-        '<div class="rf-stats">' +
-          stat(side, "strength", "Str") + stat(side, "defense", "Def") +
-          stat(side, "speed", "Spd") + stat(side, "dexterity", "Dex") +
-          '<div class="rf-stat"><b>Power</b><span data-power="1">' + num(powerShown(side)) + "</span></div>" +
-        "</div>" + effectLine(side) +
-      "</div></article>";
+      "</div>" +
+      '<div class="rf-stats">' +
+        stat(side, "strength", "Str") + stat(side, "defense", "Def") +
+        stat(side, "speed", "Spd") + stat(side, "dexterity", "Dex") +
+        '<div class="rf-stat"><b>Power</b><span data-power="1">' + num(powerShown(side)) + "</span></div>" +
+      "</div>" + effectLine(side) +
+      '<div class="rf-tally">' + (kind === "me"
+        ? '<span class="rf-knives">\u2694</span><b>WON <em data-rf="won">' + money(0) + "</em></b>"
+        : '<b>HIT <em data-rf="hit">' + num(0) + "</em></b>") + "</div>" +
+    "</article>";
   }
 
   function open(id) {
@@ -6040,20 +6096,24 @@
     if (backdrop && backdrop.parentNode) backdrop.parentNode.removeChild(backdrop);
     backdrop = document.createElement("div");
     backdrop.className = "rf-backdrop";
-    backdrop.innerHTML = '<div class="rf-shell" role="dialog" aria-modal="true" aria-labelledby="rf-title">' +
-      '<header class="rf-head"><div><span class="rf-eyebrow">Find targets \u00b7 solo attack</span>' +
-        '<h2 id="rf-title">' + esc(preview.them.name) + "</h2></div>" +
-      '<div class="rf-grow"></div>' +
-      '<div class="rf-clock" hidden><span>Time left</span><b>10:00</b></div>' +
-      '<div class="rf-cost"><span>Energy</span><b>' + preview.cost + "</b></div>" +
-      '<button class="rf-x" type="button" data-rf="close" aria-label="Close">\u2715</button></header>' +
-      '<div class="rf-duel">' +
-        card(preview.me, "me") +
+    backdrop.innerHTML = '<div class="rf-shell">' +
+      // A page bar, not a dialog title: back arrow, whose fight this is, the
+      // odds, the clock and what the attack costs.
+      '<header class="rf-head">' +
+        '<button class="rf-x" type="button" data-rf="close" aria-label="Back to the street">\u2190</button>' +
+        '<div class="rf-title"><span class="rf-eyebrow">Find targets \u00b7 solo attack</span>' +
+          '<h2 id="rf-title">' + esc(preview.them.name) + "</h2></div>" +
+        '<div class="rf-grow"></div>' +
         '<div class="rf-mid"><span class="rf-vs">VS</span>' +
           '<div class="rf-odds"><b>' + preview.odds + "%</b><span>odds</span></div>" +
           (preview.smoke && preview.smoke.left > 0
             ? '<div class="rf-smoke"><b>' + preview.smoke.left + "</b><span>turns</span></div>" : "") +
         "</div>" +
+        '<div class="rf-clock" hidden><span>Time</span><b>10:00</b></div>' +
+        '<div class="rf-cost"><span>Energy</span><b>' + preview.cost + "</b></div>" +
+      "</header>" +
+      '<div class="rf-duel">' +
+        card(preview.me, "me") +
         card(preview.them, "them") +
       "</div>" +
       '<div class="rf-foot">' +
@@ -6066,7 +6126,9 @@
             (preview.ready ? "" : " disabled") + ">Solo attack</button>" +
           '<p class="rf-reason"' + (preview.ready ? " hidden" : "") + ">" + esc(preview.reason) + "</p>" +
           '<p class="rf-turn" hidden></p>' +
-          '<p class="rf-hint">Each lane shows what you have equipped in it, and the orange edge marks the one that deals the damage. The seven boxes under Armour are the suit off the shelf, the coat the armory made you and the five pieces under it: one box each, all worn at once. Arm a grenade from your Items page and the trade it makes lands in the stat boxes - green for what it gives you, red for what it takes off them - covering your first five swings. Win and you take what they are carrying; lose and you wake up in hospital with a lighter pocket. Targets play for real: they wear a suit, throw what they brought, and break for the crowd when the fight turns.</p>' +
+          '<p class="rf-hint">Each lane shows what you have equipped in it, and the orange edge marks the one that deals the damage. ' +
+            "The boxes under Armour are the suit off the shelf, the coat the armory made you and the five pieces under it. " +
+            "Swing a lane, throw your temp item, and watch the two bars.</p>" +
         "</section>" +
       "</div></div>";
     document.body.appendChild(backdrop);
@@ -6416,11 +6478,23 @@
     }
   }
 
+  /* The two bars at the foot of the halves: what the fight has paid you so far,
+     and what it has cost you - the reference's WON and HIT, driven by the same
+     round the bars above them just drew. */
+  function paintTally(view) {
+    if (!shell || !view) return;
+    var hit = el('.rf-side.is-them [data-rf="hit"]', shell);
+    if (hit) hit.textContent = num(Math.max(0, view.maxHp - view.hp));
+    var mine = el('.rf-side.is-me .rf-posture', shell);
+    if (mine) mine.textContent = view.cover > 0 ? "Cover " + view.cover : "";
+  }
+
   /* The bars land on the totals the round ended with, whatever the log skipped. */
   function settleView(view) {
     live = view;
     life("me", view.hp, view.maxHp);
     life("them", view.theirHp, view.theirMaxHp);
+    paintTally(view);
     paintCover(view.cover);
     paintEffects(view);
     if (view.over) {
@@ -6468,14 +6542,22 @@
     if (result.respect) facts.push(["Respect", "+" + num(result.respect)]);
     if (result.item) facts.push(["Loot", fightApi().itemName(result.item)]);
     if (result.hospitalMs) facts.push(["Hospital", window.__rift.when(result.hospitalMs)]);
+    var shellPage = el(".rf-shell", backdrop) || backdrop;
+    var wrap = document.createElement("div");
+    wrap.className = "rf-result";
     var box = document.createElement("div");
     box.className = "rf-outcome" + (result.win || result.fled || result.escaped ? "" : " is-bad");
-    box.innerHTML = "<strong>" + (result.fled ? "Escaped" : result.escaped ? "Got away" :
-      result.win ? "Victory" : "Defeat") + "</strong><dl>" +
+    box.innerHTML = "<strong>" + (result.win ? "You won" : result.fled ? "Escaped" : result.escaped ? "Got away" :
+      "You lost") + "</strong><dl>" +
       facts.map(function (f) {
         return "<dt>" + esc(f[0]) + "</dt><dd>" + esc(f[1]) + "</dd>";
-      }).join("") + "</dl>";
-    if (call) call.insertBefore(box, el(".rf-hint", call));
+      }).join("") + "</dl>" +
+      '<button class="btn btn-primary btn-lg btn-full" type="button" data-rf="close">Continue</button>';
+    wrap.appendChild(box);
+    shellPage.appendChild(wrap);
+    // What the fight was worth, on the bars at the foot of each half.
+    var won = el('.rf-side.is-me [data-rf="won"]', shell);
+    if (won) won.textContent = money(result.cash || 0);
     // The page behind the overlay still shows the old energy and a target who is
     // now in hospital, so let the app refetch.
     try { window.dispatchEvent(new Event("visibilitychange")); } catch (e) {}
