@@ -36,7 +36,7 @@ const act = async (action, extra) => {
 const st = () => w.__rift.state;
 const wornSlotCount = () => {
   const eq = (st().merc && st().merc.equipped) || {};
-  return ["helmet", "chest", "gloves", "boots", "trousers"].filter((k) => eq[k]).length;
+  return ["coat", "helmet", "chest", "gloves", "boots", "trousers"].filter((k) => eq[k]).length;
 };
 const merc = () => w.__rift.mercenary;
 
@@ -270,15 +270,15 @@ const merc = () => w.__rift.mercenary;
   ok("a gear serial is not a listable item", st().listings.filter((l) => l.itemId === held.serial).length === 0,
     "no listing created");
 
-  /* The armory is five slots of five tiers: the same 22% a tier always gave,
-     split across a suit, so it takes five commissions to wear a red set. */
+  /* The armory is six slots of five tiers: the same 22% a tier always gave,
+     split across a suit, so it takes six commissions to wear a red set. */
   click($$("#rift-armory-page [data-tab]").find((b) => b.textContent.trim() === "Armory"));
   await wait(150);
   ok("the Armory tab exists beside Weapons", /Armory/.test(page()) && /defence and dexterity/i.test(page()),
     page().slice(0, 50));
   const aslots = $$("#rift-armory-page [data-aslot]").map((b) => b.textContent.trim());
-  ok("the armory splits into helmet, chest, gloves, boots and trousers",
-    JSON.stringify(aslots) === JSON.stringify(["Helmet", "Chest", "Gloves", "Boots", "Trousers"]),
+  ok("the armory splits into the suit, helmet, chest, gloves, boots and trousers",
+    JSON.stringify(aslots) === JSON.stringify(["Suit", "Helmet", "Chest", "Gloves", "Boots", "Trousers"]),
     aslots.join(" / "));
   ok("a slot shows five tiers", $$("#rift-armory-page .rift-card").length === 5,
     $$("#rift-armory-page .rift-card").length + " cards");
@@ -288,7 +288,7 @@ const merc = () => w.__rift.mercenary;
     armourSvg.length === 5 && armourSvg.every((s) => /linearGradient/.test(s.innerHTML) &&
       !/currentColor/.test(s.innerHTML)),
     armourSvg.length + " drawn pieces");
-  ok("the five slots draw five different pieces",
+  ok("every slot draws a different piece",
     new Set(armourSvg.map((s) => s.innerHTML.length)).size >= 4,
     armourSvg.map((s) => s.innerHTML.length).join(" / "));
   ok("each armour card keeps the tier glow",
@@ -307,6 +307,22 @@ const merc = () => w.__rift.mercenary;
     $$("#rift-armory-page .rift-card .rift-pip.is-lit").length + " of " +
       $$("#rift-armory-page .rift-card .rift-pip").length + " lit across five cards");
 
+  // the sixth slot is the coat: a real photograph on a bare canvas, still lit
+  // by the tier glow that follows its silhouette
+  click($$("#rift-armory-page [data-aslot]").find((b) => b.textContent.trim() === "Suit"));
+  await wait(120);
+  const coatSvg = $$("#rift-armory-page .rift-card .rift-art svg");
+  ok("the Suit slot is the armory's sixth box, drawn as a coat",
+    coatSvg.length === 5 && coatSvg.every((s) => /<image[^>]+data:image\/png;base64/.test(s.innerHTML)),
+    coatSvg.length + " coats");
+  ok("every Suit tier carries its own glow",
+    $$("#rift-armory-page .rift-card").map((c) => c.getAttribute("style")).join(" ").indexOf("--gc:#46c46a") > -1 &&
+      $$("#rift-armory-page .rift-card").map((c) => c.getAttribute("style")).join(" ").indexOf("--gc:#ff5a4d") > -1,
+    "green and red glow set");
+  ok("the Suit reads as a suit, not as a key",
+    /Green · Suit/.test(page()),
+    (page().match(/\w+ · Suit/) || ["missing"])[0]);
+
   click($$("#rift-armory-page [data-aslot]").find((b) => b.textContent.indexOf("Chest") === 0));
   await wait(120);
   ok("each slot is its own cabinet",
@@ -315,12 +331,12 @@ const merc = () => w.__rift.mercenary;
 
   st().merc.coins = 3000;
   const wear = {};
-  for (const kind of ["helmet", "chest", "gloves", "boots", "trousers"]) {
+  for (const kind of ["coat", "helmet", "chest", "gloves", "boots", "trousers"]) {
     const bought = await act("buyGear", { key: "a_" + kind + "_red" });
     if (!bought.error) wear[kind] = bought.result.piece.serial;
   }
-  ok("all five red pieces can be commissioned", Object.keys(wear).length === 5,
-    Object.keys(wear).length + "/5");
+  ok("all six red pieces can be commissioned", Object.keys(wear).length === 6,
+    Object.keys(wear).length + "/6");
 
   const armorBefore = merc().bonus();
   for (const kind in wear) await act("equipGear", { serial: wear[kind] });
@@ -329,18 +345,18 @@ const merc = () => w.__rift.mercenary;
   const x1 = Math.round((suit.dexterity - armorBefore.dexterity) * 1000) / 10;
   ok("a full red suit is the whole tier: 13.2% defence and 8.8% dexterity",
     Math.abs(d1 - 13.2) < 0.2 && Math.abs(x1 - 8.8) < 0.2, "+" + d1 + "% defence, +" + x1 + "% dexterity");
-  ok("the five armour slots are worn at once", wornSlotCount() === 5, wornSlotCount() + "/5 worn");
+  ok("the six armour slots are worn at once", wornSlotCount() === 6, wornSlotCount() + "/6 worn");
 
   // one ring per slot: a second helmet takes the first one off
   const spareHelm = await act("buyGear", { key: "a_helmet_green" });
   await act("equipGear", { serial: spareHelm.result.piece.serial });
   ok("a slot holds one piece, so a new helmet replaces the old",
-    st().merc.equipped.helmet === spareHelm.result.piece.serial && wornSlotCount() === 5,
-    wornSlotCount() + "/5 still worn");
+    st().merc.equipped.helmet === spareHelm.result.piece.serial && wornSlotCount() === 6,
+    wornSlotCount() + "/6 still worn");
   await act("equipGear", { serial: wear.helmet });
   await act("sellGear", { serial: wear.boots });
-  ok("trading a worn piece empties its slot", !st().merc.equipped.boots && wornSlotCount() === 4,
-    wornSlotCount() + "/5 worn");
+  ok("trading a worn piece empties its slot", !st().merc.equipped.boots && wornSlotCount() === 5,
+    wornSlotCount() + "/6 worn");
 
   // an old save kept one suit under a_<tier>; it must land in the chest ring
   st().merc.gear.push({ serial: "g_old", key: "a_green", paid: 15, service: 0, at: Date.now() });

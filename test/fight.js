@@ -279,8 +279,9 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   expect("and it says so, per stat",
     $$(".rf-side.is-me .rf-stat i").length >= 2, $$(".rf-side.is-me .rf-stat i").map(text).join(" "));
 
-  // Five boxes, one per set piece, laid out as one horizontal row above the
-  // stats: every armour slot shows the piece equipped in it, or says Empty.
+  // One box per piece of armour, laid out above the stats: the suit off the
+  // shelf, the coat the armory made, then the five set pieces under it. Every
+  // box shows what is equipped in it, or says Empty.
   const helmet = { serial: "g_suit_0", key: "a_helmet_green", paid: 30, service: 0, at: Date.now() };
   const chest = { serial: "g_suit_1", key: "a_chest_red", paid: 110, service: 0, at: Date.now() };
   const boots = { serial: "g_suit_2", key: "a_boots_blue", paid: 50, service: 0, at: Date.now() };
@@ -293,19 +294,21 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   await wait(250);
 
   const suit = $$(".rf-side.is-me .rf-armour-set > .rf-gearbox");
-  // Both kinds of armour load here: the suit bought off a shelf and the five
-  // armory pieces. Whatever sits in one of these boxes is armour, so the word
-  // above them labels the strip and every box names its own piece.
-  expect("the armour strip is six boxes: a suit and five set pieces", suit.length === 6, suit.length + " boxes");
+  // Both kinds of armour load here: the suit bought off a shelf, the coat from
+  // the armory and the five pieces under it. Whatever sits in one of these
+  // boxes is armour, so the word above them labels the strip and every box
+  // names its own piece.
+  expect("the armour strip is seven boxes: the shop suit, the coat and five set pieces",
+    suit.length === 7, suit.length + " boxes");
   expect("one box per piece, in order",
     $$(".rf-side.is-me .rf-armour-set .rf-gearbox-label").map(text).join("|") ===
-      "Suit|Helmet|Chest|Gloves|Boots|Trousers",
+      "Shop suit|Suit|Helmet|Chest|Gloves|Boots|Trousers",
     $$(".rf-side.is-me .rf-armour-set .rf-gearbox-label").map(text).join("|"));
   expect("the strip sits in one block in the markup, just above the stats",
     !!$(".rf-side.is-me .rf-armour-set") &&
       $(".rf-side.is-me .rf-armour-set").nextElementSibling === $(".rf-side.is-me .rf-stats"),
     $(".rf-side.is-me .rf-armour-set").nextElementSibling.className);
-  expect("every box is compact, so six of them fit",
+  expect("every box is compact, so seven of them fit",
     suit.every((b) => b.classList.contains("is-compact")),
     "compact boxes");
   expect("three worn pieces fill their own boxes", suit.filter((b) => b.classList.contains("is-gear")).length === 3,
@@ -313,22 +316,24 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   expect("a worn armour piece is drawn as itself, tinted by its tier",
     $$(".rf-side.is-me .rf-armour-set .rf-gearbox-art image").length === 3,
     $$(".rf-side.is-me .rf-armour-set .rf-gearbox-art image").length + " pictures");
-  expect("the helmet box names the equipped helmet", /Scrap Helm/.test(text(suit[1])), text(suit[1]));
-  expect("the chest box names the equipped chest", /Aegis Bastion/.test(text(suit[2])), text(suit[2]));
+  expect("the helmet box names the equipped helmet", /Scrap Helm/.test(text(suit[2])), text(suit[2]));
+  expect("the chest box names the equipped chest", /Aegis Bastion/.test(text(suit[3])), text(suit[3]));
   expect("the boxes carry each piece's share of the suit, not the whole suit",
-    /\+?3% def/.test(text(suit[1])) || /def/.test(text(suit[1])), text(suit[1]));
+    /\+?3% def/.test(text(suit[2])) || /def/.test(text(suit[2])), text(suit[2]));
   expect("an empty slot says so instead of guessing",
-    suit[3].classList.contains("is-empty") && suit[5].classList.contains("is-empty") &&
-      /Empty/.test(text(suit[3])), text(suit[3]));
+    suit[4].classList.contains("is-empty") && suit[6].classList.contains("is-empty") &&
+      /Empty/.test(text(suit[4])), text(suit[4]));
   expect("the word above the strip labels the boxes, it does not name a jacket",
     !/Jacket|Vest|Riot|Exo/i.test(text($(".rf-side.is-me .rf-armour"))) &&
       /Armour/.test(text($(".rf-side.is-me .rf-armour"))),
     text($(".rf-side.is-me .rf-armour")));
   expect("and it counts how much of the strip is worn",
-    /\d \/ 6/.test(text($(".rf-side.is-me .rf-armour"))), text($(".rf-side.is-me .rf-armour")));
-  expect("an empty suit box is one of the six, not a missing row",
-    suit[0].classList.contains("is-empty") && /Suit/.test(text(suit[0])), text(suit[0]));
-  expect("the target's five armory boxes are all empty",
+    /\d \/ 7/.test(text($(".rf-side.is-me .rf-armour"))), text($(".rf-side.is-me .rf-armour")));
+  expect("an empty shop suit box is one of the seven, not a missing row",
+    suit[0].classList.contains("is-empty") && /Shop suit/.test(text(suit[0])), text(suit[0]));
+  expect("the armory suit has its own box beside the shop suit, and it is empty until worn",
+    suit[1].classList.contains("is-empty") && /Suit/.test(text(suit[1])), text(suit[1]));
+  expect("the target's six armory boxes are all empty",
     $$(".rf-side.is-them .rf-armour-set > .rf-gearbox").slice(1).every((b) => b.classList.contains("is-empty")),
     $$(".rf-side.is-them .rf-armour-set > .rf-gearbox").length + " boxes");
 
