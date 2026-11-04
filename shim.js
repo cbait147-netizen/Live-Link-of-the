@@ -3302,6 +3302,16 @@
       return { level: bustLevel(s) };
     },
 
+    /* The header's +1 Revive button: one level, straight to the points it costs,
+       and nothing past the thirty the skill stops at. */
+    grantRevive: function (s) {
+      var level = reviveLevel(s);
+      if (level >= REVIVE_SKILL.max) fail("Revive skill is already at the top.");
+      skillsOf(s).revive = Math.min(REVIVE_MAX_POINTS, (level + 1) * REVIVE_SKILL.pointsPerLevel);
+      logEvent(s, "good", "Revive skill raised to level " + reviveLevel(s) + ".");
+      return { level: reviveLevel(s) };
+    },
+
     grantMerc: function (s) {
       var m = mercOf(s);
       m.coins += 100;

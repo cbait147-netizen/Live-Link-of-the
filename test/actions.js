@@ -356,6 +356,19 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   expect("and again", !r.error && w.__rift.skills.bust.level() === 2,
     r.error || "level " + w.__rift.skills.bust.level());
   p().skills.bust = 0;
+  // The header carries a +1 Revive button beside +1 Bust, and it stops at thirty.
+  p().skills.revive = 0;
+  r = await act("grantRevive");
+  expect("the +1 Revive button buys a level", !r.error && w.__rift.revive.level() === 1,
+    r.error || "level " + w.__rift.revive.level());
+  r = await act("grantRevive");
+  expect("and again", !r.error && w.__rift.revive.level() === 2,
+    r.error || "level " + w.__rift.revive.level());
+  p().skills.revive = 60;
+  r = await act("grantRevive");
+  expect("but not past level thirty", !!r.error && w.__rift.revive.level() === 30,
+    r.error || "level " + w.__rift.revive.level());
+  p().skills.revive = 0;
 
   // Bust skill: a crime that lands pays points by risk, a crime that goes wrong
   // costs nothing, and the level stops at thirty.
