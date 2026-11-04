@@ -71,6 +71,34 @@ const enter = async (w) => {
     !!nav(w, "Bank") && w.document.querySelectorAll(".sb-nav .nav-item").length >= 20,
     w.document.querySelectorAll(".sb-nav .nav-item").length + " nav items");
 
+  // The home screen must never be what you see on the way: the page is held
+  // back from the first line of the shim and only shown once the replay lands.
+  ({ w } = load("Bank"));
+  ok("the page is held back from the first paint",
+    w.document.documentElement.classList.contains("rf-replaying"),
+    w.document.documentElement.className);
+  const holdStyle = w.document.getElementById("rift-page-style");
+  ok("the hold hides the main column, not the frame around it",
+    !!holdStyle && /\.content\{visibility:hidden/.test(holdStyle.textContent),
+    holdStyle ? "rule present" : "no rule");
+  await wait(250);
+  await enter(w);
+  await wait(1500);
+  const content = w.document.querySelector(".content");
+  ok("the hold is lifted once the page is back",
+    !w.document.documentElement.classList.contains("rf-replaying"), w.document.documentElement.className);
+  w.document.documentElement.classList.add("rf-replaying");
+  const whileHeld = content && w.getComputedStyle(content).visibility;
+  w.document.documentElement.classList.remove("rf-replaying");
+  const after = content && w.getComputedStyle(content).visibility;
+  ok("the main column really goes invisible while held", whileHeld === "hidden" && after === "visible",
+    whileHeld + " held, " + after + " after");
+
+  // A page remembered as Home needs no hold: Home is what the app opens on.
+  ({ w } = load("Home"));
+  ok("a remembered Home does not blank the page", !w.document.documentElement.classList.contains("rf-replaying"),
+    w.document.documentElement.className || "(no class)");
+
   // Touching the page before the sidebar is drawn keeps the player in charge.
   ({ w } = load("Bank"));
   await wait(250);

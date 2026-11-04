@@ -7856,34 +7856,58 @@
     if (name && name !== "More") remember(name);
   }, true);
 
-  var want = remembered();
+  var want = remembered() === "Home" ? "" : remembered();
   var until = want ? Date.now() + 10000 : 0;
-  var pressedAt = 0;
+  var pressedAt = 0, settled = false, painted = false;
+
+  /* The app paints Home first and the replay only lands a moment later, which
+     puts the home screen on screen for a blink. The main column is held
+     invisible from the first line of this file until the remembered page is
+     actually the one on screen, so what you see after a refresh is only ever
+     the page you left. */
+  function hold() {
+    if (painted || !document.documentElement) return;
+    painted = true;
+    document.documentElement.classList.add("rf-replaying");
+    var st = document.createElement("style");
+    st.id = "rift-page-style";
+    st.textContent = "html.rf-replaying .content{visibility:hidden;}";
+    (document.head || document.documentElement).appendChild(st);
+  }
+  function reveal() {
+    settled = true;
+    until = 0;
+    if (document.documentElement) document.documentElement.classList.remove("rf-replaying");
+  }
 
   function restore() {
-    if (!want || until === 0) return;
-    if (Date.now() > until) { until = 0; return; }
+    if (!want || settled) return;
+    if (Date.now() > until) { reveal(); return; }   // never hang the game
     if (!navs().length) return;                     // the sidebar is not drawn yet
-    if (here() === want) { until = 0; return; }     // already where you were
+    if (here() === want) {                          // it is painted; let it land
+      if (painted) setTimeout(reveal, 60); else reveal();
+      return;
+    }
     if (Date.now() - pressedAt < 600) return;       // let the app take the last press
     var btn = press(want);
     if (!btn) {                                     // that page does not exist
-      until = 0;
       try { localStorage.removeItem(KEY); } catch (e) {}
+      reveal();
       return;
     }
     pressedAt = Date.now();
     btn.click();
   }
 
+  if (want) hold();
+
   // A real hand on the page means the player has taken over: stop replaying.
   // Our own press is a bare click with no pointer or key in front of it, so it
   // never lands here.
-  function yieldTo() { until = 0; }
-  document.addEventListener("pointerdown", yieldTo, true);
-  document.addEventListener("keydown", yieldTo, true);
+  document.addEventListener("pointerdown", reveal, true);
+  document.addEventListener("keydown", reveal, true);
 
-  setInterval(restore, 250);
+  setInterval(restore, 60);
   if (window.MutationObserver && document.body) {
     new window.MutationObserver(restore).observe(document.body, { childList: true, subtree: true });
   }
