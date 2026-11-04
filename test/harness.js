@@ -271,7 +271,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   }
 
   // 5a. the jail screen puts a BUST in front of every inmate, and the odds on
-  //     the row are the sixty percent the bust roll actually uses.
+  //     the row are the ones the bust roll actually uses for that prisoner.
   {
     await go("Jail");
     await wait(250);
@@ -287,32 +287,19 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
       const tag = Array.from(r.querySelectorAll(".tag, .badge, span")).find((t) => /% chance/.test(t.textContent));
       return tag ? tag.textContent.trim() : "";
     });
-    check("and the row quotes the sixty percent bust odds",
-      chances.length > 0 && chances.every((c) => c === "60% chance"), chances.join(", "));
     const api = w.__rift.skills.bust;
+    const list = (w.__rift.state && w.__rift.state.prisoners) || [];
+    const quoted = list.map((x) => api.chance(x) + "% chance");
+    check("and every row quotes the odds the engine would roll for that prisoner",
+      chances.length === quoted.length && chances.every((c, i) => c === quoted[i]),
+      chances.join(", ") + " | wanted " + quoted.join(", "));
     const needs = Array.from(inmates.querySelectorAll("[data-rf-need]")).map((t) => t.textContent.trim());
     const asked = rows.filter((r) => parseInt(r.querySelector("[data-rf-need]").textContent.replace(/[^0-9]/g, ""), 10) > api.level()).length;
     check("a row out of reach says what level it wants",
       needs.length === asked && needs.every((t) => /^Bust lv \d+$/.test(t)), needs.join(" | "));
-    const box = inmates.querySelector(".rf-bust");
-    const ladder = box ? Array.from(box.querySelectorAll("tbody tr")) : [];
-    const last = ladder[ladder.length - 1];
-    check("and the panel spells out all thirty bust levels",
-      ladder.length === 30 && !!last &&
-      ladder[0].children[0].textContent === "1" &&
-      last.children[0].textContent === "30" &&
-      last.children[1].textContent.indexOf("1,050") === 0 || last.children[1].textContent.indexOf("1050") === 0 &&
-      /90 min/.test(last.children[2].textContent),
-      last ? Array.from(last.children).map((c) => c.textContent).join(" | ") : "no ladder");
-    // Level 0 is not on the ladder, so nothing is marked until the first job lands.
-    const marked = api.level() === 0
-      ? !ladder.some((r) => r.className.indexOf("is-you") > -1)
-      : ladder.some((r) => r.className.indexOf("is-you") > -1 &&
-        parseInt(r.children[0].textContent, 10) === api.level());
-    check("with the level you hold marked and the odds on the tin",
-      !!box && marked &&
-      new RegExp("level " + api.level() + " · " + api.points() + "/1050 points · 60% a bust").test(box.textContent),
-      box ? box.querySelector(".rf-bust-head").textContent : "no table");
+    check("and the jail screen no longer prints the bust ladder",
+      !inmates.querySelector(".rf-bust") && !/points/i.test(inmates.textContent.replace(/Bust lv \d+/g, "")),
+      inmates.textContent.slice(-160));
   }
 
   // 5b. skills are counted, not shown: nothing offers them on a page, but the

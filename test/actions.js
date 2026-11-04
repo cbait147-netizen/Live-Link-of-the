@@ -286,9 +286,13 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   // done the work, so hand the character the top of the skill first.
   p().bustUntil = 0;
   p().skills.bust = 1050;
+  p().energy = 100;
   const prisoner = st().prisoners[0];
+  const bustEnergyBefore = p().energy;
   r = await act("bust", { prisonerId: prisoner.id });
   expect("bust resolves", !r.error && typeof r.result.success === "boolean", r.error);
+  expect("and a bust costs twenty-five energy whether it works or not",
+    p().energy === bustEnergyBefore - 25, "energy " + p().energy);
 
   // Bust skill: a crime that lands pays points by risk, a crime that goes wrong
   // costs nothing, and the level stops at thirty.
@@ -335,8 +339,8 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
     JSON.stringify(odds));
   w.Math.random = realRandom;
 
-  // The jail gate: three minutes of sentence per level, nothing in the bank and
-  // a long sentence is out of reach.
+  // The jail gate: three quarters of an hour of sentence per level, nothing in
+  // the bank and a long sentence is out of reach.
   p().jailUntil = 0;
   p().bustUntil = 0;
   p().skills.bust = 0;
@@ -344,15 +348,15 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   const ladder = api.table();
   expect("the ladder runs thirty levels from ten points to a thousand and fifty",
     ladder.length === 30 && ladder[0].points === 10 && ladder[4].points === 50 &&
-    ladder[29].points === 1050 && ladder[29].minutes === 90 && ladder[29].cost === 60,
+    ladder[29].points === 1050 && ladder[29].minutes === 1440 && ladder[29].cost === 60,
     JSON.stringify(ladder[ladder.length - 1]));
   const longMinutes = Math.ceil(40);
   const farPrisoner = st().prisoners.find((x) => x.until - Date.now() > longMinutes * 60000) || st().prisoners[0];
   r = await act("bust", { prisonerId: farPrisoner.id });
   expect("a long sentence needs a bust level first", !!r.error && /bust level/.test(r.error), r.error);
   const farNeed = api.need(farPrisoner);
-  expect("and that level is three minutes of sentence apiece",
-    farNeed === Math.min(30, Math.ceil(Math.ceil(Math.max(0, farPrisoner.until - Date.now()) / 60000) / 3)),
+  expect("and that level is three quarters of an hour apiece",
+    farNeed === Math.min(30, Math.ceil(Math.ceil(Math.max(0, farPrisoner.until - Date.now()) / 60000) / 48)),
     "need " + farNeed);
   p().skills.bust = ladder[farNeed - 1].points;
   p().bustUntil = 0;
@@ -363,8 +367,38 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
     !r.error && r.result.success && bustPts() === beforeBustPts && bust() === farNeed,
     r.error || ("points " + bustPts() + ", level " + bust()));
   w.Math.random = realRandom;
-  expect("and the bust odds sit at sixty percent while nothing helps",
+  expect("and the bust odds sit at sixty percent halfway through a sentence",
     w.__rift.skills.bust.chance() === 60, String(w.__rift.skills.bust.chance()));
+
+  // The clock decides the odds: a fresh arrest is the worst time to try, the
+  // last few minutes the best, and a miss puts the buster inside as well.
+  const now0 = Date.now();
+  const fresh = { id: "fresh", name: "Fresh Face", level: 3, reward: 900, since: now0, until: now0 + 24 * 3600000 };
+  const nearlyOut = { id: "out", name: "Nearly Out", level: 3, reward: 900, since: now0 - 24 * 3600000, until: now0 + 60000 };
+  const api2 = w.__rift.skills.bust;
+  expect("a fresh arrest gives the worst odds",
+    api2.chance(fresh) === 45, String(api2.chance(fresh)));
+  expect("and a prisoner about to walk gives the ceiling",
+    api2.chance(nearlyOut) === 75, String(api2.chance(nearlyOut)));
+
+  p().jailUntil = 0;
+  p().hospitalUntil = 0;
+  p().bustUntil = 0;
+  p().energy = 100;
+  p().skills.bust = 1050;
+  st().prisoners = [nearlyOut];
+  w.Math.random = () => 0.999;
+  const jailedBefore = p().stats.jailed;
+  r = await act("bust", { prisonerId: "out" });
+  expect("a failed bust leaves the prisoner inside and jails the buster",
+    !r.error && r.result.success === false && p().jailUntil > Date.now() &&
+    st().prisoners.length === 1 && p().stats.jailed === jailedBefore + 1,
+    r.error || ("jail " + Math.round((p().jailUntil - Date.now()) / 60000) + "m, prisoners " + st().prisoners.length));
+  expect("and the fall is half of what they still owed, two hours at the least",
+    p().jailUntil - Date.now() <= 2 * 3600000 + 1000 && p().jailUntil - Date.now() > 3600000,
+    String(Math.round((p().jailUntil - Date.now()) / 60000)) + "m");
+  p().jailUntil = 0;
+  w.Math.random = realRandom;
 
   // Missions
   st().mission.progress = 99;
