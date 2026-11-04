@@ -164,71 +164,72 @@
 
   /* Torn's course tree, on this game's clock. Each course belongs to a group
      and a tier: tier one is open, tier two wants the group's tier one first,
-     and a bachelor wants the whole tier two row. Minutes are the game's own
-     scale (a Torn day is about a minute here), so a degree is an evening's
-     commitment rather than four real years. */
+     and a bachelor wants the whole tier two row. Minutes are real minutes and
+     a game day is a real day, so every course is a four-month course (120
+     days) and the three flagship degrees - law, computing, medicine - run six
+     months, the longest on the board, because they will hand out skills. */
   var COURSES = [
     /* -- tier one: the open courses ------------------------------------- */
-    { id: "business", name: "Business Basics", minutes: 20, req: 1, tier: 1, group: "business",
+    { id: "business", name: "Business Basics", minutes: 172800, req: 1, tier: 1, group: "business",
       desc: "Margin, leverage and how to spot a mark.", perks: { cash: 0.05 } },
-    { id: "fitness", name: "Sports Science", minutes: 25, req: 1, tier: 1, group: "fitness",
+    { id: "fitness", name: "Sports Science", minutes: 172800, req: 1, tier: 1, group: "fitness",
       desc: "Train smarter, lift heavier.", perks: { gym: 0.04 } },
-    { id: "psych", name: "Psychology", minutes: 30, req: 2, tier: 1, group: "psych",
+    { id: "psych", name: "Psychology", minutes: 172800, req: 2, tier: 1, group: "psych",
       desc: "People are predictable once you stop believing them.", perks: { crime: 0.03, gym: 0.02 } },
-    { id: "law_c", name: "Criminal Law", minutes: 35, req: 3, tier: 1, group: "law",
+    { id: "law_c", name: "Criminal Law", minutes: 172800, req: 3, tier: 1, group: "law",
       desc: "Know exactly how long they can hold you.", perks: { jail: 0.2 } },
-    { id: "biology", name: "Biology", minutes: 40, req: 4, tier: 1, group: "medicine",
+    { id: "biology", name: "Biology", minutes: 172800, req: 4, tier: 1, group: "medicine",
       desc: "Unlocks blood bags and steady hands.", perks: { life: 0.05 } },
-    { id: "chem", name: "Chemistry", minutes: 45, req: 6, tier: 1, group: "chem",
+    { id: "chem", name: "Chemistry", minutes: 172800, req: 6, tier: 1, group: "chem",
       desc: "Reactions, solvents, and a few quiet recipes.", perks: { crime: 0.04 } },
-    { id: "compsci", name: "Computer Science", minutes: 50, req: 8, tier: 1, group: "computing",
+    { id: "compsci", name: "Computer Science", minutes: 172800, req: 8, tier: 1, group: "computing",
       desc: "Everything is a system. Systems leak.", perks: { xp: 0.08 } },
-    { id: "military", name: "Military Science", minutes: 55, req: 10, tier: 1, group: "combat",
+    { id: "military", name: "Military Science", minutes: 172800, req: 10, tier: 1, group: "combat",
       desc: "Field medicine, cover, and closing distance.", perks: { gym: 0.06, life: 0.06 } },
 
     /* -- tier two: the specialisations ---------------------------------- */
-    { id: "first_aid", name: "First Aid", minutes: 15, req: 1, tier: 2, group: "medicine", prereq: ["biology"],
+    { id: "first_aid", name: "First Aid", minutes: 172800, req: 1, tier: 2, group: "medicine", prereq: ["biology"],
       desc: "Pressure, splints and what not to pull out.", perks: { life: 0.03 } },
-    { id: "history", name: "History", minutes: 35, req: 3, tier: 2, group: "letters", prereq: [],
+    { id: "history", name: "History", minutes: 172800, req: 3, tier: 2, group: "letters", prereq: [],
       desc: "Every racket in this city has been run before.", perks: { xp: 0.03 } },
-    { id: "music", name: "Music", minutes: 30, req: 2, tier: 2, group: "letters", prereq: ["history"],
+    { id: "music", name: "Music", minutes: 172800, req: 2, tier: 2, group: "letters", prereq: ["history"],
       desc: "Timing, patience, and a cheaper way to unwind.", perks: { regen: 0.05 } },
-    { id: "selfdef", name: "Self Defence", minutes: 40, req: 4, tier: 2, group: "fitness", prereq: ["fitness"],
+    { id: "selfdef", name: "Self Defence", minutes: 172800, req: 4, tier: 2, group: "fitness", prereq: ["fitness"],
       desc: "How to fall, how to stand up, how to leave.", perks: { gym: 0.03, life: 0.04 } },
-    { id: "maths", name: "Mathematics", minutes: 45, req: 5, tier: 2, group: "business", prereq: ["business"],
+    { id: "maths", name: "Mathematics", minutes: 172800, req: 5, tier: 2, group: "business", prereq: ["business"],
       desc: "The only course where the answer is checkable.", perks: { cash: 0.05 } },
-    { id: "behaviour", name: "Behavioural Analysis", minutes: 55, req: 6, tier: 2, group: "psych", prereq: ["psych"],
+    { id: "behaviour", name: "Behavioural Analysis", minutes: 172800, req: 6, tier: 2, group: "psych", prereq: ["psych"],
       desc: "Read the lie before the mouth finishes it.", perks: { crime: 0.05 } },
-    { id: "driving", name: "Driving", minutes: 45, req: 6, tier: 2, group: "chem", prereq: ["chem"],
+    { id: "driving", name: "Driving", minutes: 172800, req: 6, tier: 2, group: "chem", prereq: ["chem"],
       desc: "Clutch, brake, and a route nobody watches.", perks: { travel: 0.1 } },
-    { id: "bio_iv", name: "Intravenous Therapy", minutes: 30, req: 5, tier: 2, group: "medicine", prereq: ["biology"],
+    { id: "bio_iv", name: "Intravenous Therapy", minutes: 172800, req: 5, tier: 2, group: "medicine", prereq: ["biology"],
       desc: "Blood bags go further when you know where they go.", perks: { life: 0.06 } },
-    { id: "sports_med", name: "Sports Medicine", minutes: 60, req: 8, tier: 2, group: "fitness", prereq: ["fitness", "selfdef"],
+    { id: "sports_med", name: "Sports Medicine", minutes: 172800, req: 8, tier: 2, group: "fitness", prereq: ["fitness", "selfdef"],
       desc: "Tape, ice, and the difference between hurt and broken.", perks: { gym: 0.05, life: 0.03 } },
-    { id: "law_adv", name: "Advanced Criminal Law", minutes: 70, req: 8, tier: 2, group: "law", prereq: ["law_c"],
+    { id: "law_adv", name: "Advanced Criminal Law", minutes: 172800, req: 8, tier: 2, group: "law", prereq: ["law_c"],
       desc: "Evidence is a story with receipts.", perks: { jail: 0.15 } },
-    { id: "chem_adv", name: "Organic Chemistry", minutes: 75, req: 10, tier: 2, group: "chem", prereq: ["chem"],
+    { id: "chem_adv", name: "Organic Chemistry", minutes: 172800, req: 10, tier: 2, group: "chem", prereq: ["chem"],
       desc: "Longer chains, quieter yields.", perks: { crime: 0.05 } },
-    { id: "hacking", name: "Hacking", minutes: 80, req: 10, tier: 2, group: "computing", prereq: ["compsci"],
+    { id: "hacking", name: "Hacking", minutes: 172800, req: 10, tier: 2, group: "computing", prereq: ["compsci"],
       desc: "The door was never locked, only painted over.", perks: { crime: 0.06, xp: 0.05 } },
-    { id: "combat_med", name: "Combat Medicine", minutes: 65, req: 12, tier: 2, group: "combat", prereq: ["military"],
+    { id: "combat_med", name: "Combat Medicine", minutes: 172800, req: 12, tier: 2, group: "combat", prereq: ["military"],
       desc: "Work on someone while the room is still unsafe.", perks: { life: 0.07, gym: 0.03 } },
 
     /* -- tier three: the bachelors -------------------------------------- */
-    { id: "bba", name: "Bachelor of Business", minutes: 120, req: 15, tier: 3, group: "business", prereq: ["business", "maths"],
+    { id: "bba", name: "Bachelor of Business", minutes: 172800, req: 15, tier: 3, group: "business", prereq: ["business", "maths"],
       desc: "A degree that turns a margin into a monopoly.", perks: { cash: 0.12, work: 0.05 } },
-    { id: "bsc_fit", name: "Bachelor of Sports Science", minutes: 140, req: 15, tier: 3, group: "fitness",
+    { id: "bsc_fit", name: "Bachelor of Sports Science", minutes: 172800, req: 15, tier: 3, group: "fitness",
       prereq: ["fitness", "selfdef", "sports_med"],
       desc: "You now know exactly what a body will take.", perks: { gym: 0.12, life: 0.05 } },
-    { id: "llb", name: "Bachelor of Laws", minutes: 150, req: 18, tier: 3, group: "law", prereq: ["law_c", "law_adv"],
+    { id: "llb", name: "Bachelor of Laws", minutes: 259200, req: 18, tier: 3, group: "law", prereq: ["law_c", "law_adv"],
       desc: "They read you the rules. You rewrote them.", perks: { jail: 0.3 } },
-    { id: "bsc_cs", name: "Bachelor of Computer Science", minutes: 150, req: 18, tier: 3, group: "computing",
+    { id: "bsc_cs", name: "Bachelor of Computer Science", minutes: 259200, req: 18, tier: 3, group: "computing",
       prereq: ["compsci", "hacking"],
       desc: "Every camera in the city answers to you now.", perks: { xp: 0.15, crime: 0.05 } },
-    { id: "bsc_psych", name: "Bachelor of Psychology", minutes: 150, req: 16, tier: 3, group: "psych",
+    { id: "bsc_psych", name: "Bachelor of Psychology", minutes: 172800, req: 16, tier: 3, group: "psych",
       prereq: ["psych", "behaviour"],
       desc: "A licence to explain people to themselves.", perks: { crime: 0.1, gym: 0.04 } },
-    { id: "bsc_med", name: "Bachelor of Medicine", minutes: 160, req: 20, tier: 3, group: "medicine",
+    { id: "bsc_med", name: "Bachelor of Medicine", minutes: 259200, req: 20, tier: 3, group: "medicine",
       prereq: ["biology", "first_aid", "bio_iv"],
       desc: "The city's best surgeon, by a street.", perks: { life: 0.15 } }
   ];
@@ -3807,7 +3808,7 @@
       if (!course) fail("Unknown course.");
       if (s.player.level < course.req) fail("You need level " + course.req + ".");
       if (s.player.courses.indexOf(course.id) !== -1) fail("You already passed that.");
-      if (s.player.education) fail("Finish your current course first.");
+      if (s.player.education) fail("Study the previous course first.");
       // A tier two course wants its group's tier one; a bachelor wants the row.
       var missing = [];
       var need = course.prereq || [];
@@ -3820,7 +3821,7 @@
       if (missing.length) fail("You need " + missing.join(", ") + " first.");
       var minutes = Math.round(course.minutes * (1 - bonus(s, "edu")));
       s.player.education = { id: course.id, endsAt: Date.now() + minutes * MIN };
-      logEvent(s, "info", "Enrolled in " + course.name + " (" + minutes + " minutes).");
+      logEvent(s, "info", "Studying " + course.name + " (" + Math.round(minutes / 1440) + " days).");
       return {};
     },
 
@@ -7481,156 +7482,6 @@
       // A re-render can keep the same button node and only flip it back on.
       attributes: true, attributeFilter: ["disabled"]
     });
-  }
-
-  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
-  else boot();
-})();
-
-/* === Education badge ===
-   The built Education page draws its own list of courses and cannot be taught
-   new ones at runtime, so this rides on top of it instead of replacing it. A
-   .rf-education card sits above the two panels, names whatever
-   window.EDUCATION.activeName() says, shows how much time is left and how much
-   the fast-learner cuts are worth, and carries the Study button that buys half
-   an hour with energy through window.EDUCATION.addTime(30).
-
-   The page is a React render, so the card is re-mounted whenever React throws
-   it away: the small interval is the cheapest way to survive a re-render. */
-(function () {
-  "use strict";
-
-  var box = null;
-  var busy = false;
-  var note = "";
-
-  function api() { return window.EDUCATION || null; }
-  function state() { return (window.__rift && window.__rift.state) || null; }
-
-  function fmt(ms) {
-    if (!(ms > 0)) return "done";
-    var m = Math.ceil(ms / 60000);
-    if (m < 60) return m + "m";
-    return Math.floor(m / 60) + "h " + (m % 60 ? (m % 60) + "m" : "").trim();
-  }
-
-  /* The Education page is the only one with an "Enrolled" panel. */
-  function host() {
-    var titles = document.querySelectorAll(".panel-title");
-    for (var i = 0; i < titles.length; i++) {
-      if ((titles[i].textContent || "").trim() !== "Enrolled") continue;
-      var panel = titles[i].closest ? titles[i].closest(".panel") : null;
-      if (!panel) continue;
-      return panel.closest(".stack") || panel.parentElement;
-    }
-    return null;
-  }
-
-  function build() {
-    var el = document.createElement("div");
-    el.className = "rf-education";
-    el.innerHTML =
-      '<span class="rf-edu-ico" aria-hidden="true">' +
-        '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" ' +
-        'stroke-linecap="round" stroke-linejoin="round"><path d="M2 9l10-4.5L22 9l-10 4.5z"/>' +
-        '<path d="M6 11.5V16l6 3 6-3v-4.5"/></svg></span>' +
-      '<span class="rf-edu-body"><strong class="rf-edu-name">Not enrolled</strong>' +
-        '<span class="rf-edu-meta"></span></span>' +
-      '<button class="rf-edu-btn" type="button" data-rf-study>Study 30m</button>';
-    el.addEventListener("click", function (e) {
-      var btn = e.target.closest && e.target.closest("[data-rf-study]");
-      if (!btn || busy) return;
-      e.preventDefault();
-      if (!api() || !api().active()) { note = "Pick a course below first."; paint(); return; }
-      busy = true;
-      note = "";
-      api().addTime(30).then(function (res) {
-        busy = false;
-        if (res && res.error) note = res.error;
-        else {
-          note = "Half an hour down.";
-          try { window.dispatchEvent(new Event("visibilitychange")); } catch (err) {}
-        }
-        paint();
-      }).catch(function () { busy = false; note = "That did not go through."; paint(); });
-    });
-    return el;
-  }
-
-  function paint() {
-    var a = api(), st = state();
-    if (!a || !st) return;
-    var where = host();
-    if (!where) { if (box && box.parentNode) box.parentNode.removeChild(box); return; }
-    if (!box) box = build();
-    if (box.parentNode !== where) where.insertBefore(box, where.firstChild);
-
-    var course = a.active();
-    var name = course ? course.name : "Not enrolled";
-    var cut = Math.round((a.reduction() || 0) * 100);
-    var meta;
-    if (course) {
-      meta = fmt(a.remainingMs()) + " left · " + (course.minutes >= 60
-        ? (course.minutes / 60).toFixed(1).replace(/\.0$/, "") + "h"
-        : course.minutes + "m") + " course · " + cut + "% faster";
-    } else {
-      meta = "One course at a time. They cost nothing but time.";
-    }
-    if (note) meta = note;
-
-    var n = box.querySelector(".rf-edu-name");
-    var m = box.querySelector(".rf-edu-meta");
-    if (n.textContent !== name) n.textContent = name;
-    if (m.textContent !== meta) m.textContent = meta;
-
-    var btn = box.querySelector("[data-rf-study]");
-    var low = !course || st.player.energy < 10;
-    btn.disabled = !!low || busy;
-    var label = busy ? "Studying…" : "Study 30m";
-    if (btn.textContent !== label) btn.textContent = label;
-    btn.title = !course ? "Enrol in a course first." : (st.player.energy < 10
-      ? "You need 10 energy to study." : "Spend 10 energy to take half an hour off the course.");
-  }
-
-  function css() {
-    if (document.getElementById("rf-education-style")) return;
-    var st = document.createElement("style");
-    st.id = "rf-education-style";
-    st.textContent = [
-      ".rf-education{display:flex !important;align-items:center;gap:10px;margin:0 0 12px;padding:11px 13px;",
-      "  border:1px solid rgba(255,107,44,.42);border-radius:10px;",
-      "  background:linear-gradient(100deg,rgba(255,107,44,.16),rgba(17,20,26,.9));",
-      "  box-shadow:inset 3px 0 0 #ff6b2c;}",
-      ".rf-edu-ico{display:flex;align-items:center;justify-content:center;width:34px;height:34px;flex:0 0 auto;",
-      "  border-radius:8px;background:rgba(255,107,44,.16);color:#ffb347;}",
-      ".rf-edu-body{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1 1 auto;}",
-      ".rf-edu-name{font-family:'Barlow Condensed',sans-serif;font-size:16px;letter-spacing:.2px;",
-      "  color:#ffd9a8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}",
-      ".rf-edu-meta{font-size:12px;color:#a9b4c6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}",
-      ".rf-edu-btn{flex:0 0 auto;padding:7px 12px;border-radius:8px;cursor:pointer;",
-      "  font-family:'Barlow Condensed',sans-serif;font-size:14px;letter-spacing:.3px;",
-      "  color:#12151b;background:linear-gradient(180deg,#ffb347,#ff6b2c);border:1px solid rgba(255,179,71,.7);}",
-      ".rf-edu-btn:hover:not(:disabled){filter:brightness(1.08);}",
-      ".rf-edu-btn:disabled{opacity:.45;cursor:not-allowed;filter:grayscale(.35);}",
-      "@media(max-width:520px){.rf-education{flex-wrap:wrap;}.rf-edu-body{flex:1 1 60%;}",
-      "  .rf-edu-btn{width:100%;}}"
-    ].join("");
-    (document.head || document.documentElement).appendChild(st);
-  }
-
-  function boot() {
-    if (!api()) return;
-    css();
-    paint();
-    setInterval(paint, 1000);
-    if (window.MutationObserver) {
-      var queued = false;
-      new window.MutationObserver(function () {
-        if (queued) return;
-        queued = true;
-        setTimeout(function () { queued = false; paint(); }, 60);
-      }).observe(document.body, { childList: true, subtree: true });
-    }
   }
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);

@@ -1,6 +1,6 @@
 /* Exercises the rebuilt education system: Torn's course tree, the
    prerequisite gates, the multiplicative fast-learner cuts, the study action
-   and the .rf-education badge the UI rides on. */
+   and the Study button each course row carries. */
 const fs = require("fs");
 const path = require("path");
 const { JSDOM, VirtualConsole } = require("jsdom");
@@ -68,14 +68,14 @@ const expect = (label, ok, extra) => results.push((ok ? "PASS " : "FAIL ") + lab
   const body = () => w.document.body.textContent.replace(/\s+/g, " ");
   expect("the education page lists 27 courses", /of 27 courses/.test(body()), body().match(/\d+ of \d+ courses/));
   expect("it shows a course the old build never had", /Bachelor of Laws|Hacking/.test(body()));
-  const badge = w.document.querySelector(".rf-education");
-  expect("the .rf-education badge is mounted", !!badge, badge ? "present" : "missing");
-  expect("the badge names the course from the API",
-    !!badge && badge.querySelector(".rf-edu-name").textContent === (edu().activeName() || "Not enrolled"),
-    badge && badge.querySelector(".rf-edu-name").textContent);
-  const studyBtn = badge && badge.querySelector("[data-rf-study]");
-  expect("the badge carries the Study button", !!studyBtn, studyBtn ? studyBtn.textContent : "missing");
-  expect("Study is refused while not enrolled", !!studyBtn && studyBtn.disabled === true);
+  expect("the old Not enrolled strip is gone", !w.document.querySelector(".rf-education"));
+  const labelled = (word) => Array.from(w.document.querySelectorAll("button"))
+    .filter((b) => b.textContent.trim() === word).length;
+  expect("every course row carries a Study button, none says Enrol",
+    labelled("Study") === 27 && labelled("Enrol") === 0 && labelled("Busy") === 0,
+    labelled("Study") + " Study, " + labelled("Enrol") + " Enrol, " + labelled("Busy") + " Busy");
+  expect("a course is priced in months", /4 months/.test(body()) && /6 months/.test(body()),
+    (body().match(/[0-9.]+ months/g) || []).slice(0, 3).join(", "));
 
   // ---- prerequisites -----------------------------------------------------
   let r = await act("enroll", { id: "bsc_med" });
@@ -88,16 +88,21 @@ const expect = (label, ok, extra) => results.push((ok ? "PASS " : "FAIL ") + lab
   // ---- enrolling ---------------------------------------------------------
   r = await act("enroll", { id: "biology" });
   expect("a tier one course enrols", !r.error && p().education && p().education.id === "biology", r.error);
-  const full = Math.round(40 * (1 - edu().reduction()) * 60000);
+  const full = Math.round(120 * 24 * 60 * (1 - edu().reduction()) * 60000);
   await act("refresh");
-  expect("the duration is 40 minutes less the cuts",
+  expect("the duration is four months less the cuts",
     Math.abs((p().education.endsAt - Date.now()) - full) < 30000,
     Math.round((p().education.endsAt - Date.now()) / 60000) + "m of " + Math.round(full / 60000) + "m");
   await wait(1200);
-  expect("the badge shows the enrolled course", (() => {
-    const b = w.document.querySelector(".rf-education");
-    return b && /Biology/.test(b.textContent);
-  })(), w.document.querySelector(".rf-education") && w.document.querySelector(".rf-education").textContent);
+  expect("the running course is biology, at four months",
+    p().education.id === "biology" &&
+      Math.abs((p().education.endsAt - Date.now()) - full) < 60000,
+    Math.round((p().education.endsAt - Date.now()) / 86400000) + " days left");
+
+  // ---- one course at a time ----------------------------------------------
+  r = await act("enroll", { id: "fitness" });
+  expect("a second course is refused while one runs",
+    !!r.error && /Study the previous course first/.test(r.error), r.error);
 
   // ---- study -------------------------------------------------------------
   const before = p().education.endsAt;
@@ -137,14 +142,14 @@ const expect = (label, ok, extra) => results.push((ok ? "PASS " : "FAIL ") + lab
   p().education.endsAt = Date.now() + 60 * 60000;
   await act("refresh");
   nav("Education").dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
-  await wait(1200);
-  const btn = w.document.querySelector(".rf-education [data-rf-study]");
-  const left = p().education.endsAt;
-  const en = p().energy;
-  if (btn && !btn.disabled) { btn.dispatchEvent(new w.MouseEvent("click", { bubbles: true })); await wait(400); }
-  expect("the Study button spends energy through the action layer",
-    Math.round(en - p().energy) === 10 && p().education.endsAt < left,
-    "energy -" + (en - p().energy));
+  await wait(600);
+  const free = p().energy;
+  const runBtn = Array.from(w.document.querySelectorAll("button"))
+    .find((b) => b.textContent.trim() === "Study" && !b.disabled && b.closest(".row"));
+  if (runBtn) { runBtn.dispatchEvent(new w.MouseEvent("click", { bubbles: true })); await wait(400); }
+  expect("pressing Study on another course moves nothing",
+    p().education.id === "biology" && Math.round(p().energy) === Math.round(free),
+    p().education.id + ", energy " + free + "->" + p().energy);
 
   // ---- completing --------------------------------------------------------
   p().education.endsAt = Date.now() - 1000;
