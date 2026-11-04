@@ -1,4 +1,4 @@
-/* The solo attack screen: Find Targets has to hand the fight to it instead of
+/* The solo attack screen: Fight Club has to hand the fight to it instead of
    resolving it on the spot, both fighters have to be on it, and the energy may
    only be spent when Solo attack is pressed. */
 const fs = require("fs");
@@ -40,14 +40,14 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   await wait(700);
 
   const navItem = (label) => Array.from(doc.querySelectorAll(".sb-nav .nav-item")).find((b) => text(b) === label);
-  click(navItem("Find Targets"));
+  click(navItem("Fight Club"));
   await wait(400);
 
   // The roster used to be re-rolled with a New targets button. It is a search
   // box now: type a player's name, get that player.
   const searchForm = $(".rift-search");
   const searchInput = searchForm && searchForm.querySelector('input[name="name"]');
-  expect("Find Targets searches for a player by name",
+  expect("Fight Club searches for a player by name",
     !!searchInput && !$$("button").some((b) => text(b) === "New targets"),
     searchInput ? searchInput.getAttribute("placeholder") : "no search box");
   const typeSearch = async (value) => {
@@ -74,7 +74,7 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   const target = rivals.find((r) => r.status === "ok" && rowFor(r)) || rivals[0];
   const row = rowFor(target);
   const attackBtn = row && Array.from(row.querySelectorAll("button")).find((b) => text(b) === "Attack");
-  expect("Find Targets lists a target with an Attack button", !!attackBtn, attackBtn ? text(attackBtn) : "none");
+  expect("Fight Club lists a target with an Attack button", !!attackBtn, attackBtn ? text(attackBtn) : "none");
   expect("the row names one of the rivals", !!target, target ? target.name : "no match");
 
   const energyBefore = st().player.energy;
@@ -205,7 +205,7 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   const hurt = st().rivals.find((r) => r.status !== "ok");
   if (hurt) {
     const rowAgain = $$(".row").find((r) => text(r).indexOf(hurt.name) !== -1);
-    // A target in a bed is often off Find Targets altogether, which is the
+    // A target in a bed is often off Fight Club altogether, which is the
     // point of the ward; the screen only has to explain itself if they are not.
     if (!rowAgain) {
       expect("a target in a bed has no row left to attack", true, hurt.name + " is off the list");
@@ -245,7 +245,7 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
     if (!(st().player.life > 20)) st().player.life = 100;
     w.dispatchEvent(new w.Event("visibilitychange"));
     await wait(300);
-    click(navItem("Find Targets"));
+    click(navItem("Fight Club"));
     await wait(400);
   };
 
@@ -1145,7 +1145,7 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   hurtFoe.until = Date.now() + 3 * 60 * 60 * 1000;
   w.dispatchEvent(new w.Event("visibilitychange"));
   await wait(320);
-  expect("a hospitalised target leaves Find Targets",
+  expect("a hospitalised target leaves Fight Club",
     $$(".row").every((r) => text(r).indexOf(hurtFoe.name) === -1),
     hurtFoe.name + " still on the street");
 

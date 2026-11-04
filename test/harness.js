@@ -66,14 +66,14 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
   // 3. walk every section
   const sections = [
-    "Home", "Items", "Awards & Merits", "Events", "Crimes", "Gym", "Find Targets",
+    "Home", "Items", "Awards & Merits", "Events", "Crimes", "Gym", "Fight Club",
     "Marketplace", "Job Centre", "Education", "Properties", "Bank", "Travel Agency",
     "Mercenary", "Jail", "Hospital", "Missions", "Faction", "Newspaper", "Hall of Fame"
   ];
   const markers = {
     "Home": /Cash on hand/, "Items": /Your items/, "Awards & Merits": /Merit allocation/,
     "Events": /Event log/, "Crimes": /Nerve buys attempts/, "Gym": /Training floor/,
-    "Find Targets": /On the street/, "Marketplace": /Everything for sale/,
+    "Fight Club": /On the street/, "Marketplace": /Everything for sale/,
     "Job Centre": /Job Centre/, "Education": /Courses/, "Properties": /Estate agents/,
     "Bank": /Rift City Mutual/,
     "Travel Agency": /Travel agency/, "Mercenary": /Mercenary Exchange/, "Jail": /Inmates/, "Hospital": /Treatment/,
@@ -181,13 +181,13 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     !!sMax && sMax.player.stats.trains > trainsBeforeMax && sMax.player.energy < 50,
     sMax ? sMax.player.stats.trains + " trains, " + sMax.player.energy + " energy" : "no save");
 
-  await go("Find Targets");
+  await go("Fight Club");
   // A failed crime can leave you in jail; that is correct behaviour, but this
   // harness is checking the attack flow, so start it from the street.
   if (w.__rift) { w.__rift.state.player.jailUntil = 0; w.__rift.state.player.hospitalUntil = 0; w.__rift.state.player.energy = 100; }
   w.dispatchEvent(new w.Event("visibilitychange"));
   await wait(300);
-  await go("Find Targets");
+  await go("Fight Club");
   const attackBefore = stateOf().player.stats.attacks;
   await clickAvailable("Attack");
   await wait(200);

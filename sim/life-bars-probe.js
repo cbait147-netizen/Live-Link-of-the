@@ -50,7 +50,7 @@ const text = (el) => (el ? el.textContent.replace(/\s+/g, " ").trim() : "");
     st().rivals = []; st().targetsAt = 0;
     await ask("refresh");
     w.dispatchEvent(new w.Event("visibilitychange"));
-    click(navItem("Find Targets"));
+    click(navItem("Fight Club"));
     await wait(300);
     click(navItem("Home"));
     await wait(400);
