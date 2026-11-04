@@ -322,8 +322,13 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   p().level = 40;
   const odds = w.__rift.crimeOdds();
   const chances = Object.keys(odds).map((id) => odds[id].chance);
-  expect("crime odds never pass sixty-five percent",
-    Math.max.apply(null, chances) === 65 && chances.every((c) => c <= 65), chances.join(", "));
+  expect("every job tops out at its own ceiling, and none above sixty-five",
+    Math.max.apply(null, chances) === 65 &&
+    Object.keys(odds).every((id) => odds[id].chance === odds[id].cap && odds[id].cap <= 65),
+    chances.join(", "));
+  expect("and the hard jobs keep their low ceiling even at level forty",
+    odds.kidnap.chance === 27 && odds.heist.chance === 31 && odds.shoplift.chance === 65,
+    JSON.stringify({ kidnap: odds.kidnap.chance, heist: odds.heist.chance, shoplift: odds.shoplift.chance }));
   expect("and the riskier jobs are worth more bust points",
     odds.shoplift.bust === 5 && odds.kidnap.bust === 15 &&
     Object.keys(odds).every((id) => odds[id].bust >= 5 && odds[id].bust <= 15),

@@ -23,16 +23,16 @@
      properties, factions, destinations, merits, awards, missions). */
 
   var CRIMES = [
-    { id: "shoplift", name: "Shoplifting", nerve: 2, req: 1, base: 50, cash: [260, 780], xp: 8, jail: 5, bust: 5, desc: "Sweets and cigarettes from the corner store." },
-    { id: "pickpocket", name: "Pickpocketing", nerve: 3, req: 1, base: 45, cash: [420, 1300], xp: 12, jail: 7, bust: 6, desc: "Lift a wallet from a distracted commuter." },
-    { id: "cartheft", name: "Grand Theft Auto", nerve: 5, req: 2, base: 40, cash: [1500, 4400], xp: 20, jail: 11, bust: 7, desc: "A car, a brick, and forty seconds." },
-    { id: "mugging", name: "Mugging", nerve: 6, req: 3, base: 36, cash: [1700, 5600], xp: 24, jail: 13, bust: 8, desc: "Corner someone in a stairwell." },
-    { id: "burglary", name: "Burglary", nerve: 7, req: 4, base: 32, cash: [3000, 8200], xp: 28, jail: 15, bust: 9, desc: "Back window, glass cutter, empty house." },
-    { id: "forgery", name: "Forgery", nerve: 8, req: 6, base: 28, cash: [4500, 11500], xp: 34, jail: 18, bust: 10, desc: "Print money that looks almost right." },
-    { id: "armed", name: "Armed Robbery", nerve: 11, req: 8, base: 24, cash: [9800, 24500], xp: 48, jail: 23, bust: 11, desc: "Liquor store, shotgun, no witnesses." },
-    { id: "smuggle", name: "Drug Smuggling", nerve: 14, req: 11, base: 20, cash: [17000, 43000], xp: 62, jail: 29, bust: 12, desc: "Move product through the docks." },
-    { id: "heist", name: "Bank Heist", nerve: 18, req: 15, base: 16, cash: [41000, 90000], xp: 90, jail: 37, bust: 14, desc: "Three minutes inside the vault." },
-    { id: "kidnap", name: "Kidnapping", nerve: 22, req: 20, base: 12, cash: [79000, 176000], xp: 120, jail: 46, bust: 15, desc: "Somebody rich is somebody missed." }
+    { id: "shoplift", name: "Shoplifting", nerve: 2, cap: 65, req: 1, base: 50, cash: [260, 780], xp: 8, jail: 5, bust: 5, desc: "Sweets and cigarettes from the corner store." },
+    { id: "pickpocket", name: "Pickpocketing", nerve: 3, cap: 60, req: 1, base: 45, cash: [420, 1300], xp: 12, jail: 7, bust: 6, desc: "Lift a wallet from a distracted commuter." },
+    { id: "cartheft", name: "Grand Theft Auto", nerve: 5, cap: 55, req: 2, base: 40, cash: [1500, 4400], xp: 20, jail: 11, bust: 7, desc: "A car, a brick, and forty seconds." },
+    { id: "mugging", name: "Mugging", nerve: 6, cap: 51, req: 3, base: 36, cash: [1700, 5600], xp: 24, jail: 13, bust: 8, desc: "Corner someone in a stairwell." },
+    { id: "burglary", name: "Burglary", nerve: 7, cap: 47, req: 4, base: 32, cash: [3000, 8200], xp: 28, jail: 15, bust: 9, desc: "Back window, glass cutter, empty house." },
+    { id: "forgery", name: "Forgery", nerve: 8, cap: 43, req: 6, base: 28, cash: [4500, 11500], xp: 34, jail: 18, bust: 10, desc: "Print money that looks almost right." },
+    { id: "armed", name: "Armed Robbery", nerve: 11, cap: 39, req: 8, base: 24, cash: [9800, 24500], xp: 48, jail: 23, bust: 11, desc: "Liquor store, shotgun, no witnesses." },
+    { id: "smuggle", name: "Drug Smuggling", nerve: 14, cap: 35, req: 11, base: 20, cash: [17000, 43000], xp: 62, jail: 29, bust: 12, desc: "Move product through the docks." },
+    { id: "heist", name: "Bank Heist", nerve: 18, cap: 31, req: 15, base: 16, cash: [41000, 90000], xp: 90, jail: 37, bust: 14, desc: "Three minutes inside the vault." },
+    { id: "kidnap", name: "Kidnapping", nerve: 22, cap: 27, req: 20, base: 12, cash: [79000, 176000], xp: 120, jail: 46, bust: 15, desc: "Somebody rich is somebody missed." }
   ];
 
   var ITEMS = {
@@ -974,7 +974,9 @@
   // the percentage into a runaway.
   function statMomentum(value, cap) { return Math.min(Math.floor(value * 0.02), cap); }
   function crimeChance(s, crime) {
-    return Math.round(clamp(crime.base + (s.player.level - crime.req) * 1.4 + bonus(s, "crime") * 100, 10, 65));
+    /* Every job has its own ceiling: the easy ones can be worked up to 65%,
+       and a hard one never gets easier than its risk allows. */
+    return Math.round(clamp(crime.base + (s.player.level - crime.req) * 1.4 + bonus(s, "crime") * 100, 10, crime.cap));
   }
   function attackChance(s, rival) {
     return Math.round(clamp(44 + (s.player.level - rival.level) * 5, 20, 90));
@@ -4536,7 +4538,7 @@
     crimeOdds: function () {
       var out = {};
       for (var i = 0; i < CRIMES.length; i++) {
-        out[CRIMES[i].id] = { chance: crimeChance(state, CRIMES[i]), bust: CRIMES[i].bust, req: CRIMES[i].req };
+        out[CRIMES[i].id] = { chance: crimeChance(state, CRIMES[i]), cap: CRIMES[i].cap, bust: CRIMES[i].bust, req: CRIMES[i].req };
       }
       return out;
     },

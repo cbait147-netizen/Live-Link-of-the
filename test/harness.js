@@ -263,6 +263,9 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     check("every crime has its own odds, easiest first",
       odds.length === 10 && odds[0] > odds[9] && odds.every((n, i) => i === 0 || n <= odds[i - 1]),
       odds.join(", "));
+    const engine = Object.keys(w.__rift.crimeOdds()).map((id) => w.__rift.crimeOdds()[id].chance);
+    check("the crime list quotes the odds the engine rolls",
+      JSON.stringify(engine) === JSON.stringify(odds), engine.join(", "));
     check("and the hard jobs pay far more than they used to",
       rows.length === 10 && /176,000/.test(rows[9].textContent), rows.length ? rows[9].textContent.slice(0, 80) : "no rows");
   }
