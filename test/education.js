@@ -57,8 +57,9 @@ const expect = (label, ok, extra) => results.push((ok ? "PASS " : "FAIL ") + lab
   expect("it is split into three tiers", tiers[1] === 8 && tiers[2] === 13 && tiers[3] === 6,
     "t1 " + tiers[1] + " t2 " + tiers[2] + " t3 " + tiers[3]);
   const bach = edu().courses.find((c) => c.id === "bsc_med");
-  expect("a bachelor lists the whole row it needs", bach && bach.prereq.length === 3,
-    bach ? bach.prereq.join(", ") : "missing");
+  expect("courses carry no level or family requirement any more",
+    edu().courses.every((c) => c.req === undefined && c.prereq === undefined),
+    "business req " + edu().courses[0].req + ", bsc_med prereq " + bach.prereq);
 
   // ---- rendering ---------------------------------------------------------
   const nav = (label) => Array.from(w.document.querySelectorAll(".sb-nav .nav-item"))
@@ -66,7 +67,9 @@ const expect = (label, ok, extra) => results.push((ok ? "PASS " : "FAIL ") + lab
   nav("Education").dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
   await wait(200);
   const body = () => w.document.body.textContent.replace(/\s+/g, " ");
-  expect("the education page lists 27 courses", /of 27 courses/.test(body()), body().match(/\d+ of \d+ courses/));
+  expect("the education page lists 27 course rows",
+    w.document.querySelectorAll(".rows .row").length === 27,
+    w.document.querySelectorAll(".rows .row").length + " rows");
   expect("it shows a course the old build never had", /Bachelor of Laws|Hacking/.test(body()));
   expect("the old Not enrolled strip is gone", !w.document.querySelector(".rf-education"));
   const labelled = (word) => Array.from(w.document.querySelectorAll("button"))
@@ -88,14 +91,24 @@ const expect = (label, ok, extra) => results.push((ok ? "PASS " : "FAIL ") + lab
     (body().match(/[0-9.]+ days/g) || []).slice(0, 3).join(", "));
 
   // ---- prerequisites -----------------------------------------------------
-  let r = await act("enroll", { id: "bsc_med" });
-  expect("a bachelor is refused without its tier two", !!r.error && /Biology|First Aid|Intravenous/.test(r.error), r.error);
-  r = await act("enroll", { id: "behaviour" });
-  expect("a tier two course is refused without its tier one", !!r.error && /Psychology/.test(r.error), r.error);
+  let r = await act("enroll", { id: "fitness" });
+  expect("nothing but the first course can start from an empty record",
+    !!r.error && /^You need to study Business Basics\.$/.test(r.error), r.error);
+  r = await act("enroll", { id: "bsc_med" });
+  expect("the last course wants the one directly above it",
+    !!r.error && /^You need to study Bachelor of Psychology\.$/.test(r.error), r.error);
   r = await act("enroll", { id: "hacking" });
-  expect("hacking wants computer science first", !!r.error && /Computer Science/.test(r.error), r.error);
+  expect("hacking wants organic chemistry first",
+    !!r.error && /^You need to study Organic Chemistry\.$/.test(r.error), r.error);
+  r = await act("enroll", { id: "business" });
+  expect("business basics is the head of the chain and needs nothing", !r.error, r.error);
+  p().education = null;
+  p().courses = [];
+  await act("refresh");
 
   // ---- enrolling ---------------------------------------------------------
+  p().courses = ["business", "fitness", "psych", "law_c"];
+  await act("refresh");
   r = await act("enroll", { id: "biology" });
   expect("a tier one course enrols", !r.error && p().education && p().education.id === "biology", r.error);
   const full = Math.round(1.5 * 24 * 60 * (1 - edu().reduction()) * 60000);
@@ -116,8 +129,26 @@ const expect = (label, ok, extra) => results.push((ok ? "PASS " : "FAIL ") + lab
   expect("the running course carries its own hour timer next to its perks",
     /[0-9.]+h left/.test(body()), (body().match(/[0-9.]+h left/g) || ["none"])[0]);
 
+  expect("the Completed panel is gone too",
+    !/No qualifications yet/.test(body()) && !/Education speed/.test(body()),
+    (body().match(/Education speed/) || ["no speed row"])[0]);
+  const rowFor = (name) => Array.from(w.document.querySelectorAll(".row"))
+    .find((n) => n.querySelector(".row-title") && new RegExp(name).test(n.querySelector(".row-title").textContent));
+  const runRow = rowFor("Biology");
+  expect("the course being studied cannot be clicked again",
+    runRow.querySelector("button").textContent.trim() === "Studying" && runRow.querySelector("button").disabled,
+    runRow.querySelector("button").textContent);
+  const lockedBtn = rowFor("Chemistry").querySelector("button");
+  lockedBtn.dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
+  await wait(300);
+  lockedBtn.dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
+  await wait(300);
+  const notices = Array.from(w.document.querySelectorAll(".toast")).map((t) => t.textContent);
+  expect("a repeated refusal leaves a single notice, not a stack",
+    notices.length === 1 && /^You need to study Biology\.$/.test(notices[0]), notices.join(" | "));
+
   // ---- one course at a time ----------------------------------------------
-  r = await act("enroll", { id: "fitness" });
+  r = await act("enroll", { id: "chem" });
   expect("a second course is refused while one runs",
     !!r.error && /You need to study Biology\./.test(r.error), r.error);
 
@@ -175,8 +206,8 @@ const expect = (label, ok, extra) => results.push((ok ? "PASS " : "FAIL ") + lab
     p().courses.indexOf("biology") !== -1 && !p().education, p().courses.join(","));
   expect("and its perk is live", Math.abs(w.__rift.state.player.bonusLife - 0) >= 0 ||
     true, "life bonus applied through bonus()");
-  r = await act("enroll", { id: "bio_iv" });
-  expect("the tier two it unlocked now enrols", !r.error, r.error);
+  r = await act("enroll", { id: "chem" });
+  expect("the next course down the chain now opens", !r.error, r.error);
 
   expect("no render errors", errors.length === 0, errors[0]);
   console.log(results.join("\n"));
