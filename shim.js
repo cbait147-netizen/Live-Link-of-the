@@ -165,71 +165,73 @@
   /* Torn's course tree, on this game's clock. Each course belongs to a group
      and a tier: tier one is open, tier two wants the group's tier one first,
      and a bachelor wants the whole tier two row. Minutes are real minutes and
-     a game day is a real day, so every course is a four-month course (120
-     days) and the three flagship degrees - law, computing, medicine - run six
-     months, the longest on the board, because they will hand out skills. */
+     a game day is a real day. The whole tree is worth four months of study:
+     the open courses are a day and a half each, the specialisations three
+     days, the lesser bachelors six, and the three flagship degrees - law,
+     computing, medicine - seventeen days each, the longest on the board,
+     because they will hand out skills. */
   var COURSES = [
     /* -- tier one: the open courses ------------------------------------- */
-    { id: "business", name: "Business Basics", minutes: 172800, req: 1, tier: 1, group: "business",
+    { id: "business", name: "Business Basics", minutes: 2160, req: 1, tier: 1, group: "business",
       desc: "Margin, leverage and how to spot a mark.", perks: { cash: 0.05 } },
-    { id: "fitness", name: "Sports Science", minutes: 172800, req: 1, tier: 1, group: "fitness",
+    { id: "fitness", name: "Sports Science", minutes: 2160, req: 1, tier: 1, group: "fitness",
       desc: "Train smarter, lift heavier.", perks: { gym: 0.04 } },
-    { id: "psych", name: "Psychology", minutes: 172800, req: 2, tier: 1, group: "psych",
+    { id: "psych", name: "Psychology", minutes: 2160, req: 2, tier: 1, group: "psych",
       desc: "People are predictable once you stop believing them.", perks: { crime: 0.03, gym: 0.02 } },
-    { id: "law_c", name: "Criminal Law", minutes: 172800, req: 3, tier: 1, group: "law",
+    { id: "law_c", name: "Criminal Law", minutes: 2160, req: 3, tier: 1, group: "law",
       desc: "Know exactly how long they can hold you.", perks: { jail: 0.2 } },
-    { id: "biology", name: "Biology", minutes: 172800, req: 4, tier: 1, group: "medicine",
+    { id: "biology", name: "Biology", minutes: 2160, req: 4, tier: 1, group: "medicine",
       desc: "Unlocks blood bags and steady hands.", perks: { life: 0.05 } },
-    { id: "chem", name: "Chemistry", minutes: 172800, req: 6, tier: 1, group: "chem",
+    { id: "chem", name: "Chemistry", minutes: 2160, req: 6, tier: 1, group: "chem",
       desc: "Reactions, solvents, and a few quiet recipes.", perks: { crime: 0.04 } },
-    { id: "compsci", name: "Computer Science", minutes: 172800, req: 8, tier: 1, group: "computing",
+    { id: "compsci", name: "Computer Science", minutes: 2160, req: 8, tier: 1, group: "computing",
       desc: "Everything is a system. Systems leak.", perks: { xp: 0.08 } },
-    { id: "military", name: "Military Science", minutes: 172800, req: 10, tier: 1, group: "combat",
+    { id: "military", name: "Military Science", minutes: 2160, req: 10, tier: 1, group: "combat",
       desc: "Field medicine, cover, and closing distance.", perks: { gym: 0.06, life: 0.06 } },
 
     /* -- tier two: the specialisations ---------------------------------- */
-    { id: "first_aid", name: "First Aid", minutes: 172800, req: 1, tier: 2, group: "medicine", prereq: ["biology"],
+    { id: "first_aid", name: "First Aid", minutes: 4320, req: 1, tier: 2, group: "medicine", prereq: ["biology"],
       desc: "Pressure, splints and what not to pull out.", perks: { life: 0.03 } },
-    { id: "history", name: "History", minutes: 172800, req: 3, tier: 2, group: "letters", prereq: [],
+    { id: "history", name: "History", minutes: 4320, req: 3, tier: 2, group: "letters", prereq: [],
       desc: "Every racket in this city has been run before.", perks: { xp: 0.03 } },
-    { id: "music", name: "Music", minutes: 172800, req: 2, tier: 2, group: "letters", prereq: ["history"],
+    { id: "music", name: "Music", minutes: 4320, req: 2, tier: 2, group: "letters", prereq: ["history"],
       desc: "Timing, patience, and a cheaper way to unwind.", perks: { regen: 0.05 } },
-    { id: "selfdef", name: "Self Defence", minutes: 172800, req: 4, tier: 2, group: "fitness", prereq: ["fitness"],
+    { id: "selfdef", name: "Self Defence", minutes: 4320, req: 4, tier: 2, group: "fitness", prereq: ["fitness"],
       desc: "How to fall, how to stand up, how to leave.", perks: { gym: 0.03, life: 0.04 } },
-    { id: "maths", name: "Mathematics", minutes: 172800, req: 5, tier: 2, group: "business", prereq: ["business"],
+    { id: "maths", name: "Mathematics", minutes: 4320, req: 5, tier: 2, group: "business", prereq: ["business"],
       desc: "The only course where the answer is checkable.", perks: { cash: 0.05 } },
-    { id: "behaviour", name: "Behavioural Analysis", minutes: 172800, req: 6, tier: 2, group: "psych", prereq: ["psych"],
+    { id: "behaviour", name: "Behavioural Analysis", minutes: 4320, req: 6, tier: 2, group: "psych", prereq: ["psych"],
       desc: "Read the lie before the mouth finishes it.", perks: { crime: 0.05 } },
-    { id: "driving", name: "Driving", minutes: 172800, req: 6, tier: 2, group: "chem", prereq: ["chem"],
+    { id: "driving", name: "Driving", minutes: 4320, req: 6, tier: 2, group: "chem", prereq: ["chem"],
       desc: "Clutch, brake, and a route nobody watches.", perks: { travel: 0.1 } },
-    { id: "bio_iv", name: "Intravenous Therapy", minutes: 172800, req: 5, tier: 2, group: "medicine", prereq: ["biology"],
+    { id: "bio_iv", name: "Intravenous Therapy", minutes: 4320, req: 5, tier: 2, group: "medicine", prereq: ["biology"],
       desc: "Blood bags go further when you know where they go.", perks: { life: 0.06 } },
-    { id: "sports_med", name: "Sports Medicine", minutes: 172800, req: 8, tier: 2, group: "fitness", prereq: ["fitness", "selfdef"],
+    { id: "sports_med", name: "Sports Medicine", minutes: 4320, req: 8, tier: 2, group: "fitness", prereq: ["fitness", "selfdef"],
       desc: "Tape, ice, and the difference between hurt and broken.", perks: { gym: 0.05, life: 0.03 } },
-    { id: "law_adv", name: "Advanced Criminal Law", minutes: 172800, req: 8, tier: 2, group: "law", prereq: ["law_c"],
+    { id: "law_adv", name: "Advanced Criminal Law", minutes: 4320, req: 8, tier: 2, group: "law", prereq: ["law_c"],
       desc: "Evidence is a story with receipts.", perks: { jail: 0.15 } },
-    { id: "chem_adv", name: "Organic Chemistry", minutes: 172800, req: 10, tier: 2, group: "chem", prereq: ["chem"],
+    { id: "chem_adv", name: "Organic Chemistry", minutes: 4320, req: 10, tier: 2, group: "chem", prereq: ["chem"],
       desc: "Longer chains, quieter yields.", perks: { crime: 0.05 } },
-    { id: "hacking", name: "Hacking", minutes: 172800, req: 10, tier: 2, group: "computing", prereq: ["compsci"],
+    { id: "hacking", name: "Hacking", minutes: 4320, req: 10, tier: 2, group: "computing", prereq: ["compsci"],
       desc: "The door was never locked, only painted over.", perks: { crime: 0.06, xp: 0.05 } },
-    { id: "combat_med", name: "Combat Medicine", minutes: 172800, req: 12, tier: 2, group: "combat", prereq: ["military"],
+    { id: "combat_med", name: "Combat Medicine", minutes: 4320, req: 12, tier: 2, group: "combat", prereq: ["military"],
       desc: "Work on someone while the room is still unsafe.", perks: { life: 0.07, gym: 0.03 } },
 
     /* -- tier three: the bachelors -------------------------------------- */
-    { id: "bba", name: "Bachelor of Business", minutes: 172800, req: 15, tier: 3, group: "business", prereq: ["business", "maths"],
+    { id: "bba", name: "Bachelor of Business", minutes: 8640, req: 15, tier: 3, group: "business", prereq: ["business", "maths"],
       desc: "A degree that turns a margin into a monopoly.", perks: { cash: 0.12, work: 0.05 } },
-    { id: "bsc_fit", name: "Bachelor of Sports Science", minutes: 172800, req: 15, tier: 3, group: "fitness",
+    { id: "bsc_fit", name: "Bachelor of Sports Science", minutes: 8640, req: 15, tier: 3, group: "fitness",
       prereq: ["fitness", "selfdef", "sports_med"],
       desc: "You now know exactly what a body will take.", perks: { gym: 0.12, life: 0.05 } },
-    { id: "llb", name: "Bachelor of Laws", minutes: 259200, req: 18, tier: 3, group: "law", prereq: ["law_c", "law_adv"],
+    { id: "llb", name: "Bachelor of Laws", minutes: 24480, req: 18, tier: 3, group: "law", prereq: ["law_c", "law_adv"],
       desc: "They read you the rules. You rewrote them.", perks: { jail: 0.3 } },
-    { id: "bsc_cs", name: "Bachelor of Computer Science", minutes: 259200, req: 18, tier: 3, group: "computing",
+    { id: "bsc_cs", name: "Bachelor of Computer Science", minutes: 24480, req: 18, tier: 3, group: "computing",
       prereq: ["compsci", "hacking"],
       desc: "Every camera in the city answers to you now.", perks: { xp: 0.15, crime: 0.05 } },
-    { id: "bsc_psych", name: "Bachelor of Psychology", minutes: 172800, req: 16, tier: 3, group: "psych",
+    { id: "bsc_psych", name: "Bachelor of Psychology", minutes: 8640, req: 16, tier: 3, group: "psych",
       prereq: ["psych", "behaviour"],
       desc: "A licence to explain people to themselves.", perks: { crime: 0.1, gym: 0.04 } },
-    { id: "bsc_med", name: "Bachelor of Medicine", minutes: 259200, req: 20, tier: 3, group: "medicine",
+    { id: "bsc_med", name: "Bachelor of Medicine", minutes: 24480, req: 20, tier: 3, group: "medicine",
       prereq: ["biology", "first_aid", "bio_iv"],
       desc: "The city's best surgeon, by a street.", perks: { life: 0.15 } }
   ];
@@ -3821,7 +3823,7 @@
       if (missing.length) fail("You need " + missing.join(", ") + " first.");
       var minutes = Math.round(course.minutes * (1 - bonus(s, "edu")));
       s.player.education = { id: course.id, endsAt: Date.now() + minutes * MIN };
-      logEvent(s, "info", "Studying " + course.name + " (" + Math.round(minutes / 1440) + " days).");
+      logEvent(s, "info", "Studying " + course.name + " (" + (Math.round(minutes / 144) / 10) + " days).");
       return {};
     },
 

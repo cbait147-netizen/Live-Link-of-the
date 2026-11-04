@@ -74,8 +74,18 @@ const expect = (label, ok, extra) => results.push((ok ? "PASS " : "FAIL ") + lab
   expect("every course row carries a Study button, none says Enrol",
     labelled("Study") === 27 && labelled("Enrol") === 0 && labelled("Busy") === 0,
     labelled("Study") + " Study, " + labelled("Enrol") + " Enrol, " + labelled("Busy") + " Busy");
-  expect("a course is priced in months", /4 months/.test(body()) && /6 months/.test(body()),
-    (body().match(/[0-9.]+ months/g) || []).slice(0, 3).join(", "));
+  const minutesOf = (id) => edu().courses.find((c) => c.id === id).minutes;
+  const total = edu().courses.reduce((a, c) => a + c.minutes, 0);
+  expect("the whole tree is four months of study", total === 120 * 24 * 60,
+    total / 1440 + " days across " + edu().courses.length + " courses");
+  const flagship = ["llb", "bsc_cs", "bsc_med"];
+  const rest = edu().courses.filter((c) => flagship.indexOf(c.id) === -1).map((c) => c.minutes);
+  expect("the three flagships are the longest courses",
+    flagship.every((id) => minutesOf(id) > Math.max.apply(null, rest)),
+    minutesOf("llb") / 1440 + " days against " + Math.max.apply(null, rest) / 1440);
+  expect("rows are priced in days and the total is never on the page",
+    /1\.5 days/.test(body()) && !/Total remaining study time/i.test(body()),
+    (body().match(/[0-9.]+ days/g) || []).slice(0, 3).join(", "));
 
   // ---- prerequisites -----------------------------------------------------
   let r = await act("enroll", { id: "bsc_med" });
@@ -88,16 +98,16 @@ const expect = (label, ok, extra) => results.push((ok ? "PASS " : "FAIL ") + lab
   // ---- enrolling ---------------------------------------------------------
   r = await act("enroll", { id: "biology" });
   expect("a tier one course enrols", !r.error && p().education && p().education.id === "biology", r.error);
-  const full = Math.round(120 * 24 * 60 * (1 - edu().reduction()) * 60000);
+  const full = Math.round(1.5 * 24 * 60 * (1 - edu().reduction()) * 60000);
   await act("refresh");
-  expect("the duration is four months less the cuts",
+  expect("the duration is a day and a half less the cuts",
     Math.abs((p().education.endsAt - Date.now()) - full) < 30000,
     Math.round((p().education.endsAt - Date.now()) / 60000) + "m of " + Math.round(full / 60000) + "m");
   await wait(1200);
-  expect("the running course is biology, at four months",
+  expect("the running course is biology, at a day and a half",
     p().education.id === "biology" &&
       Math.abs((p().education.endsAt - Date.now()) - full) < 60000,
-    Math.round((p().education.endsAt - Date.now()) / 86400000) + " days left");
+    Math.round((p().education.endsAt - Date.now()) / 3600000) + "h left");
 
   // ---- one course at a time ----------------------------------------------
   r = await act("enroll", { id: "fitness" });
