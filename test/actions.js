@@ -699,6 +699,13 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   expect("and the page holds patients and nothing else",
     !host.querySelector("#rift-revive-note") && !host.querySelector(".panel-head"),
     host.textContent.slice(0, 120));
+  const bg = w.document.getElementById("rift-hospital-style");
+  expect("the ward wears its own backdrop at a fifth opacity",
+    !!bg && /hospital-bg\.webp/.test(bg.textContent) && /opacity:\.2/.test(bg.textContent),
+    bg ? "style present" : "no style");
+  expect("and the class that puts it up is on while the page is open",
+    w.document.body.classList.contains("rf-hospital-open"),
+    w.document.body.className);
 
   // A miss takes 50 energy and opens the failed screen with the clock on it.
   p().reviveUntil = 0;

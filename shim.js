@@ -7486,6 +7486,15 @@
   function host() { return document.getElementById("rift-ward-page"); }
   function panel() { return document.getElementById("rift-ward-panel"); }
 
+  /* The ward wears a hospital corridor as the page's backdrop, washed down to a
+     fifth so the rows stay the thing you read. It is the same trick the jail
+     uses: one body class, one fixed sheet behind the app, cleared on the way
+     out, so nothing else on the page inherits it. */
+  function dressPage() {
+    if (!document.body || !document.body.classList) return;
+    document.body.classList.toggle("rf-hospital-open", !!host());
+  }
+
   function esc(v) {
     return String(v == null ? "" : v).replace(/[&<>"]/g, function (c) {
       return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c];
@@ -7626,7 +7635,20 @@
   }
 
   function boot() {
+    if (!document.getElementById("rift-hospital-style")) {
+      var st = document.createElement("style");
+      st.id = "rift-hospital-style";
+      st.textContent = [
+        "body.rf-hospital-open::before{content:'';position:fixed;top:0;right:0;bottom:0;left:0;z-index:0;",
+        "  pointer-events:none;background:url(/assets/hospital-bg.webp) center center / cover no-repeat;opacity:.2;}",
+        "body.rf-hospital-open{background:#0b0d12;}",
+        "body.rf-hospital-open .band{background:linear-gradient(120deg,rgba(20,23,30,.9),rgba(13,15,20,.9));}",
+        "body.rf-hospital-open .app{position:relative;z-index:1;}"
+      ].join("\n");
+      document.head.appendChild(st);
+    }
     mount();
+    dressPage();
     document.addEventListener("click", function (e) {
       var t = e.target;
       if (!t || !t.closest) return;
@@ -7642,12 +7664,13 @@
       attempt(btn.getAttribute("data-revive"));
     }, true);
     setInterval(function () {
+      dressPage();
       if (!host()) return;
       mount();
       paint();
     }, 1000);
     if (window.MutationObserver && document.body) {
-      new window.MutationObserver(function () { mount(); }).observe(document.body, { childList: true, subtree: true });
+      new window.MutationObserver(function () { mount(); dressPage(); }).observe(document.body, { childList: true, subtree: true });
     }
   }
 
