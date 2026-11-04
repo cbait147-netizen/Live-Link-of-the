@@ -2357,10 +2357,22 @@
       refreshRivals(s);
       s.targetsAt = Date.now() + 2 * MIN;
     }
-    if ((s.prisonersAt || 0) < Date.now()) {
+    /* A sentence that has run out is a released prisoner, so the name comes off
+       the jail list on the next tick and a new face takes the cell. Nothing that
+       has walked out ever waits on that screen to be bailed. */
+    var jailNow = Date.now();
+    if (s.prisoners) {
+      var stillInside = [];
+      for (var pi = 0; pi < s.prisoners.length; pi++) {
+        if (s.prisoners[pi] && s.prisoners[pi].until > jailNow) stillInside.push(s.prisoners[pi]);
+      }
+      while (stillInside.length < 4) stillInside.push(makePrisoner());
+      s.prisoners = stillInside;
+    }
+    if ((s.prisonersAt || 0) < jailNow) {
       s.prisoners = s.prisoners && s.prisoners.length ? s.prisoners : refreshPrisoners(s);
       if (s.prisoners.length < 3) refreshPrisoners(s);
-      s.prisonersAt = Date.now() + 5 * MIN;
+      s.prisonersAt = jailNow + 5 * MIN;
     }
     if (!s.listings) s.listings = [];
     var live = s.listings.filter(function (l) { return l.mine || l.createdAt > Date.now() - 6 * HOUR; });

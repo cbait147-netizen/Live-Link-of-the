@@ -335,6 +335,17 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   st().prisoners = st().prisoners.filter((x) => x.id !== "pen");
   p().cash = 1000000;
 
+  // A prisoner whose sentence ran out is a released prisoner: the name comes
+  // off the jail list and a new face fills the cell.
+  st().prisoners = [{ id: "gone", name: "Released Already", level: 3, reward: 400, since: Date.now() - 7200000, until: Date.now() - 60000 }];
+  r = await act("grantLevel");
+  expect("an expired prisoner is taken off the jail list",
+    !r.error && st().prisoners.every((x) => x.id !== "gone" && x.name !== "Released Already"),
+    r.error || st().prisoners.map((x) => x.name).join(", "));
+  expect("and the cells are filled again", st().prisoners.length === 4, String(st().prisoners.length));
+  expect("with nobody already released on it",
+    st().prisoners.every((x) => x.until > Date.now()), st().prisoners.map((x) => Math.round((x.until - Date.now()) / 60000)).join(", "));
+
   // The test button on the header steps the bust skill one level at a time.
   p().skills.bust = 0;
   r = await act("grantBust");
@@ -443,8 +454,8 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   r = await act("bust", { prisonerId: "out" });
   expect("a failed bust leaves the prisoner inside and jails the buster",
     !r.error && r.result.success === false && p().jailUntil > Date.now() &&
-    st().prisoners.length === 1 && p().stats.jailed === jailedBefore + 1,
-    r.error || ("jail " + Math.round((p().jailUntil - Date.now()) / 60000) + "m, prisoners " + st().prisoners.length));
+    st().prisoners.some((x) => x.id === "out") && p().stats.jailed === jailedBefore + 1,
+    r.error || ("jail " + Math.round((p().jailUntil - Date.now()) / 60000) + "m, prisoners " + st().prisoners.map((x) => x.name).join(", ")));
   expect("and the fall is half of what they still owed, two hours at the least",
     p().jailUntil - Date.now() <= 2 * 3600000 + 1000 && p().jailUntil - Date.now() > 3600000,
     String(Math.round((p().jailUntil - Date.now()) / 60000)) + "m");
