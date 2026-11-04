@@ -2251,14 +2251,23 @@
     for (i = 0; i < s.rivals.length; i++) {
       if (s.rivals[i] && s.rivals[i].status === "hospital" && s.rivals[i].until > now) have++;
     }
+    if (have >= want) return;
+    // One admittance round an hour at most: a revive has to visibly empty a bed
+    // rather than have somebody carried straight back in on the next read.
+    var p = s.player || (s.player = {});
+    if ((p.wardSeedAt || 0) + HOUR > now) return;
     for (i = 0; i < s.rivals.length && have < want; i++) {
       r = s.rivals[i];
       if (!r || r.status !== "ok" || r.holds > 0) continue;
+      // Anybody you patched up yourself stays on the street for the day; the
+      // ward takes somebody else instead.
+      if ((r.revivedAt || 0) + 24 * HOUR > now) continue;
       r.status = "hospital";
       r.since = now;
       r.until = now + irnd(1, 6) * HOUR;
       have++;
     }
+    p.wardSeedAt = now;
   }
 
   function refreshRivals(s) {
@@ -2565,17 +2574,38 @@
     timeBonus: 20,       // what an empty timer adds on top of that
     stay: 600,           // minutes of stay that count as a full ten hours
     pointsPerRevive: 1,  // one success, one point
-    pointsPerLevel: 2,   // and two points buy a level
+    levelCost: 3,        // points for a level in the first stretch
+    stepEvery: 5,        // every five levels, a level costs this much more again
     energy: 50,          // what laying hands on somebody costs, win or lose
     cooldown: 5 * MIN    // and what a failure shuts the ward for
   };
-  var REVIVE_MAX_POINTS = REVIVE_SKILL.max * REVIVE_SKILL.pointsPerLevel;
+
+  // Three points a level to start; every five levels after that, three more.
+  // A life brought back is worth a great deal, so the ladder is long: the last
+  // five levels cost eighteen revives apiece.
+  function reviveCost(level) {
+    return REVIVE_SKILL.levelCost * (1 + Math.floor((Math.max(1, level) - 1) / REVIVE_SKILL.stepEvery));
+  }
+  // Points banked in total once a level is earned.
+  function reviveTotal(level) {
+    var total = 0;
+    for (var i = 1; i <= level; i++) total += reviveCost(i);
+    return total;
+  }
+  var REVIVE_MAX_POINTS = reviveTotal(REVIVE_SKILL.max);
 
   function revivePoints(s) {
     return Math.min(REVIVE_MAX_POINTS, Math.floor(skillsOf(s).revive) || 0);
   }
   function reviveLevel(s) {
-    return Math.min(REVIVE_SKILL.max, Math.floor(revivePoints(s) / REVIVE_SKILL.pointsPerLevel));
+    var pts = revivePoints(s), level = 0;
+    while (level < REVIVE_SKILL.max && pts >= reviveTotal(level + 1)) level += 1;
+    return level;
+  }
+  // Points still missing for the next level; zero when the skill is maxed.
+  function reviveNext(s) {
+    var level = reviveLevel(s);
+    return level >= REVIVE_SKILL.max ? 0 : reviveTotal(level + 1) - revivePoints(s);
   }
   /* A success pays points and nothing ever takes them back: a failed revive is
      free, which is the whole point of trying on somebody already down. */
@@ -2594,13 +2624,15 @@
       bonus(s, "revive") * 100;
     return Math.round(clamp(chance, REVIVE_SKILL.base, REVIVE_SKILL.ceiling));
   }
-  /* Level, the points banked at it, and the best odds that level can reach. */
+  /* Level, what it costs on its own, the points banked at it, and the best odds
+     that level can reach. */
   function reviveTable() {
     var rows = [];
     for (var i = 0; i <= REVIVE_SKILL.max; i++) {
       rows.push({
         level: i,
-        points: i * REVIVE_SKILL.pointsPerLevel,
+        cost: i >= REVIVE_SKILL.max ? 0 : reviveCost(i + 1),
+        points: reviveTotal(i),
         chance: Math.round(REVIVE_SKILL.base + REVIVE_SKILL.levelBonus * (i / REVIVE_SKILL.max))
       });
     }
@@ -2716,6 +2748,15 @@
     bankOf(s);
     mercOf(s);
     skillsOf(s);
+    // Revive used to sell a level for two points. A save that had climbed that
+    // way keeps the level it earned and starts climbing the dearer ladder from
+    // there, so nobody's work is taken back.
+    if (s.player.reviveScale !== 2) {
+      var earned = Math.floor(skillsOf(s).revive) || 0;
+      var kept = Math.min(REVIVE_SKILL.max, Math.floor(earned / 2));
+      skillsOf(s).revive = reviveTotal(kept) + (earned % 2);
+      s.player.reviveScale = 2;
+    }
     seedWard(s, 2);
     restockDests(s);
     if (!s.deeds) s.deeds = [];
@@ -3331,7 +3372,7 @@
     grantRevive: function (s) {
       var level = reviveLevel(s);
       if (level >= REVIVE_SKILL.max) fail("Revive skill is already at the top.");
-      skillsOf(s).revive = Math.min(REVIVE_MAX_POINTS, (level + 1) * REVIVE_SKILL.pointsPerLevel);
+      skillsOf(s).revive = reviveTotal(level + 1);
       logEvent(s, "good", "Revive skill raised to level " + reviveLevel(s) + ".");
       return { level: reviveLevel(s) };
     },
@@ -4371,8 +4412,13 @@
       s.player.energy -= REVIVE_SKILL.energy;
       var chance = reviveChance(s, patient);
       if (Math.random() * 100 < chance) {
+        // Off the bed, out of the ward, back on their feet: whoever it was,
+        // rival or not, they walk out of here on their own.
         patient.status = "ok";
         patient.until = 0;
+        patient.since = 0;
+        if (patient.hospitalUntil) patient.hospitalUntil = 0;
+        patient.revivedAt = Date.now();
         var earned = reviveEarn(s);
         logEvent(s, "good", "Revived " + patient.name + " off the hospital." +
           (earned.up ? " Revive level " + earned.level + "." : ""));
@@ -4796,13 +4842,13 @@
       max: REVIVE_SKILL.max,
       base: REVIVE_SKILL.base,
       ceiling: REVIVE_SKILL.ceiling,
-      perLevel: REVIVE_SKILL.pointsPerLevel,
       points: function () { return revivePoints(state); },
       level: function () { return reviveLevel(state); },
-      next: function () {
-        var level = reviveLevel(state);
-        return level >= REVIVE_SKILL.max ? 0 : (level + 1) * REVIVE_SKILL.pointsPerLevel - revivePoints(state);
-      },
+      cost: function (level) { return reviveCost(level === undefined ? reviveLevel(state) + 1 : level); },
+      total: reviveTotal,
+      next: function () { return reviveNext(state); },
+      cap: REVIVE_MAX_POINTS,
+      stepEvery: REVIVE_SKILL.stepEvery,
       chance: function (patient) { return reviveChance(state, patient); },
       energy: REVIVE_SKILL.energy,
       cooldown: function () {

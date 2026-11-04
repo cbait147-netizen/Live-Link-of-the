@@ -364,10 +364,23 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   r = await act("grantRevive");
   expect("and again", !r.error && w.__rift.revive.level() === 2,
     r.error || "level " + w.__rift.revive.level());
-  p().skills.revive = 60;
+  p().skills.revive = 1e9;
   r = await act("grantRevive");
   expect("but not past level thirty", !!r.error && w.__rift.revive.level() === 30,
     r.error || "level " + w.__rift.revive.level());
+  // A revive level is dear, and dearer the higher it gets.
+  expect("a revive level costs three points to start with",
+    w.__rift.revive.cost(1) === 3 && w.__rift.revive.cost(5) === 3,
+    "levels 1 and 5 cost " + w.__rift.revive.cost(1) + " and " + w.__rift.revive.cost(5));
+  expect("and six apiece from level six on",
+    w.__rift.revive.cost(6) === 6 && w.__rift.revive.cost(10) === 6,
+    "levels 6 and 10 cost " + w.__rift.revive.cost(6) + " and " + w.__rift.revive.cost(10));
+  expect("so climbing from four to six takes nine revives, not four",
+    w.__rift.revive.total(6) - w.__rift.revive.total(4) === 9,
+    (w.__rift.revive.total(6) - w.__rift.revive.total(4)) + " revives");
+  expect("and the whole thirty-level ladder is long",
+    w.__rift.revive.total(30) === 315 && w.__rift.revive.cost(30) === 18,
+    w.__rift.revive.total(30) + " points, last level " + w.__rift.revive.cost(30));
   p().skills.revive = 0;
 
   // Bust skill: a crime that lands pays points by risk, a crime that goes wrong
@@ -557,7 +570,7 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   const stay = (mins) => ({ id: "pat", status: "hospital", name: "Ward Test", level: 5, until: Date.now() + mins * 60000 });
   expect("a fresh medic has twenty percent on a full stay",
     w.__rift.revive.chance(stay(600)) === 20, String(w.__rift.revive.chance(stay(600))));
-  p().skills.revive = 60;
+  p().skills.revive = 1e9;
   expect("thirty levels of revive is worth thirty more points",
     w.__rift.revive.level() === 30 && w.__rift.revive.chance(stay(600)) === 50,
     "level " + w.__rift.revive.level() + ", chance " + w.__rift.revive.chance(stay(600)));
@@ -569,9 +582,11 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   expect("and the degree never pushes the roll past seventy",
     w.__rift.revive.chance(stay(0)) === 70, String(w.__rift.revive.chance(stay(0))));
   p().courses = p().courses.filter((c) => c !== "bsc_med");
-  p().skills.revive = 999;
+  p().skills.revive = 1e9;
   expect("the skill stops at thirty levels", w.__rift.revive.level() === 30, "level " + w.__rift.revive.level());
-  expect("and the points stop with it", w.__rift.revive.points() === 60, "points " + w.__rift.revive.points());
+  expect("and the points stop with it",
+    w.__rift.revive.points() === 315 && w.__rift.revive.next() === 0,
+    "points " + w.__rift.revive.points() + ", next " + w.__rift.revive.next());
 
   // There are faces in beds from the start, so the ward can be walked and tested.
   expect("the hospital has npcs laid up in it",
@@ -626,6 +641,36 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   expect("nobody who is not on the ward can be revived",
     !!r.error && /not on the ward/.test(r.error), r.error);
 
+  // Whoever walks out of the ward stays out: reading the game again must not
+  // carry the patient you just patched up back into a bed.
+  w.__rift.reload();
+  expect("the patient you brought back is on the street the next time you look",
+    st().rivals.find((x) => x.id === "ward_a").status === "ok",
+    st().rivals.find((x) => x.id === "ward_a").status);
+  st().rivals.forEach((x) => { if (x.status === "hospital") { x.status = "ok"; x.until = 0; } });
+  await act("rename", { name: "Test Subject" });
+  w.__rift.reload();
+  expect("and an emptied ward is not refilled the moment you look at it",
+    st().rivals.filter((x) => x.status === "hospital").length === 0,
+    st().rivals.filter((x) => x.status === "hospital").length + " carried in");
+  p().wardSeedAt = 0;
+  await act("rename", { name: "Test Subject" });
+  w.__rift.reload();
+  const refilled = st().rivals.filter((x) => x.status === "hospital");
+  expect("an hour later the ward takes somebody new instead",
+    refilled.length === 2, refilled.map((x) => x.name).join(", "));
+  expect("never the one you patched up today",
+    !refilled.some((x) => x.id === "ward_a"), refilled.map((x) => x.name).join(", "));
+
+  // A save that climbed the old two-point ladder keeps the level it earned.
+  p().skills.revive = 12;
+  delete p().reviveScale;
+  await act("rename", { name: "Test Subject" });
+  w.__rift.reload();
+  expect("an old two-point save keeps the revive level it earned",
+    w.__rift.revive.level() === 6 && w.__rift.revive.points() === w.__rift.revive.total(6),
+    "level " + w.__rift.revive.level() + ", points " + w.__rift.revive.points());
+
   // The ward's Revive button carries the same odds the roll uses, and pressing
   // it really fires the action.
   const host = w.document.createElement("div");
@@ -637,7 +682,7 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   const uiPatient = st().rivals.find((x) => x.id === "ward_b") || st().rivals[0];
   uiPatient.status = "hospital";
   uiPatient.until = Date.now() + 30 * 60000;
-  p().skills.revive = 60;
+  p().skills.revive = 1e9;
   await wait(1400);
   const reviveBtn = host.querySelector('[data-revive="' + uiPatient.id + '"]');
   expect("the ward gives every patient a Revive button",
