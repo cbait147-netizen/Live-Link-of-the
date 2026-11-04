@@ -3807,15 +3807,17 @@
       }
       if (!course) fail("Unknown course.");
       if (s.player.courses.indexOf(course.id) !== -1) fail("You already passed that.");
-      if (s.player.education) {
-        var running = courseById(s.player.education.id);
-        fail("You need to study " + (running ? running.name : "the course you started") + ".");
-      }
       // The catalogue is one ordered chain: a course opens once the course
       // above it is finished. Business Basics heads the chain and costs nothing.
+      // This check comes first so the refusal always names the row above the
+      // one that was pressed, never whatever happens to be running.
       if (index > 0) {
         var above = COURSES[index - 1];
-        if (s.player.courses.indexOf(above.id) === -1) fail("You need to study " + above.name + ".");
+        if (s.player.courses.indexOf(above.id) === -1) fail("You need to start " + above.name + ".");
+      }
+      if (s.player.education) {
+        var running = courseById(s.player.education.id);
+        fail("You are already studying " + (running ? running.name : "a course") + ".");
       }
       var minutes = Math.round(course.minutes * (1 - bonus(s, "edu")));
       s.player.education = { id: course.id, endsAt: Date.now() + minutes * MIN };

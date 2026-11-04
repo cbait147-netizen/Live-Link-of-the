@@ -93,13 +93,16 @@ const expect = (label, ok, extra) => results.push((ok ? "PASS " : "FAIL ") + lab
   // ---- prerequisites -----------------------------------------------------
   let r = await act("enroll", { id: "fitness" });
   expect("nothing but the first course can start from an empty record",
-    !!r.error && /^You need to study Business Basics\.$/.test(r.error), r.error);
+    !!r.error && /^You need to start Business Basics\.$/.test(r.error), r.error);
   r = await act("enroll", { id: "bsc_med" });
   expect("the last course wants the one directly above it",
-    !!r.error && /^You need to study Bachelor of Psychology\.$/.test(r.error), r.error);
+    !!r.error && /^You need to start Bachelor of Psychology\.$/.test(r.error), r.error);
   r = await act("enroll", { id: "hacking" });
   expect("hacking wants organic chemistry first",
-    !!r.error && /^You need to study Organic Chemistry\.$/.test(r.error), r.error);
+    !!r.error && /^You need to start Organic Chemistry\.$/.test(r.error), r.error);
+  r = await act("enroll", { id: "driving" });
+  expect("a course far down the chain names its own neighbour, not the first course",
+    !!r.error && /^You need to start Behavioural Analysis\.$/.test(r.error), r.error);
   r = await act("enroll", { id: "business" });
   expect("business basics is the head of the chain and needs nothing", !r.error, r.error);
   p().education = null;
@@ -145,12 +148,12 @@ const expect = (label, ok, extra) => results.push((ok ? "PASS " : "FAIL ") + lab
   await wait(300);
   const notices = Array.from(w.document.querySelectorAll(".toast")).map((t) => t.textContent);
   expect("a repeated refusal leaves a single notice, not a stack",
-    notices.length === 1 && /^You need to study Biology\.$/.test(notices[0]), notices.join(" | "));
+    notices.length === 1 && /^You need to start Biology\.$/.test(notices[0]), notices.join(" | "));
 
   // ---- one course at a time ----------------------------------------------
   r = await act("enroll", { id: "chem" });
   expect("a second course is refused while one runs",
-    !!r.error && /You need to study Biology\./.test(r.error), r.error);
+    !!r.error && /You need to start Biology\./.test(r.error), r.error);
 
   // ---- study -------------------------------------------------------------
   const before = p().education.endsAt;
