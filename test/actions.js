@@ -415,7 +415,7 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   const longMinutes = Math.ceil(40);
   const farPrisoner = st().prisoners.find((x) => x.until - Date.now() > longMinutes * 60000) || st().prisoners[0];
   r = await act("bust", { prisonerId: farPrisoner.id });
-  expect("a long sentence needs a bust level first", !!r.error && /bust level/.test(r.error), r.error);
+  expect("a long sentence needs a bust level first", !!r.error && /^Level \d+ needed\.$/.test(r.error), r.error);
   const farNeed = api.need(farPrisoner);
   expect("and that level is three quarters of an hour apiece",
     farNeed === Math.min(30, Math.ceil(Math.ceil(Math.max(0, farPrisoner.until - Date.now()) / 60000) / 48)),

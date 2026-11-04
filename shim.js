@@ -4229,8 +4229,7 @@
       if (!prisoner) fail("They have already been released.");
       var need = bustNeed(prisoner);
       if (bustLevel(s) < need) {
-        fail("That one still has " + Math.ceil(Math.max(0, prisoner.until - Date.now()) / MIN) +
-          " minutes to serve. You need bust level " + need + " to spring them.");
+        fail("Level " + need + " needed.");
       }
       s.player.energy -= BUST_SKILL.energy;
       var chance = bustChance(s, prisoner);
