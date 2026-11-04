@@ -1,0 +1,186 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Cartoon prison cell block with an inmate behind bars and a guard on duty">
+  <defs>
+    <linearGradient id="wall" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1a202a"/>
+      <stop offset="0.45" stop-color="#12171f"/>
+      <stop offset="1" stop-color="#080b10"/>
+    </linearGradient>
+    <linearGradient id="cellInside" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#05070b"/>
+      <stop offset="0.7" stop-color="#0a0e15"/>
+      <stop offset="1" stop-color="#11161e"/>
+    </linearGradient>
+    <linearGradient id="floor" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#161c25"/>
+      <stop offset="1" stop-color="#0a0d13"/>
+    </linearGradient>
+    <linearGradient id="suit" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f07a2e"/>
+      <stop offset="1" stop-color="#b34c17"/>
+    </linearGradient>
+    <linearGradient id="guardCoat" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2b3646"/>
+      <stop offset="1" stop-color="#141c26"/>
+    </linearGradient>
+    <linearGradient id="barMetal" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#39424f"/>
+      <stop offset="0.4" stop-color="#4d5765"/>
+      <stop offset="1" stop-color="#232b36"/>
+    </linearGradient>
+    <linearGradient id="moon" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#9fc4e6" stop-opacity="0.5"/>
+      <stop offset="1" stop-color="#5f7fa0" stop-opacity="0.12"/>
+    </linearGradient>
+    <radialGradient id="lampGlow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#ffd27a" stop-opacity="0.55"/>
+      <stop offset="0.45" stop-color="#ffa63c" stop-opacity="0.18"/>
+      <stop offset="1" stop-color="#ff8a00" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="lightCone" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffcf87" stop-opacity="0.16"/>
+      <stop offset="1" stop-color="#ffcf87" stop-opacity="0"/>
+    </linearGradient>
+    <radialGradient id="vignette" cx="0.5" cy="0.45" r="0.72">
+      <stop offset="0.45" stop-color="#000000" stop-opacity="0"/>
+      <stop offset="1" stop-color="#000000" stop-opacity="0.8"/>
+    </radialGradient>
+  </defs>
+
+  <rect width="1600" height="1000" fill="url(#wall)"/>
+
+  <!-- back wall courses -->
+  <g stroke="#232b36" stroke-width="2" opacity="0.5">
+    <path d="M0 150H1600M0 300H1600M0 450H1600M0 600H1600M0 720H1600"/>
+  </g>
+
+  <!-- side cells -->
+  <g>
+    <rect x="40" y="286" width="380" height="470" rx="8" fill="url(#cellInside)"/>
+    <rect x="40" y="286" width="380" height="470" rx="8" fill="none" stroke="#232b36" stroke-width="6"/>
+    <rect x="1180" y="286" width="380" height="470" rx="8" fill="url(#cellInside)"/>
+    <rect x="1180" y="286" width="380" height="470" rx="8" fill="none" stroke="#232b36" stroke-width="6"/>
+    <g fill="url(#barMetal)">
+      <rect x="70" y="300" width="9" height="442" rx="4"/>
+      <rect x="120" y="300" width="9" height="442" rx="4"/>
+      <rect x="170" y="300" width="9" height="442" rx="4"/>
+      <rect x="220" y="300" width="9" height="442" rx="4"/>
+      <rect x="270" y="300" width="9" height="442" rx="4"/>
+      <rect x="320" y="300" width="9" height="442" rx="4"/>
+      <rect x="370" y="300" width="9" height="442" rx="4"/>
+      <rect x="1210" y="300" width="9" height="442" rx="4"/>
+      <rect x="1260" y="300" width="9" height="442" rx="4"/>
+      <rect x="1310" y="300" width="9" height="442" rx="4"/>
+      <rect x="1360" y="300" width="9" height="442" rx="4"/>
+      <rect x="1410" y="300" width="9" height="442" rx="4"/>
+      <rect x="1460" y="300" width="9" height="442" rx="4"/>
+      <rect x="1510" y="300" width="9" height="442" rx="4"/>
+    </g>
+    <rect x="70" y="516" width="310" height="10" rx="4" fill="#3b4553" opacity="0.8"/>
+    <rect x="1210" y="516" width="310" height="10" rx="4" fill="#3b4553" opacity="0.8"/>
+  </g>
+
+  <!-- centre cell -->
+  <g>
+    <rect x="540" y="196" width="520" height="560" rx="10" fill="url(#cellInside)"/>
+    <rect x="700" y="252" width="200" height="92" rx="6" fill="#0a1119"/>
+    <rect x="706" y="258" width="188" height="80" rx="4" fill="url(#moon)" opacity="0.5"/>
+    <g stroke="#39424f" stroke-width="5">
+      <path d="M750 258v80M800 258v80M850 258v80M706 298h188"/>
+    </g>
+    <rect x="694" y="342" width="212" height="10" rx="4" fill="#39424f"/>
+    <rect x="600" y="640" width="400" height="26" rx="8" fill="#1b222c"/>
+    <rect x="596" y="600" width="18" height="80" rx="6" fill="#1b222c"/>
+    <rect x="986" y="600" width="18" height="80" rx="6" fill="#1b222c"/>
+  </g>
+
+  <!-- inmate behind the bars -->
+  <g>
+    <ellipse cx="800" cy="756" rx="120" ry="16" fill="#05070a" opacity="0.7"/>
+    <path d="M742 640h116l14 112h-144z" fill="url(#suit)"/>
+    <rect x="745" y="508" width="110" height="146" rx="26" fill="url(#suit)"/>
+    <path d="M800 520v128" stroke="#8f3a10" stroke-width="6" opacity="0.6"/>
+    <path d="M757 528c14 16 72 16 86 0" stroke="#ffb270" stroke-width="5" fill="none" opacity="0.5"/>
+    <rect x="702" y="512" width="26" height="112" rx="13" fill="#d1651f"/>
+    <rect x="872" y="512" width="26" height="112" rx="13" fill="#d1651f"/>
+    <circle cx="715" cy="628" r="17" fill="#e8b98f"/>
+    <circle cx="885" cy="628" r="17" fill="#e8b98f"/>
+    <circle cx="800" cy="452" r="54" fill="#e8b98f"/>
+    <path d="M746 442c0-34 24-56 54-56s54 22 54 56c-16-14-34-20-54-20s-38 6-54 20z" fill="#2a2320"/>
+    <g fill="#fff">
+      <ellipse cx="780" cy="450" rx="13" ry="15"/>
+      <ellipse cx="822" cy="450" rx="13" ry="15"/>
+    </g>
+    <g fill="#1b1b1f">
+      <circle cx="783" cy="453" r="6"/>
+      <circle cx="819" cy="453" r="6"/>
+    </g>
+    <path d="M762 428c10-8 24-9 34-3M806 425c10-6 24-5 34 3" stroke="#2a2320" stroke-width="6" fill="none" stroke-linecap="round"/>
+    <path d="M780 486c14-8 28-8 42 0" stroke="#8c4b32" stroke-width="5" fill="none" stroke-linecap="round"/>
+    <path d="M790 466h20" stroke="#c98a68" stroke-width="4" stroke-linecap="round"/>
+  </g>
+
+  <!-- centre bars in front of the inmate -->
+  <g fill="url(#barMetal)">
+    <rect x="556" y="206" width="11" height="548" rx="5"/>
+    <rect x="612" y="206" width="11" height="548" rx="5"/>
+    <rect x="668" y="206" width="11" height="548" rx="5"/>
+    <rect x="724" y="206" width="11" height="548" rx="5"/>
+    <rect x="780" y="206" width="11" height="548" rx="5"/>
+    <rect x="836" y="206" width="11" height="548" rx="5"/>
+    <rect x="892" y="206" width="11" height="548" rx="5"/>
+    <rect x="948" y="206" width="11" height="548" rx="5"/>
+    <rect x="1004" y="206" width="11" height="548" rx="5"/>
+    <rect x="1054" y="206" width="11" height="548" rx="5"/>
+  </g>
+  <rect x="548" y="372" width="520" height="12" rx="5" fill="#3b4553"/>
+  <rect x="548" y="634" width="520" height="12" rx="5" fill="#3b4553"/>
+
+  <!-- floor -->
+  <rect x="0" y="756" width="1600" height="244" fill="url(#floor)"/>
+  <g stroke="#1d2531" stroke-width="3" opacity="0.9">
+    <path d="M0 820h1600M0 892h1600M0 962h1600"/>
+    <path d="M260 756v244M520 756v244M780 756v244M1040 756v244M1300 756v244"/>
+  </g>
+
+  <!-- guard, foreground right -->
+  <g>
+    <ellipse cx="1310" cy="918" rx="150" ry="22" fill="#05070a" opacity="0.75"/>
+    <rect x="1244" y="800" width="62" height="122" rx="18" fill="#1e2836" stroke="#46566b" stroke-width="2" stroke-opacity="0.5"/>
+    <rect x="1330" y="800" width="62" height="122" rx="18" fill="#1e2836" stroke="#46566b" stroke-width="2" stroke-opacity="0.5"/>
+    <rect x="1232" y="898" width="84" height="30" rx="12" fill="#0c1219"/>
+    <rect x="1326" y="898" width="84" height="30" rx="12" fill="#0c1219"/>
+    <path d="M1246 556c26-20 96-20 122 0l24 250h-170z" fill="url(#guardCoat)" stroke="#46566b" stroke-width="3" stroke-opacity="0.55"/>
+    <path d="M1268 566h78l10 92h-98z" fill="#3a4859" opacity="0.7"/>
+    <rect x="1258" y="540" width="98" height="44" rx="16" fill="#4b5b70"/>
+    <circle cx="1307" cy="486" r="46" fill="#d9a97f"/>
+    <path d="M1262 470c2-32 22-48 45-48s43 16 45 48z" fill="#1b2431"/>
+    <path d="M1252 466h110c6 0 8 8 2 11-14 6-100 6-114 0-6-3-4-11 2-11z" fill="#0f1620"/>
+    <rect x="1286" y="424" width="42" height="12" rx="5" fill="#ffb02e"/>
+    <circle cx="1307" cy="500" r="4" fill="#2a2320"/>
+    <path d="M1276 486c4-22 16-32 31-32" stroke="#ffe0a6" stroke-width="4" fill="none" opacity="0.25" stroke-linecap="round"/>
+    <path d="M1292 516c10-6 20-6 30 0" stroke="#8c5a3c" stroke-width="4" fill="none" stroke-linecap="round"/>
+    <rect x="1372" y="556" width="34" height="150" rx="17" fill="#1b2431"/>
+    <rect x="1384" y="690" width="150" height="18" rx="9" transform="rotate(-28 1384 690)" fill="#0c1219"/>
+    <rect x="1384" y="690" width="26" height="18" rx="9" transform="rotate(-28 1384 690)" fill="#ffb02e" opacity="0.8"/>
+    <circle cx="1244" cy="716" r="16" fill="none" stroke="#ffb02e" stroke-width="6" opacity="0.85"/>
+    <path d="M1236 728l-6 30M1248 730l4 34" stroke="#ffb02e" stroke-width="6" stroke-linecap="round" opacity="0.85"/>
+  </g>
+
+  <!-- ceiling lamp -->
+  <g>
+    <circle cx="800" cy="120" r="230" fill="url(#lampGlow)"/>
+    <path d="M764 94h72l16 34h-104z" fill="#2b3440"/>
+    <rect x="794" y="20" width="12" height="76" fill="#2b3440"/>
+    <ellipse cx="800" cy="130" rx="30" ry="12" fill="#ffe0a6"/>
+    <path d="M740 132L560 756h480L860 132z" fill="url(#lightCone)"/>
+  </g>
+
+  <!-- foreground bars at the frame edges -->
+  <g fill="#0a0e14">
+    <rect x="-6" y="-10" width="34" height="1020" rx="10"/>
+    <rect x="96" y="-10" width="26" height="1020" rx="10"/>
+    <rect x="1480" y="-10" width="26" height="1020" rx="10"/>
+    <rect x="1572" y="-10" width="34" height="1020" rx="10"/>
+  </g>
+  <rect x="0" y="0" width="1600" height="1000" fill="url(#vignette)"/>
+</svg>

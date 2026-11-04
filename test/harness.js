@@ -304,6 +304,12 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     check("BUST stays hidden until bust level five",
       api.level() < 5 && busts.length === 0,
       "level " + api.level() + ", " + busts.length + " bust buttons");
+    const jailStyle = w.document.getElementById("rift-club-style");
+    check("the jail page wears the cell block as its whole backdrop",
+      w.document.body.classList.contains("rf-jail-open") && !!jailStyle &&
+      /body\.rf-jail-open::before/.test(jailStyle.textContent) &&
+      /jail-bg\.svg/.test(jailStyle.textContent) && /opacity:\.6/.test(jailStyle.textContent),
+      jailStyle ? jailStyle.textContent.slice(0, 90) : "no style");
     check("and the jail screen no longer prints the bust ladder",
       !w.document.querySelector(".rf-bust") && !/points/i.test(box.textContent),
       box.textContent.slice(-120));
@@ -339,6 +345,9 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   {
     await go("Home");
     await wait(250);
+    check("walking out of the jail clears its backdrop",
+      !w.document.body.classList.contains("rf-jail-open"),
+      w.document.body.className);
     const find = (label) => Array.from(w.document.querySelectorAll("button"))
       .find((b) => b.textContent.trim() === label);
     const quick = Array.from(w.document.querySelectorAll("button"))

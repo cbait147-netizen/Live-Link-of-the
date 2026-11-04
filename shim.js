@@ -5800,6 +5800,18 @@
       if (String(titles[i].textContent || "").trim() === "Who's There...") { on = true; break; }
     }
     if (document.body && document.body.classList) document.body.classList.toggle("rf-club-open", on);
+    dressJail();
+  }
+
+  /* The jail wears the cell block as the whole page's backdrop too: the block
+     at sixty percent behind everything, cleared the moment you walk out. The
+     page is the one that introduces itself as County Jail. */
+  function dressJail() {
+    var marks = document.querySelectorAll(".eyebrow"), on = false;
+    for (var i = 0; i < marks.length; i++) {
+      if (/^County Jail/.test(String(marks[i].textContent || "").trim())) { on = true; break; }
+    }
+    if (document.body && document.body.classList) document.body.classList.toggle("rf-jail-open", on);
   }
 
   function bootClub() {
@@ -5810,6 +5822,11 @@
         "body.rf-club-open::before{content:'';position:fixed;top:0;right:0;bottom:0;left:0;z-index:0;",
         "  pointer-events:none;background:url(/assets/pvp-bg.webp) center top / cover no-repeat;opacity:.4;}",
         "body.rf-club-open{background:#0b0d12;}",
+        "body.rf-jail-open::before{content:'';position:fixed;top:0;right:0;bottom:0;left:0;z-index:0;",
+        "  pointer-events:none;background:url(/assets/jail-bg.svg) center center / cover no-repeat;opacity:.6;}",
+        "body.rf-jail-open{background:#0b0d12;}",
+        "body.rf-jail-open .band{background:linear-gradient(120deg,rgba(20,23,30,.9),rgba(13,15,20,.9));}",
+        "body.rf-jail-open .app{position:relative;z-index:1;}",
         ".rf-inmates .rows{border-top:1px solid var(--line-soft);}",
         ".rf-inmate{display:flex;align-items:center;flex-wrap:wrap;gap:10px 16px;}",
         ".rf-inmate-head{display:flex;flex-direction:column;gap:2px;flex:0 1 auto;min-width:0;margin-right:4px;}",
