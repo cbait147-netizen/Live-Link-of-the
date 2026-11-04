@@ -688,8 +688,8 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   expect("the ward gives every patient a Revive button",
     !!reviveBtn && reviveBtn.textContent.trim() === "Revive",
     reviveBtn ? reviveBtn.textContent : "no button");
-  expect("and shows the odds the roll will use",
-    /Revive 69%/.test(host.textContent), host.textContent.slice(0, 160));
+  expect("and never prints the odds behind the button",
+    !/Revive\s*\d+%/.test(host.textContent), host.textContent.slice(0, 160));
   w.Math.random = () => 0;
   if (reviveBtn) reviveBtn.click();
   await wait(500);

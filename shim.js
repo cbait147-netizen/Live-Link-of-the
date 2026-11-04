@@ -7498,20 +7498,15 @@
     return h ? h + "h" + (m ? " " + m + "m" : "") : m + "m";
   }
 
-  /* The odds on the row come from the same function the roll uses, so the
-     number the player reads is the number the game rolls against. */
-  function odds(patient) {
-    var api = window.__rift;
-    return api && api.revive && api.revive.chance ? api.revive.chance(patient) : 0;
-  }
-
+  /* The ward shows who is in a bed, not the odds behind the button: the roll
+     is still reviveChance(), it just is not printed on the page. */
   function patients() {
     var s = state(), now = Date.now(), out = [], i, r;
     if (!s || !s.rivals) return out;
     for (i = 0; i < s.rivals.length; i++) {
       r = s.rivals[i];
       if (!r || r.status !== "hospital") continue;
-      out.push({ id: r.id, name: r.name, level: r.level, left: (r.until || 0) - now, chance: odds(r) });
+      out.push({ id: r.id, name: r.name, level: r.level, left: (r.until || 0) - now });
     }
     out.sort(function (a, b) { return a.left - b.left; });
     return out;
@@ -7553,8 +7548,7 @@
       html += '<div class="row"><div class="row-main">' +
         '<div class="row-title">' + esc(rows[i].name) +
         ' <span class="small muted">Level ' + esc(rows[i].level) + '</span></div>' +
-        '<div class="row-meta"><span>Out in ' + esc(span(rows[i].left)) + '</span>' +
-        '<span>Revive ' + esc(rows[i].chance) + '%</span></div>' +
+        '<div class="row-meta"><span>Out in ' + esc(span(rows[i].left)) + '</span></div>' +
         '</div><div class="row-side">' +
         (cd > 0
           ? '<button class="btn btn-primary btn-sm" type="button" disabled>Cooling ' + esc(clock(cd)) + '</button>'
