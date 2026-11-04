@@ -2374,6 +2374,44 @@
     if (!s.market) s.market = {};
   }
 
+  /* ------------------------------------------------------------------ skills
+     Four things a player gets good at by doing them rather than buying them:
+     pulling somebody back off the floor, watching a mark, catching a crook and
+     building something with their hands. They are counts, not items and not a
+     shelf, and no page shows them - the only way in is awardSkill. */
+  var SKILLS = [
+    { id: "revive", name: "Revive" },
+    { id: "spy", name: "Spy" },
+    { id: "bust", name: "Bust" },
+    { id: "craft", name: "Craft" }
+  ];
+
+  /* Every player carries all four counters, at nothing, whether or not the
+     save they loaded ever heard of them. */
+  function skillsOf(s) {
+    var p = s && s.player;
+    if (!p) return {};
+    if (!p.skills || typeof p.skills !== "object") p.skills = {};
+    for (var i = 0; i < SKILLS.length; i++) {
+      var cur = p.skills[SKILLS[i].id];
+      if (typeof cur !== "number" || !isFinite(cur) || cur < 0) p.skills[SKILLS[i].id] = 0;
+    }
+    return p.skills;
+  }
+
+  /* A point is earned, never spent back: this returns the new total, or null
+     when the name is not one of the four. */
+  function awardSkill(s, id, n) {
+    var known = false;
+    for (var i = 0; i < SKILLS.length; i++) if (SKILLS[i].id === id) known = true;
+    if (!known) return null;
+    var pts = skillsOf(s);
+    var add = n === undefined ? 1 : Math.floor(Number(n));
+    if (!isFinite(add) || add < 0) add = 0;
+    pts[id] += add;
+    return pts[id];
+  }
+
   /* --------------------------------------------------------------- new player */
   function newGame() {
     var now = Date.now();
@@ -2411,6 +2449,7 @@
         merits: 1,
         points: 0,
         meritSpent: {},
+        skills: { revive: 0, spy: 0, bust: 0, craft: 0 },
         upgrades: {},
         awards: [],
         rentAcc: 0,
@@ -2480,6 +2519,7 @@
     })();
     bankOf(s);
     mercOf(s);
+    skillsOf(s);
     restockDests(s);
     if (!s.deeds) s.deeds = [];
     if (!s.deedSales) s.deedSales = [];
@@ -4408,6 +4448,20 @@
           method: "POST", headers: { "content-type": "application/json" },
           body: JSON.stringify({ action: "study", minutes: minutes || 30 })
         }).then(function (r) { return r.json(); });
+      }
+    },
+    skills: {
+      list: SKILLS,
+      all: function () {
+        var pts = skillsOf(state), out = {};
+        for (var i = 0; i < SKILLS.length; i++) out[SKILLS[i].id] = pts[SKILLS[i].id] || 0;
+        return out;
+      },
+      points: function (id) { return skillsOf(state)[id] || 0; },
+      add: function (id, n) {
+        var total = awardSkill(state, id, n);
+        if (total !== null) save(state);
+        return total;
       }
     },
     reload: function () { state = null; return getState(); },

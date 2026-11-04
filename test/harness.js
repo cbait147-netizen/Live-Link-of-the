@@ -250,6 +250,29 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     head.window.close();
   }
 
+  // 5b. skills are counted, not shown: nothing offers them on a page, but the
+  //     four counters exist on every player and only ever go up.
+  {
+    const rift = w.__rift;
+    check("the four skills are declared",
+      (rift.skills.list || []).map((k) => k.id).join(",") === "revive,spy,bust,craft",
+      (rift.skills.list || []).map((k) => k.id).join(","));
+    const before = rift.skills.all();
+    check("and a fresh player holds none of them",
+      ["revive", "spy", "bust", "craft"].every((id) => before[id] === 0),
+      JSON.stringify(before));
+    rift.skills.add("revive");
+    rift.skills.add("craft", 3);
+    const after = rift.skills.all();
+    check("a point lands on the skill it was earned for",
+      after.revive === 1 && after.craft === 3 && after.spy === 0 && after.bust === 0,
+      JSON.stringify(after));
+    check("and a name that is not a skill takes nothing",
+      rift.skills.add("alchemy") === null && rift.skills.points("alchemy") === 0);
+    check("no page offers a skills section",
+      !Array.from(w.document.querySelectorAll(".sb-nav .nav-item")).some((b) => /skill/i.test(b.textContent)));
+  }
+
   // 6. no accumulated render errors
   check("no uncaught render errors", errors.length === 0, errors.slice(0, 2).join(" | "));
 
