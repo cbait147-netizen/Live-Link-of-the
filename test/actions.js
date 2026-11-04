@@ -23,6 +23,7 @@ const act = async (action, extra) => {
 const st = () => w.__rift.state;
 const p = () => st().player;
 const results = [];
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + label + (extra ? " — " + extra : "")); }
 
 (async () => {
@@ -532,6 +533,88 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
     r.error || ("took " + (r.result && r.result.cash) + ", cash " + p().cash));
   expect("winning back cuts what they still hold",
     holder.holds === 15000 - r.result.cash, "holds " + holder.holds);
+
+
+  // Revive: a free attempt on anybody in a bed. The odds rise with the skill and
+  // with how little of the stay is left, and no combination passes seventy.
+  p().hospitalUntil = 0;
+  p().jailUntil = 0;
+  p().travel = null;
+  p().skills.revive = 0;
+  const stay = (mins) => ({ id: "pat", status: "hospital", name: "Ward Test", level: 5, until: Date.now() + mins * 60000 });
+  expect("a fresh medic has twenty percent on a full stay",
+    w.__rift.revive.chance(stay(600)) === 20, String(w.__rift.revive.chance(stay(600))));
+  p().skills.revive = 60;
+  expect("thirty levels of revive is worth thirty more points",
+    w.__rift.revive.level() === 30 && w.__rift.revive.chance(stay(600)) === 50,
+    "level " + w.__rift.revive.level() + ", chance " + w.__rift.revive.chance(stay(600)));
+  expect("an almost-out patient is the easiest save there is",
+    w.__rift.revive.chance(stay(0)) === 70, String(w.__rift.revive.chance(stay(0))));
+  p().courses.push("bsc_med");
+  expect("the medicine degree is worth ten points of it on a full stay",
+    w.__rift.revive.chance(stay(600)) === 60, String(w.__rift.revive.chance(stay(600))));
+  expect("and the degree never pushes the roll past seventy",
+    w.__rift.revive.chance(stay(0)) === 70, String(w.__rift.revive.chance(stay(0))));
+  p().courses = p().courses.filter((c) => c !== "bsc_med");
+  p().skills.revive = 999;
+  expect("the skill stops at thirty levels", w.__rift.revive.level() === 30, "level " + w.__rift.revive.level());
+  expect("and the points stop with it", w.__rift.revive.points() === 60, "points " + w.__rift.revive.points());
+
+  // The roll itself: a success frees the patient and pays a point, a failure
+  // costs nothing at all.
+  const wardA = { id: "ward_a", name: "Ward Alpha", level: 5, status: "hospital", until: Date.now() + 5 * 3600000 };
+  const wardB = { id: "ward_b", name: "Ward Beta", level: 5, status: "hospital", until: Date.now() + 5 * 3600000 };
+  st().rivals.push(wardA, wardB);
+  p().skills.revive = 0;
+  const energyBeforeRevive = p().energy;
+  w.Math.random = () => 0;
+  r = await act("revive", { rivalId: "ward_a" });
+  expect("a revive that lands sends them back to the street",
+    !r.error && r.result.success === true && wardA.status === "ok" && wardA.until === 0,
+    r.error || (wardA.status + " / " + wardA.until));
+  expect("and pays a revive point without touching energy",
+    w.__rift.revive.points() === 1 && p().energy === energyBeforeRevive,
+    "points " + w.__rift.revive.points() + ", energy " + p().energy);
+  expect("but one point is not a level yet", w.__rift.revive.level() === 0,
+    "level " + w.__rift.revive.level());
+  w.Math.random = () => 0.999;
+  r = await act("revive", { rivalId: "ward_b" });
+  expect("a failed revive is free: no points lost and the patient stays put",
+    !r.error && r.result.success === false && w.__rift.revive.points() === 1 && wardB.status === "hospital",
+    r.error || ("points " + w.__rift.revive.points() + ", " + wardB.status));
+  expect("and nothing is charged for the attempt",
+    !r.error && p().energy === energyBeforeRevive, r.error || ("energy " + p().energy));
+  r = await act("revive", { rivalId: "nobody" });
+  expect("nobody who is not on the ward can be revived",
+    !!r.error && /not on the ward/.test(r.error), r.error);
+
+  // The ward's Revive button carries the same odds the roll uses, and pressing
+  // it really fires the action.
+  const host = w.document.createElement("div");
+  host.id = "rift-ward-page";
+  w.document.body.appendChild(host);
+  p().hospitalUntil = 0;
+  p().jailUntil = 0;
+  const uiPatient = st().rivals[0];
+  uiPatient.status = "hospital";
+  uiPatient.until = Date.now() + 30 * 60000;
+  p().skills.revive = 60;
+  await wait(1400);
+  const reviveBtn = host.querySelector("[data-revive]");
+  expect("the ward gives every patient a Revive button",
+    !!reviveBtn && reviveBtn.textContent.trim() === "Revive",
+    reviveBtn ? reviveBtn.textContent : "no button");
+  expect("and shows the odds the roll will use",
+    /Revive 69%/.test(host.textContent), host.textContent.slice(0, 160));
+  w.Math.random = () => 0;
+  if (reviveBtn) reviveBtn.click();
+  await wait(500);
+  const note = host.querySelector("#rift-revive-note");
+  expect("pressing it discharges the patient",
+    !host.querySelector("#rift-ward-list").textContent.includes(uiPatient.name),
+    host.querySelector("#rift-ward-list").textContent.slice(0, 120));
+  expect("and says so under the list",
+    !!note && /Revived /.test(note.textContent), note ? note.textContent : "no note");
 
   console.log(results.join("\n"));
   const failed = results.filter((x) => x.startsWith("FAIL"));

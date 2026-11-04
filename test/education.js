@@ -57,6 +57,9 @@ const expect = (label, ok, extra) => results.push((ok ? "PASS " : "FAIL ") + lab
   expect("it is split into three tiers", tiers[1] === 8 && tiers[2] === 13 && tiers[3] === 6,
     "t1 " + tiers[1] + " t2 " + tiers[2] + " t3 " + tiers[3]);
   const bach = edu().courses.find((c) => c.id === "bsc_med");
+  expect("the medicine degree keeps its life perk and adds revive odds",
+    bach && bach.perks.life === 0.15 && bach.perks.revive === 0.1,
+    bach ? JSON.stringify(bach.perks) : "missing");
   expect("courses carry no level or family requirement any more",
     edu().courses.every((c) => c.req === undefined && c.prereq === undefined),
     "business req " + edu().courses[0].req + ", bsc_med prereq " + bach.prereq);
@@ -128,6 +131,7 @@ const expect = (label, ok, extra) => results.push((ok ? "PASS " : "FAIL ") + lab
   expect("the Enrolled card is gone from the page",
     !/One course at a time/.test(body()) && !/Not enrolled\. Pick a course/.test(body()),
     (body().match(/Enrolled/) || ["no Enrolled heading"])[0]);
+  p().courses.push("bsc_med"); // a finished degree, so the page has one to show
   await wait(13000); // the page only learns about the enrolment on its own poll
   expect("the running course carries its own hour timer next to its perks",
     /[0-9.]+h left/.test(body()), (body().match(/[0-9.]+h left/g) || ["none"])[0]);
@@ -137,6 +141,10 @@ const expect = (label, ok, extra) => results.push((ok ? "PASS " : "FAIL ") + lab
     (body().match(/Education speed/) || ["no speed row"])[0]);
   const rowFor = (name) => Array.from(w.document.querySelectorAll(".row"))
     .find((n) => n.querySelector(".row-title") && new RegExp(name).test(n.querySelector(".row-title").textContent));
+  expect("the medicine row lists both perks, revive by name",
+    /\+15% max life/.test(rowFor("Bachelor of Medicine").textContent) &&
+      /\+10% revive odds/.test(rowFor("Bachelor of Medicine").textContent),
+    rowFor("Bachelor of Medicine").querySelector(".row-meta").textContent);
   const runRow = rowFor("Biology");
   expect("the course being studied cannot be clicked again",
     runRow.querySelector("button").textContent.trim() === "Studying" && runRow.querySelector("button").disabled,

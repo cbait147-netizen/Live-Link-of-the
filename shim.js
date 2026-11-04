@@ -229,7 +229,7 @@
     { id: "bsc_psych", name: "Bachelor of Psychology", minutes: 8640, tier: 3, group: "psych",
       desc: "A licence to explain people to themselves.", perks: { crime: 0.1, gym: 0.04 } },
     { id: "bsc_med", name: "Bachelor of Medicine", minutes: 24480, tier: 3, group: "medicine",
-      desc: "The city's best surgeon, by a street.", perks: { life: 0.15 } }
+      desc: "The city's best surgeon, by a street.", perks: { life: 0.15, revive: 0.1 } }
   ];
 
   function courseById(id) {
@@ -2532,6 +2532,60 @@
     return "level " + level + " · " + into + "/" + cap + " points";
   }
 
+  /* ---------------------------------------------------------------- revive
+     The medic's half of the same idea. Anybody in a bed can be pulled back out
+     of it, and the odds are two things multiplied together: how much of their
+     stay is already behind them (the shorter the timer, the closer they are to
+     walking out anyway) and how good the player is with their hands. It stops at
+     thirty levels and no roll ever beats seventy percent. */
+  var REVIVE_SKILL = {
+    max: 30,             // levels, and nothing goes past them
+    base: 20,            // odds with no skill and a full stay still to serve
+    ceiling: 70,         // the best any revive can ever be
+    levelBonus: 30,      // what the whole thirty levels add on top of the base
+    timeBonus: 20,       // what an empty timer adds on top of that
+    stay: 600,           // minutes of stay that count as a full ten hours
+    pointsPerRevive: 1,  // one success, one point
+    pointsPerLevel: 2    // and two points buy a level
+  };
+  var REVIVE_MAX_POINTS = REVIVE_SKILL.max * REVIVE_SKILL.pointsPerLevel;
+
+  function revivePoints(s) {
+    return Math.min(REVIVE_MAX_POINTS, Math.floor(skillsOf(s).revive) || 0);
+  }
+  function reviveLevel(s) {
+    return Math.min(REVIVE_SKILL.max, Math.floor(revivePoints(s) / REVIVE_SKILL.pointsPerLevel));
+  }
+  /* A success pays points and nothing ever takes them back: a failed revive is
+     free, which is the whole point of trying on somebody already down. */
+  function reviveEarn(s) {
+    var pts = skillsOf(s), before = reviveLevel(s);
+    pts.revive = Math.min(REVIVE_MAX_POINTS, revivePoints(s) + REVIVE_SKILL.pointsPerRevive);
+    return { points: pts.revive, level: reviveLevel(s), up: reviveLevel(s) > before };
+  }
+  /* Ten hours of bed is the long end of a stay and worth nothing; a patient due
+     out in minutes is nearly on their feet and worth the whole time bonus. */
+  function reviveChance(s, patient) {
+    var level = reviveLevel(s);
+    var left = Math.max(0, ((patient && patient.until) || 0) - Date.now()) / MIN;
+    var clock = REVIVE_SKILL.timeBonus * (1 - clamp(left / REVIVE_SKILL.stay, 0, 1));
+    var chance = REVIVE_SKILL.base + REVIVE_SKILL.levelBonus * (level / REVIVE_SKILL.max) + clock +
+      bonus(s, "revive") * 100;
+    return Math.round(clamp(chance, REVIVE_SKILL.base, REVIVE_SKILL.ceiling));
+  }
+  /* Level, the points banked at it, and the best odds that level can reach. */
+  function reviveTable() {
+    var rows = [];
+    for (var i = 0; i <= REVIVE_SKILL.max; i++) {
+      rows.push({
+        level: i,
+        points: i * REVIVE_SKILL.pointsPerLevel,
+        chance: Math.round(REVIVE_SKILL.base + REVIVE_SKILL.levelBonus * (i / REVIVE_SKILL.max))
+      });
+    }
+    return rows;
+  }
+
   /* --------------------------------------------------------------- new player */
   function newGame() {
     var now = Date.now();
@@ -4261,6 +4315,34 @@
       return { success: false, cash: 0, jailedMs: jailedMs };
     },
 
+    /* Walking the ward and putting your hands on somebody the street left for
+       dead. Nothing is charged for trying - no energy, no cash, no points - and
+       a failure leaves the patient exactly where they were. */
+    revive: function (s, a) {
+      if (inJail(s)) fail("You cannot reach the ward from inside.");
+      if (s.player.hospitalUntil > Date.now()) fail("You are in hospital.");
+      if (abroad(s)) fail("You are out of the country.");
+      var patient = null, i;
+      for (i = 0; i < s.rivals.length; i++) {
+        if (s.rivals[i] && s.rivals[i].id === a.rivalId) patient = s.rivals[i];
+      }
+      if (!patient || patient.status !== "hospital") fail("They are not on the ward.");
+      var chance = reviveChance(s, patient);
+      if (Math.random() * 100 < chance) {
+        patient.status = "ok";
+        patient.until = 0;
+        var earned = reviveEarn(s);
+        logEvent(s, "good", "Revived " + patient.name + " off the ward." +
+          (earned.up ? " Revive level " + earned.level + "." : ""));
+        checkAwards(s);
+        return { success: true, name: patient.name, chance: chance,
+          level: earned.level, points: earned.points, up: earned.up };
+      }
+      logEvent(s, "info", "Could not revive " + patient.name + ". Nothing lost.");
+      return { success: false, name: patient.name, chance: chance,
+        level: reviveLevel(s), points: revivePoints(s) };
+    },
+
     claimMission: function (s) {
       var m = MISSIONS[s.mission.idx];
       if (!m) fail("Nothing left on the list.");
@@ -4625,7 +4707,9 @@
     skills: {
       list: SKILLS,
       level: function (id) {
-        return id === "bust" ? bustLevel(state) : Math.floor(skillsOf(state)[id] || 0);
+        if (id === "bust") return bustLevel(state);
+        if (id === "revive") return reviveLevel(state);
+        return Math.floor(skillsOf(state)[id] || 0);
       },
       bustLevel: function () { return bustLevel(state); },
       // The jail screen reads its odds and its gate from here, so the number on
@@ -4659,6 +4743,22 @@
         if (total !== null) save(state);
         return total;
       }
+    },
+    /* The ward reads its odds and the level it is working towards from here, so
+       the number on the button is the same one the roll uses. */
+    revive: {
+      max: REVIVE_SKILL.max,
+      base: REVIVE_SKILL.base,
+      ceiling: REVIVE_SKILL.ceiling,
+      perLevel: REVIVE_SKILL.pointsPerLevel,
+      points: function () { return revivePoints(state); },
+      level: function () { return reviveLevel(state); },
+      next: function () {
+        var level = reviveLevel(state);
+        return level >= REVIVE_SKILL.max ? 0 : (level + 1) * REVIVE_SKILL.pointsPerLevel - revivePoints(state);
+      },
+      chance: function (patient) { return reviveChance(state, patient); },
+      table: reviveTable
     },
     reload: function () { state = null; return getState(); },
     reset: function () { try { localStorage.removeItem(SAVE_KEY); } catch (e) {} state = null; return getState(); }
@@ -7302,13 +7402,20 @@
     return h ? h + "h" + (m ? " " + m + "m" : "") : m + "m";
   }
 
+  /* The odds on the row come from the same function the roll uses, so the
+     number the player reads is the number the game rolls against. */
+  function odds(patient) {
+    var api = window.__rift;
+    return api && api.revive && api.revive.chance ? api.revive.chance(patient) : 0;
+  }
+
   function patients() {
     var s = state(), now = Date.now(), out = [], i, r;
     if (!s || !s.rivals) return out;
     for (i = 0; i < s.rivals.length; i++) {
       r = s.rivals[i];
       if (!r || r.status !== "hospital") continue;
-      out.push({ name: r.name, level: r.level, left: (r.until || 0) - now });
+      out.push({ id: r.id, name: r.name, level: r.level, left: (r.until || 0) - now, chance: odds(r) });
     }
     out.sort(function (a, b) { return a.left - b.left; });
     return out;
@@ -7320,8 +7427,9 @@
     node.id = "rift-ward-panel";
     node.innerHTML =
       '<header class="panel-head"><div><h2 class="panel-title">Ward</h2>' +
-      '<p class="panel-sub">Names the street took off it. They stay out of the target list until the timer runs down.</p></div></header>' +
-      '<div class="panel-body"><div class="rows" id="rift-ward-list"></div></div>';
+      '<p class="panel-sub">Names the street took off it. Revive one and they are back on their feet early: the shorter their timer and the better your hands, the likelier it lands.</p></div></header>' +
+      '<div class="panel-body"><div class="rows" id="rift-ward-list"></div>' +
+      '<p class="note" id="rift-revive-note"></p></div>';
     return node;
   }
 
@@ -7336,11 +7444,38 @@
       html += '<div class="row"><div class="row-main">' +
         '<div class="row-title">' + esc(rows[i].name) +
         ' <span class="small muted">Level ' + esc(rows[i].level) + '</span></div>' +
-        '<div class="row-meta"><span>Out in ' + esc(span(rows[i].left)) + '</span></div>' +
+        '<div class="row-meta"><span>Out in ' + esc(span(rows[i].left)) + '</span>' +
+        '<span>Revive ' + esc(rows[i].chance) + '%</span></div>' +
+        '</div><div class="row-side">' +
+        '<button class="btn btn-primary btn-sm" data-revive="' + esc(rows[i].id) + '">Revive</button>' +
         '</div></div>';
     }
     list.innerHTML = html ||
       '<p class="muted small">The ward is empty. Anyone you put down is laid up here until they are patched up.</p>';
+  }
+
+  function note(text) {
+    var n = document.getElementById("rift-revive-note");
+    if (n) n.textContent = text || "";
+  }
+
+  /* A revive is free whether it works or not, so the row stays pressable and the
+     answer lands under the list rather than in a toast that scrolls away. */
+  function attempt(id) {
+    note("Working...");
+    window.fetch("/api/action", {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ action: "revive", rivalId: id })
+    }).then(function (r) { return r.json(); }).then(function (res) {
+      if (!res || res.error) { note((res && res.error) || "That did not work."); return; }
+      var out = res.result || {};
+      note(out.success
+        ? "Revived " + out.name + " (" + out.chance + "%). Revive level " + out.level +
+          (out.up ? " - up." : ".")
+        : "No luck with " + out.name + " (" + out.chance + "%). Nothing lost.");
+      if (window.__rift && window.__rift.reload) window.__rift.reload();
+      paint();
+    }).catch(function () { note("That did not work."); });
   }
 
   function mount() {
@@ -7352,6 +7487,13 @@
 
   function boot() {
     mount();
+    document.addEventListener("click", function (e) {
+      var btn = e.target && e.target.closest ? e.target.closest("[data-revive]") : null;
+      if (!btn || !panel() || !panel().contains(btn)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      attempt(btn.getAttribute("data-revive"));
+    }, true);
     setInterval(function () {
       if (!host()) return;
       mount();
