@@ -573,12 +573,18 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   expect("the skill stops at thirty levels", w.__rift.revive.level() === 30, "level " + w.__rift.revive.level());
   expect("and the points stop with it", w.__rift.revive.points() === 60, "points " + w.__rift.revive.points());
 
-  // The roll itself: a success frees the patient and pays a point, a failure
-  // costs nothing at all.
+  // There are faces in beds from the start, so the ward can be walked and tested.
+  expect("the hospital has npcs laid up in it",
+    st().rivals.filter((x) => x.status === "hospital").length >= 2,
+    st().rivals.filter((x) => x.status === "hospital").length + " patients");
+
+  // The roll itself: a success frees the patient and pays a point; a miss costs
+  // the energy and no points, and shuts the ward for five minutes.
   const wardA = { id: "ward_a", name: "Ward Alpha", level: 5, status: "hospital", until: Date.now() + 5 * 3600000 };
   const wardB = { id: "ward_b", name: "Ward Beta", level: 5, status: "hospital", until: Date.now() + 5 * 3600000 };
   st().rivals.push(wardA, wardB);
   p().skills.revive = 0;
+  p().reviveUntil = 0;
   p().energy = 400;
   const energyBeforeRevive = p().energy;
   w.Math.random = () => 0;
@@ -589,6 +595,9 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   expect("and pays a revive point for fifty energy",
     w.__rift.revive.points() === 1 && p().energy === energyBeforeRevive - 50,
     "points " + w.__rift.revive.points() + ", energy " + p().energy);
+  expect("and the home screen's events say they came off the hospital",
+    /^Revived Ward Alpha off the hospital\./.test((st().events[0] || {}).text || ""),
+    (st().events[0] || {}).text);
   expect("but one point is not a level yet", w.__rift.revive.level() === 0,
     "level " + w.__rift.revive.level());
   w.Math.random = () => 0.999;
@@ -598,6 +607,16 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
     r.error || ("points " + w.__rift.revive.points() + ", " + wardB.status));
   expect("while the energy is gone all the same",
     !r.error && p().energy === energyBeforeRevive - 100, r.error || ("energy " + p().energy));
+  expect("the miss shuts the ward for five minutes",
+    !r.error && r.result.cooldown > Date.now() + 4.5 * 60000 && w.__rift.revive.cooldown() > 4.5 * 60000,
+    !r.error ? Math.round((r.result.cooldown - Date.now()) / 60000) + "m" : r.error);
+  expect("and the log names the hospital for the miss too",
+    /^Could not revive Ward Beta in the hospital\. 50 energy spent\.$/.test((st().events[0] || {}).text || ""),
+    (st().events[0] || {}).text);
+  r = await act("revive", { rivalId: "ward_a" });
+  expect("a revive on cooldown never starts",
+    !!r.error && /cooling off/.test(r.error), r.error);
+  p().reviveUntil = 0;
   p().energy = 49;
   r = await act("revive", { rivalId: "ward_b" });
   expect("and a revive with less than fifty energy never starts",
@@ -614,12 +633,13 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   w.document.body.appendChild(host);
   p().hospitalUntil = 0;
   p().jailUntil = 0;
-  const uiPatient = st().rivals[0];
+  p().reviveUntil = 0;
+  const uiPatient = st().rivals.find((x) => x.id === "ward_b") || st().rivals[0];
   uiPatient.status = "hospital";
   uiPatient.until = Date.now() + 30 * 60000;
   p().skills.revive = 60;
   await wait(1400);
-  const reviveBtn = host.querySelector("[data-revive]");
+  const reviveBtn = host.querySelector('[data-revive="' + uiPatient.id + '"]');
   expect("the ward gives every patient a Revive button",
     !!reviveBtn && reviveBtn.textContent.trim() === "Revive",
     reviveBtn ? reviveBtn.textContent : "no button");
@@ -628,12 +648,44 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   w.Math.random = () => 0;
   if (reviveBtn) reviveBtn.click();
   await wait(500);
-  const note = host.querySelector("#rift-revive-note");
   expect("pressing it discharges the patient",
     !host.querySelector("#rift-ward-list").textContent.includes(uiPatient.name),
     host.querySelector("#rift-ward-list").textContent.slice(0, 120));
-  expect("and says so under the list",
-    !!note && /Revived /.test(note.textContent), note ? note.textContent : "no note");
+  expect("and the page holds patients and nothing else",
+    !host.querySelector("#rift-revive-note") && !host.querySelector(".panel-head"),
+    host.textContent.slice(0, 120));
+
+  // A miss takes 50 energy and opens the failed screen with the clock on it.
+  p().reviveUntil = 0;
+  w.Math.random = () => 0.999;
+  const missBtn = host.querySelector("[data-revive]");
+  expect("there is still somebody in a bed to miss on", !!missBtn, missBtn ? missBtn.textContent : "none");
+  if (missBtn) missBtn.click();
+  await wait(600);
+  const failScreen = w.document.getElementById("rift-revive-fail");
+  expect("a miss opens the failed screen",
+    !!failScreen && /Revive failed/.test(failScreen.textContent),
+    failScreen ? failScreen.textContent.slice(0, 120) : "no screen");
+  expect("with the five minute clock on it",
+    !!failScreen && /[45]:[0-5]\d/.test(failScreen.textContent),
+    failScreen ? (failScreen.textContent.match(/\d:\d\d/) || [""])[0] : "no clock");
+  expect("and the ward buttons stay down while it runs",
+    host.querySelectorAll("[data-revive]").length === 0 && /Cooling/.test(host.textContent),
+    host.textContent.slice(0, 120));
+  const closer = failScreen && failScreen.querySelector("[data-rift-close]");
+  if (closer) closer.click();
+  await wait(100);
+  expect("closing the screen leaves the clock running",
+    !w.document.getElementById("rift-revive-fail") && w.__rift.revive.cooldown() > 0,
+    "cooldown " + Math.round(w.__rift.revive.cooldown() / 1000) + "s");
+
+  // An empty ward is simply an empty page: no placeholder sentence any more.
+  st().rivals.forEach((x) => { if (x.status === "hospital") { x.status = "ok"; x.until = 0; } });
+  await wait(1300);
+  const emptyBox = host.querySelector("#rift-ward-panel");
+  expect("an empty ward shows no placeholder at all",
+    !!emptyBox && emptyBox.style.display === "none" && !host.textContent.trim(),
+    emptyBox ? "display " + emptyBox.style.display : "no panel");
 
   console.log(results.join("\n"));
   const failed = results.filter((x) => x.startsWith("FAIL"));

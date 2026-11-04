@@ -76,7 +76,10 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     "Fight Club": /Who's There/, "Marketplace": /Everything for sale/,
     "Job Centre": /Job Centre/, "Education": /Courses/, "Properties": /Estate agents/,
     "Bank": /Rift City Mutual/,
-    "Travel Agency": /Travel agency/, "Mercenary": /Mercenary Exchange/, "Jail": /COUNTY JAIL/i, "Hospital": /The ward is empty|Revive \d+%/,
+    "Travel Agency": /Travel agency/, "Mercenary": /Mercenary Exchange/, "Jail": /COUNTY JAIL/i, "Hospital": () => {
+      const title = w.document.querySelector(".band-title");
+      return !!title && /^hospital$/i.test(title.textContent.trim());
+    },
     "Missions": /Mission log/, "Faction": /Factions recruiting/, "Newspaper": /The Rift Ledger/,
     "Hall of Fame": /Hall of Fame/
   };
@@ -89,7 +92,8 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     btn.dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
     await wait(120);
     const text = body();
-    const ok = markers[label] ? markers[label].test(text) : true;
+    const mark = markers[label];
+    const ok = typeof mark === "function" ? mark() : mark ? mark.test(text) : true;
     check("renders " + label, ok && errors.length === before,
       errors.length > before ? errors.slice(before)[0].slice(0, 160) : (ok ? "" : "missing content"));
   }

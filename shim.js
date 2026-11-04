@@ -2242,6 +2242,25 @@
     };
   }
 
+  /* St. Agnes always has somebody in a bed. Two of the city's faces start the
+     day laid up, so the ward is something to walk into and test against rather
+     than an empty list waiting on a lucky fight. */
+  function seedWard(s, want) {
+    if (!s.rivals) return;
+    var now = Date.now(), have = 0, i, r;
+    for (i = 0; i < s.rivals.length; i++) {
+      if (s.rivals[i] && s.rivals[i].status === "hospital" && s.rivals[i].until > now) have++;
+    }
+    for (i = 0; i < s.rivals.length && have < want; i++) {
+      r = s.rivals[i];
+      if (!r || r.status !== "ok" || r.holds > 0) continue;
+      r.status = "hospital";
+      r.since = now;
+      r.until = now + irnd(1, 6) * HOUR;
+      have++;
+    }
+  }
+
   function refreshRivals(s) {
     // Somebody still carrying money they took off you stays on the street
     // until it is won back, so losing a fight is never a one-way loss and
@@ -2547,7 +2566,8 @@
     stay: 600,           // minutes of stay that count as a full ten hours
     pointsPerRevive: 1,  // one success, one point
     pointsPerLevel: 2,   // and two points buy a level
-    energy: 50           // what laying hands on somebody costs, win or lose
+    energy: 50,          // what laying hands on somebody costs, win or lose
+    cooldown: 5 * MIN    // and what a failure shuts the ward for
   };
   var REVIVE_MAX_POINTS = REVIVE_SKILL.max * REVIVE_SKILL.pointsPerLevel;
 
@@ -2621,6 +2641,7 @@
         hospitalUntil: 0,
         smoke: 0,
         bustUntil: 0,
+        reviveUntil: 0,
         merits: 1,
         points: 0,
         meritSpent: {},
@@ -2695,12 +2716,14 @@
     bankOf(s);
     mercOf(s);
     skillsOf(s);
+    seedWard(s, 2);
     restockDests(s);
     if (!s.deeds) s.deeds = [];
     if (!s.deedSales) s.deedSales = [];
     if (!s.deedRents) s.deedRents = [];
     if (!s.propertyMarket) s.propertyMarket = {};
     if (!s.propertyCatalog) s.propertyCatalog = PROPERTIES;
+    if (s.player.reviveUntil === undefined) s.player.reviveUntil = 0;
     if (s.player.homeDeed === undefined) s.player.homeDeed = null;
     if (s.player.rentedDeed === undefined) s.player.rentedDeed = null;
     s.player.rentAcc = 0;
@@ -4333,6 +4356,10 @@
       if (inJail(s)) fail("You cannot reach the ward from inside.");
       if (s.player.hospitalUntil > Date.now()) fail("You are in hospital.");
       if (abroad(s)) fail("You are out of the country.");
+      if ((s.player.reviveUntil || 0) > Date.now()) {
+        fail("The ward has you cooling off for another " +
+          Math.max(1, Math.ceil((s.player.reviveUntil - Date.now()) / MIN)) + " minutes.");
+      }
       if (s.player.energy < REVIVE_SKILL.energy) {
         fail("A revive costs " + REVIVE_SKILL.energy + " energy and you have " + Math.floor(s.player.energy) + ".");
       }
@@ -4347,15 +4374,19 @@
         patient.status = "ok";
         patient.until = 0;
         var earned = reviveEarn(s);
-        logEvent(s, "good", "Revived " + patient.name + " off the ward." +
+        logEvent(s, "good", "Revived " + patient.name + " off the hospital." +
           (earned.up ? " Revive level " + earned.level + "." : ""));
         checkAwards(s);
         return { success: true, name: patient.name, chance: chance,
-          level: earned.level, points: earned.points, up: earned.up };
+          level: earned.level, points: earned.points, up: earned.up, cooldown: 0 };
       }
-      logEvent(s, "info", "Could not revive " + patient.name + ". Nothing lost.");
+      /* A miss still costs the energy, and the hands need five minutes before
+         they are steady enough to try anybody again. */
+      s.player.reviveUntil = Date.now() + REVIVE_SKILL.cooldown;
+      logEvent(s, "info", "Could not revive " + patient.name + " in the hospital. " +
+        REVIVE_SKILL.energy + " energy spent.");
       return { success: false, name: patient.name, chance: chance,
-        level: reviveLevel(s), points: revivePoints(s) };
+        level: reviveLevel(s), points: revivePoints(s), cooldown: s.player.reviveUntil };
     },
 
     claimMission: function (s) {
@@ -4773,6 +4804,10 @@
         return level >= REVIVE_SKILL.max ? 0 : (level + 1) * REVIVE_SKILL.pointsPerLevel - revivePoints(state);
       },
       chance: function (patient) { return reviveChance(state, patient); },
+      energy: REVIVE_SKILL.energy,
+      cooldown: function () {
+        return Math.max(0, ((state.player && state.player.reviveUntil) || 0) - Date.now());
+      },
       table: reviveTable
     },
     reload: function () { state = null; return getState(); },
@@ -7441,9 +7476,21 @@
     node.className = "panel";
     node.id = "rift-ward-panel";
     node.innerHTML =
-      '<div class="panel-body"><div class="rows" id="rift-ward-list"></div>' +
-      '<p class="note" id="rift-revive-note"></p></div>';
+      '<div class="panel-body"><div class="rows" id="rift-ward-list"></div></div>';
     return node;
+  }
+
+  function clock(ms) {
+    var total = Math.max(0, Math.ceil(ms / 1000)), m = Math.floor(total / 60), sec = total % 60;
+    return m + ":" + (sec < 10 ? "0" : "") + sec;
+  }
+
+  /* A failed revive shuts the ward for five minutes, so the row says how long
+     and the button stays down instead of letting the player spend energy on a
+     roll the action would only refuse. */
+  function cooldown() {
+    var api = window.__rift;
+    return api && api.revive && api.revive.cooldown ? api.revive.cooldown() : 0;
   }
 
   function paint() {
@@ -7452,7 +7499,10 @@
     if (!panel()) h.appendChild(build());
     var list = document.getElementById("rift-ward-list");
     if (!list) return;
-    var rows = patients(), html = "", i;
+    var rows = patients(), html = "", cd = cooldown(), i;
+    var box = panel();
+    // A ward with nobody in it is nothing at all: the page shows patients only.
+    if (box) box.style.display = rows.length ? "" : "none";
     for (i = 0; i < rows.length; i++) {
       html += '<div class="row"><div class="row-main">' +
         '<div class="row-title">' + esc(rows[i].name) +
@@ -7460,35 +7510,72 @@
         '<div class="row-meta"><span>Out in ' + esc(span(rows[i].left)) + '</span>' +
         '<span>Revive ' + esc(rows[i].chance) + '%</span></div>' +
         '</div><div class="row-side">' +
-        '<button class="btn btn-primary btn-sm" data-revive="' + esc(rows[i].id) + '">Revive</button>' +
+        (cd > 0
+          ? '<button class="btn btn-primary btn-sm" type="button" disabled>Cooling ' + esc(clock(cd)) + '</button>'
+          : '<button class="btn btn-primary btn-sm" type="button" data-revive="' + esc(rows[i].id) + '">Revive</button>') +
         '</div></div>';
     }
-    list.innerHTML = html ||
-      '<p class="muted small">The ward is empty. Anyone you put down is laid up here until they are patched up.</p>';
+    list.innerHTML = html;
   }
 
-  function note(text) {
-    var n = document.getElementById("rift-revive-note");
-    if (n) n.textContent = text || "";
+  function closePopup() {
+    var node = document.getElementById("rift-revive-fail");
+    if (node && node.parentNode) node.parentNode.removeChild(node);
   }
 
-  /* A revive is free whether it works or not, so the row stays pressable and the
-     answer lands under the list rather than in a toast that scrolls away. */
+  /* The failed attempt gets a screen of its own: the message, what it cost and
+     the clock running down on the shut. */
+  function popup(message, until) {
+    closePopup();
+    var wrap = document.createElement("div");
+    wrap.className = "modal-scrim";
+    wrap.id = "rift-revive-fail";
+    wrap.innerHTML =
+      '<div class="modal" role="dialog" aria-modal="true" aria-labelledby="rift-revive-fail-title">' +
+        '<div class="modal-head"><h3 id="rift-revive-fail-title">Revive failed</h3>' +
+        '<button class="modal-x" type="button" data-rift-close aria-label="Close">\u00d7</button></div>' +
+        '<div class="modal-body">' +
+          '<p>' + esc(message) + '</p>' +
+          (until > 0
+            ? '<p class="muted small">The ward will see you again in ' +
+              '<strong id="rift-revive-clock">' + esc(clock(until - Date.now())) + '</strong>.</p>'
+            : '') +
+          '<p><button class="btn btn-primary" type="button" data-rift-close>Close</button></p>' +
+        '</div>' +
+      '</div>';
+    document.body.appendChild(wrap);
+    if (until > 0) {
+      var timer = setInterval(function () {
+        var el = document.getElementById("rift-revive-clock");
+        if (!el || !document.getElementById("rift-revive-fail")) { clearInterval(timer); return; }
+        var left = Math.max(0, until - Date.now());
+        el.textContent = left > 0 ? clock(left) : "now";
+        if (left <= 0) clearInterval(timer);
+      }, 250);
+    }
+  }
+
+  /* The answer is read off the event log on the home screen; a miss also opens
+     the failed screen, because that is where the five-minute clock lives. */
   function attempt(id) {
-    note("Working...");
     window.fetch("/api/action", {
       method: "POST", headers: { "content-type": "application/json" },
       body: JSON.stringify({ action: "revive", rivalId: id })
     }).then(function (r) { return r.json(); }).then(function (res) {
-      if (!res || res.error) { note((res && res.error) || "That did not work."); return; }
-      var out = res.result || {};
-      note(out.success
-        ? "Revived " + out.name + " (" + out.chance + "%). Revive level " + out.level +
-          (out.up ? " - up." : ".")
-        : "No luck with " + out.name + " (" + out.chance + "%). Nothing lost.");
-      if (window.__rift && window.__rift.reload) window.__rift.reload();
+      var api = window.__rift;
+      if (api && api.reload) api.reload();
+      // The page redraws off the app's own state, which only re-reads on a poll
+      // or a tab switch: nudging that now puts the energy and the event on the
+      // screen the moment the attempt lands.
+      try { window.dispatchEvent(new Event("visibilitychange")); } catch (e) {}
+      if (!res || res.error) {
+        popup((res && res.error) || "That did not work.", 0);
+      } else if (res.result && res.result.success === false) {
+        popup(res.result.name + " stayed in the hospital. The attempt cost " +
+          (api && api.revive ? api.revive.energy : 50) + " energy.", res.result.cooldown || 0);
+      }
       paint();
-    }).catch(function () { note("That did not work."); });
+    }).catch(function () { popup("That did not work.", 0); });
   }
 
   function mount() {
@@ -7501,7 +7588,14 @@
   function boot() {
     mount();
     document.addEventListener("click", function (e) {
-      var btn = e.target && e.target.closest ? e.target.closest("[data-revive]") : null;
+      var t = e.target;
+      if (!t || !t.closest) return;
+      if (t.closest("[data-rift-close]") || t.id === "rift-revive-fail") {
+        e.preventDefault();
+        closePopup();
+        return;
+      }
+      var btn = t.closest("[data-revive]");
       if (!btn || !panel() || !panel().contains(btn)) return;
       e.preventDefault();
       e.stopPropagation();
