@@ -50,6 +50,19 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   expect("Fight Club searches for a player by name",
     !!searchInput && !$$("button").some((b) => text(b) === "New targets"),
     searchInput ? searchInput.getAttribute("placeholder") : "no search box");
+
+  // The page is named for the knock at the door, and the panel wears the
+  // hunter the player asked for rather than a redrawn copy of him.
+  const clubPanel = searchForm && searchForm.closest(".panel");
+  const clubTitle = clubPanel && clubPanel.querySelector(".panel-title");
+  expect("the roster panel is titled Who's There...",
+    !!clubTitle && text(clubTitle) === "Who's There...",
+    clubTitle ? text(clubTitle) : "no panel title");
+  const clubStyle = doc.getElementById("rift-club-style");
+  expect("and the picture is set behind it at 40%",
+    !!clubPanel && clubPanel.classList.contains("rf-club") && !!clubStyle &&
+      /pvp-bg\.webp/.test(clubStyle.textContent) && /opacity:\.4/.test(clubStyle.textContent),
+    clubStyle ? clubStyle.textContent.slice(0, 70) : "no club style");
   const typeSearch = async (value) => {
     setValue.call(searchInput, value);
     searchInput.dispatchEvent(new w.Event("input", { bubbles: true }));

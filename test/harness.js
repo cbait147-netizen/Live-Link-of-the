@@ -73,7 +73,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const markers = {
     "Home": /Cash on hand/, "Items": /Your items/, "Awards & Merits": /Merit allocation/,
     "Events": /Event log/, "Crimes": /Nerve buys attempts/, "Gym": /Training floor/,
-    "Fight Club": /On the street/, "Marketplace": /Everything for sale/,
+    "Fight Club": /Who's There/, "Marketplace": /Everything for sale/,
     "Job Centre": /Job Centre/, "Education": /Courses/, "Properties": /Estate agents/,
     "Bank": /Rift City Mutual/,
     "Travel Agency": /Travel agency/, "Mercenary": /Mercenary Exchange/, "Jail": /Inmates/, "Hospital": /Treatment/,
