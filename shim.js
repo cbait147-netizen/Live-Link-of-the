@@ -23,16 +23,16 @@
      properties, factions, destinations, merits, awards, missions). */
 
   var CRIMES = [
-    { id: "shoplift", name: "Shoplifting", nerve: 2, req: 1, base: 62, cash: [260, 780], xp: 8, jail: 5, desc: "Sweets and cigarettes from the corner store." },
-    { id: "pickpocket", name: "Pickpocketing", nerve: 3, req: 1, base: 56, cash: [420, 1300], xp: 12, jail: 7, desc: "Lift a wallet from a distracted commuter." },
-    { id: "cartheft", name: "Grand Theft Auto", nerve: 5, req: 2, base: 48, cash: [1500, 4400], xp: 20, jail: 11, desc: "A car, a brick, and forty seconds." },
-    { id: "mugging", name: "Mugging", nerve: 6, req: 3, base: 43, cash: [1700, 5600], xp: 24, jail: 13, desc: "Corner someone in a stairwell." },
-    { id: "burglary", name: "Burglary", nerve: 7, req: 4, base: 39, cash: [3000, 8200], xp: 28, jail: 15, desc: "Back window, glass cutter, empty house." },
-    { id: "forgery", name: "Forgery", nerve: 8, req: 6, base: 35, cash: [4500, 11500], xp: 34, jail: 18, desc: "Print money that looks almost right." },
-    { id: "armed", name: "Armed Robbery", nerve: 11, req: 8, base: 31, cash: [9800, 24500], xp: 48, jail: 23, desc: "Liquor store, shotgun, no witnesses." },
-    { id: "smuggle", name: "Drug Smuggling", nerve: 14, req: 11, base: 27, cash: [17000, 43000], xp: 62, jail: 29, desc: "Move product through the docks." },
-    { id: "heist", name: "Bank Heist", nerve: 18, req: 15, base: 23, cash: [41000, 90000], xp: 90, jail: 37, desc: "Three minutes inside the vault." },
-    { id: "kidnap", name: "Kidnapping", nerve: 22, req: 20, base: 19, cash: [79000, 176000], xp: 120, jail: 46, desc: "Somebody rich is somebody missed." }
+    { id: "shoplift", name: "Shoplifting", nerve: 2, req: 1, base: 50, cash: [260, 780], xp: 8, jail: 5, bust: 5, desc: "Sweets and cigarettes from the corner store." },
+    { id: "pickpocket", name: "Pickpocketing", nerve: 3, req: 1, base: 45, cash: [420, 1300], xp: 12, jail: 7, bust: 6, desc: "Lift a wallet from a distracted commuter." },
+    { id: "cartheft", name: "Grand Theft Auto", nerve: 5, req: 2, base: 40, cash: [1500, 4400], xp: 20, jail: 11, bust: 7, desc: "A car, a brick, and forty seconds." },
+    { id: "mugging", name: "Mugging", nerve: 6, req: 3, base: 36, cash: [1700, 5600], xp: 24, jail: 13, bust: 8, desc: "Corner someone in a stairwell." },
+    { id: "burglary", name: "Burglary", nerve: 7, req: 4, base: 32, cash: [3000, 8200], xp: 28, jail: 15, bust: 9, desc: "Back window, glass cutter, empty house." },
+    { id: "forgery", name: "Forgery", nerve: 8, req: 6, base: 28, cash: [4500, 11500], xp: 34, jail: 18, bust: 10, desc: "Print money that looks almost right." },
+    { id: "armed", name: "Armed Robbery", nerve: 11, req: 8, base: 24, cash: [9800, 24500], xp: 48, jail: 23, bust: 11, desc: "Liquor store, shotgun, no witnesses." },
+    { id: "smuggle", name: "Drug Smuggling", nerve: 14, req: 11, base: 20, cash: [17000, 43000], xp: 62, jail: 29, bust: 12, desc: "Move product through the docks." },
+    { id: "heist", name: "Bank Heist", nerve: 18, req: 15, base: 16, cash: [41000, 90000], xp: 90, jail: 37, bust: 14, desc: "Three minutes inside the vault." },
+    { id: "kidnap", name: "Kidnapping", nerve: 22, req: 20, base: 12, cash: [79000, 176000], xp: 120, jail: 46, bust: 15, desc: "Somebody rich is somebody missed." }
   ];
 
   var ITEMS = {
@@ -974,7 +974,7 @@
   // the percentage into a runaway.
   function statMomentum(value, cap) { return Math.min(Math.floor(value * 0.02), cap); }
   function crimeChance(s, crime) {
-    return Math.round(clamp(crime.base + (s.player.level - crime.req) * 1.4 + bonus(s, "crime") * 100, 10, 96));
+    return Math.round(clamp(crime.base + (s.player.level - crime.req) * 1.4 + bonus(s, "crime") * 100, 10, 65));
   }
   function attackChance(s, rival) {
     return Math.round(clamp(44 + (s.player.level - rival.level) * 5, 20, 90));
@@ -2421,16 +2421,16 @@
      costing more than the one before it. */
   var BUST_SKILL = {
     max: 30,            // levels, and nothing goes past them
-    failShare: 0.2,     // what a botched job takes off the skill
     base: 60,           // odds of a bust before any gear or course helps
     ceiling: 75,        // no amount of gear takes it past this
     minutesPerLevel: 3, // a longer sentence needs a better thief
-    stepEvery: 5        // every five levels, the next one costs a point more
+    levelCost: 10,      // points for a level in the first stretch
+    stepEvery: 5        // every five levels, a level costs this much more again
   };
 
-  // The first level costs one point; every five levels after that, one more.
+  // Ten points a level to start; every five levels after that, ten more.
   function bustCost(level) {
-    return 1 + Math.floor((Math.max(1, level) - 1) / BUST_SKILL.stepEvery);
+    return BUST_SKILL.levelCost * (1 + Math.floor((Math.max(1, level) - 1) / BUST_SKILL.stepEvery));
   }
   // Points banked in total once a level is earned.
   function bustTotal(level) {
@@ -2451,15 +2451,13 @@
     var level = bustLevel(s);
     return level >= BUST_SKILL.max ? 0 : bustTotal(level + 1) - bustPoints(s);
   }
-  function bustEarn(s) {
+  /* A job pays the bust points its risk is worth, and nothing ever takes them
+     back: the skill only climbs. */
+  function bustEarn(s, crime) {
     var pts = skillsOf(s), before = bustLevel(s);
-    pts.bust = Math.min(BUST_MAX_POINTS, bustPoints(s) + 1);
-    return { points: pts.bust, level: bustLevel(s), up: bustLevel(s) > before };
-  }
-  function bustLose(s) {
-    var pts = skillsOf(s), before = bustLevel(s);
-    pts.bust = Math.floor(pts.bust * (1 - BUST_SKILL.failShare));
-    return { points: pts.bust, level: bustLevel(s), down: bustLevel(s) < before };
+    var pay = Math.max(1, crime && crime.bust ? crime.bust : 1);
+    pts.bust = Math.min(BUST_MAX_POINTS, bustPoints(s) + pay);
+    return { points: pts.bust, level: bustLevel(s), up: bustLevel(s) > before, pay: pay };
   }
   /* Items and courses that make a good thief will put their points in here. */
   function bustBonus() { return 0; }
@@ -3323,9 +3321,9 @@
         s.player.cash += cash;
         s.player.xp += xp;
         s.player.stats.crimeWins += 1;
-        var bust = bustEarn(s);
-        logEvent(s, "money", crime.name + " paid " + fmt(cash) + " and " + xp + " XP. Bust " +
-          (bust.up ? "skill up — " : "") + bustProgress(s) + ".");
+        var bust = bustEarn(s, crime);
+        logEvent(s, "money", crime.name + " paid " + fmt(cash) + " and " + xp + " XP. Bust +" + bust.pay + " — " +
+          (bust.up ? "skill up, " : "") + bustProgress(s) + ".");
         var drop = null;
         if (Math.random() < 0.18) {
           var pool = ["beer", "weed", "sfak", "bat", "knife", "edrink"];
@@ -3347,11 +3345,6 @@
         checkAwards(s);
       } else {
         logEvent(s, "bad", crime.name + " failed, but you got away clean.");
-      }
-      // A botched job costs a fifth of the bust skill, win or arrested.
-      var afterBust = bustLose(s);
-      if (afterBust.down) {
-        logEvent(s, "bad", "The job cost you a fifth of your bust skill — " + bustProgress(s) + ".");
       }
       return { success: false, crime: crime, cash: 0, xp: 0, jailedMs: jailedMs };
     },
@@ -4538,6 +4531,14 @@
           body: JSON.stringify({ action: "study", minutes: minutes || 30 })
         }).then(function (r) { return r.json(); });
       }
+    },
+    /* What each job would pay and how likely it is to land right now. */
+    crimeOdds: function () {
+      var out = {};
+      for (var i = 0; i < CRIMES.length; i++) {
+        out[CRIMES[i].id] = { chance: crimeChance(state, CRIMES[i]), bust: CRIMES[i].bust, req: CRIMES[i].req };
+      }
+      return out;
     },
     skills: {
       list: SKILLS,

@@ -298,13 +298,17 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
       ladder.length === 30 && !!last &&
       ladder[0].children[0].textContent === "1" &&
       last.children[0].textContent === "30" &&
-      last.children[1].textContent.indexOf("105") === 0 &&
+      last.children[1].textContent.indexOf("1,050") === 0 || last.children[1].textContent.indexOf("1050") === 0 &&
       /90 min/.test(last.children[2].textContent),
       last ? Array.from(last.children).map((c) => c.textContent).join(" | ") : "no ladder");
+    // Level 0 is not on the ladder, so nothing is marked until the first job lands.
+    const marked = api.level() === 0
+      ? !ladder.some((r) => r.className.indexOf("is-you") > -1)
+      : ladder.some((r) => r.className.indexOf("is-you") > -1 &&
+        parseInt(r.children[0].textContent, 10) === api.level());
     check("with the level you hold marked and the odds on the tin",
-      !!box && ladder.some((r) => r.className.indexOf("is-you") > -1 &&
-        parseInt(r.children[0].textContent, 10) === api.level()) &&
-      new RegExp("level " + api.level() + " · " + api.points() + "/105 points · 60% a bust").test(box.textContent),
+      !!box && marked &&
+      new RegExp("level " + api.level() + " · " + api.points() + "/1050 points · 60% a bust").test(box.textContent),
       box ? box.querySelector(".rf-bust-head").textContent : "no table");
   }
 

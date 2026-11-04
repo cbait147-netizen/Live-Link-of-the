@@ -285,13 +285,13 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   // Busting: a prisoner with most of a sentence left needs a thief who has
   // done the work, so hand the character the top of the skill first.
   p().bustUntil = 0;
-  p().skills.bust = 105;
+  p().skills.bust = 1050;
   const prisoner = st().prisoners[0];
   r = await act("bust", { prisonerId: prisoner.id });
   expect("bust resolves", !r.error && typeof r.result.success === "boolean", r.error);
 
-  // Bust skill: a crime that lands is one point, a crime that goes wrong costs
-  // a fifth of them, and the level stops at thirty.
+  // Bust skill: a crime that lands pays points by risk, a crime that goes wrong
+  // costs nothing, and the level stops at thirty.
   const realRandom = w.Math.random;
   const bust = () => w.__rift.skills.bust.level();
   const bustPts = () => w.__rift.skills.bust.points();
@@ -302,21 +302,32 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   p().skills.bust = 10;
   w.Math.random = () => 0;
   r = await act("crime", { id: "shoplift" });
-  expect("a crime that lands earns a bust point",
-    !r.error && r.result.success && bustPts() === 11 && bust() === 8, r.error || ("bust " + bustPts() + " points, level " + bust()));
+  expect("a crime that lands pays its bust points",
+    !r.error && r.result.success && bustPts() === 15 && bust() === 1, r.error || ("bust " + bustPts() + " points, level " + bust()));
   expect("and it pays more than the old job did", !r.error && r.result.cash >= 260, "cash " + (r.result && r.result.cash));
   w.Math.random = () => 0.999;
   p().jailUntil = 0;
   r = await act("crime", { id: "shoplift" });
-  expect("a crime that goes wrong costs a fifth of the bust skill",
-    !r.error && r.result.success === false && bustPts() === 8 && bust() === 6, r.error || ("bust " + bustPts() + " points, level " + bust()));
+  expect("a crime that goes wrong costs the bust skill nothing",
+    !r.error && r.result.success === false && bustPts() === 15 && bust() === 1, r.error || ("bust " + bustPts() + " points, level " + bust()));
   p().jailUntil = 0;
-  p().skills.bust = 105;
+  p().skills.bust = 1050;
   p().nerve = 400;
   w.Math.random = () => 0;
   r = await act("crime", { id: "shoplift" });
   expect("the bust skill stops at thirty levels",
-    !r.error && bust() === 30 && bustPts() === 105, "bust " + bustPts() + " points, level " + bust());
+    !r.error && bust() === 30 && bustPts() === 1050, "bust " + bustPts() + " points, level " + bust());
+  // Crime odds trade away the top of the range for a 65% ceiling, and the easy
+  // jobs pay the fewest points for that safety.
+  p().level = 40;
+  const odds = w.__rift.crimeOdds();
+  const chances = Object.keys(odds).map((id) => odds[id].chance);
+  expect("crime odds never pass sixty-five percent",
+    Math.max.apply(null, chances) === 65 && chances.every((c) => c <= 65), chances.join(", "));
+  expect("and the riskier jobs are worth more bust points",
+    odds.shoplift.bust === 5 && odds.kidnap.bust === 15 &&
+    Object.keys(odds).every((id) => odds[id].bust >= 5 && odds[id].bust <= 15),
+    JSON.stringify(odds));
   w.Math.random = realRandom;
 
   // The jail gate: three minutes of sentence per level, nothing in the bank and
@@ -326,9 +337,10 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   p().skills.bust = 0;
   const api = w.__rift.skills.bust;
   const ladder = api.table();
-  expect("the ladder runs thirty levels from one point to a hundred and five",
-    ladder.length === 30 && ladder[0].points === 1 && ladder[29].points === 105 &&
-    ladder[29].minutes === 90 && ladder[29].cost === 6, JSON.stringify(ladder[ladder.length - 1]));
+  expect("the ladder runs thirty levels from ten points to a thousand and fifty",
+    ladder.length === 30 && ladder[0].points === 10 && ladder[4].points === 50 &&
+    ladder[29].points === 1050 && ladder[29].minutes === 90 && ladder[29].cost === 60,
+    JSON.stringify(ladder[ladder.length - 1]));
   const longMinutes = Math.ceil(40);
   const farPrisoner = st().prisoners.find((x) => x.until - Date.now() > longMinutes * 60000) || st().prisoners[0];
   r = await act("bust", { prisonerId: farPrisoner.id });
