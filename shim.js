@@ -2416,34 +2416,77 @@
      point; a crime that goes wrong costs a fifth of them, so the level can fall
      as well as rise. It stops at thirty levels. Busting somebody out of jail
      pays a bounty and changes none of this: only crimes move the count. */
+  /* The bust skill is earned the hard way: one point for every job you get away
+     with, a fifth of the points gone when a job goes wrong, and each level
+     costing more than the one before it. */
   var BUST_SKILL = {
-    max: 30,          // levels, and the point ceiling with it
-    failShare: 0.2,   // what a failed crime takes away
-    base: 60,         // odds of a bust before any gear or course helps
-    ceiling: 75,      // no amount of gear takes it past this
-    minutesPerLevel: 5 // a longer sentence needs a better thief
+    max: 30,            // levels, and nothing goes past them
+    failShare: 0.2,     // what a botched job takes off the skill
+    base: 60,           // odds of a bust before any gear or course helps
+    ceiling: 75,        // no amount of gear takes it past this
+    minutesPerLevel: 3, // a longer sentence needs a better thief
+    stepEvery: 5        // every five levels, the next one costs a point more
   };
 
-  function bustLevel(s) { return Math.min(BUST_SKILL.max, Math.floor(skillsOf(s).bust)); }
+  // The first level costs one point; every five levels after that, one more.
+  function bustCost(level) {
+    return 1 + Math.floor((Math.max(1, level) - 1) / BUST_SKILL.stepEvery);
+  }
+  // Points banked in total once a level is earned.
+  function bustTotal(level) {
+    var total = 0;
+    for (var i = 1; i <= level; i++) total += bustCost(i);
+    return total;
+  }
+  var BUST_MAX_POINTS = bustTotal(BUST_SKILL.max);
+
+  function bustPoints(s) { return Math.min(BUST_MAX_POINTS, Math.floor(skillsOf(s).bust) || 0); }
+  function bustLevel(s) {
+    var pts = bustPoints(s), level = 0;
+    while (level < BUST_SKILL.max && pts >= bustTotal(level + 1)) level += 1;
+    return level;
+  }
+  // Points still missing for the next level; zero when the skill is maxed.
+  function bustNext(s) {
+    var level = bustLevel(s);
+    return level >= BUST_SKILL.max ? 0 : bustTotal(level + 1) - bustPoints(s);
+  }
   function bustEarn(s) {
-    var pts = skillsOf(s);
-    pts.bust = Math.min(BUST_SKILL.max, pts.bust + 1);
-    return pts.bust;
+    var pts = skillsOf(s), before = bustLevel(s);
+    pts.bust = Math.min(BUST_MAX_POINTS, bustPoints(s) + 1);
+    return { points: pts.bust, level: bustLevel(s), up: bustLevel(s) > before };
   }
   function bustLose(s) {
-    var pts = skillsOf(s);
+    var pts = skillsOf(s), before = bustLevel(s);
     pts.bust = Math.floor(pts.bust * (1 - BUST_SKILL.failShare));
-    return pts.bust;
+    return { points: pts.bust, level: bustLevel(s), down: bustLevel(s) < before };
   }
   /* Items and courses that make a good thief will put their points in here. */
   function bustBonus() { return 0; }
   function bustChance(s) {
     return Math.round(clamp(BUST_SKILL.base + bustBonus(s), BUST_SKILL.base, BUST_SKILL.ceiling));
   }
-  /* The longer somebody is still inside, the better a thief has to be. */
+  /* The longer somebody is still inside, the better a thief has to be: three
+     minutes of sentence per level, so the longest stretch in the game wants the
+     whole thirty. */
   function bustNeed(prisoner) {
     var left = Math.max(0, (prisoner && prisoner.until ? prisoner.until : 0) - Date.now());
     return clamp(Math.ceil(Math.ceil(left / MIN) / BUST_SKILL.minutesPerLevel), 1, BUST_SKILL.max);
+  }
+  /* Level, the points it costs, the points banked at it, and the longest
+     sentence it can spring. */
+  function bustTable() {
+    var rows = [];
+    for (var i = 1; i <= BUST_SKILL.max; i++) {
+      rows.push({ level: i, cost: bustCost(i), points: bustTotal(i), minutes: i * BUST_SKILL.minutesPerLevel });
+    }
+    return rows;
+  }
+  function bustProgress(s) {
+    var level = bustLevel(s), pts = bustPoints(s);
+    var into = level >= BUST_SKILL.max ? pts : pts - bustTotal(level);
+    var cap = level >= BUST_SKILL.max ? BUST_MAX_POINTS : bustCost(level + 1);
+    return "level " + level + " · " + into + "/" + cap + " points";
   }
 
   /* --------------------------------------------------------------- new player */
@@ -3272,7 +3315,6 @@
       s.player.stats.crimes += 1;
       missionAdd(s, "crimes", 1);
       var chance = crimeChance(s, crime);
-      var levelBefore = bustLevel(s);
       var roll = Math.random() * 100;
       var success = roll < chance;
       if (success) {
@@ -3282,7 +3324,8 @@
         s.player.xp += xp;
         s.player.stats.crimeWins += 1;
         var bust = bustEarn(s);
-        logEvent(s, "money", crime.name + " paid " + fmt(cash) + " and " + xp + " XP. Bust skill " + bust + ".");
+        logEvent(s, "money", crime.name + " paid " + fmt(cash) + " and " + xp + " XP. Bust " +
+          (bust.up ? "skill up — " : "") + bustProgress(s) + ".");
         var drop = null;
         if (Math.random() < 0.18) {
           var pool = ["beer", "weed", "sfak", "bat", "knife", "edrink"];
@@ -3307,8 +3350,8 @@
       }
       // A botched job costs a fifth of the bust skill, win or arrested.
       var afterBust = bustLose(s);
-      if (afterBust !== levelBefore) {
-        logEvent(s, "bad", "The job put your bust skill back to " + afterBust + ".");
+      if (afterBust.down) {
+        logEvent(s, "bad", "The job cost you a fifth of your bust skill — " + bustProgress(s) + ".");
       }
       return { success: false, crime: crime, cash: 0, xp: 0, jailedMs: jailedMs };
     },
@@ -4505,12 +4548,18 @@
       // the row is the same one the roll uses.
       bust: {
         level: function () { return bustLevel(state); },
+        points: function () { return bustPoints(state); },
+        next: function () { return bustNext(state); },
+        progress: function () { return bustProgress(state); },
         chance: function () { return bustChance(state); },
         bonus: function () { return bustBonus(state); },
         need: function (prisoner) { return bustNeed(prisoner); },
+        table: bustTable,
         max: BUST_SKILL.max,
+        cap: BUST_MAX_POINTS,
         base: BUST_SKILL.base,
-        ceiling: BUST_SKILL.ceiling
+        ceiling: BUST_SKILL.ceiling,
+        minutesPerLevel: BUST_SKILL.minutesPerLevel
       },
       all: function () {
         var pts = skillsOf(state), out = {};
@@ -5668,14 +5717,65 @@
   }
 
   /* The jail screen lists inmates with the BUST button last. It reads better in
-     front of the name, so the row is marked and the order is set in CSS. */
+     front of the name, so the row is marked and the order is set in CSS. A row
+     you are not good enough for says which level it wants, and the whole ladder
+     is spelled out underneath the list. */
   function markInmates() {
-    var titles = document.querySelectorAll(".panel-title");
+    var titles = document.querySelectorAll(".panel-title"), panel = null;
     for (var i = 0; i < titles.length; i++) {
       if (String(titles[i].textContent || "").trim() !== "Inmates") continue;
-      var panel = titles[i].closest ? titles[i].closest(".panel") : null;
-      if (panel && String(panel.className || "").indexOf("rf-inmates") < 0) panel.classList.add("rf-inmates");
+      panel = titles[i].closest ? titles[i].closest(".panel") : null;
+      break;
     }
+    if (!panel) return;
+    if (String(panel.className || "").indexOf("rf-inmates") < 0) panel.classList.add("rf-inmates");
+    var api = window.__rift && window.__rift.skills && window.__rift.skills.bust;
+    var list = window.__rift && window.__rift.state && window.__rift.state.prisoners;
+    if (!api || !list) return;
+    var level = api.level(), rows = panel.querySelectorAll(".row");
+    for (var j = 0; j < rows.length && j < list.length; j++) {
+      var row = rows[j], need = api.need(list[j]);
+      var tag = row.querySelector("[data-rf-need]");
+      if (level >= need) { if (tag && tag.parentNode) tag.parentNode.removeChild(tag); continue; }
+      if (!tag) {
+        var title = row.querySelector(".row-title");
+        if (!title) continue;
+        tag = document.createElement("span");
+        tag.className = "rf-need";
+        tag.setAttribute("data-rf-need", "1");
+        title.appendChild(tag);
+      }
+      tag.textContent = "Bust lv " + need;
+    }
+    paintBustTable(panel, api);
+  }
+
+  // Level, points, and the sentence each level can spring, under the inmates.
+  function paintBustTable(panel, api) {
+    var box = panel.querySelector(".rf-bust");
+    if (!box) {
+      box = document.createElement("div");
+      box.className = "rf-bust";
+      box.innerHTML = '<div class="rf-bust-head"></div>' +
+        '<div class="rf-bust-scroll"><table><thead><tr><th>Level</th><th>Points</th><th>Sentence</th></tr></thead>' +
+        '<tbody data-rf-level=""></tbody></table></div>';
+      panel.appendChild(box);
+    }
+    var level = api.level();
+    box.querySelector(".rf-bust-head").textContent =
+      "Bust skill · level " + level + " · " + api.points() + "/" + api.cap + " points · " + api.chance() + "% a bust";
+    var body = box.querySelector("tbody");
+    if (body.getAttribute("data-rf-level") === String(level)) return;
+    body.setAttribute("data-rf-level", String(level));
+    var rows = api.table(), html = "";
+    for (var i = 0; i < rows.length; i++) {
+      var r = rows[i];
+      html += "<tr class=\"" + (r.level === level ? "is-you" : r.level > level ? "is-locked" : "is-done") + "\">" +
+        "<td>" + r.level + "</td>" +
+        "<td>" + r.points + ' <span class="rf-bust-cost">+' + r.cost + "</span></td>" +
+        "<td>" + r.minutes + " min</td></tr>";
+    }
+    body.innerHTML = html;
   }
 
   function bootClub() {
@@ -5687,7 +5787,20 @@
         "  pointer-events:none;background:url(/assets/pvp-bg.webp) center top / cover no-repeat;opacity:.4;}",
         "body.rf-club-open{background:#0b0d12;}",
         ".panel.rf-inmates .row-side{order:-1;justify-content:flex-start;}",
-        ".panel.rf-inmates .row-side .btn{letter-spacing:.06em;}"
+        ".panel.rf-inmates .row-side .btn{letter-spacing:.06em;}",
+        ".rf-need{margin-left:6px;padding:1px 6px;border-radius:999px;border:1px solid #ff6b2c66;",
+        "  color:var(--accent-2);font-size:10px;letter-spacing:.08em;text-transform:uppercase;}",
+        ".rf-bust{margin-top:16px;padding-top:12px;border-top:1px solid var(--line-soft);}",
+        ".rf-bust-head{margin-bottom:8px;color:var(--muted);font-size:10px;letter-spacing:.14em;text-transform:uppercase;}",
+        ".rf-bust-scroll{max-height:210px;overflow:auto;}",
+        ".rf-bust table{width:100%;border-collapse:collapse;font-size:12px;}",
+        ".rf-bust th{position:sticky;top:0;background:var(--panel);padding:4px 8px;text-align:left;",
+        "  color:var(--muted);font-size:10px;letter-spacing:.1em;text-transform:uppercase;font-weight:600;}",
+        ".rf-bust td{padding:3px 8px;border-top:1px solid var(--line-soft);color:#c6ccd8;font-variant-numeric:tabular-nums;}",
+        ".rf-bust tr.is-you td{background:#ff6b2c1f;color:#fff;}",
+        ".rf-bust tr.is-done td{color:var(--muted);}",
+        ".rf-bust tr.is-locked td{color:#5f6672;}",
+        ".rf-bust-cost{color:var(--muted);}"
       ].join("\n");
       document.head.appendChild(st);
     }

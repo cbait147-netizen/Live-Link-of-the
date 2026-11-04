@@ -286,6 +286,26 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     });
     check("and the row quotes the sixty percent bust odds",
       chances.length > 0 && chances.every((c) => c === "60% chance"), chances.join(", "));
+    const api = w.__rift.skills.bust;
+    const needs = Array.from(inmates.querySelectorAll("[data-rf-need]")).map((t) => t.textContent.trim());
+    const asked = rows.filter((r) => parseInt(r.querySelector("[data-rf-need]").textContent.replace(/[^0-9]/g, ""), 10) > api.level()).length;
+    check("a row out of reach says what level it wants",
+      needs.length === asked && needs.every((t) => /^Bust lv \d+$/.test(t)), needs.join(" | "));
+    const box = inmates.querySelector(".rf-bust");
+    const ladder = box ? Array.from(box.querySelectorAll("tbody tr")) : [];
+    const last = ladder[ladder.length - 1];
+    check("and the panel spells out all thirty bust levels",
+      ladder.length === 30 && !!last &&
+      ladder[0].children[0].textContent === "1" &&
+      last.children[0].textContent === "30" &&
+      last.children[1].textContent.indexOf("105") === 0 &&
+      /90 min/.test(last.children[2].textContent),
+      last ? Array.from(last.children).map((c) => c.textContent).join(" | ") : "no ladder");
+    check("with the level you hold marked and the odds on the tin",
+      !!box && ladder.some((r) => r.className.indexOf("is-you") > -1 &&
+        parseInt(r.children[0].textContent, 10) === api.level()) &&
+      new RegExp("level " + api.level() + " · " + api.points() + "/105 points · 60% a bust").test(box.textContent),
+      box ? box.querySelector(".rf-bust-head").textContent : "no table");
   }
 
   // 5b. skills are counted, not shown: nothing offers them on a page, but the

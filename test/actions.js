@@ -285,7 +285,7 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   // Busting: a prisoner with most of a sentence left needs a thief who has
   // done the work, so hand the character the top of the skill first.
   p().bustUntil = 0;
-  p().skills.bust = 30;
+  p().skills.bust = 105;
   const prisoner = st().prisoners[0];
   r = await act("bust", { prisonerId: prisoner.id });
   expect("bust resolves", !r.error && typeof r.result.success === "boolean", r.error);
@@ -294,6 +294,7 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   // a fifth of them, and the level stops at thirty.
   const realRandom = w.Math.random;
   const bust = () => w.__rift.skills.bust.level();
+  const bustPts = () => w.__rift.skills.bust.points();
   p().jailUntil = 0;
   p().hospitalUntil = 0;
   p().bustUntil = 0;
@@ -302,27 +303,49 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   w.Math.random = () => 0;
   r = await act("crime", { id: "shoplift" });
   expect("a crime that lands earns a bust point",
-    !r.error && r.result.success && bust() === 11, r.error || ("bust " + bust()));
+    !r.error && r.result.success && bustPts() === 11 && bust() === 8, r.error || ("bust " + bustPts() + " points, level " + bust()));
   expect("and it pays more than the old job did", !r.error && r.result.cash >= 260, "cash " + (r.result && r.result.cash));
   w.Math.random = () => 0.999;
   p().jailUntil = 0;
   r = await act("crime", { id: "shoplift" });
   expect("a crime that goes wrong costs a fifth of the bust skill",
-    !r.error && r.result.success === false && bust() === 8, r.error || ("bust " + bust()));
+    !r.error && r.result.success === false && bustPts() === 8 && bust() === 6, r.error || ("bust " + bustPts() + " points, level " + bust()));
   p().jailUntil = 0;
-  p().skills.bust = 30;
+  p().skills.bust = 105;
+  p().nerve = 400;
   w.Math.random = () => 0;
   r = await act("crime", { id: "shoplift" });
-  expect("the bust skill stops at thirty levels", !r.error && bust() === 30, "bust " + bust());
+  expect("the bust skill stops at thirty levels",
+    !r.error && bust() === 30 && bustPts() === 105, "bust " + bustPts() + " points, level " + bust());
   w.Math.random = realRandom;
 
-  // The jail gate: level nothing, and a long sentence is out of reach.
+  // The jail gate: three minutes of sentence per level, nothing in the bank and
+  // a long sentence is out of reach.
   p().jailUntil = 0;
   p().bustUntil = 0;
   p().skills.bust = 0;
-  const farPrisoner = st().prisoners.find((x) => x.until - Date.now() > 20 * 60000) || st().prisoners[0];
+  const api = w.__rift.skills.bust;
+  const ladder = api.table();
+  expect("the ladder runs thirty levels from one point to a hundred and five",
+    ladder.length === 30 && ladder[0].points === 1 && ladder[29].points === 105 &&
+    ladder[29].minutes === 90 && ladder[29].cost === 6, JSON.stringify(ladder[ladder.length - 1]));
+  const longMinutes = Math.ceil(40);
+  const farPrisoner = st().prisoners.find((x) => x.until - Date.now() > longMinutes * 60000) || st().prisoners[0];
   r = await act("bust", { prisonerId: farPrisoner.id });
   expect("a long sentence needs a bust level first", !!r.error && /bust level/.test(r.error), r.error);
+  const farNeed = api.need(farPrisoner);
+  expect("and that level is three minutes of sentence apiece",
+    farNeed === Math.min(30, Math.ceil(Math.ceil(Math.max(0, farPrisoner.until - Date.now()) / 60000) / 3)),
+    "need " + farNeed);
+  p().skills.bust = ladder[farNeed - 1].points;
+  p().bustUntil = 0;
+  w.Math.random = () => 0;
+  const beforeBustPts = bustPts();
+  r = await act("bust", { prisonerId: farPrisoner.id });
+  expect("a successful bust never moves the skill",
+    !r.error && r.result.success && bustPts() === beforeBustPts && bust() === farNeed,
+    r.error || ("points " + bustPts() + ", level " + bust()));
+  w.Math.random = realRandom;
   expect("and the bust odds sit at sixty percent while nothing helps",
     w.__rift.skills.bust.chance() === 60, String(w.__rift.skills.bust.chance()));
 
