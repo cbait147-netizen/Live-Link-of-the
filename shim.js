@@ -4671,7 +4671,10 @@
 
   // A fresh start is useful when a save gets into a bad state.
   try {
-    if (/[?&]reset=1/.test(location.search)) localStorage.removeItem(SAVE_KEY);
+    if (/[?&]reset=1/.test(location.search)) {
+      localStorage.removeItem(SAVE_KEY);
+      localStorage.removeItem("riftcity.page");
+    }
   } catch (e) {}
 
   getState();
@@ -7798,4 +7801,92 @@
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
   else boot();
+})();
+
+/* === Remembered page ===
+   The app keeps the screen you are on in React state, so a browser refresh put
+   you back on Home no matter how deep you were. The page you are on is written
+   down as you navigate and, once the sidebar has drawn, the same nav button is
+   pressed for you, which leaves you where you were. Nothing is recorded before
+   the sidebar exists, so the front door is never touched, and the replay stops
+   the moment you touch anything yourself. */
+(function () {
+  "use strict";
+
+  var KEY = "riftcity.page";
+  var NAV = ".sb-nav .nav-item, .mobile-nav .mnav-item";
+
+  function remember(label) {
+    try { localStorage.setItem(KEY, label); } catch (e) {}
+  }
+  function remembered() {
+    try { return localStorage.getItem(KEY) || ""; } catch (e) { return ""; }
+  }
+  function label(el) { return String(el.textContent || "").trim().replace(/\s+/g, " "); }
+
+  function navs() {
+    var all = document.querySelectorAll(NAV), out = [], i;
+    for (i = 0; i < all.length; i++) out.push(all[i]);
+    return out;
+  }
+  function here() {
+    var all = navs(), i;
+    for (i = 0; i < all.length; i++) {
+      if (all[i].classList && all[i].classList.contains("active")) return label(all[i]);
+    }
+    return "";
+  }
+  function press(want) {
+    var all = navs(), shown = null, i;
+    for (i = 0; i < all.length; i++) {
+      if (label(all[i]) !== want) continue;
+      if (all[i].offsetParent !== null) return all[i];
+      if (!shown) shown = all[i];
+    }
+    return shown;
+  }
+
+  document.addEventListener("click", function (e) {
+    var t = e.target;
+    if (!t || !t.closest) return;
+    var el = t.closest(NAV);
+    if (!el) return;
+    var name = label(el);
+    // "More" opens the phone's menu sheet; it is not a page to come back to.
+    if (name && name !== "More") remember(name);
+  }, true);
+
+  var want = remembered();
+  var until = want ? Date.now() + 10000 : 0;
+  var pressedAt = 0;
+
+  function restore() {
+    if (!want || until === 0) return;
+    if (Date.now() > until) { until = 0; return; }
+    if (!navs().length) return;                     // the sidebar is not drawn yet
+    if (here() === want) { until = 0; return; }     // already where you were
+    if (Date.now() - pressedAt < 600) return;       // let the app take the last press
+    var btn = press(want);
+    if (!btn) {                                     // that page does not exist
+      until = 0;
+      try { localStorage.removeItem(KEY); } catch (e) {}
+      return;
+    }
+    pressedAt = Date.now();
+    btn.click();
+  }
+
+  // A real hand on the page means the player has taken over: stop replaying.
+  // Our own press is a bare click with no pointer or key in front of it, so it
+  // never lands here.
+  function yieldTo() { until = 0; }
+  document.addEventListener("pointerdown", yieldTo, true);
+  document.addEventListener("keydown", yieldTo, true);
+
+  setInterval(restore, 250);
+  if (window.MutationObserver && document.body) {
+    new window.MutationObserver(restore).observe(document.body, { childList: true, subtree: true });
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", restore);
+  else restore();
 })();
