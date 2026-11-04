@@ -314,6 +314,17 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   expect("a day-long sentence bails for one and a half million",
     !r.error && r.result.cash === 1500000 && p().cash === walletBeforeLong - 1500000,
     r.error || "cost " + (r.result && r.result.cash));
+  // The price is cash a minute on the same frames as the clock, so a prisoner
+  // halfway through a day costs less than one just booked.
+  const midStay = { id: "mid", name: "Mid Stay", level: 6, reward: 800, since: nowMs - 720 * 60000, until: nowMs + 720 * 60000 };
+  const freshDay = { id: "freshday", name: "Fresh Day", level: 6, reward: 800, since: nowMs, until: nowMs + 1440 * 60000 };
+  expect("twelve hours left bails for about three quarters of a million",
+    w.__rift.skills.bust.bail(midStay) > 760000 && w.__rift.skills.bust.bail(midStay) < 767000,
+    String(w.__rift.skills.bust.bail(midStay)));
+  expect("and time served makes a bail cheaper than a fresh booking",
+    w.__rift.skills.bust.bail(midStay) < w.__rift.skills.bust.bail(freshDay),
+    w.__rift.skills.bust.bail(midStay) + " vs " + w.__rift.skills.bust.bail(freshDay));
+
   p().cash = 100000;
   p().prisoners = undefined;
   const pen = { id: "pen", name: "Penniless Test", level: 4, reward: 700, since: nowMs, until: nowMs + 300 * 60000 };

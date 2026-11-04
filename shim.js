@@ -2490,18 +2490,19 @@
     var left = Math.max(0, (prisoner && prisoner.until ? prisoner.until : 0) - Date.now());
     return clamp(Math.ceil(Math.ceil(left / MIN) / BUST_SKILL.minutesPerLevel), 1, BUST_SKILL.max);
   }
-  /* Bail is the safe way out. It rides the sentence from the shortest stretch
-     in the game to the longest: a hundred and fifty grand at two hours, one
-     and a half million at a day, in even thousands between. */
+  /* Bail is the safe way out, and it is priced the way the clock runs: cash a
+     minute on the same two frames as the sentence. Two hours on the clock is
+     a hundred and fifty grand, a full day is one and a half million, and the
+     price slides dollar for dollar with every minute still to serve, so the
+     number on the button and the timer under the name come down together. */
   var BAIL_CHEAP = 150000, BAIL_DEAR = 1500000;
   var BAIL_SHORTEST = 2 * 60, BAIL_LONGEST = 24 * 60;
   function bailFor(prisoner) {
     var until = prisoner && prisoner.until ? prisoner.until : 0;
-    var since = prisoner && prisoner.since ? prisoner.since : 0;
-    var minutes = Math.round((until - since) / MIN);
-    if (!(minutes > 0)) minutes = Math.round(Math.max(0, until - Date.now()) / MIN);
-    var share = clamp((minutes - BAIL_SHORTEST) / (BAIL_LONGEST - BAIL_SHORTEST), 0, 1);
-    return Math.round((BAIL_CHEAP + (BAIL_DEAR - BAIL_CHEAP) * share) / 1000) * 1000;
+    var minutes = Math.max(0, (until - Date.now()) / MIN);
+    var inFrame = clamp(minutes, BAIL_SHORTEST, BAIL_LONGEST);
+    var share = (inFrame - BAIL_SHORTEST) / (BAIL_LONGEST - BAIL_SHORTEST);
+    return Math.round(BAIL_CHEAP + (BAIL_DEAR - BAIL_CHEAP) * share);
   }
 
   /* Level, the points it costs, the points banked at it, and the longest
@@ -5798,8 +5799,14 @@
         "body.rf-club-open::before{content:'';position:fixed;top:0;right:0;bottom:0;left:0;z-index:0;",
         "  pointer-events:none;background:url(/assets/pvp-bg.webp) center top / cover no-repeat;opacity:.4;}",
         "body.rf-club-open{background:#0b0d12;}",
-        ".panel .row-side{gap:8px;flex-wrap:wrap;}",
-        ".panel .row-side .btn{letter-spacing:.06em;}"
+        ".rf-inmates .rows{border-top:1px solid var(--line-soft);}",
+        ".rf-inmate{display:flex;align-items:center;flex-wrap:wrap;gap:10px 16px;}",
+        ".rf-inmate-head{display:flex;flex-direction:column;gap:2px;flex:0 1 auto;min-width:0;margin-right:4px;}",
+        ".rf-inmate-name{font-family:Barlow Condensed,sans-serif;font-size:16.5px;font-weight:600;",
+        "  letter-spacing:.03em;text-transform:uppercase;}",
+        ".rf-inmate-time{color:var(--muted);font-size:12px;letter-spacing:.04em;font-variant-numeric:tabular-nums;}",
+        ".rf-inmate-acts{display:flex;flex-wrap:wrap;gap:8px;flex:0 0 auto;}",
+        ".rf-inmate-acts .btn{letter-spacing:.06em;}"
       ].join("\n");
       document.head.appendChild(st);
     }
