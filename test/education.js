@@ -112,7 +112,7 @@ const expect = (label, ok, extra) => results.push((ok ? "PASS " : "FAIL ") + lab
   // ---- one course at a time ----------------------------------------------
   r = await act("enroll", { id: "fitness" });
   expect("a second course is refused while one runs",
-    !!r.error && /Study the previous course first/.test(r.error), r.error);
+    !!r.error && /You need to study Biology\./.test(r.error), r.error);
 
   // ---- study -------------------------------------------------------------
   const before = p().education.endsAt;

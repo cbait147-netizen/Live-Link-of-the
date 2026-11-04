@@ -3810,7 +3810,10 @@
       if (!course) fail("Unknown course.");
       if (s.player.level < course.req) fail("You need level " + course.req + ".");
       if (s.player.courses.indexOf(course.id) !== -1) fail("You already passed that.");
-      if (s.player.education) fail("Study the previous course first.");
+      if (s.player.education) {
+        var running = courseById(s.player.education.id);
+        fail("You need to study " + (running ? running.name : "the course you started") + ".");
+      }
       // A tier two course wants its group's tier one; a bachelor wants the row.
       var missing = [];
       var need = course.prereq || [];
@@ -3820,7 +3823,7 @@
           missing.push(pre ? pre.name : need[q]);
         }
       }
-      if (missing.length) fail("You need " + missing.join(", ") + " first.");
+      if (missing.length) fail("You need to study " + missing.join(", ") + ".");
       var minutes = Math.round(course.minutes * (1 - bonus(s, "edu")));
       s.player.education = { id: course.id, endsAt: Date.now() + minutes * MIN };
       logEvent(s, "info", "Studying " + course.name + " (" + (Math.round(minutes / 144) / 10) + " days).");
