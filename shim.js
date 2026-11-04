@@ -2546,7 +2546,8 @@
     timeBonus: 20,       // what an empty timer adds on top of that
     stay: 600,           // minutes of stay that count as a full ten hours
     pointsPerRevive: 1,  // one success, one point
-    pointsPerLevel: 2    // and two points buy a level
+    pointsPerLevel: 2,   // and two points buy a level
+    energy: 50           // what laying hands on somebody costs, win or lose
   };
   var REVIVE_MAX_POINTS = REVIVE_SKILL.max * REVIVE_SKILL.pointsPerLevel;
 
@@ -4326,17 +4327,21 @@
     },
 
     /* Walking the ward and putting your hands on somebody the street left for
-       dead. Nothing is charged for trying - no energy, no cash, no points - and
-       a failure leaves the patient exactly where they were. */
+       dead. The work costs energy whether it lands or not, but a failure takes
+       no points and leaves the patient exactly where they were. */
     revive: function (s, a) {
       if (inJail(s)) fail("You cannot reach the ward from inside.");
       if (s.player.hospitalUntil > Date.now()) fail("You are in hospital.");
       if (abroad(s)) fail("You are out of the country.");
+      if (s.player.energy < REVIVE_SKILL.energy) {
+        fail("A revive costs " + REVIVE_SKILL.energy + " energy and you have " + Math.floor(s.player.energy) + ".");
+      }
       var patient = null, i;
       for (i = 0; i < s.rivals.length; i++) {
         if (s.rivals[i] && s.rivals[i].id === a.rivalId) patient = s.rivals[i];
       }
       if (!patient || patient.status !== "hospital") fail("They are not on the ward.");
+      s.player.energy -= REVIVE_SKILL.energy;
       var chance = reviveChance(s, patient);
       if (Math.random() * 100 < chance) {
         patient.status = "ok";
@@ -7436,8 +7441,6 @@
     node.className = "panel";
     node.id = "rift-ward-panel";
     node.innerHTML =
-      '<header class="panel-head"><div><h2 class="panel-title">Ward</h2>' +
-      '<p class="panel-sub">Names the street took off it. Revive one and they are back on their feet early: the shorter their timer and the better your hands, the likelier it lands.</p></div></header>' +
       '<div class="panel-body"><div class="rows" id="rift-ward-list"></div>' +
       '<p class="note" id="rift-revive-note"></p></div>';
     return node;

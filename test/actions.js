@@ -579,24 +579,30 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   const wardB = { id: "ward_b", name: "Ward Beta", level: 5, status: "hospital", until: Date.now() + 5 * 3600000 };
   st().rivals.push(wardA, wardB);
   p().skills.revive = 0;
+  p().energy = 400;
   const energyBeforeRevive = p().energy;
   w.Math.random = () => 0;
   r = await act("revive", { rivalId: "ward_a" });
   expect("a revive that lands sends them back to the street",
     !r.error && r.result.success === true && wardA.status === "ok" && wardA.until === 0,
     r.error || (wardA.status + " / " + wardA.until));
-  expect("and pays a revive point without touching energy",
-    w.__rift.revive.points() === 1 && p().energy === energyBeforeRevive,
+  expect("and pays a revive point for fifty energy",
+    w.__rift.revive.points() === 1 && p().energy === energyBeforeRevive - 50,
     "points " + w.__rift.revive.points() + ", energy " + p().energy);
   expect("but one point is not a level yet", w.__rift.revive.level() === 0,
     "level " + w.__rift.revive.level());
   w.Math.random = () => 0.999;
   r = await act("revive", { rivalId: "ward_b" });
-  expect("a failed revive is free: no points lost and the patient stays put",
+  expect("a failed revive loses no points and leaves the patient put",
     !r.error && r.result.success === false && w.__rift.revive.points() === 1 && wardB.status === "hospital",
     r.error || ("points " + w.__rift.revive.points() + ", " + wardB.status));
-  expect("and nothing is charged for the attempt",
-    !r.error && p().energy === energyBeforeRevive, r.error || ("energy " + p().energy));
+  expect("while the energy is gone all the same",
+    !r.error && p().energy === energyBeforeRevive - 100, r.error || ("energy " + p().energy));
+  p().energy = 49;
+  r = await act("revive", { rivalId: "ward_b" });
+  expect("and a revive with less than fifty energy never starts",
+    !!r.error && /50 energy/.test(r.error) && p().energy === 49, r.error || ("energy " + p().energy));
+  p().energy = 400;
   r = await act("revive", { rivalId: "nobody" });
   expect("nobody who is not on the ward can be revived",
     !!r.error && /not on the ward/.test(r.error), r.error);

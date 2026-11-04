@@ -76,7 +76,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     "Fight Club": /Who's There/, "Marketplace": /Everything for sale/,
     "Job Centre": /Job Centre/, "Education": /Courses/, "Properties": /Estate agents/,
     "Bank": /Rift City Mutual/,
-    "Travel Agency": /Travel agency/, "Mercenary": /Mercenary Exchange/, "Jail": /COUNTY JAIL/i, "Hospital": /Treatment/,
+    "Travel Agency": /Travel agency/, "Mercenary": /Mercenary Exchange/, "Jail": /COUNTY JAIL/i, "Hospital": /The ward is empty|Revive \d+%/,
     "Missions": /Mission log/, "Faction": /Factions recruiting/, "Newspaper": /The Rift Ledger/,
     "Hall of Fame": /Hall of Fame/
   };
