@@ -5543,15 +5543,14 @@
     }
   }
 
-  /* The Fight Club page wears the hunter behind its card: the picture itself at
-     40%, under a tint heavy enough that the target rows still read. */
+  /* Fight Club wears the hunter as the whole page's backdrop: the picture
+     itself at 40% behind everything, cleared again the moment you leave. */
   function dressClub() {
-    var titles = document.querySelectorAll(".panel-title");
+    var titles = document.querySelectorAll(".panel-title"), on = false;
     for (var i = 0; i < titles.length; i++) {
-      if (String(titles[i].textContent || "").trim() !== "Who's There...") continue;
-      var panel = titles[i].closest ? titles[i].closest(".panel") : null;
-      if (panel && String(panel.className || "").indexOf("rf-club") < 0) panel.classList.add("rf-club");
+      if (String(titles[i].textContent || "").trim() === "Who's There...") { on = true; break; }
     }
+    if (document.body && document.body.classList) document.body.classList.toggle("rf-club-open", on);
   }
 
   function bootClub() {
@@ -5559,12 +5558,9 @@
       var st = document.createElement("style");
       st.id = "rift-club-style";
       st.textContent = [
-        ".panel.rf-club{position:relative;}",
-        ".panel.rf-club::before{content:'';position:absolute;top:0;right:0;bottom:0;left:0;z-index:0;",
-        "  pointer-events:none;background:linear-gradient(180deg,rgba(11,13,18,.18),rgba(11,13,18,.55)),",
-        "  url(/assets/pvp-bg.webp) center top / cover no-repeat;opacity:.4;}",
-        ".panel.rf-club>*{position:relative;z-index:1;}",
-        ".panel.rf-club .panel-sub{color:#cfc4b8;}"
+        "body.rf-club-open::before{content:'';position:fixed;top:0;right:0;bottom:0;left:0;z-index:0;",
+        "  pointer-events:none;background:url(/assets/pvp-bg.webp) center top / cover no-repeat;opacity:.4;}",
+        "body.rf-club-open{background:#0b0d12;}"
       ].join("\n");
       document.head.appendChild(st);
     }

@@ -59,8 +59,9 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
     !!clubTitle && text(clubTitle) === "Who's There...",
     clubTitle ? text(clubTitle) : "no panel title");
   const clubStyle = doc.getElementById("rift-club-style");
-  expect("and the picture is set behind it at 40%",
-    !!clubPanel && clubPanel.classList.contains("rf-club") && !!clubStyle &&
+  expect("and the picture is set behind the whole page at 40%",
+    !!clubStyle && doc.body.classList.contains("rf-club-open") &&
+      /body\.rf-club-open::before/.test(clubStyle.textContent) &&
       /pvp-bg\.webp/.test(clubStyle.textContent) && /opacity:\.4/.test(clubStyle.textContent),
     clubStyle ? clubStyle.textContent.slice(0, 70) : "no club style");
   const typeSearch = async (value) => {
