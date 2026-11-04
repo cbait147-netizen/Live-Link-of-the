@@ -109,6 +109,13 @@ const expect = (label, ok, extra) => results.push((ok ? "PASS " : "FAIL ") + lab
       Math.abs((p().education.endsAt - Date.now()) - full) < 60000,
     Math.round((p().education.endsAt - Date.now()) / 3600000) + "h left");
 
+  expect("the Enrolled card is gone from the page",
+    !/One course at a time/.test(body()) && !/Not enrolled\. Pick a course/.test(body()),
+    (body().match(/Enrolled/) || ["no Enrolled heading"])[0]);
+  await wait(13000); // the page only learns about the enrolment on its own poll
+  expect("the running course carries its own hour timer next to its perks",
+    /[0-9.]+h left/.test(body()), (body().match(/[0-9.]+h left/g) || ["none"])[0]);
+
   // ---- one course at a time ----------------------------------------------
   r = await act("enroll", { id: "fitness" });
   expect("a second course is refused while one runs",
