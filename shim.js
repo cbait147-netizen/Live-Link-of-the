@@ -5822,8 +5822,10 @@
         "body.rf-club-open::before{content:'';position:fixed;top:0;right:0;bottom:0;left:0;z-index:0;",
         "  pointer-events:none;background:url(/assets/pvp-bg.webp) center top / cover no-repeat;opacity:.4;}",
         "body.rf-club-open{background:#0b0d12;}",
+        /* Cellblock corridor, Old Missouri State Penitentiary — public domain
+           (CC0), via rawpixel. Cropped and re-encoded for the web. */
         "body.rf-jail-open::before{content:'';position:fixed;top:0;right:0;bottom:0;left:0;z-index:0;",
-        "  pointer-events:none;background:url(/assets/jail-bg.svg) center center / cover no-repeat;opacity:.6;}",
+        "  pointer-events:none;background:url(/assets/jail-bg.webp) center center / cover no-repeat;opacity:.6;}",
         "body.rf-jail-open{background:#0b0d12;}",
         "body.rf-jail-open .band{background:linear-gradient(120deg,rgba(20,23,30,.9),rgba(13,15,20,.9));}",
         "body.rf-jail-open .app{position:relative;z-index:1;}",

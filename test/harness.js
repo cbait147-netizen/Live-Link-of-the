@@ -308,7 +308,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     check("the jail page wears the cell block as its whole backdrop",
       w.document.body.classList.contains("rf-jail-open") && !!jailStyle &&
       /body\.rf-jail-open::before/.test(jailStyle.textContent) &&
-      /jail-bg\.svg/.test(jailStyle.textContent) && /opacity:\.6/.test(jailStyle.textContent),
+      /jail-bg\.webp/.test(jailStyle.textContent) && /opacity:\.6/.test(jailStyle.textContent),
       jailStyle ? jailStyle.textContent.slice(0, 90) : "no style");
     check("and the jail screen no longer prints the bust ladder",
       !w.document.querySelector(".rf-bust") && !/points/i.test(box.textContent),
