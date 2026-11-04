@@ -7914,3 +7914,50 @@
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", restore);
   else restore();
 })();
+
+/* === Crime odds ===
+   Every crime used to print a "65% success" figure as the first line of its
+   stats. The roll is unchanged — the shim just does not show the number any
+   more, so a crime reads as payout, experience and jail risk. The figure is
+   hidden rather than removed: it is still the app's own node, so React can keep
+   updating it without ever looking for a child that has gone missing. */
+(function () {
+  "use strict";
+
+  var ODDS = /^\d+(?:[.,]\d+)?% success$/;
+  var MARK = "data-rift-odds";
+
+  function hide(el) {
+    if (el.getAttribute(MARK) === "1") return;
+    el.setAttribute(MARK, "1");
+    el.style.display = "none";
+  }
+  function show(el) {
+    if (el.getAttribute(MARK) !== "1") return;
+    el.removeAttribute(MARK);
+    el.style.display = "";
+  }
+
+  function paint() {
+    var spans = document.querySelectorAll(".row-meta > span"), i, el;
+    for (i = 0; i < spans.length; i++) {
+      el = spans[i];
+      if (ODDS.test(String(el.textContent || "").trim())) hide(el);
+      else show(el);
+    }
+  }
+
+  function boot() {
+    paint();
+    if (typeof MutationObserver === "undefined") return;
+    var queued = false;
+    new MutationObserver(function () {
+      if (queued) return;
+      queued = true;
+      setTimeout(function () { queued = false; paint(); }, 30);
+    }).observe(document.body, { childList: true, subtree: true, characterData: true });
+  }
+
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
+  else boot();
+})();
