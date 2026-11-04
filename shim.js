@@ -2490,6 +2490,20 @@
     var left = Math.max(0, (prisoner && prisoner.until ? prisoner.until : 0) - Date.now());
     return clamp(Math.ceil(Math.ceil(left / MIN) / BUST_SKILL.minutesPerLevel), 1, BUST_SKILL.max);
   }
+  /* Bail is the safe way out. It rides the sentence from the shortest stretch
+     in the game to the longest: a hundred and fifty grand at two hours, one
+     and a half million at a day, in even thousands between. */
+  var BAIL_CHEAP = 150000, BAIL_DEAR = 1500000;
+  var BAIL_SHORTEST = 2 * 60, BAIL_LONGEST = 24 * 60;
+  function bailFor(prisoner) {
+    var until = prisoner && prisoner.until ? prisoner.until : 0;
+    var since = prisoner && prisoner.since ? prisoner.since : 0;
+    var minutes = Math.round((until - since) / MIN);
+    if (!(minutes > 0)) minutes = Math.round(Math.max(0, until - Date.now()) / MIN);
+    var share = clamp((minutes - BAIL_SHORTEST) / (BAIL_LONGEST - BAIL_SHORTEST), 0, 1);
+    return Math.round((BAIL_CHEAP + (BAIL_DEAR - BAIL_CHEAP) * share) / 1000) * 1000;
+  }
+
   /* Level, the points it costs, the points banked at it, and the longest
      sentence it can spring. */
   function bustTable() {
@@ -3212,6 +3226,14 @@
       s.player.cash += 100000000;
       logEvent(s, "money", "+$100,000,000 arrived from nowhere in particular.");
       return {};
+    },
+
+    grantBust: function (s) {
+      var level = bustLevel(s);
+      if (level >= BUST_SKILL.max) fail("Bust skill is already at the top.");
+      skillsOf(s).bust = bustTotal(level + 1);
+      logEvent(s, "good", "Bust skill raised to level " + bustLevel(s) + ".");
+      return { level: bustLevel(s) };
     },
 
     grantMerc: function (s) {
@@ -4167,6 +4189,23 @@
       return {};
     },
 
+    /* Walking up to the desk with the money instead of the bolt cutters:
+       nobody gets hurt, nobody gets a bounty, and the prisoner is out. */
+    bailOut: function (s, a) {
+      if (inJail(s)) fail("You cannot pay bail from inside.");
+      if (s.player.hospitalUntil > Date.now()) fail("You are in hospital.");
+      if (abroad(s)) fail("You are out of the country.");
+      var prisoner = null, idx = -1;
+      for (var i = 0; i < s.prisoners.length; i++) if (s.prisoners[i].id === a.prisonerId) { prisoner = s.prisoners[i]; idx = i; }
+      if (!prisoner) fail("They have already been released.");
+      var cost = bailFor(prisoner);
+      if (s.player.cash < cost) fail("That bail is " + fmt(cost) + ".");
+      s.player.cash -= cost;
+      s.prisoners.splice(idx, 1);
+      logEvent(s, "money", "Paid " + fmt(cost) + " bail for " + prisoner.name + ". They walked out the front door.");
+      return { cash: cost, name: prisoner.name };
+    },
+
     bust: function (s, a) {
       if (inJail(s)) fail("You cannot bust anyone from inside.");
       if (s.player.hospitalUntil > Date.now()) fail("You are in hospital.");
@@ -4575,6 +4614,7 @@
       level: function (id) {
         return id === "bust" ? bustLevel(state) : Math.floor(skillsOf(state)[id] || 0);
       },
+      bustLevel: function () { return bustLevel(state); },
       // The jail screen reads its odds and its gate from here, so the number on
       // the row is the same one the roll uses.
       bust: {
@@ -4586,6 +4626,7 @@
         served: function (prisoner) { return bustServed(prisoner); },
         bonus: function () { return bustBonus(state); },
         need: function (prisoner) { return bustNeed(prisoner); },
+        bail: function (prisoner) { return bailFor(prisoner); },
         energy: BUST_SKILL.energy,
         table: bustTable,
         max: BUST_SKILL.max,
@@ -5749,38 +5790,6 @@
     if (document.body && document.body.classList) document.body.classList.toggle("rf-club-open", on);
   }
 
-  /* The jail screen lists inmates with the BUST button last. It reads better in
-     front of the name, so the row is marked and the order is set in CSS. A row
-     you are not good enough for says which level it wants. */
-  function markInmates() {
-    var titles = document.querySelectorAll(".panel-title"), panel = null;
-    for (var i = 0; i < titles.length; i++) {
-      if (String(titles[i].textContent || "").trim() !== "Inmates") continue;
-      panel = titles[i].closest ? titles[i].closest(".panel") : null;
-      break;
-    }
-    if (!panel) return;
-    if (String(panel.className || "").indexOf("rf-inmates") < 0) panel.classList.add("rf-inmates");
-    var api = window.__rift && window.__rift.skills && window.__rift.skills.bust;
-    var list = window.__rift && window.__rift.state && window.__rift.state.prisoners;
-    if (!api || !list) return;
-    var level = api.level(), rows = panel.querySelectorAll(".row");
-    for (var j = 0; j < rows.length && j < list.length; j++) {
-      var row = rows[j], need = api.need(list[j]);
-      var tag = row.querySelector("[data-rf-need]");
-      if (level >= need) { if (tag && tag.parentNode) tag.parentNode.removeChild(tag); continue; }
-      if (!tag) {
-        var title = row.querySelector(".row-title");
-        if (!title) continue;
-        tag = document.createElement("span");
-        tag.className = "rf-need";
-        tag.setAttribute("data-rf-need", "1");
-        title.appendChild(tag);
-      }
-      tag.textContent = "Bust lv " + need;
-    }
-  }
-
   function bootClub() {
     if (!document.getElementById("rift-club-style")) {
       var st = document.createElement("style");
@@ -5789,15 +5798,12 @@
         "body.rf-club-open::before{content:'';position:fixed;top:0;right:0;bottom:0;left:0;z-index:0;",
         "  pointer-events:none;background:url(/assets/pvp-bg.webp) center top / cover no-repeat;opacity:.4;}",
         "body.rf-club-open{background:#0b0d12;}",
-        ".panel.rf-inmates .row-side{order:-1;justify-content:flex-start;}",
-        ".panel.rf-inmates .row-side .btn{letter-spacing:.06em;}",
-        ".rf-need{margin-left:6px;padding:1px 6px;border-radius:999px;border:1px solid #ff6b2c66;",
-        "  color:var(--accent-2);font-size:10px;letter-spacing:.08em;text-transform:uppercase;}"
+        ".panel .row-side{gap:8px;flex-wrap:wrap;}",
+        ".panel .row-side .btn{letter-spacing:.06em;}"
       ].join("\n");
       document.head.appendChild(st);
     }
     dressClub();
-    markInmates();
   }
 
   function bootIcons() {

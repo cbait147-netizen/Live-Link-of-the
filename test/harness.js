@@ -270,36 +270,46 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
       rows.length === 10 && /176,000/.test(rows[9].textContent), rows.length ? rows[9].textContent.slice(0, 80) : "no rows");
   }
 
-  // 5a. the jail screen puts a BUST in front of every inmate, and the odds on
-  //     the row are the ones the bust roll actually uses for that prisoner.
+  // 5a. the jail screen is a list of names. Every row offers a bail priced off
+  //     the sentence, and BUST only shows up once the thief is level five.
   {
     await go("Jail");
     await wait(250);
-    const inmates = w.document.querySelector(".panel.rf-inmates");
-    const rows = inmates ? Array.from(inmates.querySelectorAll(".row")) : [];
-    const labels = rows.map((r) => {
-      const b = r.querySelector(".row-side button");
-      return b ? b.textContent.trim() : "";
-    });
-    check("every inmate row carries its own BUST button",
-      rows.length > 0 && labels.every((t) => t === "BUST"), labels.join(" | ") || "no rows");
-    const chances = rows.map((r) => {
-      const tag = Array.from(r.querySelectorAll(".tag, .badge, span")).find((t) => /% chance/.test(t.textContent));
-      return tag ? tag.textContent.trim() : "";
-    });
+    const title = Array.from(w.document.querySelectorAll(".panel-title"))
+      .find((t) => t.textContent.trim() === "Inmates");
+    const panel = title && title.closest ? title.closest(".panel") : null;
+    const rows = panel ? Array.from(panel.querySelectorAll(".row")) : [];
     const api = w.__rift.skills.bust;
     const list = (w.__rift.state && w.__rift.state.prisoners) || [];
-    const quoted = list.map((x) => api.chance(x) + "% chance");
-    check("and every row quotes the odds the engine would roll for that prisoner",
-      chances.length === quoted.length && chances.every((c, i) => c === quoted[i]),
-      chances.join(", ") + " | wanted " + quoted.join(", "));
-    const needs = Array.from(inmates.querySelectorAll("[data-rf-need]")).map((t) => t.textContent.trim());
-    const asked = rows.filter((r) => parseInt(r.querySelector("[data-rf-need]").textContent.replace(/[^0-9]/g, ""), 10) > api.level()).length;
-    check("a row out of reach says what level it wants",
-      needs.length === asked && needs.every((t) => /^Bust lv \d+$/.test(t)), needs.join(" | "));
+    const names = rows.map((r) => {
+      const t = r.querySelector(".row-title");
+      return t ? t.textContent.trim() : "";
+    });
+    check("every inmate row is just a name",
+      rows.length > 0 && rows.length === list.length &&
+      names.every((n, i) => n === list[i].name),
+      names.join(" | "));
+    check("with no level, odds, bounty or timer left on it",
+      rows.every((r) => !r.querySelector(".row-sub") && r.querySelectorAll(".tag,.badge").length === 0 &&
+        !/%|-Level|released/i.test(r.querySelector(".row-main").textContent)),
+      rows.map((r) => r.querySelector(".row-main").textContent.trim()).join(" | "));
+    const prices = rows.map((r) => {
+      const b = r.querySelector(".row-side button");
+      return b ? parseInt(b.textContent.replace(/[^0-9]/g, ""), 10) : 0;
+    });
+    check("each row prices its bail off the sentence",
+      prices.length === list.length && prices.every((n, i) => n === api.bail(list[i])),
+      prices.join(", ") + " | wanted " + list.map((x) => api.bail(x)).join(", "));
+    check("and every price sits between $150,000 and $1.5m",
+      list.every((x) => api.bail(x) >= 150000 && api.bail(x) <= 1500000),
+      list.map((x) => api.bail(x)).join(", "));
+    const busts = rows.filter((r) => /BUST/.test(r.textContent));
+    check("BUST stays hidden until bust level five",
+      api.level() < 5 && busts.length === 0,
+      "level " + api.level() + ", " + busts.length + " bust buttons");
     check("and the jail screen no longer prints the bust ladder",
-      !inmates.querySelector(".rf-bust") && !/points/i.test(inmates.textContent.replace(/Bust lv \d+/g, "")),
-      inmates.textContent.slice(-160));
+      !panel.querySelector(".rf-bust") && !/points/i.test(panel.textContent),
+      panel.textContent.slice(-120));
   }
 
   // 5b. skills are counted, not shown: nothing offers them on a page, but the
@@ -325,6 +335,33 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
       rift.skills.add("alchemy") === null && rift.skills.points("alchemy") === 0);
     check("no page offers a skills section",
       !Array.from(w.document.querySelectorAll(".sb-nav .nav-item")).some((b) => /skill/i.test(b.textContent)));
+  }
+
+  // 5c. the header carries the test buttons, and +1 Bust is what unlocks the
+  //     BUST button on the jail screen.
+  {
+    await go("Home");
+    await wait(250);
+    const find = (label) => Array.from(w.document.querySelectorAll("button"))
+      .find((b) => b.textContent.trim() === label);
+    const quick = Array.from(w.document.querySelectorAll("button"))
+      .map((b) => b.textContent.trim()).filter((t) => t.charAt(0) === "+").join(", ");
+    check("the header still has its test buttons", !!find("+$100m") && !!find("+1 Bust"), quick);
+    for (let i = 0; i < 5; i++) {
+      const b = find("+1 Bust");
+      if (b) b.click();
+      await wait(150);
+    }
+    check("five presses put the thief on bust level five",
+      w.__rift.skills.bust.level() === 5, "level " + w.__rift.skills.bust.level());
+    await go("Jail");
+    await wait(250);
+    const title = Array.from(w.document.querySelectorAll(".panel-title"))
+      .find((t) => t.textContent.trim() === "Inmates");
+    const rows = title ? Array.from(title.closest(".panel").querySelectorAll(".row")) : [];
+    check("and BUST appears on every inmate row once the level is there",
+      rows.length > 0 && rows.every((r) => /BUST/.test(r.textContent)),
+      rows.map((r) => r.textContent.trim()).join(" | "));
   }
 
   // 6. no accumulated render errors

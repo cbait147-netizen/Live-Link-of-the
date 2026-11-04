@@ -294,6 +294,46 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   expect("and a bust costs twenty-five energy whether it works or not",
     p().energy === bustEnergyBefore - 25, "energy " + p().energy);
 
+  // Paying somebody else's bail: the price rides the sentence, from the two-hour
+  // floor to the day-long ceiling, and the prisoner walks without a roll.
+  const nowMs = Date.now();
+  const shortStay = { id: "short", name: "Short Stay", level: 2, reward: 500, since: nowMs, until: nowMs + 120 * 60000 };
+  const longStay = { id: "long", name: "Long Stay", level: 9, reward: 900, since: nowMs, until: nowMs + 1440 * 60000 };
+  st().prisoners = [shortStay, longStay].concat(st().prisoners);
+  p().jailUntil = 0;
+  p().hospitalUntil = 0;
+  p().cash = 5000000;
+  const walletBeforeBail = p().cash;
+  r = await act("bailOut", { prisonerId: "short" });
+  expect("a two-hour sentence bails for a hundred and fifty grand",
+    !r.error && r.result.cash === 150000 && p().cash === walletBeforeBail - 150000,
+    r.error || "cost " + (r.result && r.result.cash));
+  expect("and the prisoner walks out", st().prisoners.every((x) => x.id !== "short"));
+  const walletBeforeLong = p().cash;
+  r = await act("bailOut", { prisonerId: "long" });
+  expect("a day-long sentence bails for one and a half million",
+    !r.error && r.result.cash === 1500000 && p().cash === walletBeforeLong - 1500000,
+    r.error || "cost " + (r.result && r.result.cash));
+  p().cash = 100000;
+  p().prisoners = undefined;
+  const pen = { id: "pen", name: "Penniless Test", level: 4, reward: 700, since: nowMs, until: nowMs + 300 * 60000 };
+  st().prisoners = [pen].concat(st().prisoners);
+  r = await act("bailOut", { prisonerId: "pen" });
+  expect("and a short wallet cannot buy a release",
+    !!r.error && st().prisoners.some((x) => x.id === "pen"), r.error || "bailed anyway");
+  st().prisoners = st().prisoners.filter((x) => x.id !== "pen");
+  p().cash = 1000000;
+
+  // The test button on the header steps the bust skill one level at a time.
+  p().skills.bust = 0;
+  r = await act("grantBust");
+  expect("the +1 Bust button buys a level", !r.error && w.__rift.skills.bust.level() === 1,
+    r.error || "level " + w.__rift.skills.bust.level());
+  r = await act("grantBust");
+  expect("and again", !r.error && w.__rift.skills.bust.level() === 2,
+    r.error || "level " + w.__rift.skills.bust.level());
+  p().skills.bust = 0;
+
   // Bust skill: a crime that lands pays points by risk, a crime that goes wrong
   // costs nothing, and the level stops at thirty.
   const realRandom = w.Math.random;
