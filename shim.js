@@ -23,16 +23,16 @@
      properties, factions, destinations, merits, awards, missions). */
 
   var CRIMES = [
-    { id: "shoplift", name: "Shoplifting", nerve: 2, req: 1, base: 84, cash: [140, 420], xp: 8, jail: 5, desc: "Sweets and cigarettes from the corner store." },
-    { id: "pickpocket", name: "Pickpocketing", nerve: 3, req: 1, base: 77, cash: [220, 700], xp: 12, jail: 7, desc: "Lift a wallet from a distracted commuter." },
-    { id: "cartheft", name: "Grand Theft Auto", nerve: 5, req: 2, base: 68, cash: [800, 2400], xp: 20, jail: 11, desc: "A car, a brick, and forty seconds." },
-    { id: "mugging", name: "Mugging", nerve: 6, req: 3, base: 64, cash: [900, 3000], xp: 24, jail: 13, desc: "Corner someone in a stairwell." },
-    { id: "burglary", name: "Burglary", nerve: 7, req: 4, base: 61, cash: [1600, 4400], xp: 28, jail: 15, desc: "Back window, glass cutter, empty house." },
-    { id: "forgery", name: "Forgery", nerve: 8, req: 6, base: 57, cash: [2400, 6200], xp: 34, jail: 18, desc: "Print money that looks almost right." },
-    { id: "armed", name: "Armed Robbery", nerve: 11, req: 8, base: 51, cash: [5200, 13000], xp: 48, jail: 23, desc: "Liquor store, shotgun, no witnesses." },
-    { id: "smuggle", name: "Drug Smuggling", nerve: 14, req: 11, base: 46, cash: [9000, 23000], xp: 62, jail: 29, desc: "Move product through the docks." },
-    { id: "heist", name: "Bank Heist", nerve: 18, req: 15, base: 39, cash: [22000, 48000], xp: 90, jail: 37, desc: "Three minutes inside the vault." },
-    { id: "kidnap", name: "Kidnapping", nerve: 22, req: 20, base: 33, cash: [42000, 94000], xp: 120, jail: 46, desc: "Somebody rich is somebody missed." }
+    { id: "shoplift", name: "Shoplifting", nerve: 2, req: 1, base: 62, cash: [260, 780], xp: 8, jail: 5, desc: "Sweets and cigarettes from the corner store." },
+    { id: "pickpocket", name: "Pickpocketing", nerve: 3, req: 1, base: 56, cash: [420, 1300], xp: 12, jail: 7, desc: "Lift a wallet from a distracted commuter." },
+    { id: "cartheft", name: "Grand Theft Auto", nerve: 5, req: 2, base: 48, cash: [1500, 4400], xp: 20, jail: 11, desc: "A car, a brick, and forty seconds." },
+    { id: "mugging", name: "Mugging", nerve: 6, req: 3, base: 43, cash: [1700, 5600], xp: 24, jail: 13, desc: "Corner someone in a stairwell." },
+    { id: "burglary", name: "Burglary", nerve: 7, req: 4, base: 39, cash: [3000, 8200], xp: 28, jail: 15, desc: "Back window, glass cutter, empty house." },
+    { id: "forgery", name: "Forgery", nerve: 8, req: 6, base: 35, cash: [4500, 11500], xp: 34, jail: 18, desc: "Print money that looks almost right." },
+    { id: "armed", name: "Armed Robbery", nerve: 11, req: 8, base: 31, cash: [9800, 24500], xp: 48, jail: 23, desc: "Liquor store, shotgun, no witnesses." },
+    { id: "smuggle", name: "Drug Smuggling", nerve: 14, req: 11, base: 27, cash: [17000, 43000], xp: 62, jail: 29, desc: "Move product through the docks." },
+    { id: "heist", name: "Bank Heist", nerve: 18, req: 15, base: 23, cash: [41000, 90000], xp: 90, jail: 37, desc: "Three minutes inside the vault." },
+    { id: "kidnap", name: "Kidnapping", nerve: 22, req: 20, base: 19, cash: [79000, 176000], xp: 120, jail: 46, desc: "Somebody rich is somebody missed." }
   ];
 
   var ITEMS = {
@@ -2412,6 +2412,40 @@
     return pts[id];
   }
 
+  /* Bust is the one skill play has reached. A crime you get away with is one
+     point; a crime that goes wrong costs a fifth of them, so the level can fall
+     as well as rise. It stops at thirty levels. Busting somebody out of jail
+     pays a bounty and changes none of this: only crimes move the count. */
+  var BUST_SKILL = {
+    max: 30,          // levels, and the point ceiling with it
+    failShare: 0.2,   // what a failed crime takes away
+    base: 60,         // odds of a bust before any gear or course helps
+    ceiling: 75,      // no amount of gear takes it past this
+    minutesPerLevel: 5 // a longer sentence needs a better thief
+  };
+
+  function bustLevel(s) { return Math.min(BUST_SKILL.max, Math.floor(skillsOf(s).bust)); }
+  function bustEarn(s) {
+    var pts = skillsOf(s);
+    pts.bust = Math.min(BUST_SKILL.max, pts.bust + 1);
+    return pts.bust;
+  }
+  function bustLose(s) {
+    var pts = skillsOf(s);
+    pts.bust = Math.floor(pts.bust * (1 - BUST_SKILL.failShare));
+    return pts.bust;
+  }
+  /* Items and courses that make a good thief will put their points in here. */
+  function bustBonus() { return 0; }
+  function bustChance(s) {
+    return Math.round(clamp(BUST_SKILL.base + bustBonus(s), BUST_SKILL.base, BUST_SKILL.ceiling));
+  }
+  /* The longer somebody is still inside, the better a thief has to be. */
+  function bustNeed(prisoner) {
+    var left = Math.max(0, (prisoner && prisoner.until ? prisoner.until : 0) - Date.now());
+    return clamp(Math.ceil(Math.ceil(left / MIN) / BUST_SKILL.minutesPerLevel), 1, BUST_SKILL.max);
+  }
+
   /* --------------------------------------------------------------- new player */
   function newGame() {
     var now = Date.now();
@@ -3238,6 +3272,7 @@
       s.player.stats.crimes += 1;
       missionAdd(s, "crimes", 1);
       var chance = crimeChance(s, crime);
+      var levelBefore = bustLevel(s);
       var roll = Math.random() * 100;
       var success = roll < chance;
       if (success) {
@@ -3246,7 +3281,8 @@
         s.player.cash += cash;
         s.player.xp += xp;
         s.player.stats.crimeWins += 1;
-        logEvent(s, "money", crime.name + " paid " + fmt(cash) + " and " + xp + " XP.");
+        var bust = bustEarn(s);
+        logEvent(s, "money", crime.name + " paid " + fmt(cash) + " and " + xp + " XP. Bust skill " + bust + ".");
         var drop = null;
         if (Math.random() < 0.18) {
           var pool = ["beer", "weed", "sfak", "bat", "knife", "edrink"];
@@ -3268,6 +3304,11 @@
         checkAwards(s);
       } else {
         logEvent(s, "bad", crime.name + " failed, but you got away clean.");
+      }
+      // A botched job costs a fifth of the bust skill, win or arrested.
+      var afterBust = bustLose(s);
+      if (afterBust !== levelBefore) {
+        logEvent(s, "bad", "The job put your bust skill back to " + afterBust + ".");
       }
       return { success: false, crime: crime, cash: 0, xp: 0, jailedMs: jailedMs };
     },
@@ -4078,7 +4119,12 @@
       var prisoner = null, idx = -1;
       for (var i = 0; i < s.prisoners.length; i++) if (s.prisoners[i].id === a.prisonerId) { prisoner = s.prisoners[i]; idx = i; }
       if (!prisoner) fail("They have already been released.");
-      var chance = attackChance(s, prisoner);
+      var need = bustNeed(prisoner);
+      if (bustLevel(s) < need) {
+        fail("That one still has " + Math.ceil(Math.max(0, prisoner.until - Date.now()) / MIN) +
+          " minutes to serve. You need bust level " + need + " to spring them.");
+      }
+      var chance = bustChance(s);
       var success = Math.random() * 100 < chance;
       if (success) {
         var reward = prisoner.reward;
@@ -4452,6 +4498,20 @@
     },
     skills: {
       list: SKILLS,
+      level: function (id) {
+        return id === "bust" ? bustLevel(state) : Math.floor(skillsOf(state)[id] || 0);
+      },
+      // The jail screen reads its odds and its gate from here, so the number on
+      // the row is the same one the roll uses.
+      bust: {
+        level: function () { return bustLevel(state); },
+        chance: function () { return bustChance(state); },
+        bonus: function () { return bustBonus(state); },
+        need: function (prisoner) { return bustNeed(prisoner); },
+        max: BUST_SKILL.max,
+        base: BUST_SKILL.base,
+        ceiling: BUST_SKILL.ceiling
+      },
       all: function () {
         var pts = skillsOf(state), out = {};
         for (var i = 0; i < SKILLS.length; i++) out[SKILLS[i].id] = pts[SKILLS[i].id] || 0;
@@ -5607,6 +5667,17 @@
     if (document.body && document.body.classList) document.body.classList.toggle("rf-club-open", on);
   }
 
+  /* The jail screen lists inmates with the BUST button last. It reads better in
+     front of the name, so the row is marked and the order is set in CSS. */
+  function markInmates() {
+    var titles = document.querySelectorAll(".panel-title");
+    for (var i = 0; i < titles.length; i++) {
+      if (String(titles[i].textContent || "").trim() !== "Inmates") continue;
+      var panel = titles[i].closest ? titles[i].closest(".panel") : null;
+      if (panel && String(panel.className || "").indexOf("rf-inmates") < 0) panel.classList.add("rf-inmates");
+    }
+  }
+
   function bootClub() {
     if (!document.getElementById("rift-club-style")) {
       var st = document.createElement("style");
@@ -5614,11 +5685,14 @@
       st.textContent = [
         "body.rf-club-open::before{content:'';position:fixed;top:0;right:0;bottom:0;left:0;z-index:0;",
         "  pointer-events:none;background:url(/assets/pvp-bg.webp) center top / cover no-repeat;opacity:.4;}",
-        "body.rf-club-open{background:#0b0d12;}"
+        "body.rf-club-open{background:#0b0d12;}",
+        ".panel.rf-inmates .row-side{order:-1;justify-content:flex-start;}",
+        ".panel.rf-inmates .row-side .btn{letter-spacing:.06em;}"
       ].join("\n");
       document.head.appendChild(st);
     }
     dressClub();
+    markInmates();
   }
 
   function bootIcons() {

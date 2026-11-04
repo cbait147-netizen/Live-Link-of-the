@@ -250,6 +250,44 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     head.window.close();
   }
 
+  // 4c. the crime list trades bigger money for worse odds, and no two jobs
+  //     offer the same chance of getting away with it.
+  {
+    await go("Crimes");
+    await wait(250);
+    const rows = Array.from(w.document.querySelectorAll(".row"));
+    const odds = rows.map((row) => {
+      const span = Array.from(row.querySelectorAll("span")).find((t) => /% success/.test(t.textContent));
+      return span ? parseInt(span.textContent, 10) : null;
+    }).filter((n) => typeof n === "number");
+    check("every crime has its own odds, easiest first",
+      odds.length === 10 && odds[0] > odds[9] && odds.every((n, i) => i === 0 || n <= odds[i - 1]),
+      odds.join(", "));
+    check("and the hard jobs pay far more than they used to",
+      rows.length === 10 && /176,000/.test(rows[9].textContent), rows.length ? rows[9].textContent.slice(0, 80) : "no rows");
+  }
+
+  // 5a. the jail screen puts a BUST in front of every inmate, and the odds on
+  //     the row are the sixty percent the bust roll actually uses.
+  {
+    await go("Jail");
+    await wait(250);
+    const inmates = w.document.querySelector(".panel.rf-inmates");
+    const rows = inmates ? Array.from(inmates.querySelectorAll(".row")) : [];
+    const labels = rows.map((r) => {
+      const b = r.querySelector(".row-side button");
+      return b ? b.textContent.trim() : "";
+    });
+    check("every inmate row carries its own BUST button",
+      rows.length > 0 && labels.every((t) => t === "BUST"), labels.join(" | ") || "no rows");
+    const chances = rows.map((r) => {
+      const tag = Array.from(r.querySelectorAll(".tag, .badge, span")).find((t) => /% chance/.test(t.textContent));
+      return tag ? tag.textContent.trim() : "";
+    });
+    check("and the row quotes the sixty percent bust odds",
+      chances.length > 0 && chances.every((c) => c === "60% chance"), chances.join(", "));
+  }
+
   // 5b. skills are counted, not shown: nothing offers them on a page, but the
   //     four counters exist on every player and only ever go up.
   {
@@ -258,14 +296,16 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
       (rift.skills.list || []).map((k) => k.id).join(",") === "revive,spy,bust,craft",
       (rift.skills.list || []).map((k) => k.id).join(","));
     const before = rift.skills.all();
-    check("and a fresh player holds none of them",
-      ["revive", "spy", "bust", "craft"].every((id) => before[id] === 0),
+    // Bust may already be above nothing: the run above commits a crime, and a
+    // crime that lands is a bust point.
+    check("and a player starts with no points in the quiet skills",
+      ["revive", "spy", "craft"].every((id) => before[id] === 0) && typeof before.bust === "number",
       JSON.stringify(before));
     rift.skills.add("revive");
     rift.skills.add("craft", 3);
     const after = rift.skills.all();
     check("a point lands on the skill it was earned for",
-      after.revive === 1 && after.craft === 3 && after.spy === 0 && after.bust === 0,
+      after.revive === 1 && after.craft === 3 && after.spy === 0 && after.bust === before.bust,
       JSON.stringify(after));
     check("and a name that is not a skill takes nothing",
       rift.skills.add("alchemy") === null && rift.skills.points("alchemy") === 0);

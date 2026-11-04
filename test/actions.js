@@ -282,11 +282,49 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   r = await act("bail");
   expect("bail clears jail", !r.error && p().jailUntil === 0, r.error);
 
-  // Busting
+  // Busting: a prisoner with most of a sentence left needs a thief who has
+  // done the work, so hand the character the top of the skill first.
   p().bustUntil = 0;
+  p().skills.bust = 30;
   const prisoner = st().prisoners[0];
   r = await act("bust", { prisonerId: prisoner.id });
   expect("bust resolves", !r.error && typeof r.result.success === "boolean", r.error);
+
+  // Bust skill: a crime that lands is one point, a crime that goes wrong costs
+  // a fifth of them, and the level stops at thirty.
+  const realRandom = w.Math.random;
+  const bust = () => w.__rift.skills.bust.level();
+  p().jailUntil = 0;
+  p().hospitalUntil = 0;
+  p().bustUntil = 0;
+  p().nerve = 400;
+  p().skills.bust = 10;
+  w.Math.random = () => 0;
+  r = await act("crime", { id: "shoplift" });
+  expect("a crime that lands earns a bust point",
+    !r.error && r.result.success && bust() === 11, r.error || ("bust " + bust()));
+  expect("and it pays more than the old job did", !r.error && r.result.cash >= 260, "cash " + (r.result && r.result.cash));
+  w.Math.random = () => 0.999;
+  p().jailUntil = 0;
+  r = await act("crime", { id: "shoplift" });
+  expect("a crime that goes wrong costs a fifth of the bust skill",
+    !r.error && r.result.success === false && bust() === 8, r.error || ("bust " + bust()));
+  p().jailUntil = 0;
+  p().skills.bust = 30;
+  w.Math.random = () => 0;
+  r = await act("crime", { id: "shoplift" });
+  expect("the bust skill stops at thirty levels", !r.error && bust() === 30, "bust " + bust());
+  w.Math.random = realRandom;
+
+  // The jail gate: level nothing, and a long sentence is out of reach.
+  p().jailUntil = 0;
+  p().bustUntil = 0;
+  p().skills.bust = 0;
+  const farPrisoner = st().prisoners.find((x) => x.until - Date.now() > 20 * 60000) || st().prisoners[0];
+  r = await act("bust", { prisonerId: farPrisoner.id });
+  expect("a long sentence needs a bust level first", !!r.error && /bust level/.test(r.error), r.error);
+  expect("and the bust odds sit at sixty percent while nothing helps",
+    w.__rift.skills.bust.chance() === 60, String(w.__rift.skills.bust.chance()));
 
   // Missions
   st().mission.progress = 99;
