@@ -110,19 +110,19 @@
  "smuggling": {
   "dest": "uk",
   "item": "uk_plush",
-  "qty": 15,
-  "spentOnGoods": 75166,
+  "qty": 6,
+  "spentOnGoods": 31250,
   "travelFees": 2400,
-  "homeUnit": 9360,
-  "priceMult": 1.08,
-  "instantSale": 56775,
-  "instantProfit": -20791,
-  "perHour": -34652
+  "homeUnit": 7833,
+  "priceMult": 0.98,
+  "instantSale": 22710,
+  "instantProfit": -10940,
+  "perHour": -18233
  },
  "itemListing": {
   "listingPrice": {
    "uk_plush": 7570,
-   "weed": 240
+   "weed": 400
   },
   "listed": {
    "uk_plush": 15,
@@ -156,31 +156,31 @@
   "buys": [
    {
     "qty": 10,
-    "unit": 272,
+    "unit": 453,
     "total": 4000,
     "mult": 1.13
    },
    {
     "qty": 10,
-    "unit": 327,
+    "unit": 545,
     "total": 4760,
     "mult": 1.36
    },
    {
     "qty": 10,
-    "unit": 386,
+    "unit": 644,
     "total": 5710,
     "mult": 1.61
    },
    {
     "qty": 10,
-    "unit": 443,
+    "unit": 738,
     "total": 6660,
     "mult": 1.84
    },
    {
     "qty": 10,
-    "unit": 493,
+    "unit": 822,
     "total": 7550,
     "mult": 2.05
    }

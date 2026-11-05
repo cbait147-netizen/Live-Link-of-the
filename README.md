@@ -8,11 +8,13 @@ originally published at
 
 - `index.html`, `assets/index-*.js`, `assets/index-*.css` are the published
   app's own files. Every screen, label, colour and layout is therefore
-  identical to the live site, including its phone layout. The bundle carries two
-  small edits: shop rows and shop buy-back prices now read the market price
-  map the UI already understood, and three sentences that claimed "fixed
-  prices" say what actually happens. `assets/original/` holds the untouched
-  bundle for comparison.
+  identical to the live site, including its phone layout. The bundle carries
+  small, surgical edits: shop rows and shop buy-back prices now read the market
+  price map the UI already understood, three sentences that claimed "fixed
+  prices" say what actually happens, the Travel Agency quotes the new leg
+  lengths and the five new foreign items, and there is one extra nav entry and
+  route (`armory` → `#rift-armory-page`) for the Mercenary page the shim fills
+  in. `assets/original/` holds the untouched bundle for comparison.
 - `shim.js` is new. The live app was a thin client whose game logic and saves
   lived on its own server (`GET /api/me`, `POST /api/action`). That server was
   not published, so the shim implements the same contract in the browser. The
@@ -71,7 +73,6 @@ come back for*, not whether you can shop at all.
 | category | shelf | one unit takes | full shelf |
 | --- | --- | --- | --- |
 | weapon | 3 | 45m | 2h15m |
-| armour | 3 | 30m | 1h30m |
 | medical | 15 | 5m | 1h15m |
 | drug | 10 | 10m | 1h40m |
 | booster | 8 | 8m | 1h04m |
@@ -85,7 +86,8 @@ refuses an order the shelf cannot fill ("Only 4 Xanax left on the Night
 Pharmacy shelf.") instead of silently giving you a partial one. The UI renders
 straight from `state.shopView`, which the same tick that refills the shelf
 rebuilds, so what the row says and what the action enforces cannot disagree.
-Duty-free goods abroad are not shelved. A buy action that does not name a shop
+Duty-free goods abroad have their own shelves, one per foreign item rather than
+one per shop — see **Travel** below. A buy action that does not name a shop
 comes off the first shelf that stocks the item.
 
 ## Selling to shops
@@ -114,6 +116,184 @@ waiting for a buyer, which is the point: profit belongs to the player market,
 not to a shopkeeper. Both prices come from one function, `sellPrice()`, and the
 UI mirrors the same arithmetic in `Or()` for the "Sells for" line, the Sell
 button and the "Shop pays you" line on shop rows.
+
+
+## Travel
+
+Travel pays through the player market, and the armory is what makes a whole
+world tour worth flying. Three rules hold it together.
+
+**A flight is a decision.** One leg is 18 minutes to the UK, 15 to Canada, 32 to
+Mexico, 55 to Japan, 95 to South Africa and 120 to Switzerland, and a return
+trip is two of them (a private island or better property cuts the time). Tickets
+are $1,200, the bag holds 15, and the passport wants level 15. Sixteen-minute
+plushie runs are gone: the cheap route is still the best rate per hour, but it
+no longer prints money in a coffee break.
+
+**A country is a table, not a hole.** Every foreign item has its own finite
+stock in `destStock[id]`, refilled one unit at a time:
+
+| item | on the table | one more arrives |
+| --- | --- | --- |
+| plushie, syrup | 6 | 40m |
+| figurine, sombrero, beads | 5 | 50-60m |
+| neon sign | 4 | 90m |
+| watch, moose, wine | 3 | 100m |
+| bracelet, sword, lacquer box | 2 | 150-170m |
+| diamond, gold bar, chronograph | 2 | 300m |
+
+Buying abroad takes goods off that table and drains *that* table, so the route
+is a rotation around six countries rather than one shelf ground flat. An order
+the table cannot fill is refused ("Only 6 Union Jack Plushie left in United
+Kingdom."). Importing still lifts the home price, but at 0.35 of the old weight:
+a flight used to be the largest demand signal in the city, which is exactly why
+every repeat trip paid more than the last instead of costing more.
+
+**The market is the exit.** A country sells at 68% of what the goods are worth
+at home, and the counter at home still pays half of base, so a counter round
+trip is a guaranteed loss — hand a 15-item bag back over the counter and you are
+about $20k poorer. List the same bag on the player market at the going rate and
+it is a profit, because a buyer pays your ask. That gap is the design: the
+counter teaches you the goods are worth something, the market is where you learn
+how much. Set a greedy price and nothing fills, so the ask is a real decision.
+
+## Mercenary Coins and the armory
+
+The **Mercenary** tab is the exchange centre. One of every foreign item — all
+fifteen, one per destination — becomes a manifest worth **120 Mercenary Coins**.
+The goods are destroyed and no cash changes hands: the desk is a sink, not a
+shop, and it is why a full tour is worth flying rather than a reason to farm the
+cheapest shelf.
+
+| | amounts |
+| --- | --- |
+| manifest | 15 different foreign items → 120 coins |
+| a tour costs | about $487k of foreign goods at 68% |
+| one coin is worth | about $4,057 of destroyed goods |
+| tiers | green 15 coins, blue 30, purple 50, yellow 75, red 110 |
+| a full red suit | 5 x 110 = 550 coins, about 4.6 tours |
+| armour art | five inline SVG pieces and one photographed coat, black shell and amber, transparent canvas |
+| icons | 105 drawn glyphs, one gunmetal and amber palette, no emoji, no glow |
+
+## The fight screen
+
+The solo attack opens a page of its own, not a card floating over the street:
+it takes the whole screen, scrolls on its own, and the back arrow or the call
+button is the way out. The layout is the one the genre settled on years ago —
+two mirrored halves, yours on the left, the target's on the right, each with the
+same rungs in the same order so a comparison is a straight line across:
+
+- **Header.** Name, level and style, the battle-stats total, life as numbers over
+  a bar. Yours shows the energy the attack costs; theirs shows what they carry.
+- **Portrait.** A silhouette lit in the colour of the best tier you are wearing,
+  with a hit marker on it once the bar is under half. The seven worn pieces sit
+  under it, small, in the order of the armour strip.
+- **Lanes.** Primary, secondary, melee, temporary — each drawn, each with its own
+  numbers, and each a button on your turn. An empty lane keeps its plate and says
+  what it is missing instead of disappearing.
+- **Bonus row.** Five cells: strength, defence, speed, dexterity and power, with
+  the gear's percentage as the big figure and the absolute stat under it.
+- **Tally bars.** `WON` on your side (what the fight has paid), `HIT` on theirs
+  (the damage it has cost you).
+- **Log and call.** Full width under the halves: the action/time log the shim
+  keeps, then the one button that starts, flees or closes the fight.
+
+The result is a single card in the middle of the page — *You won*, *You lost*,
+*Escaped* — with the facts and a Continue button, and nothing else competing for
+the thumb.
+
+## Icons
+
+Every icon in the game is drawn, not emoji and not a stroke glyph: the sidebar's
+twenty section marks, the three weapon classes, and the thumbnails on items,
+crimes, gym drills, jobs, courses, properties, targets, missions and factions all
+come from one set of 105 glyphs on a 24-unit canvas. They use the armory's
+material - a gunmetal shell with one pale specular band, dark recesses, amber
+accents and a gunmetal hardware tone - as flat fills, so a glyph looks the same
+on a dark panel as on a tinted one and never inherits `currentColor` from the
+button it sits in. Thumbnails keep their category colour, but on the border: the
+plate behind the glyph is the same dark plate everywhere. The whole set is
+inline, so there is nothing to fetch and nothing to 404.
+
+Glow is a premium-gear privilege: only the armory's cards and their pips cast
+light, because only they are paid for in Mercenary Coins. No icon, nav mark or
+thumbnail has a drop shadow, a halo or a bloom of its own. National flags in the
+destination list stay flags, since drawing them as gunmetal badges would lose
+the thing they are there to say.
+
+A manifest is roughly one red-tier piece, or a green and a blue and change, so
+the first thing a tour buys arrives in the same session.
+
+**Two tabs, and six slots inside the second.** Weapons (strength and speed) has
+three lanes — melee, long range and short range — and all three are worn at
+once, so a long gun, a pistol and a blade each keep their own ring and their
+bonuses add up. Armory (defence and dexterity) has six slots — **suit, helmet,
+chest, gloves, boots, trousers** — each with its own five tiers, one piece worn
+per slot at a time. Weapons trade the two stats
+against each other by lane (melee 60/40 towards strength, long range 40/60
+towards speed, short range an even split). Armour splits 60/40 towards defence
+and divides that tier across the suit by weight — suit 25%, chest 25%, helmet
+15%, trousers 15%, boots 10%, gloves 10% — so the six weights add up to exactly
+one whole tier: a full red suit is +13.2% defence and +8.8% dexterity, the same
+22% a single plate gave before it had slots, but six commissions to build
+instead of one.
+
+The **suit** is the sixth slot and the one that covers the rest: the
+commissioned coat, drawn as a black leather trench with blue seam light, priced
+and tiered like every other piece.
+
+The shop's own suits — the leather jacket, the vest, the riot gear, the
+exo-frame — were deleted from the game. Their item definitions are gone, so no
+shelf stocks them, no market listing or crime drop hands one out, no target
+wears one, and a save that still held one loses the row, the equipped slot and
+any listing of it on load. The *Shop suit* box in the fight's armour strip is
+still there and still reads empty; it is where the shop's next set of armour
+will land once it exists. The armory's six pieces are untouched and are the
+only armour in the game until then.
+
+Tier percentages are 3 / 6 / 10 / 15 / 22, so a red weapon is +22% in total and
+a green is +3%. That is a percentage on top of the stat you trained, and it
+stacks with the shop's weapon damage: gear is an edge in a fight, never a
+replacement for a trained body or a bought gun.
+
+The glow sits on the piece, not on the frame around it. Every card carries a
+tier-coloured drop-shadow that follows the drawing's own outline — two stacked
+shadows, a tight 1.5px edge and a 7px halo, cast from the alpha of the
+silhouette — so the light wraps a helmet the way it wraps a gauntlet. There is
+no tile, no gradient plate and no coloured ring behind the art: the piece floats
+on the card.
+
+The armour art is a matching set in one material, styled after the Rift's own
+dropsuit: a glossy black composite shell with a hard specular band down one
+side, an amber crown panel and visor,orange accent plates on the knees, soles and belt, and gunmetal hardware bolted over it. The helmet carries
+the full face rig — crest panel, wide visor, respirator with vent slits and
+side pods — and the rest repeat its vocabulary: high-top boot with plated toe
+and orange outsole, and trouser legs with squared knee caps. The gloves are
+their own piece: a black aniline racing glove with a carbon-fibre knuckle
+guard, perforated back panel and gold stitching. All five are inline SVG with
+gradient-shaded paths (no bitmaps), each with its own sheet of gradients keyed
+to the piece so two cards can never share an id. Nothing is fetched, nothing
+404s and nothing breaks on a static host; armour cards also carry five tier
+pips.
+
+**Supply is elastic, and trails the sink.** A design opens **4** commissions,
+plus **1** for every **4** manifests exchanged, capped at **24**. Supply follows
+what the exchange centre has actually destroyed at a fraction of the pace, so
+the armory grows more slowly than the city does and a collection stays a
+collection.
+
+**Profit is elastic, and front-loaded.** Every piece of a design costs **10%
+more** than the last, up to **2.5x**: the first buyer of a run pockets the
+spread, the last pays fair value. Trading a piece back pays coins — **70%** of
+what it cost, rising to **120%** for a piece that has won 300 fights while
+equipped. Value therefore grows with use and never with waiting: parking gear in
+the locker earns nothing, and there is no interest rate to arbitrage.
+
+**Gear never becomes money.** Coins are spend-only, pieces are account-bound,
+and `listItem` takes item ids, not gear serials, so a piece cannot be listed on
+the player market. That is deliberate: a fixed agency price is the only exit,
+which keeps the armory's total contribution to the economy a known number
+instead of a live auction with a minted buyer on the other side.
 
 ## Property
 
@@ -349,7 +529,7 @@ desktop browser each keep their own city. Open `/?reset=1` to start over.
 ## Tests
 
 ```bash
-node test/harness.js   # boots the real bundle in jsdom, walks all 19 sections, runs key actions
+node test/harness.js   # boots the real bundle in jsdom, walks all 20 sections, runs key actions
 node test/actions.js   # all 28 server actions, including travel, jail, market and losing a fight
 node test/theme.js     # titled boxes carry the themed accent band
 node test/market.js    # buying raises prices, selling drops them, shelf stock and
@@ -359,6 +539,7 @@ node test/property-ui.js  # the Deed market page drives those actions
 node test/economy.js   # listings sell to real buyers; list/cancel cannot ratchet a price
 node test/housing.js   # no agent rent; sell-now buyback price, cap, and no farming
 node test/bank.js      # transfers, loan servicing, the four plans, and the Bank tab
+node test/mercenary.js # foreign shelves, the manifest desk, elastic supply and profit
 node test/balance.js   # fight win-rate and gym-progression probe
 ```
 

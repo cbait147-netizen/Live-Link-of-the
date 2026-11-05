@@ -156,7 +156,7 @@ async function smuggling() {
   p.cash = 2000000;
   const dest = "uk", item = "uk_plush";
   await sim.act("startTravel", { id: dest });
-  sim.advance(9 * MIN);
+  sim.advance(20 * MIN);
   await sim.me();
   let spent = 0, qty = 0;
   for (let i = 0; i < 15; i++) {
@@ -165,7 +165,7 @@ async function smuggling() {
     spent += r.result.cost; qty++;
   }
   await sim.act("returnHome");
-  sim.advance(9 * MIN);
+  sim.advance(20 * MIN);
   await sim.me();
   const unit = Math.max(1, Math.round(ITEM_PRICES[item] * (st(sim).prices[item] || 1)));
   const cash0 = st(sim).player.cash;

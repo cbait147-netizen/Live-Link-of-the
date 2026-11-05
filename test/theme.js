@@ -61,6 +61,29 @@ const ok = (label, cond, extra) => out.push((cond ? "PASS " : "FAIL ") + label +
   const missionHead = w.document.querySelector(".panel-head");
   ok("mission box themed", !!missionHead && /255,\s*107,\s*44/.test(w.getComputedStyle(missionHead).backgroundImage));
 
+  /* The icon set: every glyph is drawn in the armour material, so no icon
+     inherits a stroke colour and no thumbnail is still a character. Glow is
+     reserved for premium gear, so nothing outside the armory may cast one. */
+  await go("Home");
+  const navIcons = Array.from(w.document.querySelectorAll(".sb-nav .nav-item svg"));
+  ok("every sidebar icon is redrawn in the armour palette",
+    navIcons.length >= 20 && navIcons.every((sv) => sv.getAttribute("data-rift-ic") &&
+      /fill="#[0-9a-f]{6}"/i.test(sv.innerHTML) && !/currentColor/.test(sv.outerHTML)),
+    navIcons.filter((sv) => sv.getAttribute("data-rift-ic")).length + "/" + navIcons.length + " redrawn");
+  ok("the sidebar icons share one gunmetal and amber palette",
+    navIcons.every((sv) => /#4b5563|#ff8a00/i.test(sv.innerHTML)),
+    "palette locked");
+  const thumbs = Array.from(w.document.querySelectorAll(".thumb"));
+  const emojiLeft = thumbs.map((t) => t.textContent.trim()).filter((t) => /[\u{1F000}-\u{1FAFF}\u2600-\u27BF]/u.test(t));
+  ok("item and activity thumbnails are drawn, not emoji",
+    thumbs.length > 0 && emojiLeft.length === 0,
+    thumbs.length + " thumbnails, " + emojiLeft.length + " emoji left");
+  const glowing = Array.from(w.document.querySelectorAll("svg")).filter((sv) => {
+    if (sv.closest("#rift-armory")) return false;
+    return /drop-shadow|glow/i.test((sv.getAttribute("style") || "") + (sv.getAttribute("filter") || ""));
+  });
+  ok("glow is limited to premium gear", glowing.length === 0, glowing.length + " glowing icons outside the armory");
+
   console.log(out.join("\n"));
   const failed = out.filter((x) => x.startsWith("FAIL"));
   console.log("\n" + (out.length - failed.length) + "/" + out.length + " theme checks passed");

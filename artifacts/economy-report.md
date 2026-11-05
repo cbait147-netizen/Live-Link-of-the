@@ -9,11 +9,11 @@ All figures come from the real action handlers (work, crime, gym, bank, deeds, m
 | Run | Net worth day 90 | Start | Made in 90 days | Battle stats | Stats made | Level | $/day | stats/day |
 |---|---|---|---|---|---|---|---|---|
 | Clicker | $21.0M | $8k | $21.0M | 169,947 | +169,895 | 14 | $233k | 1,888 |
-| Max Train | $20.6M | $6k | $20.6M | 288,180 | +288,140 | 14 | $229k | 3,202 |
-| Investor | $20.8M | $6k | $20.8M | 165,793 | +165,721 | 14 | $231k | 1,841 |
+| Max Train | $21.5M | $12k | $21.5M | 297,349 | +297,289 | 14 | $239k | 3,303 |
+| Investor | $21.5M | $14k | $21.4M | 171,257 | +171,163 | 14 | $238k | 1,902 |
 | Casual (1 login/day) | $4.44M | $4k | $4.43M | 24,124 | +24,084 | 7 | $49k | 268 |
 
-The headline for the standard run (**Clicker**, 4 logins a day): **$21,013,948 net worth** (up from $7,939 on day one), of which **$21,006,009 was made in 90 days**, and **169,947 total battle stats** (**+169,895**), split 42,383 str / 42,475 def / 42,505 spd / 42,584 dex.
+The headline for the standard run (**Clicker**, 4 logins a day): **$21,017,579 net worth** (up from $7,939 on day one), of which **$21,009,640 was made in 90 days**, and **169,947 total battle stats** (**+169,895**), split 42,383 str / 42,475 def / 42,505 spd / 42,584 dex.
 
 ## 2. Where the money comes from
 
@@ -52,7 +52,7 @@ Total destroyed in 90 days: **$2,928,600**, against **$23,871,968 created** — 
 By day 90 the Clicker is sitting on
 
 - $20.9M in the bank, earning 0.28% a week ($8,363 a day),
-- $24k of property, $68k of gear and drugs,
+- $24k of property, $72k of gear and drugs,
 - and $40,000 in cash.
 
 Battle stats cost money only through happiness, so the happiness ceiling is the exchange rate between cash and power. It used to stop at 50,000 with nothing to spend on; the recovery suite is now the sink that scales.
@@ -83,8 +83,8 @@ What is still missing is the other half of a sink: once bought, a suite costs no
 | Run | Stats made | Stats/day | Training sessions | Happiness bought | Happiness $ | $ per stat |
 |---|---|---|---|---|---|---|
 | Clicker | +169,895 | 1,888 | 660 | 791,280 | $2.05M | 12.05 |
-| Max Train | +288,140 | 3,202 | 642 | 786,240 | $2.04M | 7.08 |
-| Investor | +165,721 | 1,841 | 637 | 775,920 | $2.00M | 12.07 |
+| Max Train | +297,289 | 3,303 | 678 | 805,200 | $2.10M | 7.06 |
+| Investor | +171,163 | 1,902 | 649 | 802,800 | $2.09M | 12.18 |
 | Casual (1 login/day) | +24,084 | 268 | 120 | 188,160 | $375k | 15.59 |
 
 Stats are gated by **energy**, and energy is gated by the size of the bar (100 base, up to 150 with merits and property), not by regen speed. Regen is fast — 80 energy an hour, a full bar in about two hours — but the tick only tops the bar up to its maximum, so anything beyond it is lost. Four logins a day gives 4 × ~130 = 520 energy, i.e. ~10 training sessions. One login a day gives 130. That single choice is worth a **10× difference in stats**:
@@ -100,7 +100,7 @@ Gym tier jumps are the other spike: the multiplier is 1.0 / 1.4 / 1.9 / 2.6 at 6
 |---|---|---|---|
 | Camp Vigil (×1.4) | 600 | day 4 | day 4 |
 | Meridian Athletic (×1.9) | 6,000 | day 10 | day 11 |
-| Project Vault (×2.6) | 40,000 | day 32 | day 31 |
+| Project Vault (×2.6) | 40,000 | day 32 | day 29 |
 
 After that the curve is flat: no further gym, no stat-scaled cost. A player who reaches Project Vault spends the rest of the quarter at the best multiplier in the game.
 
@@ -115,7 +115,7 @@ Same 1,500 energy, same 50,000-point stack:
 
 Max Train runs the sessions the bars allow, pays each at the average the bar yields over the run, and spends 26,148 happiness — exactly what 30 clicks cost — instead of dumping all 50,000 for nothing. With its one-per-run momentum it now returns **106.9%** of what clicking returns, where the first pass measured 55%.
 
-The 90-day runs agree: happiness bought 169,907 stats for $12.05 each when clicking, and 288,140 stats for $7.08 each when max training — no longer the 122× gap. A Max Train also still empties the bar completely when happiness is the shorter one, which is the case a stacked run normally hits.
+The 90-day runs agree: happiness bought 169,907 stats for $12.05 each when clicking, and 297,309 stats for $7.06 each when max training — no longer the 122× gap. A Max Train also still empties the bar completely when happiness is the shorter one, which is the case a stacked run normally hits.
 
 ## 6. Spikes
 
@@ -166,7 +166,7 @@ The job still leads the faucet table, but at $263k a day for the top rank it is 
 
 - **The sink is a purchase, not a drain.** $23.9M created against $2.93M destroyed in these runs, because none of the four scenarios buys recovery suites; a player who does turns the surplus into stats instead (section 3). The suite is bought once and then costs nothing, so the next step is a recurring cost on it — upkeep that scales with the levels you own — rather than another one-off.
 - **The happiness ceiling (50,000).** Every stat in the game is ultimately bought with happiness, and that number is the whole money-to-power exchange rate.
-- **Smuggling is closed.** A UK round trip pays $56,775 for $75k of stock and $2k of flights: **−$21k**, or −$35k an hour. The counter pays half an item's normal price, so carrying goods home to dump them there loses money; travel stays a collectible system rather than a trade route, and profit lives on the player market.
+- **Smuggling is closed.** A UK round trip pays $22,710 for $31k of stock and $2k of flights: **−$11k**, or −$18k an hour. The counter pays half an item's normal price, so carrying goods home to dump them there loses money; travel stays a collectible system rather than a trade route, and profit lives on the player market.
 - **Fight losses** are the only sink that grows with activity, and rival cash is generated with the rival, so the mug win/loss columns cancel.
 
 ## 9. Method and caveats

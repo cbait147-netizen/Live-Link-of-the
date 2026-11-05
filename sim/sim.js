@@ -56,7 +56,8 @@ const ITEM_PRICES = {
   beer: 18, weed: 400, lsd: 1600, xanax: 21000, speed: 900, edrink: 1100, fhc: 4500,
   uk_plush: 7570, uk_watch: 18920, mx_figurine: 15100, mx_bracelet: 33300,
   ca_syrup: 7420, ca_moose: 14350, jp_sword: 56600, jp_neon: 23300,
-  ch_gold: 227300, za_diamond: 143900
+  ch_gold: 227300, za_diamond: 143900,
+  mx_sombrero: 11000, jp_lacquer: 38000, za_beads: 7200, za_wine: 16000, ch_watch: 96000
 };
 const BANK_WEEKLY = { bond2: 0.0045, term: 0.007, bond16: 0.0095, bond26: 0.012 };
 const BANK_LOCK = { bond2: 2, term: 4, bond16: 8, bond26: 13 };
