@@ -2116,6 +2116,16 @@
     }
     if (p.jobPoints >= JOB_POINT_MAX || !p.job) p.jobAcc = 0;
 
+    // Daily payday: wages banked by shifts are paid once a game day (24 real hours).
+    if (p.payAt && p.payAt <= now) {
+      p.payAt = 0;
+      if (p.wagesOwed > 0) {
+        p.cash += p.wagesOwed;
+        logEvent(s, "money", "Payday: " + fmt(p.wagesOwed) + " in wages paid out.");
+      }
+      p.wagesOwed = 0;
+    }
+
     // hospital
     if (p.hospitalUntil && p.hospitalUntil <= now) {
       p.hospitalUntil = 0;
@@ -2757,6 +2767,9 @@
       skillsOf(s).revive = reviveTotal(kept) + (earned % 2);
       s.player.reviveScale = 2;
     }
+    // Daily payday: saves from before it have no wage pool or payday timer.
+    if (typeof s.player.wagesOwed !== "number") s.player.wagesOwed = 0;
+    if (typeof s.player.payAt !== "number") s.player.payAt = 0;
     seedWard(s, 2);
     restockDests(s);
     if (!s.deeds) s.deeds = [];
@@ -3886,7 +3899,9 @@
       if (!def) fail("Unknown job.");
       var rank = def.ranks[s.player.job.rank] || def.ranks[0];
       var pay = Math.round(rank.pay * JOB_PAY_SCALE * (1 + bonus(s, "work")));
-      s.player.cash += pay;
+      // Wages are banked and paid out once a day, not handed over per shift.
+      s.player.wagesOwed = (s.player.wagesOwed || 0) + pay;
+      if (!s.player.payAt) s.player.payAt = Date.now() + 24 * HOUR;
       s.player.jobPoints -= 1;
       s.player.stats.work += 1;
       missionAdd(s, "work", 1);
@@ -3906,7 +3921,7 @@
           logEvent(s, "good", "The Principal's timetable stays with you: every course from now on runs 10% shorter.");
         }
       }
-      logEvent(s, "money", "Worked a shift at " + def.name + " for " + fmt(pay) + ".");
+      logEvent(s, "money", "Worked a shift at " + def.name + " for " + fmt(pay) + ". Paid out at your next payday.");
       checkLevel(s);
       checkAwards(s);
       return { pay: pay, promoted: promoted };

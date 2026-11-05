@@ -662,6 +662,22 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   expect("never the one you patched up today",
     !refilled.some((x) => x.id === "ward_a"), refilled.map((x) => x.name).join(", "));
 
+  // Daily payday: shifts bank wages and pay out once per game day.
+  await act("reset");
+  await act("rename", { name: "Test Subject" });
+  for (let i = 0; i < 16; i++) await act("grantLevel");
+  await act("takeJob", { id: "grocery" });
+  const payCashBefore = p().cash;
+  const owedFirst = p().wagesOwed;
+  r = await act("work");
+  expect("a shift banks its wage, not cash", !r.error && p().cash === payCashBefore && p().wagesOwed === owedFirst + r.result.pay, "cash " + p().cash + ", owed " + p().wagesOwed);
+  r = await act("work");
+  expect("a second shift adds to the wage pool", !r.error && p().cash === payCashBefore && p().wagesOwed > r.result.pay, "owed " + p().wagesOwed);
+  const payOwedBefore = p().wagesOwed;
+  p().payAt = Date.now() - 1000;
+  await act("refresh");
+  expect("payday pays the pool and clears it", p().cash === payCashBefore + payOwedBefore && p().wagesOwed === 0, "cash " + p().cash + ", owed " + p().wagesOwed);
+
   // A save that climbed the old two-point ladder keeps the level it earned.
   p().skills.revive = 12;
   delete p().reviveScale;
