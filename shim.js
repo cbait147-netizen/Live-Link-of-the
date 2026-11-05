@@ -3932,6 +3932,10 @@
       for (var i = 0; i < JOBS.length; i++) if (JOBS[i].id === a.id) def = JOBS[i];
       if (!def) fail("Unknown job.");
       if (s.player.level < def.req) fail("You need level " + def.req + ".");
+      if (s.player.jobCooldownUntil > Date.now()) {
+        var hours = Math.ceil((s.player.jobCooldownUntil - Date.now()) / HOUR);
+        fail("You quit a job recently. You can apply again in " + hours + "h.");
+      }
       s.player.job = { id: def.id, rank: 0 };
       s.player.jobPoints = Math.max(s.player.jobPoints, 5);
       logEvent(s, "good", "Hired at " + def.name + " as " + def.ranks[0].title + ".");
@@ -3940,6 +3944,7 @@
 
     quitJob: function (s) {
       s.player.job = null;
+      s.player.jobCooldownUntil = Date.now() + 24 * HOUR;
       logEvent(s, "info", "You quit your job.");
       return {};
     },

@@ -666,6 +666,7 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   await act("reset");
   await act("rename", { name: "Test Subject" });
   for (let i = 0; i < 16; i++) await act("grantLevel");
+  p().jobCooldownUntil = 0;
   await act("takeJob", { id: "grocery" });
   const payCashBefore = p().cash;
   const owedFirst = p().wagesOwed;
