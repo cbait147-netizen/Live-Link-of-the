@@ -329,6 +329,59 @@ const mult = (id) => {
   await act("refresh");
   ok("the bought suit fills the armour slot", st().player.equipped.armor === "tailcoat",
     String(st().player.equipped.armor));
+  // ---- the other five walls: helmet, gloves, chest, boots, trousers
+  const walls = [
+    { tab: "Helmet", slot: "helmet", ids: ["bikehelmet", "roadhelmet", "climbhelmet", "hardhat",
+      "openface", "footballhelmet", "goaliemask", "motohelmet", "riothelmet", "tacticalhelmet",
+      "combathelmet", "steelhelmet", "weldinghelmet", "firehelmet", "kendomen"] },
+    { tab: "Gloves", slot: "gloves", ids: ["workgloves", "gardengloves", "dressgloves", "leathergloves",
+      "knitmittens", "cyclinggloves", "boxinggloves", "motogloves", "tacticalgloves", "weldinggloves",
+      "firegloves", "fencingglove", "gauntlets", "plategauntlet", "riotgloves"] },
+    { tab: "Chest", slot: "chest", ids: ["windvest", "paddedshirt", "denimvest", "leathervest",
+      "quiltedgilet", "motoguard", "flakjacket", "platecarrier", "stabvest", "riotvest",
+      "ballisticvest", "bombsuit", "aramidvest", "hardplate", "ceramicrig"] },
+    { tab: "Boots", slot: "boots", ids: ["sneakers", "canvasboots", "workboots", "hikingboots",
+      "cowboyboots", "combatboots", "steeltoe", "engineerboots", "motoboots", "jumpboots",
+      "riotboots", "tacticalboots", "mountainboots", "fireboots", "racingboots"] },
+    { tab: "Trousers", slot: "trousers", ids: ["jeans", "cargopants", "workpants", "chinos",
+      "bikerjeans", "trackpants", "breeches", "motopants", "skipants", "riottrousers",
+      "tacticalpants", "firetrousers", "kevlartrousers", "racingleathers", "bombtrousers"] },
+  ];
+  for (const wall of walls) {
+    const tabBtn = () => Array.from(w.document.querySelectorAll(".tabs .tab")).find((b) => b.textContent.trim() === wall.tab);
+    tabBtn().dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
+    await wait(220);
+    const cards = w.document.querySelectorAll(".shop-card").length;
+    ok("the " + wall.tab.toLowerCase() + " wall stacks fifteen pieces", cards === 15, cards + " boxes");
+    const missing = wall.ids.filter((id) => !w.document.querySelector('.shop-card img.shop-art[src="/assets/items/' + id + '.png"]'));
+    ok("every piece on the " + wall.tab.toLowerCase() + " wall carries its own photograph", missing.length === 0,
+      missing.join(",") || "all fifteen");
+    const ratings = wall.ids.map((id) => w.__rift.fight.item(id).armor);
+    const ceiling = w.__rift.mercenary.gear["a_" + wall.slot + "_green"].armor;
+    ok("no bought " + wall.slot + " reaches even the premium green piece",
+      ratings.every((a) => a > 0 && a < ceiling),
+      Math.max.apply(null, ratings) + " vs green " + ceiling);
+    ok("all fifteen " + wall.slot + " pieces carry a grade",
+      wall.ids.every((id) => ["Scrap", "Standard", "Tuned", "Custom", "Masterwork"].indexOf(w.__rift.quality.of(id).name) >= 0),
+      wall.ids.map((id) => w.__rift.quality.of(id).name).join(","));
+  }
+  // one bought piece, end to end: the steel helmet
+  const helmTab = Array.from(w.document.querySelectorAll(".tabs .tab")).find((b) => b.textContent.trim() === "Helmet");
+  helmTab.dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
+  await wait(220);
+  const helmCard = () => Array.from(w.document.querySelectorAll(".shop-card")).find((c) => /Steel Helmet/.test(c.textContent));
+  ok("a helmet's box shows its price and tag",
+    /\$13,500/.test(helmCard().textContent) && /Helmet/.test(helmCard().textContent), helmCard().textContent);
+  helmCard().dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
+  await wait(250);
+  ok("the helmet's window shows its rating",
+    /Armour 3\.9/.test(modalText()) && /\$13,500/.test(modalText()), modalText().slice(0, 150));
+  const helmBuy = Array.from(w.document.querySelectorAll(".modal button")).find((b) => /^Buy for/.test(b.textContent.trim()));
+  if (helmBuy) helmBuy.dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
+  await wait(350);
+  await act("refresh");
+  ok("the helmet lands in the inventory", (st().player.inventory || []).some((r) => r.id === "steelhelmet"),
+    (st().player.inventory || []).map((r) => r.id).join(","));
   backToShops();
   await wait(180);
   openCounter("Drugs");

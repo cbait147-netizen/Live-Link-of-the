@@ -65,14 +65,14 @@ move together.
 
 The Marketplace's **Shops** tab is a directory of counters, not a shelf. Six
 shops sit on Market Row, each with its own page. The Weapon Shop has stock in
-all three of its lanes — primaries, secondaries and melee — and the Armor Shop's
-suit wall is stocked too; the other counters still say they are empty rather
-than looking broken.
+all three of its lanes — primaries, secondaries and melee — and all six of the
+Armor Shop's walls are stocked, fifteen pieces each; the other counters still
+say they are empty rather than looking broken.
 
 | counter | layout |
 | --- | --- |
 | Weapon Shop | three tabs: long range / primary, short range / secondary, melee — fifteen primaries, fifteen sidearms and fifteen hand weapons |
-| Armor Shop | six tabs: suit, helmet, gloves, chest, boots, trousers — fifteen suits and coats on the suit wall |
+| Armor Shop | six tabs: suit, helmet, gloves, chest, boots, trousers — fifteen real pieces on every wall |
 | Drugs | one page, no tabs — anything that gives energy |
 | Boosters | one page, no tabs — anything that gives happiness |
 | Medical | one page, no tabs — anything that cuts hospital time or restores life points |
@@ -224,6 +224,112 @@ The ceiling is the armory's green suit at 7.5, so the heaviest coat on the wall
 still loses to the cheapest commission — the same rule the weapon lanes keep.
 Armour is a straight percentage: the Tailcoat takes 7.2% off every hit that
 lands, and it stacks with a commissioned suit up to the 60% cap.
+
+### The other five armour walls
+
+The helmet, gloves, chest, boots and trousers tabs each carry fifteen real pieces,
+built exactly like the suit wall: a photograph apiece, a grade, an armour rating and
+a price, and every rating below the armory's green piece for that slot.
+
+**The helmet wall** — ceiling 4.5.
+
+| piece | grade | armour | price |
+| --- | --- | --- | --- |
+| Bicycle Helmet | Scrap | 0.8 | $400 |
+| Retro Helmet | Scrap | 1 | $520 |
+| Climbing Helmet | Scrap | 1.2 | $700 |
+| Hard Hat | Standard | 1.6 | $1,400 |
+| Open-Face Helmet | Standard | 1.8 | $2,000 |
+| Football Helmet | Standard | 2 | $2,800 |
+| Hockey Helmet | Tuned | 2.6 | $4,600 |
+| Motorcycle Helmet | Tuned | 2.8 | $5,800 |
+| Riot Helmet | Tuned | 3 | $7,200 |
+| Tactical Helmet | Custom | 3.3 | $9,500 |
+| Combat Helmet | Custom | 3.6 | $11,000 |
+| Steel Helmet | Custom | 3.9 | $13,500 |
+| Welding Helmet | Masterwork | 4.2 | $18,000 |
+| Fire Helmet | Masterwork | 4.3 | $20,000 |
+| Kendo Men | Masterwork | 4.4 | $22,000 |
+
+**The glove wall** — ceiling 3.0.
+
+| piece | grade | armour | price |
+| --- | --- | --- | --- |
+| Work Gloves | Scrap | 0.5 | $180 |
+| Garden Gloves | Scrap | 0.6 | $220 |
+| Dress Gloves | Scrap | 0.7 | $300 |
+| Leather Gloves | Standard | 1.2 | $900 |
+| Knit Mittens | Standard | 1.3 | $1,100 |
+| Cycling Gloves | Standard | 1.4 | $1,300 |
+| Boxing Gloves | Tuned | 1.9 | $3,400 |
+| Motorcycle Gloves | Tuned | 2 | $3,900 |
+| Tactical Gloves | Tuned | 2.1 | $4,300 |
+| Welding Gloves | Custom | 2.5 | $6,800 |
+| Firefighter Gloves | Custom | 2.6 | $7,900 |
+| Fencing Glove | Custom | 2.7 | $9,200 |
+| Gauntlets | Masterwork | 2.8 | $11,500 |
+| Plate Gauntlet | Masterwork | 2.85 | $13,000 |
+| Riot Gloves | Masterwork | 2.9 | $14,500 |
+
+**The chest wall** — ceiling 7.5.
+
+| piece | grade | armour | price |
+| --- | --- | --- | --- |
+| Cycling Gilet | Scrap | 1.2 | $380 |
+| Quilted Jacket | Scrap | 1.5 | $620 |
+| Denim Vest | Scrap | 1.8 | $900 |
+| Leather Vest | Standard | 2.4 | $2,500 |
+| Quilted Vest | Standard | 2.6 | $3,100 |
+| Moto Chest Guard | Standard | 2.9 | $3,800 |
+| Flak Jacket | Tuned | 3.8 | $6,800 |
+| Plate Carrier | Tuned | 4.1 | $8,200 |
+| Stab Vest | Tuned | 4.4 | $9,600 |
+| Riot Vest | Custom | 5.5 | $14,000 |
+| Ballistic Vest | Custom | 5.8 | $16,000 |
+| Bomb Suit | Custom | 6.1 | $18,500 |
+| Aramid Vest | Masterwork | 6.6 | $23,000 |
+| Hard Plate Rig | Masterwork | 6.9 | $26,000 |
+| Ceramic Plate | Masterwork | 7.2 | $29,000 |
+
+**The boot wall** — ceiling 3.0.
+
+| piece | grade | armour | price |
+| --- | --- | --- | --- |
+| Sneakers | Scrap | 0.5 | $150 |
+| Canvas Boots | Scrap | 0.7 | $260 |
+| Work Boots | Scrap | 0.9 | $420 |
+| Hiking Boots | Standard | 1.4 | $1,200 |
+| Cowboy Boots | Standard | 1.6 | $1,800 |
+| Combat Boots | Standard | 1.8 | $2,600 |
+| Steel-Toe Boots | Tuned | 2.2 | $4,200 |
+| Engineer Boots | Tuned | 2.4 | $5,400 |
+| Motorcycle Boots | Tuned | 2.5 | $6,300 |
+| Jump Boots | Custom | 2.7 | $9,000 |
+| Riot Boots | Custom | 2.75 | $10,500 |
+| Tactical Boots | Custom | 2.8 | $12,000 |
+| Mountaineering Boots | Masterwork | 2.85 | $15,000 |
+| Firefighter Boots | Masterwork | 2.88 | $17,000 |
+| Racing Boots | Masterwork | 2.9 | $19,000 |
+
+**The trouser wall** — ceiling 4.5.
+
+| piece | grade | armour | price |
+| --- | --- | --- | --- |
+| Jeans | Scrap | 0.8 | $300 |
+| Cargo Pants | Scrap | 1 | $450 |
+| Work Pants | Scrap | 1.2 | $600 |
+| Chinos | Standard | 1.6 | $1,200 |
+| Biker Jeans | Standard | 1.8 | $1,800 |
+| Track Pants | Standard | 1.9 | $2,100 |
+| Riding Breeches | Tuned | 2.4 | $3,600 |
+| Motorcycle Pants | Tuned | 2.6 | $4,600 |
+| Ski Pants | Tuned | 2.8 | $5,600 |
+| Riot Trousers | Custom | 3.4 | $9,000 |
+| Tactical Pants | Custom | 3.6 | $10,500 |
+| Firefighter Trousers | Custom | 3.8 | $12,000 |
+| Kevlar Trousers | Masterwork | 4 | $16,000 |
+| Racing Leathers | Masterwork | 4.2 | $19,000 |
+| Bomb Suit Trousers | Masterwork | 4.4 | $22,000 |
 
 ### Quality
 
