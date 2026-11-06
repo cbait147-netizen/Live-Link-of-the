@@ -264,9 +264,9 @@ a price, and every rating below the armory's green piece for that slot.
 | Boxing Gloves | Tuned | 1.9 | $3,400 |
 | Motorcycle Gloves | Tuned | 2 | $3,900 |
 | Tactical Gloves | Tuned | 2.1 | $4,300 |
-| Welding Gloves | Custom | 2.5 | $6,800 |
+| Snowboard Gloves | Custom | 2.5 | $6,800 |
 | Firefighter Gloves | Custom | 2.6 | $7,900 |
-| Fencing Glove | Custom | 2.7 | $9,200 |
+| Kevlar Glove | Custom | 2.7 | $9,200 |
 | Gauntlets | Masterwork | 2.8 | $11,500 |
 | Plate Gauntlet | Masterwork | 2.85 | $13,000 |
 | Riot Gloves | Masterwork | 2.9 | $14,500 |
