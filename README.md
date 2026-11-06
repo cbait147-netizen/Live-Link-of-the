@@ -61,6 +61,26 @@ The UI reads `state.prices[id]` (a multiplier per item), so shop rows, the
 buy-back price, the assessment of item value and the duty-free list abroad all
 move together.
 
+## The shops tab
+
+The Marketplace's **Shops** tab is a directory of counters, not a shelf. Five
+shops sit on Market Row, each with its own page, and none of them stocks
+anything yet — the structure is in place, the goods come later.
+
+| counter | layout |
+| --- | --- |
+| Weapon Shop | three tabs: long range / primary, short range / secondary, melee |
+| Armor Shop | six tabs: suit, helmet, gloves, chest, boots, trousers |
+| Drugs | one page, no tabs — anything that gives energy |
+| Boosters | one page, no tabs — anything that gives happiness |
+| Temp Shop | one page, no tabs — anything thrown at an enemy in PvP, buffing you or debuffing them |
+
+Every page ends in the same empty state, *no stock yet — items will be added
+later*, so a counter is never mistaken for a broken one. The old per-shop
+inventory list is gone from the tab; the shelf, price and buy-back machinery it
+used is untouched underneath and still runs whenever an item is bought from a
+named shop, so adding stock is a content change, not a rebuild.
+
 ## Shop shelves
 
 Prices are one limit on a shop; stock is the other. Every shop keeps its own
@@ -80,12 +100,11 @@ come back for*, not whether you can shop at all.
 
 Buying drains the shelf it came from, so the same item in two shops has two
 counts — running Bits 'n' Bobs out of small first aid kits leaves the Night
-Pharmacy's shelf untouched. The shop row shows `Stock 6/10`, a sold-out row
-reads *Sold out — restocks in 8m* and disables its buttons, and the buy action
-refuses an order the shelf cannot fill ("Only 4 Xanax left on the Night
-Pharmacy shelf.") instead of silently giving you a partial one. The UI renders
-straight from `state.shopView`, which the same tick that refills the shelf
-rebuilds, so what the row says and what the action enforces cannot disagree.
+Pharmacy's shelf untouched. The buy action refuses an order the shelf cannot
+fill ("Only 4 Xanax left on the Night Pharmacy shelf.", *sold out — restocks
+in 8m* when it is empty) instead of silently giving you a partial one, and it
+reads the same `state.shopView` the tick rebuilds, so the shelf a page could
+show and the shelf the action enforces cannot disagree.
 Duty-free goods abroad have their own shelves, one per foreign item rather than
 one per shop — see **Travel** below. A buy action that does not name a shop
 comes off the first shelf that stocks the item.

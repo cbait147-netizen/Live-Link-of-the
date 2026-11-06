@@ -44,7 +44,6 @@ const refreshUI = async () => {
   w.dispatchEvent(new w.Event("visibilitychange"));
   await wait(180);
 };
-const shopRow = () => Array.from(w.document.querySelectorAll(".row")).find((r) => /Beer/.test(r.textContent));
 const mult = (id) => {
   const p = st().prices || {};
   return p[id] === undefined ? 1 : p[id];
@@ -91,38 +90,67 @@ const mult = (id) => {
   ok("the screen is called Marketplace", /Marketplace/.test(w.document.body.textContent), w.document.body.textContent.slice(0, 60));
   ok("no sell-to-shops section in the market",
     !tabs.some((t) => /sell/i.test(t)) && !/Sell to shops/.test(w.document.body.textContent), tabs.join(", "));
-  const tab = Array.from(w.document.querySelectorAll("button")).find((b) => /^shops$/i.test(b.textContent.trim()));
-  if (tab) tab.dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
+  // ---- the Shops tab is a directory of five counters, not a wall of stock
+  const shopsTab = Array.from(w.document.querySelectorAll("button")).find((b) => /^shops$/i.test(b.textContent.trim()));
+  if (shopsTab) shopsTab.dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
   await wait(250);
-  const beerRow = shopRow();
-  const shown = beerRow && (beerRow.textContent.match(/\$([\d,]+) each/) || [])[1];
-  const expected = Math.round(base * mult("beer")).toLocaleString("en-US");
-  ok("shop screen shows the market price", shown === expected, `shown ${shown} / expected ${expected}`);
+  const rowsNow = () => Array.from(w.document.querySelectorAll(".row")).map((r) => r.textContent);
+  const counterNames = ["Weapon Shop", "Armor Shop", "Drugs", "Boosters", "Temp Shop"];
+  ok("the shops tab lists the five counters",
+    counterNames.every((n) => rowsNow().some((t) => t.indexOf(n) === 0)),
+    rowsNow().join(" | ").slice(0, 160));
+  ok("the old city shop shelves are gone from the tab",
+    !/Bits 'n' Bobs|Buy 1|Buy 5/.test(w.document.body.textContent));
+  const openCounter = (name) => {
+    const row = Array.from(w.document.querySelectorAll(".row")).find((r) => r.textContent.indexOf(name) === 0);
+    const btn = row && Array.from(row.querySelectorAll("button")).find((b) => b.textContent.trim() === "Open");
+    if (btn) btn.dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
+  };
+  const laneTabs = () => Array.from(w.document.querySelectorAll(".tabs .tab")).map((b) => b.textContent.trim())
+    .filter((t) => ["Player listings", "Shops", "My listings"].indexOf(t) === -1);
+  const backToShops = () => {
+    const back = Array.from(w.document.querySelectorAll("button")).find((b) => b.textContent.trim() === "All shops");
+    if (back) back.dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
+  };
+  openCounter("Weapon Shop");
+  await wait(220);
+  ok("the weapon shop has its three lanes",
+    laneTabs().join(",") === "Long Range / Primary,Short Range / Secondary,Melee", laneTabs().join(","));
+  backToShops();
+  await wait(180);
+  openCounter("Armor Shop");
+  await wait(220);
+  ok("the armor shop has its six pieces",
+    laneTabs().join(",") === "Suit,Helmet,Gloves,Chest,Boots,Trousers", laneTabs().join(","));
+  backToShops();
+  await wait(180);
+  openCounter("Drugs");
+  await wait(220);
+  ok("drugs is one page with no tabs", laneTabs().length === 0, laneTabs().join(","));
+  ok("nothing is on the shelves yet", /no stock yet/i.test(w.document.body.textContent) &&
+    /Items will be added later/i.test(w.document.body.textContent));
 
-  // ---- the shelf the row shows is the shelf the buy action enforces
-  const beerShelf = () => st().shopView["Bits 'n' Bobs"].beer;
-  const buyBtn = (label) => Array.from(shopRow().querySelectorAll("button")).find((b) => b.textContent.trim() === label);
-  ok("a sold-out row says so", /Sold out/i.test(shopRow().textContent),
-    (shopRow().textContent.match(/Sold out[^·]*/) || [])[0]);
-  ok("a sold-out row disables Buy 1", !!buyBtn("Buy 1") && buyBtn("Buy 1").disabled, "disabled=" + (buyBtn("Buy 1") || {}).disabled);
-  ok("a sold-out row disables Buy 5", !!buyBtn("Buy 5") && buyBtn("Buy 5").disabled);
+  // ---- the shelf the counter enforces is still the shelf the shim keeps
+  st().shopStock["Bits 'n' Bobs"].beer = 0;
+  await act("refresh");
+  const emptyShelf = await act("buy", { id: "beer", qty: 1, source: "shop", shop: "Bits 'n' Bobs" });
+  ok("an empty shelf refuses the sale", !!emptyShelf.error && /sold out/i.test(emptyShelf.error),
+    emptyShelf.error || "no error");
   st().shopStock["Bits 'n' Bobs"].beer = 6;
-  await refreshUI();
-  ok("a stocked row shows the count", /Stock 6\/10/.test(shopRow().textContent),
-    (shopRow().textContent.match(/Stock \d+\/\d+/) || [])[0]);
-  ok("a stocked row re-enables Buy 1", !!buyBtn("Buy 1") && !buyBtn("Buy 1").disabled);
+  await act("refresh");
+  await act("buy", { id: "beer", qty: 1, source: "shop", shop: "Bits 'n' Bobs" });
+  ok("a sale takes one off the shelf", st().shopView["Bits 'n' Bobs"].beer.have === 5,
+    st().shopView["Bits 'n' Bobs"].beer.have + " left of 10");
 
   // ---- selling should make it cheaper
   const beforeSell = mult("beer");
-  await act("sell", { id: "beer", qty: 50 });
-  await refreshUI();
+  const sold50 = await act("sell", { id: "beer", qty: 50 });
   const afterSell = mult("beer");
   ok("selling pushes the price down", afterSell < beforeSell, `x${beforeSell.toFixed(3)} -> x${afterSell.toFixed(3)}`);
   const counterOffer = (m) => Math.max(1, Math.round(Math.min(Math.max(1, Math.round(base * m)), base) * 0.5));
-  const sellShown = (shopRow().textContent.match(/Shop pays you \$([\d,]+)/) || [])[1];
-  ok("shop's buy-back price tracks the market",
-    Number(String(sellShown).replace(/,/g, "")) === counterOffer(afterSell),
-    `shown ${sellShown} / expected ${counterOffer(afterSell)}`);
+  const each = Math.round(((sold50.result && sold50.result.cash) || 0) / 50);
+  ok("the counter pays half the price on the day of the sale", each === counterOffer(beforeSell),
+    `${each} paid / ${counterOffer(beforeSell)} expected at x${beforeSell.toFixed(3)}`);
 
   const peak = mult("beer");
   await buyFromShop("beer", 200, "Bits 'n' Bobs");

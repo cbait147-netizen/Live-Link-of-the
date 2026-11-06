@@ -38,14 +38,14 @@ const ok = (label, cond, extra) => out.push((cond ? "PASS " : "FAIL ") + label +
   if (tab) tab.dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
   await wait(250);
   const shopHeads = Array.from(w.document.querySelectorAll(".panel-head"));
-  const head = shopHeads.find((h) => /Bits/i.test(h.textContent));
+  const head = shopHeads.find((h) => /Shops/i.test(h.textContent));
   ok("shop panel head present", !!head);
   const hcs = w.getComputedStyle(head);
   ok("shop head has accent band", /255,\s*107,\s*44/.test(hcs.backgroundImage), hcs.backgroundImage.slice(0, 60));
   ok("shop head keeps left accent edge", /(255|accent)/.test(hcs.boxShadow), hcs.boxShadow.slice(0, 50));
   const tcs = w.getComputedStyle(head.querySelector(".panel-title"));
   ok("shop title uses accent-2", /255,\s*179,\s*71|accent-2/.test(tcs.color), tcs.color);
-  ok("every shop box is themed", shopHeads.length >= 4 && shopHeads.every((h) => /255,\s*107,\s*44/.test(w.getComputedStyle(h).backgroundImage)), shopHeads.length + " heads");
+  ok("every shop box is themed", shopHeads.length >= 1 && shopHeads.every((h) => /255,\s*107,\s*44/.test(w.getComputedStyle(h).backgroundImage)), shopHeads.length + " heads");
 
   await go("Items");
   const otherHeads = Array.from(w.document.querySelectorAll(".panel-head"));
