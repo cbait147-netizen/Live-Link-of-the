@@ -191,11 +191,49 @@ const mult = (id) => {
   await act("refresh");
   ok("the bought rifle swings with the numbers its box promised",
     longLane().name === "AKM" && longLane().damage === 21.5 && longLane().accuracy === 46, JSON.stringify(longLane()));
-  const shortTab = laneTabs()[1];
-  const shortBtn = Array.from(w.document.querySelectorAll(".tabs .tab")).find((b) => b.textContent.trim() === shortTab);
+  // ---- fifteen secondaries, all below the premium short-range ceiling
+  const shortBtn = Array.from(w.document.querySelectorAll(".tabs .tab")).find((b) => b.textContent.trim() === laneTabs()[1]);
   if (shortBtn) shortBtn.dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
+  await wait(250);
+  const secondary = ["reichs", "luger", "c96", "ppk", "glock17", "m9", "m1911", "cz75", "usp", "p30l",
+    "sw19", "m712", "rem870", "deagle", "mp7"];
+  ok("the short range lane stacks fifteen secondaries", w.document.querySelectorAll(".shop-card").length === 15,
+    w.document.querySelectorAll(".shop-card").length + " boxes");
+  ok("every secondary box carries its own photograph",
+    secondary.every((id) => !!w.document.querySelector('.shop-card img.shop-art[src="/assets/items/' + id + '.png"]')),
+    secondary.filter((id) => !w.document.querySelector('.shop-card img.shop-art[src="/assets/items/' + id + '.png"]')).join(","));
+  const secDamage = secondary.map((id) => w.__rift.fight.item(id).damage);
+  ok("no normal secondary reaches the premium secondary's 27 damage",
+    secDamage.every((d) => d > 0 && d < 27), Math.max.apply(null, secDamage) + " max");
+  ok("all fifteen secondaries carry a grade",
+    secondary.every((id) => ["Scrap", "Standard", "Tuned", "Custom", "Masterwork"].indexOf(w.__rift.quality.of(id).name) >= 0),
+    secondary.map((id) => w.__rift.quality.of(id).name).join(","));
+  ok("a secondary is in the short lane, not the primary lane",
+    w.__rift.fight.item("m1911").lane === "short" && w.__rift.fight.item("mp7").lane === "short",
+    w.__rift.fight.item("m1911").lane + "/" + w.__rift.fight.item("mp7").lane);
+  const pistolCard = () => Array.from(w.document.querySelectorAll(".shop-card")).find((c) => /M1911A1/.test(c.textContent));
+  ok("a pistol's box shows its price and tag",
+    /\$11,500/.test(pistolCard().textContent) && /Pistol/.test(pistolCard().textContent), pistolCard().textContent);
+  pistolCard().dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
+  await wait(250);
+  ok("the pistol's window shows its own numbers",
+    /Damage 15/.test(modalText()) && /Accuracy 40/.test(modalText()) && /\$11,500/.test(modalText()),
+    modalText().slice(0, 150));
+  const pistolBuy = Array.from(w.document.querySelectorAll(".modal button")).find((b) => /^Buy for/.test(b.textContent.trim()));
+  if (pistolBuy) pistolBuy.dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
+  await wait(350);
+  ok("the pistol lands in the inventory", (st().player.inventory || []).some((r) => r.id === "m1911"),
+    (st().player.inventory || []).map((r) => r.id).join(","));
+  await act("equipItem", { id: "m1911" });
+  await act("refresh");
+  const shortLane = () => (w.__rift.fight.lanes() || []).find((l) => l.lane === "short") || {};
+  ok("the bought pistol fills the secondary lane",
+    shortLane().name === "M1911A1" && shortLane().damage === 15 && shortLane().accuracy === 40,
+    JSON.stringify(shortLane()));
+  const meleeBtn = Array.from(w.document.querySelectorAll(".tabs .tab")).find((b) => b.textContent.trim() === laneTabs()[2]);
+  if (meleeBtn) meleeBtn.dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
   await wait(200);
-  ok("an empty lane still says so", /no stock yet/i.test(page()) &&
+  ok("the melee lane is still empty", /no stock yet/i.test(page()) &&
     !Array.from(w.document.querySelectorAll(".shop-card")).some((c) => /The Thompson/.test(c.textContent)));
   // ---- the Items page keeps the same two silences
   nav("Items").dispatchEvent(new w.MouseEvent("click", { bubbles: true }));

@@ -79,6 +79,40 @@
       damage: 12.0, accuracy: 42.5, desc: "German stamped SMG with a folding stock." },
     sten: { id: "sten", name: "Sten", cat: "weapon", price: 5200, quality: "scrap",
       damage: 13.0, accuracy: 45.0, desc: "British pipe-gun, cheap and everywhere." },
+    /* The Weapon Shop's secondary wall: real pistols, revolvers, a machine
+       pistol and a combat shotgun, all in the short lane. Graded the same way,
+       and again none of them reaches the armory's red short-range piece (27
+       damage), so premium gear stays the ceiling. */
+    reichs: { id: "reichs", name: "Reichsrevolver M1879", cat: "weapon", price: 3800, quality: "scrap",
+      damage: 10.625, accuracy: 27.5, desc: "Single-action antique revolver, gate-loaded by hand." },
+    luger: { id: "luger", name: "Luger P08", cat: "weapon", price: 5400, quality: "scrap",
+      damage: 11.875, accuracy: 42.5, desc: "Toggle-locked German sidearm, accurate for its age." },
+    c96: { id: "c96", name: "Mauser C96", cat: "weapon", price: 6000, quality: "scrap",
+      damage: 13.125, accuracy: 40.0, desc: "Broomhandle Mauser, stripper-fed and muzzle-light." },
+    ppk: { id: "ppk", name: "Walther PPK", cat: "weapon", price: 7000, quality: "standard",
+      damage: 10.0, accuracy: 46.0, desc: "Small blowback pistol that disappears in a coat pocket." },
+    glock17: { id: "glock17", name: "Glock 17", cat: "weapon", price: 9500, quality: "standard",
+      damage: 13.0, accuracy: 44.0, desc: "Polymer-frame nine, seventeen rounds, no ceremony." },
+    m9: { id: "m9", name: "Beretta M9", cat: "weapon", price: 10200, quality: "standard",
+      damage: 13.5, accuracy: 45.0, desc: "Open-slide service pistol, fifteen rounds." },
+    m1911: { id: "m1911", name: "M1911A1", cat: "weapon", price: 11500, quality: "standard",
+      damage: 15.0, accuracy: 40.0, desc: "Forty-five automatic. Seven rounds, all of them loud." },
+    cz75: { id: "cz75", name: "CZ 75", cat: "weapon", price: 12800, quality: "tuned",
+      damage: 12.6087, accuracy: 41.73913, desc: "Czech steel-frame nine with a slide that rides inside it." },
+    usp: { id: "usp", name: "HK USP", cat: "weapon", price: 15500, quality: "tuned",
+      damage: 13.91304, accuracy: 44.34783, desc: "German polymer pistol, overbuilt and soft-shooting." },
+    p30l: { id: "p30l", name: "HK P30L", cat: "weapon", price: 17000, quality: "tuned",
+      damage: 14.34783, accuracy: 45.21739, desc: "Long-slide P30 with an ambidextrous everything." },
+    sw19: { id: "sw19", name: "S&W Model 19", cat: "weapon", price: 18500, quality: "custom",
+      damage: 14.23077, accuracy: 32.30769, desc: "Six-inch .357 revolver, hand-tuned trigger." },
+    m712: { id: "m712", name: "Mauser M712", cat: "weapon", price: 19500, quality: "custom",
+      damage: 10.76923, accuracy: 40.0, desc: "Select-fire C96 with a detachable box magazine." },
+    rem870: { id: "rem870", name: "Remington 870", cat: "weapon", price: 21500, quality: "custom",
+      damage: 16.92308, accuracy: 25.38462, desc: "Pump shotgun with a short barrel and a side saddle." },
+    deagle: { id: "deagle", name: "Desert Eagle", cat: "weapon", price: 24000, quality: "custom",
+      damage: 17.30769, accuracy: 26.15385, desc: "Gas-operated .50, mostly a very loud statement." },
+    mp7: { id: "mp7", name: "HK MP7", cat: "weapon", price: 30000, quality: "masterwork",
+      damage: 13.0, accuracy: 38.66667, desc: "Armour-piercing PDW that fits in a shoulder rig." },
     rifle: { id: "rifle", name: "AK-47", cat: "weapon", price: 42000, damage: 44, desc: "Loud enough to end an argument." },
     chainsaw: { id: "chainsaw", name: "Chainsaw", cat: "weapon", price: 120000, damage: 72, desc: "Theatre. Expensive, terrifying theatre." },
     /* Armour is a category of its own: a shell worn over the body, not a thing
@@ -1086,6 +1120,9 @@
     akm: "long", m4a1: "long", m16: "long", g36: "long", aug: "long",
     famas: "long", scar: "long", tavor: "long", mp5a3: "long",
     uzi: "long", p90: "long", vector: "long", mp40: "long", sten: "long",
+    reichs: "short", luger: "short", c96: "short", ppk: "short", glock17: "short",
+    m9: "short", m1911: "short", cz75: "short", usp: "short", p30l: "short",
+    sw19: "short", m712: "short", rem870: "short", deagle: "short", mp7: "short",
     knife: "melee", bat: "melee", chainsaw: "melee"
   };
   var SLOT_LABEL = { long: "Primary", short: "Secondary", melee: "Melee" };
@@ -4911,7 +4948,8 @@
         var it = ITEMS[id];
         return it ? {
           name: it.name, damage: itemDamage(it), accuracy: itemAccuracy(it), armor: itemArmor(it),
-          quality: qualityGrade(id).name, qualityMult: qualityMult(it)
+          quality: qualityGrade(id).name, qualityMult: qualityMult(it),
+          lane: it.cat === "weapon" ? (WEAPON_CLASS[id] || "") : ""
         } : null;
       },
       itemName: function (id) { return ITEMS[id] ? ITEMS[id].name : String(id || "").replace(/_/g, " "); },

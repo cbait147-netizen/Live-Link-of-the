@@ -71,7 +71,7 @@ looking broken.
 
 | counter | layout |
 | --- | --- |
-| Weapon Shop | three tabs: long range / primary, short range / secondary, melee — the long range lane stocks fifteen primaries |
+| Weapon Shop | three tabs: long range / primary, short range / secondary, melee — fifteen primaries in the long lane, fifteen sidearms in the short lane |
 | Armor Shop | six tabs: suit, helmet, gloves, chest, boots, trousers |
 | Drugs | one page, no tabs — anything that gives energy |
 | Boosters | one page, no tabs — anything that gives happiness |
@@ -133,6 +133,36 @@ out, padded square, saved as `assets/items/<id>.png` and shipped with the site,
 so the counter and the Items page show the real thing offline instead of loading
 it from someone else's server. The photographs come from Wikimedia Commons
 (free-licensed product and museum shots of each weapon).
+
+### The secondary wall
+
+The short range tab carries fifteen sidearms in the secondary lane: pistols, two
+revolvers, a machine pistol, a PDW and a combat shotgun. Same rules as the
+primaries — a real photograph apiece, a grade, damage and accuracy:
+
+| weapon | type | grade | damage | accuracy | price |
+| --- | --- | --- | --- | --- | --- |
+| Reichsrevolver M1879 | Revolver | Scrap | 8.5 | 22 | $3,800 |
+| Luger P08 | Pistol | Scrap | 9.5 | 34 | $5,400 |
+| Mauser C96 | Pistol | Scrap | 10.5 | 32 | $6,000 |
+| Walther PPK | Pistol | Standard | 10 | 46 | $7,000 |
+| Glock 17 | Pistol | Standard | 13 | 44 | $9,500 |
+| Beretta M9 | Pistol | Standard | 13.5 | 45 | $10,200 |
+| M1911A1 | Pistol | Standard | 15 | 40 | $11,500 |
+| CZ 75 | Pistol | Tuned | 14.5 | 48 | $12,800 |
+| HK USP | Pistol | Tuned | 16 | 51 | $15,500 |
+| HK P30L | Pistol | Tuned | 16.5 | 52 | $17,000 |
+| S&W Model 19 | Revolver | Custom | 18.5 | 42 | $18,500 |
+| Mauser M712 | Pistol | Custom | 14 | 52 | $19,500 |
+| Remington 870 | Shotgun | Custom | 22 | 33 | $21,500 |
+| Desert Eagle | Pistol | Custom | 22.5 | 34 | $24,000 |
+| HK MP7 | PDW | Masterwork | 19.5 | 58 | $30,000 |
+
+The ceiling here is the armory's red short-range piece — the *Singularity
+Cutter* at **27 damage** — and the wall respects it: the Desert Eagle tops out
+at 22.5, so a commissioned red sidearm is still the best thing in the lane. As
+with the primaries, accuracy is a flat rating added to the attack roll, not a
+percentage, and the gun's grade is already inside the number on the card.
 
 ### Quality
 
