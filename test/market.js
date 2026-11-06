@@ -173,8 +173,9 @@ const mult = (id) => {
     fresh.every((id) => !!w.document.querySelector('.shop-card img.shop-art[src="/assets/items/' + id + '.png"]')),
     fresh.filter((id) => !w.document.querySelector('.shop-card img.shop-art[src="/assets/items/' + id + '.png"]')).join(","));
   const newDamage = fresh.map((id) => w.__rift.fight.item(id).damage);
-  ok("no normal primary reaches the premium primary's 44 damage",
-    newDamage.every((d) => d > 0 && d < 24), Math.max.apply(null, newDamage) + " max");
+  ok("no normal primary reaches even the premium primary's green tier",
+    newDamage.every((d) => d > 0 && d < w.__rift.mercenary.gear.w_long_green.damage),
+    Math.max.apply(null, newDamage) + " vs green " + w.__rift.mercenary.gear.w_long_green.damage);
   ok("all fourteen carry a grade",
     fresh.every((id) => ["Scrap", "Standard", "Tuned", "Custom", "Masterwork"].indexOf(w.__rift.quality.of(id).name) >= 0),
     fresh.map((id) => w.__rift.quality.of(id).name).join(","));
@@ -203,8 +204,9 @@ const mult = (id) => {
     secondary.every((id) => !!w.document.querySelector('.shop-card img.shop-art[src="/assets/items/' + id + '.png"]')),
     secondary.filter((id) => !w.document.querySelector('.shop-card img.shop-art[src="/assets/items/' + id + '.png"]')).join(","));
   const secDamage = secondary.map((id) => w.__rift.fight.item(id).damage);
-  ok("no normal secondary reaches the premium secondary's 50 damage",
-    secDamage.every((d) => d > 0 && d < 27), Math.max.apply(null, secDamage) + " max");
+  ok("no normal secondary reaches even the premium secondary's green tier",
+    secDamage.every((d) => d > 0 && d < w.__rift.mercenary.gear.w_short_green.damage),
+    Math.max.apply(null, secDamage) + " vs green " + w.__rift.mercenary.gear.w_short_green.damage);
   ok("all fifteen secondaries carry a grade",
     secondary.every((id) => ["Scrap", "Standard", "Tuned", "Custom", "Masterwork"].indexOf(w.__rift.quality.of(id).name) >= 0),
     secondary.map((id) => w.__rift.quality.of(id).name).join(","));
@@ -242,8 +244,9 @@ const mult = (id) => {
     melee.every((id) => !!w.document.querySelector('.shop-card img.shop-art[src="/assets/items/' + id + '.png"]')),
     melee.filter((id) => !w.document.querySelector('.shop-card img.shop-art[src="/assets/items/' + id + '.png"]')).join(","));
   const meleeDamage = melee.map((id) => w.__rift.fight.item(id).damage);
-  ok("no normal melee weapon reaches the premium melee's 55 damage",
-    meleeDamage.every((d) => d > 0 && d < 30), Math.max.apply(null, meleeDamage) + " max");
+  ok("no normal melee weapon reaches even the premium melee's green tier",
+    meleeDamage.every((d) => d > 0 && d < w.__rift.mercenary.gear.w_melee_green.damage),
+    Math.max.apply(null, meleeDamage) + " vs green " + w.__rift.mercenary.gear.w_melee_green.damage);
   ok("all fifteen melee weapons carry a grade",
     melee.every((id) => ["Scrap", "Standard", "Tuned", "Custom", "Masterwork"].indexOf(w.__rift.quality.of(id).name) >= 0),
     melee.map((id) => w.__rift.quality.of(id).name).join(","));
