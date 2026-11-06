@@ -46,6 +46,39 @@
        49.93, which is what the counter and the lane show. */
     thompson: { id: "thompson", name: "The Thompson", cat: "weapon", price: 34000, quality: "custom",
       damage: 30.085, accuracy: 38.4077, desc: "American blowback SMG, double-row box magazine from below." },
+
+    /* The Weapon Shop's primary wall: real service rifles and SMGs, all in the
+       long lane. Every one is graded, so its base numbers below are the grade
+       taken back out, and none of them reaches the armory's red long-range
+       primary (24 damage): premium gear stays the ceiling. */
+    akm: { id: "akm", name: "AKM", cat: "weapon", price: 26000, quality: "custom",
+      damage: 16.53846, accuracy: 35.38462, desc: "Soviet stamped-receiver rifle. Loose tolerances, hard hits." },
+    m4a1: { id: "m4a1", name: "M4A1 Carbine", cat: "weapon", price: 24000, quality: "tuned",
+      damage: 16.95652, accuracy: 45.21739, desc: "Carbine-length AR with a flat-top rail." },
+    m16: { id: "m16", name: "M16A4", cat: "weapon", price: 17000, quality: "standard",
+      damage: 18.0, accuracy: 48.0, desc: "Full-length service rifle, three-round burst." },
+    g36: { id: "g36", name: "G36", cat: "weapon", price: 20000, quality: "tuned",
+      damage: 15.21739, accuracy: 47.82609, desc: "German polymer rifle with a red-dot carry handle." },
+    aug: { id: "aug", name: "Steyr AUG", cat: "weapon", price: 23000, quality: "custom",
+      damage: 14.23077, accuracy: 41.53846, desc: "Austrian bullpup with an integrated optic." },
+    famas: { id: "famas", name: "FAMAS", cat: "weapon", price: 15500, quality: "standard",
+      damage: 16.0, accuracy: 50.0, desc: "French bullpup with a wire carry handle." },
+    scar: { id: "scar", name: "SCAR-L", cat: "weapon", price: 32000, quality: "masterwork",
+      damage: 15.66667, accuracy: 38.66667, desc: "Special forces carbine in 5.56." },
+    tavor: { id: "tavor", name: "Tavor TAR-21", cat: "weapon", price: 25000, quality: "custom",
+      damage: 15.38462, accuracy: 39.23077, desc: "Israeli bullpup, compact and balanced." },
+    mp5a3: { id: "mp5a3", name: "MP5A3", cat: "weapon", price: 14000, quality: "custom",
+      damage: 11.15385, accuracy: 43.07692, desc: "Roller-delayed SMG with a retractable stock." },
+    uzi: { id: "uzi", name: "Uzi", cat: "weapon", price: 7500, quality: "standard",
+      damage: 11.0, accuracy: 42.0, desc: "Israeli open-bolt SMG, magazine in the grip." },
+    p90: { id: "p90", name: "FN P90", cat: "weapon", price: 16000, quality: "tuned",
+      damage: 11.30435, accuracy: 50.43478, desc: "Belgian bullpup PDW with a fifty-round top magazine." },
+    vector: { id: "vector", name: "KRISS Vector", cat: "weapon", price: 19000, quality: "custom",
+      damage: 11.92308, accuracy: 40.76923, desc: "Super-V recoil system, very little muzzle climb." },
+    mp40: { id: "mp40", name: "MP40", cat: "weapon", price: 4800, quality: "scrap",
+      damage: 12.0, accuracy: 42.5, desc: "German stamped SMG with a folding stock." },
+    sten: { id: "sten", name: "Sten", cat: "weapon", price: 5200, quality: "scrap",
+      damage: 13.0, accuracy: 45.0, desc: "British pipe-gun, cheap and everywhere." },
     rifle: { id: "rifle", name: "AK-47", cat: "weapon", price: 42000, damage: 44, desc: "Loud enough to end an argument." },
     chainsaw: { id: "chainsaw", name: "Chainsaw", cat: "weapon", price: 120000, damage: 72, desc: "Theatre. Expensive, terrifying theatre." },
     /* Armour is a category of its own: a shell worn over the body, not a thing
@@ -1050,6 +1083,9 @@
      here rather than on every item. */
   var WEAPON_CLASS = {
     rifle: "long", thompson: "long", pistol: "short", smg: "short",
+    akm: "long", m4a1: "long", m16: "long", g36: "long", aug: "long",
+    famas: "long", scar: "long", tavor: "long", mp5a3: "long",
+    uzi: "long", p90: "long", vector: "long", mp40: "long", sten: "long",
     knife: "melee", bat: "melee", chainsaw: "melee"
   };
   var SLOT_LABEL = { long: "Primary", short: "Secondary", melee: "Melee" };

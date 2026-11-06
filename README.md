@@ -71,7 +71,7 @@ looking broken.
 
 | counter | layout |
 | --- | --- |
-| Weapon Shop | three tabs: long range / primary, short range / secondary, melee — the long range lane stocks The Thompson |
+| Weapon Shop | three tabs: long range / primary, short range / secondary, melee — the long range lane stocks fifteen primaries |
 | Armor Shop | six tabs: suit, helmet, gloves, chest, boots, trousers |
 | Drugs | one page, no tabs — anything that gives energy |
 | Boosters | one page, no tabs — anything that gives happiness |
@@ -91,19 +91,48 @@ inventory list is gone from the tab; the shelf, price and buy-back machinery it
 used is untouched underneath and still runs whenever an item is bought from a
 named shop, so adding stock is a content change, not a rebuild.
 
-### The Thompson
+### The primary wall
 
-An American blowback SMG with a double-row box magazine that slots in from
-below. It sits in the primary lane and on the Weapon Shop's long range tab, and
-the counter sells it for $34,000. Its damage is **39.11** and its accuracy
-**49.93**, both read straight into the fight: the accuracy is added to the
-speed-and-dexterity roll exactly as an armory piece's is, so the gun is a
-genuine upgrade in the hand and not just a card.
+Fifteen primaries sit in the Weapon Shop's long range lane, all in the same
+lane as the armory's long-range pieces. Fourteen of them are real service
+rifles and SMGs, each with its own photograph (cut out, padded square and shipped
+from `assets/items/`), its own grade, and its own damage and accuracy:
 
-The row carries the gun's own photograph rather than an icon: the studio shot
-is cut out, padded square, saved as `assets/items/thompson.png` and shipped with
-the site, so the counter and the Items page show the real thing offline instead
-of loading it from someone else's server.
+| weapon | type | grade | damage | accuracy | price |
+| --- | --- | --- | --- | --- | --- |
+| Sten | SMG | Scrap | 10.4 | 36 | $5,200 |
+| MP40 | SMG | Scrap | 9.6 | 34 | $4,800 |
+| Uzi | SMG | Standard | 11 | 42 | $7,500 |
+| MP5A3 | SMG | Custom | 14.5 | 56 | $14,000 |
+| FAMAS | Rifle | Standard | 16 | 50 | $15,500 |
+| FN P90 | SMG | Tuned | 13 | 58 | $16,000 |
+| M16A4 | Rifle | Standard | 18 | 48 | $17,000 |
+| KRISS Vector | SMG | Custom | 15.5 | 53 | $19,000 |
+| G36 | Rifle | Tuned | 17.5 | 55 | $20,000 |
+| Steyr AUG | Rifle | Custom | 18.5 | 54 | $23,000 |
+| M4A1 Carbine | Rifle | Tuned | 19.5 | 52 | $24,000 |
+| Tavor TAR-21 | Rifle | Custom | 20 | 51 | $25,000 |
+| AKM | Rifle | Custom | 21.5 | 46 | $26,000 |
+| SCAR-L | Rifle | Masterwork | 23.5 | 58 | $32,000 |
+| The Thompson | SMG | Custom | 39.11 | 49.93 | $34,000 |
+
+The premium long-range primary — the armory's red tier *Helios Beam Rifle* —
+carries **24 damage** and 1300 accuracy, and that is the ceiling the shop
+respects: every ordinary primary tops out at 23.5 damage, so commissioned
+premium gear is never beaten by a counter gun. The Thompson's 39.11 is the
+number it was asked for before the ceiling was set and is the one exception on
+the wall.
+
+Accuracy is not a percentage. A gun's accuracy is a flat rating added to the
+attacker's side of the speed-and-dexterity roll, so 46–58 is a meaningful edge
+in a fight without touching the armoury's rating scale. Damage is added to
+whatever is swung in that lane, the same way the armory's long-range piece is.
+
+The pictures are the guns themselves rather than icons: each photograph is cut
+out, padded square, saved as `assets/items/<id>.png` and shipped with the site,
+so the counter and the Items page show the real thing offline instead of loading
+it from someone else's server. The photographs come from Wikimedia Commons
+(free-licensed product and museum shots of each weapon).
 
 ### Quality
 

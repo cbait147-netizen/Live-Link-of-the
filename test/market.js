@@ -165,6 +165,32 @@ const mult = (id) => {
   ok("standard stock is untouched by the factor",
     w.__rift.fight.item("knife").quality === "Standard" && w.__rift.fight.item("knife").damage === 5,
     JSON.stringify(w.__rift.fight.item("knife")));
+  // ---- fourteen more primaries, all below the premium long-range ceiling
+  const fresh = ["akm", "m4a1", "m16", "g36", "aug", "famas", "scar", "tavor", "mp5a3", "uzi", "p90", "vector", "mp40", "sten"];
+  ok("the long range lane stacks fifteen primaries", w.document.querySelectorAll(".shop-card").length === 15,
+    w.document.querySelectorAll(".shop-card").length + " boxes");
+  ok("every new box carries its own photograph",
+    fresh.every((id) => !!w.document.querySelector('.shop-card img.shop-art[src="/assets/items/' + id + '.png"]')),
+    fresh.filter((id) => !w.document.querySelector('.shop-card img.shop-art[src="/assets/items/' + id + '.png"]')).join(","));
+  const newDamage = fresh.map((id) => w.__rift.fight.item(id).damage);
+  ok("no normal primary reaches the premium primary's 24 damage",
+    newDamage.every((d) => d > 0 && d < 24), Math.max.apply(null, newDamage) + " max");
+  ok("all fourteen carry a grade",
+    fresh.every((id) => ["Scrap", "Standard", "Tuned", "Custom", "Masterwork"].indexOf(w.__rift.quality.of(id).name) >= 0),
+    fresh.map((id) => w.__rift.quality.of(id).name).join(","));
+  const akmCard = () => Array.from(w.document.querySelectorAll(".shop-card")).find((c) => /AKM/.test(c.textContent));
+  akmCard().dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
+  await wait(250);
+  ok("a new gun's window shows its own numbers",
+    /Damage 21\.5/.test(modalText()) && /Accuracy 46/.test(modalText()) && /\$26,000/.test(modalText()),
+    modalText().slice(0, 150));
+  const akmBuy = Array.from(w.document.querySelectorAll(".modal button")).find((b) => /^Buy for/.test(b.textContent.trim()));
+  if (akmBuy) akmBuy.dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
+  await wait(350);
+  await act("equipItem", { id: "akm" });
+  await act("refresh");
+  ok("the bought rifle swings with the numbers its box promised",
+    longLane().name === "AKM" && longLane().damage === 21.5 && longLane().accuracy === 46, JSON.stringify(longLane()));
   const shortTab = laneTabs()[1];
   const shortBtn = Array.from(w.document.querySelectorAll(".tabs .tab")).find((b) => b.textContent.trim() === shortTab);
   if (shortBtn) shortBtn.dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
