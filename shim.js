@@ -3702,11 +3702,11 @@
         var mine = spd + (acc || 0);
         return clamp(0.55 + ((mine - dex) / Math.max(1, mine + dex)) * 0.4, 0.2, 0.94);
       }
-      function damage(str, weapon, def, armour) {
-        var raw = str * 1.15 + weapon * 2.2;
-        var crit = Math.random() < 0.12;
-        var dmg = raw * rnd(0.85, 1.15) * (crit ? 1.6 : 1) - (def * 0.55 + armour * 0.9);
-        return { dmg: Math.max(1, Math.round(dmg)), crit: crit };
+      // The instant scrap rolls the screen's own dice: the same ten percent
+      // critical, the same body-part multipliers and the same percentage cut
+      // from armour, so neither side is crit or armoured differently here.
+      function damage(str, weapon, def, pct) {
+        return fightDamage(str, weapon, def, 0, pct);
       }
 
       var opening = smokeTurns > 0;
@@ -3730,7 +3730,7 @@
               // The suit they walked in with stops the same damage here as it
               // does on the screen, so a target is not softer in one path.
               var r = damage(pStr, myDamage, rival.stats.defense,
-                (ITEMS[rival.armor] || {}).armor || 0);
+                clamp(((ITEMS[rival.armor] || {}).armor || 0) / 100, 0, 0.6));
               theirHp -= r.dmg;
               note("You hit " + rival.name + " for " + r.dmg + (r.crit ? " (critical)" : "") + ".");
             } else {
@@ -3738,7 +3738,7 @@
             }
           } else {
             if (Math.random() < hitChance(theirSpd, pDex)) {
-              var t = damage(rival.stats.strength, theirWeapon.damage || 0, pDef, myArmor.armor || 0);
+              var t = damage(rival.stats.strength, theirWeapon.damage || 0, pDef, armourShare(s, "me"));
               myHp -= t.dmg;
               note(rival.name + " hits you for " + t.dmg + (t.crit ? " (critical)" : "") + ".");
             } else {

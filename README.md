@@ -198,6 +198,15 @@ same rungs in the same order so a comparison is a straight line across:
 - **Log and call.** Full width under the halves: the action/time log the shim
   keeps, then the one button that starts, flees or closes the fight.
 
+**Criticals are the same rule for both fighters.** Every landed swing rolls one
+critical at ten percent; it lands in the head, throat or heart for 1.75× the
+clean hit, and every other swing takes the multiplier of the part it found.
+Across the spread that is worth about 12% more expected damage per landed hit,
+and it is worth it to whoever is swinging — you or the target. The turn-by-turn
+screen, the one-call scrap and the group room all damage through the same
+function, so no side crits on a private rule, and each card's foot carries the
+last critical its owner landed.
+
 The result is a single card in the middle of the page — *You won*, *You lost*,
 *Escaped* — with the facts and a Continue button, and nothing else competing for
 the thumb.

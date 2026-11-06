@@ -1315,6 +1315,38 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
     }
   }
 
+  // ---- the instant scrap crits on the same rule as the card fight ----
+  // Pinned below the ten percent mark, both sides crit; pinned just above it,
+  // neither does. One shared rule, not a player-only bonus.
+  await street();
+  const knuckle = st().rivals.find((r) => r.status === "ok");
+  if (knuckle) {
+    knuckle.hp = 1e6;
+    knuckle.stats = { strength: 1, defense: 1, speed: 1, dexterity: 1 };
+    st().player.hospitalUntil = 0;
+    st().player.life = 1e9;
+    st().player.energy = 500;
+    const realRandom5 = w.Math.random;
+    w.Math.random = () => 0.05;
+    const critScrap = await ask("attack", { targetId: knuckle.id });
+    w.Math.random = () => 0.11;
+    knuckle.status = "ok";
+    knuckle.until = 0;
+    const plainScrap = await ask("attack", { targetId: knuckle.id });
+    w.Math.random = realRandom5;
+    const critLines = (critScrap.result && critScrap.result.log) || [];
+    const plainLines = (plainScrap.result && plainScrap.result.log) || [];
+    expect("a critical lands for you in an instant scrap",
+      critLines.some((l) => /^You hit .* \(critical\)\.$/.test(l)),
+      critLines.slice(0, 3).join(" | "));
+    expect("and one lands for them on the same roll",
+      critLines.some((l) => / hits you for \d+ \(critical\)\.$/.test(l)),
+      critLines.slice(0, 4).join(" | "));
+    expect("above ten percent neither side crits",
+      plainLines.length > 0 && !plainLines.some((l) => /\(critical\)/.test(l)),
+      plainLines.slice(0, 3).join(" | "));
+  }
+
   console.log(results.join("\n"));
   const failed = results.filter((r) => /^FAIL/.test(r)).length;
   console.log("\n" + (results.length - failed) + "/" + results.length + " solo attack checks passed");
