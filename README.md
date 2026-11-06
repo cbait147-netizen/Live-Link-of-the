@@ -78,8 +78,15 @@ looking broken.
 | Medical | one page, no tabs — anything that cuts hospital time or restores life points |
 | Temp Shop | one page, no tabs — anything thrown at an enemy in PvP, buffing you or debuffing them |
 
-Every page ends in the same empty state, *no stock yet — items will be added
-later*, so a counter is never mistaken for a broken one. The old per-shop
+A counter's goods are boxes, not rows: each box shows the item's own picture
+with its name, lane tag and price underneath, and the box is a button. Tapping
+it floats the item's window open — picture, description, damage, accuracy,
+armour and price — and that window holds the only **Buy** button in the shop.
+No price is ever advertised as a sell-back figure on a shop page, and no item
+says what its quality is; the grade still scales the numbers behind the scenes.
+
+Every page with nothing on it ends in the same empty state, *no stock yet —
+items will be added later*, so a counter is never mistaken for a broken one. The old per-shop
 inventory list is gone from the tab; the shelf, price and buy-back machinery it
 used is untouched underneath and still runs whenever an item is bought from a
 named shop, so adding stock is a content change, not a rebuild.
@@ -113,9 +120,9 @@ The multiplier is applied in one place — `itemDamage`, `itemAccuracy` and
 `itemArmor` in the shim — and every reader goes through them: the lane a weapon
 is swung in, both sides of the hit roll, the armour cut on each side, the attack
 screen's cards and the group server's copy of a suit. The armory's Green-to-Red
-ladder is its own quality scale and is not multiplied twice. Each row on the
-Items page and each counter shows the grade next to the graded numbers, so a
-piece never reads stronger than it fights.
+ladder is its own quality scale and is not multiplied twice. The grade is a
+hidden factor in the interface: no shop box, item window or Items row prints a
+quality word, so a piece's numbers simply are what they are.
 
 ## Shop shelves
 

@@ -94,17 +94,16 @@ const mult = (id) => {
   const shopsTab = Array.from(w.document.querySelectorAll("button")).find((b) => /^shops$/i.test(b.textContent.trim()));
   if (shopsTab) shopsTab.dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
   await wait(250);
-  const rowsNow = () => Array.from(w.document.querySelectorAll(".row")).map((r) => r.textContent);
+  const cardTexts = () => Array.from(w.document.querySelectorAll(".shop-card")).map((c) => c.textContent);
   const counterNames = ["Weapon Shop", "Armor Shop", "Drugs", "Boosters", "Medical", "Temp Shop"];
-  ok("the shops tab lists the six counters",
-    counterNames.every((n) => rowsNow().some((t) => t.indexOf(n) === 0)),
-    rowsNow().join(" | ").slice(0, 160));
+  ok("the shops tab lists the six counters as boxes",
+    counterNames.every((n) => cardTexts().some((t) => t.indexOf(n) === 0)),
+    cardTexts().join(" | ").slice(0, 160));
   ok("the old city shop shelves are gone from the tab",
     !/Bits 'n' Bobs|Buy 1|Buy 5/.test(w.document.body.textContent));
   const openCounter = (name) => {
-    const row = Array.from(w.document.querySelectorAll(".row")).find((r) => r.textContent.indexOf(name) === 0);
-    const btn = row && Array.from(row.querySelectorAll("button")).find((b) => b.textContent.trim() === "Open");
-    if (btn) btn.dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
+    const card = Array.from(w.document.querySelectorAll(".shop-card")).find((c) => c.textContent.indexOf(name) === 0);
+    if (card) card.dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
   };
   const laneTabs = () => Array.from(w.document.querySelectorAll(".tabs .tab")).map((b) => b.textContent.trim())
     .filter((t) => ["Player listings", "Shops", "My listings"].indexOf(t) === -1);
@@ -117,29 +116,43 @@ const mult = (id) => {
   ok("the weapon shop has its three lanes",
     laneTabs().join(",") === "Long Range / Primary,Short Range / Secondary,Melee", laneTabs().join(","));
 
-  // ---- the long range lane stocks The Thompson, and the counter sells it
+  // ---- goods are boxes with the item's picture and price, not rows
   const page = () => w.document.body.textContent;
-  ok("the long range lane lists The Thompson", /The Thompson/.test(page()), page().slice(0, 120));
-  if (process.env.QDBG) console.log("QDBG:" + JSON.stringify(page().slice(page().indexOf("The Thompson") - 20, page().indexOf("The Thompson") + 220)));
-  const thompsonTitle = () => {
-    const row = Array.from(w.document.querySelectorAll(".row")).find((r) => /The Thompson/.test(r.textContent));
-    const t = row && row.querySelector(".row-title");
-    return t ? t.textContent : "";
-  };
-  ok("the row is tagged as an SMG", /The Thompson/.test(thompsonTitle()) && /SMG/.test(thompsonTitle()),
-    thompsonTitle());
-  ok("it shows the asked-for damage and accuracy",
-    /Damage 39\.11/.test(page()) && /Accuracy 49\.93/.test(page()),
-    (page().match(/Damage [\d.]+|Accuracy [\d.]+/g) || []).join(" · "));
-  ok("it carries a quality grade", /Custom quality/.test(page()));
-  ok("the counter shows the gun's photograph, not a drawing",
-    !!w.document.querySelector('.row img.thumb-art[src="/assets/items/thompson.png"]'),
-    (w.document.querySelector(".row img") || {}).getAttribute ? w.document.querySelector(".row img").getAttribute("src") : "no image");
-  const buyBtn = Array.from(w.document.querySelectorAll("button")).find((b) => b.textContent.trim() === "Buy");
+  const thompsonCard = () => Array.from(w.document.querySelectorAll(".shop-card")).find((c) => /The Thompson/.test(c.textContent));
+  ok("the long range lane shows The Thompson as a box", !!thompsonCard(), (thompsonCard() || {}).textContent);
+  ok("the box carries the gun's own picture",
+    !!thompsonCard().querySelector('img.shop-art[src="/assets/items/thompson.png"]'),
+    thompsonCard().innerHTML.slice(0, 140));
+  ok("the box shows the price under it", /\$34,000/.test(thompsonCard().textContent), thompsonCard().textContent);
+  ok("the box is tagged as an SMG", /SMG/.test((thompsonCard().querySelector(".shop-card-name") || {}).textContent || ""),
+    (thompsonCard().querySelector(".shop-card-name") || {}).textContent);
+  ok("the shop page itself has no Buy button",
+    !Array.from(w.document.querySelectorAll("button")).some((b) => /^Buy\b/.test(b.textContent.trim())),
+    Array.from(w.document.querySelectorAll("button")).map((b) => b.textContent.trim()).filter((t) => /buy/i.test(t)).join(","));
+  ok("no quality wording and no sell price on the shop page",
+    !/quality/i.test(page()) && !/Sells for/i.test(page()));
+
+  // ---- clicking a box floats the item's window, and only that window sells
+  thompsonCard().dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
+  await wait(250);
+  const modal = w.document.querySelector(".modal");
+  ok("clicking the box opens a floating window", !!w.document.querySelector(".modal-scrim") && !!modal);
+  const modalText = () => (w.document.querySelector(".modal") || {}).textContent || "";
+  ok("the window shows the picture", !!modal && !!modal.querySelector('img.shop-art[src="/assets/items/thompson.png"]'));
+  ok("the window lists the item's information",
+    /The Thompson/.test(modalText()) && /American blowback/.test(modalText()) &&
+    /Damage 39\.11/.test(modalText()) && /Accuracy 49\.93/.test(modalText()) &&
+    /\$34,000/.test(modalText()), modalText().slice(0, 160));
+  ok("the window carries no quality label and no sell price",
+    !/quality/i.test(modalText()) && !/Sells for/i.test(modalText()), modalText().slice(0, 200));
+  const buyBtn = Array.from(modal.querySelectorAll("button")).find((b) => /^Buy for/.test(b.textContent.trim()));
+  ok("the window has the Buy button", !!buyBtn, buyBtn && buyBtn.textContent);
   if (buyBtn) buyBtn.dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
-  await wait(300);
-  ok("the counter sells it", (st().player.inventory || []).some((r) => r.id === "thompson"),
+  await wait(350);
+  ok("buying from the window puts it in the inventory",
+    (st().player.inventory || []).some((r) => r.id === "thompson"),
     (st().player.inventory || []).map((r) => r.id).join(","));
+  ok("the window closes after the sale", !w.document.querySelector(".modal-scrim"));
   await act("equipItem", { id: "thompson" });
   await act("refresh");
   const longLane = () => (w.__rift.fight.lanes() || []).find((l) => l.lane === "long") || {};
@@ -157,7 +170,7 @@ const mult = (id) => {
   if (shortBtn) shortBtn.dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
   await wait(200);
   ok("an empty lane still says so", /no stock yet/i.test(page()) &&
-    !Array.from(w.document.querySelectorAll(".row")).some((r) => /The Thompson/.test(r.textContent)));
+    !Array.from(w.document.querySelectorAll(".shop-card")).some((c) => /The Thompson/.test(c.textContent)));
   await act("equipItem", { id: "knife" });
   await act("refresh");
   backToShops();
