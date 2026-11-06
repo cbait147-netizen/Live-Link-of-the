@@ -171,6 +171,20 @@ const mult = (id) => {
   await wait(200);
   ok("an empty lane still says so", /no stock yet/i.test(page()) &&
     !Array.from(w.document.querySelectorAll(".shop-card")).some((c) => /The Thompson/.test(c.textContent)));
+  // ---- the Items page keeps the same two silences
+  nav("Items").dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
+  await wait(320);
+  const itemsText = w.document.body.textContent;
+  ok("the Items page names the gun without a quality label",
+    /The Thompson/.test(itemsText) && !/quality/i.test(itemsText), itemsText.slice(0, 140));
+  ok("the Items page shows no sell-for line", !/Sells for/i.test(itemsText));
+  nav("Marketplace").dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
+  await wait(250);
+  Array.from(w.document.querySelectorAll("button")).find((b) => /^shops$/i.test(b.textContent.trim()))
+    .dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
+  await wait(250);
+  openCounter("Weapon Shop");
+  await wait(250);
   await act("equipItem", { id: "knife" });
   await act("refresh");
   backToShops();
