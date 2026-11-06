@@ -116,9 +116,9 @@ from `assets/items/`), its own grade, and its own damage and accuracy:
 | The Thompson | SMG | Custom | 39.11 | 49.93 | $34,000 |
 
 The premium long-range primary — the armory's red tier *Helios Beam Rifle* —
-carries **24 damage** and 1300 accuracy, and that is the ceiling the shop
-respects: every ordinary primary tops out at 23.5 damage, so commissioned
-premium gear is never beaten by a counter gun. The Thompson's 39.11 is the
+carries **44 damage** and 1300 accuracy, and that is the ceiling the shop
+respects: every ordinary primary tops out at 23.5 damage, so a commissioned
+long gun hits roughly twice as hard as the best counter rifle. The Thompson's 39.11 is the
 number it was asked for before the ceiling was set and is the one exception on
 the wall.
 
@@ -158,8 +158,9 @@ primaries — a real photograph apiece, a grade, damage and accuracy:
 | HK MP7 | PDW | Masterwork | 19.5 | 58 | $30,000 |
 
 The ceiling here is the armory's red short-range piece — the *Singularity
-Cutter* at **27 damage** — and the wall respects it: the Desert Eagle tops out
-at 22.5, so a commissioned red sidearm is still the best thing in the lane. As
+Cutter* at **50 damage** — and the wall respects it: the Desert Eagle tops out
+at 22.5, so a commissioned red sidearm is still more than twice the best
+counter pistol. As
 with the primaries, accuracy is a flat rating added to the attack roll, not a
 percentage, and the gun's grade is already inside the number on the card.
 
@@ -189,8 +190,8 @@ apiece, a grade, damage and accuracy:
 | Katana | Sword | Masterwork | 28.5 | 50 | $31,000 |
 
 The ceiling in this lane is the armory's red melee piece — the *Katana* gear
-piece at **30 damage** — and the wall stops just short of it at 28.5, so a
-commissioned red blade is still the strongest thing you can carry. Melee
+piece at **55 damage** — and the wall stops just short of it at 28.5, so a
+commissioned red blade hits about twice as hard as the best blade on the wall. Melee
 accuracy trades against damage the hard way: the bat and the pickaxe barely
 find the gap, the nunchaku and the katana almost always do.
 
@@ -416,9 +417,11 @@ flat rating read on the same scale as a fighter's speed and added to the
 attacker's side of the speed-and-dexterity roll, and **damage**, a flat number
 added to whatever is swung in that lane. Both climb with the tier, so a lower
 tier is a lower weapon: accuracy runs 350 / 550 / 750 / 1000 / 1300 and damage
-5 / 8 / 13 / 20 / 30 before the lane split, and every new kind or tier is given
-its numbers in `GEAR_TIERS`/`GEAR_KINDS` rather than a share of the trained
-stats. Armour is a rating too: the worn pieces add up, and the total is the cut
+10 / 17 / 28 / 40 / 55 before the lane split, and every new kind or tier is
+given its numbers in `GEAR_TIERS`/`GEAR_KINDS` rather than a share of the
+trained stats. Every tier is meant to be felt: a red long gun carries 44
+damage, a red sidearm 50 and a red blade 55, against counter tops of 23.5,
+22.5 and 28.5. Armour is a rating too: the worn pieces add up, and the total is the cut
 taken off a landed hit, capped at 60%. A weapon stacks with the shop's own
 damage: gear is an edge in a fight, never a replacement for a trained body or a
 bought gun.

@@ -173,7 +173,7 @@ const mult = (id) => {
     fresh.every((id) => !!w.document.querySelector('.shop-card img.shop-art[src="/assets/items/' + id + '.png"]')),
     fresh.filter((id) => !w.document.querySelector('.shop-card img.shop-art[src="/assets/items/' + id + '.png"]')).join(","));
   const newDamage = fresh.map((id) => w.__rift.fight.item(id).damage);
-  ok("no normal primary reaches the premium primary's 24 damage",
+  ok("no normal primary reaches the premium primary's 44 damage",
     newDamage.every((d) => d > 0 && d < 24), Math.max.apply(null, newDamage) + " max");
   ok("all fourteen carry a grade",
     fresh.every((id) => ["Scrap", "Standard", "Tuned", "Custom", "Masterwork"].indexOf(w.__rift.quality.of(id).name) >= 0),
@@ -203,7 +203,7 @@ const mult = (id) => {
     secondary.every((id) => !!w.document.querySelector('.shop-card img.shop-art[src="/assets/items/' + id + '.png"]')),
     secondary.filter((id) => !w.document.querySelector('.shop-card img.shop-art[src="/assets/items/' + id + '.png"]')).join(","));
   const secDamage = secondary.map((id) => w.__rift.fight.item(id).damage);
-  ok("no normal secondary reaches the premium secondary's 27 damage",
+  ok("no normal secondary reaches the premium secondary's 50 damage",
     secDamage.every((d) => d > 0 && d < 27), Math.max.apply(null, secDamage) + " max");
   ok("all fifteen secondaries carry a grade",
     secondary.every((id) => ["Scrap", "Standard", "Tuned", "Custom", "Masterwork"].indexOf(w.__rift.quality.of(id).name) >= 0),
@@ -242,7 +242,7 @@ const mult = (id) => {
     melee.every((id) => !!w.document.querySelector('.shop-card img.shop-art[src="/assets/items/' + id + '.png"]')),
     melee.filter((id) => !w.document.querySelector('.shop-card img.shop-art[src="/assets/items/' + id + '.png"]')).join(","));
   const meleeDamage = melee.map((id) => w.__rift.fight.item(id).damage);
-  ok("no normal melee weapon reaches the premium melee's 30 damage",
+  ok("no normal melee weapon reaches the premium melee's 55 damage",
     meleeDamage.every((d) => d > 0 && d < 30), Math.max.apply(null, meleeDamage) + " max");
   ok("all fifteen melee weapons carry a grade",
     melee.every((id) => ["Scrap", "Standard", "Tuned", "Custom", "Masterwork"].indexOf(w.__rift.quality.of(id).name) >= 0),

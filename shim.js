@@ -50,7 +50,7 @@
     /* The Weapon Shop's primary wall: real service rifles and SMGs, all in the
        long lane. Every one is graded, so its base numbers below are the grade
        taken back out, and none of them reaches the armory's red long-range
-       primary (24 damage): premium gear stays the ceiling. */
+       primary (44 damage): premium gear stays the ceiling. */
     akm: { id: "akm", name: "AKM", cat: "weapon", price: 26000, quality: "custom",
       damage: 16.53846, accuracy: 35.38462, desc: "Soviet stamped-receiver rifle. Loose tolerances, hard hits." },
     m4a1: { id: "m4a1", name: "M4A1 Carbine", cat: "weapon", price: 24000, quality: "tuned",
@@ -81,7 +81,7 @@
       damage: 13.0, accuracy: 45.0, desc: "British pipe-gun, cheap and everywhere." },
     /* The Weapon Shop's secondary wall: real pistols, revolvers, a machine
        pistol and a combat shotgun, all in the short lane. Graded the same way,
-       and again none of them reaches the armory's red short-range piece (27
+       and again none of them reaches the armory's red short-range piece (50
        damage), so premium gear stays the ceiling. */
     reichs: { id: "reichs", name: "Reichsrevolver", cat: "weapon", price: 3800, quality: "scrap",
       damage: 10.625, accuracy: 27.5, desc: "Single-action antique revolver, gate-loaded by hand." },
@@ -115,7 +115,7 @@
       damage: 13.0, accuracy: 38.66667, desc: "Armour-piercing PDW that fits in a shoulder rig." },
     /* The melee wall: fifteen real hand weapons in the melee lane, graded the
        same way as the guns and again none of them reaches the armory's red
-       melee piece (30 damage), so a commissioned blade is still the ceiling. */
+       melee piece (55 damage), so a commissioned blade is still the ceiling. */
     fs: { id: "fs", name: "Fairbairn-Sykes", cat: "weapon", price: 2600, quality: "scrap",
       damage: 9.375, accuracy: 37.5, desc: "Fairbairn-Sykes fighting knife, balanced for the throat." },
     knuckles: { id: "knuckles", name: "Brass Knuckles", cat: "weapon", price: 2200, quality: "scrap",
@@ -552,11 +552,11 @@
      them climb with the tier, so green is the weakest and red the best, and a
      full suit of a tier is worth that tier's total. */
   var GEAR_TIERS = [
-    { id: "green", name: "Green", armor: 10, acc: 350, dmg: 5, coins: 15, color: "#46c46a" },
-    { id: "blue", name: "Blue", armor: 20, acc: 550, dmg: 8, coins: 30, color: "#4a9dff" },
-    { id: "purple", name: "Purple", armor: 30, acc: 750, dmg: 13, coins: 50, color: "#a86bff" },
-    { id: "yellow", name: "Yellow", armor: 45, acc: 1000, dmg: 20, coins: 75, color: "#ffc447" },
-    { id: "red", name: "Red", armor: 60, acc: 1300, dmg: 30, coins: 110, color: "#ff5a4d" }
+    { id: "green", name: "Green", armor: 10, acc: 350, dmg: 10, coins: 15, color: "#46c46a" },
+    { id: "blue", name: "Blue", armor: 20, acc: 550, dmg: 17, coins: 30, color: "#4a9dff" },
+    { id: "purple", name: "Purple", armor: 30, acc: 750, dmg: 28, coins: 50, color: "#a86bff" },
+    { id: "yellow", name: "Yellow", armor: 45, acc: 1000, dmg: 40, coins: 75, color: "#ffc447" },
+    { id: "red", name: "Red", armor: 60, acc: 1300, dmg: 55, coins: 110, color: "#ff5a4d" }
   ];
 
   /* Weapons trade strength against speed by kind, never above their tier: a
