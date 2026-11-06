@@ -352,7 +352,6 @@
       chest: 2.0, stomach: 2.0, groin: 2.0,
       arm: 1.0, leg: 1.0, hand: 0.7, foot: 0.7
     },
-    tierToReduction: { 1: 0.10, 2: 0.20, 3: 0.30, 4: 0.45, 5: 0.60 },
     tempDebuff: { defense: 0.30, dexterity: 0.30 },
     groupDebuffPerExtra: 0.50
   };
@@ -406,12 +405,18 @@
   var SET_COINS = 120;
   var MERC_LEVEL = TRAVEL_LEVEL;
 
+  /* No gear touches a trained battle stat and none of its numbers is a
+     percentage. A weapon carries `acc` (a flat accuracy rating, read against
+     the defender's dexterity in the hit roll) and `dmg` (flat damage); armour
+     carries `armor` (a rating, one point is one percent off every hit). All of
+     them climb with the tier, so green is the weakest and red the best, and a
+     full suit of a tier is worth that tier's total. */
   var GEAR_TIERS = [
-    { id: "green", name: "Green", pct: 3, coins: 15, color: "#46c46a" },
-    { id: "blue", name: "Blue", pct: 6, coins: 30, color: "#4a9dff" },
-    { id: "purple", name: "Purple", pct: 10, coins: 50, color: "#a86bff" },
-    { id: "yellow", name: "Yellow", pct: 15, coins: 75, color: "#ffc447" },
-    { id: "red", name: "Red", pct: 22, coins: 110, color: "#ff5a4d" }
+    { id: "green", name: "Green", armor: 10, acc: 350, dmg: 5, coins: 15, color: "#46c46a" },
+    { id: "blue", name: "Blue", armor: 20, acc: 550, dmg: 8, coins: 30, color: "#4a9dff" },
+    { id: "purple", name: "Purple", armor: 30, acc: 750, dmg: 13, coins: 50, color: "#a86bff" },
+    { id: "yellow", name: "Yellow", armor: 45, acc: 1000, dmg: 20, coins: 75, color: "#ffc447" },
+    { id: "red", name: "Red", armor: 60, acc: 1300, dmg: 30, coins: 110, color: "#ff5a4d" }
   ];
 
   /* Weapons trade strength against speed by kind, never above their tier: a
@@ -456,8 +461,12 @@
           key: "w_" + kind.id + "_" + tier.id,
           slot: "weapon", kind: kind.id, name: kind.names[t], tier: tier.id,
           coins: tier.coins,
-          strength: Math.round(tier.pct * kind.share * 10) / 10,
-          speed: Math.round(tier.pct * (1 - kind.share) * 10) / 10,
+          // Every weapon gets the same two stats, scaled by its kind: melee
+          // trades accuracy for damage, long range trades damage for accuracy,
+          // and short range sits in the middle. A new kind or a new tier is
+          // given its numbers here, never a percentage of the trained stats.
+          accuracy: Math.round(tier.acc * (1.4 - kind.share) / 5) * 5,
+          damage: Math.round(tier.dmg * (0.4 + kind.share)),
           blurb: "Tier " + tier.name + " " + kind.name.toLowerCase() + " piece."
         };
       }
@@ -470,8 +479,9 @@
           key: "a_" + akind.id + "_" + tier.id, slot: "armor", kind: akind.id,
           name: akind.names[t], tier: tier.id,
           coins: tier.coins,
-          defense: Math.round(tier.pct * akind.share * 0.6 * 10) / 10,
-          dexterity: Math.round(tier.pct * akind.share * 0.4 * 10) / 10,
+          // The tier's rating split by the slot's weight, so the six pieces
+          // together are worth the whole tier: a full red suit is 60 armour.
+          armor: Math.round(tier.armor * akind.share * 100) / 100,
           blurb: "Tier " + tier.name + " " + akind.name.toLowerCase() + " piece."
         };
       }
@@ -514,12 +524,20 @@
       var piece = s.merc.gear[i], g = GEAR[piece.key];
       if (!g) continue;
       if (piece.serial !== eq[gearSlotId(g)]) continue;
-      out.strength += (g.strength || 0) / 100;
-      out.speed += (g.speed || 0) / 100;
-      out.defense += (g.defense || 0) / 100;
-      out.dexterity += (g.dexterity || 0) / 100;
+      // Gear does not touch the four trained stats at all: a weapon's perks are
+      // read per lane in laneGearBonus(), and armour is a rating read in
+      // armourShare() as a cut on every hit that lands.
     }
     return out;
+  }
+  /* What a weapon lends the lane it is worn in: its flat accuracy rating and
+     its flat damage on top of the shop weapon's own. Kept per lane so a blade
+     improves the blade's swing, not every swing. */
+  function laneGearBonus(s, lane) {
+    var found = laneGear(s, lane), g = found && found.gear;
+    return g
+      ? { accuracy: g.accuracy || 0, damage: g.damage || 0 }
+      : { accuracy: 0, damage: 0 };
   }
   // One fight won while a piece is equipped is one unit of service.
   function gearService(s, wins) {
@@ -1097,7 +1115,7 @@
       var g = gear.gear, tier = gearTier(g.tier);
       return {
         slot: lane, label: SLOT_LABEL[lane], icon: SLOT_ICON[lane], kind: "gear",
-        name: g.name, note: pctOf(g.strength) + " str \u00b7 " + pctOf(g.speed) + " spd",
+        name: g.name, note: "ACC " + (g.accuracy || 0) + " \u00b7 DMG " + (g.damage || 0),
         tier: tier.name, color: tier.color, rank: gearRank(g.tier),
         art: gearArtOf(gear.piece.key), filled: true,
         hand: !!shop, extra: shop ? "swings the " + shop.item.name : ""
@@ -1150,7 +1168,7 @@
       var g = found.gear, tier = gearTier(g.tier);
       return {
         slot: slot, label: label, icon: "armory", kind: "gear", compact: true,
-        name: g.name, note: pctOf(g.defense) + " def \u00b7 " + pctOf(g.dexterity) + " dex",
+        name: g.name, note: "ARM " + (g.armor || 0),
         tier: tier.name, color: tier.color, rank: gearRank(g.tier),
         art: gearArtOf(found.piece.key), filled: true, hand: false, extra: ""
       };
@@ -1286,7 +1304,10 @@
         energy: Math.max(0, Math.round(p.energy)), maxEnergy: maxEnergy(s),
         power: me.strength + me.defense + me.speed + me.dexterity,
         weapon: mine ? mine.name : "Bare hands",
-        damage: mine ? (mine.damage || 0) : 0,
+        // The lane the shop weapon sits in also carries the armory piece worn
+        // there, so its damage is the pair added up, not the gun alone.
+        damage: (mine ? (mine.damage || 0) : 0) +
+          (mine && mine.cat === "weapon" ? laneGearBonus(s, WEAPON_CLASS[mine.id] || "").damage : 0),
         armour: worn ? worn.name : "",
         armourValue: worn ? (worn.armor || 0) : 0,
         stats: me,
@@ -2834,8 +2855,13 @@
 
   var fightLive = null;
 
-  function fightHitChance(spd, dex) {
-    return clamp(0.55 + ((spd - dex) / Math.max(1, spd + dex)) * 0.4, 0.2, 0.94);
+  /* `acc` is the weapon's own accuracy rating, a flat number read on the same
+     scale as a fighter's speed: it is added to the attacker's side of the
+     speed-and-dexterity roll. It is the only thing armory gear changes about
+     whether a swing lands, and the result is capped with everything else. */
+  function fightHitChance(spd, dex, acc) {
+    var mine = spd + (acc || 0);
+    return clamp(0.55 + ((mine - dex) / Math.max(1, mine + dex)) * 0.4, 0.2, 0.94);
   }
 
   /* Which part a swing finds. The roll that used to answer "critical or not"
@@ -2854,27 +2880,30 @@
     return HIT_PARTS[9];                     // foot
   }
 
-  function gearTierStep(id) {
-    for (var i = 0; i < GEAR_TIERS.length; i++) if (GEAR_TIERS[i].id === id) return i + 1;
-    return 1;
+  /* The armour rating of the armory pieces being worn, added up. One point is
+     one percent off a hit, so a full red suit (six pieces, 60 rating) halves
+     nothing it touches by accident: it is exactly 60% and the cap below holds. */
+  function armourRating(s) {
+    var total = 0, m = (s && s.merc) || {}, eq = m.equipped || {}, gear = m.gear || [], i;
+    for (i = 0; i < gear.length; i++) {
+      var g = GEAR[gear[i].key];
+      if (!g || g.slot !== "armor") continue;
+      if (gear[i].serial !== eq[g.kind]) continue;
+      total += g.armor || 0;
+    }
+    return Math.round(total * 10) / 10;
   }
 
   /* Torn reads an armour rating as a straight percentage off the damage, so this
-     does the same: every worn armory piece earns the share its tier is worth, the
-     shop suit adds its own rating, and the whole set is capped so a fighter can
-     never become untouchable. `side` says whose armour is being read. */
+     does the same: the worn armory pieces add up their ratings, the shop suit
+     adds its own, and the whole set is capped so a fighter can never become
+     untouchable. `side` says whose armour is being read. */
   function armourShare(s, side) {
     if (side === "them") {
       var suit = ITEMS[(fightLive && fightLive.theirArmour) || ""] || null;
       return clamp(((suit && suit.armor) || 0) / 100, 0, 0.6);
     }
-    var pct = 0, m = (s && s.merc) || {}, eq = m.equipped || {}, gear = m.gear || [], i;
-    for (i = 0; i < gear.length; i++) {
-      var g = GEAR[gear[i].key];
-      if (!g || g.slot !== "armor") continue;
-      if (gear[i].serial !== eq[g.kind]) continue;
-      pct += RIFT_COMBAT.tierToReduction[gearTierStep(g.tier)] || 0;
-    }
+    var pct = armourRating(s) / 100;
     var worn = ITEMS[(s && s.player && s.player.equipped && s.player.equipped.armor) || ""] || null;
     pct += clamp(((worn && worn.armor) || 0) / 100, 0, 0.3);
     return clamp(pct, 0, 0.6);
@@ -2990,13 +3019,13 @@
       var strength = p.battle.strength * (1 + gb.strength);
       var speed = p.battle.speed * (1 + gb.speed);
       var name = holds ? hand.name : found ? found.gear.name : "Empty";
-      if (found) {
-        strength *= 1 + (found.gear.strength || 0) / 100;
-        speed *= 1 + (found.gear.speed || 0) / 100;
-      }
+      // The armory piece in the lane adds its own damage to whatever is swung
+      // there, and its accuracy to that lane's hit roll only.
+      var perk = laneGearBonus(s, lane);
       out.push({
         lane: lane, label: SLOT_LABEL[lane], name: name,
-        damage: holds ? (hand.damage || 0) : 0,
+        damage: (holds ? (hand.damage || 0) : 0) + perk.damage,
+        accuracy: perk.accuracy,
         strength: strength, speed: speed,
         ready: !!(found || holds), throw: false
       });
@@ -3004,7 +3033,7 @@
     out.push({
       lane: "temp", label: "Temporary",
       name: (p.smoke || 0) > 0 ? ITEMS.smoke.name : "Empty",
-      damage: 0, strength: 0, speed: 0,
+      damage: 0, accuracy: 0, strength: 0, speed: 0,
       ready: (p.smoke || 0) > 0, throw: true
     });
     return out;
@@ -3239,7 +3268,7 @@
         if (!lanes[i].ready || lanes[i].throw) continue;
         if (!best || (lanes[i].damage || 0) > (best.damage || 0)) best = lanes[i];
       }
-      if (best && Math.random() < fightHitChance(best.speed, rival.stats.dexterity * 0.65)) {
+      if (best && Math.random() < fightHitChance(best.speed, rival.stats.dexterity * 0.65, best.accuracy)) {
         var bd = fightDamage(best.strength, best.damage, rival.stats.defense, theirSuit.armor || 0,
           armourShare(s, "them"));
         fightLive.theirHp -= bd.dmg;
@@ -3306,7 +3335,7 @@
       // the benefit of it.
       var marks = fightMarks();
       if (Math.random() < fightHitChance(lane.speed * (1 + (marks.me.speed || 0)),
-          rival.stats.dexterity * (1 + (marks.them.dexterity || 0)))) {
+          rival.stats.dexterity * (1 + (marks.them.dexterity || 0)), lane.accuracy)) {
         var d = fightDamage(lane.strength, lane.damage, rival.stats.defense,
           (ITEMS[rival.armor] || {}).armor || 0, armourShare(s, "them"));
         fightLive.theirHp -= d.dmg;
@@ -3641,6 +3670,17 @@
       var theirDex = rival.stats.dexterity;
       var theirSpd = rival.stats.speed;
       var myWeapon = ITEMS[p.equipped.weapon] || { damage: 0 };
+      // The instant scrap swings one lane: the ready lane with the most damage,
+      // which is where the shop weapon sits when one is equipped. Its gear perk
+      // is what this fight uses, exactly as the turn-by-turn screen would.
+      var myLanes = fightLanes(s), myLane = null;
+      for (var li = 0; li < myLanes.length; li++) {
+        var cand = myLanes[li];
+        if (!cand.ready || cand.throw) continue;
+        if (!myLane || (cand.damage || 0) > (myLane.damage || 0)) myLane = cand;
+      }
+      var myDamage = myLane ? (myLane.damage || 0) : (myWeapon.damage || 0);
+      var myAccuracy = myLane ? (myLane.accuracy || 0) : 0;
       var myArmor = ITEMS[p.equipped.armor] || { armor: 0 };
       var theirWeapon = ITEMS[rival.weapon] || { damage: 0 };
       var theirMaxHp = rival.hp || 110;
@@ -3658,7 +3698,10 @@
         hpAt.push({ you: Math.max(0, Math.round(myHp)), them: Math.max(0, Math.round(theirHp)) });
       }
 
-      function hitChance(spd, dex) { return clamp(0.55 + ((spd - dex) / Math.max(1, spd + dex)) * 0.4, 0.2, 0.94); }
+      function hitChance(spd, dex, acc) {
+        var mine = spd + (acc || 0);
+        return clamp(0.55 + ((mine - dex) / Math.max(1, mine + dex)) * 0.4, 0.2, 0.94);
+      }
       function damage(str, weapon, def, armour) {
         var raw = str * 1.15 + weapon * 2.2;
         var crit = Math.random() < 0.12;
@@ -3683,10 +3726,10 @@
             var haze = smokeTurns > 0;
             var hazeBuff = haze ? TEMP_BUFFS.smoke : null;
             if (Math.random() < hitChance(pSpd * buffFactor(hazeBuff, "me", "speed"),
-                theirDex * buffFactor(hazeBuff, "them", "dexterity"))) {
+                theirDex * buffFactor(hazeBuff, "them", "dexterity"), myAccuracy)) {
               // The suit they walked in with stops the same damage here as it
               // does on the screen, so a target is not softer in one path.
-              var r = damage(pStr, myWeapon.damage || 0, rival.stats.defense,
+              var r = damage(pStr, myDamage, rival.stats.defense,
                 (ITEMS[rival.armor] || {}).armor || 0);
               theirHp -= r.dmg;
               note("You hit " + rival.name + " for " + r.dmg + (r.crit ? " (critical)" : "") + ".");
@@ -4753,6 +4796,7 @@
       made: function (key) { return gearMade(state, key); },
       refund: function (serial) { var p = gearPiece(state, serial); return p ? gearRefund(p) : 0; },
       bonus: function () { return gearBonus(state); },
+      armour: function () { return armourRating(state); },
       price: function (id) { return itemPrice(state, id); },
       have: function (id) { return qtyOf(state, id); },
       dest: function (id) { return { have: destHave(state, id), nextMs: destNextMs(state, id) }; }
@@ -4771,9 +4815,12 @@
       // hands the fight to the server, so both are readable from outside.
       maxLife: function () { return maxLife(state); },
       lanes: function () { return fightLanes(state); },
+      // What a group room needs is the rating itself: the worn armory pieces
+      // plus any shop suit, which the server reads as the cut on every hit.
       armor: function () {
         var a = ITEMS[state.player.equipped.armor];
-        return { name: a ? a.name : "No armour", armor: a ? (a.armor || 0) : 0 };
+        var rating = Math.round((armourRating(state) + ((a && a.armor) || 0)) * 10) / 10;
+        return { name: rating > 0 ? (a ? a.name : "Armory gear") : "No armour", armor: rating };
       },
       item: function (id) {
         var it = ITEMS[id];
@@ -6149,7 +6196,7 @@
     return n;
   }
   function summary() {
-    var m = merc(), a = api(), bonus = (a && a.bonus) ? a.bonus() : null;
+    var m = merc(), a = api();
     var html = '<div class="rift-sum">' +
       '<div><span class="eyebrow">Mercenary Coins</span><strong>' + (m.coins || 0) + "</strong></div>" +
       '<div><span class="eyebrow">Manifests exchanged</span><strong>' + (m.sets || 0) + "</strong></div>" +
@@ -6158,13 +6205,10 @@
       '<div><span class="eyebrow">Weapon lanes</span><strong>' + wornWeapons() + "/3</strong></div>" +
       '<div><span class="eyebrow">Armour slots</span><strong>' + wornSlots() + "/6</strong></div>" +
     "</div>";
-    if (bonus && (bonus.strength || bonus.speed || bonus.defense || bonus.dexterity)) {
-      html += '<p class="note rift-equipped">Equipped: ' +
-        [(bonus.strength ? pct(bonus.strength * 100) + " strength" : ""),
-         (bonus.speed ? pct(bonus.speed * 100) + " speed" : ""),
-         (bonus.defense ? pct(bonus.defense * 100) + " defence" : ""),
-         (bonus.dexterity ? pct(bonus.dexterity * 100) + " dexterity" : "")].filter(Boolean).join(" \u00b7 ") +
-      "</p>";
+    var armour = a && a.armour ? a.armour() : 0;
+    if (armour > 0) {
+      html += '<p class="note rift-equipped">Equipped: ' + armour + " armour rating \u00b7 " +
+        Math.round(armourShare(st(), "me") * 100) + "% off every hit</p>";
     }
     return html;
   }
@@ -6216,8 +6260,8 @@
     var eq = merc().equipped || {};
     var on = eq[slotOf(g)] === p.serial;
     var stats = g.slot === "armor"
-      ? pct(g.defense) + " defence \u00b7 " + pct(g.dexterity) + " dexterity"
-      : pct(g.strength) + " strength \u00b7 " + pct(g.speed) + " speed";
+      ? (g.armor || 0) + " armour"
+      : g.accuracy + " accuracy \u00b7 " + g.damage + " damage";
     return '<div class="row rift-piece" style="--gc:' + tier.color + '">' +
       '<div class="rift-art is-sm">' + art(p.key) + "</div>" +
       '<div class="row-main"><div class="rift-gname">' + esc(g.name) + '<span class="rift-dot" style="background:' + tier.color + '"></span></div>' +
@@ -6256,8 +6300,8 @@
     var have = merc().coins || 0;
     var closed = made >= cap;
     var stats = g.slot === "armor"
-      ? pct(g.defense) + " defence \u00b7 " + pct(g.dexterity) + " dexterity"
-      : pct(g.strength) + " strength \u00b7 " + pct(g.speed) + " speed";
+      ? (g.armor || 0) + " armour"
+      : g.accuracy + " accuracy \u00b7 " + g.damage + " damage";
     var n = owned(key);
     return '<div class="rift-card' + (closed ? " is-closed" : "") + '" style="--gc:' + tier.color + '">' +
       '<div class="rift-art">' + art(key) + "</div>" +
@@ -6306,13 +6350,13 @@
     for (i = 0; i < tiers.length; i++) cards += gearCard("a_" + aslot + "_" + tiers[i].id);
     return '<section class="panel"><header class="panel-head"><div>' +
         '<h2 class="panel-title">Armory</h2>' +
-        '<p class="panel-sub">Defence and dexterity, by tier. Six slots, five tiers each.</p></div></header>' +
+        '<p class="panel-sub">Armour rating, by tier. Six slots, five tiers each.</p></div></header>' +
       '<div class="panel-body">' +
         '<div class="rift-slots">' + tabs + "</div>" +
         ownedBlock(true) +
         '<div class="rift-grid">' + cards + "</div>" +
-        '<p class="note rift-foot">One piece per slot, six slots, and the six weights add up to one whole tier: a full red suit is +13.2% defence and +8.8% dexterity, ' +
-        'the same as a single plate used to be, but it takes six commissions to get there. The coat carries a quarter of the tier, the chest a quarter, the helmet and trousers a sixth each, and the gloves and boots a tenth each. Every piece is drawn as the thing itself on a bare canvas \u2014 the glow sits on the silhouette.</p>' +
+        '<p class="note rift-foot">One piece per slot, six slots, and the six weights add up to one whole tier: a full red suit is 60 armour, 60% off every hit that lands, ' +
+        'the same as a single plate used to give, but it takes six commissions to get there. The coat carries a quarter of the tier, the chest a quarter, the helmet and trousers a sixth each, and the gloves and boots a tenth each. Every piece is drawn as the thing itself on a bare canvas \u2014 the glow sits on the silhouette.</p>' +
         '<p class="note rift-foot">Gear never sells for cash. Trading a piece back returns coins \u2014 70% of what it cost, rising to 120% for a piece that has won 300 fights in your hands.</p>' +
       "</div></section>";
   }

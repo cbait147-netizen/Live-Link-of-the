@@ -228,10 +228,18 @@ const merc = () => w.__rift.mercenary;
   const held = st().merc.gear[0];
   await act("equipGear", { serial: held.serial });
   const bonus = merc().bonus();
-  ok("an equipped weapon grants strength and speed",
-    bonus.strength > 0 && bonus.speed > 0,
+  ok("an equipped weapon no longer grants strength or speed",
+    bonus.strength === 0 && bonus.speed === 0,
     "+" + Math.round(bonus.strength * 1000) / 10 + "% strength, +" + Math.round(bonus.speed * 1000) / 10 + "% speed");
-  ok("the gear bonus is a percentage on top of the trained stat, not a replacement",
+  const laneOf = (lane) => w.__rift.fight.lanes().find((l) => l.lane === lane);
+  const heldGear = merc().gear[held.key];
+  const heldLane = laneOf(heldGear.kind);
+  ok("an equipped weapon lends its lane flat accuracy and damage instead",
+    heldLane && heldLane.accuracy === heldGear.accuracy &&
+      heldLane.damage >= heldGear.damage,
+    heldLane ? heldLane.accuracy + " accuracy, " +
+      heldLane.damage + " damage in the " + heldGear.kind + " lane" : "no lane");
+  ok("the trained stat itself is untouched",
     st().player.battle.strength === 10, "base strength still 10");
 
   /* The three weapon lanes are worn together: a long gun, a short gun and a
@@ -252,12 +260,28 @@ const merc = () => w.__rift.mercenary;
       st().merc.equipped.short === lanes.short &&
       st().merc.equipped.melee === lanes.melee,
     ["long", "short", "melee"].map((k) => (st().merc.equipped[k] ? k : "-")).join("/"));
-  const three = merc().bonus();
   const red = (kind) => merc().gear["w_" + kind + "_red"];
-  ok("all three lanes stack into one stat total",
-    three.strength > bonus.strength &&
-      Math.abs(three.strength - (red("long").strength + red("short").strength + red("melee").strength) / 100) < 0.002,
-    "+" + Math.round(three.strength * 1000) / 10 + "% strength from three lanes");
+  const perkOf = (kind) => {
+    const lane = laneOf(kind);
+    return lane ? { accuracy: lane.accuracy, damage: lane.damage } : null;
+  };
+  ok("each of the three lanes carries its own weapon's accuracy and damage",
+    ["long", "short", "melee"].every((kind) => {
+      const perk = perkOf(kind);
+      return perk && perk.accuracy === red(kind).accuracy && perk.damage >= red(kind).damage;
+    }),
+    ["long", "short", "melee"].map((kind) => {
+      const perk = perkOf(kind);
+      return kind + " " + (perk ? perk.accuracy + "/" + perk.damage : "-");
+    }).join(" "));
+  ok("three worn weapons still add nothing to the trained stats",
+    merc().bonus().strength === 0 && merc().bonus().speed === 0,
+    "+" + Math.round(merc().bonus().strength * 1000) / 10 + "% strength");
+  ok("a lower tier weapon carries lower accuracy and damage",
+    merc().gear.w_melee_green.accuracy < red("melee").accuracy &&
+      merc().gear.w_melee_green.damage < red("melee").damage,
+    merc().gear.w_melee_green.accuracy + "/" + merc().gear.w_melee_green.damage + " vs " +
+      red("melee").accuracy + "/" + red("melee").damage);
 
   const swapped = await act("buyGear", { key: "w_long_green" });
   await act("equipGear", { serial: swapped.result.piece.serial });
@@ -274,7 +298,7 @@ const merc = () => w.__rift.mercenary;
      split across a suit, so it takes six commissions to wear a red set. */
   click($$("#rift-armory-page [data-tab]").find((b) => b.textContent.trim() === "Armory"));
   await wait(150);
-  ok("the Armory tab exists beside Weapons", /Armory/.test(page()) && /defence and dexterity/i.test(page()),
+  ok("the Armory tab exists beside Weapons", /Armory/.test(page()) && /armour rating/i.test(page()),
     page().slice(0, 50));
   const aslots = $$("#rift-armory-page [data-aslot]").map((b) => b.textContent.trim());
   ok("the armory splits into the suit, helmet, chest, gloves, boots and trousers",
@@ -338,13 +362,15 @@ const merc = () => w.__rift.mercenary;
   ok("all six red pieces can be commissioned", Object.keys(wear).length === 6,
     Object.keys(wear).length + "/6");
 
-  const armorBefore = merc().bonus();
+  const armourBefore = merc().armour();
   for (const kind in wear) await act("equipGear", { serial: wear[kind] });
-  const suit = merc().bonus();
-  const d1 = Math.round((suit.defense - armorBefore.defense) * 1000) / 10;
-  const x1 = Math.round((suit.dexterity - armorBefore.dexterity) * 1000) / 10;
-  ok("a full red suit is the whole tier: 13.2% defence and 8.8% dexterity",
-    Math.abs(d1 - 13.2) < 0.2 && Math.abs(x1 - 8.8) < 0.2, "+" + d1 + "% defence, +" + x1 + "% dexterity");
+  const suit = Math.round((merc().armour() - armourBefore) * 10) / 10;
+  ok("a full red suit is the whole tier: 60 armour, 60% off every hit",
+    Math.abs(suit - 60) < 0.2 && w.__rift.fight.armour() === 60,
+    suit + " armour, " + w.__rift.fight.armour() + "% cut");
+  ok("armour no longer adds a percentage to the trained stats",
+    merc().bonus().defense === 0 && merc().bonus().dexterity === 0,
+    "+" + Math.round(merc().bonus().defense * 1000) / 10 + "% defence");
   ok("the six armour slots are worn at once", wornSlotCount() === 6, wornSlotCount() + "/6 worn");
 
   // one ring per slot: a second helmet takes the first one off

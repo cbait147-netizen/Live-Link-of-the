@@ -32,8 +32,9 @@ const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const round = (n) => Math.round(n);
 
 /* The game's own dice, so a group round and a solo round agree. */
-export function hitChance(spd, dex) {
-  return clamp(0.55 + ((spd - dex) / Math.max(1, spd + dex)) * 0.4, 0.2, 0.94);
+export function hitChance(spd, dex, acc) {
+  const mine = spd + (+acc || 0);
+  return clamp(0.55 + ((mine - dex) / Math.max(1, mine + dex)) * 0.4, 0.2, 0.94);
 }
 
 /* Torn's body table, at the game's own scale: a clean body shot is the
@@ -112,6 +113,7 @@ function lanesOf(raw) {
       label: String(l.label || l.lane),
       name: String(l.name || "Empty"),
       damage: +l.damage || 0,
+      accuracy: +l.accuracy || 0,
       strength: +l.strength || 1,
       speed: +l.speed || 1,
       ready: !!l.ready,
@@ -238,7 +240,7 @@ function swing(state, seat, lane, rnd) {
     say(state, seat.name + " throws the " + lane.name + ". " + enemy.name + " loses sight of the fight.", "throw");
     return;
   }
-  if (rnd() < hitChance(lane.speed, enemy.stats.dexterity * onHim)) {
+  if (rnd() < hitChance(lane.speed, enemy.stats.dexterity * onHim, lane.accuracy)) {
     const d = damage(lane.strength, lane.damage, enemy.stats.defense * onHim, enemy.armor.armor, rnd);
     enemy.hp = Math.max(0, enemy.hp - d.dmg);
     say(state, seat.name + " swings the " + lane.name + " into " + d.label + " of " + enemy.name +

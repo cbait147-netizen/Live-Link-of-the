@@ -282,10 +282,19 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   const longGear = w.__rift.mercenary.gear[keys[0]];
   const shortGear = w.__rift.mercenary.gear[keys[1]];
   const meleeGear = w.__rift.mercenary.gear[keys[2]];
-  const wantStr = Math.round((longGear.strength + shortGear.strength + meleeGear.strength)) / 100;
-  expect("the three lanes stack their stats instead of taking turns",
-    Math.abs(bonus.strength - wantStr) < 0.002 && bonus.strength > longGear.strength / 100,
-    "+" + Math.round(bonus.strength * 1000) / 10 + "% strength from three pieces");
+  const raceLanes = w.__rift.fight.lanes();
+  const laneOfKind = (kind) => raceLanes.find((l) => l.lane === kind);
+  const gearPerk = (key, kind) => {
+    const lane = laneOfKind(kind);
+    return !!lane && lane.accuracy === w.__rift.mercenary.gear[key].accuracy &&
+      lane.damage >= w.__rift.mercenary.gear[key].damage;
+  };
+  expect("the three lanes carry their own accuracy and damage instead of a stat share",
+    gearPerk(keys[0], "long") && gearPerk(keys[1], "short") && gearPerk(keys[2], "melee"),
+    raceLanes.map((l) => l.lane + " " + (l.accuracy || 0) + "/" + l.damage).join(" "));
+  expect("and none of them adds a percentage to the trained stats",
+    bonus.strength === 0 && bonus.speed === 0,
+    "+" + Math.round(bonus.strength * 1000) / 10 + "% strength");
 
   await street();
   expect("the target list is back", $$(".row").length > 0, $$(".row").length + " rows");
@@ -338,8 +347,10 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   expect("the stats box carries the lane bonuses into the fight numbers",
     shownStr === Math.round(st().player.battle.strength * (1 + bonus.strength)),
     shownStr + " vs base " + st().player.battle.strength);
-  expect("and it says so, per stat",
-    $$(".rf-side.is-me .rf-stat i").length >= 2, $$(".rf-side.is-me .rf-stat i").map(text).join(" "));
+  // Weapons add accuracy and damage now, not a share of the trained stats, so
+  // nothing may print a percentage over the four figures.
+  expect("and it prints no percentage over the trained stats",
+    $$(".rf-side.is-me .rf-stat i").length === 0, $$(".rf-side.is-me .rf-stat i").map(text).join(" "));
 
   // One box per piece of armour, laid out above the stats: the suit off the
   // shelf, the coat the armory made, then the five set pieces under it. Every
@@ -383,8 +394,9 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
     $$(".rf-side.is-me .rf-armour-set .rf-gearbox-art image").length + " pictures");
   expect("the helmet box names the equipped helmet", /Scrap Helm/.test(text(boxes[1])), text(boxes[1]));
   expect("the chest box names the equipped chest", /Aegis Bastion/.test(text(boxes[2])), text(boxes[2]));
-  expect("each box carries its piece's share of the suit, not the whole suit",
-    /def/.test(text(boxes[1])) && /%/.test(text(boxes[1])), text(boxes[1]));
+  const helmetArmour = Number((text(boxes[1]).match(/ARM ([\d.]+)/) || [])[1]);
+  expect("each box carries its own armour rating, not the whole suit",
+    helmetArmour > 0 && helmetArmour < 10, text(boxes[1]));
   expect("an empty slot says so instead of guessing",
     boxes[3].classList.contains("is-empty") && boxes[5].classList.contains("is-empty") &&
       /Empty/.test(text(boxes[3])), text(boxes[3]));
@@ -526,7 +538,8 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   // one figure and one percentage, and that percentage is only the suit's.
   const gearSpeed = Math.round((w.__rift.mercenary.bonus().speed || 0) * 100);
   expect("a loaded grenade adds no percentage to the boxes",
-    text(effCell("me", "speed")) === "+" + gearSpeed + "%" && !effCell("them", "dexterity") &&
+    (gearSpeed ? text(effCell("me", "speed")) === "+" + gearSpeed + "%" : !effCell("me", "speed")) &&
+      !effCell("them", "dexterity") &&
       !$(".rf-side.is-me .rf-eff-note") && !$(".rf-side.is-them .rf-eff-note"),
     text(effCell("me", "speed")) + " / " +
       (effCell("them", "dexterity") ? text(effCell("them", "dexterity")) : "clean"));
@@ -639,7 +652,8 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
       coverUp
         ? Number(text(effCell("me", "speed")).replace(/[^\d-]/g, "")) > gearNow &&
           Number(text(effCell("them", "dexterity")).replace(/[^\d-]/g, "")) < 0
-        : text(effCell("me", "speed")) === "+" + gearNow + "%" && !effCell("them", "dexterity"),
+        : (gearNow ? text(effCell("me", "speed")) === "+" + gearNow + "%" : !effCell("me", "speed")) &&
+          !effCell("them", "dexterity"),
       (coverUp ? "cover up" : "no cover badge") + ": mine " +
         (effCell("me", "speed") ? text(effCell("me", "speed")) : "none") + ", theirs " +
         (effCell("them", "dexterity") ? text(effCell("them", "dexterity")) : "none") +
@@ -1244,7 +1258,18 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
       await wait(520);
       const lane = $(".rf-side.is-me .rf-gear > .rf-gearbox.is-live");
       if (lane) click(lane);
-      await wait(520);
+      // The log plays its lines one at a time, so read the strips only once both
+      // crits have landed on the screen: a fixed wait reads them mid-animation.
+      const bothCrits = () => {
+        const rows = $$(".rf-rows li").map(text);
+        const mine = $('.rf-side.is-me [data-rf="critDmg"]');
+        const theirs = $('.rf-side.is-them [data-rf="theirCritDmg"]');
+        return rows.filter((t) => /\(critical\)/.test(t) && /^You\b/.test(t)).length > 0 &&
+          rows.filter((t) => /\(critical\)/.test(t) && !/^You\b/.test(t)).length > 0 &&
+          Number((mine && mine.textContent.match(/(\d+)/) || [])[1] || 0) > 0 &&
+          Number((theirs && theirs.textContent.match(/(\d+)/) || [])[1] || 0) > 0;
+      };
+      for (let cw = 0; cw < 25 && !bothCrits(); cw++) await wait(100);
       w.Math.random = realRandom3;
       const critStrip = (side) => text($('.rf-side.is-' + side + ' [data-rf="' + (side === "me" ? "critDmg" : "theirCritDmg") + '"]'));
       // Every crit the log has on one side, as the damage figures it reports.

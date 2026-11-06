@@ -224,19 +224,19 @@ the thing they are there to say.
 A manifest is roughly one red-tier piece, or a green and a blue and change, so
 the first thing a tour buys arrives in the same session.
 
-**Two tabs, and six slots inside the second.** Weapons (strength and speed) has
-three lanes — melee, long range and short range — and all three are worn at
+**Two tabs, and six slots inside the second.** Weapons (accuracy and damage)
+has three lanes — melee, long range and short range — and all three are worn at
 once, so a long gun, a pistol and a blade each keep their own ring and their
-bonuses add up. Armory (defence and dexterity) has six slots — **suit, helmet,
-chest, gloves, boots, trousers** — each with its own five tiers, one piece worn
-per slot at a time. Weapons trade the two stats
-against each other by lane (melee 60/40 towards strength, long range 40/60
-towards speed, short range an even split). Armour splits 60/40 towards defence
-and divides that tier across the suit by weight — suit 25%, chest 25%, helmet
-15%, trousers 15%, boots 10%, gloves 10% — so the six weights add up to exactly
-one whole tier: a full red suit is +13.2% defence and +8.8% dexterity, the same
-22% a single plate gave before it had slots, but six commissions to build
-instead of one.
+perks apply to their own lane. Armory (armour rating) has six slots —
+**suit, helmet, chest, gloves, boots, trousers** — each with its own five tiers,
+one piece worn per slot at a time. Weapons trade the two stats against each
+other by lane (melee leans on damage, long range on accuracy, short range an
+even split). Armour has no stat perk at all: it divides its tier across the
+suit by weight — suit 25%, chest 25%, helmet 15%, trousers 15%, boots 10%,
+gloves 10% — so the six weights add up to exactly one whole tier: green 10,
+blue 20, purple 30, yellow 45, red 60 armour. One armour point is one percent
+off every hit that lands, so a full red suit is 60% off, the same the single
+plate used to give, but six commissions to build instead of one.
 
 The **suit** is the sixth slot and the one that covers the rest: the
 commissioned coat, drawn as a black leather trench with blue seam light, priced
@@ -251,10 +251,17 @@ still there and still reads empty; it is where the shop's next set of armour
 will land once it exists. The armory's six pieces are untouched and are the
 only armour in the game until then.
 
-Tier percentages are 3 / 6 / 10 / 15 / 22, so a red weapon is +22% in total and
-a green is +3%. That is a percentage on top of the stat you trained, and it
-stacks with the shop's weapon damage: gear is an edge in a fight, never a
-replacement for a trained body or a bought gun.
+No gear number is a percentage any more. A weapon's perks are **accuracy**, a
+flat rating read on the same scale as a fighter's speed and added to the
+attacker's side of the speed-and-dexterity roll, and **damage**, a flat number
+added to whatever is swung in that lane. Both climb with the tier, so a lower
+tier is a lower weapon: accuracy runs 350 / 550 / 750 / 1000 / 1300 and damage
+5 / 8 / 13 / 20 / 30 before the lane split, and every new kind or tier is given
+its numbers in `GEAR_TIERS`/`GEAR_KINDS` rather than a share of the trained
+stats. Armour is a rating too: the worn pieces add up, and the total is the cut
+taken off a landed hit, capped at 60%. A weapon stacks with the shop's own
+damage: gear is an edge in a fight, never a replacement for a trained body or a
+bought gun.
 
 The glow sits on the piece, not on the frame around it. Every card carries a
 tier-coloured drop-shadow that follows the drawing's own outline — two stacked

@@ -123,7 +123,7 @@
       },
       armor: a.armor(),
       lanes: a.lanes().map(function (l) {
-        return { lane: l.lane, label: l.label, name: l.name, damage: l.damage, strength: l.strength, speed: l.speed, ready: l.ready, throw: l.throw };
+        return { lane: l.lane, label: l.label, name: l.name, damage: l.damage, accuracy: l.accuracy, strength: l.strength, speed: l.speed, ready: l.ready, throw: l.throw };
       })
     };
   }
