@@ -53,8 +53,8 @@ const card=(d,id)=>{const it=ye[id];if(!it)return null;
   return s.jsxs("button",{type:"button",className:"shop-card",onClick:()=>setPick(id),"aria-label":it.name,children:[
     s.jsx("span",{className:"shop-card-art",children:pic(id)}),
     s.jsxs("span",{className:"shop-card-foot",children:[
-      s.jsxs("span",{className:"shop-card-name",children:[it.name,d.tag?s.jsx("em",{className:"shop-card-tag",children:d.tag}):null]}),
-      s.jsx("span",{className:"shop-card-price",children:W(priceOf(id))})]})]},id)};
+      s.jsx("span",{className:"shop-card-name",children:it.name}),
+      s.jsxs("span",{className:"shop-card-meta",children:[d.tag?s.jsx("em",{className:"shop-card-tag",children:d.tag}):s.jsx("span",{}),s.jsx("span",{className:"shop-card-price",children:W(priceOf(id))})]})]})]},id)};
 const picked=pick?ye[pick]:null;
 const pickedTag=pick?(goods.find(d=>d.id===pick)||{}).tag:null;
 const pickedPrice=pick?priceOf(pick):0;

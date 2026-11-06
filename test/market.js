@@ -124,8 +124,8 @@ const mult = (id) => {
     !!thompsonCard().querySelector('img.shop-art[src="/assets/items/thompson.png"]'),
     thompsonCard().innerHTML.slice(0, 140));
   ok("the box shows the price under it", /\$34,000/.test(thompsonCard().textContent), thompsonCard().textContent);
-  ok("the box is tagged as an SMG", /SMG/.test((thompsonCard().querySelector(".shop-card-name") || {}).textContent || ""),
-    (thompsonCard().querySelector(".shop-card-name") || {}).textContent);
+  ok("the box is tagged as an SMG", /SMG/.test((thompsonCard().querySelector(".shop-card-meta") || {}).textContent || ""),
+    (thompsonCard().querySelector(".shop-card-meta") || {}).textContent);
   ok("the shop page itself has no Buy button",
     !Array.from(w.document.querySelectorAll("button")).some((b) => /^Buy\b/.test(b.textContent.trim())),
     Array.from(w.document.querySelectorAll("button")).map((b) => b.textContent.trim()).filter((t) => /buy/i.test(t)).join(","));

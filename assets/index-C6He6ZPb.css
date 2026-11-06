@@ -11,9 +11,10 @@
 .shop-art{width:100%;height:100%;object-fit:contain;padding:6px;display:block}
 .shop-emoji{font-size:44px;line-height:1}
 .shop-card-foot{display:flex;flex-direction:column;gap:3px;min-width:0}
-.shop-card-name{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-family:"Barlow Condensed",sans-serif;font-size:15px;font-weight:600;letter-spacing:.03em;text-transform:uppercase;line-height:1.15}
+.shop-card-name{display:block;font-family:"Barlow Condensed",sans-serif;font-size:15px;font-weight:600;letter-spacing:.03em;text-transform:uppercase;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .shop-card-tag{font-style:normal;font-size:9.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);border:1px solid var(--line);border-radius:5px;padding:1px 5px}
-.shop-card-price{margin-top:2px;font-size:13px;font-weight:600;color:var(--gold);font-variant-numeric:tabular-nums}
+.shop-card-meta{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:2px}
+.shop-card-price{font-size:13px;font-weight:600;color:var(--gold);font-variant-numeric:tabular-nums}
 .shop-grid-counters{grid-template-columns:repeat(auto-fill,minmax(210px,1fr))}
 .shop-counter{gap:6px}
 .shop-card-sub{color:#9297a3;font-size:12.5px;line-height:1.4}
