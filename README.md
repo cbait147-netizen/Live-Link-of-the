@@ -64,14 +64,13 @@ move together.
 ## The shops tab
 
 The Marketplace's **Shops** tab is a directory of counters, not a shelf. Six
-shops sit on Market Row, each with its own page. The Weapon Shop's long range
-lane already has one gun on it — **The Thompson** — and every other lane is
-still waiting on stock, which is why each empty page says so rather than
-looking broken.
+shops sit on Market Row, each with its own page. The Weapon Shop has stock in
+all three of its lanes — primaries, secondaries and melee — while the other
+counters still say they are empty rather than looking broken.
 
 | counter | layout |
 | --- | --- |
-| Weapon Shop | three tabs: long range / primary, short range / secondary, melee — fifteen primaries in the long lane, fifteen sidearms in the short lane |
+| Weapon Shop | three tabs: long range / primary, short range / secondary, melee — fifteen primaries, fifteen sidearms and fifteen hand weapons |
 | Armor Shop | six tabs: suit, helmet, gloves, chest, boots, trousers |
 | Drugs | one page, no tabs — anything that gives energy |
 | Boosters | one page, no tabs — anything that gives happiness |
@@ -163,6 +162,37 @@ Cutter* at **27 damage** — and the wall respects it: the Desert Eagle tops out
 at 22.5, so a commissioned red sidearm is still the best thing in the lane. As
 with the primaries, accuracy is a flat rating added to the attack roll, not a
 percentage, and the gun's grade is already inside the number on the card.
+
+### The melee wall
+
+The melee tab carries fifteen hand weapons: knives, a machete, a bayonet, a
+kukri, a cricket bat, brass knuckles, a crowbar, a tomahawk, nunchaku, a
+pickaxe, a fire axe and three swords. Same treatment again — a real photograph
+apiece, a grade, damage and accuracy:
+
+| weapon | type | grade | damage | accuracy | price |
+| --- | --- | --- | --- | --- | --- |
+| Fairbairn-Sykes | Knife | Scrap | 7.5 | 30 | $2,600 |
+| Brass knuckles | Knuckles | Scrap | 8 | 24 | $2,200 |
+| Cricket bat | Bat | Scrap | 10.5 | 20 | $3,200 |
+| Machete | Machete | Standard | 14 | 26 | $5,600 |
+| KA-BAR | Knife | Standard | 13 | 36 | $6,500 |
+| Bayonet | Bayonet | Standard | 15 | 32 | $7,400 |
+| Crowbar | Crowbar | Tuned | 16.5 | 28 | $9,800 |
+| Kukri | Kukri | Tuned | 17.5 | 38 | $11,500 |
+| Tomahawk | Axe | Tuned | 19 | 34 | $13,000 |
+| Pickaxe | Pickaxe | Custom | 22 | 20 | $14,500 |
+| Nunchaku | Nunchaku | Custom | 20 | 46 | $16,000 |
+| Fire axe | Axe | Custom | 23.5 | 30 | $18,000 |
+| Wakizashi | Sword | Custom | 22.5 | 54 | $19,500 |
+| Longsword | Sword | Custom | 25.5 | 42 | $23,000 |
+| Katana | Sword | Masterwork | 28.5 | 50 | $31,000 |
+
+The ceiling in this lane is the armory's red melee piece — the *Katana* gear
+piece at **30 damage** — and the wall stops just short of it at 28.5, so a
+commissioned red blade is still the strongest thing you can carry. Melee
+accuracy trades against damage the hard way: the bat and the pickaxe barely
+find the gap, the nunchaku and the katana almost always do.
 
 ### Quality
 

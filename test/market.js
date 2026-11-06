@@ -230,11 +230,45 @@ const mult = (id) => {
   ok("the bought pistol fills the secondary lane",
     shortLane().name === "M1911A1" && shortLane().damage === 15 && shortLane().accuracy === 40,
     JSON.stringify(shortLane()));
+  // ---- fifteen melee weapons, all below the premium melee ceiling
   const meleeBtn = Array.from(w.document.querySelectorAll(".tabs .tab")).find((b) => b.textContent.trim() === laneTabs()[2]);
   if (meleeBtn) meleeBtn.dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
-  await wait(200);
-  ok("the melee lane is still empty", /no stock yet/i.test(page()) &&
-    !Array.from(w.document.querySelectorAll(".shop-card")).some((c) => /The Thompson/.test(c.textContent)));
+  await wait(250);
+  const melee = ["fs", "knuckles", "cricket", "kabar", "machete", "bayonet", "crowbar", "kukri",
+    "tomahawk", "nunchaku", "pickaxe", "fireaxe", "wakizashi", "longsword", "katana"];
+  ok("the melee lane stacks fifteen hand weapons", w.document.querySelectorAll(".shop-card").length === 15,
+    w.document.querySelectorAll(".shop-card").length + " boxes");
+  ok("every melee box carries its own photograph",
+    melee.every((id) => !!w.document.querySelector('.shop-card img.shop-art[src="/assets/items/' + id + '.png"]')),
+    melee.filter((id) => !w.document.querySelector('.shop-card img.shop-art[src="/assets/items/' + id + '.png"]')).join(","));
+  const meleeDamage = melee.map((id) => w.__rift.fight.item(id).damage);
+  ok("no normal melee weapon reaches the premium melee's 30 damage",
+    meleeDamage.every((d) => d > 0 && d < 30), Math.max.apply(null, meleeDamage) + " max");
+  ok("all fifteen melee weapons carry a grade",
+    melee.every((id) => ["Scrap", "Standard", "Tuned", "Custom", "Masterwork"].indexOf(w.__rift.quality.of(id).name) >= 0),
+    melee.map((id) => w.__rift.quality.of(id).name).join(","));
+  ok("a melee weapon is in the melee lane, not the gun lanes",
+    w.__rift.fight.item("katana").lane === "melee" && w.__rift.fight.item("fs").lane === "melee",
+    w.__rift.fight.item("katana").lane + "/" + w.__rift.fight.item("fs").lane);
+  const katanaCard = () => Array.from(w.document.querySelectorAll(".shop-card")).find((c) => /Katana/.test(c.textContent));
+  ok("a sword's box shows its price and tag",
+    /\$31,000/.test(katanaCard().textContent) && /Sword/.test(katanaCard().textContent), katanaCard().textContent);
+  katanaCard().dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
+  await wait(250);
+  ok("the sword's window shows its own numbers",
+    /Damage 28\.5/.test(modalText()) && /Accuracy 50/.test(modalText()) && /\$31,000/.test(modalText()),
+    modalText().slice(0, 150));
+  const katanaBuy = Array.from(w.document.querySelectorAll(".modal button")).find((b) => /^Buy for/.test(b.textContent.trim()));
+  if (katanaBuy) katanaBuy.dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
+  await wait(350);
+  ok("the sword lands in the inventory", (st().player.inventory || []).some((r) => r.id === "katana"),
+    (st().player.inventory || []).map((r) => r.id).join(","));
+  await act("equipItem", { id: "katana" });
+  await act("refresh");
+  const meleeLane = () => (w.__rift.fight.lanes() || []).find((l) => l.lane === "melee") || {};
+  ok("the bought sword fills the melee lane",
+    meleeLane().name === "Katana" && meleeLane().damage === 28.5 && meleeLane().accuracy === 50,
+    JSON.stringify(meleeLane()));
   // ---- the Items page keeps the same two silences
   nav("Items").dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
   await wait(320);

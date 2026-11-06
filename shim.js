@@ -113,6 +113,39 @@
       damage: 17.30769, accuracy: 26.15385, desc: "Gas-operated .50, mostly a very loud statement." },
     mp7: { id: "mp7", name: "HK MP7", cat: "weapon", price: 30000, quality: "masterwork",
       damage: 13.0, accuracy: 38.66667, desc: "Armour-piercing PDW that fits in a shoulder rig." },
+    /* The melee wall: fifteen real hand weapons in the melee lane, graded the
+       same way as the guns and again none of them reaches the armory's red
+       melee piece (30 damage), so a commissioned blade is still the ceiling. */
+    fs: { id: "fs", name: "Fairbairn-Sykes", cat: "weapon", price: 2600, quality: "scrap",
+      damage: 9.375, accuracy: 37.5, desc: "Fairbairn-Sykes fighting knife, balanced for the throat." },
+    knuckles: { id: "knuckles", name: "Brass Knuckles", cat: "weapon", price: 2200, quality: "scrap",
+      damage: 10.0, accuracy: 30.0, desc: "Cast brass, four fingers of bad news." },
+    cricket: { id: "cricket", name: "Cricket Bat", cat: "weapon", price: 3200, quality: "scrap",
+      damage: 13.125, accuracy: 25.0, desc: "Willow cricket bat, taped grip and a long follow-through." },
+    kabar: { id: "kabar", name: "KA-BAR", cat: "weapon", price: 6500, quality: "standard",
+      damage: 13.0, accuracy: 36.0, desc: "US combat knife, clipped point and a stacked leather grip." },
+    machete: { id: "machete", name: "Machete", cat: "weapon", price: 5600, quality: "standard",
+      damage: 14.0, accuracy: 26.0, desc: "Long blade for clearing brush and arguments." },
+    bayonet: { id: "bayonet", name: "Bayonet", cat: "weapon", price: 7400, quality: "standard",
+      damage: 15.0, accuracy: 32.0, desc: "Rifle bayonet with a blood groove and a wire cutter." },
+    crowbar: { id: "crowbar", name: "Crowbar", cat: "weapon", price: 9800, quality: "tuned",
+      damage: 14.34783, accuracy: 24.34783, desc: "Forged steel pry bar, all the weight at the hook." },
+    kukri: { id: "kukri", name: "Kukri", cat: "weapon", price: 11500, quality: "tuned",
+      damage: 15.21739, accuracy: 33.04348, desc: "Nepalese kukri, forward-weighted for a chopping cut." },
+    tomahawk: { id: "tomahawk", name: "Tomahawk", cat: "weapon", price: 13000, quality: "tuned",
+      damage: 16.52174, accuracy: 29.56522, desc: "Throwing tomahawk, hickory handle and a flat poll." },
+    nunchaku: { id: "nunchaku", name: "Nunchaku", cat: "weapon", price: 16000, quality: "custom",
+      damage: 15.38462, accuracy: 35.38462, desc: "Two sticks on a chain, fast in the right hands." },
+    pickaxe: { id: "pickaxe", name: "Pickaxe", cat: "weapon", price: 14500, quality: "custom",
+      damage: 16.92308, accuracy: 15.38462, desc: "Miner's pick, one swing and the fight is over." },
+    fireaxe: { id: "fireaxe", name: "Fire Axe", cat: "weapon", price: 18000, quality: "custom",
+      damage: 18.07692, accuracy: 23.07692, desc: "Fire brigade axe with a pick on the back." },
+    wakizashi: { id: "wakizashi", name: "Wakizashi", cat: "weapon", price: 19500, quality: "custom",
+      damage: 17.30769, accuracy: 41.53846, desc: "Short Japanese sword, drawn and cut in one motion." },
+    longsword: { id: "longsword", name: "Longsword", cat: "weapon", price: 23000, quality: "custom",
+      damage: 19.61538, accuracy: 32.30769, desc: "Two-handed longsword, crossguard and full tang." },
+    katana: { id: "katana", name: "Katana", cat: "weapon", price: 31000, quality: "masterwork",
+      damage: 19.0, accuracy: 33.33333, desc: "Folded katana, single edge and a long curve." },
     rifle: { id: "rifle", name: "AK-47", cat: "weapon", price: 42000, damage: 44, desc: "Loud enough to end an argument." },
     chainsaw: { id: "chainsaw", name: "Chainsaw", cat: "weapon", price: 120000, damage: 72, desc: "Theatre. Expensive, terrifying theatre." },
     /* Armour is a category of its own: a shell worn over the body, not a thing
@@ -1123,7 +1156,10 @@
     reichs: "short", luger: "short", c96: "short", ppk: "short", glock17: "short",
     m9: "short", m1911: "short", cz75: "short", usp: "short", p30l: "short",
     sw19: "short", m712: "short", rem870: "short", deagle: "short", mp7: "short",
-    knife: "melee", bat: "melee", chainsaw: "melee"
+    knife: "melee", bat: "melee", chainsaw: "melee",
+    fs: "melee", knuckles: "melee", cricket: "melee", kabar: "melee", machete: "melee",
+    bayonet: "melee", crowbar: "melee", kukri: "melee", tomahawk: "melee", nunchaku: "melee",
+    pickaxe: "melee", fireaxe: "melee", wakizashi: "melee", longsword: "melee", katana: "melee"
   };
   var SLOT_LABEL = { long: "Primary", short: "Secondary", melee: "Melee" };
   var SLOT_ICON = { long: "w_long", short: "w_short", melee: "w_melee" };
