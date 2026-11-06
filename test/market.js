@@ -90,13 +90,13 @@ const mult = (id) => {
   ok("the screen is called Marketplace", /Marketplace/.test(w.document.body.textContent), w.document.body.textContent.slice(0, 60));
   ok("no sell-to-shops section in the market",
     !tabs.some((t) => /sell/i.test(t)) && !/Sell to shops/.test(w.document.body.textContent), tabs.join(", "));
-  // ---- the Shops tab is a directory of five counters, not a wall of stock
+  // ---- the Shops tab is a directory of six counters, not a wall of stock
   const shopsTab = Array.from(w.document.querySelectorAll("button")).find((b) => /^shops$/i.test(b.textContent.trim()));
   if (shopsTab) shopsTab.dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
   await wait(250);
   const rowsNow = () => Array.from(w.document.querySelectorAll(".row")).map((r) => r.textContent);
-  const counterNames = ["Weapon Shop", "Armor Shop", "Drugs", "Boosters", "Temp Shop"];
-  ok("the shops tab lists the five counters",
+  const counterNames = ["Weapon Shop", "Armor Shop", "Drugs", "Boosters", "Medical", "Temp Shop"];
+  ok("the shops tab lists the six counters",
     counterNames.every((n) => rowsNow().some((t) => t.indexOf(n) === 0)),
     rowsNow().join(" | ").slice(0, 160));
   ok("the old city shop shelves are gone from the tab",
@@ -127,6 +127,14 @@ const mult = (id) => {
   openCounter("Drugs");
   await wait(220);
   ok("drugs is one page with no tabs", laneTabs().length === 0, laneTabs().join(","));
+  backToShops();
+  await wait(180);
+  openCounter("Medical");
+  await wait(220);
+  ok("medical is one page with no tabs", laneTabs().length === 0, laneTabs().join(","));
+  ok("medical covers hospital time and life points",
+    /hospital time/i.test(w.document.body.textContent) && /life points/i.test(w.document.body.textContent));
+
   ok("nothing is on the shelves yet", /no stock yet/i.test(w.document.body.textContent) &&
     /Items will be added later/i.test(w.document.body.textContent));
 

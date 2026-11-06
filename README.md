@@ -63,7 +63,7 @@ move together.
 
 ## The shops tab
 
-The Marketplace's **Shops** tab is a directory of counters, not a shelf. Five
+The Marketplace's **Shops** tab is a directory of counters, not a shelf. Six
 shops sit on Market Row, each with its own page, and none of them stocks
 anything yet — the structure is in place, the goods come later.
 
@@ -73,6 +73,7 @@ anything yet — the structure is in place, the goods come later.
 | Armor Shop | six tabs: suit, helmet, gloves, chest, boots, trousers |
 | Drugs | one page, no tabs — anything that gives energy |
 | Boosters | one page, no tabs — anything that gives happiness |
+| Medical | one page, no tabs — anything that cuts hospital time or restores life points |
 | Temp Shop | one page, no tabs — anything thrown at an enemy in PvP, buffing you or debuffing them |
 
 Every page ends in the same empty state, *no stock yet — items will be added
