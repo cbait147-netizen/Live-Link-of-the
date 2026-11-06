@@ -83,7 +83,7 @@
        pistol and a combat shotgun, all in the short lane. Graded the same way,
        and again none of them reaches the armory's red short-range piece (27
        damage), so premium gear stays the ceiling. */
-    reichs: { id: "reichs", name: "Reichsrevolver M1879", cat: "weapon", price: 3800, quality: "scrap",
+    reichs: { id: "reichs", name: "Reichsrevolver", cat: "weapon", price: 3800, quality: "scrap",
       damage: 10.625, accuracy: 27.5, desc: "Single-action antique revolver, gate-loaded by hand." },
     luger: { id: "luger", name: "Luger P08", cat: "weapon", price: 5400, quality: "scrap",
       damage: 11.875, accuracy: 42.5, desc: "Toggle-locked German sidearm, accurate for its age." },

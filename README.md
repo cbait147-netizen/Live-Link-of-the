@@ -142,7 +142,7 @@ primaries — a real photograph apiece, a grade, damage and accuracy:
 
 | weapon | type | grade | damage | accuracy | price |
 | --- | --- | --- | --- | --- | --- |
-| Reichsrevolver M1879 | Revolver | Scrap | 8.5 | 22 | $3,800 |
+| Reichsrevolver | Revolver | Scrap | 8.5 | 22 | $3,800 |
 | Luger P08 | Pistol | Scrap | 9.5 | 34 | $5,400 |
 | Mauser C96 | Pistol | Scrap | 10.5 | 32 | $6,000 |
 | Walther PPK | Pistol | Standard | 10 | 46 | $7,000 |
