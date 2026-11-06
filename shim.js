@@ -6207,8 +6207,12 @@
     "</div>";
     var armour = a && a.armour ? a.armour() : 0;
     if (armour > 0) {
+      // The cut comes off the published fight API: this page runs in its own
+      // closure and cannot read the game's own armourShare().
+      var cut = window.__rift && window.__rift.fight && window.__rift.fight.armour
+        ? window.__rift.fight.armour() : 0;
       html += '<p class="note rift-equipped">Equipped: ' + armour + " armour rating \u00b7 " +
-        Math.round(armourShare(st(), "me") * 100) + "% off every hit</p>";
+        cut + "% off every hit</p>";
     }
     return html;
   }
@@ -6333,7 +6337,7 @@
         '<div class="rift-slots">' + tabs + "</div>" +
         ownedBlock(false) +
         '<div class="rift-grid">' + cards + "</div>" +
-        '<p class="note rift-foot">Green is the entry piece and red the best a lane ever gets: +22% split across two stats, against a trained body that keeps growing. ' +
+        '<p class="note rift-foot">Green is the entry piece and red the best a lane ever gets: 350 accuracy and 4 damage at the bottom, 1,300 and 24 at the top, against a trained body that keeps growing. ' +
         'Each design opens four commissions, plus one per four manifests exchanged, and every piece costs 10% more than the last of its design \u2014 first come, first paid.</p>' +
       "</div></section>";
   }

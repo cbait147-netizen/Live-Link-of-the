@@ -373,6 +373,13 @@ const merc = () => w.__rift.mercenary;
     "+" + Math.round(merc().bonus().defense * 1000) / 10 + "% defence");
   ok("the six armour slots are worn at once", wornSlotCount() === 6, wornSlotCount() + "/6 worn");
 
+  // The summary line reads the worn cut off the published fight API, so a full
+  // suit is the case that used to throw and leave the page with only its header.
+  click($$("#rift-armory-page [data-tab]").find((b) => b.textContent.trim() === "Armory"));
+  await wait(150);
+  ok("the page still paints with a suit on", /Equipped: 60 armour rating/.test(page()) &&
+    $$("#rift-armory-page .rift-card").length === 5, page().slice(0, 120));
+
   // one ring per slot: a second helmet takes the first one off
   const spareHelm = await act("buyGear", { key: "a_helmet_green" });
   await act("equipGear", { serial: spareHelm.result.piece.serial });
