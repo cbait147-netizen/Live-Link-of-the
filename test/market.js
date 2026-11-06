@@ -116,6 +116,47 @@ const mult = (id) => {
   await wait(220);
   ok("the weapon shop has its three lanes",
     laneTabs().join(",") === "Long Range / Primary,Short Range / Secondary,Melee", laneTabs().join(","));
+
+  // ---- the long range lane stocks The Thompson, and the counter sells it
+  const page = () => w.document.body.textContent;
+  ok("the long range lane lists The Thompson", /The Thompson/.test(page()), page().slice(0, 120));
+  if (process.env.QDBG) console.log("QDBG:" + JSON.stringify(page().slice(page().indexOf("The Thompson") - 20, page().indexOf("The Thompson") + 220)));
+  const thompsonTitle = () => {
+    const row = Array.from(w.document.querySelectorAll(".row")).find((r) => /The Thompson/.test(r.textContent));
+    const t = row && row.querySelector(".row-title");
+    return t ? t.textContent : "";
+  };
+  ok("the row is tagged as an SMG", /The Thompson/.test(thompsonTitle()) && /SMG/.test(thompsonTitle()),
+    thompsonTitle());
+  ok("it shows the asked-for damage and accuracy",
+    /Damage 39\.11/.test(page()) && /Accuracy 49\.93/.test(page()),
+    (page().match(/Damage [\d.]+|Accuracy [\d.]+/g) || []).join(" · "));
+  ok("it carries a quality grade", /Custom quality/.test(page()));
+  const buyBtn = Array.from(w.document.querySelectorAll("button")).find((b) => b.textContent.trim() === "Buy");
+  if (buyBtn) buyBtn.dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
+  await wait(300);
+  ok("the counter sells it", (st().player.inventory || []).some((r) => r.id === "thompson"),
+    (st().player.inventory || []).map((r) => r.id).join(","));
+  await act("equipItem", { id: "thompson" });
+  await act("refresh");
+  const longLane = () => (w.__rift.fight.lanes() || []).find((l) => l.lane === "long") || {};
+  ok("The Thompson swings in the primary lane", longLane().name === "The Thompson", JSON.stringify(longLane()));
+  ok("the lane carries its graded numbers",
+    longLane().damage === 39.11 && longLane().accuracy === 49.93, JSON.stringify(longLane()));
+  ok("quality is the factor behind those numbers",
+    w.__rift.fight.item("thompson").quality === "Custom" && w.__rift.fight.item("thompson").qualityMult === 1.3,
+    JSON.stringify(w.__rift.fight.item("thompson")));
+  ok("standard stock is untouched by the factor",
+    w.__rift.fight.item("knife").quality === "Standard" && w.__rift.fight.item("knife").damage === 5,
+    JSON.stringify(w.__rift.fight.item("knife")));
+  const shortTab = laneTabs()[1];
+  const shortBtn = Array.from(w.document.querySelectorAll(".tabs .tab")).find((b) => b.textContent.trim() === shortTab);
+  if (shortBtn) shortBtn.dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
+  await wait(200);
+  ok("an empty lane still says so", /no stock yet/i.test(page()) &&
+    !Array.from(w.document.querySelectorAll(".row")).some((r) => /The Thompson/.test(r.textContent)));
+  await act("equipItem", { id: "knife" });
+  await act("refresh");
   backToShops();
   await wait(180);
   openCounter("Armor Shop");

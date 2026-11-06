@@ -40,6 +40,12 @@
     bat: { id: "bat", name: "Baseball Bat", cat: "weapon", price: 700, damage: 9, desc: "Aluminium. Dented in the right places." },
     pistol: { id: "pistol", name: "Glock 17", cat: "weapon", price: 4800, damage: 17, desc: "Reliable, unregistered, untraceable." },
     smg: { id: "smg", name: "MP5", cat: "weapon", price: 16000, damage: 29, desc: "Spray and pray, mostly spray." },
+    /* An American blowback SMG with a double-row box magazine that slots in
+       from below. The numbers are the gun at Custom grade: 30.085 damage and
+       38.4077 accuracy off its base, raised by the quality factor to 39.11 and
+       49.93, which is what the counter and the lane show. */
+    thompson: { id: "thompson", name: "The Thompson", cat: "weapon", price: 34000, quality: "custom",
+      damage: 30.085, accuracy: 38.4077, desc: "American blowback SMG, double-row box magazine from below." },
     rifle: { id: "rifle", name: "AK-47", cat: "weapon", price: 42000, damage: 44, desc: "Loud enough to end an argument." },
     chainsaw: { id: "chainsaw", name: "Chainsaw", cat: "weapon", price: 120000, damage: 72, desc: "Theatre. Expensive, terrifying theatre." },
     /* Armour is a category of its own: a shell worn over the body, not a thing
@@ -84,6 +90,40 @@
     za_wine: { id: "za_wine", name: "Pinotage Crate", cat: "collectible", price: 16000, desc: "Six bottles, no export stamp." },
     ch_watch: { id: "ch_watch", name: "Chronograph", cat: "collectible", price: 96000, desc: "Swiss, numbered, on no register anywhere." }
   };
+
+  /* Quality is the lever every weapon and every piece of armour shares: the
+     grade on an item multiplies what it is worth in a fight, so the same
+     design at Custom hits harder, aims straighter and stops more than it does
+     at Standard. Anything without a grade is Standard, so stock added before
+     the grades existed keeps the numbers it always had; the armory's Green-to-
+     Red ladder is its own quality scale and is not counted twice. */
+  var QUALITY = [
+    { id: "scrap", name: "Scrap", mult: 0.8 },
+    { id: "standard", name: "Standard", mult: 1 },
+    { id: "tuned", name: "Tuned", mult: 1.15 },
+    { id: "custom", name: "Custom", mult: 1.3 },
+    { id: "masterwork", name: "Masterwork", mult: 1.5 }
+  ];
+  function qualityGrade(id) {
+    var it = ITEMS[id], grade = it && it.quality, i;
+    for (i = 0; i < QUALITY.length; i++) if (QUALITY[i].id === grade) return QUALITY[i];
+    return QUALITY[1];
+  }
+  function qualityMult(it) {
+    var i;
+    if (!it) return 1;
+    for (i = 0; i < QUALITY.length; i++) if (QUALITY[i].id === it.quality) return QUALITY[i].mult;
+    return 1;
+  }
+  // Base numbers scaled by the grade, to two decimals, so a factor of 1.3 on
+  // 30.08 reads as 39.11 instead of a hidden fraction of a point.
+  function gearStat(it, key) {
+    if (!it) return 0;
+    return Math.round((it[key] || 0) * qualityMult(it) * 100) / 100;
+  }
+  function itemDamage(it) { return gearStat(it, "damage"); }
+  function itemAccuracy(it) { return gearStat(it, "accuracy"); }
+  function itemArmor(it) { return gearStat(it, "armor"); }
 
   var SHOPS = {
     "Bits 'n' Bobs": ["beer", "weed", "sfak", "edrink", "smoke"],
@@ -1009,7 +1049,7 @@
      weapon only says what it is by its category, so the lanes are declared
      here rather than on every item. */
   var WEAPON_CLASS = {
-    rifle: "long", pistol: "short", smg: "short",
+    rifle: "long", thompson: "long", pistol: "short", smg: "short",
     knife: "melee", bat: "melee", chainsaw: "melee"
   };
   var SLOT_LABEL = { long: "Primary", short: "Secondary", melee: "Melee" };
@@ -1124,7 +1164,7 @@
     if (shop) {
       return {
         slot: lane, label: SLOT_LABEL[lane], icon: SLOT_ICON[lane], kind: "shop",
-        name: shop.item.name, note: "DMG " + (shop.item.damage || 0),
+        name: shop.item.name, note: "ACC " + itemAccuracy(shop.item) + " \u00b7 DMG " + itemDamage(shop.item),
         art: "", filled: true, hand: true, extra: ""
       };
     }
@@ -1193,7 +1233,7 @@
     }
     return {
       slot: "coat", label: ARMOUR_LABEL.coat, icon: "armory", kind: "shop", compact: true,
-      name: it.name, note: "ARM " + (it.armor || 0), art: "", filled: true,
+      name: it.name, note: "ARM " + itemArmor(it), art: "", filled: true,
       hand: false, extra: ""
     };
   }
@@ -1276,7 +1316,7 @@
       theirSlots.push({
         slot: SLOT_ORDER[i], label: SLOT_LABEL[SLOT_ORDER[i]], icon: SLOT_ICON[SLOT_ORDER[i]],
         kind: on ? "shop" : "", name: on ? theirs.name : "Empty",
-        note: on ? "DMG " + (theirs.damage || 0) : "not equipped",
+        note: on ? "ACC " + itemAccuracy(theirs) + " \u00b7 DMG " + itemDamage(theirs) : "not equipped",
         art: "", filled: on, hand: on, extra: ""
       });
     }
@@ -1306,10 +1346,10 @@
         weapon: mine ? mine.name : "Bare hands",
         // The lane the shop weapon sits in also carries the armory piece worn
         // there, so its damage is the pair added up, not the gun alone.
-        damage: (mine ? (mine.damage || 0) : 0) +
+        damage: (mine ? itemDamage(mine) : 0) +
           (mine && mine.cat === "weapon" ? laneGearBonus(s, WEAPON_CLASS[mine.id] || "").damage : 0),
         armour: worn ? worn.name : "",
-        armourValue: worn ? (worn.armor || 0) : 0,
+        armourValue: itemArmor(worn),
         stats: me,
         bonus: { strength: gb.strength, defense: gb.defense, speed: gb.speed, dexterity: gb.dexterity },
         effects: buffMarks(buff, "me"),
@@ -1323,9 +1363,9 @@
         energy: 0, maxEnergy: 0,
         power: them.strength + them.defense + them.speed + them.dexterity,
         weapon: theirs ? theirs.name : "Bare hands",
-        damage: theirs ? (theirs.damage || 0) : 0,
+        damage: theirs ? itemDamage(theirs) : 0,
         armour: theirSuit ? theirSuit.name : "",
-        armourValue: theirSuit ? (theirSuit.armor || 0) : 0,
+        armourValue: itemArmor(theirSuit),
         style: (RIVAL_STYLES[rival.style] || RIVAL_STYLES.brawler).label,
         cash: rival.cash || 0, holds: rival.holds || 0,
         status: rival.status, until: rival.until || 0,
@@ -2240,10 +2280,10 @@
     var sum = weights[0] + weights[1] + weights[2] + weights[3];
     // Nobody on the street starts with an AK: hardware tracks what the
     // player is carrying, so fights stay a contest instead of a formality.
-    var mineDmg = (ITEMS[s.player.equipped.weapon] || {}).damage || 5;
+    var mineDmg = itemDamage(ITEMS[s.player.equipped.weapon]) || 5;
     var weapons = Object.keys(ITEMS).filter(function (k) {
       var it = ITEMS[k];
-      return it.cat === "weapon" && it.damage <= mineDmg * 1.15 && it.damage >= mineDmg * 0.45;
+      return it.cat === "weapon" && itemDamage(it) <= mineDmg * 1.15 && itemDamage(it) >= mineDmg * 0.45;
     });
     if (!weapons.length) weapons = ["knife"];
     return {
@@ -2901,11 +2941,11 @@
   function armourShare(s, side) {
     if (side === "them") {
       var suit = ITEMS[(fightLive && fightLive.theirArmour) || ""] || null;
-      return clamp(((suit && suit.armor) || 0) / 100, 0, 0.6);
+      return clamp(itemArmor(suit) / 100, 0, 0.6);
     }
     var pct = armourRating(s) / 100;
     var worn = ITEMS[(s && s.player && s.player.equipped && s.player.equipped.armor) || ""] || null;
-    pct += clamp(((worn && worn.armor) || 0) / 100, 0, 0.3);
+    pct += clamp(itemArmor(worn) / 100, 0, 0.3);
     return clamp(pct, 0, 0.6);
   }
 
@@ -3024,8 +3064,8 @@
       var perk = laneGearBonus(s, lane);
       out.push({
         lane: lane, label: SLOT_LABEL[lane], name: name,
-        damage: (holds ? (hand.damage || 0) : 0) + perk.damage,
-        accuracy: perk.accuracy,
+        damage: (holds ? itemDamage(hand) : 0) + perk.damage,
+        accuracy: perk.accuracy + (holds ? itemAccuracy(hand) : 0),
         strength: strength, speed: speed,
         ready: !!(found || holds), throw: false
       });
@@ -3206,7 +3246,7 @@
     var pDex = p.battle.dexterity * (1 + gb.dexterity) * 0.65 * (1 + (fightMarks().me.dexterity || 0));
     var pDef = p.battle.defense * (1 + gb.defense);
     if (Math.random() < fightHitChance(rival.stats.speed, pDex)) {
-      var t = fightDamage(rival.stats.strength, theirWeapon.damage || 0, pDef, armour.armor || 0,
+      var t = fightDamage(rival.stats.strength, itemDamage(theirWeapon), pDef, itemArmor(armour),
         armourShare(s, "me"));
       fightLive.hp -= t.dmg;
       fightSay(rival.name + " catches you in " + t.label + " for " + t.dmg +
@@ -3295,8 +3335,8 @@
     }
 
     var marks = fightMarks();
-    var t = fightDamage(rival.stats.strength, (ITEMS[rival.weapon] || {}).damage || 0, pDef,
-      (myArmour && myArmour.armor) || 0, armourShare(s, "me"));
+    var t = fightDamage(rival.stats.strength, itemDamage(ITEMS[rival.weapon]), pDef,
+      itemArmor(myArmour), armourShare(s, "me"));
     if (Math.random() < fightHitChance(rival.stats.speed * (1 + (marks.them.speed || 0)),
         pDex * (1 + (marks.me.dexterity || 0)))) {
       fightLive.hp -= t.dmg;
@@ -3337,7 +3377,7 @@
       if (Math.random() < fightHitChance(lane.speed * (1 + (marks.me.speed || 0)),
           rival.stats.dexterity * (1 + (marks.them.dexterity || 0)), lane.accuracy)) {
         var d = fightDamage(lane.strength, lane.damage, rival.stats.defense,
-          (ITEMS[rival.armor] || {}).armor || 0, armourShare(s, "them"));
+          itemArmor(ITEMS[rival.armor]), armourShare(s, "them"));
         fightLive.theirHp -= d.dmg;
         if (d.mult >= 1.5) { fightLive.critDmg = d.dmg; fightLive.critSeq += 1; }
         fightLive.lastPart = d.part;
@@ -3730,7 +3770,7 @@
               // The suit they walked in with stops the same damage here as it
               // does on the screen, so a target is not softer in one path.
               var r = damage(pStr, myDamage, rival.stats.defense,
-                clamp(((ITEMS[rival.armor] || {}).armor || 0) / 100, 0, 0.6));
+                clamp(itemArmor(ITEMS[rival.armor]) / 100, 0, 0.6));
               theirHp -= r.dmg;
               note("You hit " + rival.name + " for " + r.dmg + (r.crit ? " (critical)" : "") + ".");
             } else {
@@ -3738,7 +3778,7 @@
             }
           } else {
             if (Math.random() < hitChance(theirSpd, pDex)) {
-              var t = damage(rival.stats.strength, theirWeapon.damage || 0, pDef, armourShare(s, "me"));
+              var t = damage(rival.stats.strength, itemDamage(theirWeapon), pDef, armourShare(s, "me"));
               myHp -= t.dmg;
               note(rival.name + " hits you for " + t.dmg + (t.crit ? " (critical)" : "") + ".");
             } else {
@@ -4746,6 +4786,15 @@
   // Small hook used by the test harness; the UI never reads it.
   window.__rift = {
     get state() { return state; },
+    // Every weapon and piece of armour is graded; the grade is the multiplier
+    // its damage, accuracy and armour are read through.
+    quality: {
+      grades: QUALITY,
+      of: function (id) {
+        var g = qualityGrade(id);
+        return { name: g.name, mult: g.mult };
+      }
+    },
     // Hospital stays are read in hours now, so the screen and the log use the
     // same wording for them.
     when: function (ms) { return hospitalText(ms); },
@@ -4819,12 +4868,15 @@
       // plus any shop suit, which the server reads as the cut on every hit.
       armor: function () {
         var a = ITEMS[state.player.equipped.armor];
-        var rating = Math.round((armourRating(state) + ((a && a.armor) || 0)) * 10) / 10;
+        var rating = Math.round((armourRating(state) + itemArmor(a)) * 10) / 10;
         return { name: rating > 0 ? (a ? a.name : "Armory gear") : "No armour", armor: rating };
       },
       item: function (id) {
         var it = ITEMS[id];
-        return it ? { name: it.name, damage: it.damage || 0, armor: it.armor || 0 } : null;
+        return it ? {
+          name: it.name, damage: itemDamage(it), accuracy: itemAccuracy(it), armor: itemArmor(it),
+          quality: qualityGrade(id).name, qualityMult: qualityMult(it)
+        } : null;
       },
       itemName: function (id) { return ITEMS[id] ? ITEMS[id].name : String(id || "").replace(/_/g, " "); },
       // The Items page lock asks which items occupy the temp slot rather than

@@ -64,12 +64,14 @@ move together.
 ## The shops tab
 
 The Marketplace's **Shops** tab is a directory of counters, not a shelf. Six
-shops sit on Market Row, each with its own page, and none of them stocks
-anything yet — the structure is in place, the goods come later.
+shops sit on Market Row, each with its own page. The Weapon Shop's long range
+lane already has one gun on it — **The Thompson** — and every other lane is
+still waiting on stock, which is why each empty page says so rather than
+looking broken.
 
 | counter | layout |
 | --- | --- |
-| Weapon Shop | three tabs: long range / primary, short range / secondary, melee |
+| Weapon Shop | three tabs: long range / primary, short range / secondary, melee — the long range lane stocks The Thompson |
 | Armor Shop | six tabs: suit, helmet, gloves, chest, boots, trousers |
 | Drugs | one page, no tabs — anything that gives energy |
 | Boosters | one page, no tabs — anything that gives happiness |
@@ -81,6 +83,34 @@ later*, so a counter is never mistaken for a broken one. The old per-shop
 inventory list is gone from the tab; the shelf, price and buy-back machinery it
 used is untouched underneath and still runs whenever an item is bought from a
 named shop, so adding stock is a content change, not a rebuild.
+
+### The Thompson
+
+An American blowback SMG with a double-row box magazine that slots in from
+below. It sits in the primary lane and on the Weapon Shop's long range tab, and
+the counter sells it for $34,000. Its damage is **39.11** and its accuracy
+**49.93**, both read straight into the fight: the accuracy is added to the
+speed-and-dexterity roll exactly as an armory piece's is, so the gun is a
+genuine upgrade in the hand and not just a card.
+
+### Quality
+
+Every weapon and every piece of armour carries a quality grade, and the grade
+is the multiplier its numbers are read through: `damage`, `accuracy` and
+`armour` are all base value × grade. The grades are **Scrap ×0.8**, **Standard
+×1.0**, **Tuned ×1.15**, **Custom ×1.3** and **Masterwork ×1.5**. A piece with
+no grade is Standard, so everything that existed before the grades keeps the
+exact numbers it always had, and a grade is only ever an upgrade or a deliberate
+downgrade. The Thompson is Custom: its stored base is 30.085 damage and 38.4077
+accuracy, and 1.3× those is the 39.11 / 49.93 the counter shows.
+
+The multiplier is applied in one place — `itemDamage`, `itemAccuracy` and
+`itemArmor` in the shim — and every reader goes through them: the lane a weapon
+is swung in, both sides of the hit roll, the armour cut on each side, the attack
+screen's cards and the group server's copy of a suit. The armory's Green-to-Red
+ladder is its own quality scale and is not multiplied twice. Each row on the
+Items page and each counter shows the grade next to the graded numbers, so a
+piece never reads stronger than it fights.
 
 ## Shop shelves
 
