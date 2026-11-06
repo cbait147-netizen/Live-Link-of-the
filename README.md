@@ -93,6 +93,11 @@ the counter sells it for $34,000. Its damage is **39.11** and its accuracy
 speed-and-dexterity roll exactly as an armory piece's is, so the gun is a
 genuine upgrade in the hand and not just a card.
 
+The row carries the gun's own photograph rather than an icon: the studio shot
+is cut out, padded square, saved as `assets/items/thompson.png` and shipped with
+the site, so the counter and the Items page show the real thing offline instead
+of loading it from someone else's server.
+
 ### Quality
 
 Every weapon and every piece of armour carries a quality grade, and the grade

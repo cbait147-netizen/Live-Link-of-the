@@ -132,6 +132,9 @@ const mult = (id) => {
     /Damage 39\.11/.test(page()) && /Accuracy 49\.93/.test(page()),
     (page().match(/Damage [\d.]+|Accuracy [\d.]+/g) || []).join(" · "));
   ok("it carries a quality grade", /Custom quality/.test(page()));
+  ok("the counter shows the gun's photograph, not a drawing",
+    !!w.document.querySelector('.row img.thumb-art[src="/assets/items/thompson.png"]'),
+    (w.document.querySelector(".row img") || {}).getAttribute ? w.document.querySelector(".row img").getAttribute("src") : "no image");
   const buyBtn = Array.from(w.document.querySelectorAll("button")).find((b) => b.textContent.trim() === "Buy");
   if (buyBtn) buyBtn.dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
   await wait(300);
