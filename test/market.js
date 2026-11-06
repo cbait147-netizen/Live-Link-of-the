@@ -294,6 +294,41 @@ const mult = (id) => {
   await wait(220);
   ok("the armor shop has its six pieces",
     laneTabs().join(",") === "Suit,Helmet,Gloves,Chest,Boots,Trousers", laneTabs().join(","));
+  // ---- fifteen suits on the Suit wall, every one under the premium suit
+  const suits = ["denim", "bomber", "windbreaker", "motoleather", "fieldjacket", "peacoat",
+    "trench", "chorecoat", "parka", "blazer", "frockcoat", "tuxedo", "bespoke", "threepiece", "tailcoat"];
+  ok("the suit wall stacks fifteen coats and suits", w.document.querySelectorAll(".shop-card").length === 15,
+    w.document.querySelectorAll(".shop-card").length + " boxes");
+  ok("every suit box carries its own photograph",
+    suits.every((id) => !!w.document.querySelector('.shop-card img.shop-art[src="/assets/items/' + id + '.png"]')),
+    suits.filter((id) => !w.document.querySelector('.shop-card img.shop-art[src="/assets/items/' + id + '.png"]')).join(","));
+  const suitArmor = suits.map((id) => w.__rift.fight.item(id).armor);
+  ok("no counter suit reaches even the premium suit's green tier",
+    suitArmor.every((a) => a > 0 && a < w.__rift.mercenary.gear.a_coat_green.armor),
+    Math.max.apply(null, suitArmor) + " vs green " + w.__rift.mercenary.gear.a_coat_green.armor);
+  ok("all fifteen suits carry a grade",
+    suits.every((id) => ["Scrap", "Standard", "Tuned", "Custom", "Masterwork"].indexOf(w.__rift.quality.of(id).name) >= 0),
+    suits.map((id) => w.__rift.quality.of(id).name).join(","));
+  ok("a suit is armour, not a weapon",
+    w.__rift.fight.item("denim").armor > 0 && !w.__rift.fight.item("denim").damage &&
+      w.__rift.fight.item("tailcoat").armor > 0 && !w.__rift.fight.item("tailcoat").damage,
+    JSON.stringify(w.__rift.fight.item("tailcoat")));
+  const tailcoatCard = () => Array.from(w.document.querySelectorAll(".shop-card")).find((c) => /Tailcoat/.test(c.textContent));
+  ok("a suit's box shows its price and tag",
+    /\$28,000/.test(tailcoatCard().textContent) && /Suit/.test(tailcoatCard().textContent), tailcoatCard().textContent);
+  tailcoatCard().dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
+  await wait(250);
+  ok("the suit's window shows its own rating",
+    /Armour 7\.2/.test(modalText()) && /\$28,000/.test(modalText()), modalText().slice(0, 150));
+  const tailcoatBuy = Array.from(w.document.querySelectorAll(".modal button")).find((b) => /^Buy for/.test(b.textContent.trim()));
+  if (tailcoatBuy) tailcoatBuy.dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
+  await wait(350);
+  ok("the suit lands in the inventory", (st().player.inventory || []).some((r) => r.id === "tailcoat"),
+    (st().player.inventory || []).map((r) => r.id).join(","));
+  await act("equipItem", { id: "tailcoat" });
+  await act("refresh");
+  ok("the bought suit fills the armour slot", st().player.equipped.armor === "tailcoat",
+    String(st().player.equipped.armor));
   backToShops();
   await wait(180);
   openCounter("Drugs");

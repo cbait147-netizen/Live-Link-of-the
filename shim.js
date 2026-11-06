@@ -154,6 +154,39 @@
        with the armory's pieces, so a suit is an edge and never a licence to
        stand still. The armory's commissioned pieces are armour of this same
        type; they are priced in coins because they are not sold for cash. */
+    /* The suit wall: fifteen real coats and suits, graded like the guns and
+       kept under the armory's green suit (7.5 armour), so a commissioned coat
+       is still the ceiling on what can be bought over a counter. */
+    denim: { id: "denim", name: "Denim Jacket", cat: "armor", price: 700, quality: "scrap",
+      armor: 1.75, desc: "Blue denim trucker jacket, copper rivets and a stiff collar." },
+    bomber: { id: "bomber", name: "Bomber Jacket", cat: "armor", price: 900, quality: "scrap",
+      armor: 2.0, desc: "MA-1 bomber, orange lining and a zip sleeve pocket." },
+    windbreaker: { id: "windbreaker", name: "Windbreaker", cat: "armor", price: 1150, quality: "scrap",
+      armor: 2.25, desc: "Nylon shell with a hood folded into the collar." },
+    motoleather: { id: "motoleather", name: "Motorcycle Jacket", cat: "armor", price: 3200, quality: "standard",
+      armor: 2.6, desc: "Asymmetric Perfecto, thick hide and a belt at the hem." },
+    fieldjacket: { id: "fieldjacket", name: "M-65 Field Jacket", cat: "armor", price: 3900, quality: "standard",
+      armor: 2.8, desc: "Olive sateen field jacket with four bellows pockets." },
+    peacoat: { id: "peacoat", name: "Peacoat", cat: "armor", price: 4600, quality: "standard",
+      armor: 3.0, desc: "Heavy melton wool, double-breasted, wide lapels." },
+    trench: { id: "trench", name: "Trench Coat", cat: "armor", price: 7200, quality: "tuned",
+      armor: 3.47826, desc: "Gabardine trench, storm flap and a buckled belt." },
+    chorecoat: { id: "chorecoat", name: "Chore Coat", cat: "armor", price: 8400, quality: "tuned",
+      armor: 3.82609, desc: "French canvas chore coat, three patch pockets and a square hem." },
+    parka: { id: "parka", name: "Parka", cat: "armor", price: 9500, quality: "tuned",
+      armor: 4.0, desc: "Olive fishtail parka, fur hood and a pocket for everything." },
+    blazer: { id: "blazer", name: "Blazer", cat: "armor", price: 14000, quality: "custom",
+      armor: 4.46154, desc: "Single-breasted blazer, notch lapel and patch pockets." },
+    frockcoat: { id: "frockcoat", name: "Frock Coat", cat: "armor", price: 16500, quality: "custom",
+      armor: 4.76923, desc: "Victorian frock coat, full skirt and a velvet collar." },
+    tuxedo: { id: "tuxedo", name: "Tuxedo", cat: "armor", price: 18000, quality: "custom",
+      armor: 4.92308, desc: "Black tie with satin lapels and a single button." },
+    bespoke: { id: "bespoke", name: "Bespoke Suit", cat: "armor", price: 23000, quality: "masterwork",
+      armor: 4.53333, desc: "Cut to the wearer: canvassed front, working cuffs." },
+    threepiece: { id: "threepiece", name: "Three-Piece Suit", cat: "armor", price: 26000, quality: "masterwork",
+      armor: 4.66667, desc: "Worsted three-piece: jacket, waistcoat and a knife-edge crease." },
+    tailcoat: { id: "tailcoat", name: "Tailcoat", cat: "armor", price: 28000, quality: "masterwork",
+      armor: 4.8, desc: "White tie tailcoat, cut away at the waist and lined in silk." },
     jacket: { id: "jacket", name: "Leather Jacket", cat: "armor", price: 900, armor: 6, desc: "Better than skin. Barely." },
     vest: { id: "vest", name: "Kevlar Vest", cat: "armor", price: 8500, armor: 18, desc: "Stops most of the small stuff." },
     riot: { id: "riot", name: "Riot Gear", cat: "armor", price: 35000, armor: 34, desc: "Borrowed from a very unlucky cop." },
@@ -552,10 +585,10 @@
      them climb with the tier, so green is the weakest and red the best, and a
      full suit of a tier is worth that tier's total. */
   var GEAR_TIERS = [
-    { id: "green", name: "Green", armor: 10, acc: 350, dmg: 32, coins: 15, color: "#46c46a" },
-    { id: "blue", name: "Blue", armor: 20, acc: 550, dmg: 38, coins: 30, color: "#4a9dff" },
-    { id: "purple", name: "Purple", armor: 30, acc: 750, dmg: 44, coins: 50, color: "#a86bff" },
-    { id: "yellow", name: "Yellow", armor: 45, acc: 1000, dmg: 50, coins: 75, color: "#ffc447" },
+    { id: "green", name: "Green", armor: 30, acc: 350, dmg: 32, coins: 15, color: "#46c46a" },
+    { id: "blue", name: "Blue", armor: 38, acc: 550, dmg: 38, coins: 30, color: "#4a9dff" },
+    { id: "purple", name: "Purple", armor: 46, acc: 750, dmg: 44, coins: 50, color: "#a86bff" },
+    { id: "yellow", name: "Yellow", armor: 52, acc: 1000, dmg: 50, coins: 75, color: "#ffc447" },
     { id: "red", name: "Red", armor: 60, acc: 1300, dmg: 56, coins: 110, color: "#ff5a4d" }
   ];
 

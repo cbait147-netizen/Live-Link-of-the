@@ -65,13 +65,14 @@ move together.
 
 The Marketplace's **Shops** tab is a directory of counters, not a shelf. Six
 shops sit on Market Row, each with its own page. The Weapon Shop has stock in
-all three of its lanes — primaries, secondaries and melee — while the other
-counters still say they are empty rather than looking broken.
+all three of its lanes — primaries, secondaries and melee — and the Armor Shop's
+suit wall is stocked too; the other counters still say they are empty rather
+than looking broken.
 
 | counter | layout |
 | --- | --- |
 | Weapon Shop | three tabs: long range / primary, short range / secondary, melee — fifteen primaries, fifteen sidearms and fifteen hand weapons |
-| Armor Shop | six tabs: suit, helmet, gloves, chest, boots, trousers |
+| Armor Shop | six tabs: suit, helmet, gloves, chest, boots, trousers — fifteen suits and coats on the suit wall |
 | Drugs | one page, no tabs — anything that gives energy |
 | Boosters | one page, no tabs — anything that gives happiness |
 | Medical | one page, no tabs — anything that cuts hospital time or restores life points |
@@ -193,6 +194,36 @@ piece at **56 damage** — while the wall tops out at 28.5, so even a green
 commission (32) beats the best blade on the wall. Melee
 accuracy trades against damage the hard way: the bat and the pickaxe barely
 find the gap, the nunchaku and the katana almost always do.
+
+### The suit wall
+
+The Armor Shop's **Suit** tab carries fifteen real coats and suits, the same
+way the weapon walls are built: a photograph apiece, a grade, an armour rating
+and a price. A suit is worn over everything else and its rating adds to the
+armory pieces, capped so a shopper cannot buy invulnerability.
+
+| suit | type | grade | armour | price |
+| --- | --- | --- | --- | --- |
+| Denim Jacket | Jacket | Scrap | 1.4 | $700 |
+| Bomber Jacket | Jacket | Scrap | 1.6 | $900 |
+| Windbreaker | Jacket | Scrap | 1.8 | $1,150 |
+| Motorcycle Jacket | Leather | Standard | 2.6 | $3,200 |
+| M-65 Field Jacket | Jacket | Standard | 2.8 | $3,900 |
+| Peacoat | Coat | Standard | 3.0 | $4,600 |
+| Trench Coat | Coat | Tuned | 4.0 | $7,200 |
+| Chore Coat | Coat | Tuned | 4.4 | $8,400 |
+| Parka | Coat | Tuned | 4.6 | $9,500 |
+| Blazer | Suit | Custom | 5.8 | $14,000 |
+| Frock Coat | Coat | Custom | 6.2 | $16,500 |
+| Tuxedo | Suit | Custom | 6.4 | $18,000 |
+| Bespoke Suit | Suit | Masterwork | 6.8 | $23,000 |
+| Three-Piece Suit | Suit | Masterwork | 7.0 | $26,000 |
+| Tailcoat | Suit | Masterwork | 7.2 | $28,000 |
+
+The ceiling is the armory's green suit at 7.5, so the heaviest coat on the wall
+still loses to the cheapest commission — the same rule the weapon lanes keep.
+Armour is a straight percentage: the Tailcoat takes 7.2% off every hit that
+lands, and it stacks with a commissioned suit up to the 60% cap.
 
 ### Quality
 
@@ -393,14 +424,17 @@ one piece worn per slot at a time. Weapons trade the two stats against each
 other by lane (melee leans on damage, long range on accuracy, short range an
 even split). Armour has no stat perk at all: it divides its tier across the
 suit by weight — suit 25%, chest 25%, helmet 15%, trousers 15%, boots 10%,
-gloves 10% — so the six weights add up to exactly one whole tier: green 10,
-blue 20, purple 30, yellow 45, red 60 armour. One armour point is one percent
+gloves 10% — so the six weights add up to exactly one whole tier: green 30,
+blue 38, purple 46, yellow 52, red 60 armour. One armour point is one percent
 off every hit that lands, so a full red suit is 60% off, the same the single
-plate used to give, but six commissions to build instead of one.
+plate used to give, but six commissions to build instead of one. Armour climbs
+the same way weapons do: even the green suit (7.5 rating) out-protects the best
+coat sold over a counter (7.2), so a commission beats cash at every tier.
 
 The **suit** is the sixth slot and the one that covers the rest: the
 commissioned coat, drawn as a black leather trench with blue seam light, priced
-and tiered like every other piece.
+and tiered like every other piece. The Armor Shop's suit wall sells the ones
+you can wear without a commission — see the suit wall below.
 
 The shop's own suits — the leather jacket, the vest, the riot gear, the
 exo-frame — were deleted from the game. Their item definitions are gone, so no
