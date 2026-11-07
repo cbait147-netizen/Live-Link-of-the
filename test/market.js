@@ -68,12 +68,12 @@ const mult = (id) => {
   await act("grantCash");
   const base = 18;
   const p0 = Math.round(base * mult("beer"));
-  await buyFromShop("beer", 10, "Bits 'n' Bobs");
+  await buyFromShop("beer", 10, "Drugs");
   const m1 = mult("beer");
   const p1 = Math.round(base * m1);
   ok("buying raises the price", m1 > 1 && p1 > p0, `${p0} -> ${p1} (x${m1.toFixed(3)})`);
 
-  await buyFromShop("beer", 40, "Bits 'n' Bobs");
+  await buyFromShop("beer", 40, "Drugs");
   const m2 = mult("beer");
   ok("more buying raises it further", m2 > m1, `x${m1.toFixed(3)} -> x${m2.toFixed(3)}`);
   ok("price stays under the ceiling", m2 <= 2.8001, "x" + m2.toFixed(3));
@@ -399,16 +399,16 @@ const mult = (id) => {
     /Items will be added later/i.test(w.document.body.textContent));
 
   // ---- the shelf the counter enforces is still the shelf the shim keeps
-  st().shopStock["Bits 'n' Bobs"].beer = 0;
+  st().shopStock["Drugs"].beer = 0;
   await act("refresh");
-  const emptyShelf = await act("buy", { id: "beer", qty: 1, source: "shop", shop: "Bits 'n' Bobs" });
+  const emptyShelf = await act("buy", { id: "beer", qty: 1, source: "shop", shop: "Drugs" });
   ok("an empty shelf refuses the sale", !!emptyShelf.error && /sold out/i.test(emptyShelf.error),
     emptyShelf.error || "no error");
-  st().shopStock["Bits 'n' Bobs"].beer = 6;
+  st().shopStock["Drugs"].beer = 6;
   await act("refresh");
-  await act("buy", { id: "beer", qty: 1, source: "shop", shop: "Bits 'n' Bobs" });
-  ok("a sale takes one off the shelf", st().shopView["Bits 'n' Bobs"].beer.have === 5,
-    st().shopView["Bits 'n' Bobs"].beer.have + " left of 10");
+  await act("buy", { id: "beer", qty: 1, source: "shop", shop: "Drugs" });
+  ok("a sale takes one off the shelf", st().shopView["Drugs"].beer.have === 5,
+    st().shopView["Drugs"].beer.have + " left of 10");
 
   // ---- selling should make it cheaper
   const beforeSell = mult("beer");
@@ -421,7 +421,7 @@ const mult = (id) => {
     `${each} paid / ${counterOffer(beforeSell)} expected at x${beforeSell.toFixed(3)}`);
 
   const peak = mult("beer");
-  await buyFromShop("beer", 200, "Bits 'n' Bobs");
+  await buyFromShop("beer", 200, "Drugs");
   const restocked = mult("beer");
   await act("sell", { id: "beer", qty: 200 });
   const dumped = mult("beer");
@@ -431,11 +431,11 @@ const mult = (id) => {
 
   // ---- a counter is a dump, not a market: no round trip may pay
   const settleBeer = () => { st().market.beer = { d: 100, s: 100, p: base }; };
-  const restockBeer = (n) => { st().shopStock["Bits 'n' Bobs"].beer = n; };
+  const restockBeer = (n) => { st().shopStock["Drugs"].beer = n; };
   settleBeer(); restockBeer(10); await act("refresh");
 
   const cashBefore = st().player.cash;
-  await act("buy", { id: "beer", qty: 1, source: "shop", shop: "Bits 'n' Bobs" });
+  await act("buy", { id: "beer", qty: 1, source: "shop", shop: "Drugs" });
   const paid = cashBefore - st().player.cash;
   const back = await act("sell", { id: "beer", qty: 1 });
   ok("selling one beer pays half its normal price",
@@ -453,7 +453,7 @@ const mult = (id) => {
     restockBeer(10);
     await act("refresh");
     const before = st().player.cash;
-    const bought = await act("buy", { id: "beer", qty: 1, source: "shop", shop: "Bits 'n' Bobs" });
+    const bought = await act("buy", { id: "beer", qty: 1, source: "shop", shop: "Drugs" });
     const sold = await act("sell", { id: "beer", qty: 1 });
     if (bought.error || sold.error) break;
     cycles++;

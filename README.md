@@ -368,8 +368,8 @@ come back for*, not whether you can shop at all.
 | collectible | 4 | 20m | 1h20m |
 
 Buying drains the shelf it came from, so the same item in two shops has two
-counts — running Bits 'n' Bobs out of small first aid kits leaves the Night
-Pharmacy's shelf untouched. The buy action refuses an order the shelf cannot
+counts — running the Drugs counter out of Xanax leaves the Night Pharmacy's
+shelf untouched. The buy action refuses an order the shelf cannot
 fill ("Only 4 Xanax left on the Night Pharmacy shelf.", *sold out — restocks
 in 8m* when it is empty) instead of silently giving you a partial one, and it
 reads the same `state.shopView` the tick rebuilds, so the shelf a page could

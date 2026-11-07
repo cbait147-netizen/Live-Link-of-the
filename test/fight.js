@@ -462,8 +462,8 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
     /\.rf-duel\{display:grid;grid-template-columns:1fr 1fr;/.test(sheet), "1fr 1fr");
 
   // Cold grenade: two bought, in the bag, still not on the strip.
-  const cold = await ask("buy", { id: "smoke", qty: 2, shop: "Bits 'n' Bobs" });
-  expect("Bits 'n' Bobs stocks the smoke grenade", !cold.error, cold.error || "");
+  const cold = await ask("buy", { id: "smoke", qty: 2, shop: "Night Pharmacy" });
+  expect("Night Pharmacy stocks the smoke grenade", !cold.error, cold.error || "");
   expect("a carried grenade stays out of the temporary box",
     st().player.smoke === 0 && /Empty/.test(text($$(".rf-side.is-me .rf-gear > .rf-gearbox")[3])),
     "smoke " + st().player.smoke);

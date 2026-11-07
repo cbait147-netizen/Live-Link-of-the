@@ -414,10 +414,10 @@
   function itemArmor(it) { return gearStat(it, "armor"); }
 
   var SHOPS = {
-    "Bits 'n' Bobs": ["beer", "weed", "sfak", "edrink", "smoke"],
     "Iron & Oak": ["knife", "bat", "jacket", "vest"],
     "Blackline Arms": ["pistol", "smg", "rifle", "chainsaw", "riot", "exo"],
-    "Night Pharmacy": ["sfak", "fak", "morphine", "blood", "speed", "xanax", "fhc"]
+    "Night Pharmacy": ["sfak", "fak", "morphine", "blood", "speed", "xanax", "fhc", "edrink", "smoke"],
+    "Drugs": ["beer", "weed", "lsd", "speed", "xanax"]
   };
 
   /* Shops keep a shelf, not a bottomless crate. Every item has a cap and a

@@ -75,7 +75,7 @@ const hush = () => st().listings.filter((l) => !l.mine && !l.parked).forEach((l)
   await act("grantCash");
 
   // ---------------------------------------------------------------- items
-  await buyFromShop("beer", 20, "Bits 'n' Bobs");
+  await buyFromShop("beer", 20, "Drugs");
   hush();
   const ask = itemPrice("beer");
   const beforeList = itemPrice("beer");
@@ -93,7 +93,7 @@ const hush = () => st().listings.filter((l) => !l.mine && !l.parked).forEach((l)
 
   // A big lot fills in tranches rather than vanishing all at once.
   await act("buy", { id: "street", qty: 1, source: "shop" });
-  await buyFromShop("sfak", 20, "Bits 'n' Bobs");
+  await buyFromShop("sfak", 20, "Night Pharmacy");
   hush();
   r = await act("listItem", { id: "sfak", qty: 20, price: itemPrice("sfak") });
   due(mine().find((l) => l.itemId === "sfak"));
@@ -104,7 +104,7 @@ const hush = () => st().listings.filter((l) => !l.mine && !l.parked).forEach((l)
   ok("a partial fill pays for what sold", cash() > lotCash, `${money(lotCash)} -> ${money(cash())}`);
 
   // An absurd ask sits on the shelf.
-  await buyFromShop("beer", 5, "Bits 'n' Bobs");
+  await buyFromShop("beer", 5, "Drugs");
   hush();
   r = await act("listItem", { id: "beer", qty: 5, price: itemPrice("beer") * 3 });
   const dreamer = mine().find((l) => l.unitPrice > itemPrice("beer") * 2);

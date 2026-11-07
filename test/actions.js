@@ -248,12 +248,12 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   r = await act("buy", { id: "morphine", qty: 1, source: "shop", shop: "Night Pharmacy" });
   expect("an empty shelf refuses the sale", !!r.error && /is sold out/.test(r.error), r.error || "sold anyway");
   expect("a sold-out shelf says when it restocks", /next one in \d+m/.test(r.error || ""), r.error);
-  const keptOther = shelf("Night Pharmacy", "sfak").have;
-  r = await act("buy", { id: "sfak", qty: shelf("Bits 'n' Bobs", "sfak").have, source: "shop", shop: "Bits 'n' Bobs" });
-  expect("one shop's shelf does not drain another's", !r.error && shelf("Night Pharmacy", "sfak").have === keptOther,
-    r.error || (shelf("Night Pharmacy", "sfak").have + " vs " + keptOther));
-  expect("the shelf remembers what is left", shelf("Bits 'n' Bobs", "sfak").have === 0,
-    JSON.stringify(shelf("Bits 'n' Bobs", "sfak")));
+  const keptOther = shelf("Night Pharmacy", "xanax").have;
+  r = await act("buy", { id: "xanax", qty: shelf("Drugs", "xanax").have, source: "shop", shop: "Drugs" });
+  expect("one shop's shelf does not drain another's", !r.error && shelf("Night Pharmacy", "xanax").have === keptOther,
+    r.error || (shelf("Night Pharmacy", "xanax").have + " vs " + keptOther));
+  expect("the shelf remembers what is left", shelf("Drugs", "xanax").have === 0,
+    JSON.stringify(shelf("Drugs", "xanax")));
   st().shopAt -= 6 * 60000;
   await act("refresh");
   expect("six minutes puts a unit back on the shelf", shelf("Night Pharmacy", "morphine").have === 1,
