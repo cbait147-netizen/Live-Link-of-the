@@ -367,11 +367,10 @@ come back for*, not whether you can shop at all.
 | booster | 8 | 8m | 1h04m |
 | collectible | 4 | 20m | 1h20m |
 
-Buying drains the shelf it came from, so the same item in two shops has two
-counts — running the Drugs counter out of Xanax leaves the Night Pharmacy's
-shelf untouched. The buy action refuses an order the shelf cannot
-fill ("Only 4 Xanax left on the Night Pharmacy shelf.", *sold out — restocks
-in 8m* when it is empty) instead of silently giving you a partial one, and it
+Buying drains the shelf it came from, one shelf per counter. The buy action
+refuses an order the shelf cannot fill ("Only 4 Morphine left on the Night
+Pharmacy shelf.", *sold out — restocks in 5m* when it is empty) instead of
+silently giving you a partial one, and it
 reads the same `state.shopView` the tick rebuilds, so the shelf a page could
 show and the shelf the action enforces cannot disagree.
 Duty-free goods abroad have their own shelves, one per foreign item rather than
@@ -429,8 +428,16 @@ stock in `destStock[id]`, refilled one unit at a time:
 | watch, moose, wine | 3 | 100m |
 | bracelet, sword, lacquer box | 2 | 150-170m |
 | diamond, gold bar, chronograph | 2 | 300m |
+| Xanax | 100 | none — one shipment at midnight |
 
-Buying abroad takes goods off that table and drains *that* table, so the route
+**Xanax is an import and nothing else.** It is off every city counter and off
+the Drugs shelf; the only box of it in the game is on the Swiss table, at
+$150,000, and Switzerland is the longest round trip there is (120 minutes each
+way). That table is not a trickle like the others: a hundred boxes land when the
+day turns, and when the hundredth goes there is nothing there until tomorrow,
+however long the flight took. A player is capped by the bag before the shipment
+is, so a hundred a day is a city limit, not a personal one.
+
 is a rotation around six countries rather than one shelf ground flat. An order
 the table cannot fill is refused ("Only 6 Union Jack Plushie left in United
 Kingdom."). Importing still lifts the home price, but at 0.35 of the old weight:

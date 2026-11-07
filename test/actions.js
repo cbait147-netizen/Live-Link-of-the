@@ -210,9 +210,11 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   expect("sell", !r.error && r.result.cash > 0, r.error);
 
   // Energy from drugs stacks past the property's ceiling and stays there.
-  r = await act("buy", { id: "xanax", qty: 1, source: "shop" });
-  expect("xanax costs 21,000", !r.error && r.result.cost === 21000,
-    r.error || ("cost " + (r.result && r.result.cost)));
+  // Xanax is imported, so no counter in the city carries it any more.
+  const carriers = Object.keys(st().shopView).filter((k) => st().shopView[k].xanax);
+  expect("no city shop stocks xanax", carriers.length === 0, carriers.join(", ") || "none");
+  expect("xanax is a 150,000 import", w.__rift.mercenary.price("xanax") >= 150000,
+    String(w.__rift.mercenary.price("xanax")));
   if (!p().inventory.some((i) => i.id === "xanax")) p().inventory.push({ id: "xanax", qty: 3 });
   p().energy = 140; p().happiness = 0;
   r = await act("useItem", { id: "xanax" });
@@ -248,12 +250,24 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   r = await act("buy", { id: "morphine", qty: 1, source: "shop", shop: "Night Pharmacy" });
   expect("an empty shelf refuses the sale", !!r.error && /is sold out/.test(r.error), r.error || "sold anyway");
   expect("a sold-out shelf says when it restocks", /next one in \d+m/.test(r.error || ""), r.error);
-  const keptOther = shelf("Night Pharmacy", "xanax").have;
-  r = await act("buy", { id: "xanax", qty: shelf("Drugs", "xanax").have, source: "shop", shop: "Drugs" });
-  expect("one shop's shelf does not drain another's", !r.error && shelf("Night Pharmacy", "xanax").have === keptOther,
-    r.error || (shelf("Night Pharmacy", "xanax").have + " vs " + keptOther));
-  expect("the shelf remembers what is left", shelf("Drugs", "xanax").have === 0,
-    JSON.stringify(shelf("Drugs", "xanax")));
+  // The Swiss table is a shipment a day, not a trickle: a hundred land at the
+  // turn of the day and the last one is the last one until tomorrow.
+  const dest = (id) => w.__rift.mercenary.dest(id);
+  expect("Switzerland lands a hundred xanax a day", dest("xanax").have === 100,
+    JSON.stringify(dest("xanax")));
+  st().destStock.xanax.qty = 0;
+  expect("an empty day sells nothing", dest("xanax").have === 0, JSON.stringify(dest("xanax")));
+  expect("and says the wait is until tomorrow", dest("xanax").nextMs > 60 * 60000,
+    dest("xanax").nextMs + "ms");
+  st().destStock.xanax.at -= 24 * 3600000;
+  expect("the next day restocks the table", dest("xanax").have === 100,
+    JSON.stringify(dest("xanax")));
+  p().travel = { phase: "abroad", dest: "switzerland", bag: [], endsAt: 0 };
+  p().cash = 50000000;
+  r = await act("buy", { id: "xanax", qty: 15, source: "abroad" });
+  expect("the Swiss counter sells xanax", !r.error, r.error);
+  expect("and fifteen come off the hundred", dest("xanax").have === 85, JSON.stringify(dest("xanax")));
+  delete p().travel;
   st().shopAt -= 6 * 60000;
   await act("refresh");
   expect("six minutes puts a unit back on the shelf", shelf("Night Pharmacy", "morphine").have === 1,

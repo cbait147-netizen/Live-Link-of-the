@@ -17,6 +17,7 @@
   var SAVE_KEY = "riftcity.save.v2";
   var HOUR = 3600000;
   var MIN = 60000;
+  var DAY = 24 * HOUR;
 
   /* ---------------------------------------------------------------- content
      Exact tables from the app (crimes, items, shops, gyms, jobs, courses,
@@ -353,7 +354,7 @@
     beer: { id: "beer", name: "Beer", cat: "drug", price: 18, nerve: 1, desc: "+1 nerve. Cheap courage." },
     weed: { id: "weed", name: "Cannabis", cat: "drug", price: 400, happiness: 240, desc: "+240 happiness." },
     lsd: { id: "lsd", name: "LSD", cat: "drug", price: 1600, happiness: 380, nerve: 2, desc: "+380 happiness, +2 nerve." },
-    xanax: { id: "xanax", name: "Xanax", cat: "drug", price: 21000, happiness: 500, energy: 500, desc: "+500 happiness, +500 energy." },
+    xanax: { id: "xanax", name: "Xanax", cat: "drug", price: 150000, happiness: 500, energy: 500, desc: "+500 happiness, +500 energy. Only the Swiss counter has it." },
     speed: { id: "speed", name: "Amphetamine", cat: "drug", price: 900, energy: 22, desc: "+22 energy. Your jaw will hurt." },
     edrink: { id: "edrink", name: "Energy Drink", cat: "booster", price: 1100, energy: 15, desc: "+15 energy." },
     /* Priced between the first aid kit and the amphetamine: five attacks is
@@ -416,8 +417,8 @@
   var SHOPS = {
     "Iron & Oak": ["knife", "bat", "jacket", "vest"],
     "Blackline Arms": ["pistol", "smg", "rifle", "chainsaw", "riot", "exo"],
-    "Night Pharmacy": ["sfak", "fak", "morphine", "blood", "speed", "xanax", "fhc", "edrink", "smoke"],
-    "Drugs": ["beer", "weed", "lsd", "speed", "xanax"]
+    "Night Pharmacy": ["sfak", "fak", "morphine", "blood", "speed", "fhc", "edrink", "smoke"],
+    "Drugs": ["beer", "weed", "lsd", "speed"]
   };
 
   /* Shops keep a shelf, not a bottomless crate. Every item has a cap and a
@@ -596,7 +597,7 @@
     { id: "mexico", name: "Mexico", minutes: 32, blurb: "Craft goods and a relaxed customs office.", items: [{ id: "mx_figurine", price: 10268 }, { id: "mx_bracelet", price: 22644 }, { id: "mx_sombrero", price: 7480 }] },
     { id: "japan", name: "Japan", minutes: 55, blurb: "Export-controlled steel and neon.", items: [{ id: "jp_sword", price: 38488 }, { id: "jp_neon", price: 15844 }, { id: "jp_lacquer", price: 25840 }] },
     { id: "southafrica", name: "South Africa", minutes: 95, blurb: "Rough stones with clean paperwork.", items: [{ id: "za_diamond", price: 97852 }, { id: "za_beads", price: 4896 }, { id: "za_wine", price: 10880 }] },
-    { id: "switzerland", name: "Switzerland", minutes: 120, blurb: "A clinic that fixes your head for a fee.", items: [{ id: "ch_gold", price: 154564 }, { id: "ch_watch", price: 65280 }] }
+    { id: "switzerland", name: "Switzerland", minutes: 120, blurb: "A clinic that fixes your head for a fee.", items: [{ id: "ch_gold", price: 154564 }, { id: "ch_watch", price: 65280 }, { id: "xanax", price: 150000 }] }
   ];
 
   /* What is actually on the table when you land abroad. Three or four big
@@ -619,7 +620,11 @@
     za_beads: { cap: 5, every: 60 },
     za_wine: { cap: 3, every: 100 },
     ch_gold: { cap: 2, every: 300 },
-    ch_watch: { cap: 2, every: 300 }
+    ch_watch: { cap: 2, every: 300 },
+    /* One shipment a day rather than a trickle: a hundred boxes land when the
+       day turns, and when the last one goes there is nothing on that table
+       until tomorrow no matter how long you stand there. */
+    xanax: { cap: 100, every: 24 * 60, daily: true }
   };
 
   var MERITS = [
@@ -936,6 +941,9 @@
     if (!row) row = s.destStock[id] = { qty: destStockCfg(id).cap, at: Date.now() };
     return row;
   }
+  // The day a foreign table's shipment belongs to. Whole days since the epoch,
+  // so the shipment lands at midnight whoever is looking.
+  function destDay(ts) { return Math.floor((ts || Date.now()) / DAY); }
   function restockDests(s, now) {
     now = now || Date.now();
     if (!s.destStock) s.destStock = {};
@@ -943,6 +951,10 @@
       if (!Object.prototype.hasOwnProperty.call(DEST_STOCK, id)) continue;
       var cfg = DEST_STOCK[id], row = s.destStock[id];
       if (!row) { s.destStock[id] = { qty: cfg.cap, at: now }; continue; }
+      if (cfg.daily) {
+        if (destDay(row.at) !== destDay(now)) { row.qty = cfg.cap; row.at = now; }
+        continue;
+      }
       if (row.qty >= cfg.cap) { row.qty = cfg.cap; row.at = now; continue; }
       var every = cfg.every * MIN, since = now - (row.at || now);
       var n = Math.floor(since / every);
@@ -960,6 +972,7 @@
   }
   function destNextMs(s, id) {
     var cfg = destStockCfg(id), row = destShelf(s, id);
+    if (cfg.daily) return DAY - (Date.now() % DAY);
     if (row.qty >= cfg.cap) return cfg.every * MIN;
     var passed = Date.now() - (row.at || Date.now());
     return Math.max(0, cfg.every * MIN - (passed % (cfg.every * MIN)));
