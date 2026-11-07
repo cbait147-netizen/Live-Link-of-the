@@ -93,7 +93,7 @@ const hush = () => st().listings.filter((l) => !l.mine && !l.parked).forEach((l)
 
   // A big lot fills in tranches rather than vanishing all at once.
   await act("buy", { id: "street", qty: 1, source: "shop" });
-  await buyFromShop("sfak", 20, "Night Pharmacy");
+  await buyFromShop("sfak", 20, "Medical");
   hush();
   r = await act("listItem", { id: "sfak", qty: 20, price: itemPrice("sfak") });
   due(mine().find((l) => l.itemId === "sfak"));

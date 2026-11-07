@@ -395,7 +395,15 @@ const mult = (id) => {
   ok("medical covers hospital time and life points",
     /hospital time/i.test(w.document.body.textContent) && /life points/i.test(w.document.body.textContent));
 
-  ok("nothing is on the shelves yet", /no stock yet/i.test(w.document.body.textContent) &&
+  ok("the medical counter stocks the four medical items",
+    ["Small First Aid Kit", "First Aid Kit", "Morphine", "Blood Bag"]
+      .every((n) => cardTexts().some((t) => t.indexOf(n) >= 0)),
+    cardTexts().join(" | ").slice(0, 160));
+  backToShops();
+  await wait(180);
+  openCounter("Boosters");
+  await wait(220);
+  ok("an empty counter still says so", /no stock yet/i.test(w.document.body.textContent) &&
     /Items will be added later/i.test(w.document.body.textContent));
 
   // ---- the shelf the counter enforces is still the shelf the shim keeps

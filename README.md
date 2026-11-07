@@ -368,8 +368,8 @@ come back for*, not whether you can shop at all.
 | collectible | 4 | 20m | 1h20m |
 
 Buying drains the shelf it came from, one shelf per counter. The buy action
-refuses an order the shelf cannot fill ("Only 4 Morphine left on the Night
-Pharmacy shelf.", *sold out — restocks in 5m* when it is empty) instead of
+refuses an order the shelf cannot fill ("Only 4 Morphine left on the Medical
+shelf.", *sold out — restocks in 5m* when it is empty) instead of
 silently giving you a partial one, and it
 reads the same `state.shopView` the tick rebuilds, so the shelf a page could
 show and the shelf the action enforces cannot disagree.

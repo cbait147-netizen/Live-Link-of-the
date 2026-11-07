@@ -417,8 +417,9 @@
   var SHOPS = {
     "Iron & Oak": ["knife", "bat", "jacket", "vest"],
     "Blackline Arms": ["pistol", "smg", "rifle", "chainsaw", "riot", "exo"],
-    "Night Pharmacy": ["sfak", "fak", "morphine", "blood", "speed", "fhc", "edrink", "smoke"],
-    "Drugs": ["beer", "weed", "lsd", "speed"]
+    "Night Pharmacy": ["speed", "fhc", "edrink", "smoke"],
+    "Drugs": ["beer", "weed", "lsd", "speed"],
+    "Medical": ["sfak", "fak", "morphine", "blood"]
   };
 
   /* Shops keep a shelf, not a bottomless crate. Every item has a cap and a

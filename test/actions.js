@@ -241,13 +241,13 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
 
   // Shops keep a finite shelf that refills on the clock.
   const shelf = (shop, id) => st().shopView[shop][id];
-  expect("a pharmacy shelf starts full", shelf("Night Pharmacy", "morphine").have === 15,
-    JSON.stringify(shelf("Night Pharmacy", "morphine")));
+  expect("the medical counter starts full", shelf("Medical", "morphine").have === 15,
+    JSON.stringify(shelf("Medical", "morphine")));
   p().cash = 1000000;
-  r = await act("buy", { id: "morphine", qty: 15, source: "shop", shop: "Night Pharmacy" });
-  expect("buying empties the shelf", !r.error && shelf("Night Pharmacy", "morphine").have === 0,
-    r.error || JSON.stringify(shelf("Night Pharmacy", "morphine")));
-  r = await act("buy", { id: "morphine", qty: 1, source: "shop", shop: "Night Pharmacy" });
+  r = await act("buy", { id: "morphine", qty: 15, source: "shop", shop: "Medical" });
+  expect("buying empties the shelf", !r.error && shelf("Medical", "morphine").have === 0,
+    r.error || JSON.stringify(shelf("Medical", "morphine")));
+  r = await act("buy", { id: "morphine", qty: 1, source: "shop", shop: "Medical" });
   expect("an empty shelf refuses the sale", !!r.error && /is sold out/.test(r.error), r.error || "sold anyway");
   expect("a sold-out shelf says when it restocks", /next one in \d+m/.test(r.error || ""), r.error);
   // The Swiss table is a shipment a day, not a trickle: a hundred land at the
@@ -270,12 +270,12 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   delete p().travel;
   st().shopAt -= 6 * 60000;
   await act("refresh");
-  expect("six minutes puts a unit back on the shelf", shelf("Night Pharmacy", "morphine").have === 1,
-    JSON.stringify(shelf("Night Pharmacy", "morphine")));
+  expect("six minutes puts a unit back on the shelf", shelf("Medical", "morphine").have === 1,
+    JSON.stringify(shelf("Medical", "morphine")));
   st().shopAt -= 3 * 3600000;
   await act("refresh");
-  expect("the shelf refills to its cap", shelf("Night Pharmacy", "morphine").have === 15,
-    JSON.stringify(shelf("Night Pharmacy", "morphine")));
+  expect("the shelf refills to its cap", shelf("Medical", "morphine").have === 15,
+    JSON.stringify(shelf("Medical", "morphine")));
   p().cash = 1000000;
 
   // Market
