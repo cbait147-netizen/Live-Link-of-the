@@ -708,7 +708,7 @@
     { part: "foot", mult: 0.35, weight: 5, label: "a foot" }
   ];
   var TRAVEL_COST = 1200, TRAVEL_CAP = 15, TRAVEL_LEVEL = 15, REHAB_COST = 8000;
-  var BAG_CAP = 15, JOB_POINT_MAX = 20;
+  var JOB_POINT_MAX = 20;
 
   /* ------------------------------------------------------------- mercenary
      Travel pays through the player market: you buy abroad at 68% of home
@@ -1428,7 +1428,6 @@
     for (var i = 0; i < GEAR_TIERS.length; i++) if (GEAR_TIERS[i].id === tierId) return i;
     return 0;
   }
-  function pctOf(v) { return (Math.round((v || 0) * 10) / 10) + "%"; }
   function gearArtOf(key) {
     var fn = window.__rift && window.__rift.gearArt;
     return fn ? fn(key) : "";

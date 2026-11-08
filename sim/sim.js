@@ -53,7 +53,7 @@ const ITEM_PRICES = {
   knife: 350, bat: 700, pistol: 4800, smg: 16000, rifle: 42000, chainsaw: 120000,
   jacket: 900, vest: 8500, riot: 35000, exo: 110000,
   sfak: 260, fak: 620, morphine: 1250, blood: 980,
-  beer: 18, weed: 400, lsd: 1600, xanax: 21000, speed: 900, edrink: 1100, fhc: 4500,
+  beer: 18, weed: 400, lsd: 1600, xanax: 150000, speed: 900, edrink: 1100, fhc: 4500,
   uk_plush: 7570, uk_watch: 18920, mx_figurine: 15100, mx_bracelet: 33300,
   ca_syrup: 7420, ca_moose: 14350, jp_sword: 56600, jp_neon: 23300,
   ch_gold: 227300, za_diamond: 143900,
@@ -102,7 +102,8 @@ function makeSim(seed, overrides) {
   }
   async function me() { return (await w.fetch("/api/me")).json(); }
   return {
-    w, st, act, me,
+    w, dom, st, act, me,
+    close() { try { dom.window.close(); } catch (e) { /* already gone */ } },
     advance(ms) { now += ms; },
     now() { return now; },
     setNow(v) { now = v; }
@@ -282,7 +283,7 @@ async function runScenario(cfg) {
       let qty = Math.min(40, Math.ceil(need / 240));
       // The corner shop has a shelf, not a warehouse: take what is on it and
       // come back after the restock.
-      const shelf = st.shopView && st.shopView["Bits 'n' Bobs"] && st.shopView["Bits 'n' Bobs"].weed;
+      const shelf = st.shopView && st.shopView["Drugs"] && st.shopView["Drugs"].weed;
       if (shelf) qty = Math.min(qty, shelf.have);
       if (qty < 1) break;
       if (pl.cash < itemPriceOf(st, "weed") * qty + 3000) break;
@@ -484,7 +485,11 @@ async function runScenario(cfg) {
   return { out, sim };
 }
 
-module.exports = { runScenario, makeSim, wealth, debt, battleTotal, itemValue, deedValue, positionsValue, ITEM_PRICES, PROPERTIES, MIN, HOUR, DAY, WEEK, START };
+module.exports = {
+  runScenario, makeSim, wealth, debt, battleTotal, itemValue, deedValue, positionsValue,
+  ITEM_PRICES, PROPERTIES, MIN, HOUR, DAY, WEEK, START,
+  CRIMES, JOBS, COURSES, FACTIONS, RULES, classify, mulberry32, newLedger
+};
 
 if (require.main === module) {
   (async () => {

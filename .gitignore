@@ -4,3 +4,5 @@ server.pid
 install.log
 dist/
 .venv-cut/
+artifacts/city-shard-*.json
+artifacts/city-shard-*.log
