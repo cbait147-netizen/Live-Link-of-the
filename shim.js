@@ -983,6 +983,22 @@
   var JOB_POINT_MS = 25 * MIN;
   var JOB_PAY_SCALE = 0.6;
 
+  /* ------------------------------------------------------------ the city's cut
+     Money used to flow in and stay in: wages and crime paid out several times
+     what the shelf and the bail desk took back, so a thousand players finished
+     six months sitting on billions. These four drains are what keeps the money
+     supply honest, and every one of them climbs with level so a new player
+     still gets off the ground. */
+  var WAGE_TAX_BASE = 0.10;       // a tenth of every payday, from level 1
+  var WAGE_TAX_STEP = 0.01;       // plus a point for every three levels
+  var WAGE_TAX_MAX = 0.25;
+  var FENCE_CUT = 0.25;           // the fence's share of every crime payout
+  var FENCE_FLOOR = 500;          // takings under this are not worth fencing
+  var LIVING_BASE = 250;          // rent, food and utilities, per game day
+  var LIVING_PER_LEVEL = 550;
+  var VAULT_FEE_WEEKLY = 0.0025;  // on the part of the account above the free line
+  var VAULT_FEE_FREE = 250000;
+
   var FIRST = ["Vex", "Dex", "Rook", "Nyx", "Kade", "Silas", "Mara", "Juno", "Otis", "Wren", "Cato", "Iris", "Bram", "Sable", "Tess", "Enzo", "Rhea", "Milo", "Vera", "Ash"];
   var LAST = ["Marlow", "Kane", "Voss", "Reyes", "McCabe", "Lindqvist", "Doyle", "Okafor", "Prieto", "Novak", "Shaw", "Bellamy", "Ito", "Krause", "Duval", "Serrano", "Mercer", "Hale"];
   var HOF_NAMES = ["Vex Marlow", "Iris Kane", "Cato Voss", "Sable Reyes", "Milo McCabe", "Wren Doyle", "Enzo Okafor", "Nyx Prieto", "Bram Novak", "Rhea Shaw"];
@@ -1707,6 +1723,15 @@
 
 
 
+  // What the city withholds from a day's wages, as a share of the gross.
+  function wageTax(s) {
+    return Math.min(WAGE_TAX_MAX, WAGE_TAX_BASE + WAGE_TAX_STEP * Math.floor(s.player.level / 3));
+  }
+  // Rent, food and the bills, per game day. A bigger name lives in a bigger
+  // flat, so the bill follows the level rather than the wallet.
+  function livingCost(s) {
+    return LIVING_BASE + LIVING_PER_LEVEL * Math.max(1, s.player.level);
+  }
   function bailCost(s) {
     var mins = Math.ceil(Math.max(0, s.player.jailUntil - Date.now()) / MIN);
     return Math.max(100, mins * 10 * Math.max(1, s.player.level));
@@ -2118,6 +2143,7 @@
     if (!b.contacts) b.contacts = [];
     if (typeof b.balance !== "number") b.balance = 0;
     if (!b.lastAccrual) b.lastAccrual = Date.now();
+    if (!b.feeAt) b.feeAt = Date.now();
     if (typeof b.score !== "number") b.score = BANK_SCORE_START;
     if (!b.accountNo) b.accountNo = "RC-" + irnd(1000, 9999) + "-" + irnd(1000, 9999);
     return b;
@@ -2263,6 +2289,23 @@
   function processBank(s) {
     var b = bankOf(s), now = Date.now(), p = s.player;
     bankAccrue(s, now);
+
+    // A vault is not free. Whatever sits above the free line pays a small weekly
+    // fee, which is what stops idle millions from resting there untouched.
+    if (!b.feeAt) b.feeAt = now;
+    var feeRounds = 0;
+    while (b.feeAt + WEEK <= now && feeRounds < 26) {
+      b.feeAt += WEEK;
+      feeRounds++;
+      var chargeable = Math.max(0, b.balance - VAULT_FEE_FREE);
+      var fee = Math.round(chargeable * VAULT_FEE_WEEKLY);
+      if (fee > 0) {
+        b.balance = Math.round((b.balance - fee) * 100) / 100;
+        bankTx(s, "out", "Vault fee", -fee);
+        logEvent(s, "money", "Vault fee: " + fmt(fee) + " taken from your current account.");
+      }
+    }
+    if (b.feeAt > now) b.feeAt = now;
 
     var keep = [];
     for (var i = 0; i < b.loans.length; i++) {
@@ -2491,10 +2534,27 @@
     if (p.payAt && p.payAt <= now) {
       p.payAt = 0;
       if (p.wagesOwed > 0) {
-        p.cash += p.wagesOwed;
-        logEvent(s, "money", "Payday: " + fmt(p.wagesOwed) + " in wages paid out.");
+        var gross = p.wagesOwed, tax = Math.round(gross * wageTax(s));
+        p.cash += gross - tax;
+        logEvent(s, "money", "Payday: " + fmt(gross) + " in wages, " + fmt(tax) + " withheld for city tax.");
       }
       p.wagesOwed = 0;
+    }
+
+    // Living costs: rent, food and the utilities the city never stops billing.
+    // Charged once a game day, out of the current account first and then the
+    // pocket - which is where a landlord would look.
+    p.costAcc = (p.costAcc || 0) + dt;
+    var costDays = 0;
+    while (p.costAcc >= 24 * HOUR && costDays < 8) { p.costAcc -= 24 * HOUR; costDays++; }
+    if (costDays > 0) {
+      var bill = livingCost(s) * costDays;
+      var pool = p.cash + bankOf(s).balance;
+      var paid = Math.min(bill, Math.round(pool));
+      if (paid > 0) {
+        bankTake(s, pool, paid);
+        logEvent(s, "money", "Cost of living: " + fmt(paid) + " for rent, food and utilities.");
+      }
     }
 
     // hospital
@@ -3892,12 +3952,18 @@
       if (success) {
         var cash = Math.round(rnd(crime.cash[0], crime.cash[1]) * (1 + bonus(s, "cash")));
         var xp = Math.round(crime.xp * (1 + bonus(s, "xp")));
+        // The fence who moves the takings takes his share before you see a
+        // cent - but nobody fences a handful of cigarettes, so the small jobs
+        // still pay what they always paid.
+        var cut = cash >= FENCE_FLOOR ? Math.round(cash * FENCE_CUT) : 0;
+        cash -= cut;
         s.player.cash += cash;
         s.player.xp += xp;
         s.player.stats.crimeWins += 1;
         var bust = bustEarn(s, crime);
-        logEvent(s, "money", crime.name + " paid " + fmt(cash) + " and " + xp + " XP. Bust +" + bust.pay + " — " +
+        logEvent(s, "money", crime.name + " paid " + fmt(cash + cut) + " and " + xp + " XP. Bust +" + bust.pay + " — " +
           (bust.up ? "skill up, " : "") + bustProgress(s) + ".");
+        if (cut > 0) logEvent(s, "money", "The fence took " + fmt(cut) + " off the top.");
         var drop = null;
         if (Math.random() < 0.18) {
           var pool = ["beer", "weed", "sfak", "bat", "knife", "edrink"];

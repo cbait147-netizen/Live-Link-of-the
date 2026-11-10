@@ -689,9 +689,15 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   r = await act("work");
   expect("a second shift adds to the wage pool", !r.error && p().cash === payCashBefore && p().wagesOwed > r.result.pay, "owed " + p().wagesOwed);
   const payOwedBefore = p().wagesOwed;
+  // The city withholds a share of every payday: a tenth, plus a point for every
+  // three levels, capped at a quarter.
+  const taxRate = Math.min(0.25, 0.1 + 0.01 * Math.floor(p().level / 3));
+  const withheld = Math.round(payOwedBefore * taxRate);
   p().payAt = Date.now() - 1000;
   await act("refresh");
-  expect("payday pays the pool and clears it", p().cash === payCashBefore + payOwedBefore && p().wagesOwed === 0, "cash " + p().cash + ", owed " + p().wagesOwed);
+  expect("payday pays the pool, withholds the city tax and clears it",
+    p().cash === payCashBefore + payOwedBefore - withheld && p().wagesOwed === 0,
+    "cash " + p().cash + ", owed " + p().wagesOwed + ", withheld " + withheld);
 
   // A save that climbed the old two-point ladder keeps the level it earned.
   p().skills.revive = 12;

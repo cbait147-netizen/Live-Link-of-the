@@ -157,6 +157,10 @@ function battleTotal(s) {
 
 /* Every logEvent text that moves cash, mapped to a faucet/sink category. */
 const RULES = [
+  [/^Payday: \$[\d,]+ in wages, \$([\d,]+) withheld for city tax\./, "tax", -1],
+  [/^Cost of living: \$([\d,]+) for rent, food and utilities\./, "living", -1],
+  [/^The fence took \$([\d,]+) off the top\./, "fence", -1],
+  [/^Vault fee: \$([\d,]+) taken from your current account\./, "vault-fee", -1],
   [/^Worked a shift at .* for \$([\d,]+)\./, "work", 1],
   [/ paid \$([\d,]+) and \d+ XP\./, "crime", 1],
   [/^Sold [\d,]+x .* at \$[\d,]+ each for \$([\d,]+)\./, "market-listing", 1],
