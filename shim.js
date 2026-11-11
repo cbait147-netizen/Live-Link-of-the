@@ -2544,9 +2544,20 @@
     // Living costs: rent, food and the utilities the city never stops billing.
     // Charged once a game day, out of the current account first and then the
     // pocket - which is where a landlord would look.
-    p.costAcc = (p.costAcc || 0) + dt;
+    // County jail covers room and board: the bill pauses for as long as the
+    // player is inside, and the part-day already banked is kept rather than
+    // wiped, so a short stretch does not erase a week of rent. A tick that
+    // crosses the release time counts only the part after it.
+    var costMs = dt;
+    if (p.jailUntil > now) costMs = 0;
+    else if (p.jailUntil > now - dt) costMs = now - p.jailUntil;
+    p.costAcc = (p.costAcc || 0) + costMs;
     var costDays = 0;
-    while (p.costAcc >= 24 * HOUR && costDays < 8) { p.costAcc -= 24 * HOUR; costDays++; }
+    // Nothing is collected while the player is locked up, even a day they
+    // had already banked before the arrest.
+    if (!(p.jailUntil > now)) {
+      while (p.costAcc >= 24 * HOUR && costDays < 8) { p.costAcc -= 24 * HOUR; costDays++; }
+    }
     if (costDays > 0) {
       var bill = livingCost(s) * costDays;
       var pool = p.cash + bankOf(s).balance;

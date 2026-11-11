@@ -4,66 +4,66 @@
  "rows": [
   {
    "cat": "work",
-   "n": 1254524,
-   "in": 3409835004,
+   "n": 1254431,
+   "in": 3413208894,
    "out": 0,
-   "net": 3409835004
+   "net": 3413208894
   },
   {
    "cat": "crime",
-   "n": 210725,
-   "in": 1611202406,
+   "n": 210861,
+   "in": 1611037145,
    "out": 0,
-   "net": 1611202406
+   "net": 1611037145
   },
   {
    "cat": "living",
-   "n": 144000,
+   "n": 110560,
    "in": 0,
-   "out": 633011346,
-   "net": -633011346
+   "out": 465958892,
+   "net": -465958892
   },
   {
    "cat": "tax",
    "n": 179000,
    "in": 0,
-   "out": 426204294,
-   "net": -426204294
+   "out": 426582079,
+   "net": -426582079
   },
   {
    "cat": "fence",
-   "n": 209465,
+   "n": 209584,
    "in": 0,
-   "out": 402679208,
-   "net": -402679208
+   "out": 402635850,
+   "net": -402635850
   },
   {
    "cat": "bail",
-   "n": 31002,
+   "n": 31813,
    "in": 0,
-   "out": 329166840,
-   "net": -329166840
+   "out": 337049520,
+   "net": -337049520
   },
   {
    "cat": "shop",
-   "n": 94658,
+   "n": 94102,
    "in": 0,
-   "out": 306261275,
-   "net": -306261275
+   "out": 306320949,
+   "net": -306320949
   },
   {
    "cat": "bank-interest",
-   "n": 290501,
-   "in": 73863349,
+   "n": 292336,
+   "in": 78596618,
    "out": 0,
-   "net": 73863349
+   "net": 78596618
   },
   {
    "cat": "vault-fee",
-   "n": 16600,
+   "n": 17260,
    "in": 0,
-   "out": 52313411,
-   "net": -52313411
+   "out": 56182555,
+   "net": -56182555
   },
   {
    "cat": "property-buy",
@@ -74,173 +74,68 @@
   },
   {
    "cat": "mission",
-   "n": 4431,
-   "in": 9024000,
+   "n": 4426,
+   "in": 9004000,
    "out": 0,
-   "net": 9024000
+   "net": 9004000
   },
   {
    "cat": "upkeep",
-   "n": 10910,
+   "n": 10958,
    "in": 0,
-   "out": 1540245,
-   "net": -1540245
+   "out": 1547037,
+   "net": -1547037
   },
   {
    "cat": "mug",
-   "n": 154023,
-   "in": 937727,
+   "n": 154118,
+   "in": 950559,
    "out": 0,
-   "net": 937727
+   "net": 950559
   },
   {
    "cat": "mugged",
-   "n": 655,
+   "n": 651,
    "in": 0,
-   "out": 363862,
-   "net": -363862
+   "out": 376694,
+   "net": -376694
   }
  ],
- "grossIn": 5104862486,
- "grossOut": 2163540481,
- "cash": 16557439,
- "bank": 2897034771,
+ "grossIn": 5112797216,
+ "grossOut": 2008653576,
+ "cash": 16609871,
+ "bank": 3059776730,
  "loans": 0,
- "worth": 2953930510,
+ "worth": 3116770735,
  "topEarned": [
   {
-   "idx": 667,
-   "side": 64,
-   "name": "Petra Hayes",
+   "idx": 697,
+   "side": 94,
+   "name": "Dax Ibarra",
    "persona": "grinder",
-   "level": 15,
-   "job": "education:3",
-   "cash": 35810,
-   "bank": 7821565,
-   "loans": 0,
-   "netWorth": 7953861,
-   "earned": 13277284,
-   "spent": 5367684,
-   "battle": 19029,
-   "property": "trailer",
-   "crimes": 490,
-   "fights": 339,
-   "ledger": {
-    "work": {
-     "in": 7512906,
-     "out": 0,
-     "n": 2160
-    },
-    "shop": {
-     "in": 0,
-     "out": 473234,
-     "n": 137
-    },
-    "fence": {
-     "in": 0,
-     "out": 1380897,
-     "n": 489
-    },
-    "crime": {
-     "in": 5523851,
-     "out": 0,
-     "n": 490
-    },
-    "mugged": {
-     "in": 0,
-     "out": 1118,
-     "n": 2
-    },
-    "mission": {
-     "in": 11300,
-     "out": 0,
-     "n": 5
-    },
-    "living": {
-     "in": 0,
-     "out": 1091490,
-     "n": 180
-    },
-    "tax": {
-     "in": 0,
-     "out": 1021252,
-     "n": 179
-    },
-    "mug": {
-     "in": 1792,
-     "out": 0,
-     "n": 339
-    },
-    "property-buy": {
-     "in": 0,
-     "out": 24000,
-     "n": 1
-    },
-    "bank-interest": {
-     "in": 227435,
-     "out": 0,
-     "n": 674
-    },
-    "upkeep": {
-     "in": 0,
-     "out": 3396,
-     "n": 24
-    },
-    "vault-fee": {
-     "in": 0,
-     "out": 184297,
-     "n": 22
-    },
-    "bail": {
-     "in": 0,
-     "out": 1188000,
-     "n": 127
-    }
-   }
-  },
-  {
-   "idx": 757,
-   "side": 154,
-   "name": "Talia Lombard",
-   "persona": "grinder",
-   "level": 15,
+   "level": 16,
    "job": "education:3",
    "cash": 40000,
-   "bank": 7680839,
+   "bank": 8371049,
    "loans": 0,
-   "netWorth": 7810856,
-   "earned": 13189426,
-   "spent": 5416369,
-   "battle": 17585,
+   "netWorth": 8509457,
+   "earned": 13597809,
+   "spent": 5134545,
+   "battle": 20405,
    "property": "trailer",
-   "crimes": 480,
-   "fights": 320,
+   "crimes": 519,
+   "fights": 360,
    "ledger": {
     "work": {
-     "in": 7482414,
+     "in": 7328376,
      "out": 0,
      "n": 2160
     },
     "shop": {
      "in": 0,
-     "out": 460634,
+     "out": 483139,
      "n": 133
     },
-    "fence": {
-     "in": 0,
-     "out": 1367239,
-     "n": 480
-    },
-    "crime": {
-     "in": 5468718,
-     "out": 0,
-     "n": 480
-    },
-    "living": {
-     "in": 0,
-     "out": 1093685,
-     "n": 180
-    },
     "mission": {
      "in": 11300,
      "out": 0,
@@ -248,543 +143,28 @@
     },
     "tax": {
      "in": 0,
-     "out": 1015595,
-     "n": 179
-    },
-    "mug": {
-     "in": 411,
-     "out": 0,
-     "n": 320
-    },
-    "property-buy": {
-     "in": 0,
-     "out": 24000,
-     "n": 1
-    },
-    "bank-interest": {
-     "in": 226583,
-     "out": 0,
-     "n": 677
-    },
-    "upkeep": {
-     "in": 0,
-     "out": 3405,
-     "n": 24
-    },
-    "vault-fee": {
-     "in": 0,
-     "out": 183891,
-     "n": 22
-    },
-    "bail": {
-     "in": 0,
-     "out": 1267920,
-     "n": 135
-    }
-   }
-  },
-  {
-   "idx": 687,
-   "side": 84,
-   "name": "Rook Ibarra",
-   "persona": "grinder",
-   "level": 15,
-   "job": "education:3",
-   "cash": 24880,
-   "bank": 7706181,
-   "loans": 0,
-   "netWorth": 7821557,
-   "earned": 12983721,
-   "spent": 5200442,
-   "battle": 18424,
-   "property": "trailer",
-   "crimes": 486,
-   "fights": 330,
-   "ledger": {
-    "work": {
-     "in": 7476810,
-     "out": 0,
-     "n": 2160
-    },
-    "fence": {
-     "in": 0,
-     "out": 1318549,
-     "n": 485
-    },
-    "crime": {
-     "in": 5274368,
-     "out": 0,
-     "n": 486
-    },
-    "shop": {
-     "in": 0,
-     "out": 468908,
-     "n": 131
-    },
-    "mugged": {
-     "in": 0,
-     "out": 1502,
-     "n": 3
-    },
-    "mission": {
-     "in": 11300,
-     "out": 0,
-     "n": 5
-    },
-    "living": {
-     "in": 0,
-     "out": 1081871,
-     "n": 180
-    },
-    "tax": {
-     "in": 0,
-     "out": 1010931,
-     "n": 179
-    },
-    "mug": {
-     "in": 1995,
-     "out": 0,
-     "n": 330
-    },
-    "property-buy": {
-     "in": 0,
-     "out": 24000,
-     "n": 1
-    },
-    "bank-interest": {
-     "in": 219248,
-     "out": 0,
-     "n": 673
-    },
-    "upkeep": {
-     "in": 0,
-     "out": 3384,
-     "n": 24
-    },
-    "vault-fee": {
-     "in": 0,
-     "out": 177457,
-     "n": 22
-    },
-    "bail": {
-     "in": 0,
-     "out": 1113840,
-     "n": 120
-    }
-   }
-  },
-  {
-   "idx": 347,
-   "side": 146,
-   "name": "Dax Lund",
-   "persona": "grinder",
-   "level": 15,
-   "job": "education:3",
-   "cash": 40000,
-   "bank": 7513757,
-   "loans": 0,
-   "netWorth": 7649029,
-   "earned": 12949631,
-   "spent": 5343661,
-   "battle": 20149,
-   "property": "trailer",
-   "crimes": 470,
-   "fights": 356,
-   "ledger": {
-    "work": {
-     "in": 7425108,
-     "out": 0,
-     "n": 2160
-    },
-    "fence": {
-     "in": 0,
-     "out": 1323379,
-     "n": 470
-    },
-    "crime": {
-     "in": 5293247,
-     "out": 0,
-     "n": 470
-    },
-    "shop": {
-     "in": 0,
-     "out": 478919,
-     "n": 131
-    },
-    "mission": {
-     "in": 11300,
-     "out": 0,
-     "n": 5
-    },
-    "living": {
-     "in": 0,
-     "out": 1098775,
-     "n": 180
-    },
-    "tax": {
-     "in": 0,
-     "out": 1009280,
-     "n": 179
-    },
-    "mug": {
-     "in": 280,
-     "out": 0,
-     "n": 356
-    },
-    "property-buy": {
-     "in": 0,
-     "out": 24000,
-     "n": 1
-    },
-    "bank-interest": {
-     "in": 219696,
-     "out": 0,
-     "n": 674
-    },
-    "upkeep": {
-     "in": 0,
-     "out": 3369,
-     "n": 24
-    },
-    "vault-fee": {
-     "in": 0,
-     "out": 177619,
-     "n": 22
-    },
-    "bail": {
-     "in": 0,
-     "out": 1228320,
-     "n": 131
-    }
-   }
-  },
-  {
-   "idx": 547,
-   "side": 145,
-   "name": "Dax Cruz",
-   "persona": "grinder",
-   "level": 15,
-   "job": "education:3",
-   "cash": 40000,
-   "bank": 7372943,
-   "loans": 0,
-   "netWorth": 7492589,
-   "earned": 12938448,
-   "spent": 5473287,
-   "battle": 19363,
-   "property": "trailer",
-   "crimes": 471,
-   "fights": 346,
-   "ledger": {
-    "work": {
-     "in": 7408128,
-     "out": 0,
-     "n": 2160
-    },
-    "shop": {
-     "in": 0,
-     "out": 473908,
-     "n": 135
-    },
-    "fence": {
-     "in": 0,
-     "out": 1323739,
-     "n": 470
-    },
-    "crime": {
-     "in": 5295198,
-     "out": 0,
-     "n": 471
-    },
-    "living": {
-     "in": 0,
-     "out": 1103966,
-     "n": 180
-    },
-    "mission": {
-     "in": 11300,
-     "out": 0,
-     "n": 5
-    },
-    "mugged": {
-     "in": 0,
-     "out": 1207,
-     "n": 2
-    },
-    "tax": {
-     "in": 0,
-     "out": 1010750,
-     "n": 179
-    },
-    "mug": {
-     "in": 1783,
-     "out": 0,
-     "n": 346
-    },
-    "property-buy": {
-     "in": 0,
-     "out": 24000,
-     "n": 1
-    },
-    "bank-interest": {
-     "in": 222039,
-     "out": 0,
-     "n": 666
-    },
-    "upkeep": {
-     "in": 0,
-     "out": 3379,
-     "n": 24
-    },
-    "vault-fee": {
-     "in": 0,
-     "out": 180178,
-     "n": 22
-    },
-    "bail": {
-     "in": 0,
-     "out": 1352160,
-     "n": 142
-    }
-   }
-  },
-  {
-   "idx": 17,
-   "side": 17,
-   "name": "Petra Marlow",
-   "persona": "grinder",
-   "level": 15,
-   "job": "education:3",
-   "cash": 39556,
-   "bank": 7343830,
-   "loans": 0,
-   "netWorth": 7469296,
-   "earned": 12666251,
-   "spent": 5230635,
-   "battle": 17844,
-   "property": "trailer",
-   "crimes": 445,
-   "fights": 326,
-   "ledger": {
-    "work": {
-     "in": 7460994,
-     "out": 0,
-     "n": 2160
-    },
-    "fence": {
-     "in": 0,
-     "out": 1244189,
-     "n": 444
-    },
-    "crime": {
-     "in": 4976955,
-     "out": 0,
-     "n": 445
-    },
-    "shop": {
-     "in": 0,
-     "out": 464873,
-     "n": 132
-    },
-    "mugged": {
-     "in": 0,
-     "out": 627,
-     "n": 2
-    },
-    "mission": {
-     "in": 11300,
-     "out": 0,
-     "n": 5
-    },
-    "living": {
-     "in": 0,
-     "out": 1068550,
-     "n": 180
-    },
-    "tax": {
-     "in": 0,
-     "out": 1006564,
-     "n": 179
-    },
-    "mug": {
-     "in": 1324,
-     "out": 0,
-     "n": 326
-    },
-    "property-buy": {
-     "in": 0,
-     "out": 24000,
-     "n": 1
-    },
-    "bank-interest": {
-     "in": 215678,
-     "out": 0,
-     "n": 667
-    },
-    "upkeep": {
-     "in": 0,
-     "out": 3384,
-     "n": 24
-    },
-    "vault-fee": {
-     "in": 0,
-     "out": 174288,
-     "n": 21
-    },
-    "bail": {
-     "in": 0,
-     "out": 1244160,
-     "n": 132
-    }
-   }
-  },
-  {
-   "idx": 277,
-   "side": 76,
-   "name": "Dorian Amari",
-   "persona": "grinder",
-   "level": 15,
-   "job": "education:3",
-   "cash": 18400,
-   "bank": 7436320,
-   "loans": 0,
-   "netWorth": 7536879,
-   "earned": 12664574,
-   "spent": 5157623,
-   "battle": 18667,
-   "property": "trailer",
-   "crimes": 441,
-   "fights": 338,
-   "ledger": {
-    "work": {
-     "in": 7498182,
-     "out": 0,
-     "n": 2160
-    },
-    "shop": {
-     "in": 0,
-     "out": 469886,
-     "n": 129
-    },
-    "living": {
-     "in": 0,
-     "out": 1082300,
-     "n": 180
-    },
-    "mission": {
-     "in": 11300,
-     "out": 0,
-     "n": 5
-    },
-    "crime": {
-     "in": 4930010,
-     "out": 0,
-     "n": 441
-    },
-    "mugged": {
-     "in": 0,
-     "out": 1657,
-     "n": 3
-    },
-    "tax": {
-     "in": 0,
-     "out": 1013620,
+     "out": 1011717,
      "n": 179
     },
     "fence": {
      "in": 0,
-     "out": 1232331,
-     "n": 439
-    },
-    "mug": {
-     "in": 2412,
-     "out": 0,
-     "n": 338
-    },
-    "property-buy": {
-     "in": 0,
-     "out": 24000,
-     "n": 1
-    },
-    "bank-interest": {
-     "in": 222670,
-     "out": 0,
-     "n": 679
-    },
-    "upkeep": {
-     "in": 0,
-     "out": 3391,
-     "n": 24
-    },
-    "vault-fee": {
-     "in": 0,
-     "out": 180598,
-     "n": 21
-    },
-    "bail": {
-     "in": 0,
-     "out": 1149840,
-     "n": 121
-    }
-   }
-  },
-  {
-   "idx": 577,
-   "side": 175,
-   "name": "Dorian Ellis",
-   "persona": "grinder",
-   "level": 15,
-   "job": "education:3",
-   "cash": 13000,
-   "bank": 4768568,
-   "loans": 0,
-   "netWorth": 4860562,
-   "earned": 12342958,
-   "spent": 7522829,
-   "battle": 15981,
-   "property": "trailer",
-   "crimes": 445,
-   "fights": 322,
-   "ledger": {
-    "work": {
-     "in": 7266918,
-     "out": 0,
-     "n": 2109
-    },
-    "fence": {
-     "in": 0,
-     "out": 1231322,
-     "n": 445
+     "out": 1502100,
+     "n": 519
     },
     "crime": {
-     "in": 4925080,
+     "in": 6008143,
      "out": 0,
-     "n": 445
-    },
-    "shop": {
-     "in": 0,
-     "out": 450249,
-     "n": 126
-    },
-    "mug": {
-     "in": 189,
-     "out": 0,
-     "n": 322
-    },
-    "mission": {
-     "in": 7300,
-     "out": 0,
-     "n": 4
+     "n": 519
     },
     "living": {
      "in": 0,
-     "out": 1072950,
-     "n": 180
+     "out": 598200,
+     "n": 96
     },
-    "tax": {
-     "in": 0,
-     "out": 974461,
-     "n": 179
+    "mug": {
+     "in": 525,
+     "out": 0,
+     "n": 360
     },
     "property-buy": {
      "in": 0,
@@ -792,14 +172,9 @@
      "n": 1
     },
     "bank-interest": {
-     "in": 143471,
+     "in": 249465,
      "out": 0,
      "n": 681
-    },
-    "bail": {
-     "in": 0,
-     "out": 3655200,
-     "n": 330
     },
     "upkeep": {
      "in": 0,
@@ -808,625 +183,13 @@
     },
     "vault-fee": {
      "in": 0,
-     "out": 111249,
-     "n": 22
-    }
-   }
-  },
-  {
-   "idx": 307,
-   "side": 106,
-   "name": "Talia Fitch",
-   "persona": "grinder",
-   "level": 15,
-   "job": "education:3",
-   "cash": 40000,
-   "bank": 4988788,
-   "loans": 0,
-   "netWorth": 5115231,
-   "earned": 12189903,
-   "spent": 7108890,
-   "battle": 17244,
-   "property": "trailer",
-   "crimes": 444,
-   "fights": 346,
-   "ledger": {
-    "work": {
-     "in": 7216422,
-     "out": 0,
-     "n": 2100
-    },
-    "shop": {
-     "in": 0,
-     "out": 460945,
-     "n": 135
-    },
-    "fence": {
-     "in": 0,
-     "out": 1204824,
-     "n": 444
-    },
-    "crime": {
-     "in": 4819057,
-     "out": 0,
-     "n": 444
-    },
-    "living": {
-     "in": 0,
-     "out": 1058650,
-     "n": 180
-    },
-    "mission": {
-     "in": 7300,
-     "out": 0,
-     "n": 4
-    },
-    "tax": {
-     "in": 0,
-     "out": 964675,
-     "n": 179
-    },
-    "mug": {
-     "in": 451,
-     "out": 0,
-     "n": 346
-    },
-    "property-buy": {
-     "in": 0,
-     "out": 24000,
-     "n": 1
-    },
-    "bank-interest": {
-     "in": 146673,
-     "out": 0,
-     "n": 670
-    },
-    "upkeep": {
-     "in": 0,
-     "out": 3380,
-     "n": 24
-    },
-    "bail": {
-     "in": 0,
-     "out": 3278400,
-     "n": 291
-    },
-    "vault-fee": {
-     "in": 0,
-     "out": 114016,
-     "n": 21
-    }
-   }
-  },
-  {
-   "idx": 797,
-   "side": 194,
-   "name": "Dax Moss",
-   "persona": "grinder",
-   "level": 14,
-   "job": "education:3",
-   "cash": 14800,
-   "bank": 4800498,
-   "loans": 0,
-   "netWorth": 4913349,
-   "earned": 12107536,
-   "spent": 7240014,
-   "battle": 16166,
-   "property": "trailer",
-   "crimes": 429,
-   "fights": 324,
-   "ledger": {
-    "work": {
-     "in": 7272018,
-     "out": 0,
-     "n": 2115
-    },
-    "fence": {
-     "in": 0,
-     "out": 1169455,
-     "n": 428
-    },
-    "crime": {
-     "in": 4678067,
-     "out": 0,
-     "n": 429
-    },
-    "shop": {
-     "in": 0,
-     "out": 450760,
-     "n": 126
-    },
-    "mugged": {
-     "in": 0,
-     "out": 1252,
-     "n": 3
-    },
-    "mission": {
-     "in": 7300,
-     "out": 0,
-     "n": 4
-    },
-    "living": {
-     "in": 0,
-     "out": 1040938,
-     "n": 180
-    },
-    "tax": {
-     "in": 0,
-     "out": 967898,
-     "n": 179
-    },
-    "mug": {
-     "in": 1625,
-     "out": 0,
-     "n": 324
-    },
-    "property-buy": {
-     "in": 0,
-     "out": 24000,
-     "n": 1
-    },
-    "bank-interest": {
-     "in": 148526,
-     "out": 0,
-     "n": 661
-    },
-    "upkeep": {
-     "in": 0,
-     "out": 3392,
-     "n": 24
-    },
-    "bail": {
-     "in": 0,
-     "out": 3466200,
-     "n": 309
-    },
-    "vault-fee": {
-     "in": 0,
-     "out": 116119,
-     "n": 21
-    }
-   }
-  }
- ],
- "topWorth": [
-  {
-   "idx": 667,
-   "side": 64,
-   "name": "Petra Hayes",
-   "persona": "grinder",
-   "level": 15,
-   "job": "education:3",
-   "cash": 35810,
-   "bank": 7821565,
-   "loans": 0,
-   "netWorth": 7953861,
-   "earned": 13277284,
-   "spent": 5367684,
-   "battle": 19029,
-   "property": "trailer",
-   "crimes": 490,
-   "fights": 339,
-   "ledger": {
-    "work": {
-     "in": 7512906,
-     "out": 0,
-     "n": 2160
-    },
-    "shop": {
-     "in": 0,
-     "out": 473234,
-     "n": 137
-    },
-    "fence": {
-     "in": 0,
-     "out": 1380897,
-     "n": 489
-    },
-    "crime": {
-     "in": 5523851,
-     "out": 0,
-     "n": 490
-    },
-    "mugged": {
-     "in": 0,
-     "out": 1118,
-     "n": 2
-    },
-    "mission": {
-     "in": 11300,
-     "out": 0,
-     "n": 5
-    },
-    "living": {
-     "in": 0,
-     "out": 1091490,
-     "n": 180
-    },
-    "tax": {
-     "in": 0,
-     "out": 1021252,
-     "n": 179
-    },
-    "mug": {
-     "in": 1792,
-     "out": 0,
-     "n": 339
-    },
-    "property-buy": {
-     "in": 0,
-     "out": 24000,
-     "n": 1
-    },
-    "bank-interest": {
-     "in": 227435,
-     "out": 0,
-     "n": 674
-    },
-    "upkeep": {
-     "in": 0,
-     "out": 3396,
-     "n": 24
-    },
-    "vault-fee": {
-     "in": 0,
-     "out": 184297,
+     "out": 203751,
      "n": 22
     },
     "bail": {
      "in": 0,
-     "out": 1188000,
-     "n": 127
-    }
-   }
-  },
-  {
-   "idx": 687,
-   "side": 84,
-   "name": "Rook Ibarra",
-   "persona": "grinder",
-   "level": 15,
-   "job": "education:3",
-   "cash": 24880,
-   "bank": 7706181,
-   "loans": 0,
-   "netWorth": 7821557,
-   "earned": 12983721,
-   "spent": 5200442,
-   "battle": 18424,
-   "property": "trailer",
-   "crimes": 486,
-   "fights": 330,
-   "ledger": {
-    "work": {
-     "in": 7476810,
-     "out": 0,
-     "n": 2160
-    },
-    "fence": {
-     "in": 0,
-     "out": 1318549,
-     "n": 485
-    },
-    "crime": {
-     "in": 5274368,
-     "out": 0,
-     "n": 486
-    },
-    "shop": {
-     "in": 0,
-     "out": 468908,
-     "n": 131
-    },
-    "mugged": {
-     "in": 0,
-     "out": 1502,
-     "n": 3
-    },
-    "mission": {
-     "in": 11300,
-     "out": 0,
-     "n": 5
-    },
-    "living": {
-     "in": 0,
-     "out": 1081871,
-     "n": 180
-    },
-    "tax": {
-     "in": 0,
-     "out": 1010931,
-     "n": 179
-    },
-    "mug": {
-     "in": 1995,
-     "out": 0,
-     "n": 330
-    },
-    "property-buy": {
-     "in": 0,
-     "out": 24000,
-     "n": 1
-    },
-    "bank-interest": {
-     "in": 219248,
-     "out": 0,
-     "n": 673
-    },
-    "upkeep": {
-     "in": 0,
-     "out": 3384,
-     "n": 24
-    },
-    "vault-fee": {
-     "in": 0,
-     "out": 177457,
-     "n": 22
-    },
-    "bail": {
-     "in": 0,
-     "out": 1113840,
-     "n": 120
-    }
-   }
-  },
-  {
-   "idx": 757,
-   "side": 154,
-   "name": "Talia Lombard",
-   "persona": "grinder",
-   "level": 15,
-   "job": "education:3",
-   "cash": 40000,
-   "bank": 7680839,
-   "loans": 0,
-   "netWorth": 7810856,
-   "earned": 13189426,
-   "spent": 5416369,
-   "battle": 17585,
-   "property": "trailer",
-   "crimes": 480,
-   "fights": 320,
-   "ledger": {
-    "work": {
-     "in": 7482414,
-     "out": 0,
-     "n": 2160
-    },
-    "shop": {
-     "in": 0,
-     "out": 460634,
+     "out": 1308240,
      "n": 133
-    },
-    "fence": {
-     "in": 0,
-     "out": 1367239,
-     "n": 480
-    },
-    "crime": {
-     "in": 5468718,
-     "out": 0,
-     "n": 480
-    },
-    "living": {
-     "in": 0,
-     "out": 1093685,
-     "n": 180
-    },
-    "mission": {
-     "in": 11300,
-     "out": 0,
-     "n": 5
-    },
-    "tax": {
-     "in": 0,
-     "out": 1015595,
-     "n": 179
-    },
-    "mug": {
-     "in": 411,
-     "out": 0,
-     "n": 320
-    },
-    "property-buy": {
-     "in": 0,
-     "out": 24000,
-     "n": 1
-    },
-    "bank-interest": {
-     "in": 226583,
-     "out": 0,
-     "n": 677
-    },
-    "upkeep": {
-     "in": 0,
-     "out": 3405,
-     "n": 24
-    },
-    "vault-fee": {
-     "in": 0,
-     "out": 183891,
-     "n": 22
-    },
-    "bail": {
-     "in": 0,
-     "out": 1267920,
-     "n": 135
-    }
-   }
-  },
-  {
-   "idx": 347,
-   "side": 146,
-   "name": "Dax Lund",
-   "persona": "grinder",
-   "level": 15,
-   "job": "education:3",
-   "cash": 40000,
-   "bank": 7513757,
-   "loans": 0,
-   "netWorth": 7649029,
-   "earned": 12949631,
-   "spent": 5343661,
-   "battle": 20149,
-   "property": "trailer",
-   "crimes": 470,
-   "fights": 356,
-   "ledger": {
-    "work": {
-     "in": 7425108,
-     "out": 0,
-     "n": 2160
-    },
-    "fence": {
-     "in": 0,
-     "out": 1323379,
-     "n": 470
-    },
-    "crime": {
-     "in": 5293247,
-     "out": 0,
-     "n": 470
-    },
-    "shop": {
-     "in": 0,
-     "out": 478919,
-     "n": 131
-    },
-    "mission": {
-     "in": 11300,
-     "out": 0,
-     "n": 5
-    },
-    "living": {
-     "in": 0,
-     "out": 1098775,
-     "n": 180
-    },
-    "tax": {
-     "in": 0,
-     "out": 1009280,
-     "n": 179
-    },
-    "mug": {
-     "in": 280,
-     "out": 0,
-     "n": 356
-    },
-    "property-buy": {
-     "in": 0,
-     "out": 24000,
-     "n": 1
-    },
-    "bank-interest": {
-     "in": 219696,
-     "out": 0,
-     "n": 674
-    },
-    "upkeep": {
-     "in": 0,
-     "out": 3369,
-     "n": 24
-    },
-    "vault-fee": {
-     "in": 0,
-     "out": 177619,
-     "n": 22
-    },
-    "bail": {
-     "in": 0,
-     "out": 1228320,
-     "n": 131
-    }
-   }
-  },
-  {
-   "idx": 277,
-   "side": 76,
-   "name": "Dorian Amari",
-   "persona": "grinder",
-   "level": 15,
-   "job": "education:3",
-   "cash": 18400,
-   "bank": 7436320,
-   "loans": 0,
-   "netWorth": 7536879,
-   "earned": 12664574,
-   "spent": 5157623,
-   "battle": 18667,
-   "property": "trailer",
-   "crimes": 441,
-   "fights": 338,
-   "ledger": {
-    "work": {
-     "in": 7498182,
-     "out": 0,
-     "n": 2160
-    },
-    "shop": {
-     "in": 0,
-     "out": 469886,
-     "n": 129
-    },
-    "living": {
-     "in": 0,
-     "out": 1082300,
-     "n": 180
-    },
-    "mission": {
-     "in": 11300,
-     "out": 0,
-     "n": 5
-    },
-    "crime": {
-     "in": 4930010,
-     "out": 0,
-     "n": 441
-    },
-    "mugged": {
-     "in": 0,
-     "out": 1657,
-     "n": 3
-    },
-    "tax": {
-     "in": 0,
-     "out": 1013620,
-     "n": 179
-    },
-    "fence": {
-     "in": 0,
-     "out": 1232331,
-     "n": 439
-    },
-    "mug": {
-     "in": 2412,
-     "out": 0,
-     "n": 338
-    },
-    "property-buy": {
-     "in": 0,
-     "out": 24000,
-     "n": 1
-    },
-    "bank-interest": {
-     "in": 222670,
-     "out": 0,
-     "n": 679
-    },
-    "upkeep": {
-     "in": 0,
-     "out": 3391,
-     "n": 24
-    },
-    "vault-fee": {
-     "in": 0,
-     "out": 180598,
-     "n": 21
-    },
-    "bail": {
-     "in": 0,
-     "out": 1149840,
-     "n": 121
     }
    }
   },
@@ -1435,43 +198,213 @@
    "side": 145,
    "name": "Dax Cruz",
    "persona": "grinder",
-   "level": 15,
+   "level": 16,
    "job": "education:3",
-   "cash": 40000,
-   "bank": 7372943,
+   "cash": 16960,
+   "bank": 8266330,
    "loans": 0,
-   "netWorth": 7492589,
-   "earned": 12938448,
-   "spent": 5473287,
-   "battle": 19363,
+   "netWorth": 8377732,
+   "earned": 13366562,
+   "spent": 5031061,
+   "battle": 19767,
    "property": "trailer",
-   "crimes": 471,
-   "fights": 346,
+   "crimes": 505,
+   "fights": 350,
    "ledger": {
     "work": {
-     "in": 7408128,
+     "in": 7458414,
      "out": 0,
      "n": 2160
     },
     "shop": {
      "in": 0,
-     "out": 473908,
+     "out": 477481,
      "n": 135
     },
     "fence": {
      "in": 0,
-     "out": 1323739,
-     "n": 470
+     "out": 1413065,
+     "n": 505
     },
     "crime": {
-     "in": 5295198,
+     "in": 5652012,
      "out": 0,
-     "n": 471
+     "n": 505
+    },
+    "mission": {
+     "in": 11300,
+     "out": 0,
+     "n": 5
+    },
+    "tax": {
+     "in": 0,
+     "out": 1019132,
+     "n": 179
+    },
+    "mugged": {
+     "in": 0,
+     "out": 319,
+     "n": 1
     },
     "living": {
      "in": 0,
-     "out": 1103966,
-     "n": 180
+     "out": 577900,
+     "n": 94
+    },
+    "mug": {
+     "in": 895,
+     "out": 0,
+     "n": 350
+    },
+    "property-buy": {
+     "in": 0,
+     "out": 24000,
+     "n": 1
+    },
+    "bank-interest": {
+     "in": 243941,
+     "out": 0,
+     "n": 674
+    },
+    "upkeep": {
+     "in": 0,
+     "out": 3374,
+     "n": 24
+    },
+    "vault-fee": {
+     "in": 0,
+     "out": 198910,
+     "n": 22
+    },
+    "bail": {
+     "in": 0,
+     "out": 1316880,
+     "n": 138
+    }
+   }
+  },
+  {
+   "idx": 887,
+   "side": 83,
+   "name": "Rook Quinn",
+   "persona": "grinder",
+   "level": 16,
+   "job": "education:3",
+   "cash": 38082,
+   "bank": 8176673,
+   "loans": 0,
+   "netWorth": 8309760,
+   "earned": 13153773,
+   "spent": 4886799,
+   "battle": 19679,
+   "property": "trailer",
+   "crimes": 485,
+   "fights": 344,
+   "ledger": {
+    "work": {
+     "in": 7351848,
+     "out": 0,
+     "n": 2160
+    },
+    "crime": {
+     "in": 5545827,
+     "out": 0,
+     "n": 485
+    },
+    "shop": {
+     "in": 0,
+     "out": 478355,
+     "n": 133
+    },
+    "mission": {
+     "in": 11300,
+     "out": 0,
+     "n": 5
+    },
+    "fence": {
+     "in": 0,
+     "out": 1386393,
+     "n": 484
+    },
+    "tax": {
+     "in": 0,
+     "out": 1015454,
+     "n": 179
+    },
+    "living": {
+     "in": 0,
+     "out": 580818,
+     "n": 92
+    },
+    "mug": {
+     "in": 566,
+     "out": 0,
+     "n": 344
+    },
+    "property-buy": {
+     "in": 0,
+     "out": 24000,
+     "n": 1
+    },
+    "bank-interest": {
+     "in": 244232,
+     "out": 0,
+     "n": 679
+    },
+    "upkeep": {
+     "in": 0,
+     "out": 3386,
+     "n": 24
+    },
+    "vault-fee": {
+     "in": 0,
+     "out": 198873,
+     "n": 22
+    },
+    "bail": {
+     "in": 0,
+     "out": 1199520,
+     "n": 121
+    }
+   }
+  },
+  {
+   "idx": 717,
+   "side": 114,
+   "name": "Petra Jensen",
+   "persona": "grinder",
+   "level": 15,
+   "job": "education:3",
+   "cash": 25080,
+   "bank": 8292569,
+   "loans": 0,
+   "netWorth": 8409469,
+   "earned": 13058103,
+   "spent": 4688221,
+   "battle": 19754,
+   "property": "trailer",
+   "crimes": 481,
+   "fights": 351,
+   "ledger": {
+    "work": {
+     "in": 7502028,
+     "out": 0,
+     "n": 2160
+    },
+    "fence": {
+     "in": 0,
+     "out": 1324920,
+     "n": 481
+    },
+    "crime": {
+     "in": 5299442,
+     "out": 0,
+     "n": 481
+    },
+    "shop": {
+     "in": 0,
+     "out": 477071,
+     "n": 133
     },
     "mission": {
      "in": 11300,
@@ -1480,18 +413,23 @@
     },
     "mugged": {
      "in": 0,
-     "out": 1207,
+     "out": 1223,
      "n": 2
+    },
+    "living": {
+     "in": 0,
+     "out": 572650,
+     "n": 95
     },
     "tax": {
      "in": 0,
-     "out": 1010750,
+     "out": 1021165,
      "n": 179
     },
     "mug": {
-     "in": 1783,
+     "in": 1455,
      "out": 0,
-     "n": 346
+     "n": 351
     },
     "property-buy": {
      "in": 0,
@@ -1499,24 +437,199 @@
      "n": 1
     },
     "bank-interest": {
-     "in": 222039,
+     "in": 243878,
      "out": 0,
-     "n": 666
+     "n": 671
     },
     "upkeep": {
      "in": 0,
-     "out": 3379,
+     "out": 3409,
      "n": 24
     },
     "vault-fee": {
      "in": 0,
-     "out": 180178,
+     "out": 198903,
      "n": 22
     },
     "bail": {
      "in": 0,
-     "out": 1352160,
-     "n": 142
+     "out": 1064880,
+     "n": 110
+    }
+   }
+  },
+  {
+   "idx": 267,
+   "side": 66,
+   "name": "Petra Strand",
+   "persona": "grinder",
+   "level": 15,
+   "job": "education:3",
+   "cash": 13000,
+   "bank": 5553024,
+   "loans": 0,
+   "netWorth": 5649792,
+   "earned": 12387305,
+   "spent": 6782725,
+   "battle": 16976,
+   "property": "trailer",
+   "crimes": 447,
+   "fights": 340,
+   "ledger": {
+    "work": {
+     "in": 7231836,
+     "out": 0,
+     "n": 2100
+    },
+    "shop": {
+     "in": 0,
+     "out": 458856,
+     "n": 124
+    },
+    "fence": {
+     "in": 0,
+     "out": 1243286,
+     "n": 447
+    },
+    "crime": {
+     "in": 4972913,
+     "out": 0,
+     "n": 447
+    },
+    "mug": {
+     "in": 668,
+     "out": 0,
+     "n": 340
+    },
+    "mission": {
+     "in": 7300,
+     "out": 0,
+     "n": 4
+    },
+    "living": {
+     "in": 0,
+     "out": 529295,
+     "n": 89
+    },
+    "tax": {
+     "in": 0,
+     "out": 970153,
+     "n": 179
+    },
+    "property-buy": {
+     "in": 0,
+     "out": 24000,
+     "n": 1
+    },
+    "bank-interest": {
+     "in": 174588,
+     "out": 0,
+     "n": 678
+    },
+    "upkeep": {
+     "in": 0,
+     "out": 3368,
+     "n": 24
+    },
+    "bail": {
+     "in": 0,
+     "out": 3415200,
+     "n": 298
+    },
+    "vault-fee": {
+     "in": 0,
+     "out": 138567,
+     "n": 22
+    }
+   }
+  },
+  {
+   "idx": 337,
+   "side": 136,
+   "name": "Rook Lund",
+   "persona": "grinder",
+   "level": 15,
+   "job": "education:3",
+   "cash": 40000,
+   "bank": 5575798,
+   "loans": 0,
+   "netWorth": 5709860,
+   "earned": 12360835,
+   "spent": 6692814,
+   "battle": 16695,
+   "property": "trailer",
+   "crimes": 444,
+   "fights": 335,
+   "ledger": {
+    "work": {
+     "in": 7337244,
+     "out": 0,
+     "n": 2127
+    },
+    "shop": {
+     "in": 0,
+     "out": 453421,
+     "n": 126
+    },
+    "fence": {
+     "in": 0,
+     "out": 1213583,
+     "n": 444
+    },
+    "crime": {
+     "in": 4854104,
+     "out": 0,
+     "n": 444
+    },
+    "mugged": {
+     "in": 0,
+     "out": 779,
+     "n": 2
+    },
+    "mission": {
+     "in": 7300,
+     "out": 0,
+     "n": 4
+    },
+    "tax": {
+     "in": 0,
+     "out": 976152,
+     "n": 179
+    },
+    "living": {
+     "in": 0,
+     "out": 515350,
+     "n": 88
+    },
+    "mug": {
+     "in": 1332,
+     "out": 0,
+     "n": 335
+    },
+    "property-buy": {
+     "in": 0,
+     "out": 24000,
+     "n": 1
+    },
+    "bank-interest": {
+     "in": 160855,
+     "out": 0,
+     "n": 679
+    },
+    "upkeep": {
+     "in": 0,
+     "out": 3405,
+     "n": 24
+    },
+    "bail": {
+     "in": 0,
+     "out": 3380400,
+     "n": 324
+    },
+    "vault-fee": {
+     "in": 0,
+     "out": 125724,
+     "n": 22
     }
    }
   },
@@ -1527,61 +640,503 @@
    "persona": "grinder",
    "level": 15,
    "job": "education:3",
-   "cash": 39556,
-   "bank": 7343830,
+   "cash": 40000,
+   "bank": 5580803,
    "loans": 0,
-   "netWorth": 7469296,
-   "earned": 12666251,
-   "spent": 5230635,
-   "battle": 17844,
+   "netWorth": 5700717,
+   "earned": 12188347,
+   "spent": 6515323,
+   "battle": 16556,
    "property": "trailer",
-   "crimes": 445,
-   "fights": 326,
+   "crimes": 443,
+   "fights": 333,
    "ledger": {
     "work": {
-     "in": 7460994,
+     "in": 7290570,
+     "out": 0,
+     "n": 2115
+    },
+    "fence": {
+     "in": 0,
+     "out": 1181563,
+     "n": 442
+    },
+    "crime": {
+     "in": 4726498,
+     "out": 0,
+     "n": 443
+    },
+    "shop": {
+     "in": 0,
+     "out": 453848,
+     "n": 122
+    },
+    "mugged": {
+     "in": 0,
+     "out": 1124,
+     "n": 2
+    },
+    "mission": {
+     "in": 7300,
+     "out": 0,
+     "n": 4
+    },
+    "mug": {
+     "in": 1821,
+     "out": 0,
+     "n": 333
+    },
+    "living": {
+     "in": 0,
+     "out": 511929,
+     "n": 88
+    },
+    "tax": {
+     "in": 0,
+     "out": 969511,
+     "n": 179
+    },
+    "property-buy": {
+     "in": 0,
+     "out": 24000,
+     "n": 1
+    },
+    "bank-interest": {
+     "in": 162158,
+     "out": 0,
+     "n": 679
+    },
+    "upkeep": {
+     "in": 0,
+     "out": 3404,
+     "n": 24
+    },
+    "bail": {
+     "in": 0,
+     "out": 3242400,
+     "n": 309
+    },
+    "vault-fee": {
+     "in": 0,
+     "out": 127544,
+     "n": 21
+    }
+   }
+  },
+  {
+   "idx": 957,
+   "side": 153,
+   "name": "Talia Thorne",
+   "persona": "grinder",
+   "level": 15,
+   "job": "education:3",
+   "cash": 14800,
+   "bank": 5491694,
+   "loans": 0,
+   "netWorth": 5594337,
+   "earned": 12165381,
+   "spent": 6606667,
+   "battle": 15852,
+   "property": "trailer",
+   "crimes": 441,
+   "fights": 321,
+   "ledger": {
+    "work": {
+     "in": 7322628,
+     "out": 0,
+     "n": 2115
+    },
+    "fence": {
+     "in": 0,
+     "out": 1167786,
+     "n": 441
+    },
+    "crime": {
+     "in": 4670887,
+     "out": 0,
+     "n": 441
+    },
+    "shop": {
+     "in": 0,
+     "out": 448208,
+     "n": 117
+    },
+    "mug": {
+     "in": 890,
+     "out": 0,
+     "n": 321
+    },
+    "mission": {
+     "in": 7300,
+     "out": 0,
+     "n": 4
+    },
+    "living": {
+     "in": 0,
+     "out": 492052,
+     "n": 84
+    },
+    "tax": {
+     "in": 0,
+     "out": 973686,
+     "n": 179
+    },
+    "property-buy": {
+     "in": 0,
+     "out": 24000,
+     "n": 1
+    },
+    "bank-interest": {
+     "in": 163676,
+     "out": 0,
+     "n": 683
+    },
+    "upkeep": {
+     "in": 0,
+     "out": 3401,
+     "n": 24
+    },
+    "bail": {
+     "in": 0,
+     "out": 3369000,
+     "n": 330
+    },
+    "vault-fee": {
+     "in": 0,
+     "out": 128534,
+     "n": 22
+    }
+   }
+  },
+  {
+   "idx": 647,
+   "side": 44,
+   "name": "Dax Gallo",
+   "persona": "grinder",
+   "level": 14,
+   "job": "education:3",
+   "cash": 44438,
+   "bank": 5386235,
+   "loans": 0,
+   "netWorth": 5514890,
+   "earned": 12115431,
+   "spent": 6632544,
+   "battle": 16273,
+   "property": "trailer",
+   "crimes": 430,
+   "fights": 329,
+   "ledger": {
+    "work": {
+     "in": 7291542,
+     "out": 0,
+     "n": 2109
+    },
+    "shop": {
+     "in": 0,
+     "out": 453963,
+     "n": 125
+    },
+    "fence": {
+     "in": 0,
+     "out": 1163674,
+     "n": 430
+    },
+    "crime": {
+     "in": 4654469,
+     "out": 0,
+     "n": 430
+    },
+    "mugged": {
+     "in": 0,
+     "out": 468,
+     "n": 1
+    },
+    "mission": {
+     "in": 7300,
+     "out": 0,
+     "n": 4
+    },
+    "mug": {
+     "in": 1299,
+     "out": 0,
+     "n": 329
+    },
+    "living": {
+     "in": 0,
+     "out": 505750,
+     "n": 87
+    },
+    "tax": {
+     "in": 0,
+     "out": 969356,
+     "n": 179
+    },
+    "property-buy": {
+     "in": 0,
+     "out": 24000,
+     "n": 1
+    },
+    "bank-interest": {
+     "in": 160821,
+     "out": 0,
+     "n": 680
+    },
+    "upkeep": {
+     "in": 0,
+     "out": 3404,
+     "n": 24
+    },
+    "bail": {
+     "in": 0,
+     "out": 3385200,
+     "n": 313
+    },
+    "vault-fee": {
+     "in": 0,
+     "out": 126729,
+     "n": 21
+    }
+   }
+  },
+  {
+   "idx": 777,
+   "side": 174,
+   "name": "Dorian Moss",
+   "persona": "grinder",
+   "level": 14,
+   "job": "education:3",
+   "cash": 40000,
+   "bank": 4950873,
+   "loans": 0,
+   "netWorth": 5068899,
+   "earned": 12078330,
+   "spent": 7035247,
+   "battle": 14711,
+   "property": "trailer",
+   "crimes": 438,
+   "fights": 302,
+   "ledger": {
+    "work": {
+     "in": 7156272,
+     "out": 0,
+     "n": 2091
+    },
+    "fence": {
+     "in": 0,
+     "out": 1189422,
+     "n": 437
+    },
+    "crime": {
+     "in": 4757905,
+     "out": 0,
+     "n": 438
+    },
+    "shop": {
+     "in": 0,
+     "out": 438834,
+     "n": 127
+    },
+    "mugged": {
+     "in": 0,
+     "out": 858,
+     "n": 2
+    },
+    "mission": {
+     "in": 7300,
+     "out": 0,
+     "n": 4
+    },
+    "living": {
+     "in": 0,
+     "out": 463550,
+     "n": 81
+    },
+    "tax": {
+     "in": 0,
+     "out": 953400,
+     "n": 179
+    },
+    "mug": {
+     "in": 1189,
+     "out": 0,
+     "n": 302
+    },
+    "property-buy": {
+     "in": 0,
+     "out": 24000,
+     "n": 1
+    },
+    "bank-interest": {
+     "in": 155664,
+     "out": 0,
+     "n": 671
+    },
+    "upkeep": {
+     "in": 0,
+     "out": 3383,
+     "n": 24
+    },
+    "bail": {
+     "in": 0,
+     "out": 3840000,
+     "n": 331
+    },
+    "vault-fee": {
+     "in": 0,
+     "out": 121800,
+     "n": 22
+    }
+   }
+  }
+ ],
+ "topWorth": [
+  {
+   "idx": 697,
+   "side": 94,
+   "name": "Dax Ibarra",
+   "persona": "grinder",
+   "level": 16,
+   "job": "education:3",
+   "cash": 40000,
+   "bank": 8371049,
+   "loans": 0,
+   "netWorth": 8509457,
+   "earned": 13597809,
+   "spent": 5134545,
+   "battle": 20405,
+   "property": "trailer",
+   "crimes": 519,
+   "fights": 360,
+   "ledger": {
+    "work": {
+     "in": 7328376,
+     "out": 0,
+     "n": 2160
+    },
+    "shop": {
+     "in": 0,
+     "out": 483139,
+     "n": 133
+    },
+    "mission": {
+     "in": 11300,
+     "out": 0,
+     "n": 5
+    },
+    "tax": {
+     "in": 0,
+     "out": 1011717,
+     "n": 179
+    },
+    "fence": {
+     "in": 0,
+     "out": 1502100,
+     "n": 519
+    },
+    "crime": {
+     "in": 6008143,
+     "out": 0,
+     "n": 519
+    },
+    "living": {
+     "in": 0,
+     "out": 598200,
+     "n": 96
+    },
+    "mug": {
+     "in": 525,
+     "out": 0,
+     "n": 360
+    },
+    "property-buy": {
+     "in": 0,
+     "out": 24000,
+     "n": 1
+    },
+    "bank-interest": {
+     "in": 249465,
+     "out": 0,
+     "n": 681
+    },
+    "upkeep": {
+     "in": 0,
+     "out": 3398,
+     "n": 24
+    },
+    "vault-fee": {
+     "in": 0,
+     "out": 203751,
+     "n": 22
+    },
+    "bail": {
+     "in": 0,
+     "out": 1308240,
+     "n": 133
+    }
+   }
+  },
+  {
+   "idx": 717,
+   "side": 114,
+   "name": "Petra Jensen",
+   "persona": "grinder",
+   "level": 15,
+   "job": "education:3",
+   "cash": 25080,
+   "bank": 8292569,
+   "loans": 0,
+   "netWorth": 8409469,
+   "earned": 13058103,
+   "spent": 4688221,
+   "battle": 19754,
+   "property": "trailer",
+   "crimes": 481,
+   "fights": 351,
+   "ledger": {
+    "work": {
+     "in": 7502028,
      "out": 0,
      "n": 2160
     },
     "fence": {
      "in": 0,
-     "out": 1244189,
-     "n": 444
+     "out": 1324920,
+     "n": 481
     },
     "crime": {
-     "in": 4976955,
+     "in": 5299442,
      "out": 0,
-     "n": 445
+     "n": 481
     },
     "shop": {
      "in": 0,
-     "out": 464873,
-     "n": 132
-    },
-    "mugged": {
-     "in": 0,
-     "out": 627,
-     "n": 2
+     "out": 477071,
+     "n": 133
     },
     "mission": {
      "in": 11300,
      "out": 0,
      "n": 5
     },
+    "mugged": {
+     "in": 0,
+     "out": 1223,
+     "n": 2
+    },
     "living": {
      "in": 0,
-     "out": 1068550,
-     "n": 180
+     "out": 572650,
+     "n": 95
     },
     "tax": {
      "in": 0,
-     "out": 1006564,
+     "out": 1021165,
      "n": 179
     },
     "mug": {
-     "in": 1324,
+     "in": 1455,
      "out": 0,
-     "n": 326
+     "n": 351
     },
     "property-buy": {
      "in": 0,
@@ -1589,89 +1144,89 @@
      "n": 1
     },
     "bank-interest": {
-     "in": 215678,
+     "in": 243878,
      "out": 0,
-     "n": 667
+     "n": 671
     },
     "upkeep": {
      "in": 0,
-     "out": 3384,
+     "out": 3409,
      "n": 24
     },
     "vault-fee": {
      "in": 0,
-     "out": 174288,
-     "n": 21
+     "out": 198903,
+     "n": 22
     },
     "bail": {
      "in": 0,
-     "out": 1244160,
-     "n": 132
+     "out": 1064880,
+     "n": 110
     }
    }
   },
   {
-   "idx": 429,
-   "side": 27,
-   "name": "Rafael Holloway",
-   "persona": "worker",
-   "level": 11,
+   "idx": 547,
+   "side": 145,
+   "name": "Dax Cruz",
+   "persona": "grinder",
+   "level": 16,
    "job": "education:3",
-   "cash": 25890,
-   "bank": 6115565,
+   "cash": 16960,
+   "bank": 8266330,
    "loans": 0,
-   "netWorth": 6197467,
-   "earned": 8855838,
-   "spent": 2662157,
-   "battle": 11718,
+   "netWorth": 8377732,
+   "earned": 13366562,
+   "spent": 5031061,
+   "battle": 19767,
    "property": "trailer",
-   "crimes": 156,
-   "fights": 248,
+   "crimes": 505,
+   "fights": 350,
    "ledger": {
     "work": {
-     "in": 7235382,
+     "in": 7458414,
      "out": 0,
-     "n": 2159
+     "n": 2160
     },
     "shop": {
      "in": 0,
-     "out": 403600,
-     "n": 120
+     "out": 477481,
+     "n": 135
     },
-    "mugged": {
+    "fence": {
      "in": 0,
-     "out": 348,
-     "n": 1
+     "out": 1413065,
+     "n": 505
     },
-    "living": {
-     "in": 0,
-     "out": 833700,
-     "n": 180
-    },
-    "tax": {
-     "in": 0,
-     "out": 906346,
-     "n": 179
-    },
-    "mug": {
-     "in": 652,
+    "crime": {
+     "in": 5652012,
      "out": 0,
-     "n": 248
+     "n": 505
     },
     "mission": {
      "in": 11300,
      "out": 0,
      "n": 5
     },
-    "fence": {
+    "tax": {
      "in": 0,
-     "out": 361251,
-     "n": 156
+     "out": 1019132,
+     "n": 179
     },
-    "crime": {
-     "in": 1444941,
+    "mugged": {
+     "in": 0,
+     "out": 319,
+     "n": 1
+    },
+    "living": {
+     "in": 0,
+     "out": 577900,
+     "n": 94
+    },
+    "mug": {
+     "in": 895,
      "out": 0,
-     "n": 156
+     "n": 350
     },
     "property-buy": {
      "in": 0,
@@ -1679,73 +1234,148 @@
      "n": 1
     },
     "bank-interest": {
-     "in": 163563,
+     "in": 243941,
      "out": 0,
-     "n": 319
+     "n": 674
     },
     "upkeep": {
      "in": 0,
-     "out": 3241,
-     "n": 23
+     "out": 3374,
+     "n": 24
     },
     "vault-fee": {
      "in": 0,
-     "out": 129671,
-     "n": 20
+     "out": 198910,
+     "n": 22
+    },
+    "bail": {
+     "in": 0,
+     "out": 1316880,
+     "n": 138
     }
    }
   },
   {
-   "idx": 619,
-   "side": 16,
-   "name": "Yara Ferrer",
+   "idx": 887,
+   "side": 83,
+   "name": "Rook Quinn",
+   "persona": "grinder",
+   "level": 16,
+   "job": "education:3",
+   "cash": 38082,
+   "bank": 8176673,
+   "loans": 0,
+   "netWorth": 8309760,
+   "earned": 13153773,
+   "spent": 4886799,
+   "battle": 19679,
+   "property": "trailer",
+   "crimes": 485,
+   "fights": 344,
+   "ledger": {
+    "work": {
+     "in": 7351848,
+     "out": 0,
+     "n": 2160
+    },
+    "crime": {
+     "in": 5545827,
+     "out": 0,
+     "n": 485
+    },
+    "shop": {
+     "in": 0,
+     "out": 478355,
+     "n": 133
+    },
+    "mission": {
+     "in": 11300,
+     "out": 0,
+     "n": 5
+    },
+    "fence": {
+     "in": 0,
+     "out": 1386393,
+     "n": 484
+    },
+    "tax": {
+     "in": 0,
+     "out": 1015454,
+     "n": 179
+    },
+    "living": {
+     "in": 0,
+     "out": 580818,
+     "n": 92
+    },
+    "mug": {
+     "in": 566,
+     "out": 0,
+     "n": 344
+    },
+    "property-buy": {
+     "in": 0,
+     "out": 24000,
+     "n": 1
+    },
+    "bank-interest": {
+     "in": 244232,
+     "out": 0,
+     "n": 679
+    },
+    "upkeep": {
+     "in": 0,
+     "out": 3386,
+     "n": 24
+    },
+    "vault-fee": {
+     "in": 0,
+     "out": 198873,
+     "n": 22
+    },
+    "bail": {
+     "in": 0,
+     "out": 1199520,
+     "n": 121
+    }
+   }
+  },
+  {
+   "idx": 419,
+   "side": 17,
+   "name": "Yara Vidal",
    "persona": "worker",
    "level": 12,
    "job": "education:3",
-   "cash": 30000,
-   "bank": 6077634,
+   "cash": 25870,
+   "bank": 6360831,
    "loans": 0,
-   "netWorth": 6162652,
-   "earned": 8833662,
-   "spent": 2673812,
-   "battle": 12353,
+   "netWorth": 6442412,
+   "earned": 9064176,
+   "spent": 2625260,
+   "battle": 12538,
    "property": "trailer",
-   "crimes": 151,
+   "crimes": 158,
    "fights": 257,
    "ledger": {
     "work": {
-     "in": 7267770,
+     "in": 7354230,
      "out": 0,
      "n": 2159
     },
     "shop": {
      "in": 0,
-     "out": 408733,
+     "out": 411881,
      "n": 120
     },
     "living": {
      "in": 0,
-     "out": 845800,
-     "n": 180
-    },
-    "fence": {
-     "in": 0,
-     "out": 347651,
-     "n": 151
-    },
-    "crime": {
-     "in": 1390534,
-     "out": 0,
-     "n": 151
-    },
-    "mugged": {
-     "in": 0,
-     "out": 726,
-     "n": 2
+     "out": 738600,
+     "n": 156
     },
     "tax": {
      "in": 0,
-     "out": 914396,
+     "out": 927218,
      "n": 179
     },
     "mission": {
@@ -1754,12 +1384,27 @@
      "n": 5
     },
     "mug": {
-     "in": 1038,
+     "in": 1902,
      "out": 0,
      "n": 257
     },
+    "fence": {
+     "in": 0,
+     "out": 380934,
+     "n": 158
+    },
+    "crime": {
+     "in": 1523642,
+     "out": 0,
+     "n": 158
+    },
+    "mugged": {
+     "in": 0,
+     "out": 1462,
+     "n": 2
+    },
     "bank-interest": {
-     "in": 163020,
+     "in": 173102,
      "out": 0,
      "n": 329
     },
@@ -1770,83 +1415,168 @@
     },
     "upkeep": {
      "in": 0,
-     "out": 3267,
+     "out": 3241,
      "n": 23
     },
     "vault-fee": {
      "in": 0,
-     "out": 129239,
+     "out": 137924,
      "n": 20
     }
    }
   },
   {
-   "idx": 169,
-   "side": 169,
-   "name": "Yara Hale",
+   "idx": 599,
+   "side": 197,
+   "name": "Nell Ellis",
    "persona": "worker",
    "level": 12,
    "job": "education:3",
-   "cash": 30000,
-   "bank": 6077145,
+   "cash": 25950,
+   "bank": 6309826,
    "loans": 0,
-   "netWorth": 6160216,
-   "earned": 8823671,
-   "spent": 2664307,
-   "battle": 12012,
+   "netWorth": 6391041,
+   "earned": 8983174,
+   "spent": 2595185,
+   "battle": 11829,
    "property": "trailer",
-   "crimes": 154,
-   "fights": 253,
+   "crimes": 160,
+   "fights": 248,
    "ledger": {
     "work": {
-     "in": 7219980,
+     "in": 7331034,
      "out": 0,
      "n": 2159
     },
     "shop": {
      "in": 0,
-     "out": 408229,
-     "n": 121
+     "out": 412578,
+     "n": 119
     },
-    "mug": {
-     "in": 1657,
+    "crime": {
+     "in": 1469575,
      "out": 0,
-     "n": 253
+     "n": 160
+    },
+    "mugged": {
+     "in": 0,
+     "out": 384,
+     "n": 1
     },
     "living": {
      "in": 0,
-     "out": 838650,
-     "n": 180
+     "out": 729000,
+     "n": 155
     },
     "tax": {
      "in": 0,
-     "out": 905124,
+     "out": 923139,
      "n": 179
     },
     "fence": {
      "in": 0,
-     "out": 357751,
-     "n": 154
+     "out": 367298,
+     "n": 159
     },
-    "crime": {
-     "in": 1430927,
+    "mug": {
+     "in": 669,
      "out": 0,
-     "n": 154
-    },
-    "mugged": {
-     "in": 0,
-     "out": 1087,
-     "n": 2
+     "n": 248
     },
     "mission": {
      "in": 11300,
      "out": 0,
      "n": 5
     },
+    "property-buy": {
+     "in": 0,
+     "out": 24000,
+     "n": 1
+    },
     "bank-interest": {
-     "in": 159807,
+     "in": 170596,
      "out": 0,
-     "n": 323
+     "n": 325
+    },
+    "upkeep": {
+     "in": 0,
+     "out": 3255,
+     "n": 23
+    },
+    "vault-fee": {
+     "in": 0,
+     "out": 135531,
+     "n": 20
+    }
+   }
+  },
+  {
+   "idx": 649,
+   "side": 46,
+   "name": "Nell Gallo",
+   "persona": "worker",
+   "level": 11,
+   "job": "education:3",
+   "cash": 30000,
+   "bank": 6218922,
+   "loans": 0,
+   "netWorth": 6306100,
+   "earned": 8835500,
+   "spent": 2534356,
+   "battle": 11648,
+   "property": "trailer",
+   "crimes": 156,
+   "fights": 243,
+   "ledger": {
+    "work": {
+     "in": 7199070,
+     "out": 0,
+     "n": 2159
+    },
+    "fence": {
+     "in": 0,
+     "out": 364618,
+     "n": 156
+    },
+    "crime": {
+     "in": 1458406,
+     "out": 0,
+     "n": 156
+    },
+    "shop": {
+     "in": 0,
+     "out": 406736,
+     "n": 118
+    },
+    "mugged": {
+     "in": 0,
+     "out": 1126,
+     "n": 2
+    },
+    "living": {
+     "in": 0,
+     "out": 702350,
+     "n": 154
+    },
+    "tax": {
+     "in": 0,
+     "out": 901178,
+     "n": 179
+    },
+    "mission": {
+     "in": 11300,
+     "out": 0,
+     "n": 5
+    },
+    "mug": {
+     "in": 1403,
+     "out": 0,
+     "n": 243
+    },
+    "bank-interest": {
+     "in": 165321,
+     "out": 0,
+     "n": 326
     },
     "property-buy": {
      "in": 0,
@@ -1855,12 +1585,262 @@
     },
     "upkeep": {
      "in": 0,
-     "out": 3090,
-     "n": 22
+     "out": 3226,
+     "n": 23
     },
     "vault-fee": {
      "in": 0,
-     "out": 126376,
+     "out": 131122,
+     "n": 20
+    }
+   }
+  },
+  {
+   "idx": 559,
+   "side": 157,
+   "name": "Bianca Delgado",
+   "persona": "worker",
+   "level": 11,
+   "job": "education:3",
+   "cash": 30000,
+   "bank": 6218542,
+   "loans": 0,
+   "netWorth": 6302900,
+   "earned": 8817959,
+   "spent": 2517197,
+   "battle": 11003,
+   "property": "trailer",
+   "crimes": 155,
+   "fights": 237,
+   "ledger": {
+    "work": {
+     "in": 7245450,
+     "out": 0,
+     "n": 2159
+    },
+    "shop": {
+     "in": 0,
+     "out": 400762,
+     "n": 124
+    },
+    "fence": {
+     "in": 0,
+     "out": 348374,
+     "n": 155
+    },
+    "crime": {
+     "in": 1393431,
+     "out": 0,
+     "n": 155
+    },
+    "mug": {
+     "in": 749,
+     "out": 0,
+     "n": 237
+    },
+    "living": {
+     "in": 0,
+     "out": 699900,
+     "n": 153
+    },
+    "tax": {
+     "in": 0,
+     "out": 907726,
+     "n": 179
+    },
+    "mugged": {
+     "in": 0,
+     "out": 566,
+     "n": 1
+    },
+    "mission": {
+     "in": 11300,
+     "out": 0,
+     "n": 5
+    },
+    "property-buy": {
+     "in": 0,
+     "out": 24000,
+     "n": 1
+    },
+    "bank-interest": {
+     "in": 167029,
+     "out": 0,
+     "n": 319
+    },
+    "upkeep": {
+     "in": 0,
+     "out": 3245,
+     "n": 23
+    },
+    "vault-fee": {
+     "in": 0,
+     "out": 132624,
+     "n": 20
+    }
+   }
+  },
+  {
+   "idx": 709,
+   "side": 106,
+   "name": "Bianca Jensen",
+   "persona": "worker",
+   "level": 12,
+   "job": "education:3",
+   "cash": 25900,
+   "bank": 6217077,
+   "loans": 0,
+   "netWorth": 6298554,
+   "earned": 8855529,
+   "spent": 2560335,
+   "battle": 12094,
+   "property": "trailer",
+   "crimes": 153,
+   "fights": 252,
+   "ledger": {
+    "work": {
+     "in": 7177890,
+     "out": 0,
+     "n": 2159
+    },
+    "shop": {
+     "in": 0,
+     "out": 410878,
+     "n": 122
+    },
+    "mugged": {
+     "in": 0,
+     "out": 1946,
+     "n": 3
+    },
+    "living": {
+     "in": 0,
+     "out": 716050,
+     "n": 156
+    },
+    "tax": {
+     "in": 0,
+     "out": 898969,
+     "n": 179
+    },
+    "mug": {
+     "in": 2693,
+     "out": 0,
+     "n": 252
+    },
+    "mission": {
+     "in": 11300,
+     "out": 0,
+     "n": 5
+    },
+    "fence": {
+     "in": 0,
+     "out": 374770,
+     "n": 153
+    },
+    "crime": {
+     "in": 1499003,
+     "out": 0,
+     "n": 153
+    },
+    "property-buy": {
+     "in": 0,
+     "out": 24000,
+     "n": 1
+    },
+    "bank-interest": {
+     "in": 164643,
+     "out": 0,
+     "n": 321
+    },
+    "upkeep": {
+     "in": 0,
+     "out": 3239,
+     "n": 23
+    },
+    "vault-fee": {
+     "in": 0,
+     "out": 130483,
+     "n": 20
+    }
+   }
+  },
+  {
+   "idx": 529,
+   "side": 127,
+   "name": "Rafael Cruz",
+   "persona": "worker",
+   "level": 11,
+   "job": "education:3",
+   "cash": 30000,
+   "bank": 6181564,
+   "loans": 0,
+   "netWorth": 6264343,
+   "earned": 8796320,
+   "spent": 2532526,
+   "battle": 11664,
+   "property": "trailer",
+   "crimes": 149,
+   "fights": 246,
+   "ledger": {
+    "work": {
+     "in": 7219956,
+     "out": 0,
+     "n": 2159
+    },
+    "shop": {
+     "in": 0,
+     "out": 411298,
+     "n": 119
+    },
+    "fence": {
+     "in": 0,
+     "out": 349965,
+     "n": 149
+    },
+    "crime": {
+     "in": 1399770,
+     "out": 0,
+     "n": 149
+    },
+    "mug": {
+     "in": 574,
+     "out": 0,
+     "n": 246
+    },
+    "living": {
+     "in": 0,
+     "out": 709500,
+     "n": 154
+    },
+    "tax": {
+     "in": 0,
+     "out": 903937,
+     "n": 179
+    },
+    "mission": {
+     "in": 11300,
+     "out": 0,
+     "n": 5
+    },
+    "property-buy": {
+     "in": 0,
+     "out": 24000,
+     "n": 1
+    },
+    "bank-interest": {
+     "in": 164720,
+     "out": 0,
+     "n": 321
+    },
+    "upkeep": {
+     "in": 0,
+     "out": 3256,
+     "n": 23
+    },
+    "vault-fee": {
+     "in": 0,
+     "out": 130570,
      "n": 20
     }
    }
@@ -1875,27 +1855,27 @@
   },
   "regular": {
    "n": 300,
-   "earned": 1800571883,
-   "worth": 1144228716,
-   "level": 3229
+   "earned": 1804063964,
+   "worth": 1215270433,
+   "level": 3239
   },
   "grinder": {
    "n": 100,
-   "earned": 1171636297,
-   "worth": 479106846,
-   "level": 1413
+   "earned": 1173393130,
+   "worth": 527519397,
+   "level": 1415
   },
   "criminal": {
    "n": 100,
-   "earned": 245391034,
-   "worth": 66473698,
+   "earned": 245459728,
+   "worth": 94740989,
    "level": 1238
   },
   "worker": {
    "n": 100,
-   "earned": 835556160,
-   "worth": 584525983,
-   "level": 1089
+   "earned": 838173282,
+   "worth": 599644649,
+   "level": 1094
   }
  }
 }

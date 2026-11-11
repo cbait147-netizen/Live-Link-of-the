@@ -699,6 +699,24 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
     p().cash === payCashBefore + payOwedBefore - withheld && p().wagesOwed === 0,
     "cash " + p().cash + ", owed " + p().wagesOwed + ", withheld " + withheld);
 
+  // County jail covers room and board: time inside neither bills rent nor
+  // piles up a debt to collect the moment the player walks out.
+  await act("reset");
+  await act("rename", { name: "Test Subject" });
+  p().level = 1;                       // living costs are $250 + $550 x level
+  p().cash = 10000;
+  st().bank.balance = 0;
+  p().costAcc = 24 * 60 * 60 * 1000;   // a full day already owed
+  p().jailUntil = Date.now() + 48 * 60 * 60 * 1000;
+  await act("refresh");
+  expect("a jailed player is not billed rent, and the day they banked is kept",
+    p().cash === 10000 && p().costAcc === 24 * 60 * 60 * 1000,
+    "cash " + p().cash + ", accrued " + p().costAcc);
+  p().jailUntil = 0;
+  await act("refresh");
+  expect("and the bill resumes the moment they walk out",
+    p().cash === 9200, "cash " + p().cash + ", accrued " + p().costAcc);
+
   // A save that climbed the old two-point ladder keeps the level it earned.
   p().skills.revive = 12;
   delete p().reviveScale;
