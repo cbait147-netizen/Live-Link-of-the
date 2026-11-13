@@ -442,6 +442,34 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
     JSON.stringify(odds));
   w.Math.random = realRandom;
 
+  // The fence's share has to leave a working criminal the bulk of a big score.
+  // The small jobs were never worth fencing and still pay what they always did.
+  p().jailUntil = 0;
+  p().hospitalUntil = 0;
+  p().bustUntil = 0;
+  p().nerve = 400;
+  const fenceLevel = p().level;
+  p().level = 12;
+  w.Math.random = () => 0;
+  const fenceTake = () => {
+    const e = (st().events || []).find((x) => /^The fence took \$/.test(x.text));
+    return e ? Number(e.text.replace(/[^\d]/g, "")) : 0;
+  };
+  r = await act("crime", { id: "armed" });
+  const armedCut = fenceTake();
+  const armedTake = (r.result && r.result.cash || 0) + armedCut;
+  expect("a big score keeps nine tenths after the fence",
+    armedTake > 0 && armedCut <= Math.ceil(armedTake * 0.1),
+    "kept " + (r.result && r.result.cash) + " of " + armedTake + ", fence " + armedCut);
+  const fenceEvents = () => (st().events || []).filter((x) => /^The fence took \$/.test(x.text)).length;
+  const fencesBefore = fenceEvents();
+  r = await act("crime", { id: "shoplift" });
+  expect("and a small job is still not worth fencing",
+    !r.error && r.result.cash === 273 && fenceEvents() === fencesBefore,
+    r.error || ("cash " + (r.result && r.result.cash) + ", " + fenceEvents() + " fence events"));
+  w.Math.random = realRandom;
+  p().level = fenceLevel;
+
   // The jail gate: three quarters of an hour of sentence per level, nothing in
   // the bank and a long sentence is out of reach.
   p().jailUntil = 0;

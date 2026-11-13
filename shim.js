@@ -992,7 +992,7 @@
   var WAGE_TAX_BASE = 0.10;       // a tenth of every payday, from level 1
   var WAGE_TAX_STEP = 0.01;       // plus a point for every three levels
   var WAGE_TAX_MAX = 0.25;
-  var FENCE_CUT = 0.25;           // the fence's share of every crime payout
+  var FENCE_CUT = 0.10;           // the fence's share of every crime payout
   var FENCE_FLOOR = 500;          // takings under this are not worth fencing
   var LIVING_BASE = 250;          // rent, food and utilities, per game day
   var LIVING_PER_LEVEL = 550;
