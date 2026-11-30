@@ -213,6 +213,9 @@ const DESK = ["APLX", "MCRS", "GOGL", "AMZNX", "METO", "TSLO", "NVDO", "TSMX", "
       buyBtn.click();
       await wait(400);
       const gotQty = ex().held(d0.id) - heldBefore;
+      const tipQty = Number((buyBtn.title || "").split(" ")[0]);
+      ok("the card promises the same share count the buy fills",
+        tipQty > 0 && tipQty === gotQty, "tooltip " + tipQty + ", filled " + gotQty);
       ok("clicking buy 25% spends a quarter of the money held",
         gotQty > 0 && Math.abs(gotQty - expectQty) <= 1,
         heldBefore + " -> " + ex().held(d0.id) + ", expected +" + expectQty);
@@ -229,6 +232,14 @@ const DESK = ["APLX", "MCRS", "GOGL", "AMZNX", "METO", "TSLO", "NVDO", "TSMX", "
         ok("clicking sell 50% halves the holding",
           sold >= Math.floor(heldMid * 0.5) && sold <= Math.ceil(heldMid * 0.5),
           heldMid + " -> " + ex().held(d0.id));
+        const allBtn = doc.querySelector('#rift-bank-list [data-act="stockSell"][data-stock="' + d0.id + '"][data-frac="1"]');
+        ok("the same card has a sell-all button", !!allBtn && !allBtn.disabled);
+        if (allBtn && !allBtn.disabled) {
+          allBtn.click();
+          await wait(400);
+          ok("clicking sell 100% clears what is left",
+            ex().held(d0.id) === 0, "holding " + ex().held(d0.id));
+        }
       }
     }
   }

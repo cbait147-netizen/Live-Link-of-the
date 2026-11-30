@@ -5183,11 +5183,10 @@
       var x = exchangeOf(s), row = stockRowOf(s, d);
       var qty = Math.floor(Number(a.qty) || 0);
       if (a.frac > 0) {
+        // The button's percentage is a slice of the cash on hand, so the desk's share cap
+        // (meant for a typed share count) does not clip it; 100% simply spends all of it.
         var per = row.p * (1 + (d.fee || STOCK_FEE));
-        var afford = per > 0 ? Math.floor(s.player.cash / per) : 0;
-        // The writing on the button is a fraction of the cash held: 25% spends a quarter of it.
-        // Percentage orders are sized from the money, so the desk's share cap does not clip them.
-        qty = a.frac >= 1 ? afford : (per > 0 ? Math.floor((s.player.cash * a.frac) / per) : 0);
+        qty = per > 0 ? Math.floor((s.player.cash * a.frac) / per) : 0;
       }
       if (!(qty > 0)) fail(a.frac > 0 ? "That is not enough cash for a single " + d.ticker + "." : "Pick how many shares to buy.");
       if (!(a.frac > 0) && qty > STOCK_MAX_ORDER) fail("The desk fills at most " + STOCK_MAX_ORDER.toLocaleString("en-US") + " shares in one order.");
@@ -5218,7 +5217,7 @@
       var h = x.shares[d.id], held = h ? h.qty : 0;
       if (!(held > 0)) fail("You hold no " + d.ticker + ".");
       var qty = a.all ? held : Math.floor(Number(a.qty) || 0);
-      if (a.frac > 0) qty = a.frac >= 1 ? held : Math.max(1, Math.floor(held * a.frac));
+      if (a.frac > 0) qty = Math.max(1, Math.floor(held * a.frac));
       if (!(qty > 0)) fail("Pick how many shares to sell.");
       if (qty > held) fail("You hold " + held + " " + d.ticker + ".");
       var gross = row.p * qty;
@@ -6465,10 +6464,9 @@
     var held = d.qty || 0, price = d.price;
     var fee = d.fee || STOCK_FEE;
     var unit = price * (1 + fee);
-    var afford = unit > 0 ? Math.floor(s.player.cash / unit) : 0;
+    // Same arithmetic the buy action uses, so the tooltip count is the number that fills.
     var sharesAt = function (f) {
-      // A fraction of the money on hand, not of the share count, and never clipped by the desk cap.
-      return f >= 1 ? afford : (unit > 0 ? Math.floor((s.player.cash * f) / unit) : 0);
+      return unit > 0 ? Math.floor((s.player.cash * f) / unit) : 0;
     };
     var buyBtn = function (f) {
       var q = sharesAt(f);
@@ -6478,9 +6476,9 @@
         '">Buy ' + Math.round(f * 100) + "%</button>";
     };
     var sellBtn = function (f) {
-      var q = held ? (f >= 1 ? held : Math.max(1, Math.floor(held * f))) : 0;
+      var q = held ? Math.max(1, Math.floor(held * f)) : 0;
       return '<button class="btn btn-sm rift-sell" data-act="stockSell" data-stock="' + d.id +
-        '" data-frac="' + f + '"' + (held > 0 ? "" : " disabled") +
+        '" data-frac="' + f + '"' + (q > 0 ? "" : " disabled") +
         ' title="' + (q > 0 ? q + " of " + d.ticker + " \u00b7 about " + short(q * price * (1 - fee)) : "You hold none") +
         '">Sell ' + Math.round(f * 100) + "%</button>";
     };
@@ -6745,7 +6743,6 @@
       }
       if (act === "stockBuy" || act === "stockSell") {
         payload.id = btn.getAttribute("data-stock");
-        payload.qty = Number(btn.getAttribute("data-qty") || 0);
         payload.frac = Number(btn.getAttribute("data-frac") || 0);
       }
       if (act === "bankInvest") {
