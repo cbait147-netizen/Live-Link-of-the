@@ -6517,23 +6517,30 @@
   }
 
   function exchangeTab(s) {
-    var list = (xapi() && xapi().list()) || [], value = 0, rising = 0, loFee = 1, hiFee = 0, i;
+    var list = (xapi() && xapi().list()) || [], value = 0, basis = 0, rising = 0, loFee = 1, hiFee = 0, i;
     for (i = 0; i < list.length; i++) {
-      if (list[i].qty > 0) value += list[i].qty * list[i].price;
+      if (list[i].qty > 0) {
+        value += list[i].qty * list[i].price;
+        basis += list[i].cost || 0;
+      }
       if (list[i].changePct > 0) rising++;
       if (list[i].fee < loFee) loFee = list[i].fee;
       if (list[i].fee > hiFee) hiFee = list[i].fee;
     }
     if (!list.length) { loFee = 0; hiFee = 0; }
+    // Everything held, priced now against what was paid for it.
+    var pl = Math.round((value - basis) * 100) / 100;
+    var plSign = pl > 0 ? "+" : pl < 0 ? "\u2212" : "";
+    var plCls = pl > 0 ? "rift-pl-up" : pl < 0 ? "rift-pl-down" : "rift-pl-flat";
     var html = '<div class="row">' +
       '<div class="row-main">' +
         '<div class="row-title">Rift Exchange <span class="tag">' + list.length + " listings</span></div>" +
         '<div class="row-meta">' + money(s.player.cash) + " on you \u00b7 " + money(Math.round(value)) +
           " in shares \u00b7 " + rising + " of " + list.length + " up on the last step.</div>" +
+        '<div class="rift-pl ' + plCls + '">Total P/L <strong>' + plSign + cents(Math.abs(pl)) + "</strong></div>" +
         '<div class="row-meta">Prices step every five seconds and pay a dividend once a game day. ' +
           "Buy in a fall, sell into a run, and mind the phase the desk is calling.</div>" +
       "</div>" +
-      '<div class="row-side"><button class="btn btn-sm btn-ghost" data-act="refresh">Refresh prices</button></div>' +
     "</div>";
     for (i = 0; i < list.length; i++) html += stockCard(s, list[i]);
     html += '<p class="note">Shares trade at the price on the card, and the broker keeps between ' +
@@ -6655,6 +6662,11 @@
       "#rift-bank .rift-chg{font-weight:700;letter-spacing:.2px;}",
       "#rift-bank .rift-chg-up{color:#8ce8a0;border-color:rgba(140,232,160,.5);background:rgba(140,232,160,.1);}",
       "#rift-bank .rift-chg-down{color:#f0a9a9;border-color:rgba(240,169,169,.5);background:rgba(240,169,169,.1);}",
+      "#rift-bank .rift-pl{display:inline-flex;align-items:baseline;gap:7px;margin:2px 0 9px;padding:6px 11px;border-radius:8px;font-size:12.5px;font-weight:600;letter-spacing:.03em;text-transform:uppercase;}",
+      "#rift-bank .rift-pl strong{font-size:15px;font-weight:700;letter-spacing:0;text-transform:none;font-variant-numeric:tabular-nums;}",
+      "#rift-bank .rift-pl-up{color:#8ce8a0;background:rgba(140,232,160,.1);border:1px solid rgba(140,232,160,.42);}",
+      "#rift-bank .rift-pl-down{color:#f0a9a9;background:rgba(240,169,169,.1);border:1px solid rgba(240,169,169,.42);}",
+      "#rift-bank .rift-pl-flat{color:#c9d3dd;background:rgba(201,211,221,.07);border:1px solid rgba(201,211,221,.28);}",
       "#rift-bank .rift-trade{display:flex;flex-direction:column;align-items:stretch;gap:5px;min-width:238px;}",
       "#rift-bank .rift-buy-row,#rift-bank .rift-sell-row{display:grid;grid-template-columns:repeat(4,minmax(52px,1fr));gap:5px;}",
       "#rift-bank .rift-trade .btn{width:100%;padding:6px 3px;font-size:11px;letter-spacing:.04em;}",

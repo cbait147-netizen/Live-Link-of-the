@@ -171,22 +171,39 @@ const DESK = ["APLX", "MCRS", "GOGL", "AMZNX", "METO", "TSLO", "NVDO", "TSMX", "
     const pricePill = doc.querySelector("#rift-bank-list .rift-price");
     ok("the price pill carries the cents, not a rounded dollar",
       !!pricePill && /\$\d[\d,]*\.\d\d/.test(pricePill.textContent.trim()), pricePill && pricePill.textContent);
-    // The desk's own refresh button must show the new price in the box, not
-    // the one the card was painted with.
+    // There is no manual refresh button any more: the open tab asks for a tick
+    // every five seconds, so the price box follows the clock on its own.
     const refreshBtn = doc.querySelector('#rift-bank-list [data-act="refresh"]');
+    ok("the exchange has no manual refresh button", !refreshBtn);
     const beforePill = pricePill.textContent;
     clock += 2 * 60000;
-    if (refreshBtn) refreshBtn.click();
-    await wait(500);
+    await wait(6000);
     const afterPill = doc.querySelector("#rift-bank-list .rift-price");
-    ok("the price box shows the new price after a refresh",
-      !!refreshBtn && !!afterPill && afterPill.textContent !== beforePill,
+    ok("the price box shows the new price after the tab's own refresh",
+      !!afterPill && afterPill.textContent !== beforePill,
       beforePill + " -> " + (afterPill && afterPill.textContent));
     const chg = Array.from(doc.querySelectorAll("#rift-bank-list .rift-chg"));
     ok("every change is green when it rose and red when it fell",
       chg.length >= 14 && chg.every((n) =>
         n.classList.contains("rift-chg-up") || n.classList.contains("rift-chg-down")),
       chg.length + " changes");
+    const readPl = () => {
+      const n = doc.querySelector("#rift-bank-list .rift-pl");
+      if (!n) return null;
+      const txt = (n.textContent || "").replace(/\s+/g, " ").trim();
+      const m = txt.match(/([+\u2212-])?\$([\d,]+(?:\.\d+)?)/);
+      return { node: n, text: txt, cls: n.className,
+        value: m ? Number(m[2].replace(/,/g, "")) * (m[1] === "\u2212" || m[1] === "-" ? -1 : 1) : null };
+    };
+    const expectedPl = () => Math.round(ex().list().reduce((a, x) =>
+      a + (x.qty || 0) * x.price - (x.qty ? x.cost : 0), 0) * 100) / 100;
+    const plNode = readPl();
+    ok("the exchange shows a total P/L counter", !!plNode && /Total P\/L/i.test(plNode.text),
+      plNode && plNode.text);
+    ok("the counter matches the holdings and their cost",
+      !!plNode && plNode.value !== null && Math.abs(plNode.value - expectedPl()) <= 0.011 &&
+      plNode.cls.includes(expectedPl() > 0 ? "rift-pl-up" : expectedPl() < 0 ? "rift-pl-down" : "rift-pl-flat"),
+      plNode && plNode.value + " vs " + expectedPl() + ", class " + (plNode && plNode.cls));
     const count = ex().list().length;
     const buys = Array.from(doc.querySelectorAll('#rift-bank-list .rift-buy-row .btn'));
     const sells = Array.from(doc.querySelectorAll('#rift-bank-list .rift-sell-row .btn'));
@@ -213,6 +230,12 @@ const DESK = ["APLX", "MCRS", "GOGL", "AMZNX", "METO", "TSLO", "NVDO", "TSMX", "
       buyBtn.click();
       await wait(400);
       const gotQty = ex().held(d0.id) - heldBefore;
+      const plAfter = readPl();
+      const plWant = expectedPl();
+      ok("the total P/L tracks every holding after a buy",
+        !!plAfter && plAfter.value !== null && Math.abs(plAfter.value - plWant) <= 0.011 &&
+        plAfter.cls.includes(plWant > 0 ? "rift-pl-up" : plWant < 0 ? "rift-pl-down" : "rift-pl-flat"),
+        "shown " + (plAfter && plAfter.value) + ", expected " + plWant + ", class " + (plAfter && plAfter.cls));
       const tipQty = Number((buyBtn.title || "").split(" ")[0]);
       ok("the card promises the same share count the buy fills",
         tipQty > 0 && tipQty === gotQty, "tooltip " + tipQty + ", filled " + gotQty);
