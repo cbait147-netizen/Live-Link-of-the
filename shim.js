@@ -1001,13 +1001,13 @@
      dividend once a game day. Buying and selling only move money between the
      pocket and the shares - the broker takes a cut each way - so the one
      thing the exchange creates is that dividend. */
-  var STOCK_STEP_MS = 10 * 1000;  // one price step every ten seconds of real time
-  var STOCK_CATCHUP = 1440;       // steps replayed after a long absence (four hours)
-  var STOCK_HISTORY = 90;         // steps kept for the chart (fifteen minutes)
-  // The drifts and volatilities below were tuned for a ten-minute step. A ten
-  // second step takes a sixtieth of that drift and an eighth of the noise, and
-  // a phase lasts sixty times as many steps, so the market travels just as far
-  // over an hour - it simply shows you every step on the way.
+  var STOCK_STEP_MS = 5 * 1000;   // one price step every five seconds of real time
+  var STOCK_CATCHUP = 2880;       // steps replayed after a long absence (four hours)
+  var STOCK_HISTORY = 90;         // steps kept for the chart
+  // The drifts and volatilities below were tuned for a ten-minute step. A five
+  // second step takes a hundred-and-twentieth of that drift and a ninth of the
+  // noise, and a phase lasts a hundred and twenty times as many steps, so the
+  // market travels just as far over an hour - it simply shows you every step.
   var STOCK_TUNE_MS = 10 * MIN;
   var STOCK_DRIFT_K = STOCK_STEP_MS / STOCK_TUNE_MS;
   var STOCK_NOISE_K = Math.sqrt(STOCK_DRIFT_K);
@@ -6466,14 +6466,15 @@
     return '<div class="row">' +
       '<div class="row-main">' +
         '<div class="row-title">' + esc(d.name) + ' <span class="tag">' + esc(d.ticker) + "</span> " +
-          '<span class="tag">' + money(price) + "</span> " +
-          '<span class="tag' + (change < 0 ? " is-bad" : "") + '">' + sign(change) + pct(Math.abs(change), 2) + "</span></div>" +
+          '<span class="tag rift-price">' + cents(price) + "</span> " +
+          '<span class="tag rift-chg ' + (change < 0 ? "rift-chg-down" : "rift-chg-up") + '">' +
+            sign(change) + pct(Math.abs(change), 2) + "</span></div>" +
         '<div class="row-meta">' + esc(d.sector) + " \u00b7 " + esc(d.riskLabel) + "</div>" +
         '<div class="row-meta">' + esc(d.phaseLabel) + " \u00b7 " +
           (d.left > 0 ? d.left + " steps left in it" : "turning now") +
           " \u00b7 pays " + cents(d.dividend) + " a share a day \u00b7 commission " + pct(fee, 1) + " each way</div>" +
         priceChart(d) +
-        '<div class="row-meta">' + money(lo) + " low \u00b7 " + money(hi) + " high over the last " + hist.length + " steps</div>" +
+        '<div class="row-meta">' + cents(lo) + " low \u00b7 " + cents(hi) + " high over the last " + hist.length + " steps</div>" +
         '<div class="row-meta">' + esc(d.headline || "") + "</div>" +
         '<div class="row-meta rift-profit">' + holdLine + "</div>" +
       "</div>" +
@@ -6502,7 +6503,7 @@
         '<div class="row-title">Rift Exchange <span class="tag">' + list.length + " listings</span></div>" +
         '<div class="row-meta">' + money(s.player.cash) + " on you \u00b7 " + money(Math.round(value)) +
           " in shares \u00b7 " + rising + " of " + list.length + " up on the last step.</div>" +
-        '<div class="row-meta">Prices step every ten seconds and pay a dividend once a game day. ' +
+        '<div class="row-meta">Prices step every five seconds and pay a dividend once a game day. ' +
           "Buy in a fall, sell into a run, and mind the phase the desk is calling.</div>" +
       "</div>" +
       '<div class="row-side"><button class="btn btn-sm btn-ghost" data-act="refresh">Refresh prices</button></div>' +
@@ -6623,6 +6624,10 @@
       "#rift-bank .rift-profit{margin-top:3px;color:#7ee39a;}",
       "#rift-bank .rift-profit strong{color:#9bf5ad;font-weight:600;}",
       "#rift-bank .rift-gain{color:#8ce8a0;font-weight:600;}",
+      "#rift-bank .rift-price{color:#eaf5ef;font-weight:700;}",
+      "#rift-bank .rift-chg{font-weight:700;letter-spacing:.2px;}",
+      "#rift-bank .rift-chg-up{color:#8ce8a0;border-color:rgba(140,232,160,.5);background:rgba(140,232,160,.1);}",
+      "#rift-bank .rift-chg-down{color:#f0a9a9;border-color:rgba(240,169,169,.5);background:rgba(240,169,169,.1);}",
       "#rift-bank .rift-timer{color:#ffd28a;font-variant-numeric:tabular-nums;}",
       "#rift-bank .rift-duebar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 10px;padding:9px 11px;",
       "  border-radius:10px;border:1px solid rgba(255,210,138,.35);background:rgba(255,210,138,.07);font-size:13px;}",
@@ -6766,14 +6771,14 @@
     }, 4000);
 
     // Prices only move on the clock, so while the Exchange is open ask the game
-    // for a fresh tick every ten seconds and let the charts move on their own.
+    // for a fresh tick every five seconds and let the charts move on their own.
     var exchangeBusy = false;
     setInterval(function () {
       if (exchangeBusy || tab !== "exchange" || !panel || !panel.isConnected) return;
       exchangeBusy = true;
       Promise.resolve(run("refresh", {})).then(function () { exchangeBusy = false; },
         function () { exchangeBusy = false; });
-    }, 10000);
+    }, 5000);
 
     paint();
   }

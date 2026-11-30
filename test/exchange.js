@@ -117,7 +117,7 @@ const DESK = ["APLX", "MCRS", "GOGL", "AMZNX", "METO", "TSLO", "NVDO", "TSMX", "
     ex().list().every((x) => x.hist.length <= 90 && x.hist.length >= 2),
     String(ex().list()[0].hist.length));
   ok("every phase is one the desk knows", ex().list().every((x) => !!ex().phases[x.phase]), ex().list()[0].phase);
-  ok("a phase reports how many steps it has left", ex().list().every((x) => x.left >= 0 && x.left <= 1320),
+  ok("a phase reports how many steps it has left", ex().list().every((x) => x.left >= 0 && x.left <= 2640),
     String(ex().list()[0].left));
 
   // A long absence is caught up in steps, never in one jump.
@@ -168,6 +168,25 @@ const DESK = ["APLX", "MCRS", "GOGL", "AMZNX", "METO", "TSLO", "NVDO", "TSMX", "
     ok("a card shows the ticker, the sector and the risk grade",
       /APLX|MCRS|GOGL/.test(doc.querySelector("#rift-bank-list").textContent || "") &&
       /Moderate risk|High risk|Extreme risk/.test(doc.querySelector("#rift-bank-list").textContent || ""));
+    const pricePill = doc.querySelector("#rift-bank-list .rift-price");
+    ok("the price pill carries the cents, not a rounded dollar",
+      !!pricePill && /\$\d[\d,]*\.\d\d/.test(pricePill.textContent.trim()), pricePill && pricePill.textContent);
+    // The desk's own refresh button must show the new price in the box, not
+    // the one the card was painted with.
+    const refreshBtn = doc.querySelector('#rift-bank-list [data-act="refresh"]');
+    const beforePill = pricePill.textContent;
+    clock += 2 * 60000;
+    if (refreshBtn) refreshBtn.click();
+    await wait(500);
+    const afterPill = doc.querySelector("#rift-bank-list .rift-price");
+    ok("the price box shows the new price after a refresh",
+      !!refreshBtn && !!afterPill && afterPill.textContent !== beforePill,
+      beforePill + " -> " + (afterPill && afterPill.textContent));
+    const chg = Array.from(doc.querySelectorAll("#rift-bank-list .rift-chg"));
+    ok("every change is green when it rose and red when it fell",
+      chg.length >= 14 && chg.every((n) =>
+        n.classList.contains("rift-chg-up") || n.classList.contains("rift-chg-down")),
+      chg.length + " changes");
     const heldBefore = ex().held(d0.id);
     const buyBtn = doc.querySelector('#rift-bank-list [data-act="stockBuy"][data-stock="' + d0.id + '"][data-qty="1"]');
     ok("there is a one-share buy button for the first listing", !!buyBtn);
