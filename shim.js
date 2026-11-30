@@ -1001,9 +1001,17 @@
      dividend once a game day. Buying and selling only move money between the
      pocket and the shares - the broker takes a cut each way - so the one
      thing the exchange creates is that dividend. */
-  var STOCK_STEP_MS = 10 * MIN;   // one price step every ten minutes of real time
-  var STOCK_CATCHUP = 60;         // steps replayed after a long absence
-  var STOCK_HISTORY = 40;         // steps kept for the chart
+  var STOCK_STEP_MS = 10 * 1000;  // one price step every ten seconds of real time
+  var STOCK_CATCHUP = 1440;       // steps replayed after a long absence (four hours)
+  var STOCK_HISTORY = 90;         // steps kept for the chart (fifteen minutes)
+  // The drifts and volatilities below were tuned for a ten-minute step. A ten
+  // second step takes a sixtieth of that drift and an eighth of the noise, and
+  // a phase lasts sixty times as many steps, so the market travels just as far
+  // over an hour - it simply shows you every step on the way.
+  var STOCK_TUNE_MS = 10 * MIN;
+  var STOCK_DRIFT_K = STOCK_STEP_MS / STOCK_TUNE_MS;
+  var STOCK_NOISE_K = Math.sqrt(STOCK_DRIFT_K);
+  var STOCK_PHASE_K = 1 / STOCK_DRIFT_K;
   var STOCK_MAX_ORDER = 100000;   // shares the desk fills in one order
   var STOCK_FEE = 0.02;           // the desk's default commission, charged each way
 
@@ -1093,7 +1101,7 @@
   // a top more likely, and the wilder grades turn faster.
   function stockCycle(row, d, m) {
     var roll = Math.random();
-    var left = 10 + Math.floor(Math.random() * 12);
+    var left = Math.round((10 + Math.floor(Math.random() * 12)) * STOCK_PHASE_K);
     var lift = m < 0.78 ? 0.16 : m > 1.28 ? -0.16 : 0;
     if (row.phase === "accumulation") return { phase: roll < 0.55 + lift ? "boom" : "dip", left: left };
     if (row.phase === "boom") return { phase: roll < 0.55 + lift ? "correction" : roll < 0.88 ? "dip" : "accumulation", left: left };
@@ -1113,32 +1121,32 @@
       row.left = next.left;
     }
     row.left -= 1;
-    var drift = risk[row.phase];
-    if (m > 1.48) drift -= 0.018;
-    if (m < 0.72) drift += 0.017;
-    if (m > 1.95) drift -= 0.022;
-    if (m < 0.45) drift += 0.02;
+    var drift = risk[row.phase] * STOCK_DRIFT_K;
+    if (m > 1.48) drift -= 0.018 * STOCK_DRIFT_K;
+    if (m < 0.72) drift += 0.017 * STOCK_DRIFT_K;
+    if (m > 1.95) drift -= 0.022 * STOCK_DRIFT_K;
+    if (m < 0.45) drift += 0.02 * STOCK_DRIFT_K;
 
-    var shock = 0, roll = Math.random(), news = risk.news;
+    var shock = 0, roll = Math.random(), news = risk.news * STOCK_DRIFT_K;
     if (m > 1.3 && roll < news) {
       shock = -(0.09 + Math.random() * 0.16);
-      row.phase = "dip"; row.left = 8;
+      row.phase = "dip"; row.left = Math.round(8 * STOCK_PHASE_K);
       row.headline = d.name + ": " + STOCK_CRASHES[Math.floor(Math.random() * STOCK_CRASHES.length)] + ".";
     } else if (m < 0.7 && roll < news * 1.25) {
       shock = 0.09 + Math.random() * 0.15;
-      row.phase = "boom"; row.left = 8;
+      row.phase = "boom"; row.left = Math.round(8 * STOCK_PHASE_K);
       row.headline = d.name + ": " + STOCK_SURGES[Math.floor(Math.random() * STOCK_SURGES.length)] + ".";
-    } else if (roll < 0.014) {
+    } else if (roll < 0.014 * STOCK_DRIFT_K) {
       shock = 0.08 + Math.random() * 0.12;
-      row.phase = "boom"; row.left = 8;
+      row.phase = "boom"; row.left = Math.round(8 * STOCK_PHASE_K);
       row.headline = d.name + ": " + STOCK_SURGES[Math.floor(Math.random() * STOCK_SURGES.length)] + ".";
-    } else if (roll > 0.986) {
+    } else if (roll > 1 - 0.014 * STOCK_DRIFT_K) {
       shock = -(0.1 + Math.random() * 0.16);
-      row.phase = "dip"; row.left = 8;
+      row.phase = "dip"; row.left = Math.round(8 * STOCK_PHASE_K);
       row.headline = d.name + ": " + STOCK_CRASHES[Math.floor(Math.random() * STOCK_CRASHES.length)] + ".";
     }
 
-    var noise = (Math.random() - 0.5) * 2 * d.vol;
+    var noise = (Math.random() - 0.5) * 2 * d.vol * STOCK_NOISE_K;
     var price = row.p * (1 + drift + noise + shock);
     if (!(price > 0)) price = d.price;
     price = Math.round(clamp(price, d.min, d.max) * 100) / 100;
@@ -6408,7 +6416,7 @@
 
   function xapi() { return (window.__rift && window.__rift.exchange) || null; }
 
-  // The last forty steps, drawn as one path over a faint area. Cheap on a
+  // The last ninety steps, drawn as one path over a faint area. Cheap on a
   // phone: no library, no canvas, and the points are already the prices.
   function priceChart(d) {
     var h = (d && d.hist) || [], i;
@@ -6494,7 +6502,7 @@
         '<div class="row-title">Rift Exchange <span class="tag">' + list.length + " listings</span></div>" +
         '<div class="row-meta">' + money(s.player.cash) + " on you \u00b7 " + money(Math.round(value)) +
           " in shares \u00b7 " + rising + " of " + list.length + " up on the last step.</div>" +
-        '<div class="row-meta">Prices step every ten minutes and pay a dividend once a game day. ' +
+        '<div class="row-meta">Prices step every ten seconds and pay a dividend once a game day. ' +
           "Buy in a fall, sell into a run, and mind the phase the desk is calling.</div>" +
       "</div>" +
       '<div class="row-side"><button class="btn btn-sm btn-ghost" data-act="refresh">Refresh prices</button></div>' +
@@ -6758,14 +6766,14 @@
     }, 4000);
 
     // Prices only move on the clock, so while the Exchange is open ask the game
-    // for a fresh tick every twenty seconds and let the charts move on their own.
+    // for a fresh tick every ten seconds and let the charts move on their own.
     var exchangeBusy = false;
     setInterval(function () {
       if (exchangeBusy || tab !== "exchange" || !panel || !panel.isConnected) return;
       exchangeBusy = true;
       Promise.resolve(run("refresh", {})).then(function () { exchangeBusy = false; },
         function () { exchangeBusy = false; });
-    }, 20000);
+    }, 10000);
 
     paint();
   }

@@ -113,11 +113,11 @@ const DESK = ["APLX", "MCRS", "GOGL", "AMZNX", "METO", "TSLO", "NVDO", "TSMX", "
   ok("prices never leave the bounds their listing declares",
     ex().list().every((x) => x.price >= x.min && x.price <= x.max),
     ex().list().map((x) => x.ticker + " " + x.price).join(", "));
-  ok("the chart keeps the last forty steps",
-    ex().list().every((x) => x.hist.length <= 40 && x.hist.length >= 2),
+  ok("the chart keeps the last ninety steps",
+    ex().list().every((x) => x.hist.length <= 90 && x.hist.length >= 2),
     String(ex().list()[0].hist.length));
   ok("every phase is one the desk knows", ex().list().every((x) => !!ex().phases[x.phase]), ex().list()[0].phase);
-  ok("a phase reports how many steps it has left", ex().list().every((x) => x.left >= 0 && x.left <= 22),
+  ok("a phase reports how many steps it has left", ex().list().every((x) => x.left >= 0 && x.left <= 1320),
     String(ex().list()[0].left));
 
   // A long absence is caught up in steps, never in one jump.
