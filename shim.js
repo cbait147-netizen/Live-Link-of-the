@@ -6502,8 +6502,7 @@
           '<span class="tag rift-chg ' + (change < 0 ? "rift-chg-down" : "rift-chg-up") + '">' +
             sign(change) + pct(Math.abs(change), 2) + "</span></div>" +
         '<div class="row-meta">' + esc(d.sector) + " \u00b7 " + esc(d.riskLabel) + "</div>" +
-        '<div class="row-meta">' + esc(d.phaseLabel) + " \u00b7 " +
-          (d.left > 0 ? d.left + " steps left in it" : "turning now") +
+        '<div class="row-meta">' + esc(d.phaseLabel) +
           " \u00b7 pays " + cents(d.dividend) + " a share a day \u00b7 commission " + pct(fee, 1) + " each way</div>" +
         priceChart(d) +
         '<div class="row-meta">' + cents(lo) + " low \u00b7 " + cents(hi) + " high over the last " + hist.length + " steps</div>" +
