@@ -5182,11 +5182,24 @@
       if (!d) fail("No company trades under that ticker.");
       var x = exchangeOf(s), row = stockRowOf(s, d);
       var qty = Math.floor(Number(a.qty) || 0);
-      if (!(qty > 0)) fail("Pick how many shares to buy.");
+      if (a.frac > 0) {
+        var per = row.p * (1 + (d.fee || STOCK_FEE));
+        var afford = per > 0 ? Math.floor(s.player.cash / per) : 0;
+        qty = a.frac >= 1 ? afford : Math.floor(afford * a.frac);
+        if (qty > STOCK_MAX_ORDER) qty = STOCK_MAX_ORDER;
+      }
+      if (!(qty > 0)) fail(a.frac > 0 ? "That is not enough cash for a single " + d.ticker + "." : "Pick how many shares to buy.");
       if (qty > STOCK_MAX_ORDER) fail("The desk fills at most " + STOCK_MAX_ORDER.toLocaleString("en-US") + " shares in one order.");
       var gross = row.p * qty;
       var fee = Math.round(gross * (d.fee || STOCK_FEE) * 100) / 100;
       var total = Math.round((gross + fee) * 100) / 100;
+      // A 100% order is sized from the cash, so trim until the fee fits too.
+      while (qty > 1 && total > s.player.cash) {
+        qty -= 1;
+        gross = row.p * qty;
+        fee = Math.round(gross * (d.fee || STOCK_FEE) * 100) / 100;
+        total = Math.round((gross + fee) * 100) / 100;
+      }
       if (s.player.cash < total) fail("That order costs " + fmt(total) + " with the broker's fee. You are carrying " + fmt(s.player.cash) + ".");
       s.player.cash = Math.round(s.player.cash - total);
       var h = x.shares[d.id] || (x.shares[d.id] = { qty: 0, cost: 0 });
@@ -5204,6 +5217,7 @@
       var h = x.shares[d.id], held = h ? h.qty : 0;
       if (!(held > 0)) fail("You hold no " + d.ticker + ".");
       var qty = a.all ? held : Math.floor(Number(a.qty) || 0);
+      if (a.frac > 0) qty = a.frac >= 1 ? held : Math.max(1, Math.floor(held * a.frac));
       if (!(qty > 0)) fail("Pick how many shares to sell.");
       if (qty > held) fail("You hold " + held + " " + d.ticker + ".");
       var gross = row.p * qty;
@@ -6449,7 +6463,27 @@
   function stockCard(s, d) {
     var held = d.qty || 0, price = d.price;
     var fee = d.fee || STOCK_FEE;
-    var unit = Math.round(price * (1 + fee));
+    var unit = price * (1 + fee);
+    var maxOrder = (xapi() && xapi().maxOrder) || 100000;
+    var afford = unit > 0 ? Math.floor(s.player.cash / unit) : 0;
+    var sharesAt = function (f) {
+      var q = f >= 1 ? afford : Math.floor(afford * f);
+      return q > maxOrder ? maxOrder : q;
+    };
+    var buyBtn = function (f) {
+      var q = sharesAt(f);
+      return '<button class="btn btn-sm rift-buy" data-act="stockBuy" data-stock="' + d.id +
+        '" data-frac="' + f + '"' + (q > 0 ? "" : " disabled") +
+        ' title="' + (q > 0 ? q + " of " + d.ticker + " \u00b7 about " + short(q * unit) : "Not enough cash for one share") +
+        '">Buy ' + Math.round(f * 100) + "%</button>";
+    };
+    var sellBtn = function (f) {
+      var q = held ? (f >= 1 ? held : Math.max(1, Math.floor(held * f))) : 0;
+      return '<button class="btn btn-sm rift-sell" data-act="stockSell" data-stock="' + d.id +
+        '" data-frac="' + f + '"' + (held > 0 ? "" : " disabled") +
+        ' title="' + (q > 0 ? q + " of " + d.ticker + " \u00b7 about " + short(q * price * (1 - fee)) : "You hold none") +
+        '">Sell ' + Math.round(f * 100) + "%</button>";
+    };
     var change = d.changePct || 0;
     var hist = d.hist || [], lo = price, hi = price, i;
     for (i = 0; i < hist.length; i++) { if (hist[i] < lo) lo = hist[i]; if (hist[i] > hi) hi = hist[i]; }
@@ -6478,13 +6512,9 @@
         '<div class="row-meta">' + esc(d.headline || "") + "</div>" +
         '<div class="row-meta rift-profit">' + holdLine + "</div>" +
       "</div>" +
-      '<div class="row-side">' +
-        '<button class="btn btn-sm btn-gold" data-act="stockBuy" data-stock="' + d.id + '" data-qty="1"' +
-          (s.player.cash >= unit ? "" : " disabled") + ">Buy 1 \u00b7 " + short(unit) + "</button>" +
-        '<button class="btn btn-sm btn-ghost" data-act="stockBuy" data-stock="' + d.id + '" data-qty="10"' +
-          (s.player.cash >= unit * 10 ? "" : " disabled") + ">Buy 10</button>" +
-        '<button class="btn btn-sm btn-ghost" data-act="stockSell" data-stock="' + d.id + '" data-all="1"' +
-          (held > 0 ? "" : " disabled") + ">Sell all</button>" +
+      '<div class="row-side rift-trade">' +
+        '<div class="rift-buy-row">' + buyBtn(0.25) + buyBtn(0.5) + buyBtn(0.75) + buyBtn(1) + "</div>" +
+        '<div class="rift-sell-row">' + sellBtn(0.25) + sellBtn(0.5) + sellBtn(0.75) + sellBtn(1) + "</div>" +
       "</div>" +
     "</div>";
   }
@@ -6628,6 +6658,13 @@
       "#rift-bank .rift-chg{font-weight:700;letter-spacing:.2px;}",
       "#rift-bank .rift-chg-up{color:#8ce8a0;border-color:rgba(140,232,160,.5);background:rgba(140,232,160,.1);}",
       "#rift-bank .rift-chg-down{color:#f0a9a9;border-color:rgba(240,169,169,.5);background:rgba(240,169,169,.1);}",
+      "#rift-bank .rift-trade{display:flex;flex-direction:column;align-items:stretch;gap:5px;min-width:238px;}",
+      "#rift-bank .rift-buy-row,#rift-bank .rift-sell-row{display:grid;grid-template-columns:repeat(4,minmax(52px,1fr));gap:5px;}",
+      "#rift-bank .rift-trade .btn{width:100%;padding:6px 3px;font-size:11px;letter-spacing:.04em;}",
+      "#rift-bank .rift-buy{background:linear-gradient(180deg,#46dc8d,#1da363);color:#04180f;}",
+      "#rift-bank .rift-buy:hover:not(:disabled){filter:brightness(1.1);}",
+      "#rift-bank .rift-sell{background:linear-gradient(180deg,#ff8181,#d63a3a);color:#210707;}",
+      "#rift-bank .rift-sell:hover:not(:disabled){filter:brightness(1.1);}",
       "#rift-bank .rift-timer{color:#ffd28a;font-variant-numeric:tabular-nums;}",
       "#rift-bank .rift-duebar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 10px;padding:9px 11px;",
       "  border-radius:10px;border:1px solid rgba(255,210,138,.35);background:rgba(255,210,138,.07);font-size:13px;}",
@@ -6709,6 +6746,7 @@
       if (act === "stockBuy" || act === "stockSell") {
         payload.id = btn.getAttribute("data-stock");
         payload.qty = Number(btn.getAttribute("data-qty") || 0);
+        payload.frac = Number(btn.getAttribute("data-frac") || 0);
       }
       if (act === "bankInvest") {
         payload.plan = btn.getAttribute("data-plan");

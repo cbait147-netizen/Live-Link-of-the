@@ -187,14 +187,48 @@ const DESK = ["APLX", "MCRS", "GOGL", "AMZNX", "METO", "TSLO", "NVDO", "TSMX", "
       chg.length >= 14 && chg.every((n) =>
         n.classList.contains("rift-chg-up") || n.classList.contains("rift-chg-down")),
       chg.length + " changes");
+    const count = ex().list().length;
+    const buys = Array.from(doc.querySelectorAll('#rift-bank-list .rift-buy-row .btn'));
+    const sells = Array.from(doc.querySelectorAll('#rift-bank-list .rift-sell-row .btn'));
+    ok("every card has four buy buttons and four sell buttons",
+      buys.length === count * 4 && sells.length === count * 4,
+      buys.length + " buy / " + sells.length + " sell for " + count + " cards");
+    ok("the buy buttons are green and read 25/50/75/100%",
+      buys.every((b) => b.classList.contains("rift-buy") && b.getAttribute("data-act") === "stockBuy") &&
+      ["25", "50", "75", "100"].every((t) => buys.slice(0, 4).some((b) => b.textContent.trim() === "Buy " + t + "%")),
+      buys.slice(0, 4).map((b) => b.textContent.trim()).join(" "));
+    ok("the sell buttons are red and read 25/50/75/100%",
+      sells.every((b) => b.classList.contains("rift-sell") && b.getAttribute("data-act") === "stockSell") &&
+      ["25", "50", "75", "100"].every((t) => sells.slice(0, 4).some((b) => b.textContent.trim() === "Sell " + t + "%")),
+      sells.slice(0, 4).map((b) => b.textContent.trim()).join(" "));
+    ok("the old buy-ten and sell-all buttons are gone",
+      !/\bBuy 10\b|\bSell all\b|\bBuy 1 ·/.test(doc.querySelector("#rift-bank-list").textContent || ""));
+
     const heldBefore = ex().held(d0.id);
-    const buyBtn = doc.querySelector('#rift-bank-list [data-act="stockBuy"][data-stock="' + d0.id + '"][data-qty="1"]');
-    ok("there is a one-share buy button for the first listing", !!buyBtn);
+    const priceNow = ex().list().find((x) => x.id === d0.id).price;
+    const cap = ex().maxOrder || 100000;
+    const expectQty = Math.min(cap,
+      Math.floor(Math.floor(st().player.cash / (priceNow * (1 + d0.fee))) * 0.25));
+    const buyBtn = doc.querySelector('#rift-bank-list [data-act="stockBuy"][data-stock="' + d0.id + '"][data-frac="0.25"]');
+    ok("the first listing has a quarter-cash buy button", !!buyBtn);
     if (buyBtn && !buyBtn.disabled) {
       buyBtn.click();
       await wait(400);
-      ok("clicking it buys a share", ex().held(d0.id) === heldBefore + 1,
-        heldBefore + " -> " + ex().held(d0.id));
+      const gotQty = ex().held(d0.id) - heldBefore;
+      ok("clicking buy 25% takes a quarter of what the cash affords",
+        gotQty > 0 && Math.abs(gotQty - expectQty) <= 1,
+        heldBefore + " -> " + ex().held(d0.id) + ", expected +" + expectQty);
+      const sellBtn = doc.querySelector('#rift-bank-list [data-act="stockSell"][data-stock="' + d0.id + '"][data-frac="0.5"]');
+      ok("the same card has a half-holding sell button", !!sellBtn && !sellBtn.disabled);
+      if (sellBtn && !sellBtn.disabled) {
+        const heldMid = ex().held(d0.id);
+        sellBtn.click();
+        await wait(400);
+        const sold = heldMid - ex().held(d0.id);
+        ok("clicking sell 50% halves the holding",
+          sold >= Math.floor(heldMid * 0.5) && sold <= Math.ceil(heldMid * 0.5),
+          heldMid + " -> " + ex().held(d0.id));
+      }
     }
   }
 
