@@ -144,11 +144,21 @@ function debt(s) {
   const loans = (s.bank && s.bank.loans) || [];
   return loans.reduce((n, l) => n + l.balance, 0);
 }
+function stockValue(s) {
+  const x = s.exchange;
+  if (!x || !x.shares) return 0;
+  let v = 0;
+  for (const id of Object.keys(x.shares)) {
+    const h = x.shares[id], row = x.rows && x.rows[id];
+    if (h && h.qty > 0 && row && row.p > 0) v += h.qty * row.p;
+  }
+  return v;
+}
 function wealth(s) {
   // Net worth: what you own minus what you owe. The old version skipped the
   // debt, so borrowing looked like earning.
   return s.player.cash + (s.bank ? s.bank.balance : 0) + positionsValue(s) +
-    itemValue(s) + deedValue(s) - debt(s);
+    itemValue(s) + deedValue(s) + stockValue(s) - debt(s);
 }
 function battleTotal(s) {
   const b = s.player.battle;
@@ -181,6 +191,9 @@ const RULES = [
   [/^Paid a week ahead: \$([\d,]+)/, "rent-out", -1],
   [/^Weekly rent paid to .*: \$([\d,]+)/, "rent-out", -1],
   [/^Loan instalment taken: \$([\d,]+)/, "loan-interest", -1],
+  [/^Exchange: bought .* broker fee \$([\d,]+)\.$/, "broker-fee", -1],
+  [/^Exchange: sold .* broker fee \$([\d,]+)\.$/, "broker-fee", -1],
+  [/^Dividends: \$([\d,]+) from your shares\./, "dividend", 1],
   [/^Property upkeep paid: \$([\d,]+)/, "upkeep", -1],
   [/^Fitted a .* You paid \$([\d,]+)\./, "upgrade", -1],
   [/offset \$([\d,]+) against your arrears/, "arrears", -1]
