@@ -5185,7 +5185,8 @@
       if (a.frac > 0) {
         var per = row.p * (1 + (d.fee || STOCK_FEE));
         var afford = per > 0 ? Math.floor(s.player.cash / per) : 0;
-        qty = a.frac >= 1 ? afford : Math.floor(afford * a.frac);
+        // The writing on the button is a fraction of the cash held: 25% spends a quarter of it.
+        qty = a.frac >= 1 ? afford : (per > 0 ? Math.floor((s.player.cash * a.frac) / per) : 0);
         if (qty > STOCK_MAX_ORDER) qty = STOCK_MAX_ORDER;
       }
       if (!(qty > 0)) fail(a.frac > 0 ? "That is not enough cash for a single " + d.ticker + "." : "Pick how many shares to buy.");
@@ -6467,7 +6468,8 @@
     var maxOrder = (xapi() && xapi().maxOrder) || 100000;
     var afford = unit > 0 ? Math.floor(s.player.cash / unit) : 0;
     var sharesAt = function (f) {
-      var q = f >= 1 ? afford : Math.floor(afford * f);
+      // A fraction of the money on hand, not of the share count.
+      var q = f >= 1 ? afford : (unit > 0 ? Math.floor((s.player.cash * f) / unit) : 0);
       return q > maxOrder ? maxOrder : q;
     };
     var buyBtn = function (f) {

@@ -208,14 +208,14 @@ const DESK = ["APLX", "MCRS", "GOGL", "AMZNX", "METO", "TSLO", "NVDO", "TSMX", "
     const priceNow = ex().list().find((x) => x.id === d0.id).price;
     const cap = ex().maxOrder || 100000;
     const expectQty = Math.min(cap,
-      Math.floor(Math.floor(st().player.cash / (priceNow * (1 + d0.fee))) * 0.25));
+      Math.floor((st().player.cash * 0.25) / (priceNow * (1 + d0.fee))));
     const buyBtn = doc.querySelector('#rift-bank-list [data-act="stockBuy"][data-stock="' + d0.id + '"][data-frac="0.25"]');
     ok("the first listing has a quarter-cash buy button", !!buyBtn);
     if (buyBtn && !buyBtn.disabled) {
       buyBtn.click();
       await wait(400);
       const gotQty = ex().held(d0.id) - heldBefore;
-      ok("clicking buy 25% takes a quarter of what the cash affords",
+      ok("clicking buy 25% spends a quarter of the money held",
         gotQty > 0 && Math.abs(gotQty - expectQty) <= 1,
         heldBefore + " -> " + ex().held(d0.id) + ", expected +" + expectQty);
       const sellBtn = doc.querySelector('#rift-bank-list [data-act="stockSell"][data-stock="' + d0.id + '"][data-frac="0.5"]');
