@@ -1,7 +1,8 @@
-/* The Rift Exchange: eight listed companies, prices that only move with time,
-   a 1.5% broker's fee each way and a dividend paid once a game day. The numbers
-   are read back from the shim itself, so a change to the fee, the bounds or the
-   dividend rate shows up here. */
+/* The Rift Exchange: fourteen listed houses with tickers, sectors and risk
+   grades, a phase-driven price model, a chart of the last forty steps, a fixed
+   dividend per share paid once a game day and a broker's commission each way.
+   The numbers are read back from the shim itself, so a change to a fee, a bound
+   or a dividend rate shows up here. */
 const fs = require("fs");
 const path = require("path");
 const { JSDOM, VirtualConsole } = require("jsdom");
@@ -29,6 +30,8 @@ const act = async (action, extra) => {
   return res.json();
 };
 
+const DESK = ["APLX", "MCRS", "GOGL", "AMZNX", "METO", "TSLO", "NVDO", "TSMX", "ARMK", "LVX", "OIA", "SPXO", "BRKX", "BLRK"];
+
 (async () => {
   w.eval(fs.readFileSync(path.join(root, "shim.js"), "utf8"));
   const doc = w.document;
@@ -46,11 +49,18 @@ const act = async (action, extra) => {
 
   // ------------------------------------------------------------- the listings
   const list = ex().list();
-  ok("the exchange lists eight companies", list.length === 8, String(list.length));
-  ok("every listing has a ticker and a sector", list.every((d) => d.ticker && d.sector), list.map((d) => d.ticker).join(", "));
+  ok("the exchange lists fourteen companies", list.length === 14, String(list.length));
+  ok("the roster is the desk's own", DESK.every((t) => list.some((d) => d.ticker === t)),
+    list.map((d) => d.ticker).join(", "));
+  ok("every listing has a ticker, a sector and a risk grade",
+    list.every((d) => d.ticker && d.sector && d.risk && d.riskLabel),
+    list.slice(0, 3).map((d) => d.ticker + " " + d.risk).join(", "));
+  ok("the risk grades are the desk's three", list.every((d) => ["moderate", "high", "extreme"].includes(d.risk)));
   ok("every price sits inside its own bounds",
     list.every((d) => d.price >= d.min && d.price <= d.max), list.map((d) => d.price).join(", "));
   ok("a listing pays a dividend per share", list.every((d) => d.dividend > 0), "$" + list[0].dividend.toFixed(2));
+  ok("a listing charges its own commission each way",
+    list.every((d) => d.fee > 0 && d.fee < 0.05), list.map((d) => (d.fee * 100).toFixed(1) + "%").join(", "));
   ok("nothing is held before the first trade", list.every((d) => d.qty === 0));
 
   // ------------------------------------------------------------------- buying
@@ -61,8 +71,8 @@ const act = async (action, extra) => {
   ok("buying 10 shares succeeds", !r1.error, r1.error);
   const paid = before - cash();
   const gross = r1.result.price * 10;
-  const fee = Math.round(gross * ex().fee * 100) / 100;
-  ok("the broker charges the stated fee on top", Math.abs(paid - (gross + fee)) <= 1,
+  const fee = Math.round(gross * d0.fee * 100) / 100;
+  ok("the broker charges this listing's commission on top", Math.abs(paid - (gross + fee)) <= 1,
     "paid " + money(paid) + " for " + money(gross) + " + " + money(fee));
   ok("the shares are on the book", ex().held(d0.id) === 10, String(ex().held(d0.id)));
   ok("the fee is in the trade log", /broker fee/.test((st().events[0] || {}).text || ""),
@@ -81,8 +91,8 @@ const act = async (action, extra) => {
   ok("selling the whole holding succeeds", !r2.error, r2.error);
   const got = cash() - cashBeforeSale;
   const grossOut = r2.result.price * 10;
-  const feeOut = Math.round(grossOut * ex().fee * 100) / 100;
-  ok("the sale pays the price less the fee", Math.abs(got - (grossOut - feeOut)) <= 1,
+  const feeOut = Math.round(grossOut * d0.fee * 100) / 100;
+  ok("the sale pays the price less the commission", Math.abs(got - (grossOut - feeOut)) <= 1,
     "got " + money(got) + " for " + money(grossOut) + " − " + money(feeOut));
   ok("the holding is cleared", ex().held(d0.id) === 0);
   ok("a round trip at a flat price costs two fees", before - cash() > 0,
@@ -103,11 +113,15 @@ const act = async (action, extra) => {
   ok("prices never leave the bounds their listing declares",
     ex().list().every((x) => x.price >= x.min && x.price <= x.max),
     ex().list().map((x) => x.ticker + " " + x.price).join(", "));
-  ok("the sparkline keeps the last thirty steps", ex().list().every((x) => x.hist.length <= 30 && x.hist.length >= 2));
-  ok("the phase the desk reports is one it knows", ex().list().every((x) => !!ex().phases[x.phase]), ex().list()[0].phase);
+  ok("the chart keeps the last forty steps",
+    ex().list().every((x) => x.hist.length <= 40 && x.hist.length >= 2),
+    String(ex().list()[0].hist.length));
+  ok("every phase is one the desk knows", ex().list().every((x) => !!ex().phases[x.phase]), ex().list()[0].phase);
+  ok("a phase reports how many steps it has left", ex().list().every((x) => x.left >= 0 && x.left <= 22),
+    String(ex().list()[0].left));
 
   // A long absence is caught up in steps, never in one jump.
-    await advance(30 * DAY);
+  await advance(30 * DAY);
   ok("a month away leaves the price inside its bounds", ex().list().every((x) => x.price >= x.min && x.price <= x.max));
 
   // ----------------------------------------------------------------- dividends
@@ -148,10 +162,12 @@ const act = async (action, extra) => {
     tabBtn.click();
     await wait(120);
     const rows = doc.querySelectorAll("#rift-bank-list .row");
-    ok("the exchange paints a card for every listing", rows.length >= 8, String(rows.length));
-    ok("a card shows the ticker and a buy button",
-      !!doc.querySelector('#rift-bank-list [data-act="stockBuy"]') &&
-      /MSLT|RFRT|HLOS/.test(doc.querySelector("#rift-bank-list").textContent || ""));
+    ok("the exchange paints a card for every listing", rows.length >= 15, String(rows.length));
+    const svgs = doc.querySelectorAll("#rift-bank-list svg.rift-chart");
+    ok("every card carries its own chart", svgs.length >= 14, String(svgs.length));
+    ok("a card shows the ticker, the sector and the risk grade",
+      /APLX|MCRS|GOGL/.test(doc.querySelector("#rift-bank-list").textContent || "") &&
+      /Moderate risk|High risk|Extreme risk/.test(doc.querySelector("#rift-bank-list").textContent || ""));
     const heldBefore = ex().held(d0.id);
     const buyBtn = doc.querySelector('#rift-bank-list [data-act="stockBuy"][data-stock="' + d0.id + '"][data-qty="1"]');
     ok("there is a one-share buy button for the first listing", !!buyBtn);

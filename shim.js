@@ -1001,16 +1001,25 @@
      dividend once a game day. Buying and selling only move money between the
      pocket and the shares - the broker takes a cut each way - so the one
      thing the exchange creates is that dividend. */
-  var STOCK_FEE = 0.015;          // the broker's cut on every trade, each way
-  var STOCK_STEP_MS = 30 * MIN;   // one price step every half hour
-  var STOCK_CATCHUP = 40;         // steps replayed after a long absence
-  var STOCK_HISTORY = 30;         // steps kept for the sparkline
+  var STOCK_STEP_MS = 10 * MIN;   // one price step every ten minutes of real time
+  var STOCK_CATCHUP = 60;         // steps replayed after a long absence
+  var STOCK_HISTORY = 40;         // steps kept for the chart
   var STOCK_MAX_ORDER = 100000;   // shares the desk fills in one order
+  var STOCK_FEE = 0.02;           // the desk's default commission, charged each way
+
+  // The four phases a listing cycles through, and the drift each one gives a
+  // house of a given risk grade. A boom lifts everything; a dip hurts the wild
+  // names far more than the steady ones, and news lands harder on them too.
   var STOCK_PHASES = {
-    accumulation: { drift: -0.0015, label: "quiet" },
-    boom: { drift: 0.026, label: "running hot" },
-    dip: { drift: -0.036, label: "sliding" },
-    correction: { drift: -0.023, label: "correcting" }
+    accumulation: { label: "quiet" },
+    boom: { label: "running hot" },
+    dip: { label: "sliding" },
+    correction: { label: "correcting" }
+  };
+  var STOCK_RISK = {
+    moderate: { accumulation: 0.0006, boom: 0.019, dip: -0.022, correction: -0.014, news: 0.03 },
+    high: { accumulation: 0, boom: 0.028, dip: -0.033, correction: -0.019, news: 0.045 },
+    extreme: { accumulation: 0, boom: 0.037, dip: -0.045, correction: -0.027, news: 0.065 }
   };
   var STOCK_SURGES = [
     "quarterly numbers beat the street and the buyers pile in",
@@ -1024,15 +1033,25 @@
     "institutions are dumping the sector and this is in the way",
     "a false dawn: the whales sold the top to everybody else"
   ];
+
+  // The fourteen houses quoted on the Rift Exchange. Tickers, sectors and risk
+  // grades are the desk's own; the prices are scaled to this city's money, so
+  // the cheapest share is pocket change and the dearest is a serious position.
   var STOCKS = [
-    { id: "mslt", name: "Microslate", ticker: "MSLT", sector: "Screens and software", price: 52, min: 18, max: 170, vol: 0.045, div: 0.0006, risk: "steady" },
-    { id: "rfrt", name: "Rift Freight", ticker: "RFRT", sector: "Haulage and docks", price: 118, min: 40, max: 330, vol: 0.05, div: 0.0008, risk: "steady" },
-    { id: "hlos", name: "Helios Power", ticker: "HLOS", sector: "Power and water", price: 264, min: 90, max: 720, vol: 0.048, div: 0.0009, risk: "steady" },
-    { id: "bwph", name: "Blackwater Pharma", ticker: "BWPH", sector: "Pills and patents", price: 545, min: 170, max: 1700, vol: 0.06, div: 0.0007, risk: "fair" },
-    { id: "cnty", name: "County Trust", ticker: "CNTY", sector: "Branch banking", price: 1180, min: 380, max: 3100, vol: 0.042, div: 0.0011, risk: "steady" },
-    { id: "vnta", name: "Vantage Arms", ticker: "VNTA", sector: "Armoury contracts", price: 2450, min: 700, max: 7400, vol: 0.078, div: 0.0008, risk: "wild" },
-    { id: "ngrd", name: "Neon Grid", ticker: "NGRD", sector: "Data and machines", price: 4900, min: 1200, max: 15500, vol: 0.092, div: 0.0005, risk: "wild" },
-    { id: "mrdn", name: "Meridian Holdings", ticker: "MRDN", sector: "Everything, quietly", price: 9600, min: 3200, max: 27000, vol: 0.068, div: 0.001, risk: "fair" }
+    { id: "applex", name: "Applex", ticker: "APLX", sector: "Devices and smart tech", risk: "moderate", riskLabel: "Moderate risk · steady demand", price: 48, min: 16, max: 140, vol: 0.052, fee: 0.018, div: 0.06 },
+    { id: "macrosoft", name: "Macrosoft", ticker: "MCRS", sector: "Cloud and enterprise software", risk: "moderate", riskLabel: "Moderate risk · steady demand", price: 82, min: 27, max: 240, vol: 0.052, fee: 0.019, div: 0.09 },
+    { id: "googol", name: "Googol", ticker: "GOGL", sector: "Search and artificial intelligence", risk: "high", riskLabel: "High risk · sharp swings", price: 135, min: 45, max: 390, vol: 0.062, fee: 0.02, div: 0.08 },
+    { id: "amazoon", name: "Amazoon", ticker: "AMZNX", sector: "Online trade and cloud", risk: "high", riskLabel: "High risk · fast growth", price: 225, min: 75, max: 650, vol: 0.068, fee: 0.022, div: 0.14 },
+    { id: "meto", name: "Meto", ticker: "METO", sector: "Social networks and virtual worlds", risk: "high", riskLabel: "High risk · big moves either way", price: 390, min: 130, max: 1130, vol: 0.082, fee: 0.024, div: 0.2 },
+    { id: "teslo", name: "Teslo", ticker: "TSLO", sector: "Electric cars and power", risk: "extreme", riskLabel: "Extreme risk · news and violence", price: 640, min: 210, max: 1850, vol: 0.102, fee: 0.027, div: 0.22 },
+    { id: "nvidio", name: "Nvidio", ticker: "NVDO", sector: "AI processors", risk: "extreme", riskLabel: "Extreme risk · huge AI runs", price: 1050, min: 350, max: 3050, vol: 0.096, fee: 0.026, div: 0.3 },
+    { id: "tsmx", name: "TSMX", ticker: "TSMX", sector: "Chip fabrication", risk: "high", riskLabel: "High risk · global supply chains", price: 1700, min: 560, max: 4900, vol: 0.076, fee: 0.022, div: 0.65 },
+    { id: "aramko", name: "Aramko", ticker: "ARMK", sector: "Oil and petrochemicals", risk: "moderate", riskLabel: "Moderate risk · strong payouts, lower commission", price: 2750, min: 900, max: 7950, vol: 0.054, fee: 0.017, div: 3.2 },
+    { id: "lvmx", name: "LVMX", ticker: "LVX", sector: "Global luxury houses", risk: "high", riskLabel: "High risk · luxury markets", price: 4300, min: 1400, max: 12500, vol: 0.068, fee: 0.022, div: 2.4 },
+    { id: "openia", name: "OpenIA", ticker: "OIA", sector: "Frontier AI models", risk: "extreme", riskLabel: "Extreme risk · an AI listing with a fuse", price: 6600, min: 2200, max: 19000, vol: 0.108, fee: 0.03, div: 1.8 },
+    { id: "spacox", name: "SpacoX", ticker: "SPXO", sector: "Space and satellites", risk: "extreme", riskLabel: "Extreme risk · a launch, or a delay", price: 10500, min: 3500, max: 30500, vol: 0.104, fee: 0.029, div: 2.6 },
+    { id: "berkshyre", name: "Berkshyre Global", ticker: "BRKX", sector: "Global investment conglomerate", risk: "moderate", riskLabel: "Moderate risk · heavy institutional money", price: 16500, min: 5500, max: 48000, vol: 0.06, fee: 0.02, div: 9.5 },
+    { id: "blackrokk", name: "BlackRokk", ticker: "BLRK", sector: "Asset management and funds", risk: "high", riskLabel: "High risk · the trillion-dollar gate", price: 26000, min: 8600, max: 76000, vol: 0.074, fee: 0.024, div: 12 }
   ];
 
   function stockDef(id) {
@@ -1069,49 +1088,57 @@
 
   function stockRowOf(s, d) { return exchangeOf(s).rows[d.id]; }
 
-  function stockCycle(row, m) {
-    var roll = Math.random(), left = 6 + Math.floor(Math.random() * 10);
-    if (row.phase === "accumulation") return { phase: roll < 0.52 ? "boom" : "dip", left: left };
-    if (row.phase === "boom") return { phase: roll < 0.55 ? "correction" : roll < 0.9 ? "dip" : "accumulation", left: left };
+  // When a phase runs out the desk picks the next one. A price under the
+  // listing price makes a turn upward more likely, a price well over it makes
+  // a top more likely, and the wilder grades turn faster.
+  function stockCycle(row, d, m) {
+    var roll = Math.random();
+    var left = 10 + Math.floor(Math.random() * 12);
+    var lift = m < 0.78 ? 0.16 : m > 1.28 ? -0.16 : 0;
+    if (row.phase === "accumulation") return { phase: roll < 0.55 + lift ? "boom" : "dip", left: left };
+    if (row.phase === "boom") return { phase: roll < 0.55 + lift ? "correction" : roll < 0.88 ? "dip" : "accumulation", left: left };
     if (row.phase === "correction") return { phase: roll < 0.6 ? "dip" : "accumulation", left: left };
     return { phase: m < 0.64 || roll < 0.5 ? "boom" : "accumulation", left: left };
   }
 
-  // One price step. The phase sets the drift, being far above or below the
-  // listing price pulls the stock back, the company's own volatility sets the
-  // noise, and a shock - good or bad - can arrive at any step, more often the
-  // further the price has already run from where it started.
+  // One price step. The phase sets the drift, the risk grade sets how hard the
+  // drift bites and how often news lands, being far above or below the listing
+  // price pulls the stock back, and the company's own volatility sets the noise.
   function stockStep(row, d) {
     var m = row.p / d.price;
-    if (row.left <= 0) {
-      var next = stockCycle(row, m);
+    var risk = STOCK_RISK[d.risk] || STOCK_RISK.high;
+    if (!(row.left > 0)) {
+      var next = stockCycle(row, d, m);
       row.phase = next.phase;
       row.left = next.left;
     }
-    var drift = STOCK_PHASES[row.phase].drift;
-    if (m > 1.5) drift -= 0.03;
-    if (m > 1.95) drift -= 0.044;
-    if (m < 0.65) drift += 0.029;
-    if (m < 0.45) drift += 0.045;
-    var shock = 0, roll = Math.random();
-    if (m > 1.32 && roll < 0.055) {
+    row.left -= 1;
+    var drift = risk[row.phase];
+    if (m > 1.48) drift -= 0.018;
+    if (m < 0.72) drift += 0.017;
+    if (m > 1.95) drift -= 0.022;
+    if (m < 0.45) drift += 0.02;
+
+    var shock = 0, roll = Math.random(), news = risk.news;
+    if (m > 1.3 && roll < news) {
       shock = -(0.09 + Math.random() * 0.16);
-      row.phase = "dip"; row.left = 6;
+      row.phase = "dip"; row.left = 8;
       row.headline = d.name + ": " + STOCK_CRASHES[Math.floor(Math.random() * STOCK_CRASHES.length)] + ".";
-    } else if (m < 0.65 && roll < 0.07) {
+    } else if (m < 0.7 && roll < news * 1.25) {
       shock = 0.09 + Math.random() * 0.15;
-      row.phase = "boom"; row.left = 6;
+      row.phase = "boom"; row.left = 8;
       row.headline = d.name + ": " + STOCK_SURGES[Math.floor(Math.random() * STOCK_SURGES.length)] + ".";
-    } else if (roll < 0.022) {
+    } else if (roll < 0.014) {
       shock = 0.08 + Math.random() * 0.12;
-      row.phase = "boom"; row.left = 6;
+      row.phase = "boom"; row.left = 8;
       row.headline = d.name + ": " + STOCK_SURGES[Math.floor(Math.random() * STOCK_SURGES.length)] + ".";
-    } else if (roll > 0.978) {
+    } else if (roll > 0.986) {
       shock = -(0.1 + Math.random() * 0.16);
-      row.phase = "dip"; row.left = 6;
+      row.phase = "dip"; row.left = 8;
       row.headline = d.name + ": " + STOCK_CRASHES[Math.floor(Math.random() * STOCK_CRASHES.length)] + ".";
     }
-    var noise = (Math.random() - 0.5) * 2.15 * d.vol;
+
+    var noise = (Math.random() - 0.5) * 2 * d.vol;
     var price = row.p * (1 + drift + noise + shock);
     if (!(price > 0)) price = d.price;
     price = Math.round(clamp(price, d.min, d.max) * 100) / 100;
@@ -1122,7 +1149,9 @@
     return price;
   }
 
-  function stockDividendOf(d, qty) { return Math.round(d.price * d.div * qty * 100) / 100; }
+  // A dividend is a fixed amount per share, not a slice of the price, so a
+  // holding pays the same on a bad day as on a good one.
+  function stockDividendOf(d, qty) { return Math.round(d.div * qty * 100) / 100; }
 
   function exchangeValue(s) {
     var x = exchangeOf(s), v = 0;
@@ -5148,7 +5177,7 @@
       if (!(qty > 0)) fail("Pick how many shares to buy.");
       if (qty > STOCK_MAX_ORDER) fail("The desk fills at most " + STOCK_MAX_ORDER.toLocaleString("en-US") + " shares in one order.");
       var gross = row.p * qty;
-      var fee = Math.round(gross * STOCK_FEE * 100) / 100;
+      var fee = Math.round(gross * (d.fee || STOCK_FEE) * 100) / 100;
       var total = Math.round((gross + fee) * 100) / 100;
       if (s.player.cash < total) fail("That order costs " + fmt(total) + " with the broker's fee. You are carrying " + fmt(s.player.cash) + ".");
       s.player.cash = Math.round(s.player.cash - total);
@@ -5170,7 +5199,7 @@
       if (!(qty > 0)) fail("Pick how many shares to sell.");
       if (qty > held) fail("You hold " + held + " " + d.ticker + ".");
       var gross = row.p * qty;
-      var fee = Math.round(gross * STOCK_FEE * 100) / 100;
+      var fee = Math.round(gross * (d.fee || STOCK_FEE) * 100) / 100;
       var net = Math.round((gross - fee) * 100) / 100;
       var avg = h.cost / held;
       s.player.cash = Math.round(s.player.cash + net);
@@ -5424,17 +5453,19 @@
       stepMs: STOCK_STEP_MS,
       maxOrder: STOCK_MAX_ORDER,
       phases: STOCK_PHASES,
+      riskGrades: STOCK_RISK,
       list: function () {
         var x = exchangeOf(state);
         return STOCKS.map(function (d) {
           var row = x.rows[d.id], h = x.shares[d.id] || { qty: 0, cost: 0 };
           return {
-            id: d.id, name: d.name, ticker: d.ticker, sector: d.sector, risk: d.risk,
+            id: d.id, name: d.name, ticker: d.ticker, sector: d.sector,
+            risk: d.risk, riskLabel: d.riskLabel,
             base: d.price, min: d.min, max: d.max, price: row.p, prev: row.prev,
             changePct: row.prev ? (row.p - row.prev) / row.prev : 0,
             phase: row.phase, phaseLabel: STOCK_PHASES[row.phase].label, left: row.left,
             hist: row.hist.slice(), headline: row.headline,
-            dividend: stockDividendOf(d, 1), qty: h.qty, cost: h.cost
+            fee: d.fee, dividend: stockDividendOf(d, 1), qty: h.qty, cost: h.cost
           };
         });
       },
@@ -6377,55 +6408,70 @@
 
   function xapi() { return (window.__rift && window.__rift.exchange) || null; }
 
-  // The last thirty steps, drawn as a line. Cheap on a phone: no library, no
-  // canvas, one polyline whose points are already the prices.
-  function sparkline(row) {
-    var h = (row && row.hist) || [], lo = Infinity, hi = -Infinity, i;
+  // The last forty steps, drawn as one path over a faint area. Cheap on a
+  // phone: no library, no canvas, and the points are already the prices.
+  function priceChart(d) {
+    var h = (d && d.hist) || [], i;
+    if (h.length < 2) h = [d.base, d.price];
+    var lo = Infinity, hi = -Infinity;
     for (i = 0; i < h.length; i++) { if (h[i] < lo) lo = h[i]; if (h[i] > hi) hi = h[i]; }
     if (!(hi > lo)) hi = lo + 1;
-    var w = 116, ht = 32, pts = [];
+    var w = 320, ht = 56, pts = [], dpath;
     for (i = 0; i < h.length; i++) {
-      var x = h.length > 1 ? (i / (h.length - 1)) * w : w;
-      var y = ht - ((h[i] - lo) / (hi - lo)) * ht;
+      var x = (i / (h.length - 1)) * w;
+      var y = ht - ((h[i] - lo) / (hi - lo)) * (ht - 4) - 2;
       pts.push((Math.round(x * 10) / 10) + "," + (Math.round(y * 10) / 10));
     }
-    var up = h.length > 1 && h[h.length - 1] >= h[0];
-    return '<svg width="' + w + '" height="' + ht + '" viewBox="0 0 ' + w + " " + ht + '" aria-hidden="true">' +
-      '<polyline fill="none" stroke="' + (up ? "#8ce8a0" : "#f0a9a9") + '" stroke-width="1.6" stroke-linejoin="round" points="' +
-      pts.join(" ") + '"></polyline></svg>';
+    dpath = "M " + pts.join(" L ");
+    var up = h[h.length - 1] >= h[0];
+    var stroke = up ? "#8ce8a0" : "#f0a9a9";
+    var fill = up ? "rgba(140,232,160,0.13)" : "rgba(240,169,169,0.13)";
+    var last = pts[pts.length - 1].split(",");
+    return '<svg class="rift-chart" width="100%" height="' + ht + '" viewBox="0 0 ' + w + " " + ht +
+      '" preserveAspectRatio="none" role="img" aria-label="' + esc(d.ticker) + " over the last " + h.length +
+      ' steps" style="display:block;width:100%;height:' + ht + 'px">' +
+      '<path d="' + dpath + " L " + w + " " + ht + " L 0 " + ht + ' Z" fill="' + fill + '"></path>' +
+      '<path d="' + dpath + '" fill="none" stroke="' + stroke + '" stroke-width="1.6" stroke-linejoin="round"></path>' +
+      '<circle cx="' + last[0] + '" cy="' + last[1] + '" r="2.2" fill="' + stroke + '"></circle>' +
+    "</svg>";
   }
 
   function cents(n) { return "$" + (Math.round((n || 0) * 100) / 100).toFixed(2); }
 
   function stockCard(s, d) {
-    var fee = (xapi() && xapi().fee) || 0.015;
-    var price = d.price, held = d.qty || 0;
+    var held = d.qty || 0, price = d.price;
+    var fee = d.fee || STOCK_FEE;
     var unit = Math.round(price * (1 + fee));
     var change = d.changePct || 0;
+    var hist = d.hist || [], lo = price, hi = price, i;
+    for (i = 0; i < hist.length; i++) { if (hist[i] < lo) lo = hist[i]; if (hist[i] > hi) hi = hist[i]; }
     var avg = held ? d.cost / held : 0;
     var worth = held * price, pl = held ? worth - d.cost : 0;
     var sign = function (n) { return n >= 0 ? "+" : "\u2212"; };
 
     var holdLine = held
-      ? "You hold <strong>" + held + "</strong> at an average of " + money(Math.round(avg)) + " · worth " + money(worth) +
-        ' · <span class="' + (pl >= 0 ? "rift-gain" : "tag is-bad") + '">' + sign(pl) + money(Math.abs(pl)) + "</span>" +
+      ? "You hold <strong>" + held + "</strong> at an average of " + money(Math.round(avg)) + " \u00b7 worth " + money(worth) +
+        ' \u00b7 <span class="' + (pl >= 0 ? "rift-gain" : "tag is-bad") + '">' + sign(pl) + money(Math.abs(pl)) + "</span>" +
         " against what you paid"
-      : "No shares held. The desk buys and sells at the price shown, plus a " + pct(fee, 1) + " broker's fee each way.";
+      : "No shares held. The desk deals at the price shown, plus a " + pct(fee, 1) + " commission each way.";
 
     return '<div class="row">' +
       '<div class="row-main">' +
         '<div class="row-title">' + esc(d.name) + ' <span class="tag">' + esc(d.ticker) + "</span> " +
           '<span class="tag">' + money(price) + "</span> " +
           '<span class="tag' + (change < 0 ? " is-bad" : "") + '">' + sign(change) + pct(Math.abs(change), 2) + "</span></div>" +
-        '<div class="row-meta">' + esc(d.sector) + " · " + esc(d.risk) + " · " + esc(d.phaseLabel) +
-          " · pays " + cents(d.dividend) + " a share a day</div>" +
+        '<div class="row-meta">' + esc(d.sector) + " \u00b7 " + esc(d.riskLabel) + "</div>" +
+        '<div class="row-meta">' + esc(d.phaseLabel) + " \u00b7 " +
+          (d.left > 0 ? d.left + " steps left in it" : "turning now") +
+          " \u00b7 pays " + cents(d.dividend) + " a share a day \u00b7 commission " + pct(fee, 1) + " each way</div>" +
+        priceChart(d) +
+        '<div class="row-meta">' + money(lo) + " low \u00b7 " + money(hi) + " high over the last " + hist.length + " steps</div>" +
         '<div class="row-meta">' + esc(d.headline || "") + "</div>" +
         '<div class="row-meta rift-profit">' + holdLine + "</div>" +
       "</div>" +
       '<div class="row-side">' +
-        sparkline(d) +
         '<button class="btn btn-sm btn-gold" data-act="stockBuy" data-stock="' + d.id + '" data-qty="1"' +
-          (s.player.cash >= unit ? "" : " disabled") + ">Buy 1 · " + short(unit) + "</button>" +
+          (s.player.cash >= unit ? "" : " disabled") + ">Buy 1 \u00b7 " + short(unit) + "</button>" +
         '<button class="btn btn-sm btn-ghost" data-act="stockBuy" data-stock="' + d.id + '" data-qty="10"' +
           (s.player.cash >= unit * 10 ? "" : " disabled") + ">Buy 10</button>" +
         '<button class="btn btn-sm btn-ghost" data-act="stockSell" data-stock="' + d.id + '" data-all="1"' +
@@ -6435,24 +6481,30 @@
   }
 
   function exchangeTab(s) {
-    var list = (xapi() && xapi().list()) || [], value = 0, i;
-    for (i = 0; i < list.length; i++) if (list[i].qty > 0) value += list[i].qty * list[i].price;
-    var fee = (xapi() && xapi().fee) || 0.015;
+    var list = (xapi() && xapi().list()) || [], value = 0, rising = 0, loFee = 1, hiFee = 0, i;
+    for (i = 0; i < list.length; i++) {
+      if (list[i].qty > 0) value += list[i].qty * list[i].price;
+      if (list[i].changePct > 0) rising++;
+      if (list[i].fee < loFee) loFee = list[i].fee;
+      if (list[i].fee > hiFee) hiFee = list[i].fee;
+    }
+    if (!list.length) { loFee = 0; hiFee = 0; }
     var html = '<div class="row">' +
       '<div class="row-main">' +
         '<div class="row-title">Rift Exchange <span class="tag">' + list.length + " listings</span></div>" +
-        '<div class="row-meta">' + money(s.player.cash) + " on you · " + money(Math.round(value)) +
-          " in shares · the broker takes " + pct(fee, 1) + " each way.</div>" +
-        '<div class="row-meta">Prices step every half hour of real time and pay a dividend once a game day. ' +
+        '<div class="row-meta">' + money(s.player.cash) + " on you \u00b7 " + money(Math.round(value)) +
+          " in shares \u00b7 " + rising + " of " + list.length + " up on the last step.</div>" +
+        '<div class="row-meta">Prices step every ten minutes and pay a dividend once a game day. ' +
           "Buy in a fall, sell into a run, and mind the phase the desk is calling.</div>" +
       "</div>" +
       '<div class="row-side"><button class="btn btn-sm btn-ghost" data-act="refresh">Refresh prices</button></div>' +
     "</div>";
     for (i = 0; i < list.length; i++) html += stockCard(s, list[i]);
-    html += '<p class="note">Shares trade at the price on the card. The broker keeps ' + pct(fee, 1) +
-      " on the way in and again on the way out, so a round trip needs the price to move about three percent in your favour " +
-      "to break even. Dividends are paid in cash once a game day on whatever you are holding, whatever the price is doing. " +
-      "The market only moves while time does — come back after a week and it catches up a step at a time, never all at once.</p>";
+    html += '<p class="note">Shares trade at the price on the card, and the broker keeps between ' +
+      pct(loFee, 1) + " and " + pct(hiFee, 1) + " on the way in and again on the way out, so a round trip needs the price " +
+      "to move in your favour by about twice the commission before it pays. Dividends are paid in cash once a game day, " +
+      "a fixed amount per share, whatever the price is doing. The market only moves while time does \u2014 come back after " +
+      "a week and it catches up a step at a time, never all at once.</p>";
     return html;
   }
 
@@ -6491,7 +6543,7 @@
     root.querySelector("#rift-bank-sum").innerHTML = summary(s);
     root.querySelector("#rift-bank-list").innerHTML =
       tab === "transfer" ? transferTab(s) : tab === "loans" ? loansTab(s) :
-      tab === "invest" ? investTab(s) : tab === "exchange" ? exchangeTab(s) : accountTab(s);      tab === "transfer" ? transferTab(s) : tab === "loans" ? loansTab(s) : tab === "invest" ? investTab(s) : accountTab(s);
+      tab === "invest" ? investTab(s) : tab === "exchange" ? exchangeTab(s) : accountTab(s);
   }
 
   function msg(text, bad) {
@@ -6704,6 +6756,16 @@
         }
       }
     }, 4000);
+
+    // Prices only move on the clock, so while the Exchange is open ask the game
+    // for a fresh tick every twenty seconds and let the charts move on their own.
+    var exchangeBusy = false;
+    setInterval(function () {
+      if (exchangeBusy || tab !== "exchange" || !panel || !panel.isConnected) return;
+      exchangeBusy = true;
+      Promise.resolve(run("refresh", {})).then(function () { exchangeBusy = false; },
+        function () { exchangeBusy = false; });
+    }, 20000);
 
     paint();
   }
