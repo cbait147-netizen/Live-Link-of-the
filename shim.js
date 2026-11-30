@@ -5186,11 +5186,11 @@
         var per = row.p * (1 + (d.fee || STOCK_FEE));
         var afford = per > 0 ? Math.floor(s.player.cash / per) : 0;
         // The writing on the button is a fraction of the cash held: 25% spends a quarter of it.
+        // Percentage orders are sized from the money, so the desk's share cap does not clip them.
         qty = a.frac >= 1 ? afford : (per > 0 ? Math.floor((s.player.cash * a.frac) / per) : 0);
-        if (qty > STOCK_MAX_ORDER) qty = STOCK_MAX_ORDER;
       }
       if (!(qty > 0)) fail(a.frac > 0 ? "That is not enough cash for a single " + d.ticker + "." : "Pick how many shares to buy.");
-      if (qty > STOCK_MAX_ORDER) fail("The desk fills at most " + STOCK_MAX_ORDER.toLocaleString("en-US") + " shares in one order.");
+      if (!(a.frac > 0) && qty > STOCK_MAX_ORDER) fail("The desk fills at most " + STOCK_MAX_ORDER.toLocaleString("en-US") + " shares in one order.");
       var gross = row.p * qty;
       var fee = Math.round(gross * (d.fee || STOCK_FEE) * 100) / 100;
       var total = Math.round((gross + fee) * 100) / 100;
@@ -6465,12 +6465,10 @@
     var held = d.qty || 0, price = d.price;
     var fee = d.fee || STOCK_FEE;
     var unit = price * (1 + fee);
-    var maxOrder = (xapi() && xapi().maxOrder) || 100000;
     var afford = unit > 0 ? Math.floor(s.player.cash / unit) : 0;
     var sharesAt = function (f) {
-      // A fraction of the money on hand, not of the share count.
-      var q = f >= 1 ? afford : (unit > 0 ? Math.floor((s.player.cash * f) / unit) : 0);
-      return q > maxOrder ? maxOrder : q;
+      // A fraction of the money on hand, not of the share count, and never clipped by the desk cap.
+      return f >= 1 ? afford : (unit > 0 ? Math.floor((s.player.cash * f) / unit) : 0);
     };
     var buyBtn = function (f) {
       var q = sharesAt(f);
