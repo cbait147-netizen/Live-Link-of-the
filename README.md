@@ -771,7 +771,12 @@ houses, a price that steps every second, a chart of the last ninety steps, a
 fixed dividend per share a game day and a broker's commission each way. Buy and
 sell at 25/50/75/100% of the cash or the holding, or sell shares you do not own:
 a short banks the proceeds, owes the shares back, needs a 30% cash margin and
-pays the dividend out rather than collecting it. The desk also keeps working
+pays the dividend out rather than collecting it. A short's profit is what the
+sale actually banked against the cost of buying the shares back now, so the
+commission on **both** legs and every dividend the position has paid come off
+it; the same basis is carried through a partial cover, and a save written before
+this accounting existed is rebuilt from its average sale price the first time it
+is read. The desk also keeps working
 orders — **buy limit**, **buy stop**, **sell limit** and **sell stop** — that
 fill off the tape: a limit fills at its own price or better, a stop fills at the
 market the step it is touched, and the other leg of a bracket comes off the book
@@ -816,7 +821,10 @@ red, does the same for every short; anything under water, or only up by less
 than the fee, is left alone. The cards, the desk's position list and the Total
 P/L counter all price a position the same way — the tape against the cost and
 the commission a close would pay — so a figure drawn green is exactly what the
-buttons will take. The confirmation says how many positions were closed and what
+buttons will take. On the short side that basis is the cash the sale banked:
+the proceeds less the entry commission and any dividend paid since, so a short
+only reports a profit once its cover has cleared every cost the position has
+carried. The confirmation says how many positions were closed and what
 they realised, and the history records the same money.
 
 The tape itself behaves more like a market than it used to. Every house carries

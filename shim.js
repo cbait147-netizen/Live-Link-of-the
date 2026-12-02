@@ -1267,7 +1267,11 @@
       if (!Object.prototype.hasOwnProperty.call(x.shorts, sid)) continue;
       var sd = stockDef(sid), srow = x.shorts[sid];
       if (!sd || !srow || !(srow.qty > 0)) continue;
-      owed += stockDividendOf(sd, srow.qty) * days;
+      var due = stockDividendOf(sd, srow.qty) * days;
+      owed += due;
+      // The payout comes out of the short's own money, so the basis it is
+      // measured against falls by the same amount.
+      srow.cost = cents2(stockShortBasis(sd, srow) - due);
     }
     owed = Math.round(owed * 100) / 100;
     if (owed > 0) {
@@ -1392,9 +1396,25 @@
     var gross = row.p * h.qty;
     return cents2(gross - h.cost - stockFeeOn(d, gross));
   }
+  // What a short actually banked: the sale proceeds less the commission on the
+  // way in, less every dividend paid out on the borrowed shares since. Old saves
+  // carry no basis, so it is rebuilt from the average sale price the first time
+  // it is read, and written back on the next cover or dividend.
+  function stockShortBasis(d, sh) {
+    if (!sh || !(sh.qty > 0)) return 0;
+    if (sh.cost === undefined || sh.cost === null) {
+      return cents2(sh.entry * sh.qty * (1 - (d.fee || STOCK_FEE)));
+    }
+    return sh.cost;
+  }
+
+  // A short's profit is what the sale banked against the cost of buying the
+  // shares back now, so the commission on both legs and any dividend paid sit
+  // inside the one figure the cards, the panel and the two buttons read.
   function stockShortPl(d, row, sh) {
     if (!sh || !(sh.qty > 0)) return 0;
-    return cents2((sh.entry - row.p) * sh.qty - stockFeeOn(d, row.p * sh.qty));
+    var avg = stockShortBasis(d, sh) / sh.qty;
+    return cents2(avg * sh.qty - row.p * sh.qty - stockFeeOn(d, row.p * sh.qty));
   }
 
   // A long buy: the same arithmetic the buy button uses, so the two agree to
@@ -1462,7 +1482,10 @@
     if (s.player.cash < Math.round(gross * STOCK_MARGIN)) return null;
     s.player.cash = Math.round((s.player.cash + net) * 100) / 100;
     var x = exchangeOf(s);
-    var sh = x.shorts[d.id] || (x.shorts[d.id] = { qty: 0, entry: 0 });
+    var sh = x.shorts[d.id] || (x.shorts[d.id] = { qty: 0, entry: 0, cost: 0 });
+    // The basis is the money the sale really banked, commission taken: it is
+    // what the cover is measured against when the trade is priced.
+    sh.cost = cents2(stockShortBasis(d, sh) + net);
     sh.entry = Math.round(((sh.entry * sh.qty + gross) / (sh.qty + qty)) * 100) / 100;
     sh.qty += qty;
     logEvent(s, "money", "Exchange: shorted " + qty + " " + d.ticker + " at " + fmt(row.p) + " — " + fmt(net) + " banked" + (note ? " (" + note + ")" : "") + ".");
@@ -1476,10 +1499,12 @@
     var gross = row.p * qty, fee = stockFeeOn(d, gross);
     var total = Math.round((gross + fee) * 100) / 100;
     if (total > s.player.cash) return null;
-    var pl = Math.round(((sh.entry - row.p) * qty - fee) * 100) / 100;
+    var avg = stockShortBasis(d, sh) / sh.qty;
+    var pl = Math.round((avg * qty - gross - fee) * 100) / 100;
     s.player.cash = Math.round((s.player.cash - total) * 100) / 100;
     stockHistoryPush(s, { stock: d.id, side: "short", qty: qty, entry: sh.entry,
       exitPrice: row.p, pl: pl, fee: fee, by: by, kind: kind });
+    sh.cost = cents2(avg * (sh.qty - qty));
     sh.qty -= qty;
     if (sh.qty <= 0) delete x.shorts[d.id];
     logEvent(s, "money", "Exchange: covered " + qty + " " + d.ticker + " at " + fmt(row.p) + " — " +
@@ -6368,7 +6393,7 @@
         var x = exchangeOf(state);
         return STOCKS.map(function (d) {
           var row = x.rows[d.id], h = x.shares[d.id] || { qty: 0, cost: 0 };
-          var sh = x.shorts[d.id] || { qty: 0, entry: 0 };
+          var sh = x.shorts[d.id] || { qty: 0, entry: 0, cost: 0 };
           return {
             id: d.id, name: d.name, ticker: d.ticker, sector: d.sector, group: d.group,
             risk: d.risk, riskLabel: d.riskLabel,
@@ -7403,7 +7428,7 @@
 
     var shortLine = (d.shortQty > 0)
       ? "<br>You are short <strong>" + d.shortQty + "</strong> at " + money(Math.round(d.shortEntry)) + " \u00b7 worth " + money(d.shortQty * price) +
-        ' \u00b7 <span class="' + (d.shortPl >= 0 ? "rift-gain" : "tag is-bad") + '">' + sign(d.shortPl) + cents(Math.abs(d.shortPl)) + "</span> made since you sold them, after commission"
+        ' \u00b7 <span class="' + (d.shortPl >= 0 ? "rift-gain" : "tag is-bad") + '">' + sign(d.shortPl) + cents(Math.abs(d.shortPl)) + "</span> made since you sold them, after both commissions and any dividend paid"
       : "";
     var holdLine = held
       ? "You hold <strong>" + held + "</strong> at an average of " + money(Math.round(avg)) + " \u00b7 worth " + money(worth) +

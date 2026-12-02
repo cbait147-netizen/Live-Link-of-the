@@ -111,9 +111,12 @@ const act = async (action, extra) => {
   ok("a short is a liability against the shares' value",
     Math.abs(ex().value() - (longValue - shortValue)) <= 1,
     money(ex().value()) + " vs " + money(longValue - shortValue));
-  ok("the short carries a profit against its entry, after the cover commission",
+  // Both legs are charged: the sale banks its proceeds less the commission on
+  // the way in, and the cover costs the price plus the commission on the way out.
+  ok("the short carries a profit against its entry, after both commissions",
     Math.abs(shortList.shortPl -
-      ((shortList.shortEntry - shortList.price) * qtyShort - shortList.price * qtyShort * shortList.fee)) <= 0.02,
+      (shortList.shortEntry * qtyShort * (1 - shortList.fee) -
+        shortList.price * qtyShort - shortList.price * qtyShort * shortList.fee)) <= 0.02,
     money(shortList.shortPl));
 
   ok("the desk keeps a short margin between a tenth and a half",
@@ -156,6 +159,20 @@ const act = async (action, extra) => {
   ok("a covered short lands in the history too",
     !!shortRec && Math.abs(shortRec.pl - cover.result.pl) <= 0.02,
     shortRec && money(shortRec.pl) + " vs " + money(cover.result.pl));
+  // A round trip at one price has to lose both commissions, and the wallet has
+  // to move by exactly the figure the desk reports, so the entry commission can
+  // never go missing from a short's profit again.
+  const free = s().find((l) => ex().held(l.id) === 0 && ex().shorted(l.id) === 0);
+  const cashRT = cash();
+  const rOpen = await act("stockShort", { id: free.id, qty: 5 });
+  const rClose = await act("stockCover", { id: free.id, all: 1 });
+  ok("a short opened and covered at one price loses both commissions",
+    !rOpen.error && !rClose.error &&
+      Math.abs(rClose.result.pl + rOpen.result.fee + rClose.result.fee) <= 0.02,
+    rClose.error || money(rClose.result.pl) + " vs " + money(-(rOpen.result.fee + rClose.result.fee)));
+  ok("the wallet moves by exactly the realised P/L of that round trip",
+    Math.abs((cash() - cashRT) - rClose.result.pl) <= 0.02,
+    money(cash() - cashRT) + " vs " + money(rClose.result.pl));
   const rnone = await act("stockCover", { id: d1.id, all: 1 });
   ok("nothing to cover is refused", !!rnone.error, rnone.error);
 
