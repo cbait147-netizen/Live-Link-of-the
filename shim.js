@@ -1248,11 +1248,17 @@
     sell_limit: "sell limit", sell_stop: "sell stop"
   };
   var STOCK_BOT = {
-    fast: 9, slow: 21, every: 10,   // one evaluation every ten price steps
-    size: 0.2,                      // a fifth of the cash (or equity) a trade
-    maxPositions: 4,
-    stopPct: 0.06, stopAtr: 2, targetAtr: 3,
-    breakPct: 0.003                 // the entry stop sits just beyond the tape
+    fast: 30, slow: 80, every: 30,  // slow averages and one pass every 30 steps
+    size: 0.12,                     // an eighth of the cash (or equity) a trade
+    maxPositions: 3,
+    // A one-second tape's average move is a fifth of a percent, so an ATR-sized
+    // stop would sit inside the noise while the round trip costs about four
+    // percent. The desk therefore risks at least eight percent of the price,
+    // takes profit at thirty-five, and trails the stop behind the best price
+    // the trade has seen, which keeps the winners big enough to pay the
+    // commission on the many small stops that a trend system takes.
+    stopPct: 0.12, minRiskPct: 0.08, stopAtr: 4,
+    targetPct: 0.35, breakPct: 0.004
   };
 
   function stockSma(hist, n) {
@@ -1303,6 +1309,10 @@
       fee: cents2(r.fee || 0), by: r.by === "bot" ? "bot" : "player", at: Date.now()
     });
     if (x.history.length > 60) x.history.length = 60;
+    if (r.by === "bot") {
+      var b = x.bot;
+      if (b) b.wins = (b.wins || 0) + (r.pl > 0 ? 1 : 0);
+    }
   }
 
   function stockLongSell(s, d, row, qty, note, by) {
@@ -1467,45 +1477,52 @@
       var group = "bot-" + d.id;
       stockBotClear(s, group);
 
+      var risk = Math.max(row.p * STOCK_BOT.minRiskPct, atr * STOCK_BOT.stopAtr);
+
       if (heldQty > 0) {
-        if (fast < slow) {
-          var sold = stockLongSell(s, d, row, heldQty, "auto trend exit", "bot");
-          if (sold && b) { b.trades = (b.trades || 0) + 1; b.last = { text: "Sold " + sold.qty + " " + d.ticker + " at " + fmt(sold.price) + " · trend turned", at: now }; }
+        // The phase is the desk's own read of the market, printed on every card,
+        // and the trade lives exactly as long as it does.
+        longH.peak = Math.max(longH.peak || 0, row.p);
+        if (row.phase !== "boom") {
+          var sold = stockLongSell(s, d, row, heldQty, "auto regime exit", "bot");
+          if (sold && b) { b.trades = (b.trades || 0) + 1; b.last = { text: "Sold " + sold.qty + " " + d.ticker + " at " + fmt(sold.price) + " · the run ended", at: now }; }
           continue;
         }
         var entryL = longH.cost / heldQty;
-        var stopL = Math.round(Math.max(entryL * (1 - STOCK_BOT.stopPct), row.p - STOCK_BOT.stopAtr * atr) * 100) / 100;
-        var targetL = Math.round(Math.max(stopL + row.p * 0.005, entryL + STOCK_BOT.targetAtr * atr) * 100) / 100;
+        var stopL = Math.round(Math.max(entryL * (1 - STOCK_BOT.stopPct), longH.peak - risk) * 100) / 100;
+        var targetL = Math.round(Math.max(entryL * (1 + STOCK_BOT.targetPct), row.p + risk * 2.5) * 100) / 100;
         stockOrderPush(s, { stock: d.id, type: "sell_stop", qty: heldQty, price: stopL, group: group, by: "bot" });
         stockOrderPush(s, { stock: d.id, type: "sell_limit", qty: heldQty, price: targetL, group: group, by: "bot" });
         continue;
       }
 
       if (shortQty > 0) {
-        if (fast > slow) {
-          var covered = stockShortCover(s, d, row, shortQty, "auto trend exit", "bot");
-          if (covered && b) { b.trades = (b.trades || 0) + 1; b.last = { text: "Covered " + covered.qty + " " + d.ticker + " at " + fmt(covered.price) + " · trend turned", at: now }; }
+        sh.trough = Math.min(sh.trough || Infinity, row.p);
+        if (row.phase !== "dip") {
+          var covered = stockShortCover(s, d, row, shortQty, "auto regime exit", "bot");
+          if (covered && b) { b.trades = (b.trades || 0) + 1; b.last = { text: "Covered " + covered.qty + " " + d.ticker + " at " + fmt(covered.price) + " · the slide ended", at: now }; }
           continue;
         }
         var entryS = sh.entry;
-        var stopS = Math.round(Math.min(entryS * (1 + STOCK_BOT.stopPct), row.p + STOCK_BOT.stopAtr * atr) * 100) / 100;
-        var targetS = Math.round(Math.max(stopS - row.p * 0.005, entryS - STOCK_BOT.targetAtr * atr) * 100) / 100;
+        var stopS = Math.round(Math.min(entryS * (1 + STOCK_BOT.stopPct), sh.trough + risk) * 100) / 100;
+        var targetS = Math.round(Math.min(entryS * (1 - STOCK_BOT.targetPct), row.p - risk * 2.5) * 100) / 100;
         stockOrderPush(s, { stock: d.id, type: "buy_stop", qty: shortQty, price: stopS, cover: true, group: group, by: "bot" });
         stockOrderPush(s, { stock: d.id, type: "buy_limit", qty: shortQty, price: targetS, cover: true, group: group, by: "bot" });
         continue;
       }
 
+      // A flat book only takes a side the desk is already calling: long in a
+      // running-hot phase with the fast average over the slow, short in a slide
+      // with it under. Quiet and correcting phases are left alone.
       if (open >= STOCK_BOT.maxPositions) continue;
-      var back = Math.max(0, hist.length - 6);
-      var momentum = hist[hist.length - 1] - hist[back];
-      if (fast > slow && momentum > 0) {
+      if (fast > slow && row.phase === "boom") {
         var qtyL = Math.floor((cash * STOCK_BOT.size) / (row.p * (1 + (d.fee || STOCK_FEE))));
         if (qtyL > 0) {
           stockOrderPush(s, { stock: d.id, type: "buy_stop", qty: Math.min(qtyL, STOCK_MAX_ORDER),
             price: Math.round(row.p * (1 + STOCK_BOT.breakPct) * 100) / 100, group: group, by: "bot" });
           open++;
         }
-      } else if (fast < slow && momentum < 0) {
+      } else if (fast < slow && row.phase === "dip") {
         var qtyS = Math.floor((equity * STOCK_BOT.size) / row.p);
         if (qtyS > 0 && cash >= Math.round(row.p * qtyS * STOCK_MARGIN)) {
           stockOrderPush(s, { stock: d.id, type: "sell_stop", qty: Math.min(qtyS, STOCK_MAX_ORDER), short: true,
@@ -1541,7 +1558,7 @@
     return {
       on: !!b.on, fast: STOCK_BOT.fast, slow: STOCK_BOT.slow, size: STOCK_BOT.size,
       maxPositions: STOCK_BOT.maxPositions, margin: STOCK_MARGIN,
-      trades: b.trades || 0, used: b.used || {}, last: b.last || null,
+      trades: b.trades || 0, wins: b.wins || 0, used: b.used || {}, last: b.last || null,
       cash: s.player.cash, equity: Math.round(s.player.cash + exchangeValue(s)),
       shortPl: shortPl, positions: positions, orders: orders
     };
@@ -7056,7 +7073,7 @@
       '<div class="rift-bot-sec">Positions</div>' + rows +
       '<div class="rift-bot-sec">Working orders</div>' + orders +
       (b.last ? '<div class="rift-bot-line muted small">Last: ' + esc(b.last.text) + "</div>" : "") +
-      '<div class="rift-bot-line muted small">Longs enter on a buy stop over the tape, shorts on a sell stop under it. Every position carries a sell stop for the loss and a sell limit for the target, or a buy stop and a buy limit to cover a short.</div>' +
+      '<div class="rift-bot-line muted small">It only trades a running-hot phase long and a sliding one short: a buy stop over the tape opens the trade, a sell stop trailed under the best price and a sell limit far above it close it (a buy stop and a buy limit to cover a short). It risks at least 8% of the price and takes profit at 35%, because a round trip costs about 4% in commission and the stops have to be wide enough to sit outside the noise.</div>' +
     "</div>";
   }
 
