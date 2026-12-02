@@ -20,6 +20,11 @@ const out = [];
 const ok = (label, cond, extra) => out.push((cond ? "PASS " : "FAIL ") + label + (extra !== undefined ? " — " + extra : ""));
 const money = (n) => "$" + Math.round(n).toLocaleString("en-US");
 const HOUR = 3600000, DAY = 24 * HOUR;
+const RULES = ["trend", "breakout", "momentum", "swing", "meanrev", "news", "pairs", "carry"];
+const RULE_LABEL = {
+  trend: "trend", breakout: "breakout", momentum: "momentum", swing: "swing",
+  meanrev: "mean reversion", news: "news", pairs: "pairs", carry: "carry"
+};
 
 const act = async (action, extra) => {
   const res = await w.fetch("/api/action", {
@@ -154,6 +159,9 @@ const act = async (action, extra) => {
   ok("nothing to cover is refused", !!rnone.error, rnone.error);
 
   // --------------------------------------------------------------- the bot
+  // A fill the test drives itself, so the rule tag is proven rather than left
+  // to whichever way the random tape happened to move.
+  let drivenRule = null, drivenTicker = "";
   const off = ex().bot();
   ok("the auto-desk starts switched off", off.on === false && off.orders.length === 0, JSON.stringify(off.on));
   const on = await act("stockBot", { on: 1 });
@@ -174,6 +182,46 @@ const act = async (action, extra) => {
   ok("the bot's cash and equity are reported", running.cash >= 0 && typeof running.equity === "number",
     money(running.cash) + " / " + money(running.equity));
   ok("the bot leaves a last-action line", !!running.last && !!running.last.text, running.last && running.last.text);
+
+  // Close whatever the desk holds so slots are free, then put every listing on
+  // the same rising tape in a running-hot phase. Nothing is left divergent for
+  // the pairs filter to veto and nothing is a tenth under its mean, so the next
+  // pass must open a breakout — and the test decides where that stop fills.
+  for (const l of ex().list()) {
+    if (l.qty > 0) await act("stockSell", { id: l.id, all: 1 });
+    if (l.shortQty > 0) await act("stockCover", { id: l.id, all: 1 });
+  }
+  const xr = w.__rift.state.exchange.rows;
+  for (const l of ex().list()) {
+    const row = xr[l.id], base = row.p, n = row.hist.length;
+    row.hist = row.hist.map((_, i) => Math.round(base * (0.8 + 0.2 * (i / Math.max(1, n - 1))) * 100) / 100);
+    row.phase = "boom"; row.left = 600; row.newsAt = 0; row.newsDir = 0;
+  }
+  await advance(30);
+  const works = ex().bot().orders.filter((o) => o.by === "bot" && o.type === "buy_stop");
+  ok("a market that is running puts the desk into a bracket", works.length > 0,
+    works.map((o) => o.ticker + " " + o.price).join(", ") || "none");
+  const drive = works[0];
+  ok("the bracket it works is tagged with a rule",
+    !!drive && RULES.includes(drive.kind), drive && drive.ticker + " " + drive.kind);
+  const dRow = xr[drive.stock];
+  dRow.p = Math.round(drive.price * 1.01 * 100) / 100;
+  await advance(1);
+  const opened = ex().bot().positions.find((q) => q.id === drive.stock && q.side === "long");
+  ok("the desk's own stop fills at the price the test sets",
+    !!opened && opened.qty === drive.qty, opened ? opened.ticker + " " + opened.qty + " @ " + opened.entry : "no position");
+  ok("the fill is counted under the rule that placed it",
+    !!opened && (ex().bot().strats[drive.kind] || 0) > 0,
+    drive.kind + " \u2192 " + JSON.stringify(ex().bot().strats));
+
+  // End the phase, which is the desk's own exit rule, and read the record back.
+  dRow.phase = "correction"; dRow.left = 60;
+  await advance(30);
+  const closedRec = ex().history().find((h) => h.by === "bot" && h.stock === drive.stock && h.side === "long");
+  ok("the bot trade the test drove closes at market when its phase ends",
+    !!closedRec && closedRec.kind === drive.kind, closedRec && closedRec.ticker + " " + closedRec.kind + " " + money(closedRec.pl));
+  drivenRule = closedRec ? closedRec.kind : null;
+  drivenTicker = closedRec ? closedRec.ticker : "";
 
   const paused = await act("stockBot", { on: 0 });
   const after = ex().bot();
@@ -274,24 +322,24 @@ const act = async (action, extra) => {
         (doc.querySelector('#rift-bank-tabs [data-tab="history"]') || {}).textContent);
       const botFills = ex().history().filter((h) => h.by === "bot");
       ok("every auto-desk fill records the rule that made it",
-        botFills.every((h) => typeof h.kind === "string" && h.kind.length > 0),
+        botFills.length > 0 && botFills.every((h) => RULES.includes(h.kind)),
         botFills.length ? botFills.map((h) => h.kind).join(", ") : "no bot trade has closed in this run");
       const rules = ex().bot().strats || {};
       ok("the desk counts the rules it has traded",
         Object.keys(rules).length >= 1 && Object.values(rules).every((n) => n > 0),
         JSON.stringify(rules));
-      const ruleRow = histRows.find((r) => /trend|swing|momentum|breakout|news|mean reversion/.test(r.textContent));
-      ok("a completed auto-desk order shows its rule on the row",
-        botFills.length ? !!ruleRow : true,
-        ruleRow ? ruleRow.textContent.replace(/\s+/g, " ").trim().slice(0, 80) : "no bot trade has closed in this run");
+      const ruleRow = histRows.find((r) => r.textContent.includes(drivenTicker) && drivenRule &&
+        r.textContent.includes(RULE_LABEL[drivenRule]));
+      ok("the driven trade's row carries the rule that made it", !!ruleRow,
+        ruleRow ? ruleRow.textContent.replace(/\s+/g, " ").trim().slice(0, 90) : drivenTicker + " " + drivenRule + " not found");
       const exTab = doc.querySelector('#rift-bank-tabs [data-tab="exchange"]');
       if (exTab) { exTab.click(); await wait(250); }
       ok("the Exchange tab comes back with its switch", !!doc.querySelector("#rift-bank-list .rift-pl-row .rift-bot-btn"));
       const mixHead = Array.from(doc.querySelectorAll("#rift-bank-list .rift-bot-sec"))
         .find((h) => /What it has traded/.test(h.textContent));
       const mixLine = mixHead && mixHead.nextElementSibling;
-      ok("the desk card lists the rules it has used",
-        !!mixLine && /trend|swing|momentum|breakout/.test(mixLine.textContent) && /\d/.test(mixLine.textContent),
+      ok("the desk card counts the driven trade under its rule",
+        !!mixLine && !!drivenRule && mixLine.textContent.includes(RULE_LABEL[drivenRule]) && /\d/.test(mixLine.textContent),
         mixLine && mixLine.textContent.trim().slice(0, 70));
 
     }
