@@ -259,7 +259,7 @@ async function gymCompare() {
     const sim = await fresh(9, 13, 1);
     const p = st(sim).player;
     p.battle = { strength: 12000, defense: 12000, speed: 12000, dexterity: 12000 };
-    p.energy = 1500; p.happiness = 50000; p.jailUntil = 0; p.hospitalUntil = 0;
+    p.energy = 1500; p.happiness = 10000; p.jailUntil = 0; p.hospitalUntil = 0;
     const before = { str: p.battle.strength, happy: p.happiness, energy: p.energy };
     if (mode === "max") {
       const r = await sim.act("trainMax", { stat: "strength" });
@@ -295,7 +295,7 @@ async function upgradeSink() {
     spent += cost;
     rows.push({
       level: r.result.level, cost, spent, ceiling: r.result.ceiling,
-      gainPct: Math.round(((1 + r.result.ceiling / 520) / (1 + 50000 / 520) - 1) * 1000) / 10
+      gainPct: Math.round(((1 + r.result.ceiling / 520) / (1 + 10000 / 520) - 1) * 1000) / 10
     });
   }
   out.upgradeSink = { rows, total: spent, cashLeft: Math.round(st(sim).player.cash) };

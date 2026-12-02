@@ -678,17 +678,17 @@ The **Fit out** tab of the Deed market is where money turns into battle stats. A
 session — by 5,000 a level, and each level costs 55% more than the one before
 ($500,000, $775,000, $1.2M, and so on). The ladder is capped at 20 levels: the
 last one costs $2.07B and the whole run of twenty is $5.82B, which takes the
-ceiling from 50,000 to 150,000. You need a home of your own to install one, and
+ceiling from 10,000 to 110,000. You need a home of your own to install one, and
 the suite is yours: sell the house and it stays with you.
 
-Until you buy suites, happiness stops at 50,000 no matter how many drugs you
+Until you buy suites, happiness stops at 10,000 no matter how many drugs you
 stack, because that cap is the exchange rate between cash and power. The tick,
 the drugs that fill the bar and the training multiplier all read the bought
 ceiling, so a suite turns cash into a permanently bigger stack. The price curve
 is the brake: level 10 costs $25.8M on its own and the ceiling only reaches
-100,000 by then, so each level buys a little less than the last. At level 20 the
-ceiling stops at 150,000 — a full stack is worth **+198%** gym gains against the
-unfitted 50,000 — and the button reads *Fully fitted* rather than offering a
+60,000 by then, so each level buys a little less than the last. At level 20 the
+ceiling stops at 110,000 — a full stack is worth **+951%** gym gains against the
+unfitted 10,000 — and the button reads *Fully fitted* rather than offering a
 level that does not exist.
 
 A drug or booster that can no longer move either meter is refused instead of
@@ -777,8 +777,9 @@ happiness, which at **$400 a bottle of Cannabis — 240 happiness, so $1.67 a
 point — is about $6.70 of mood**, whatever your level and however big the bar
 you are holding.
 
-The stack therefore buys *size*, not a discount. A full 50,000 bar pays a 1,200
-happiness session for 300 stats; a beginner's 500 bar pays the 140 floor for two.
+The stack therefore buys *size*, not a discount. A full 10,000 bar pays a 248
+happiness session for 62 stats — about forty sessions to a tank; a beginner's 500
+bar pays the 140 floor for two.
 Charging a share of the stack instead — the previous rule — quietly inverted
 that: a full tank trained at about 8 happiness a stat and a thin one at dozens,
 so stacking mood made training cheaper rather than bigger, and a player whose

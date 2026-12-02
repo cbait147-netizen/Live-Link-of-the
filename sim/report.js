@@ -146,7 +146,7 @@ function buildMarkdown() {
     `- ${short(f.deeds)} of property, ${short(f.items)} of gear and drugs,`,
     `- and ${money(f.cash)} in cash.`,
     "",
-    "Battle stats cost money only through happiness, so the happiness ceiling is the exchange rate between cash and power. It used to stop at 50,000 with nothing to spend on; the recovery suite is now the sink that scales.",
+    "Battle stats cost money only through happiness, so the happiness ceiling is the exchange rate between cash and power. It stops at 10,000 until the recovery suite lifts it, and the suite is the sink that scales.",
     "",
     "### The sink that exists now: the recovery suite",
     "",
@@ -160,12 +160,12 @@ function buildMarkdown() {
       const cost = Math.round(UPGRADE_BASE * Math.pow(UPGRADE_GROWTH, level - 1));
       let spent = 0;
       for (let i = 0; i < level; i++) spent += Math.round(UPGRADE_BASE * Math.pow(UPGRADE_GROWTH, i));
-      const ceiling = 50000 + level * 5000;
-      const gain = Math.round(((1 + ceiling / 520) / (1 + 50000 / 520) - 1) * 1000) / 10;
+      const ceiling = 10000 + level * 5000;
+      const gain = Math.round(((1 + ceiling / 520) / (1 + 10000 / 520) - 1) * 1000) / 10;
       return `| ${level} | ${money(cost)} | ${money(spent)} | ${num(ceiling)} | +${gain}% |`;
     }),
     "",
-    `The ladder is **capped at ${UPGRADE_MAX} levels**. Ten cost **${short(ladderCost(10))}** and reach a 100,000 ceiling (+99% at a full stack); all ${UPGRADE_MAX} cost **${bigMoney(ladderCost(UPGRADE_MAX))}** and stop at ${num(50000 + UPGRADE_MAX * 5000)} (**+198%**), with the last level alone priced at ${bigMoney(Math.round(UPGRADE_BASE * Math.pow(UPGRADE_GROWTH, UPGRADE_MAX - 1)))}. A day-90 player with ${short(f.bank + f.cash)} can buy seven levels outright, which is where the surplus now goes: money buys a bigger multiplier, and a bigger multiplier buys stats.`,
+    `The ladder is **capped at ${UPGRADE_MAX} levels**. Ten cost **${short(ladderCost(10))}** and reach a 60,000 ceiling (+475% at a full stack); all ${UPGRADE_MAX} cost **${bigMoney(ladderCost(UPGRADE_MAX))}** and stop at ${num(10000 + UPGRADE_MAX * 5000)} (**+951%**), with the last level alone priced at ${bigMoney(Math.round(UPGRADE_BASE * Math.pow(UPGRADE_GROWTH, UPGRADE_MAX - 1)))}. A day-90 player with ${short(f.bank + f.cash)} can buy seven levels outright, which is where the surplus now goes: money buys a bigger multiplier, and a bigger multiplier buys stats.`,
     "",
     "What is still missing is the other half of a sink: once bought, a suite costs nothing to keep. Section 8 has that and the remaining open items.");
 
@@ -200,14 +200,14 @@ function buildMarkdown() {
   const g = probes.gym;
   p("## 5. Max Train and clicking, after the rebalance",
     "",
-    "Same 1,500 energy, same 50,000-point stack:",
+    "Same 1,500 energy, same 10,000-point stack:",
     "",
     "| | Stats gained | Happiness spent | Happiness left |",
     "|---|---|---|---|",
     `| 30 × Train | +${num(g[0].gain)} | ${num(g[0].happySpent)} | ${num(g[0].happyLeft)} |`,
     `| 1 × Max Train | +${num(g[1].gain)} | ${num(g[1].happySpent)} | ${num(g[1].happyLeft)} |`,
     "",
-    `Max Train runs the sessions the bars allow, pays each at the average the bar yields over the run, and spends ${num(g[1].happySpent)} happiness — exactly what 30 clicks cost — instead of dumping all 50,000 for nothing. With its one-per-run momentum it now returns **${pct(g[1].gain / g[0].gain)}** of what clicking returns, where the first pass measured 55%.`,
+    `Max Train runs the sessions the bars allow, pays each at the average the bar yields over the run, and spends ${num(g[1].happySpent)} happiness — exactly what 30 clicks cost — instead of dumping all 10,000 for nothing. With its one-per-run momentum it now returns **${pct(g[1].gain / g[0].gain)}** of what clicking returns, where the first pass measured 55%.`,
     "",
     `The 90-day runs agree: happiness bought ${num(S.clicker.stats.trainStats)} stats for $${rows[0].costPerStat.toFixed(2)} each when clicking, and ${num(S.maxtrain.stats.trainStats)} stats for $${rows[1].costPerStat.toFixed(2)} each when max training — no longer the 122× gap. A Max Train also still empties the bar completely when happiness is the shorter one, which is the case a stacked run normally hits.`);
 
@@ -261,7 +261,7 @@ function buildMarkdown() {
   p("## 8. What is still open",
     "",
     `- **The sink is a purchase, not a drain.** ${short(lc.fin)} created against ${short(lc.fout)} destroyed in these runs, because none of the four scenarios buys recovery suites; a player who does turns the surplus into stats instead (section 3). The suite is bought once and then costs nothing, so the next step is a recurring cost on it — upkeep that scales with the levels you own — rather than another one-off.`,
-    "- **The happiness ceiling (50,000).** Every stat in the game is ultimately bought with happiness, and that number is the whole money-to-power exchange rate.",
+    "- **The happiness ceiling (10,000).** Every stat in the game is ultimately bought with happiness, and that number is the whole money-to-power exchange rate.",
     `- **Smuggling is closed.** A UK round trip pays ${money(probes.smuggling.instantSale)} for ${short(probes.smuggling.spentOnGoods)} of stock and ${short(probes.smuggling.travelFees)} of flights: **${signedShort(probes.smuggling.instantProfit)}**, or ${signedShort(probes.smuggling.perHour)} an hour. The counter pays half an item's normal price, so carrying goods home to dump them there loses money; travel stays a collectible system rather than a trade route, and profit lives on the player market.`,
     "- **Fight losses** are the only sink that grows with activity, and rival cash is generated with the rival, so the mug win/loss columns cancel.");
 
@@ -395,7 +395,7 @@ ${svgBars(flow, { title: "flows" })}
 
 <h2>Max Train vs clicking (same energy, same bar)</h2>
 <table>
-<tr><th>Same 1,500 energy, 50,000 happiness</th><th>Stats</th><th>Happiness spent</th><th>Happiness left</th><th>Happiness per stat</th></tr>
+<tr><th>Same 1,500 energy, 10,000 happiness</th><th>Stats</th><th>Happiness spent</th><th>Happiness left</th><th>Happiness per stat</th></tr>
 <tr><td>30 × Train</td><td>+${num(probes.gym[0].gain)}</td><td>${num(probes.gym[0].happySpent)}</td><td>${num(probes.gym[0].happyLeft)}</td><td>${(probes.gym[0].happySpent / probes.gym[0].gain).toFixed(2)}</td></tr>
 <tr><td>1 × Max Train</td><td>+${num(probes.gym[1].gain)}</td><td>${num(probes.gym[1].happySpent)}</td><td>${num(probes.gym[1].happyLeft)}</td><td>${(probes.gym[1].happySpent / probes.gym[1].gain).toFixed(2)}</td></tr>
 </table>
@@ -405,7 +405,7 @@ ${svgBars(flow, { title: "flows" })}
 <table><tr><th>Level</th><th>Cost of this level</th><th>Spent so far</th><th>Happiness ceiling</th><th>Gain at a full stack</th></tr>
 ${probes.upgradeSink.rows.slice(0, 8).map(r => `<tr><td>${r.level}</td><td>${money(r.cost)}</td><td>${money(r.spent)}</td><td>${num(r.ceiling)}</td><td>+${r.gainPct}%</td></tr>`).join("")}
 </table>
-<div class="sub">Ten levels cost ${short(probes.upgradeSink.total)} and take a full-stack happiness multiplier to +99%. Bought from the Fit out tab of the deed market, one level at a time.</div>
+<div class="sub">Ten levels cost ${short(probes.upgradeSink.total)} and take a full-stack happiness multiplier to +475%. Bought from the Fit out tab of the deed market, one level at a time.</div>
 
 <h2>Bank rates</h2>
 <table><tr><th>Product</th><th>Lock</th><th>Weekly</th><th>APR</th></tr>

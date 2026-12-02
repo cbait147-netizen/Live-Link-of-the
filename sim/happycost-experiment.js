@@ -3,8 +3,8 @@
    here. Runs the same 90-day Max Train player at each price.
 
    Two modes, because the price binds differently for each:
-     stacked   has the recovery suite (happiness ceiling 50,000+, the endgame)
-     unfitted  ceiling still 50,000 and no cash for suites (early/mid game)
+     stacked   has the recovery suite (happiness ceiling 10,000+, the endgame)
+     unfitted  ceiling still 10,000 and no cash for suites (early/mid game)
 
    Each run gets its own child process: a 90-day scenario keeps a jsdom window
    alive and eighteen of them in one heap runs Node out of memory.

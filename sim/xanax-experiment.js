@@ -76,7 +76,7 @@ async function measure({ price, happiness, itemId, pillHappy = 500, pillEnergy =
 }
 
 (async () => {
-  const HAPPY = [10000, 50000, 150000];
+  const HAPPY = [1000, 10000, 110000];
   const rows = [];
   for (const h of HAPPY) {
     const push = async (o) => {

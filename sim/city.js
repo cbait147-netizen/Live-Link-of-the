@@ -121,7 +121,7 @@ async function play(idx, days, side) {
   async function keepMood() {
     for (let tries = 0; tries < 3; tries++) {
       const pl = p();
-      if (pl.happiness > 12000) break;
+      if (pl.happiness > 9000) break;
       const want = 12;
       const weed = Math.min(want, shelf("Drugs", "weed"));
       if (weed > 0 && pl.cash > ITEM_PRICES.weed * weed + 2000) {

@@ -227,8 +227,8 @@ async function runScenario(cfg) {
   const notes = [];
   let interest = 0, trainStats = 0, trains = 0;
   let fitted = 0, fitSpent = 0;
-  // The happiness a player may hold: the suite ladder lifts this above 50,000.
-  const happyCap = () => (sim.w && sim.w.__rift ? sim.w.__rift.upgrades.ceiling() : 50000);
+  // The happiness a player may hold: the suite ladder lifts this above 10,000.
+  const happyCap = () => (sim.w && sim.w.__rift ? sim.w.__rift.upgrades.ceiling() : 10000);
   let spentEnergy = 0, spentHappy = 0, happyBought = 0, happyCost = 0, fought = 0;
 
   await sim.act("reset");
