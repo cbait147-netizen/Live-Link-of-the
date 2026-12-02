@@ -6458,7 +6458,11 @@
     "</svg>";
   }
 
-  function cents(n) { return "$" + (Math.round((n || 0) * 100) / 100).toFixed(2); }
+  // Money on the desk reads to the cent, grouped so a seven-figure total still scans.
+  function cents(n) {
+    return "$" + (Math.round((n || 0) * 100) / 100)
+      .toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
 
   function stockCard(s, d) {
     var held = d.qty || 0, price = d.price;
@@ -6662,7 +6666,7 @@
       "#rift-bank .rift-chg{font-weight:700;letter-spacing:.2px;}",
       "#rift-bank .rift-chg-up{color:#8ce8a0;border-color:rgba(140,232,160,.5);background:rgba(140,232,160,.1);}",
       "#rift-bank .rift-chg-down{color:#f0a9a9;border-color:rgba(240,169,169,.5);background:rgba(240,169,169,.1);}",
-      "#rift-bank .rift-pl{display:inline-flex;align-items:baseline;gap:7px;margin:2px 0 9px;padding:6px 11px;border-radius:8px;font-size:12.5px;font-weight:600;letter-spacing:.03em;text-transform:uppercase;}",
+      "#rift-bank .rift-pl{display:inline-flex;align-items:baseline;flex-wrap:wrap;row-gap:2px;max-width:100%;gap:7px;margin:2px 0 9px;padding:6px 11px;border-radius:8px;font-size:12.5px;font-weight:600;letter-spacing:.03em;text-transform:uppercase;}",
       "#rift-bank .rift-pl strong{font-size:15px;font-weight:700;letter-spacing:0;text-transform:none;font-variant-numeric:tabular-nums;}",
       "#rift-bank .rift-pl-up{color:#8ce8a0;background:rgba(140,232,160,.1);border:1px solid rgba(140,232,160,.42);}",
       "#rift-bank .rift-pl-down{color:#f0a9a9;background:rgba(240,169,169,.1);border:1px solid rgba(240,169,169,.42);}",

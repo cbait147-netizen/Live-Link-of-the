@@ -204,6 +204,9 @@ const DESK = ["APLX", "MCRS", "GOGL", "AMZNX", "METO", "TSLO", "NVDO", "TSMX", "
       !!plNode && plNode.value !== null && Math.abs(plNode.value - expectedPl()) <= 0.011 &&
       plNode.cls.includes(expectedPl() > 0 ? "rift-pl-up" : expectedPl() < 0 ? "rift-pl-down" : "rift-pl-flat"),
       plNode && plNode.value + " vs " + expectedPl() + ", class " + (plNode && plNode.cls));
+    ok("a seven-figure counter is grouped so it scans",
+      !plNode || Math.abs(plNode.value) < 1000 || /\$\d{1,3}(,\d{3})+\.\d\d/.test(plNode.text),
+      plNode && plNode.text);
     const count = ex().list().length;
     const buys = Array.from(doc.querySelectorAll('#rift-bank-list .rift-buy-row .btn'));
     const sells = Array.from(doc.querySelectorAll('#rift-bank-list .rift-sell-row .btn'));
