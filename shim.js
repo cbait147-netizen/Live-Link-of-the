@@ -1078,6 +1078,7 @@
     if (!x.orders) x.orders = [];
     if (!x.shorts) x.shorts = {};
     if (!x.bot) x.bot = { on: false, step: 0, trades: 0, used: {}, last: null };
+    if (!x.history) x.history = [];
     for (var i = 0; i < STOCKS.length; i++) {
       var d = STOCKS[i], row = x.rows[d.id];
       if (!row) {
@@ -1291,7 +1292,20 @@
     return { qty: qty, price: row.p, fee: fee, total: total };
   }
 
-  function stockLongSell(s, d, row, qty, note) {
+  // One line per closed trade, newest first, so the desk can answer what an
+  // order actually made after the commission.
+  function stockHistoryPush(s, r) {
+    var x = exchangeOf(s), d = stockDef(r.stock);
+    x.history.unshift({
+      id: uid("fill"), stock: r.stock, ticker: d ? d.ticker : "", name: d ? d.name : "",
+      side: r.side === "short" ? "short" : "long", qty: r.qty,
+      entry: cents2(r.entry), exit: cents2(r.exitPrice), pl: cents2(r.pl),
+      fee: cents2(r.fee || 0), by: r.by === "bot" ? "bot" : "player", at: Date.now()
+    });
+    if (x.history.length > 60) x.history.length = 60;
+  }
+
+  function stockLongSell(s, d, row, qty, note, by) {
     var x = exchangeOf(s), h = x.shares[d.id], held = h ? h.qty : 0;
     if (!(held > 0)) return null;
     if (!(qty > 0) || qty > held) qty = held;
@@ -1299,6 +1313,8 @@
     var net = Math.round((gross - fee) * 100) / 100;
     var avg = h.cost / held;
     s.player.cash = Math.round((s.player.cash + net) * 100) / 100;
+    stockHistoryPush(s, { stock: d.id, side: "long", qty: qty, entry: avg,
+      exitPrice: row.p, pl: net - avg * qty, fee: fee, by: by });
     h.qty -= qty;
     h.cost = h.qty > 0 ? Math.round((h.cost - avg * qty) * 100) / 100 : 0;
     if (h.qty <= 0) delete x.shares[d.id];
@@ -1322,7 +1338,7 @@
     return { qty: qty, price: row.p, fee: fee, net: net };
   }
 
-  function stockShortCover(s, d, row, qty, note) {
+  function stockShortCover(s, d, row, qty, note, by) {
     var x = exchangeOf(s), sh = x.shorts[d.id];
     if (!sh || !(sh.qty > 0)) return null;
     if (!(qty > 0) || qty > sh.qty) qty = sh.qty;
@@ -1331,6 +1347,8 @@
     if (total > s.player.cash) return null;
     var pl = Math.round(((sh.entry - row.p) * qty - fee) * 100) / 100;
     s.player.cash = Math.round((s.player.cash - total) * 100) / 100;
+    stockHistoryPush(s, { stock: d.id, side: "short", qty: qty, entry: sh.entry,
+      exitPrice: row.p, pl: pl, fee: fee, by: by });
     sh.qty -= qty;
     if (sh.qty <= 0) delete x.shorts[d.id];
     logEvent(s, "money", "Exchange: covered " + qty + " " + d.ticker + " at " + fmt(row.p) + " — " +
@@ -1383,9 +1401,9 @@
       if (!hit) continue;
       var at = { p: fill }, done = null, note = STOCK_ORDER_LABEL[o.type] || o.type;
       if (o.type === "buy_limit" || o.type === "buy_stop") {
-        done = o.cover ? stockShortCover(s, d, at, o.qty, note) : stockLongBuy(s, d, at, o.qty, note);
+        done = o.cover ? stockShortCover(s, d, at, o.qty, note, o.by) : stockLongBuy(s, d, at, o.qty, note);
       } else {
-        done = o.short ? stockShortOpen(s, d, at, o.qty, note) : stockLongSell(s, d, at, o.qty, note);
+        done = o.short ? stockShortOpen(s, d, at, o.qty, note) : stockLongSell(s, d, at, o.qty, note, o.by);
       }
       if (!done) {
         if (o.by === "player") {
@@ -1451,7 +1469,7 @@
 
       if (heldQty > 0) {
         if (fast < slow) {
-          var sold = stockLongSell(s, d, row, heldQty, "auto trend exit");
+          var sold = stockLongSell(s, d, row, heldQty, "auto trend exit", "bot");
           if (sold && b) { b.trades = (b.trades || 0) + 1; b.last = { text: "Sold " + sold.qty + " " + d.ticker + " at " + fmt(sold.price) + " · trend turned", at: now }; }
           continue;
         }
@@ -1465,7 +1483,7 @@
 
       if (shortQty > 0) {
         if (fast > slow) {
-          var covered = stockShortCover(s, d, row, shortQty, "auto trend exit");
+          var covered = stockShortCover(s, d, row, shortQty, "auto trend exit", "bot");
           if (covered && b) { b.trades = (b.trades || 0) + 1; b.last = { text: "Covered " + covered.qty + " " + d.ticker + " at " + fmt(covered.price) + " · trend turned", at: now }; }
           continue;
         }
@@ -5548,6 +5566,8 @@
       var net = Math.round((gross - fee) * 100) / 100;
       var avg = h.cost / held;
       s.player.cash = Math.round(s.player.cash + net);
+      stockHistoryPush(s, { stock: d.id, side: "long", qty: qty, entry: avg,
+        exitPrice: row.p, pl: net - avg * qty, fee: fee, by: "player" });
       h.qty -= qty;
       h.cost = h.qty > 0 ? Math.round((h.cost - avg * qty) * 100) / 100 : 0;
       if (h.qty <= 0) delete x.shares[d.id];
@@ -5921,6 +5941,7 @@
       shorted: function (id) { var h = exchangeOf(state).shorts[id]; return h ? h.qty : 0; },
       orders: function () { return exchangeOf(state).orders.map(stockOrderPublic); },
       bot: function () { return stockBotInfo(state); },
+      history: function () { return exchangeOf(state).history.slice(); },
       botCfg: STOCK_BOT,
       margin: STOCK_MARGIN,
       orderTypes: ["buy_limit", "buy_stop", "sell_limit", "sell_stop"]
@@ -6961,6 +6982,52 @@
     "</div>";
   }
 
+  // Every closed trade, newest first: the entry, the exit, and the profit or
+  // loss after the broker's cut, green when it made money and red when it lost.
+  function historyTab(s) {
+    var rows = (xapi() && xapi().history ? xapi().history() : []) || [];
+    var net = 0, wins = 0, losses = 0, i;
+    for (i = 0; i < rows.length; i++) {
+      net += rows[i].pl || 0;
+      if (rows[i].pl > 0) wins++; else if (rows[i].pl < 0) losses++;
+    }
+    net = Math.round(net * 100) / 100;
+    var netCls = net > 0 ? "rift-gain" : net < 0 ? "tag is-bad" : "";
+    var html = '<div class="row">' +
+      '<div class="row-main">' +
+        '<div class="row-title">Order history <span class="tag">' + rows.length + " closed</span></div>" +
+        '<div class="rift-hist-sum">Realised P/L <strong class="' + netCls + '">' +
+          (net > 0 ? "+" : net < 0 ? "\u2212" : "") + cents(Math.abs(net)) + "</strong>" +
+          " \u00b7 " + wins + " in profit \u00b7 " + losses + " at a loss</div>" +
+        '<div class="row-meta">Every completed order, newest first: what it was opened at, what it came off at, and what it made after commission. ' +
+          "A green figure is a profit, a red one a loss.</div>" +
+      "</div>" +
+    "</div>";
+    if (!rows.length) {
+      html += '<div class="row"><div class="row-main"><div class="row-title">Nothing closed yet</div>' +
+        '<div class="row-meta">Buy and sell by hand, short a listing, or let the auto-desk trade. Every completed order lands here with its profit or loss.</div></div></div>';
+    }
+    for (i = 0; i < rows.length; i++) {
+      var r = rows[i], up = (r.pl || 0) >= 0;
+      var when = "";
+      try {
+        when = new Date(r.at).toLocaleString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+      } catch (e) { when = ""; }
+      html += '<div class="row">' +
+        '<div class="row-main">' +
+          '<div class="row-title">' + esc(r.name || r.ticker) + ' <span class="tag">' + esc(r.ticker) + "</span> " +
+            '<span class="tag">' + (r.side === "short" ? "short" : "long") + "</span> " +
+            '<span class="' + (up ? "rift-gain" : "tag is-bad") + '">' + (up ? "+" : "\u2212") + money(Math.abs(r.pl || 0)) + "</span></div>" +
+          '<div class="row-meta">' + r.qty + " shares \u00b7 opened at " + cents(r.entry) + " \u00b7 closed at " + cents(r.exit) +
+            " \u00b7 commission " + cents(r.fee) + (r.by === "bot" ? " \u00b7 auto-desk" : "") +
+            (when ? " \u00b7 " + esc(when) : "") + "</div>" +
+        "</div>" +
+        '<div class="row-side"><span class="' + (up ? "rift-gain" : "tag is-bad") + '">' + (up ? "Profit" : "Loss") + "</span></div>" +
+      "</div>";
+    }
+    return html;
+  }
+
   // The auto-desk's own card: what it is holding, what it has working and how
   // the last pass went. Painted with everything else, so the button beside the
   // P/L counter always answers the same question.
@@ -7026,6 +7093,7 @@
           '<button class="btn btn-sm rift-bot-btn ' + (bot && bot.on ? "is-on" : "is-off") + '" data-act="stockBot" data-on="' +
             (bot && bot.on ? 0 : 1) + '" title="' + (bot && bot.on ? "Turn the auto-desk off" : "Let the auto-desk trade for you") + '">' +
             (bot && bot.on ? "Bot ON" : "Bot OFF") + "</button>" +
+          '<button class="btn btn-sm rift-hist-btn" data-tab="history" title="Every completed order and what it made">Order history</button>' +
         "</div>" +
         botPanel(bot) +
         '<div class="row-meta">The market steps every second, the board refreshes every five, and a dividend pays once a game day. ' +
@@ -7065,7 +7133,7 @@
     if (!root || !root.isConnected || !s || !s.bank) return;
 
     var tabs = root.querySelector("#rift-bank-tabs");
-    var defs = [["account", "Account"], ["transfer", "Transfer"], ["loans", "Loans"], ["invest", "Invest"], ["exchange", "Exchange"]];
+    var defs = [["account", "Account"], ["transfer", "Transfer"], ["loans", "Loans"], ["invest", "Invest"], ["exchange", "Exchange"], ["history", "History"]];
     var tabHtml = "";
     for (var i = 0; i < defs.length; i++) {
       tabHtml += '<button class="btn btn-sm ' + (tab === defs[i][0] ? "btn-dark" : "btn-ghost") +
@@ -7076,7 +7144,8 @@
     root.querySelector("#rift-bank-sum").innerHTML = summary(s);
     root.querySelector("#rift-bank-list").innerHTML =
       tab === "transfer" ? transferTab(s) : tab === "loans" ? loansTab(s) :
-      tab === "invest" ? investTab(s) : tab === "exchange" ? exchangeTab(s) : accountTab(s);
+      tab === "invest" ? investTab(s) : tab === "exchange" ? exchangeTab(s) :
+      tab === "history" ? historyTab(s) : accountTab(s);
   }
 
   function msg(text, bad) {
@@ -7173,6 +7242,9 @@
       "#rift-bank .rift-bot-sec{margin:7px 0 2px;font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;color:#9fb0c4;}",
       "#rift-bank .rift-bot-src{font-size:10px;color:#9fb0c4;}",
       "#rift-bank .rift-bot-live{color:#8ce8a0;border-color:rgba(140,232,160,.5);background:rgba(140,232,160,.1);}",
+      "#rift-bank .rift-hist-btn{padding:5px 11px;font-size:11px;letter-spacing:.06em;}",
+      "#rift-bank .rift-hist-sum{margin:2px 0 6px;font-size:13px;}",
+      "#rift-bank .rift-hist-sum strong{font-size:15px;font-variant-numeric:tabular-nums;}",
       "#rift-bank .rift-trade{display:flex;flex-direction:column;align-items:stretch;gap:5px;min-width:238px;}",
       "#rift-bank .rift-buy-row,#rift-bank .rift-sell-row{display:grid;grid-template-columns:repeat(4,minmax(52px,1fr));gap:5px;}",
       "#rift-bank .rift-trade .btn{width:100%;padding:6px 3px;font-size:11px;letter-spacing:.04em;}",

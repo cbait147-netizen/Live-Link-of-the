@@ -135,6 +135,21 @@ const act = async (action, extra) => {
     Math.abs((beforeCover - cash()) - (cover.result.price * qtyAtCover + cover.result.fee)) <= 1,
     money(beforeCover - cash()));
   ok("covering books the profit on the short", typeof cover.result.pl === "number", String(cover.result.pl));
+
+  // ------------------------------------------------------- the order history
+  const hist = ex().history();
+  ok("closing a trade writes it to the order history", hist.length >= 2, hist.length + " closed");
+  const longRec = hist.filter((h) => h.side === "long")[0];
+  ok("the history names the side, the shares and both prices",
+    !!longRec && longRec.qty > 0 && longRec.entry > 0 && longRec.exit > 0,
+    longRec && longRec.ticker + " " + longRec.qty + " " + longRec.entry + " -> " + longRec.exit);
+  ok("the history P/L is the exit less the entry less the commission",
+    !!longRec && Math.abs(longRec.pl - (longRec.exit * longRec.qty - longRec.fee - longRec.entry * longRec.qty)) <= 0.01 * longRec.qty + 0.05,
+    longRec && money(longRec.pl));
+  const shortRec = hist.filter((h) => h.side === "short")[0];
+  ok("a covered short lands in the history too",
+    !!shortRec && Math.abs(shortRec.pl - cover.result.pl) <= 0.02,
+    shortRec && money(shortRec.pl) + " vs " + money(cover.result.pl));
   const rnone = await act("stockCover", { id: d1.id, all: 1 });
   ok("nothing to cover is refused", !!rnone.error, rnone.error);
 
@@ -165,6 +180,22 @@ const act = async (action, extra) => {
   ok("switching the auto-desk off pauses it", !paused.error && after.on === false, paused.error);
   ok("a paused desk pulls its own working orders", after.orders.every((o) => o.by !== "bot"),
     after.orders.map((o) => o.by + " " + o.type).join(", ") || "none");
+
+  // One profit and one loss, at prices the test sets, so both colours are
+  // proven rather than depending on which way the tape happened to move.
+  const dP = s()[4];
+  await act("stockBuy", { id: dP.id, qty: 2 });
+  const bought = ex().list().find((x) => x.id === dP.id);
+  const basis = bought.cost / bought.qty;
+  w.__rift.state.exchange.rows[dP.id].p = Math.round(basis * 1.12 * 100) / 100;
+  const winSale = await act("stockSell", { id: dP.id, all: 1 });
+  ok("a sale above the entry is a profit", !winSale.error && ex().history()[0].pl > 0, ex().history()[0].pl);
+  await act("stockBuy", { id: dP.id, qty: 2 });
+  const bought2 = ex().list().find((x) => x.id === dP.id);
+  const basis2 = bought2.cost / bought2.qty;
+  w.__rift.state.exchange.rows[dP.id].p = Math.round(basis2 * 0.88 * 100) / 100;
+  const loseSale = await act("stockSell", { id: dP.id, all: 1 });
+  ok("a sale under the entry is a loss", !loseSale.error && ex().history()[0].pl < 0, ex().history()[0].pl);
 
   // ------------------------------------------------------------------- the tab
   w.eval(fs.readFileSync(path.join(root, "assets/index-CIV6y_VA.js"), "utf8"));
@@ -210,6 +241,41 @@ const act = async (action, extra) => {
     }
     const cards = doc.querySelectorAll("#rift-bank-list .row");
     ok("the listings still paint under the bot box", cards.length >= 15, String(cards.length));
+
+    const histBtn = doc.querySelector("#rift-bank-list .rift-pl-row .rift-hist-btn");
+    ok("an order-history button sits beside the auto-desk switch", !!histBtn && histBtn.getAttribute("data-tab") === "history",
+      histBtn && histBtn.textContent);
+    ok("the history is not empty when the tab opens", ex().history().length >= 2, ex().history().length + " closed");
+    if (histBtn) {
+      histBtn.click();
+      await wait(300);
+      const histText = doc.querySelector("#rift-bank-list").textContent || "";
+      ok("the button opens the completed-orders tab", /Order history/.test(histText) && /Realised P\/L/.test(histText),
+        histText.replace(/\s+/g, " ").trim().slice(0, 70));
+      const histRows = Array.from(doc.querySelectorAll("#rift-bank-list .row"))
+        .filter((r) => /Profit|Loss/.test(r.textContent) && /opened at/.test(r.textContent));
+      ok("every completed order is painted as a row", histRows.length >= 2, histRows.length + " rows");
+      const first = ex().history()[0];
+      const firstRow = histRows.find((r) => r.textContent.includes(first.ticker));
+      const greenOk = first.pl >= 0 ? !!firstRow && !!firstRow.querySelector(".rift-gain")
+        : !!firstRow && !!firstRow.querySelector(".tag.is-bad");
+      ok("a profit reads green and a loss reads red", greenOk,
+        first.ticker + " " + money(first.pl) + " · " + (firstRow && firstRow.textContent.replace(/\s+/g, " ").trim().slice(0, 60)));
+      const profitRow = histRows.find((r) => /Profit/.test(r.textContent));
+      const lossRow = histRows.find((r) => /Loss/.test(r.textContent));
+      const green = profitRow && profitRow.querySelector(".rift-gain");
+      const red = lossRow && lossRow.querySelector(".tag.is-bad");
+      ok("a profit is drawn green and a loss red",
+        !!green && !!red &&
+        /rgb\(140,\s*232,\s*160\)/.test(w.getComputedStyle(green).color) &&
+        /rgb\(240,\s*201,\s*201\)/.test(w.getComputedStyle(red).color),
+        (green && w.getComputedStyle(green).color) + " / " + (red && w.getComputedStyle(red).color));
+      ok("the tab row carries a History tab", !!doc.querySelector('#rift-bank-tabs [data-tab="history"]'),
+        (doc.querySelector('#rift-bank-tabs [data-tab="history"]') || {}).textContent);
+      const exTab = doc.querySelector('#rift-bank-tabs [data-tab="exchange"]');
+      if (exTab) { exTab.click(); await wait(250); }
+      ok("the Exchange tab comes back with its switch", !!doc.querySelector("#rift-bank-list .rift-pl-row .rift-bot-btn"));
+    }
   }
 
   console.log(out.join("\n"));

@@ -780,7 +780,9 @@ book to the auto-desk, which trades a 9/21 moving-average trend: it enters long
 on a buy stop just over the tape or short on a sell stop just under it, risks a
 fifth of the cash a trade, and brackets the position with a 2×ATR sell stop and
 a 3×ATR sell limit (a buy stop and a buy limit to cover a short). Switching it
-off pulls its working orders.
+off pulls its working orders. Beside it, **Order history** opens a tab of every
+completed order — entry, exit, commission and the profit or loss, green when the
+trade made money and red when it lost — with the realised total at the top.
 
 ## Gym
 

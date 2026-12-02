@@ -287,7 +287,10 @@ const cash = () => st().player.cash;
   await wait(400);
   const panel = doc.querySelector("#rift-bank-page #rift-bank");
   ok("the bank page lives in the Bank tab", !!panel, panel ? panel.parentNode.id : "missing");
-  ok("it has five tabs, with the exchange beside the plans", doc.querySelectorAll("#rift-bank-tabs [data-tab]").length === 5,
+  ok("it has six tabs, with the exchange and its history beside the plans",
+    doc.querySelectorAll("#rift-bank-tabs [data-tab]").length === 6 &&
+    !!doc.querySelector('#rift-bank-tabs [data-tab="exchange"]') &&
+    !!doc.querySelector('#rift-bank-tabs [data-tab="history"]'),
     doc.querySelectorAll("#rift-bank-tabs [data-tab]").length + " tabs");
   ok("the summary shows the balance and what is owed", /In the bank/.test(doc.querySelector("#rift-bank-sum").textContent) &&
     /Owed/.test(doc.querySelector("#rift-bank-sum").textContent),
