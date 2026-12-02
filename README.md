@@ -804,7 +804,9 @@ and the desk risks at least 8% of the price — a round trip already costs about
 trades close at the mean or after 90 minutes, news trades when the headline
 window closes, and everything else at market when its phase ends. It trades an
 eighth of the cash at a time, three positions at most, and scales size down when
-the tape is wilder than usual. Switching it off pulls its working orders. Beside
+the tape is wilder than usual. Switching it off flattens the book: every position
+the desk opened is closed at the market, win or lose, its working orders come off
+the book and the cash is back on the wallet. Beside
 it, **Order history** opens a tab of every completed order — entry, exit,
 commission, the rule that made it and the profit or loss, green when the trade
 made money and red when it lost — with the realised total at the top. Two more

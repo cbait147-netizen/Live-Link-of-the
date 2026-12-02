@@ -223,11 +223,54 @@ const act = async (action, extra) => {
   drivenRule = closedRec ? closedRec.kind : null;
   drivenTicker = closedRec ? closedRec.ticker : "";
 
+  // The switch is also a flatten. Put the desk back into a position with its
+  // bracket working, keep a by-hand holding beside it, and turn it off: the
+  // desk's own book goes flat and the cash comes back, the manual share stays.
+  for (const l of ex().list()) {
+    if (l.qty > 0) await act("stockSell", { id: l.id, all: 1 });
+    if (l.shortQty > 0) await act("stockCover", { id: l.id, all: 1 });
+  }
+  for (const l of ex().list()) {
+    const row = xr[l.id], base = row.p, n = row.hist.length;
+    row.hist = row.hist.map((_, i) => Math.round(base * (0.8 + 0.2 * (i / Math.max(1, n - 1))) * 100) / 100);
+    row.phase = "boom"; row.left = 600; row.newsAt = 0; row.newsDir = 0;
+  }
+  await advance(30);
+  const works2 = ex().bot().orders.filter((o) => o.by === "bot" && o.type === "buy_stop");
+  const drive2 = works2[0];
+  if (drive2) {
+    xr[drive2.stock].p = Math.round(drive2.price * 1.01 * 100) / 100;
+    await advance(1);
+  }
+  await advance(30);
+  const deskBefore = ex().bot();
+  const deskOpen = deskBefore.positions.map((q) => q.id);
+  const deskOrders = deskBefore.orders.filter((o) => o.by === "bot").length;
+  const mine = s().find((l) => !deskOpen.includes(l.id) && ex().held(l.id) === 0);
+  await act("stockBuy", { id: mine.id, qty: 1 });
+  const cashBeforeOff = cash();
   const paused = await act("stockBot", { on: 0 });
   const after = ex().bot();
   ok("switching the auto-desk off pauses it", !paused.error && after.on === false, paused.error);
+  ok("the test leaves the switch with the desk holding something", deskOpen.length > 0,
+    deskOpen.join(", ") || "none");
   ok("a paused desk pulls its own working orders", after.orders.every((o) => o.by !== "bot"),
-    after.orders.map((o) => o.by + " " + o.type).join(", ") || "none");
+    deskOrders + " working before · " + (after.orders.map((o) => o.by + " " + o.type).join(", ") || "none after"));
+  ok("switching it off closes every position the desk was running",
+    deskOpen.every((id) => ex().held(id) === 0 && ex().shorted(id) === 0) &&
+    after.positions.every((q) => q.id === mine.id),
+    deskOpen.join(", ") + " \u2192 " + (after.positions.map((q) => q.ticker).join(", ") || "nothing") + " open");
+  const pauseRows = ex().history().filter((h) => h.kind === "pause" && h.by === "bot");
+  ok("every position the switch closed is in the history as the desk's",
+    deskOpen.every((id) => pauseRows.some((h) => h.stock === id)),
+    pauseRows.map((h) => h.ticker + " " + money(h.pl)).join(", ") || "none");
+  ok("the cash the closed positions were riding is back on the wallet",
+    cash() > cashBeforeOff, money(cashBeforeOff) + " \u2192 " + money(cash()));
+  ok("a by-hand holding is left alone by the switch", ex().held(mine.id) === 1,
+    mine.ticker + " " + ex().held(mine.id));
+  ok("the switch leaves a last-action line saying what it did",
+    !!after.last && /Auto-desk off/.test(after.last.text) && /closed at the market/.test(after.last.text),
+    after.last && after.last.text);
 
   // One profit and one loss, at prices the test sets, so both colours are
   // proven rather than depending on which way the tape happened to move.
@@ -393,8 +436,8 @@ const act = async (action, extra) => {
       ok("the tab row carries a History tab", !!doc.querySelector('#rift-bank-tabs [data-tab="history"]'),
         (doc.querySelector('#rift-bank-tabs [data-tab="history"]') || {}).textContent);
       const botFills = ex().history().filter((h) => h.by === "bot");
-      ok("every auto-desk fill records the rule that made it",
-        botFills.length > 0 && botFills.every((h) => RULES.includes(h.kind)),
+      ok("every auto-desk fill records the rule that made it, or the switch that closed it",
+        botFills.length > 0 && botFills.every((h) => RULES.includes(h.kind) || h.kind === "pause"),
         botFills.length ? botFills.map((h) => h.kind).join(", ") : "no bot trade has closed in this run");
       const rules = ex().bot().strats || {};
       ok("the desk counts the rules it has traded",

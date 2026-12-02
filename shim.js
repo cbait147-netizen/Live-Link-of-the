@@ -5916,15 +5916,62 @@
     },
 
     stockBot: function (s, a) {
-      var x = exchangeOf(s), b = x.bot;
+      var x = exchangeOf(s), b = x.bot, i, id;
       b.on = Number(a.on) ? true : false;
       if (!b.on) {
-        // A paused desk pulls its own orders rather than leaving stale ones
-        // that would fire long after the trend that placed them.
-        var keep = [];
-        for (var i = 0; i < x.orders.length; i++) if (x.orders[i].by !== "bot") keep.push(x.orders[i]);
+        // A paused desk leaves nothing running: its working orders come off the
+        // book and every position it opened is closed at the market, win or
+        // lose, so the cash riding the tape is back on the wallet. Nothing is
+        // ever held behind a working order — the desk pays at the fill — so
+        // pulling its book frees every dollar it had working.
+        var keep = [], pulled = 0;
+        for (i = 0; i < x.orders.length; i++) {
+          if (x.orders[i].by === "bot") { pulled++; continue; }
+          keep.push(x.orders[i]);
+        }
         x.orders = keep;
-        b.last = { text: "Auto-desk paused. Its working orders were pulled.", at: Date.now() };
+        var ids = [], sold = 0, covered = 0, left = 0, realised = 0;
+        // Longs first: their proceeds are what pays to buy a short back in.
+        for (id in x.shares) {
+          if (!Object.prototype.hasOwnProperty.call(x.shares, id)) continue;
+          if (x.shares[id] && x.shares[id].qty > 0 && x.shares[id].kind) ids.push(id);
+        }
+        for (i = 0; i < ids.length; i++) {
+          var d = stockDef(ids[i]), row = x.rows[ids[i]], h = x.shares[ids[i]];
+          if (!d || !row || !h || !(h.qty > 0)) continue;
+          var avg = h.cost / h.qty;
+          var out = stockLongSell(s, d, row, h.qty, "the desk was switched off", "bot", "pause");
+          if (!out) continue;
+          sold++;
+          realised += out.net - avg * out.qty;
+        }
+        ids = [];
+        for (id in x.shorts) {
+          if (!Object.prototype.hasOwnProperty.call(x.shorts, id)) continue;
+          if (x.shorts[id] && x.shorts[id].qty > 0 && x.shorts[id].kind) ids.push(id);
+        }
+        for (i = 0; i < ids.length; i++) {
+          var sd = stockDef(ids[i]), srow = x.rows[ids[i]], sh = x.shorts[ids[i]];
+          if (!sd || !srow || !sh || !(sh.qty > 0)) continue;
+          var want = sh.qty;
+          var got = stockShortCover(s, sd, srow, want, "the desk was switched off", "bot", "pause");
+          if (!got) {
+            // A gap big enough to outrun the wallet: buy back what the cash
+            // reaches rather than leaving the whole position on the book.
+            var afford = Math.floor(s.player.cash / (srow.p * (1 + (sd.fee || STOCK_FEE))));
+            if (afford > 0) got = stockShortCover(s, sd, srow, Math.min(afford, want), "the desk was switched off", "bot", "pause");
+          }
+          if (!got) { left++; continue; }
+          covered++;
+          realised += got.pl;
+          if (x.shorts[ids[i]] && x.shorts[ids[i]].qty > 0) left++;
+        }
+        realised = Math.round(realised * 100) / 100;
+        b.last = { text: "Auto-desk off: " + sold + " long" + (sold === 1 ? "" : "s") + " and " + covered +
+          " short" + (covered === 1 ? "" : "s") + " closed at the market, " + pulled + " working order" +
+          (pulled === 1 ? "" : "s") + " pulled" + (left ? " \u00b7 " + left + " short left uncovered" : "") +
+          " \u00b7 " + (realised >= 0 ? "+" : "\u2212") + fmt(Math.abs(realised)) + " realised \u00b7 cash " + fmt(s.player.cash), at: Date.now() };
+        logEvent(s, "info", "Rift Exchange: " + b.last.text + ".");
       } else {
         b.step = 0;
         b.last = { text: "Auto-desk on: eight rules, " + STOCK_BOT.fast + "/" + STOCK_BOT.slow + " trend, " + Math.round(STOCK_BOT.size * 100) + "% a trade.", at: Date.now() };
@@ -7247,7 +7294,7 @@
   var RIFT_RULE = {
     trend: "trend", breakout: "breakout", momentum: "momentum", swing: "swing",
     meanrev: "mean reversion", news: "news", pairs: "pairs", carry: "carry",
-    profit: "profit take", order: "working order", manual: "by hand"
+    profit: "profit take", order: "working order", pause: "bot off", manual: "by hand"
   };
 
   // Every closed trade, newest first: the entry, the exit, and the profit or
@@ -7365,7 +7412,7 @@
         '<div class="rift-pl-row">' +
           '<div class="rift-pl ' + plCls + '">Total P/L <strong>' + plSign + cents(Math.abs(pl)) + "</strong></div>" +
           '<button class="btn btn-sm rift-bot-btn ' + (bot && bot.on ? "is-on" : "is-off") + '" data-act="stockBot" data-on="' +
-            (bot && bot.on ? 0 : 1) + '" title="' + (bot && bot.on ? "Turn the auto-desk off" : "Let the auto-desk trade for you") + '">' +
+            (bot && bot.on ? 0 : 1) + '" title="' + (bot && bot.on ? "Turn the auto-desk off: it closes its positions at the market and pulls its orders" : "Let the auto-desk trade for you") + '">' +
             (bot && bot.on ? "Bot ON" : "Bot OFF") + "</button>" +
           '<button class="btn btn-sm rift-hist-btn" data-tab="history" title="Every completed order and what it made">Order history</button>' +
           '<button class="btn btn-sm rift-profit-btn rift-profit-long" data-act="stockCloseProfitLong" title="Close every long that is in profit after commission">Close profit long</button>' +
