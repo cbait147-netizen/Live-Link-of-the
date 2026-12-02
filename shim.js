@@ -1047,25 +1047,52 @@
   // grades are the desk's own; the prices are scaled to this city's money, so
   // the cheapest share is pocket change and the dearest is a serious position.
   var STOCKS = [
-    { id: "applex", name: "Applex", ticker: "APLX", sector: "Devices and smart tech", risk: "moderate", riskLabel: "Moderate risk · steady demand", price: 48, min: 16, max: 140, vol: 0.052, fee: 0.018, div: 0.06 },
-    { id: "macrosoft", name: "Macrosoft", ticker: "MCRS", sector: "Cloud and enterprise software", risk: "moderate", riskLabel: "Moderate risk · steady demand", price: 82, min: 27, max: 240, vol: 0.052, fee: 0.019, div: 0.09 },
-    { id: "googol", name: "Googol", ticker: "GOGL", sector: "Search and artificial intelligence", risk: "high", riskLabel: "High risk · sharp swings", price: 135, min: 45, max: 390, vol: 0.062, fee: 0.02, div: 0.08 },
-    { id: "amazoon", name: "Amazoon", ticker: "AMZNX", sector: "Online trade and cloud", risk: "high", riskLabel: "High risk · fast growth", price: 225, min: 75, max: 650, vol: 0.068, fee: 0.022, div: 0.14 },
-    { id: "meto", name: "Meto", ticker: "METO", sector: "Social networks and virtual worlds", risk: "high", riskLabel: "High risk · big moves either way", price: 390, min: 130, max: 1130, vol: 0.082, fee: 0.024, div: 0.2 },
-    { id: "teslo", name: "Teslo", ticker: "TSLO", sector: "Electric cars and power", risk: "extreme", riskLabel: "Extreme risk · news and violence", price: 640, min: 210, max: 1850, vol: 0.102, fee: 0.027, div: 0.22 },
-    { id: "nvidio", name: "Nvidio", ticker: "NVDO", sector: "AI processors", risk: "extreme", riskLabel: "Extreme risk · huge AI runs", price: 1050, min: 350, max: 3050, vol: 0.096, fee: 0.026, div: 0.3 },
-    { id: "tsmx", name: "TSMX", ticker: "TSMX", sector: "Chip fabrication", risk: "high", riskLabel: "High risk · global supply chains", price: 1700, min: 560, max: 4900, vol: 0.076, fee: 0.022, div: 0.65 },
-    { id: "aramko", name: "Aramko", ticker: "ARMK", sector: "Oil and petrochemicals", risk: "moderate", riskLabel: "Moderate risk · strong payouts, lower commission", price: 2750, min: 900, max: 7950, vol: 0.054, fee: 0.017, div: 3.2 },
-    { id: "lvmx", name: "LVMX", ticker: "LVX", sector: "Global luxury houses", risk: "high", riskLabel: "High risk · luxury markets", price: 4300, min: 1400, max: 12500, vol: 0.068, fee: 0.022, div: 2.4 },
-    { id: "openia", name: "OpenIA", ticker: "OIA", sector: "Frontier AI models", risk: "extreme", riskLabel: "Extreme risk · an AI listing with a fuse", price: 6600, min: 2200, max: 19000, vol: 0.108, fee: 0.03, div: 1.8 },
-    { id: "spacox", name: "SpacoX", ticker: "SPXO", sector: "Space and satellites", risk: "extreme", riskLabel: "Extreme risk · a launch, or a delay", price: 10500, min: 3500, max: 30500, vol: 0.104, fee: 0.029, div: 2.6 },
-    { id: "berkshyre", name: "Berkshyre Global", ticker: "BRKX", sector: "Global investment conglomerate", risk: "moderate", riskLabel: "Moderate risk · heavy institutional money", price: 16500, min: 5500, max: 48000, vol: 0.06, fee: 0.02, div: 9.5 },
-    { id: "blackrokk", name: "BlackRokk", ticker: "BLRK", sector: "Asset management and funds", risk: "high", riskLabel: "High risk · the trillion-dollar gate", price: 26000, min: 8600, max: 76000, vol: 0.074, fee: 0.024, div: 12 }
+    { id: "applex", name: "Applex", ticker: "APLX", sector: "Devices and smart tech", risk: "moderate", group: "tech", riskLabel: "Moderate risk · steady demand", price: 48, min: 16, max: 140, vol: 0.052, fee: 0.018, div: 0.06 },
+    { id: "macrosoft", name: "Macrosoft", ticker: "MCRS", sector: "Cloud and enterprise software", risk: "moderate", group: "tech", riskLabel: "Moderate risk · steady demand", price: 82, min: 27, max: 240, vol: 0.052, fee: 0.019, div: 0.09 },
+    { id: "googol", name: "Googol", ticker: "GOGL", sector: "Search and artificial intelligence", risk: "high", group: "tech", riskLabel: "High risk · sharp swings", price: 135, min: 45, max: 390, vol: 0.062, fee: 0.02, div: 0.08 },
+    { id: "amazoon", name: "Amazoon", ticker: "AMZNX", sector: "Online trade and cloud", risk: "high", group: "tech", riskLabel: "High risk · fast growth", price: 225, min: 75, max: 650, vol: 0.068, fee: 0.022, div: 0.14 },
+    { id: "meto", name: "Meto", ticker: "METO", sector: "Social networks and virtual worlds", risk: "high", group: "social", riskLabel: "High risk · big moves either way", price: 390, min: 130, max: 1130, vol: 0.082, fee: 0.024, div: 0.2 },
+    { id: "teslo", name: "Teslo", ticker: "TSLO", sector: "Electric cars and power", risk: "extreme", group: "industry", riskLabel: "Extreme risk · news and violence", price: 640, min: 210, max: 1850, vol: 0.102, fee: 0.027, div: 0.22 },
+    { id: "nvidio", name: "Nvidio", ticker: "NVDO", sector: "AI processors", risk: "extreme", group: "ai", riskLabel: "Extreme risk · huge AI runs", price: 1050, min: 350, max: 3050, vol: 0.096, fee: 0.026, div: 0.3 },
+    { id: "tsmx", name: "TSMX", ticker: "TSMX", sector: "Chip fabrication", risk: "high", group: "ai", riskLabel: "High risk · global supply chains", price: 1700, min: 560, max: 4900, vol: 0.076, fee: 0.022, div: 0.65 },
+    { id: "aramko", name: "Aramko", ticker: "ARMK", sector: "Oil and petrochemicals", risk: "moderate", group: "energy", riskLabel: "Moderate risk · strong payouts, lower commission", price: 2750, min: 900, max: 7950, vol: 0.054, fee: 0.017, div: 3.2 },
+    { id: "lvmx", name: "LVMX", ticker: "LVX", sector: "Global luxury houses", risk: "high", group: "consumer", riskLabel: "High risk · luxury markets", price: 4300, min: 1400, max: 12500, vol: 0.068, fee: 0.022, div: 2.4 },
+    { id: "openia", name: "OpenIA", ticker: "OIA", sector: "Frontier AI models", risk: "extreme", group: "ai", riskLabel: "Extreme risk · an AI listing with a fuse", price: 6600, min: 2200, max: 19000, vol: 0.108, fee: 0.03, div: 1.8 },
+    { id: "spacox", name: "SpacoX", ticker: "SPXO", sector: "Space and satellites", risk: "extreme", group: "space", riskLabel: "Extreme risk · a launch, or a delay", price: 10500, min: 3500, max: 30500, vol: 0.104, fee: 0.029, div: 2.6 },
+    { id: "berkshyre", name: "Berkshyre Global", ticker: "BRKX", sector: "Global investment conglomerate", risk: "moderate", group: "finance", riskLabel: "Moderate risk · heavy institutional money", price: 16500, min: 5500, max: 48000, vol: 0.06, fee: 0.02, div: 9.5 },
+    { id: "blackrokk", name: "BlackRokk", ticker: "BLRK", sector: "Asset management and funds", risk: "high", group: "finance", riskLabel: "High risk · the trillion-dollar gate", price: 26000, min: 8600, max: 76000, vol: 0.074, fee: 0.024, div: 12 }
   ];
 
   function stockDef(id) {
     for (var i = 0; i < STOCKS.length; i++) if (STOCKS[i].id === id) return STOCKS[i];
     return null;
+  }
+
+  // How hard a market-wide move bites each risk grade. A theme factor rides on
+  // top, so the houses in one theme move together the way a real sector does.
+  var STOCK_BETA = { moderate: 0.75, high: 1.1, extreme: 1.35 };
+
+  // One step of the shared tape: a market factor and one per theme, both an
+  // AR(1) so a wave builds and fades instead of arriving as white noise.
+  function stockFactors(x) {
+    // A near random walk, not an oscillation: market beta drifts for a while,
+    // so the whole book leans one way for a stretch and then the other.
+    x.mkt = clamp((x.mkt || 0) * 0.996 + (Math.random() - 0.5) * 2 * 0.0001, -0.0008, 0.0008);
+    x.themes = x.themes || {};
+    var seen = {}, i, g;
+    for (i = 0; i < STOCKS.length; i++) seen[STOCKS[i].group] = 1;
+    for (g in seen) {
+      if (!Object.prototype.hasOwnProperty.call(seen, g)) continue;
+      x.themes[g] = clamp((x.themes[g] || 0) * 0.994 + (Math.random() - 0.5) * 2 * 0.00012, -0.001, 0.001);
+    }
+    // A slow read of the same factors: the tide the desk checks before it swims.
+    x.tide = (x.tide || 0) * 0.95 + x.mkt * 0.05;
+    x.themeTide = x.themeTide || {};
+    for (g in seen) {
+      if (!Object.prototype.hasOwnProperty.call(seen, g)) continue;
+      x.themeTide[g] = (x.themeTide[g] || 0) * 0.95 + x.themes[g] * 0.05;
+    }
+    return x;
   }
 
   function exchangeOf(s) {
@@ -1117,7 +1144,7 @@
   // One price step. The phase sets the drift, the risk grade sets how hard the
   // drift bites and how often news lands, being far above or below the listing
   // price pulls the stock back, and the company's own volatility sets the noise.
-  function stockStep(row, d, at) {
+  function stockStep(row, d, at, mkt, theme) {
     var m = row.p / d.price;
     var risk = STOCK_RISK[d.risk] || STOCK_RISK.high;
     if (!(row.left > 0)) {
@@ -1156,7 +1183,16 @@
     }
 
     var noise = (Math.random() - 0.5) * 2 * d.vol * STOCK_NOISE_K;
-    var price = row.p * (1 + drift + noise + shock);
+    // Volatility clusters, as it does on a real tape: a busy stretch keeps the
+    // next steps busy and a quiet one keeps them quiet. The state is an AR(1)
+    // around one, so the market calms down again rather than staying wild.
+    row.vs = clamp(1 + (row.vs == null ? 0 : row.vs - 1) * 0.9 + (Math.random() - 0.5) * 0.28, 0.45, 2.6);
+    noise *= row.vs;
+    // Fat tails: now and then a step is far bigger than the noise alone allows.
+    if (Math.random() < 0.03) noise *= 2.5;
+    var beta = STOCK_BETA[d.risk] || 1;
+    var shared = beta * (mkt || 0) + (theme || 0);
+    var price = row.p * (1 + drift + noise + shock + shared);
     if (!(price > 0)) price = d.price;
     price = Math.round(clamp(price, d.min, d.max) * 100) / 100;
     row.prev = row.p;
@@ -1200,7 +1236,10 @@
     }
     for (var k = 0; k < steps; k++) {
       x.at += STOCK_STEP_MS;
-      for (var i = 0; i < STOCKS.length; i++) stockStep(x.rows[STOCKS[i].id], STOCKS[i], x.at);
+      stockFactors(x);
+      for (var i = 0; i < STOCKS.length; i++) {
+        stockStep(x.rows[STOCKS[i].id], STOCKS[i], x.at, x.mkt, x.themes[STOCKS[i].group]);
+      }
       stockOrdersRun(s, x, x.at);
       stockBotRun(s, x, x.at);
     }
@@ -1255,7 +1294,7 @@
   };
   var STOCK_BOT = {
     fast: 30, slow: 80, every: 30,  // slow averages and one pass every 30 steps
-    size: 0.12,                     // an eighth of the cash (or equity) a trade
+    size: 0.25,                     // most of the book one position may take
     maxPositions: 3,
     // A one-second tape's average move is a fifth of a percent, so an ATR-sized
     // stop would sit inside the noise while the round trip costs about four
@@ -1265,6 +1304,19 @@
     // commission on the many small stops that a trend system takes.
     stopPct: 0.12, minRiskPct: 0.08, stopAtr: 4,
     targetPct: 0.35, breakPct: 0.004,
+    // Risk controls. Size comes from the stop, not from a round number: a
+    // trade carries a fixed slice of equity of risk, so a wild name takes a
+    // smaller position than a quiet one for the same money at stake. The whole
+    // book stays inside a heat cap, a theme may hold at most two positions
+    // (sized down for the correlation), and three straight losses halve the
+    // size until the desk wins one back.
+    riskPerTrade: 0.01, heatCap: 0.04,
+    groupMax: 2, groupRho: 0.6,
+    lossStreak: 3, throttle: 0.5,
+    // A name that has just been closed is left alone for a while: at two
+    // percent a side the commission is the biggest cost the desk pays, and
+    // re-entering the same whipsaw is how a trend system bleeds to death.
+    coolMs: 10 * 60 * 1000,
     carryMs: 20 * 60 * 1000,       // buy the top yield this close to the payout
     carryHoldMs: 25 * 60 * 1000,   // and hold through it
     newsMs: 10 * 60 * 1000,        // how long a headline is worth fading
@@ -1289,6 +1341,43 @@
       sum += Math.abs(hist[i] - hist[i - 1]) / (hist[i - 1] || 1);
     }
     return sum / k;
+  }
+
+  // The distance to the stop the bracket would use, in money per share. Sizing,
+  // the heat cap and the bracket itself all read this one line.
+  function stockBotRisk(row, hist) {
+    return Math.max(row.p * STOCK_BOT.minRiskPct, stockAtrPct(hist, 14) * row.p * STOCK_BOT.stopAtr);
+  }
+
+  // Open risk on the book: every position's size times the distance to its
+  // stop right now. This is the number the heat cap limits.
+  function stockBotHeat(x) {
+    var heat = 0, id;
+    for (id in x.shares) {
+      var h = x.shares[id];
+      if (!h || !(h.qty > 0) || !x.rows[id]) continue;
+      heat += h.qty * stockBotRisk(x.rows[id], x.rows[id].hist);
+    }
+    for (id in x.shorts) {
+      var sh = x.shorts[id];
+      if (!sh || !(sh.qty > 0) || !x.rows[id]) continue;
+      heat += sh.qty * stockBotRisk(x.rows[id], x.rows[id].hist);
+    }
+    return Math.round(heat * 100) / 100;
+  }
+
+  // How many positions the book already holds in one theme.
+  function stockBotGroupOpen(x, group) {
+    var n = 0, id, d;
+    for (id in x.shares) {
+      d = stockDef(id);
+      if (d && d.group === group && x.shares[id] && x.shares[id].qty > 0) n++;
+    }
+    for (id in x.shorts) {
+      d = stockDef(id);
+      if (d && d.group === group && x.shorts[id] && x.shorts[id].qty > 0) n++;
+    }
+    return n;
   }
 
   function stockFeeOn(d, gross) { return Math.round(gross * (d.fee || STOCK_FEE) * 100) / 100; }
@@ -1338,7 +1427,12 @@
     if (x.history.length > 60) x.history.length = 60;
     if (r.by === "bot") {
       var b = x.bot;
-      if (b) b.wins = (b.wins || 0) + (r.pl > 0 ? 1 : 0);
+      if (b) {
+        if (r.pl > 0) { b.wins = (b.wins || 0) + 1; b.streak = 0; }
+        else { b.streak = (b.streak || 0) + 1; }
+        b.closed = b.closed || {};
+        b.closed[r.stock] = Date.now();
+      }
     }
   }
 
@@ -1538,8 +1632,13 @@
       yieldRank: yieldRank,
       divIn: (x.divAt + DAY) - now,
       pair: null,
-      pairZ: 0
+      pairZ: 0,
+      tide: {}
     };
+    for (i = 0; i < STOCKS.length; i++) {
+      ctx.tide[STOCKS[i].id] = (STOCK_BETA[STOCKS[i].risk] || 1) * (x.tide || 0) +
+        ((x.themeTide || {})[STOCKS[i].group] || 0);
+    }
     for (i = 0; i < STOCKS.length; i++) {
       for (j = i + 1; j < STOCKS.length; j++) {
         var a = STOCKS[i], b = STOCKS[j];
@@ -1625,12 +1724,15 @@
   // family, the mean for a mean-reversion trade, a short clock for a news
   // fade, and the payout for a dividend capture.
   function stockBotBracket(s, d, row, ind, side, qty, entry, best, kind, group) {
-    var p = row.p, risk = Math.max(p * STOCK_BOT.minRiskPct, ind.atr * STOCK_BOT.stopAtr);
+    var p = row.p, risk = stockBotRisk(row, row.hist);
     if (side === "long") {
       var stopPct = kind === "meanrev" ? 0.10 : kind === "news" ? 0.05 : kind === "carry" ? 0.06 : STOCK_BOT.stopPct;
       var target = kind === "meanrev" ? Math.max(entry * 1.02, ind.mean)
         : entry * (1 + STOCK_BOT.targetPct);
-      var stopL = Math.round(Math.max(entry * (1 - stopPct), best - risk) * 100) / 100;
+      // The ATR distance alone sets the stop. A fixed percentage would be too
+      // tight on a wild tape and sit inside the noise; the size is scaled to the
+      // stop, so widening it lowers the shares rather than raising the risk.
+      var stopL = Math.round(Math.max(best - risk, entry * (1 - stopPct)) * 100) / 100;
       var targetL = Math.round(Math.max(target, p + risk) * 100) / 100;
       stockOrderPush(s, { stock: d.id, type: "sell_stop", qty: qty, price: stopL, group: group, by: "bot", kind: kind });
       stockOrderPush(s, { stock: d.id, type: "sell_limit", qty: qty, price: targetL, group: group, by: "bot", kind: kind });
@@ -1639,7 +1741,7 @@
     var stopPctS = kind === "meanrev" ? 0.10 : kind === "news" ? 0.05 : STOCK_BOT.stopPct;
     var targetS = kind === "meanrev" ? Math.min(entry * 0.98, ind.mean)
       : entry * (1 - STOCK_BOT.targetPct);
-    var stopS = Math.round(Math.min(entry * (1 + stopPctS), best + risk) * 100) / 100;
+    var stopS = Math.round(Math.min(best + risk, entry * (1 + stopPctS)) * 100) / 100;
     var targetS2 = Math.round(Math.min(targetS, p - risk) * 100) / 100;
     stockOrderPush(s, { stock: d.id, type: "buy_stop", qty: qty, price: stopS, cover: true, group: group, by: "bot", kind: kind });
     stockOrderPush(s, { stock: d.id, type: "buy_limit", qty: qty, price: targetS2, cover: true, group: group, by: "bot", kind: kind });
@@ -1727,15 +1829,30 @@
       }
 
       if (open >= STOCK_BOT.maxPositions) continue;
+      if (stockBotGroupOpen(x, d.group) >= STOCK_BOT.groupMax) continue;
+      if (now - ((b.closed && b.closed[d.id]) || 0) < STOCK_BOT.coolMs) continue;
       var sig = stockBotSignal(d, row, ind, ctx, now);
       if (!sig) continue;
-      // volatility-scaled sizing: a quiet tape takes full size, a wild one less
+      // Never against the tide: a name being bought into a falling market or
+      // shorted into a rising one is the trade that pays the commission twice.
+      var tide = ctx.tide[d.id] || 0;
+      if (sig.side === "long" && tide <= 0) continue;
+      if (sig.side === "short" && tide >= 0) continue;
+      // Risk-based sizing: the trade risks a fixed slice of equity at the stop
+      // the bracket will use, so a wild name takes fewer shares than a quiet
+      // one. Size is then trimmed by what the book may still carry, by the
+      // concentration in this theme and by a losing run.
+      var risk = stockBotRisk(row, hist);
       var volScale = clamp(0.0025 / Math.max(0.0008, stockAtrPct(hist, 40)), 0.7, 1.15);
       var carryTilt = sig.side === "long" && ctx.divIn <= STOCK_BOT.carryMs && (ctx.yieldRank[d.id] || 99) <= 2 ? 1.08 : 1;
-      var budget = (sig.side === "long" ? cash : equity) * STOCK_BOT.size * volScale * carryTilt;
-      var qty = Math.floor(budget / (row.p * (1 + (d.fee || STOCK_FEE))));
+      var streakScale = (b.streak || 0) >= STOCK_BOT.lossStreak ? STOCK_BOT.throttle : 1;
+      var corrScale = stockBotGroupOpen(x, d.group) > 0 ? 1 / Math.sqrt(1 + STOCK_BOT.groupRho) : 1;
+      var riskBudget = equity * STOCK_BOT.riskPerTrade * volScale * carryTilt * streakScale * corrScale;
+      var room = equity * STOCK_BOT.heatCap - stockBotHeat(x);
+      var qty = Math.floor(Math.min(riskBudget, Math.max(0, room)) / risk);
+      var notionalCap = Math.floor((equity * STOCK_BOT.size) / (row.p * (1 + (d.fee || STOCK_FEE))));
+      qty = Math.min(qty, notionalCap, STOCK_MAX_ORDER);
       if (!(qty > 0)) continue;
-      qty = Math.min(qty, STOCK_MAX_ORDER);
       if (sig.side === "short" && cash < Math.round(row.p * qty * STOCK_MARGIN)) continue;
       if (sig.market) {
         var got = sig.side === "long" ? stockLongBuy(s, d, row, qty, sig.why) : stockShortOpen(s, d, row, qty, sig.why);
@@ -1767,7 +1884,7 @@
       var h = x.shares[id], d = stockDef(id);
       if (!d || !h || !(h.qty > 0)) continue;
       var row = x.rows[id];
-      positions.push({ id: id, ticker: d.ticker, side: "long", qty: h.qty,
+      positions.push({ id: id, ticker: d.ticker, group: d.group, side: "long", qty: h.qty,
         entry: Math.round((h.cost / h.qty) * 100) / 100, price: row.p,
         pl: stockLongPl(d, row, h) });
     }
@@ -1776,13 +1893,16 @@
       if (!sd || !sh || !(sh.qty > 0)) continue;
       var srow = x.rows[id], spl = stockShortPl(sd, srow, sh);
       shortPl += spl;
-      positions.push({ id: id, ticker: sd.ticker, side: "short", qty: sh.qty,
+      positions.push({ id: id, ticker: sd.ticker, group: sd.group, side: "short", qty: sh.qty,
         entry: sh.entry, price: srow.p, pl: spl });
     }
     for (i = 0; i < x.orders.length; i++) orders.push(stockOrderPublic(x.orders[i]));
     return {
       on: !!b.on, fast: STOCK_BOT.fast, slow: STOCK_BOT.slow, size: STOCK_BOT.size,
       maxPositions: STOCK_BOT.maxPositions, margin: STOCK_MARGIN,
+      riskPerTrade: STOCK_BOT.riskPerTrade, heatCap: STOCK_BOT.heatCap,
+      heat: stockBotHeat(x), groupMax: STOCK_BOT.groupMax,
+      streak: b.streak || 0, lossStreak: STOCK_BOT.lossStreak,
       trades: b.trades || 0, wins: b.wins || 0, used: b.used || {}, strats: b.strats || {}, last: b.last || null,
       cash: s.player.cash, equity: Math.round(s.player.cash + exchangeValue(s)),
       shortPl: shortPl, positions: positions, orders: orders
@@ -5993,7 +6113,7 @@
         logEvent(s, "info", "Rift Exchange: " + b.last.text + ".");
       } else {
         b.step = 0;
-        b.last = { text: "Auto-desk on: eight rules, " + STOCK_BOT.fast + "/" + STOCK_BOT.slow + " trend, " + Math.round(STOCK_BOT.size * 100) + "% a trade.", at: Date.now() };
+        b.last = { text: "Auto-desk on: eight rules, " + STOCK_BOT.fast + "/" + STOCK_BOT.slow + " trend, " + Math.round(STOCK_BOT.riskPerTrade * 1000) / 10 + "% of equity risked a trade.", at: Date.now() };
         logEvent(s, "info", "Rift Exchange: the auto-desk is trading for you.");
       }
       return { on: b.on };
@@ -6250,7 +6370,7 @@
           var row = x.rows[d.id], h = x.shares[d.id] || { qty: 0, cost: 0 };
           var sh = x.shorts[d.id] || { qty: 0, entry: 0 };
           return {
-            id: d.id, name: d.name, ticker: d.ticker, sector: d.sector,
+            id: d.id, name: d.name, ticker: d.ticker, sector: d.sector, group: d.group,
             risk: d.risk, riskLabel: d.riskLabel,
             base: d.price, min: d.min, max: d.max, price: row.p, prev: row.prev,
             changePct: row.prev ? (row.p - row.prev) / row.prev : 0,
@@ -7390,7 +7510,11 @@
     return '<div class="rift-bot-box">' +
       '<div class="rift-bot-line"><strong>Auto-desk</strong> ' +
         (b.on ? '<span class="tag rift-bot-live">working</span>' : '<span class="tag">paused</span>') +
-        " \u00b7 trend " + b.fast + "/" + b.slow + " \u00b7 " + Math.round(b.size * 100) + "% a trade \u00b7 " + b.trades + " fills</div>" +
+        " \u00b7 trend " + b.fast + "/" + b.slow + " \u00b7 " + b.trades + " fills</div>" +
+      '<div class="rift-bot-line">Risk ' + pct(b.riskPerTrade, 1) + " of equity a trade at the stop \u00b7 heat " +
+        pct(b.heat / Math.max(1, b.equity), 1) + " of " + pct(b.heatCap, 0) + " \u00b7 " +
+        b.positions.length + "/" + b.maxPositions + " slots \u00b7 " + b.groupMax + " a theme" +
+        (b.streak >= b.lossStreak ? " \u00b7 size halved after " + b.streak + " straight losses" : "") + "</div>" +
       '<div class="rift-bot-line">Cash ' + money(b.cash) + " \u00b7 equity " + money(b.equity) +
         (b.shortPl ? " \u00b7 shorts " + (b.shortPl >= 0 ? "+" : "\u2212") + money(Math.abs(b.shortPl)) : "") + "</div>" +
       '<div class="rift-bot-sec">What it has traded</div>' +

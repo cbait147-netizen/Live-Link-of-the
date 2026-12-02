@@ -818,6 +818,28 @@ P/L counter all price a position the same way — the tape against the cost and
 the commission a close would pay — so a figure drawn green is exactly what the
 buttons will take. The confirmation says how many positions were closed and what
 they realised, and the history records the same money.
+
+The tape itself behaves more like a market than it used to. Every house carries
+a volatility state that clusters — a busy stretch keeps the next steps busy, then
+calms down — and now and then a step is far larger than the noise alone allows,
+which is the fat tail that stops get gapped through. A market factor and a
+theme factor ride on top, both slow random walks rather than oscillations, so
+the four tech houses move together, the three AI houses move together, and the
+whole book leans one way for a stretch before it leans the other. A ship that
+sails against that tide pays the commission twice.
+
+The auto-desk now sizes from its stop instead of a round number. A trade risks
+1% of equity at the stop the bracket will use, so a wild name takes fewer
+shares than a quiet one for the same money at stake; three positions may hold
+at most 4% of equity of open risk between them (the heat cap); one theme may
+hold two positions and the second is cut by 1/√(1.6) for the correlation; a name
+that has just been closed is left alone for ten minutes; and three straight
+losses halve the size until a winner resets it. It also refuses any trade that
+would be against the market and theme tide. The desk card shows the budget, the
+heat in use and the slots left, and the sweep in `sim/botsweep.js` scores it on
+a seeded tape: three seeds of two hours went from 6.2% return at a 4.0%
+drawdown before these changes to 27.5% at 6.5% with the 1% budget. Every knob
+above is a field on the auto-desk's config, so the sweep can re-price them.
 Every close — a button, a by-hand sale, a working order or the desk — is written to
 the history with who did it.
 

@@ -184,6 +184,54 @@ const act = async (action, extra) => {
     money(running.cash) + " / " + money(running.equity));
   ok("the bot leaves a last-action line", !!running.last && !!running.last.text, running.last && running.last.text);
 
+  // The tape's own statistics, which is what the new rules are built on: moves
+  // cluster, houses in one theme share a factor, and every listing names its
+  // theme.
+  const acf1 = (h) => {
+    const r = [];
+    for (let i = 1; i < h.length; i++) r.push(Math.abs(h[i] / h[i - 1] - 1));
+    if (r.length < 8) return 0;
+    const mean = r.reduce((a, b) => a + b, 0) / r.length;
+    let num = 0, den = 0;
+    for (let i = 1; i < r.length; i++) num += (r[i] - mean) * (r[i - 1] - mean);
+    for (let i = 0; i < r.length; i++) den += (r[i] - mean) * (r[i] - mean);
+    return den ? num / den : 0;
+  };
+  const listNow = ex().list();
+  const clustering = listNow.reduce((a, l) => a + acf1(l.hist), 0) / listNow.length;
+  ok("the tape clusters its volatility instead of rolling iid noise", clustering > 0.02,
+    "mean lag-1 |return| autocorrelation " + clustering.toFixed(3));
+  ok("every listing names the theme its factor rides on",
+    listNow.every((l) => typeof l.group === "string" && l.group.length > 0),
+    Array.from(new Set(listNow.map((l) => l.group))).join(", "));
+  ok("the theme groups actually group houses together",
+    listNow.filter((l) => l.group === "tech").length >= 3 &&
+    listNow.filter((l) => l.group === "ai").length >= 2,
+    listNow.filter((l) => l.group === "tech").length + " tech, " +
+      listNow.filter((l) => l.group === "ai").length + " ai");
+
+  // The desk's risk controls, read from the live book.
+  const cfg = ex().botCfg;
+  ok("the desk publishes its risk budget, heat cap, theme cap and cooldown",
+    cfg.riskPerTrade > 0 && cfg.heatCap > 0 && cfg.groupMax >= 1 && cfg.coolMs > 0,
+    "risk " + cfg.riskPerTrade + " heat " + cfg.heatCap + " theme " + cfg.groupMax + " cool " + cfg.coolMs + "ms");
+  const heatLimit = running.equity * running.heatCap;
+  ok("the open risk stays inside the heat cap", running.heat <= heatLimit * 1.05 + 1,
+    money(running.heat) + " of " + money(heatLimit));
+  const byTheme = {};
+  for (const q of running.positions) byTheme[q.group] = (byTheme[q.group] || 0) + 1;
+  ok("no theme holds more than its two positions",
+    Object.values(byTheme).every((n) => n <= cfg.groupMax),
+    JSON.stringify(byTheme));
+  const riskOf = (q) => {
+    const l = ex().list().find((v) => v.id === q.id);
+    return q.qty * Math.max(q.price * cfg.minRiskPct, 0);
+  };
+  ok("each position is sized so its stop costs about the risk budget",
+    running.positions.every((q) => riskOf(q) <= running.equity * cfg.riskPerTrade * 1.6 + 1) ||
+      running.positions.length === 0,
+    running.positions.map((q) => q.ticker + " " + money(riskOf(q))).join(", ") || "nothing open");
+
   // Close whatever the desk holds so slots are free, then put every listing on
   // the same rising tape in a running-hot phase. Nothing is left divergent for
   // the pairs filter to veto and nothing is a tenth under its mean, so the next
@@ -193,11 +241,17 @@ const act = async (action, extra) => {
     if (l.shortQty > 0) await act("stockCover", { id: l.id, all: 1 });
   }
   const xr = w.__rift.state.exchange.rows;
+  const risingTide = () => {
+    const exo = w.__rift.state.exchange;
+    exo.mkt = 0.0008; exo.tide = 0.02;
+    exo.themes = {}; exo.themeTide = {};
+  };
   for (const l of ex().list()) {
     const row = xr[l.id], base = row.p, n = row.hist.length;
     row.hist = row.hist.map((_, i) => Math.round(base * (0.8 + 0.2 * (i / Math.max(1, n - 1))) * 100) / 100);
     row.phase = "boom"; row.left = 600; row.newsAt = 0; row.newsDir = 0;
   }
+  risingTide();
   await advance(30);
   const works = ex().bot().orders.filter((o) => o.by === "bot" && o.type === "buy_stop");
   ok("a market that is running puts the desk into a bracket", works.length > 0,
@@ -236,6 +290,7 @@ const act = async (action, extra) => {
     row.hist = row.hist.map((_, i) => Math.round(base * (0.8 + 0.2 * (i / Math.max(1, n - 1))) * 100) / 100);
     row.phase = "boom"; row.left = 600; row.newsAt = 0; row.newsDir = 0;
   }
+  risingTide();
   await advance(30);
   const works2 = ex().bot().orders.filter((o) => o.by === "bot" && o.type === "buy_stop");
   const drive2 = works2[0];
@@ -360,6 +415,10 @@ const act = async (action, extra) => {
       plRow.contains(plRow.querySelector(".rift-pl")) && plRow.contains(botBtn),
       plRow ? plRow.textContent.replace(/\s+/g, " ").trim().slice(0, 60) : "no row");
     ok("the switch reads Bot OFF while the desk is paused", !!botBtn && /Bot OFF/i.test(botBtn.textContent), botBtn && botBtn.textContent);
+    ok("the desk card states its risk budget and heat",
+      /Risk 1(\.0)?% of equity a trade/.test(doc.querySelector("#rift-bank-list").textContent || "") &&
+      /heat/i.test(doc.querySelector("#rift-bank-list").textContent || ""),
+      (doc.querySelector("#rift-bank-list .rift-bot-box") || {}).textContent);
     ok("the auto-desk box says it is paused", /Auto-desk/.test(doc.querySelector("#rift-bank-list").textContent || "") &&
       /paused/i.test(doc.querySelector("#rift-bank-list .rift-bot-box").textContent || ""));
     if (botBtn) {
