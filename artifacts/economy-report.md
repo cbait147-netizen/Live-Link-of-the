@@ -63,22 +63,22 @@ Battle stats cost money only through happiness, so the happiness ceiling is the 
 
 ### The sink that exists now: the recovery suite
 
-Bought from the **Fit out** tab of the deed market (you need a home of your own), each level lifts the happiness ceiling by 5,000 and costs 55% more than the last:
+Bought from the **Fit out** tab of the deed market (you need a home of your own), each level lifts the happiness ceiling by 1,000 and costs 55% more than the last:
 
 | Level | Cost of this level | Spent so far | Happiness ceiling | Gain at a full stack |
 |---|---|---|---|---|
-| 1 | $500,000 | $500,000 | 15,000 | +47.5% |
-| 2 | $775,000 | $1,275,000 | 20,000 | +95.1% |
-| 3 | $1,201,250 | $2,476,250 | 25,000 | +142.6% |
-| 4 | $1,861,938 | $4,338,188 | 30,000 | +190.1% |
-| 5 | $2,886,003 | $7,224,191 | 35,000 | +237.6% |
-| 6 | $4,473,305 | $11,697,496 | 40,000 | +285.2% |
-| 7 | $6,933,623 | $18,631,119 | 45,000 | +332.7% |
-| 8 | $10,747,115 | $29,378,234 | 50,000 | +380.2% |
-| 10 | $25,819,944 | $71,856,206 | 60,000 | +475.3% |
-| 20 | $2,066,675,398 | $5,823,357,940 | 110,000 | +950.6% |
+| 1 | $500,000 | $500,000 | 11,000 | +9.5% |
+| 2 | $775,000 | $1,275,000 | 12,000 | +19% |
+| 3 | $1,201,250 | $2,476,250 | 13,000 | +28.5% |
+| 4 | $1,861,938 | $4,338,188 | 14,000 | +38% |
+| 5 | $2,886,003 | $7,224,191 | 15,000 | +47.5% |
+| 6 | $4,473,305 | $11,697,496 | 16,000 | +57% |
+| 7 | $6,933,623 | $18,631,119 | 17,000 | +66.5% |
+| 8 | $10,747,115 | $29,378,234 | 18,000 | +76% |
+| 10 | $25,819,944 | $71,856,206 | 20,000 | +95.1% |
+| 20 | $2,066,675,398 | $5,823,357,940 | 30,000 | +190.1% |
 
-The ladder is **capped at 20 levels**. Ten cost **$71.9M** and reach a 60,000 ceiling (+475% at a full stack); all 20 cost **$5.82B** and stop at 110,000 (**+951%**), with the last level alone priced at $2.07B. A day-90 player with $11.2M can buy 5 levels outright, which is where the surplus now goes: money buys a bigger multiplier, and a bigger multiplier buys stats.
+The ladder is **capped at 20 levels**. Ten cost **$71.9M** and reach a 20,000 ceiling (+95.1% at a full stack); all 20 cost **$5.82B** and stop at 30,000 (**+190.1%**), with the last level alone priced at $2.07B. A day-90 player with $11.2M can buy 5 levels outright, which is where the surplus now goes: money buys a bigger multiplier, and a bigger multiplier buys stats.
 
 What is still missing is the other half of a sink: once bought, a suite costs nothing to keep. Section 8 has that and the remaining open items.
 

@@ -275,71 +275,71 @@
     "level": 1,
     "cost": 500000,
     "spent": 500000,
-    "ceiling": 15000,
-    "gainPct": 47.5
+    "ceiling": 11000,
+    "gainPct": 9.5
    },
    {
     "level": 2,
     "cost": 775000,
     "spent": 1275000,
-    "ceiling": 20000,
-    "gainPct": 95.1
+    "ceiling": 12000,
+    "gainPct": 19
    },
    {
     "level": 3,
     "cost": 1201250,
     "spent": 2476250,
-    "ceiling": 25000,
-    "gainPct": 142.6
+    "ceiling": 13000,
+    "gainPct": 28.5
    },
    {
     "level": 4,
     "cost": 1861938,
     "spent": 4338188,
-    "ceiling": 30000,
-    "gainPct": 190.1
+    "ceiling": 14000,
+    "gainPct": 38
    },
    {
     "level": 5,
     "cost": 2886003,
     "spent": 7224191,
-    "ceiling": 35000,
-    "gainPct": 237.6
+    "ceiling": 15000,
+    "gainPct": 47.5
    },
    {
     "level": 6,
     "cost": 4473305,
     "spent": 11697496,
-    "ceiling": 40000,
-    "gainPct": 285.2
+    "ceiling": 16000,
+    "gainPct": 57
    },
    {
     "level": 7,
     "cost": 6933623,
     "spent": 18631119,
-    "ceiling": 45000,
-    "gainPct": 332.7
+    "ceiling": 17000,
+    "gainPct": 66.5
    },
    {
     "level": 8,
     "cost": 10747115,
     "spent": 29378234,
-    "ceiling": 50000,
-    "gainPct": 380.2
+    "ceiling": 18000,
+    "gainPct": 76
    },
    {
     "level": 9,
     "cost": 16658028,
     "spent": 46036262,
-    "ceiling": 55000,
-    "gainPct": 427.8
+    "ceiling": 19000,
+    "gainPct": 85.6
    },
    {
     "level": 10,
     "cost": 25819944,
     "spent": 71856206,
-    "ceiling": 60000,
-    "gainPct": 475.3
+    "ceiling": 20000,
+    "gainPct": 95.1
    }
   ],
   "total": 71856206,

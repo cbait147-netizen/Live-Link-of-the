@@ -94,35 +94,35 @@ const maxHappyValue = () => (st().propertyCatalog.find((c) => c.id === p().prope
   r = await act("buyUpgrade", { id: "suite" });
   ok("a home can be fitted out", !r.error && p().upgrades.suite === 1, r.error);
   ok("the first suite costs $500,000", beforeSuite - cash() === 500000, money(beforeSuite - cash()));
-  ok("it lifts the happiness ceiling by 5,000", !!r.result && r.result.ceiling === 15000,
+  ok("it lifts the happiness ceiling by 1,000", !!r.result && r.result.ceiling === 11000,
     r.result ? String(r.result.ceiling) : "no result");
   const beforeSecond = cash();
   r = await act("buyUpgrade", { id: "suite" });
   ok("the next level costs 55% more", !r.error && beforeSecond - cash() === 775000,
     money(beforeSecond - cash()));
-  ok("levels stack on the ceiling", !!r.result && r.result.ceiling === 20000 && p().upgrades.suite === 2,
+  ok("levels stack on the ceiling", !!r.result && r.result.ceiling === 12000 && p().upgrades.suite === 2,
     r.result ? String(r.result.ceiling) : "no result");
   // The cap is the drug-stacking ceiling, so a stack now survives above 10,000.
   p().happiness = 90000;
   st().lastTick = Date.now() - 60000;
   await act("refresh");
-  ok("happiness is held to the bought ceiling", p().happiness <= 20001 && p().happiness > 10000,
-    p().happiness + " happiness vs ceiling 20,000");
+  ok("happiness is held to the bought ceiling", p().happiness <= 12001 && p().happiness > 10000,
+    p().happiness + " happiness vs ceiling 12,000");
   // Everything else is untouched: the property's own regen ceiling still rules.
   ok("the regen ceiling is still the property's", Math.round(maxHappyValue()) === 1300,
     String(Math.round(maxHappyValue())));
 
-  // The ladder is finite: twenty levels, and the ceiling stops at 110,000.
+  // The ladder is finite: twenty levels, and the ceiling stops at 30,000.
   p().upgrades.suite = 19;
   p().cash = 3000000000; // level 19 costs $2.29B
   r = await act("buyUpgrade", { id: "suite" });
-  ok("the twentieth level can still be bought", !r.error && r.result.level === 20 && r.result.ceiling === 110000,
+  ok("the twentieth level can still be bought", !r.error && r.result.level === 20 && r.result.ceiling === 30000,
     r.error || String(r.result && r.result.ceiling));
   const atCap = cash();
   r = await act("buyUpgrade", { id: "suite" });
   ok("there is no twenty-first level", !!r.error && p().upgrades.suite === 20 && cash() === atCap,
     r.error || "level " + p().upgrades.suite);
-  ok("the fully fitted ceiling is 110,000", w.__rift.upgrades.ceiling() === 110000,
+  ok("the fully fitted ceiling is 30,000", w.__rift.upgrades.ceiling() === 30000,
     String(w.__rift.upgrades.ceiling()));
   ok("the cap is published to the UI", w.__rift.upgrades.max("suite") === 20 && w.__rift.upgrades.maxed("suite") === true,
     "max " + w.__rift.upgrades.max("suite"));

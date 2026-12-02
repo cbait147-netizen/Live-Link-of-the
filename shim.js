@@ -1491,13 +1491,13 @@
   /* ---------------------------------------------------------------- upgrades
      The late-game sink. Happiness is the multiplier on every training session,
      so the happiness ceiling is the exchange rate between cash and battle
-     stats. Each recovery suite lifts the ceiling by 5,000 and costs 55% more
+     stats. Each recovery suite lifts the ceiling by 1,000 and costs 55% more
      than the last one, so the next million always has somewhere to go and
      every level buys a little less than the one before it. */
   var UPGRADES = {
     suite: {
-      id: "suite", name: "Recovery suite", base: 500000, growth: 1.55, step: 5000, max: 20,
-      blurb: "Sauna, cold plunge and a blackout bed. Every level lifts the happiness ceiling by 5,000, up to 20 levels."
+      id: "suite", name: "Recovery suite", base: 500000, growth: 1.55, step: 1000, max: 20,
+      blurb: "Sauna, cold plunge and a blackout bed. Every level lifts the happiness ceiling by 1,000, up to 20 levels."
     }
   };
   function upgradeLevel(s, id) {

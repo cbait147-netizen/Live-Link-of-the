@@ -675,10 +675,10 @@ is a place to live and rent out rather than a free warehouse for cash.
 
 The **Fit out** tab of the Deed market is where money turns into battle stats. A
 **Recovery suite** lifts the happiness ceiling — the multiplier on every training
-session — by 5,000 a level, and each level costs 55% more than the one before
+session — by 1,000 a level, and each level costs 55% more than the one before
 ($500,000, $775,000, $1.2M, and so on). The ladder is capped at 20 levels: the
 last one costs $2.07B and the whole run of twenty is $5.82B, which takes the
-ceiling from 10,000 to 110,000. You need a home of your own to install one, and
+ceiling from 10,000 to 30,000. You need a home of your own to install one, and
 the suite is yours: sell the house and it stays with you.
 
 Until you buy suites, happiness stops at 10,000 no matter how many drugs you
@@ -686,8 +686,8 @@ stack, because that cap is the exchange rate between cash and power. The tick,
 the drugs that fill the bar and the training multiplier all read the bought
 ceiling, so a suite turns cash into a permanently bigger stack. The price curve
 is the brake: level 10 costs $25.8M on its own and the ceiling only reaches
-60,000 by then, so each level buys a little less than the last. At level 20 the
-ceiling stops at 110,000 — a full stack is worth **+951%** gym gains against the
+20,000 by then, so each level buys a little less than the last. At level 20 the
+ceiling stops at 30,000 — a full stack is worth **+190%** gym gains against the
 unfitted 10,000 — and the button reads *Fully fitted* rather than offering a
 level that does not exist.
 

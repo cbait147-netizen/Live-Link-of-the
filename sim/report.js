@@ -25,7 +25,10 @@ const BEFORE_PATH = path.join(ROOT, "artifacts", "before-fixes", "economy-sim.js
 const BEFORE = fs.existsSync(BEFORE_PATH) ? JSON.parse(fs.readFileSync(BEFORE_PATH, "utf8")) : null;
 
 // The recovery-suite ladder, mirrored from shim.js (UPGRADES.suite).
-const UPGRADE_BASE = 500000, UPGRADE_GROWTH = 1.55, UPGRADE_MAX = 20;
+const UPGRADE_BASE = 500000, UPGRADE_GROWTH = 1.55, UPGRADE_MAX = 20, UPGRADE_STEP = 1000;
+// The unfitted stack the suite ladder is measured against.
+const HAPPY_BASE = 10000;
+const gainAt = cap => Math.round(((1 + cap / 520) / (1 + HAPPY_BASE / 520) - 1) * 1000) / 10;
 const ladderCost = levels => {
   let sum = 0;
   for (let i = 0; i < levels; i++) sum += Math.round(UPGRADE_BASE * Math.pow(UPGRADE_GROWTH, i));
@@ -162,7 +165,7 @@ function buildMarkdown() {
     "",
     "### The sink that exists now: the recovery suite",
     "",
-    "Bought from the **Fit out** tab of the deed market (you need a home of your own), each level lifts the happiness ceiling by 5,000 and costs 55% more than the last:",
+    "Bought from the **Fit out** tab of the deed market (you need a home of your own), each level lifts the happiness ceiling by 1,000 and costs 55% more than the last:",
     "",
     "| Level | Cost of this level | Spent so far | Happiness ceiling | Gain at a full stack |",
     "|---|---|---|---|---|",
@@ -172,12 +175,12 @@ function buildMarkdown() {
       const cost = Math.round(UPGRADE_BASE * Math.pow(UPGRADE_GROWTH, level - 1));
       let spent = 0;
       for (let i = 0; i < level; i++) spent += Math.round(UPGRADE_BASE * Math.pow(UPGRADE_GROWTH, i));
-      const ceiling = 10000 + level * 5000;
-      const gain = Math.round(((1 + ceiling / 520) / (1 + 10000 / 520) - 1) * 1000) / 10;
+      const ceiling = HAPPY_BASE + level * UPGRADE_STEP;
+      const gain = gainAt(ceiling);
       return `| ${level} | ${money(cost)} | ${money(spent)} | ${num(ceiling)} | +${gain}% |`;
     }),
     "",
-    `The ladder is **capped at ${UPGRADE_MAX} levels**. Ten cost **${short(ladderCost(10))}** and reach a 60,000 ceiling (+475% at a full stack); all ${UPGRADE_MAX} cost **${bigMoney(ladderCost(UPGRADE_MAX))}** and stop at ${num(10000 + UPGRADE_MAX * 5000)} (**+951%**), with the last level alone priced at ${bigMoney(Math.round(UPGRADE_BASE * Math.pow(UPGRADE_GROWTH, UPGRADE_MAX - 1)))}. A day-90 player with ${short(f.bank + f.cash)} can buy ${(() => { let n = 0, sum = 0; for (let c = Math.round(UPGRADE_BASE * Math.pow(UPGRADE_GROWTH, n)); sum + c <= f.bank + f.cash; c = Math.round(UPGRADE_BASE * Math.pow(UPGRADE_GROWTH, n))) { sum += c; n++; } return n; })()} levels outright, which is where the surplus now goes: money buys a bigger multiplier, and a bigger multiplier buys stats.`,
+    `The ladder is **capped at ${UPGRADE_MAX} levels**. Ten cost **${short(ladderCost(10))}** and reach a ${num(HAPPY_BASE + 10 * UPGRADE_STEP)} ceiling (+${gainAt(HAPPY_BASE + 10 * UPGRADE_STEP)}% at a full stack); all ${UPGRADE_MAX} cost **${bigMoney(ladderCost(UPGRADE_MAX))}** and stop at ${num(HAPPY_BASE + UPGRADE_MAX * UPGRADE_STEP)} (**+${gainAt(HAPPY_BASE + UPGRADE_MAX * UPGRADE_STEP)}%**), with the last level alone priced at ${bigMoney(Math.round(UPGRADE_BASE * Math.pow(UPGRADE_GROWTH, UPGRADE_MAX - 1)))}. A day-90 player with ${short(f.bank + f.cash)} can buy ${(() => { let n = 0, sum = 0; for (let c = Math.round(UPGRADE_BASE * Math.pow(UPGRADE_GROWTH, n)); sum + c <= f.bank + f.cash; c = Math.round(UPGRADE_BASE * Math.pow(UPGRADE_GROWTH, n))) { sum += c; n++; } return n; })()} levels outright, which is where the surplus now goes: money buys a bigger multiplier, and a bigger multiplier buys stats.`,
     "",
     "What is still missing is the other half of a sink: once bought, a suite costs nothing to keep. Section 8 has that and the remaining open items.");
 
@@ -417,7 +420,7 @@ ${svgBars(flow, { title: "flows" })}
 <table><tr><th>Level</th><th>Cost of this level</th><th>Spent so far</th><th>Happiness ceiling</th><th>Gain at a full stack</th></tr>
 ${probes.upgradeSink.rows.slice(0, 8).map(r => `<tr><td>${r.level}</td><td>${money(r.cost)}</td><td>${money(r.spent)}</td><td>${num(r.ceiling)}</td><td>+${r.gainPct}%</td></tr>`).join("")}
 </table>
-<div class="sub">Ten levels cost ${short(probes.upgradeSink.total)} and take a full-stack happiness multiplier to +475%. Bought from the Fit out tab of the deed market, one level at a time.</div>
+<div class="sub">Ten levels cost ${short(probes.upgradeSink.total)} and take a full-stack happiness multiplier to +${gainAt(HAPPY_BASE + 10 * UPGRADE_STEP)}%. Bought from the Fit out tab of the deed market, one level at a time.</div>
 
 <h2>Bank rates</h2>
 <table><tr><th>Product</th><th>Lock</th><th>Weekly</th><th>APR</th></tr>
