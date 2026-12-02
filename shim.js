@@ -1517,7 +1517,7 @@
   // How much happiness a player may hold: the drug-stacking cap, not the
   // property's regen ceiling.
   function happyCeiling(s) {
-    return 50000 + upgradeLevel(s, "suite") * UPGRADES.suite.step;
+    return 10000 + upgradeLevel(s, "suite") * UPGRADES.suite.step;
   }
   // Whether a drug or booster would still move a meter. When energy is at the
   // 1,500 stack cap and happiness is at its ceiling, a pill that only feeds
@@ -2734,7 +2734,7 @@
     p.lifeCap = cap;
     p.life = Math.min(p.life, cap);
     // Drugs stack above the property's ceiling, up to the happiness ceiling
-    // bought with recovery suites (50,000 to begin with) and 1,500 energy,
+    // bought with recovery suites (10,000 to begin with) and 1,500 energy,
     // which is the whole point of a jump before a long session.
     p.happiness = Math.min(p.happiness, happyCeiling(s));
     p.energy = Math.min(p.energy, 1500);
@@ -5469,7 +5469,7 @@
       max: function (id) { return upgradeMax(state, id); },
       maxed: function (id) { return upgradeMaxed(state, id); },
       ceiling: function () { return happyCeiling(state); },
-      base: 50000
+      base: 10000
     },
     exchange: {
       fee: STOCK_FEE,

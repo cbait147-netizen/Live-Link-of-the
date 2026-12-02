@@ -56,7 +56,7 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   // overflow even with nothing wrong.
   const happyMeter = $$(".meter").find((m) => /^Happy/.test((m.querySelector(".meter-label") || {}).textContent || ""));
   expect("the happiness bar is measured against the stack ceiling",
-    !!happyMeter && /\/50000$/.test(happyMeter.querySelector(".meter-value").textContent.replace(/,/g, "")),
+    !!happyMeter && /\/10000$/.test(happyMeter.querySelector(".meter-value").textContent.replace(/,/g, "")),
     happyMeter ? happyMeter.textContent : "no happiness meter");
 
   const navItem = (label) => Array.from(doc.querySelectorAll(".sb-nav .nav-item")).find((b) => b.textContent.trim() === label);
