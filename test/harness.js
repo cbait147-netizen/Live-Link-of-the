@@ -58,7 +58,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   await wait(400);
   check("enters the city after naming", /Vex Marlow/.test(body()) && /Vex Marlow/.test(body()), body().slice(0, 90));
 
-  // The home screen holds vitals, battle stats, record and mission. Equipment
+  // The home screen holds vitals, battle stats and the criminal record. Equipment
   // is read out on the Items page now, so no card for it belongs here.
   const homeText = body();
   check("home has no equipment card", !/Manage items/.test(homeText) && !/\bEquipment\b/.test(homeText),
@@ -68,7 +68,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const sections = [
     "Home", "Items", "Awards & Merits", "Events", "Crimes", "Gym", "Fight Club",
     "Marketplace", "Job Centre", "Education", "Properties", "Bank", "Travel Agency",
-    "Mercenary", "Jail", "Hospital", "Missions", "Faction", "Newspaper", "Hall of Fame"
+    "Mercenary", "Jail", "Hospital", "Hall of Fame"
   ];
   const markers = {
     "Home": /Cash on hand/, "Items": /Your items/, "Awards & Merits": /Merit allocation/,
@@ -80,7 +80,6 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
       const title = w.document.querySelector(".band-title");
       return !!title && /^hospital$/i.test(title.textContent.trim());
     },
-    "Missions": /Mission log/, "Faction": /Factions recruiting/, "Newspaper": /The Rift Ledger/,
     "Hall of Fame": /Hall of Fame/
   };
 
@@ -229,9 +228,6 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   await clickText("Apply");
   const s5 = stateOf();
   check("can take a job", s5 && !!s5.player.job, s5 && s5.player.job ? s5.player.job.id : "none");
-
-  await go("Missions");
-  check("mission UI renders progress", /0 \/|1 \/|2 \/|3 \//.test(body()));
 
   // 5. The page loads the shim from its head, before there is a body to watch.
   //    Booted that way the shim has to survive the wait: an observer registered

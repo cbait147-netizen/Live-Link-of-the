@@ -57,17 +57,13 @@ const ok = (label, cond, extra) => out.push((cond ? "PASS " : "FAIL ") + label +
   const thcs = cards[0] && w.getComputedStyle(cards[0].querySelector(".train-head"));
   ok("gym card title coloured", !!thcs && /255, 179, 71|accent-2/.test(thcs.color), thcs && thcs.color);
 
-  await go("Missions");
-  const missionHead = w.document.querySelector(".panel-head");
-  ok("mission box themed", !!missionHead && /255,\s*107,\s*44/.test(w.getComputedStyle(missionHead).backgroundImage));
-
   /* The icon set: every glyph is drawn in the armour material, so no icon
      inherits a stroke colour and no thumbnail is still a character. Glow is
      reserved for premium gear, so nothing outside the armory may cast one. */
   await go("Home");
   const navIcons = Array.from(w.document.querySelectorAll(".sb-nav .nav-item svg"));
   ok("every sidebar icon is redrawn in the armour palette",
-    navIcons.length >= 20 && navIcons.every((sv) => sv.getAttribute("data-rift-ic") &&
+    navIcons.length >= 17 && navIcons.every((sv) => sv.getAttribute("data-rift-ic") &&
       /fill="#[0-9a-f]{6}"/i.test(sv.innerHTML) && !/currentColor/.test(sv.outerHTML)),
     navIcons.filter((sv) => sv.getAttribute("data-rift-ic")).length + "/" + navIcons.length + " redrawn");
   ok("the sidebar icons share one gunmetal and amber palette",

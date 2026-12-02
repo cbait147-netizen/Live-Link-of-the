@@ -68,7 +68,7 @@ const enter = async (w) => {
   await wait(1500);
   ok("a reload comes back to the page you left", here(w) === "Bank", here(w));
   ok("the sidebar is the real one, so the replay pressed a real button",
-    !!nav(w, "Bank") && w.document.querySelectorAll(".sb-nav .nav-item").length >= 20,
+    !!nav(w, "Bank") && w.document.querySelectorAll(".sb-nav .nav-item").length >= 17,
     w.document.querySelectorAll(".sb-nav .nav-item").length + " nav items");
 
   // The home screen must never be what you see on the way: the page is held
