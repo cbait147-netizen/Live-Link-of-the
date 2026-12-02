@@ -190,6 +190,20 @@ const DESK = ["APLX", "MCRS", "GOGL", "AMZNX", "METO", "TSLO", "NVDO", "TSMX", "
       chg.length >= 14 && chg.every((n) =>
         n.classList.contains("rift-chg-up") || n.classList.contains("rift-chg-down")),
       chg.length + " changes");
+    // A card must not reach for a constant from the city's scope: a listing that
+    // carries no commission of its own still quotes the desk default the API
+    // publishes, and the repaint goes through rather than throwing.
+    const listApi = ex(), realList = listApi.list, deskFee = listApi.fee;
+    listApi.list = () => realList.call(listApi).map((x) => Object.assign({}, x, { fee: undefined, ticker: x.ticker + "*" }));
+    await wait(1600);
+    const feeText = doc.querySelector("#rift-bank-list").textContent || "";
+    listApi.list = realList;
+    const deskPct = "commission " + (deskFee * 100).toFixed(1) + "% each way";
+    const feeQuotes = feeText.match(/commission [\d.]+% each way/g) || [];
+    ok("a listing with no fee of its own still quotes the desk commission",
+      feeText.includes("APLX*") && feeQuotes.length >= 14 && feeQuotes.every((t) => t === deskPct),
+      feeQuotes.length + " quotes, first \"" + (feeQuotes[0] || "none") + "\", repainted " + feeText.includes("APLX*"));
+    await wait(1400);
     const readPl = () => {
       const n = doc.querySelector("#rift-bank-list .rift-pl");
       if (!n) return null;

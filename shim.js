@@ -6430,6 +6430,14 @@
 
   function xapi() { return (window.__rift && window.__rift.exchange) || null; }
 
+  // The commission a card quotes: the listing's own when it carries one, else the
+  // desk default the API publishes. This panel is its own IIFE, so the city's
+  // STOCK_FEE is not in scope here - asking the API keeps one number in one place.
+  function deskFee(d) {
+    var x = xapi();
+    return (d && d.fee) || (x && x.fee) || 0;
+  }
+
   // The last ninety steps, drawn as one path over a faint area. Cheap on a
   // phone: no library, no canvas, and the points are already the prices.
   function priceChart(d) {
@@ -6466,7 +6474,7 @@
 
   function stockCard(s, d) {
     var held = d.qty || 0, price = d.price;
-    var fee = d.fee || STOCK_FEE;
+    var fee = deskFee(d);
     var unit = price * (1 + fee);
     // Same arithmetic the buy action uses, so the tooltip count is the number that fills.
     var sharesAt = function (f) {
