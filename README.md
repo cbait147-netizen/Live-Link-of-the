@@ -778,7 +778,7 @@ point — is about $6.70 of mood**, whatever your level and however big the bar
 you are holding.
 
 The stack therefore buys *size*, not a discount. A full 10,000 bar pays a 248
-happiness session for 62 stats — about forty sessions to a tank; a beginner's 500
+happiness session for 62 stats — about fifty-five sessions to a tank; a beginner's 500
 bar pays the 140 floor for two.
 Charging a share of the stack instead — the previous rule — quietly inverted
 that: a full tank trained at about 8 happiness a stat and a thin one at dozens,

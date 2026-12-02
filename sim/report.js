@@ -8,6 +8,18 @@ const ROOT = path.join(__dirname, "..");
 const sim = JSON.parse(fs.readFileSync(path.join(ROOT, "artifacts/economy-sim.json"), "utf8"));
 const probes = JSON.parse(fs.readFileSync(path.join(ROOT, "artifacts/economy-probes.json"), "utf8"));
 const S = sim.scenarios;
+
+// A scenario only carries the ledger categories it actually touched, so a run
+// that never lost a fight has no "mugged" row at all. Fill the ones the prose
+// reads with zeros instead of every sentence guarding its own lookup.
+const LEDGER_CATS = ["work", "crime", "fence", "mission", "tax", "shop", "living", "property-buy",
+  "upkeep", "vault-fee", "bail", "mug", "mugged", "bank-interest", "loan-interest", "rent-in",
+  "rent-out", "arrears", "upgrade", "deed-buy", "deed-sale", "agent-buyback", "market-listing",
+  "player-market-buy", "item-sale", "item-sale-x", "bust"];
+for (const sc of Object.values(S)) {
+  if (!sc.ledger) continue;
+  for (const cat of LEDGER_CATS) if (!sc.ledger[cat]) sc.ledger[cat] = { in: 0, out: 0, n: 0 };
+}
 // The run captured before the economy fixes, kept for the before/after columns.
 const BEFORE_PATH = path.join(ROOT, "artifacts", "before-fixes", "economy-sim.json");
 const BEFORE = fs.existsSync(BEFORE_PATH) ? JSON.parse(fs.readFileSync(BEFORE_PATH, "utf8")) : null;
@@ -165,7 +177,7 @@ function buildMarkdown() {
       return `| ${level} | ${money(cost)} | ${money(spent)} | ${num(ceiling)} | +${gain}% |`;
     }),
     "",
-    `The ladder is **capped at ${UPGRADE_MAX} levels**. Ten cost **${short(ladderCost(10))}** and reach a 60,000 ceiling (+475% at a full stack); all ${UPGRADE_MAX} cost **${bigMoney(ladderCost(UPGRADE_MAX))}** and stop at ${num(10000 + UPGRADE_MAX * 5000)} (**+951%**), with the last level alone priced at ${bigMoney(Math.round(UPGRADE_BASE * Math.pow(UPGRADE_GROWTH, UPGRADE_MAX - 1)))}. A day-90 player with ${short(f.bank + f.cash)} can buy seven levels outright, which is where the surplus now goes: money buys a bigger multiplier, and a bigger multiplier buys stats.`,
+    `The ladder is **capped at ${UPGRADE_MAX} levels**. Ten cost **${short(ladderCost(10))}** and reach a 60,000 ceiling (+475% at a full stack); all ${UPGRADE_MAX} cost **${bigMoney(ladderCost(UPGRADE_MAX))}** and stop at ${num(10000 + UPGRADE_MAX * 5000)} (**+951%**), with the last level alone priced at ${bigMoney(Math.round(UPGRADE_BASE * Math.pow(UPGRADE_GROWTH, UPGRADE_MAX - 1)))}. A day-90 player with ${short(f.bank + f.cash)} can buy ${(() => { let n = 0, sum = 0; for (let c = Math.round(UPGRADE_BASE * Math.pow(UPGRADE_GROWTH, n)); sum + c <= f.bank + f.cash; c = Math.round(UPGRADE_BASE * Math.pow(UPGRADE_GROWTH, n))) { sum += c; n++; } return n; })()} levels outright, which is where the surplus now goes: money buys a bigger multiplier, and a bigger multiplier buys stats.`,
     "",
     "What is still missing is the other half of a sink: once bought, a suite costs nothing to keep. Section 8 has that and the remaining open items.");
 

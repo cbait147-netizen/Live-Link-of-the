@@ -4,38 +4,38 @@
    {
     "paid": 620000,
     "resaleBefore": 620000,
-    "resaleAfter": 631318
+    "resaleAfter": 617823
    },
    {
     "paid": 620000,
-    "resaleBefore": 631318,
-    "resaleAfter": 647710
+    "resaleBefore": 617823,
+    "resaleAfter": 627509
    },
    {
     "paid": 620000,
-    "resaleBefore": 647710,
-    "resaleAfter": 666094
+    "resaleBefore": 627509,
+    "resaleAfter": 642624
    },
    {
     "paid": 620000,
-    "resaleBefore": 666094,
-    "resaleAfter": 684967
+    "resaleBefore": 642624,
+    "resaleAfter": 659959
    },
    {
     "paid": 620000,
-    "resaleBefore": 684967,
-    "resaleAfter": 703609
+    "resaleBefore": 659959,
+    "resaleAfter": 677940
    },
    {
     "paid": 620000,
-    "resaleBefore": 703609,
-    "resaleAfter": 721693
+    "resaleBefore": 677940,
+    "resaleAfter": 695811
    }
   ],
   "listed": 5,
   "agentPrice": 620000,
   "resaleStart": 620000,
-  "resalePumped": 721693,
+  "resalePumped": 695811,
   "cashAfterBuys": 92562500,
   "deedsAfterSale": 4,
   "sold": 2,
@@ -63,14 +63,14 @@
    }
   ],
   "totalBorrowed": 12000000,
-  "balanceAfter": 57678403,
+  "balanceAfter": 55443218,
   "owedAfter": 6238077,
   "cash": 50002500,
   "wealthStart": 100003110,
-  "wealthAfter13w": 101443440,
+  "wealthAfter13w": 99208263,
   "owedAfter13w": 6238077,
-  "controlWealth": 102301032,
-  "loanEffect": -857592,
+  "controlWealth": 99966812,
+  "loanEffect": -758549,
   "realWorldWeeks": 13,
   "depositApr": 15.716240742315325,
   "borrowApr": 36.488165771321476
@@ -153,6 +153,7 @@
   "note": "every due listing fills on its own price-dependent timer, so a fair ask is not starved by cheaper stock"
  },
  "marketImpact": {
+  "priceMultStart": 1,
   "buys": [
    {
     "qty": 10,
@@ -162,86 +163,86 @@
    },
    {
     "qty": 10,
-    "unit": 545,
-    "total": 4760,
-    "mult": 1.36
+    "unit": 559,
+    "total": 4920,
+    "mult": 1.4
    },
    {
     "qty": 10,
-    "unit": 644,
-    "total": 5710,
-    "mult": 1.61
+    "unit": 656,
+    "total": 5830,
+    "mult": 1.64
    },
    {
     "qty": 10,
-    "unit": 738,
-    "total": 6660,
-    "mult": 1.84
+    "unit": 773,
+    "total": 7060,
+    "mult": 1.93
    },
    {
     "qty": 10,
-    "unit": 822,
-    "total": 7550,
-    "mult": 2.05
+    "unit": 859,
+    "total": 7960,
+    "mult": 2.15
    }
   ],
-  "multAfter6h": 1.83,
-  "buyCost": 28680,
+  "multAfter6h": 1.88,
+  "buyCost": 29770,
   "dumpedQty": 50,
   "sellBack": 10000,
-  "roundTripLoss": 18680
+  "roundTripLoss": 19770
  },
  "gym": [
   {
    "mode": "click",
-   "gain": 6537,
+   "gain": 1362,
    "sessions": 30,
-   "perSession": 303,
+   "perSession": 63,
    "momentum": 0,
-   "happySpent": 26148,
-   "happyLeft": 23852,
+   "happySpent": 5492,
+   "happyLeft": 4508,
    "energyLeft": 0,
    "gains": [
-    303,
-    296,
-    289,
-    282,
-    275,
-    268,
-    262,
-    256,
-    250,
-    244,
-    238,
-    232,
-    226,
-    221,
-    216,
-    211,
-    205,
-    201,
-    196,
-    191,
-    186,
-    182,
-    178,
-    173,
-    169,
-    165,
-    161,
-    157,
-    154,
-    150
+    63,
+    62,
+    60,
+    59,
+    57,
+    56,
+    55,
+    53,
+    52,
+    51,
+    49,
+    48,
+    47,
+    46,
+    45,
+    44,
+    43,
+    42,
+    41,
+    40,
+    39,
+    38,
+    37,
+    36,
+    35,
+    34,
+    34,
+    33,
+    32,
+    31
    ]
   },
   {
    "mode": "max",
-   "gain": 6990,
+   "gain": 1598,
    "sessions": 30,
-   "perSession": 225,
-   "momentum": 240,
-   "happySpent": 26148,
-   "happyLeft": 23852,
+   "perSession": 47,
+   "momentum": 188,
+   "happySpent": 5492,
+   "happyLeft": 4508,
    "energyLeft": 0
   }
  ],
@@ -251,17 +252,17 @@
     "job": "education",
     "rank": 0,
     "pointsSpent": 20,
-    "pay": 8400,
-    "perDay": 24192,
-    "perWeek": 235200
+    "pay": 0,
+    "perDay": 0,
+    "perWeek": 0
    },
    {
     "job": "education",
     "rank": 3,
     "pointsSpent": 20,
-    "pay": 91200,
-    "perDay": 262656,
-    "perWeek": 2553600
+    "pay": 0,
+    "perDay": 0,
+    "perWeek": 0
    }
   ],
   "pointsPerHour": 2.4,
@@ -274,71 +275,71 @@
     "level": 1,
     "cost": 500000,
     "spent": 500000,
-    "ceiling": 55000,
-    "gainPct": 9.9
+    "ceiling": 15000,
+    "gainPct": 47.5
    },
    {
     "level": 2,
     "cost": 775000,
     "spent": 1275000,
-    "ceiling": 60000,
-    "gainPct": 19.8
+    "ceiling": 20000,
+    "gainPct": 95.1
    },
    {
     "level": 3,
     "cost": 1201250,
     "spent": 2476250,
-    "ceiling": 65000,
-    "gainPct": 29.7
+    "ceiling": 25000,
+    "gainPct": 142.6
    },
    {
     "level": 4,
     "cost": 1861938,
     "spent": 4338188,
-    "ceiling": 70000,
-    "gainPct": 39.6
+    "ceiling": 30000,
+    "gainPct": 190.1
    },
    {
     "level": 5,
     "cost": 2886003,
     "spent": 7224191,
-    "ceiling": 75000,
-    "gainPct": 49.5
+    "ceiling": 35000,
+    "gainPct": 237.6
    },
    {
     "level": 6,
     "cost": 4473305,
     "spent": 11697496,
-    "ceiling": 80000,
-    "gainPct": 59.4
+    "ceiling": 40000,
+    "gainPct": 285.2
    },
    {
     "level": 7,
     "cost": 6933623,
     "spent": 18631119,
-    "ceiling": 85000,
-    "gainPct": 69.3
+    "ceiling": 45000,
+    "gainPct": 332.7
    },
    {
     "level": 8,
     "cost": 10747115,
     "spent": 29378234,
-    "ceiling": 90000,
-    "gainPct": 79.2
+    "ceiling": 50000,
+    "gainPct": 380.2
    },
    {
     "level": 9,
     "cost": 16658028,
     "spent": 46036262,
-    "ceiling": 95000,
-    "gainPct": 89.1
+    "ceiling": 55000,
+    "gainPct": 427.8
    },
    {
     "level": 10,
     "cost": 25819944,
     "spent": 71856206,
-    "ceiling": 100000,
-    "gainPct": 99
+    "ceiling": 60000,
+    "gainPct": 475.3
    }
   ],
   "total": 71856206,

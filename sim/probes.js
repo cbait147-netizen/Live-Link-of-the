@@ -227,8 +227,8 @@ async function marketImpact() {
   for (let i = 0; i < 5; i++) {
     // Buy in shelf-sized lots: a drug shelf holds 10 and refills one every
     // 10 minutes, so wait it out rather than reporting a single lot as bulk.
-    if (st(sim).shopView["Bits 'n' Bobs"].weed.have < 1) { sim.advance(100 * MIN); await sim.me(); }
-    const shelf = st(sim).shopView["Bits 'n' Bobs"].weed;
+    if (st(sim).shopView["Drugs"].weed.have < 1) { sim.advance(100 * MIN); await sim.me(); }
+    const shelf = st(sim).shopView["Drugs"].weed;
     const take = Math.min(40, shelf.have);
     if (take < 1) break;
     const r = await sim.act("buy", { id: "weed", qty: take });
