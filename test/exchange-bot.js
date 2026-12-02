@@ -290,6 +290,75 @@ const act = async (action, extra) => {
     const cards = doc.querySelectorAll("#rift-bank-list .row");
     ok("the listings still paint under the bot box", cards.length >= 15, String(cards.length));
 
+    // ---------------------------------- taking profit, long and short
+    // Two longs (one up, one down) and two shorts (one up, one down), priced by
+    // the test, then both buttons exercised the way a player would use them.
+    const shortQty = (id) => { const l = ex().list().find((x) => x.id === id); return l ? l.shortQty : 0; };
+    const mkPos = async (idx, side, move) => {
+      const d = s()[idx];
+      const r = await act(side === "long" ? "stockBuy" : "stockShort", { id: d.id, qty: 3 });
+      if (r.error) return null;
+      const row = w.__rift.state.exchange.rows[d.id];
+      const l = ex().list().find((x) => x.id === d.id);
+      const ref = side === "long" ? l.cost / l.qty : l.shortEntry;
+      row.p = Math.round(ref * move * 100) / 100;
+      return d;
+    };
+    const upLong = await mkPos(6, "long", 1.15);
+    const downLong = await mkPos(7, "long", 0.85);
+    const upShort = await mkPos(8, "short", 0.85);
+    const downShort = await mkPos(9, "short", 1.15);
+    ok("the test can hold a winner and a loser on each side",
+      !!upLong && !!downLong && !!upShort && !!downShort, [upLong, downLong, upShort, downShort].map((d) => d && d.ticker).join(", "));
+
+    const greenBtn = doc.querySelector('#rift-bank-list .rift-pl-row [data-act="stockCloseProfitLong"]');
+    const redBtn = doc.querySelector('#rift-bank-list .rift-pl-row [data-act="stockCloseProfitShort"]');
+    ok("a green Close profit long button sits in the P/L row",
+      !!greenBtn && /Close profit long/i.test(greenBtn.textContent), greenBtn && greenBtn.textContent);
+    ok("a red Close profit short button sits beside it",
+      !!redBtn && /Close profit short/i.test(redBtn.textContent), redBtn && redBtn.textContent);
+    ok("the long button is drawn green and the short one red",
+      !!greenBtn && /rgb\(140,\s*232,\s*160\)/.test(w.getComputedStyle(greenBtn).color) &&
+      !!redBtn && /rgb\(240,\s*201,\s*201\)/.test(w.getComputedStyle(redBtn).color),
+      (greenBtn && w.getComputedStyle(greenBtn).color) + " / " + (redBtn && w.getComputedStyle(redBtn).color));
+
+    const tookLong = await act("stockCloseProfitLong");
+    ok("the long button closes the long that is up and only that one",
+      !tookLong.error && tookLong.result.closed === 1 && ex().held(upLong.id) === 0 && ex().held(downLong.id) === 3,
+      JSON.stringify(tookLong.result || tookLong.error) + " \u00b7 up " + ex().held(upLong.id) + ", down " + ex().held(downLong.id));
+    const tookShort = await act("stockCloseProfitShort");
+    ok("the short button closes the short that is up and only that one",
+      !tookShort.error && tookShort.result.closed === 1 && shortQty(upShort.id) === 0 && shortQty(downShort.id) === 3,
+      JSON.stringify(tookShort.result || tookShort.error) + " \u00b7 up " + shortQty(upShort.id) + ", down " + shortQty(downShort.id));
+
+    // the buttons themselves, clicked with a fresh winner on each side
+    const clickLong = await mkPos(10, "long", 1.16);
+    const greenLive = doc.querySelector('#rift-bank-list [data-act="stockCloseProfitLong"]');
+    if (greenLive) { greenLive.click(); await wait(450); }
+    ok("clicking the green button takes the profit", !!clickLong && ex().held(clickLong.id) === 0,
+      clickLong && clickLong.ticker + " held " + ex().held(clickLong.id));
+    const clickShort = await mkPos(11, "short", 0.84);
+    const redLive = doc.querySelector('#rift-bank-list [data-act="stockCloseProfitShort"]');
+    if (redLive) { redLive.click(); await wait(450); }
+    ok("clicking the red button takes the profit", !!clickShort && shortQty(clickShort.id) === 0,
+      clickShort && clickShort.ticker + " short " + shortQty(clickShort.id));
+
+    const tookByButton = ex().history().filter((h) => h.kind === "profit" && h.by === "player");
+    ok("every profit the buttons took is in the history",
+      tookByButton.length >= 4 && [upLong, upShort, clickLong, clickShort].every((d) =>
+        tookByButton.some((h) => h.stock === d.id)),
+      tookByButton.map((h) => h.ticker + " " + money(h.pl)).join(", "));
+
+    await act("stockSell", { id: downLong.id, all: 1 });
+    await act("stockCover", { id: downShort.id, all: 1 });
+    const closedIds = [upLong, upShort, clickLong, clickShort, downLong, downShort];
+    ok("a losing long and short closed by hand are in the history too",
+      ex().history().some((h) => h.stock === downLong.id && h.kind === "manual") &&
+      ex().history().some((h) => h.stock === downShort.id && h.kind === "manual"));
+    ok("every close, manual or automatic, has a history row",
+      closedIds.every((d) => !!d && ex().history().some((h) => h.stock === d.id)),
+      closedIds.map((d) => d && d.ticker).join(", "));
+
     const histBtn = doc.querySelector("#rift-bank-list .rift-pl-row .rift-hist-btn");
     ok("an order-history button sits beside the auto-desk switch", !!histBtn && histBtn.getAttribute("data-tab") === "history",
       histBtn && histBtn.textContent);
@@ -303,6 +372,9 @@ const act = async (action, extra) => {
       const histRows = Array.from(doc.querySelectorAll("#rift-bank-list .row"))
         .filter((r) => /Profit|Loss/.test(r.textContent) && /opened at/.test(r.textContent));
       ok("every completed order is painted as a row", histRows.length >= 2, histRows.length + " rows");
+      ok("the history says whether each order was closed by hand or by the desk",
+        /by hand/.test(histText) && /auto-desk|profit take/.test(histText),
+        histText.replace(/\s+/g, " ").trim().slice(0, 95));
       const first = ex().history()[0];
       const firstRow = histRows.find((r) => r.textContent.includes(first.ticker));
       const greenOk = first.pl >= 0 ? !!firstRow && !!firstRow.querySelector(".rift-gain")

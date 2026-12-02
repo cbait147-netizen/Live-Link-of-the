@@ -807,7 +807,12 @@ eighth of the cash at a time, three positions at most, and scales size down when
 the tape is wilder than usual. Switching it off pulls its working orders. Beside
 it, **Order history** opens a tab of every completed order — entry, exit,
 commission, the rule that made it and the profit or loss, green when the trade
-made money and red when it lost — with the realised total at the top.
+made money and red when it lost — with the realised total at the top. Two more
+buttons sit in that row: **Close profit long**, in green, books every long that
+is up after the commission, and **Close profit short**, in red, does the same
+for every short that is up; anything still under water is left alone. Every
+close — a button, a by-hand sale, a working order or the desk — is written to
+the history with who did it.
 
 The article those rules come from lists thirty categories; the ones this market
 cannot express are not pretended here. Options and volatility straddles, forex,

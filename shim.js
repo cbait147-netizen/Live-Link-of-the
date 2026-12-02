@@ -1385,7 +1385,7 @@
       id: o.id, stock: o.stock, ticker: d ? d.ticker : "", name: d ? d.name : "",
       type: o.type, label: STOCK_ORDER_LABEL[o.type] || o.type,
       qty: o.qty, price: o.price, cover: !!o.cover, short: !!o.short,
-      by: o.by || "player", group: o.group || "", kind: o.kind || "trend", placedAt: o.at || 0
+      by: o.by || "player", group: o.group || "", kind: o.kind || (o.by === "bot" ? "trend" : "order"), placedAt: o.at || 0
     };
   }
 
@@ -1395,7 +1395,7 @@
     var order = {
       id: uid("ord"), stock: o.stock, type: o.type, qty: Math.floor(o.qty),
       price: Math.round(o.price * 100) / 100, cover: !!o.cover, short: !!o.short,
-      by: o.by || "player", group: o.group || "", kind: o.kind || "trend", at: Date.now()
+      by: o.by || "player", group: o.group || "", kind: o.kind || (o.by === "bot" ? "trend" : "order"), at: Date.now()
     };
     x.orders.push(order);
     if (order.by === "bot" && x.bot) {
@@ -1447,7 +1447,7 @@
           if ((o.type === "buy_stop" || o.type === "buy_limit") && !o.cover) opened = x.shares[o.stock];
           if ((o.type === "sell_stop" || o.type === "sell_limit") && o.short) opened = x.shorts[o.stock];
           if (opened) {
-            opened.kind = o.kind || "trend";
+            opened.kind = o.kind || (o.by === "bot" ? "trend" : "order");
             opened.at = now;
             b.strats = b.strats || {};
             b.strats[opened.kind] = (b.strats[opened.kind] || 0) + 1;
@@ -5836,6 +5836,40 @@
       return done;
     },
 
+    // Close every long that would bank a profit after the commission, and
+    // every short that would. Each close is written to the order history like
+    // any other, tagged with the button that did it.
+    stockCloseProfitLong: function (s) {
+      if (busy(s)) fail(busy(s));
+      var x = exchangeOf(s), ids = [], id, i, closed = 0, made = 0;
+      for (id in x.shares) if (x.shares[id] && x.shares[id].qty > 0) ids.push(id);
+      for (i = 0; i < ids.length; i++) {
+        var d = stockDef(ids[i]), row = x.rows[ids[i]], h = x.shares[ids[i]];
+        if (!d || !row || !h || !(h.qty > 0)) continue;
+        var gross = row.p * h.qty, pl = Math.round((gross - stockFeeOn(d, gross) - h.cost) * 100) / 100;
+        if (!(pl > 0)) continue;
+        if (stockLongSell(s, d, row, h.qty, "profit taken", "player", "profit")) { closed++; made += pl; }
+      }
+      if (!closed) fail("No long is in profit after the commission. Nothing to take.");
+      return { closed: closed, pl: Math.round(made * 100) / 100, side: "long" };
+    },
+
+    stockCloseProfitShort: function (s) {
+      if (busy(s)) fail(busy(s));
+      var x = exchangeOf(s), ids = [], id, i, closed = 0, made = 0;
+      for (id in x.shorts) if (x.shorts[id] && x.shorts[id].qty > 0) ids.push(id);
+      for (i = 0; i < ids.length; i++) {
+        var d = stockDef(ids[i]), row = x.rows[ids[i]], sh = x.shorts[ids[i]];
+        if (!d || !row || !sh || !(sh.qty > 0)) continue;
+        var gross = row.p * sh.qty, fee = stockFeeOn(d, gross);
+        var pl = Math.round(((sh.entry - row.p) * sh.qty - fee) * 100) / 100;
+        if (!(pl > 0)) continue;
+        if (stockShortCover(s, d, row, sh.qty, "profit taken", "player", "profit")) { closed++; made += pl; }
+      }
+      if (!closed) fail("No short is in profit after the commission. Nothing to take.");
+      return { closed: closed, pl: Math.round(made * 100) / 100, side: "short" };
+    },
+
     // One of the four working orders: buy limit, buy stop, sell limit, sell stop.
     stockOrder: function (s, a) {
       if (busy(s)) fail(busy(s));
@@ -7212,7 +7246,8 @@
 
   var RIFT_RULE = {
     trend: "trend", breakout: "breakout", momentum: "momentum", swing: "swing",
-    meanrev: "mean reversion", news: "news", pairs: "pairs", carry: "carry", manual: "by hand"
+    meanrev: "mean reversion", news: "news", pairs: "pairs", carry: "carry",
+    profit: "profit take", order: "working order", manual: "by hand"
   };
 
   // Every closed trade, newest first: the entry, the exit, and the profit or
@@ -7253,7 +7288,7 @@
             (r.kind && r.kind !== "manual" ? '<span class="tag">' + esc(RIFT_RULE[r.kind] || r.kind) + "</span> " : "") +
             '<span class="' + (up ? "rift-gain" : "tag is-bad") + '">' + (up ? "+" : "\u2212") + money(Math.abs(r.pl || 0)) + "</span></div>" +
           '<div class="row-meta">' + r.qty + " shares \u00b7 opened at " + cents(r.entry) + " \u00b7 closed at " + cents(r.exit) +
-            " \u00b7 commission " + cents(r.fee) + (r.by === "bot" ? " \u00b7 auto-desk" : "") +
+            " \u00b7 commission " + cents(r.fee) + (r.by === "bot" ? " \u00b7 auto-desk" : " \u00b7 by hand") +
             (when ? " \u00b7 " + esc(when) : "") + "</div>" +
         "</div>" +
         '<div class="row-side"><span class="' + (up ? "rift-gain" : "tag is-bad") + '">' + (up ? "Profit" : "Loss") + "</span></div>" +
@@ -7333,6 +7368,8 @@
             (bot && bot.on ? 0 : 1) + '" title="' + (bot && bot.on ? "Turn the auto-desk off" : "Let the auto-desk trade for you") + '">' +
             (bot && bot.on ? "Bot ON" : "Bot OFF") + "</button>" +
           '<button class="btn btn-sm rift-hist-btn" data-tab="history" title="Every completed order and what it made">Order history</button>' +
+          '<button class="btn btn-sm rift-profit-btn rift-profit-long" data-act="stockCloseProfitLong" title="Close every long that is in profit after commission">Close profit long</button>' +
+          '<button class="btn btn-sm rift-profit-btn rift-profit-short" data-act="stockCloseProfitShort" title="Close every short that is in profit after commission">Close profit short</button>' +
         "</div>" +
         botPanel(bot) +
         '<div class="row-meta">The market steps every second, the board refreshes every five, and a dividend pays once a game day. ' +
@@ -7411,6 +7448,8 @@
       case "stockSell": return "Sold. The money is in your pocket.";
       case "stockShort": return "Shorted. The shares are owed, the cash is banked.";
       case "stockCover": return "Bought back. The short is closed.";
+      case "stockCloseProfitLong": return "Profit taken on every long that was up.";
+      case "stockCloseProfitShort": return "Profit taken on every short that was up.";
       case "stockOrder": return "Order on the book.";
       case "stockOrderCancel": return "Order pulled.";
       case "stockBot": return "Auto-desk switched.";
@@ -7473,6 +7512,9 @@
       "#rift-bank .rift-pl-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:2px 0 9px;}",
       "#rift-bank .rift-pl-row .rift-pl{margin:0;}",
       "#rift-bank .rift-bot-btn{padding:5px 11px;font-size:11px;letter-spacing:.07em;text-transform:uppercase;}",
+      "#rift-bank .rift-profit-btn{padding:5px 10px;font-size:11px;letter-spacing:.05em;border-radius:8px;font-weight:600;}",
+      "#rift-bank .rift-profit-long{color:#8ce8a0;border:1px solid rgba(140,232,160,.55);background:rgba(47,107,74,.22);}",
+      "#rift-bank .rift-profit-short{color:#f0c9c9;border:1px solid rgba(240,201,201,.5);background:rgba(107,48,48,.24);}",
       "#rift-bank .rift-bot-btn.is-on{background:linear-gradient(180deg,#8ce8a0,#2f9e61);color:#04180f;border-color:rgba(140,232,160,.55);}",
       "#rift-bank .rift-bot-btn.is-off{color:#c9d3dd;border-color:rgba(201,211,221,.4);}",
       "#rift-bank .rift-bot-box{margin:0 0 12px;padding:9px 11px;border-radius:10px;font-size:12.5px;",
