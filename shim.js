@@ -1254,7 +1254,12 @@
       if (!Object.prototype.hasOwnProperty.call(x.shares, id)) continue;
       var d = stockDef(id), h = x.shares[id];
       if (!d || !h || !(h.qty > 0)) continue;
-      paid += stockDividendOf(d, h.qty) * days;
+      // The dividend is income on the position: the basis it was bought at
+      // falls by the same cents the wallet is credited, so the reported long
+      // P/L moves with the cash.
+      var got = cents2(stockDividendOf(d, h.qty) * days);
+      h.cost = cents2(h.cost - got);
+      paid += got;
     }
     paid = Math.round(paid * 100) / 100;
     if (paid > 0) {

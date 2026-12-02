@@ -768,8 +768,10 @@ moved into the current account the first time the bank is opened.
 
 **The Rift Exchange.** The bank's last tab is the share market: fourteen listed
 houses, a price that steps every second, a chart of the last ninety steps, a
-fixed dividend per share a game day and a broker's commission each way. Buy and
-sell at 25/50/75/100% of the cash or the holding, or sell shares you do not own:
+fixed dividend per share a game day and a broker's commission each way. A long's
+dividend is credited to the wallet and taken off its cost basis, so a sale's profit
+counts it once. Buy and sell at 25/50/75/100% of the cash or the holding, or sell
+shares you do not own:
 a short banks the proceeds, owes the shares back, needs a 30% cash margin and
 pays the dividend out rather than collecting it. A short's profit is what the
 sale actually banked against the cost of buying the shares back now, so the

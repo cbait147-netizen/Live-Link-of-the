@@ -136,6 +136,35 @@ const act = async (action, extra) => {
     money(cash() - beforeDiv) + " vs " + money(-divRate * openShort));
   ok("the short survived the dividend step", openShort === qtyShort, String(openShort));
 
+  // A one-day step also runs the desk's daily charges (rent, bills, travel),
+  // A dividend on a held long is cash in and basis out, so the reported long
+  // P/L moves by exactly the cash the wallet was credited. Run once the short
+  // is closed, so no short debit in the same step can net against the credit.
+  const longBefore = ex().held(d0.id);
+  if (longBefore > 0) {
+    const costOf = () => s().find((l) => l.id === d0.id).cost;
+    const costBefore = costOf();
+    const lrate = ex().dividend(d0.id);
+    // A one-day step also runs the desk's daily charges (rent, bills, travel),
+    // which move cash outside the exchange. The dividend is the part of the
+    // change that the cost basis gives up, so the check compares against that.
+    const stepStart = w.Date.now();
+    const cashL0 = cash();
+    await advance(Math.round(DAY / ex().stepMs) + 1);
+    const costDrop = costBefore - costOf();
+    const wallet = cash() - cashL0;
+    // The living charge is logged in whole dollars; the rest of the wallet
+    // change is the dividend. Strip that charge out, then the credit must
+    // equal the cost basis it came off.
+    const living = (st().events || []).filter((e) => e.at >= stepStart && /^Cost of living: \$/.test(e.text))
+      .reduce((a, e) => a + parseFloat(e.text.replace(/^Cost of living: \$/, "").replace(/,/g, "")), 0);
+    const credit = wallet + living;
+    ok("a held long's dividend is paid at the desk's rate on the shares held",
+      costDrop > 0 && Math.abs(costDrop - lrate * longBefore) <= 1, money(costDrop));
+    ok("the dividend comes off the long's cost basis by the cash credited",
+      Math.abs(credit - costDrop) <= 1.5, money(credit) + " vs " + money(costDrop));
+  }
+
   const beforeCover = cash();
   const qtyAtCover = ex().shorted(d1.id);
   const cover = await act("stockCover", { id: d1.id, all: 1 });
