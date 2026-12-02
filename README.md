@@ -766,6 +766,22 @@ pays out by itself, even while you are offline. Saves made before the funds were
 removed are closed out at their last market value, and an old savings balance is
 moved into the current account the first time the bank is opened.
 
+**The Rift Exchange.** The bank's last tab is the share market: fourteen listed
+houses, a price that steps every second, a chart of the last ninety steps, a
+fixed dividend per share a game day and a broker's commission each way. Buy and
+sell at 25/50/75/100% of the cash or the holding, or sell shares you do not own:
+a short banks the proceeds, owes the shares back, needs a 30% cash margin and
+pays the dividend out rather than collecting it. The desk also keeps working
+orders — **buy limit**, **buy stop**, **sell limit** and **sell stop** — that
+fill off the tape: a limit fills at its own price or better, a stop fills at the
+market the step it is touched, and the other leg of a bracket comes off the book
+the moment one leg fills. Beside the P/L counter the **Bot** switch hands the
+book to the auto-desk, which trades a 9/21 moving-average trend: it enters long
+on a buy stop just over the tape or short on a sell stop just under it, risks a
+fifth of the cash a trade, and brackets the position with a 2×ATR sell stop and
+a 3×ATR sell limit (a buy stop and a buy limit to cover a short). Switching it
+off pulls its working orders.
+
 ## Gym
 
 A session costs 50 energy and **4 happiness for every point of gain it pays,

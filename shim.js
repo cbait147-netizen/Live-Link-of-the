@@ -1075,6 +1075,9 @@
     if (!x.shares) x.shares = {};
     if (!x.at) x.at = Date.now();
     if (!x.divAt) x.divAt = Date.now();
+    if (!x.orders) x.orders = [];
+    if (!x.shorts) x.shorts = {};
+    if (!x.bot) x.bot = { on: false, step: 0, trades: 0, used: {}, last: null };
     for (var i = 0; i < STOCKS.length; i++) {
       var d = STOCKS[i], row = x.rows[d.id];
       if (!row) {
@@ -1170,6 +1173,12 @@
       if (!d || !h || !(h.qty > 0)) continue;
       v += h.qty * (x.rows[id] ? x.rows[id].p : d.price);
     }
+    for (var sid in x.shorts) {
+      if (!Object.prototype.hasOwnProperty.call(x.shorts, sid)) continue;
+      var sd = stockDef(sid), sh = x.shorts[sid];
+      if (!sd || !sh || !(sh.qty > 0)) continue;
+      v -= sh.qty * (x.rows[sid] ? x.rows[sid].p : sd.price);
+    }
     return Math.round(v);
   }
 
@@ -1187,6 +1196,8 @@
     for (var k = 0; k < steps; k++) {
       x.at += STOCK_STEP_MS;
       for (var i = 0; i < STOCKS.length; i++) stockStep(x.rows[STOCKS[i].id], STOCKS[i]);
+      stockOrdersRun(s, x, x.at);
+      stockBotRun(s, x, x.at);
     }
     if (steps > 0) x.at = Math.max(x.at, now - STOCK_STEP_MS);
 
@@ -1206,7 +1217,318 @@
       s.player.cash = Math.round((s.player.cash + paid) * 100) / 100;
       logEvent(s, "money", "Dividends: " + fmt(paid) + " from your shares.");
     }
+    // A short pays the dividend out instead of collecting it.
+    var owed = 0;
+    for (var sid in x.shorts) {
+      if (!Object.prototype.hasOwnProperty.call(x.shorts, sid)) continue;
+      var sd = stockDef(sid), srow = x.shorts[sid];
+      if (!sd || !srow || !(srow.qty > 0)) continue;
+      owed += stockDividendOf(sd, srow.qty) * days;
+    }
+    owed = Math.round(owed * 100) / 100;
+    if (owed > 0) {
+      s.player.cash = Math.max(0, Math.round((s.player.cash - owed) * 100) / 100);
+      logEvent(s, "money", "Dividends: " + fmt(owed) + " paid out on your short positions.");
+    }
   }
+  /* ------------------------------------------------------- the Exchange desk
+     Beyond the buy and sell buttons the desk keeps a book of working orders
+     and it will take the other side of a short. A buy limit waits under the
+     tape, a buy stop triggers over it, a sell limit waits over it and a sell
+     stop triggers under it; a sell order can open a short instead of closing
+     a long, and a buy can cover one. On top of that sits the auto-desk, which
+     trades a 9/21 moving-average trend: it enters on a breakout stop, risks a
+     fifth of the cash a trade, and brackets the position with an ATR stop and
+     a wider ATR target, re-placing both legs as the stop trails. */
+  var STOCK_MARGIN = 0.30;        // cash behind a short before it may open
+  var STOCK_ORDERS_MAX = 24;      // working orders the desk holds at once
+  var STOCK_ORDER_LABEL = {
+    buy_limit: "buy limit", buy_stop: "buy stop",
+    sell_limit: "sell limit", sell_stop: "sell stop"
+  };
+  var STOCK_BOT = {
+    fast: 9, slow: 21, every: 10,   // one evaluation every ten price steps
+    size: 0.2,                      // a fifth of the cash (or equity) a trade
+    maxPositions: 4,
+    stopPct: 0.06, stopAtr: 2, targetAtr: 3,
+    breakPct: 0.003                 // the entry stop sits just beyond the tape
+  };
+
+  function stockSma(hist, n) {
+    if (!hist || hist.length < n) return 0;
+    var sum = 0;
+    for (var i = hist.length - n; i < hist.length; i++) sum += hist[i];
+    return sum / n;
+  }
+
+  // The average move over the last n steps as a fraction of the price: the
+  // desk's stand-in for a real average true range.
+  function stockAtrPct(hist, n) {
+    if (!hist || hist.length < 2) return 0;
+    var k = Math.min(n, hist.length - 1), sum = 0;
+    for (var i = hist.length - k; i < hist.length; i++) {
+      sum += Math.abs(hist[i] - hist[i - 1]) / (hist[i - 1] || 1);
+    }
+    return sum / k;
+  }
+
+  function stockFeeOn(d, gross) { return Math.round(gross * (d.fee || STOCK_FEE) * 100) / 100; }
+  function cents2(n) { return Math.round((n || 0) * 100) / 100; }
+
+  // A long buy: the same arithmetic the buy button uses, so the two agree to
+  // the cent. Returns null when the cash is not there.
+  function stockLongBuy(s, d, row, qty, note) {
+    if (!(qty > 0)) return null;
+    var gross = row.p * qty, fee = stockFeeOn(d, gross);
+    var total = Math.round((gross + fee) * 100) / 100;
+    if (total > s.player.cash) return null;
+    s.player.cash = Math.round((s.player.cash - total) * 100) / 100;
+    var x = exchangeOf(s);
+    var h = x.shares[d.id] || (x.shares[d.id] = { qty: 0, cost: 0 });
+    h.qty += qty;
+    h.cost = Math.round((h.cost + total) * 100) / 100;
+    logEvent(s, "money", "Exchange: bought " + qty + " " + d.ticker + " at " + fmt(row.p) + " — " + fmt(total) + " paid" + (note ? " (" + note + ")" : "") + ".");
+    return { qty: qty, price: row.p, fee: fee, total: total };
+  }
+
+  function stockLongSell(s, d, row, qty, note) {
+    var x = exchangeOf(s), h = x.shares[d.id], held = h ? h.qty : 0;
+    if (!(held > 0)) return null;
+    if (!(qty > 0) || qty > held) qty = held;
+    var gross = row.p * qty, fee = stockFeeOn(d, gross);
+    var net = Math.round((gross - fee) * 100) / 100;
+    var avg = h.cost / held;
+    s.player.cash = Math.round((s.player.cash + net) * 100) / 100;
+    h.qty -= qty;
+    h.cost = h.qty > 0 ? Math.round((h.cost - avg * qty) * 100) / 100 : 0;
+    if (h.qty <= 0) delete x.shares[d.id];
+    logEvent(s, "money", "Exchange: sold " + qty + " " + d.ticker + " at " + fmt(row.p) + " — " + fmt(net) + " banked" + (note ? " (" + note + ")" : "") + ".");
+    return { qty: qty, price: row.p, fee: fee, net: net };
+  }
+
+  // Selling shares the desk does not have: the proceeds land now, the shares
+  // are owed back, and the position pays the dividend instead of receiving it.
+  function stockShortOpen(s, d, row, qty, note) {
+    if (!(qty > 0)) return null;
+    var gross = row.p * qty, fee = stockFeeOn(d, gross);
+    var net = Math.round((gross - fee) * 100) / 100;
+    if (s.player.cash < Math.round(gross * STOCK_MARGIN)) return null;
+    s.player.cash = Math.round((s.player.cash + net) * 100) / 100;
+    var x = exchangeOf(s);
+    var sh = x.shorts[d.id] || (x.shorts[d.id] = { qty: 0, entry: 0 });
+    sh.entry = Math.round(((sh.entry * sh.qty + gross) / (sh.qty + qty)) * 100) / 100;
+    sh.qty += qty;
+    logEvent(s, "money", "Exchange: shorted " + qty + " " + d.ticker + " at " + fmt(row.p) + " — " + fmt(net) + " banked" + (note ? " (" + note + ")" : "") + ".");
+    return { qty: qty, price: row.p, fee: fee, net: net };
+  }
+
+  function stockShortCover(s, d, row, qty, note) {
+    var x = exchangeOf(s), sh = x.shorts[d.id];
+    if (!sh || !(sh.qty > 0)) return null;
+    if (!(qty > 0) || qty > sh.qty) qty = sh.qty;
+    var gross = row.p * qty, fee = stockFeeOn(d, gross);
+    var total = Math.round((gross + fee) * 100) / 100;
+    if (total > s.player.cash) return null;
+    var pl = Math.round(((sh.entry - row.p) * qty - fee) * 100) / 100;
+    s.player.cash = Math.round((s.player.cash - total) * 100) / 100;
+    sh.qty -= qty;
+    if (sh.qty <= 0) delete x.shorts[d.id];
+    logEvent(s, "money", "Exchange: covered " + qty + " " + d.ticker + " at " + fmt(row.p) + " — " +
+      (pl >= 0 ? "+" : "−") + fmt(Math.abs(pl)) + " on the short" + (note ? " (" + note + ")" : "") + ".");
+    return { qty: qty, price: row.p, fee: fee, total: total, pl: pl };
+  }
+
+  function stockOrderPublic(o) {
+    var d = stockDef(o.stock);
+    return {
+      id: o.id, stock: o.stock, ticker: d ? d.ticker : "", name: d ? d.name : "",
+      type: o.type, label: STOCK_ORDER_LABEL[o.type] || o.type,
+      qty: o.qty, price: o.price, cover: !!o.cover, short: !!o.short,
+      by: o.by || "player", group: o.group || "", placedAt: o.at || 0
+    };
+  }
+
+  function stockOrderPush(s, o) {
+    var x = exchangeOf(s);
+    if (x.orders.length >= STOCK_ORDERS_MAX) return null;
+    var order = {
+      id: uid("ord"), stock: o.stock, type: o.type, qty: Math.floor(o.qty),
+      price: Math.round(o.price * 100) / 100, cover: !!o.cover, short: !!o.short,
+      by: o.by || "player", group: o.group || "", at: Date.now()
+    };
+    x.orders.push(order);
+    if (order.by === "bot" && x.bot) {
+      x.bot.used = x.bot.used || {};
+      x.bot.used[order.type] = 1;
+    }
+    return order;
+  }
+
+  // Orders work off the tape, one step at a time. A limit fills at its own
+  // price or better, a stop fills at the market the step it is touched, and
+  // the bracket's other leg is pulled the moment one leg fills.
+  function stockOrdersRun(s, x, now) {
+    var orders = x.orders || [], i;
+    if (!orders.length) return;
+    for (i = 0; i < orders.length; i++) {
+      var o = orders[i];
+      if (!o || o.drop) continue;
+      var d = stockDef(o.stock), row = d && x.rows[d.id];
+      if (!d || !row) { o.drop = true; continue; }
+      var p = row.p, hit = false, fill = p;
+      if (o.type === "buy_limit") { hit = p <= o.price; fill = Math.min(p, o.price); }
+      else if (o.type === "buy_stop") { hit = p >= o.price; fill = p; }
+      else if (o.type === "sell_limit") { hit = p >= o.price; fill = Math.max(p, o.price); }
+      else if (o.type === "sell_stop") { hit = p <= o.price; fill = p; }
+      if (!hit) continue;
+      var at = { p: fill }, done = null, note = STOCK_ORDER_LABEL[o.type] || o.type;
+      if (o.type === "buy_limit" || o.type === "buy_stop") {
+        done = o.cover ? stockShortCover(s, d, at, o.qty, note) : stockLongBuy(s, d, at, o.qty, note);
+      } else {
+        done = o.short ? stockShortOpen(s, d, at, o.qty, note) : stockLongSell(s, d, at, o.qty, note);
+      }
+      if (!done) {
+        if (o.by === "player") {
+          logEvent(s, "info", "Exchange: " + note + " on " + d.ticker + " cancelled — " +
+            (o.type.indexOf("sell") === 0 ? (o.short ? "no cash behind a short" : "no shares held") : "no cash") + ".");
+        }
+        o.drop = true;
+        continue;
+      }
+      o.drop = true;
+      if (o.by === "bot") {
+        var b = x.bot;
+        if (b) {
+          b.trades = (b.trades || 0) + 1;
+          b.used = b.used || {};
+          b.used[o.type] = 1;
+          b.last = { text: (o.type.indexOf("buy") === 0 ? "Bought " : "Sold ") + done.qty + " " + d.ticker +
+            " at " + fmt(fill) + " · " + note, at: now };
+        }
+      }
+      if (o.group) {
+        for (var j = 0; j < orders.length; j++) {
+          if (orders[j] && orders[j].group && orders[j].group === o.group) orders[j].drop = true;
+        }
+      }
+    }
+    var keep = [];
+    for (i = 0; i < orders.length; i++) if (orders[i] && !orders[i].drop) keep.push(orders[i]);
+    x.orders = keep;
+  }
+
+  function stockBotClear(s, group) {
+    var x = exchangeOf(s), keep = [];
+    for (var i = 0; i < x.orders.length; i++) {
+      if (x.orders[i].group !== group) keep.push(x.orders[i]);
+    }
+    x.orders = keep;
+  }
+
+  // The auto-desk. Every pass it reads the tape for each listing: a fast
+  // average over the slow one is an uptrend, under it a downtrend. A flat
+  // book enters on a stop just beyond the tape, a long is bracketed by a sell
+  // stop under it and a sell limit over it, a short by a buy stop over it and
+  // a buy limit under it, and a trend that turns closes the trade at market.
+  function stockBotRun(s, x, now) {
+    var b = x.bot;
+    if (!b || !b.on) return;
+    b.step = (b.step || 0) + 1;
+    if (b.step % STOCK_BOT.every !== 0) return;
+    var id, open = 0, cash = s.player.cash, equity = s.player.cash + exchangeValue(s);
+    for (id in x.shares) if (x.shares[id] && x.shares[id].qty > 0) open++;
+    for (id in x.shorts) if (x.shorts[id] && x.shorts[id].qty > 0) open++;
+
+    for (var i = 0; i < STOCKS.length; i++) {
+      var d = STOCKS[i], row = x.rows[d.id], hist = row.hist;
+      if (!row || hist.length < STOCK_BOT.slow + 3) continue;
+      var fast = stockSma(hist, STOCK_BOT.fast), slow = stockSma(hist, STOCK_BOT.slow);
+      var atr = Math.max(row.p * 0.004, stockAtrPct(hist, 14) * row.p);
+      var longH = x.shares[d.id], sh = x.shorts[d.id];
+      var heldQty = longH ? longH.qty : 0, shortQty = sh ? sh.qty : 0;
+      var group = "bot-" + d.id;
+      stockBotClear(s, group);
+
+      if (heldQty > 0) {
+        if (fast < slow) {
+          var sold = stockLongSell(s, d, row, heldQty, "auto trend exit");
+          if (sold && b) { b.trades = (b.trades || 0) + 1; b.last = { text: "Sold " + sold.qty + " " + d.ticker + " at " + fmt(sold.price) + " · trend turned", at: now }; }
+          continue;
+        }
+        var entryL = longH.cost / heldQty;
+        var stopL = Math.round(Math.max(entryL * (1 - STOCK_BOT.stopPct), row.p - STOCK_BOT.stopAtr * atr) * 100) / 100;
+        var targetL = Math.round(Math.max(stopL + row.p * 0.005, entryL + STOCK_BOT.targetAtr * atr) * 100) / 100;
+        stockOrderPush(s, { stock: d.id, type: "sell_stop", qty: heldQty, price: stopL, group: group, by: "bot" });
+        stockOrderPush(s, { stock: d.id, type: "sell_limit", qty: heldQty, price: targetL, group: group, by: "bot" });
+        continue;
+      }
+
+      if (shortQty > 0) {
+        if (fast > slow) {
+          var covered = stockShortCover(s, d, row, shortQty, "auto trend exit");
+          if (covered && b) { b.trades = (b.trades || 0) + 1; b.last = { text: "Covered " + covered.qty + " " + d.ticker + " at " + fmt(covered.price) + " · trend turned", at: now }; }
+          continue;
+        }
+        var entryS = sh.entry;
+        var stopS = Math.round(Math.min(entryS * (1 + STOCK_BOT.stopPct), row.p + STOCK_BOT.stopAtr * atr) * 100) / 100;
+        var targetS = Math.round(Math.max(stopS - row.p * 0.005, entryS - STOCK_BOT.targetAtr * atr) * 100) / 100;
+        stockOrderPush(s, { stock: d.id, type: "buy_stop", qty: shortQty, price: stopS, cover: true, group: group, by: "bot" });
+        stockOrderPush(s, { stock: d.id, type: "buy_limit", qty: shortQty, price: targetS, cover: true, group: group, by: "bot" });
+        continue;
+      }
+
+      if (open >= STOCK_BOT.maxPositions) continue;
+      var back = Math.max(0, hist.length - 6);
+      var momentum = hist[hist.length - 1] - hist[back];
+      if (fast > slow && momentum > 0) {
+        var qtyL = Math.floor((cash * STOCK_BOT.size) / (row.p * (1 + (d.fee || STOCK_FEE))));
+        if (qtyL > 0) {
+          stockOrderPush(s, { stock: d.id, type: "buy_stop", qty: Math.min(qtyL, STOCK_MAX_ORDER),
+            price: Math.round(row.p * (1 + STOCK_BOT.breakPct) * 100) / 100, group: group, by: "bot" });
+          open++;
+        }
+      } else if (fast < slow && momentum < 0) {
+        var qtyS = Math.floor((equity * STOCK_BOT.size) / row.p);
+        if (qtyS > 0 && cash >= Math.round(row.p * qtyS * STOCK_MARGIN)) {
+          stockOrderPush(s, { stock: d.id, type: "sell_stop", qty: Math.min(qtyS, STOCK_MAX_ORDER), short: true,
+            price: Math.round(row.p * (1 - STOCK_BOT.breakPct) * 100) / 100, group: group, by: "bot" });
+          open++;
+        }
+      }
+    }
+  }
+
+  // One read for the screen: what the desk is holding, what is working, and
+  // how the auto-desk is doing.
+  function stockBotInfo(s) {
+    var x = exchangeOf(s), b = x.bot || {}, i, id;
+    var positions = [], orders = [], shortPl = 0;
+    for (id in x.shares) {
+      var h = x.shares[id], d = stockDef(id);
+      if (!d || !h || !(h.qty > 0)) continue;
+      var row = x.rows[id];
+      positions.push({ id: id, ticker: d.ticker, side: "long", qty: h.qty,
+        entry: Math.round((h.cost / h.qty) * 100) / 100, price: row.p,
+        pl: Math.round((h.qty * row.p - h.cost) * 100) / 100 });
+    }
+    for (id in x.shorts) {
+      var sh = x.shorts[id], sd = stockDef(id);
+      if (!sd || !sh || !(sh.qty > 0)) continue;
+      var srow = x.rows[id], spl = Math.round((sh.entry - srow.p) * sh.qty * 100) / 100;
+      shortPl += spl;
+      positions.push({ id: id, ticker: sd.ticker, side: "short", qty: sh.qty,
+        entry: sh.entry, price: srow.p, pl: spl });
+    }
+    for (i = 0; i < x.orders.length; i++) orders.push(stockOrderPublic(x.orders[i]));
+    return {
+      on: !!b.on, fast: STOCK_BOT.fast, slow: STOCK_BOT.slow, size: STOCK_BOT.size,
+      maxPositions: STOCK_BOT.maxPositions, margin: STOCK_MARGIN,
+      trades: b.trades || 0, used: b.used || {}, last: b.last || null,
+      cash: s.player.cash, equity: Math.round(s.player.cash + exchangeValue(s)),
+      shortPl: shortPl, positions: positions, orders: orders
+    };
+  }
+
 
   var FENCE_CUT = 0.10;           // the fence's share of every crime payout
   var FENCE_FLOOR = 500;          // takings under this are not worth fencing
@@ -5233,6 +5555,102 @@
       return { id: d.id, qty: qty, price: row.p, fee: fee, net: net };
     },
 
+    // Sell shares you do not own. The desk wants a margin in cash behind the
+    // position before it borrows anything.
+    stockShort: function (s, a) {
+      if (busy(s)) fail(busy(s));
+      var d = stockDef(a.id);
+      if (!d) fail("No company trades under that ticker.");
+      var row = stockRowOf(s, d);
+      var qty = Math.floor(Number(a.qty) || 0);
+      if (a.frac > 0) qty = Math.floor((s.player.cash * a.frac) / row.p);
+      if (!(qty > 0)) fail(a.frac > 0 ? "That is not enough cash for a single " + d.ticker + "." : "Pick how many shares to short.");
+      if (qty > STOCK_MAX_ORDER) fail("The desk fills at most " + STOCK_MAX_ORDER.toLocaleString("en-US") + " shares in one order.");
+      var margin = Math.round(row.p * qty * STOCK_MARGIN);
+      if (s.player.cash < margin) fail("That short needs " + fmt(margin) + " in cash behind it. You are carrying " + fmt(s.player.cash) + ".");
+      var done = stockShortOpen(s, d, row, qty, "short sale");
+      if (!done) fail("The desk could not borrow those shares.");
+      return done;
+    },
+
+    stockCover: function (s, a) {
+      if (busy(s)) fail(busy(s));
+      var d = stockDef(a.id);
+      if (!d) fail("No company trades under that ticker.");
+      var x = exchangeOf(s), row = stockRowOf(s, d), sh = x.shorts[d.id], held = sh ? sh.qty : 0;
+      if (!(held > 0)) fail("You are not short " + d.ticker + ".");
+      var qty = a.all ? held : Math.floor(Number(a.qty) || 0);
+      if (a.frac > 0) qty = Math.max(1, Math.floor(held * a.frac));
+      if (!(qty > 0)) fail("Pick how many shares to buy back.");
+      if (qty > held) qty = held;
+      var done = stockShortCover(s, d, row, qty, "short cover");
+      if (!done) fail("Buying those shares back costs " + fmt(row.p * qty * (1 + (d.fee || STOCK_FEE))) + " and you are carrying " + fmt(s.player.cash) + ".");
+      return done;
+    },
+
+    // One of the four working orders: buy limit, buy stop, sell limit, sell stop.
+    stockOrder: function (s, a) {
+      if (busy(s)) fail(busy(s));
+      var d = stockDef(a.id);
+      if (!d) fail("No company trades under that ticker.");
+      var type = String(a.type || "");
+      if (!STOCK_ORDER_LABEL[type]) fail("Pick a buy limit, a buy stop, a sell limit or a sell stop.");
+      var qty = Math.floor(Number(a.qty) || 0);
+      var price = cents2(Number(a.price) || 0);
+      var row = stockRowOf(s, d), x = exchangeOf(s);
+      if (!(qty > 0)) fail("Pick how many shares the order is for.");
+      if (qty > STOCK_MAX_ORDER) fail("The desk fills at most " + STOCK_MAX_ORDER.toLocaleString("en-US") + " shares in one order.");
+      if (!(price > 0)) fail("Give the order a price to work at.");
+      var short = !!a.short, cover = !!a.cover;
+      if (type === "sell_limit" || type === "sell_stop") {
+        var held = (x.shares[d.id] || { qty: 0 }).qty;
+        if (short) {
+          var margin = Math.round(row.p * qty * STOCK_MARGIN);
+          if (s.player.cash < margin) fail("A short of that size needs " + fmt(margin) + " in cash behind it.");
+        } else if (held < qty) {
+          fail("You hold " + held + " " + d.ticker + ". Pass short:1 to sell shares you do not own.");
+        }
+      }
+      if ((type === "buy_limit" || type === "buy_stop") && cover) {
+        var sh = x.shorts[d.id];
+        if (!sh || sh.qty < qty) fail("You are short " + (sh ? sh.qty : 0) + " " + d.ticker + ".");
+      }
+      if (x.orders.length >= STOCK_ORDERS_MAX) fail("The desk holds at most " + STOCK_ORDERS_MAX + " working orders. Cancel one first.");
+      var order = stockOrderPush(s, { stock: d.id, type: type, qty: qty, price: price, short: short, cover: cover, by: "player", group: "" });
+      if (!order) fail("The desk could not take that order.");
+      logEvent(s, "info", "Exchange: " + STOCK_ORDER_LABEL[type] + " on " + qty + " " + d.ticker + " at " + fmt(price) + " is working.");
+      return { order: stockOrderPublic(order) };
+    },
+
+    stockOrderCancel: function (s, a) {
+      var x = exchangeOf(s), keep = [], found = false;
+      for (var i = 0; i < x.orders.length; i++) {
+        if (x.orders[i].id === a.orderId) { found = true; continue; }
+        keep.push(x.orders[i]);
+      }
+      if (!found) fail("That order is not on the book.");
+      x.orders = keep;
+      return {};
+    },
+
+    stockBot: function (s, a) {
+      var x = exchangeOf(s), b = x.bot;
+      b.on = Number(a.on) ? true : false;
+      if (!b.on) {
+        // A paused desk pulls its own orders rather than leaving stale ones
+        // that would fire long after the trend that placed them.
+        var keep = [];
+        for (var i = 0; i < x.orders.length; i++) if (x.orders[i].by !== "bot") keep.push(x.orders[i]);
+        x.orders = keep;
+        b.last = { text: "Auto-desk paused. Its working orders were pulled.", at: Date.now() };
+      } else {
+        b.step = 0;
+        b.last = { text: "Auto-desk on: trend " + STOCK_BOT.fast + "/" + STOCK_BOT.slow + ", " + Math.round(STOCK_BOT.size * 100) + "% a trade.", at: Date.now() };
+        logEvent(s, "info", "Rift Exchange: the auto-desk is trading for you.");
+      }
+      return { on: b.on };
+    },
+
     bankDeposit: function (s, a) {
       var b = bankOf(s);
       var amount = a.all ? Math.floor(s.player.cash) : Math.floor(a.amount || 0);
@@ -5482,6 +5900,7 @@
         var x = exchangeOf(state);
         return STOCKS.map(function (d) {
           var row = x.rows[d.id], h = x.shares[d.id] || { qty: 0, cost: 0 };
+          var sh = x.shorts[d.id] || { qty: 0, entry: 0 };
           return {
             id: d.id, name: d.name, ticker: d.ticker, sector: d.sector,
             risk: d.risk, riskLabel: d.riskLabel,
@@ -5489,14 +5908,22 @@
             changePct: row.prev ? (row.p - row.prev) / row.prev : 0,
             phase: row.phase, phaseLabel: STOCK_PHASES[row.phase].label, left: row.left,
             hist: row.hist.slice(), headline: row.headline,
-            fee: d.fee, dividend: stockDividendOf(d, 1), qty: h.qty, cost: h.cost
+            fee: d.fee, dividend: stockDividendOf(d, 1), qty: h.qty, cost: h.cost,
+            shortQty: sh.qty, shortEntry: sh.entry,
+            shortPl: sh.qty > 0 ? Math.round((sh.entry - row.p) * sh.qty * 100) / 100 : 0
           };
         });
       },
       price: function (id) { var d = stockDef(id); return d ? stockRowOf(state, d).p : 0; },
       held: function (id) { var h = exchangeOf(state).shares[id]; return h ? h.qty : 0; },
       value: function () { return exchangeValue(state); },
-      dividend: function (id) { var d = stockDef(id); return d ? stockDividendOf(d, 1) : 0; }
+      dividend: function (id) { var d = stockDef(id); return d ? stockDividendOf(d, 1) : 0; },
+      shorted: function (id) { var h = exchangeOf(state).shorts[id]; return h ? h.qty : 0; },
+      orders: function () { return exchangeOf(state).orders.map(stockOrderPublic); },
+      bot: function () { return stockBotInfo(state); },
+      botCfg: STOCK_BOT,
+      margin: STOCK_MARGIN,
+      orderTypes: ["buy_limit", "buy_stop", "sell_limit", "sell_stop"]
     },
     bank: {
       plans: BANK_PLANS,
@@ -6503,11 +6930,15 @@
     var worth = held * price, pl = held ? worth - d.cost : 0;
     var sign = function (n) { return n >= 0 ? "+" : "\u2212"; };
 
+    var shortLine = (d.shortQty > 0)
+      ? "<br>You are short <strong>" + d.shortQty + "</strong> at " + money(Math.round(d.shortEntry)) + " \u00b7 worth " + money(d.shortQty * price) +
+        ' \u00b7 <span class="' + (d.shortPl >= 0 ? "rift-gain" : "tag is-bad") + '">' + sign(d.shortPl) + money(Math.abs(d.shortPl)) + "</span> made since you sold them"
+      : "";
     var holdLine = held
       ? "You hold <strong>" + held + "</strong> at an average of " + money(Math.round(avg)) + " \u00b7 worth " + money(worth) +
         ' \u00b7 <span class="' + (pl >= 0 ? "rift-gain" : "tag is-bad") + '">' + sign(pl) + money(Math.abs(pl)) + "</span>" +
-        " against what you paid"
-      : "No shares held. The desk deals at the price shown, plus a " + pct(fee, 1) + " commission each way.";
+        " against what you paid" + shortLine
+      : "No shares held. The desk deals at the price shown, plus a " + pct(fee, 1) + " commission each way." + shortLine;
 
     return '<div class="row">' +
       '<div class="row-main">' +
@@ -6530,28 +6961,73 @@
     "</div>";
   }
 
+  // The auto-desk's own card: what it is holding, what it has working and how
+  // the last pass went. Painted with everything else, so the button beside the
+  // P/L counter always answers the same question.
+  function botPanel(b) {
+    if (!b) return "";
+    var i, rows = "", orders = "";
+    for (i = 0; i < b.positions.length && i < 6; i++) {
+      var p = b.positions[i];
+      rows += '<div class="rift-bot-line">' + (p.side === "long" ? "Long" : "Short") + " " + p.qty + " " + esc(p.ticker) +
+        " at " + money(Math.round(p.entry)) + " \u00b7 now " + cents(p.price) + ' \u00b7 <span class="' +
+        (p.pl >= 0 ? "rift-gain" : "tag is-bad") + '">' + (p.pl >= 0 ? "+" : "\u2212") + money(Math.abs(p.pl)) + "</span></div>";
+    }
+    if (!rows) rows = '<div class="rift-bot-line muted small">Nothing open. The desk is waiting for a trend to start.</div>';
+    for (i = 0; i < b.orders.length && i < 6; i++) {
+      var o = b.orders[i];
+      orders += '<div class="rift-bot-line"><span class="tag">' + esc(o.label) + "</span> " + o.qty + " " + esc(o.ticker) +
+        " at " + cents(o.price) + (o.by === "bot" ? ' <span class="rift-bot-src">auto</span>' : ' <span class="rift-bot-src">yours</span>') + "</div>";
+    }
+    if (!orders) orders = '<div class="rift-bot-line muted small">No working orders.</div>';
+    return '<div class="rift-bot-box">' +
+      '<div class="rift-bot-line"><strong>Auto-desk</strong> ' +
+        (b.on ? '<span class="tag rift-bot-live">working</span>' : '<span class="tag">paused</span>') +
+        " \u00b7 trend " + b.fast + "/" + b.slow + " \u00b7 " + Math.round(b.size * 100) + "% a trade \u00b7 " + b.trades + " fills</div>" +
+      '<div class="rift-bot-line">Cash ' + money(b.cash) + " \u00b7 equity " + money(b.equity) +
+        (b.shortPl ? " \u00b7 shorts " + (b.shortPl >= 0 ? "+" : "\u2212") + money(Math.abs(b.shortPl)) : "") + "</div>" +
+      '<div class="rift-bot-sec">Positions</div>' + rows +
+      '<div class="rift-bot-sec">Working orders</div>' + orders +
+      (b.last ? '<div class="rift-bot-line muted small">Last: ' + esc(b.last.text) + "</div>" : "") +
+      '<div class="rift-bot-line muted small">Longs enter on a buy stop over the tape, shorts on a sell stop under it. Every position carries a sell stop for the loss and a sell limit for the target, or a buy stop and a buy limit to cover a short.</div>' +
+    "</div>";
+  }
+
   function exchangeTab(s) {
-    var list = (xapi() && xapi().list()) || [], value = 0, basis = 0, rising = 0, loFee = 1, hiFee = 0, i;
+    var list = (xapi() && xapi().list()) || [], value = 0, basis = 0, shortValue = 0, shortPl = 0, rising = 0, loFee = 1, hiFee = 0, i;
     for (i = 0; i < list.length; i++) {
       if (list[i].qty > 0) {
         value += list[i].qty * list[i].price;
         basis += list[i].cost || 0;
+      }
+      if (list[i].shortQty > 0) {
+        shortValue += list[i].shortQty * list[i].price;
+        shortPl += list[i].shortPl || 0;
       }
       if (list[i].changePct > 0) rising++;
       if (list[i].fee < loFee) loFee = list[i].fee;
       if (list[i].fee > hiFee) hiFee = list[i].fee;
     }
     if (!list.length) { loFee = 0; hiFee = 0; }
-    // Everything held, priced now against what was paid for it.
-    var pl = Math.round((value - basis) * 100) / 100;
+    // Everything held, priced now against what was paid for it; a short's
+    // profit is the entry price it was sold at against the price now.
+    var pl = Math.round((value - basis + shortPl) * 100) / 100;
+    var bot = xapi() && xapi().bot ? xapi().bot() : null;
     var plSign = pl > 0 ? "+" : pl < 0 ? "\u2212" : "";
     var plCls = pl > 0 ? "rift-pl-up" : pl < 0 ? "rift-pl-down" : "rift-pl-flat";
     var html = '<div class="row">' +
       '<div class="row-main">' +
         '<div class="row-title">Rift Exchange <span class="tag">' + list.length + " listings</span></div>" +
         '<div class="row-meta">' + money(s.player.cash) + " on you \u00b7 " + money(Math.round(value)) +
-          " in shares \u00b7 " + rising + " of " + list.length + " up on the last step.</div>" +
-        '<div class="rift-pl ' + plCls + '">Total P/L <strong>' + plSign + cents(Math.abs(pl)) + "</strong></div>" +
+          " in shares" + (shortValue > 0 ? " \u00b7 " + money(Math.round(shortValue)) + " sold short" : "") +
+          " \u00b7 " + rising + " of " + list.length + " up on the last step.</div>" +
+        '<div class="rift-pl-row">' +
+          '<div class="rift-pl ' + plCls + '">Total P/L <strong>' + plSign + cents(Math.abs(pl)) + "</strong></div>" +
+          '<button class="btn btn-sm rift-bot-btn ' + (bot && bot.on ? "is-on" : "is-off") + '" data-act="stockBot" data-on="' +
+            (bot && bot.on ? 0 : 1) + '" title="' + (bot && bot.on ? "Turn the auto-desk off" : "Let the auto-desk trade for you") + '">' +
+            (bot && bot.on ? "Bot ON" : "Bot OFF") + "</button>" +
+        "</div>" +
+        botPanel(bot) +
         '<div class="row-meta">The market steps every second, the board refreshes every five, and a dividend pays once a game day. ' +
           "Buy in a fall, sell into a run, and mind the phase the desk is calling.</div>" +
       "</div>" +
@@ -6625,6 +7101,11 @@
       case "bankInvest": return "Locked up. It pays out when the term is up.";
       case "stockBuy": return "Order filled.";
       case "stockSell": return "Sold. The money is in your pocket.";
+      case "stockShort": return "Shorted. The shares are owed, the cash is banked.";
+      case "stockCover": return "Bought back. The short is closed.";
+      case "stockOrder": return "Order on the book.";
+      case "stockOrderCancel": return "Order pulled.";
+      case "stockBot": return "Auto-desk switched.";
       case "bankDivest": return "Closed early. The payout is in your account.";
       default: return "Done.";
     }
@@ -6681,6 +7162,17 @@
       "#rift-bank .rift-pl-up{color:#8ce8a0;background:rgba(140,232,160,.1);border:1px solid rgba(140,232,160,.42);}",
       "#rift-bank .rift-pl-down{color:#f0a9a9;background:rgba(240,169,169,.1);border:1px solid rgba(240,169,169,.42);}",
       "#rift-bank .rift-pl-flat{color:#c9d3dd;background:rgba(201,211,221,.07);border:1px solid rgba(201,211,221,.28);}",
+      "#rift-bank .rift-pl-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:2px 0 9px;}",
+      "#rift-bank .rift-pl-row .rift-pl{margin:0;}",
+      "#rift-bank .rift-bot-btn{padding:5px 11px;font-size:11px;letter-spacing:.07em;text-transform:uppercase;}",
+      "#rift-bank .rift-bot-btn.is-on{background:linear-gradient(180deg,#8ce8a0,#2f9e61);color:#04180f;border-color:rgba(140,232,160,.55);}",
+      "#rift-bank .rift-bot-btn.is-off{color:#c9d3dd;border-color:rgba(201,211,221,.4);}",
+      "#rift-bank .rift-bot-box{margin:0 0 12px;padding:9px 11px;border-radius:10px;font-size:12.5px;",
+      "  border:1px solid rgba(140,170,210,.28);background:rgba(120,145,190,.07);}",
+      "#rift-bank .rift-bot-line{margin:2px 0;}",
+      "#rift-bank .rift-bot-sec{margin:7px 0 2px;font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;color:#9fb0c4;}",
+      "#rift-bank .rift-bot-src{font-size:10px;color:#9fb0c4;}",
+      "#rift-bank .rift-bot-live{color:#8ce8a0;border-color:rgba(140,232,160,.5);background:rgba(140,232,160,.1);}",
       "#rift-bank .rift-trade{display:flex;flex-direction:column;align-items:stretch;gap:5px;min-width:238px;}",
       "#rift-bank .rift-buy-row,#rift-bank .rift-sell-row{display:grid;grid-template-columns:repeat(4,minmax(52px,1fr));gap:5px;}",
       "#rift-bank .rift-trade .btn{width:100%;padding:6px 3px;font-size:11px;letter-spacing:.04em;}",
@@ -6770,6 +7262,7 @@
         payload.id = btn.getAttribute("data-stock");
         payload.frac = Number(btn.getAttribute("data-frac") || 0);
       }
+      if (act === "stockBot") payload.on = Number(btn.getAttribute("data-on") || 0) ? 1 : 0;
       if (act === "bankInvest") {
         payload.plan = btn.getAttribute("data-plan");
         payload.amount = numberIn(row, "amount", undefined);
