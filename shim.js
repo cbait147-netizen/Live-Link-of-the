@@ -1249,8 +1249,8 @@
   };
   var STOCK_BOT = {
     fast: 30, slow: 80, every: 30,  // slow averages and one pass every 30 steps
-    size: 0.12,                     // an eighth of the cash (or equity) a trade
-    maxPositions: 3,
+    size: 0.2,                      // a fifth of the cash (or equity) a trade
+    maxPositions: 4,
     // A one-second tape's average move is a fifth of a percent, so an ATR-sized
     // stop would sit inside the noise while the round trip costs about four
     // percent. The desk therefore risks at least eight percent of the price,

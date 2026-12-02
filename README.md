@@ -782,7 +782,7 @@ a sliding phase short (the reverse): it enters on a stop just beyond the tape,
 risks at least 8% of the price — a round trip already costs about 4% in
 commission, so a tighter stop would only feed the fees — trails a sell stop
 under the best price it has seen (a buy stop over the worst, for a short),
-takes profit at 35%, and closes at market when the phase ends. It trades an eighth of the cash at a time, three positions at
+takes profit at 35%, and closes at market when the phase ends. It trades a fifth of the cash at a time, four positions at
 most. Switching it off pulls its working orders. Beside it, **Order history** opens a tab of every
 completed order — entry, exit, commission and the profit or loss, green when the
 trade made money and red when it lost — with the realised total at the top.
