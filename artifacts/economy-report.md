@@ -42,12 +42,12 @@ Job shifts are **90.4% of every dollar created** ($12,277,398 over 90 days, 4,49
 
 Points arrive one every 25 minutes (2.4 an hour, 58 a day), bank up to 20, and each one is a shift at 60% of the rank's listed wage:
 
-| Job rank | Listed pay | Paid per shift | Shifts a day (regen) | Pay a day |
-|---|---|---|---|---|
-| Bagger / Recruit (rank 1) | $220–$380 | $0 | 58 | $0 |
-| Top rank (Store Manager … Principal) | $7,600 | $0 | 58 | $0 |
+| Job rank | Paid per shift | Shifts a day (regen) | Pay a day |
+|---|---|---|---|
+| Education, rank 1 | $420 | 58 | $24k |
+| Education, rank 4 | $4,560 | 58 | $263k |
 
-Crime, the other steady earner, brings in $12k a day at the same activity level: the top job is about 0× crime, against 19× before the retune. It is still the largest faucet, because the simulated player works every point it can bank.
+Crime, the other steady earner, brings in $12k a day at the same activity level: the top job is about 21× crime, against 19× before the retune. It is still the largest faucet, because the simulated player works every point it can bank.
 
 ## 3. Where the money goes — the sink problem
 
@@ -143,7 +143,7 @@ Every finding from the first pass was reproduced, fixed in the shipped handlers,
 | 3 | Borrowing out-earned the loan | weekly interest is charged on the balance, the loan rate is above the deposit rate, and net worth nets the debt | deposit + $12M borrowed versus the same deposit alone: **−$759k** over 13 weeks (was +$8.1M) |
 | 4 | Expensive listings never sold | every due listing fills on its own price-dependent timer | 15 plushies at market: **11/0/0/0** left at 1/6/24/72 h (was 15/15/15/15) |
 | 5 | Max Train was a trap | it spends only the happiness its sessions use and pays the run's average | +1,598 vs +1,362 for the same 5,492 happiness |
-| 6 | The job paid 19× crime | 0.6× wage and one point every 25 min | $0 a day vs $12k from crime |
+| 6 | The job paid 19× crime | 0.6× wage and one point every 25 min | $263k a day vs $12k from crime |
 | 7 | Net worth hid the bank and the debt | both counted, debt subtracted, credit limit follows | the limit no longer rises when you borrow |
 | 8 | Nothing scaled as a sink | weekly upkeep of 0.6% of each deed's value | $1.16M a quarter on 24 semis |
 | 9 | The shop counter paid 60% of the live price, so a pumped market was an ATM | half the item's base price, capped at half of what the shop charges | a buy-sell round trip on 50 weed: **−$20k** for $29,770 spent |
@@ -164,7 +164,7 @@ Listings fill on their own timers instead of six a tick cheapest-first, so a fai
 
 ### 7.4 Job pay and property upkeep
 
-The job still leads the faucet table, but at $0 a day for the top rank it is 0× crime rather than 19×. Upkeep is the counterweight: 0.6% of a deed's value every week, home included, which is $3,720 a week for a semi and scales with however many you hold.
+The job still leads the faucet table, but at $263k a day for the top rank it is 21× crime rather than 19×. Upkeep is the counterweight: 0.6% of a deed's value every week, home included, which is $3,720 a week for a semi and scales with however many you hold.
 
 ## 8. What is still open
 

@@ -252,17 +252,21 @@
     "job": "education",
     "rank": 0,
     "pointsSpent": 20,
-    "pay": 0,
-    "perDay": 0,
-    "perWeek": 0
+    "shifts": 20,
+    "pay": 8400,
+    "perShift": 420,
+    "perDay": 24192,
+    "perWeek": 169344
    },
    {
     "job": "education",
     "rank": 3,
     "pointsSpent": 20,
-    "pay": 0,
-    "perDay": 0,
-    "perWeek": 0
+    "shifts": 20,
+    "pay": 91200,
+    "perShift": 4560,
+    "perDay": 262656,
+    "perWeek": 1838592
    }
   ],
   "pointsPerHour": 2.4,

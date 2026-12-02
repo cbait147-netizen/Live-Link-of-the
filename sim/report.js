@@ -144,10 +144,9 @@ function buildMarkdown() {
     "",
     `Points arrive one every ${probes.jobs.pointMinutes} minutes (${probes.jobs.pointsPerHour.toFixed(1)} an hour, ${Math.round(shiftsDay)} a day), bank up to ${probes.jobs.capPoints}, and each one is a shift at 60% of the rank's listed wage:`,
     "",
-    "| Job rank | Listed pay | Paid per shift | Shifts a day (regen) | Pay a day |",
-    "|---|---|---|---|---|",
-    `| Bagger / Recruit (rank 1) | $220–$380 | ${money(jr[0].pay / jr[0].pointsSpent)} | ${Math.round(shiftsDay)} | ${short(jr[0].perDay)} |`,
-    `| Top rank (Store Manager … Principal) | $7,600 | ${money(jr[1].pay / jr[1].pointsSpent)} | ${Math.round(shiftsDay)} | ${short(jr[1].perDay)} |`,
+    "| Job rank | Paid per shift | Shifts a day (regen) | Pay a day |",
+    "|---|---|---|---|",
+    ...jr.map(r => `| ${r.job.charAt(0).toUpperCase() + r.job.slice(1)}, rank ${r.rank + 1} | ${money(r.pay / r.pointsSpent)} | ${Math.round(shiftsDay)} | ${short(r.perDay)} |`),
     "",
     `Crime, the other steady earner, brings in ${short(c.ledger.crime.in / 90)} a day at the same activity level: the top job is about ${(jr[1].perDay / (c.ledger.crime.in / 90)).toFixed(0)}× crime, against 19× before the retune. It is still the largest faucet, because the simulated player works every point it can bank.`);
 

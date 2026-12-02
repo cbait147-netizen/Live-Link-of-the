@@ -307,20 +307,59 @@ async function jobIncome() {
   const sim = await fresh(10, 16, 0);
   const rows = [];
   for (const rank of [0, 3]) {
-    const s = st(sim);
-    s.player.job = { id: "education", rank: rank };
-    s.player.jobPoints = 20;
-    const cash0 = s.player.cash;
-    for (let i = 0; i < 20; i++) await sim.act("work");
-    const pay = st(sim).player.cash - cash0;
-    rows.push({ job: "education", rank, pointsSpent: 20, pay, perDay: pay * 4, perWeek: pay * 28 });
+    let pay = 0, shifts = 0;
+    for (let i = 0; i < 20; i++) {
+      // Pin the rank before each shift: work raises work stats, and a promotion
+      // mid-run would quietly average two different wages into one row.
+      const p = st(sim).player;
+      p.job = { id: "education", rank };
+      p.jobPoints = Math.max(p.jobPoints, 1);
+      const r = await sim.act("work");
+      if (r.error) throw new Error("job probe: work failed at rank " + rank + ": " + r.error);
+      // Wages are banked and paid out at the next payday rather than handed over
+      // per shift, so the cash balance does not move. Read the shift's pay.
+      pay += r.result.pay;
+      shifts++;
+    }
+    if (!(pay > 0)) throw new Error("job probe: rank " + rank + " paid nothing");
+    rows.push({ job: "education", rank, pointsSpent: shifts, shifts, pay, perShift: Math.round(pay / shifts) });
     st(sim).player.jobPoints = 20;
   }
   // one point every JOB_POINT_MIN minutes, banked up to the cap
   const perHour = 60 / JOB_POINT_MIN;
-  for (const r of rows) r.perDay = Math.round(r.pay / r.pointsSpent * perHour * 24);
+  for (const r of rows) {
+    r.perDay = Math.round(r.pay / r.pointsSpent * perHour * 24);
+    r.perWeek = r.perDay * 7;
+  }
   out.jobs = { rows, pointsPerHour: perHour, capPoints: 20, pointMinutes: JOB_POINT_MIN };
   try { sim.w.close(); } catch (e) {}
+}
+
+/* A probe that silently measures nothing is worse than one that crashes, because
+   the report then states a confident zero. Everything that must have moved is
+   checked here before the JSON is written. */
+function auditProbes() {
+  const bad = [];
+  const want = (v, label) => { if (!(typeof v === "number" && v > 0)) bad.push(label + "=" + v); };
+  want(out.deedPump.buys.length, "deed pump buys");
+  want(out.deedPump.listed, "deed pump listings");
+  want(out.loanArbitrage.totalBorrowed, "loan arbitrage borrowed");
+  want(out.smuggling.qty, "smuggling qty");
+  want(out.smuggling.spentOnGoods, "smuggling goods");
+  want(out.smuggling.instantSale, "smuggling instant sale");
+  want(out.itemListing.listed.uk_plush, "item listing count");
+  want(out.marketImpact.buyCost, "market impact buy cost");
+  want(out.marketImpact.dumpedQty, "market impact sell back");
+  want(out.gym[0].gain, "gym click gain");
+  want(out.gym[1].gain, "gym max gain");
+  want(out.gym[0].happySpent, "gym happiness spent");
+  want(out.jobs.rows[0].pay, "job rank 1 pay");
+  want(out.jobs.rows[1].pay, "job top rank pay");
+  want(out.jobs.rows[0].perDay, "job rank 1 pay a day");
+  want(out.jobs.rows[1].perDay, "job top rank pay a day");
+  want(out.upgradeSink.rows.length, "suite ladder rows");
+  want(out.bonds.filter((b) => b.lockWeeks > 0).length, "locked bond rows");
+  if (bad.length) throw new Error("probes measured nothing for: " + bad.join(", "));
 }
 
 (async () => {
@@ -333,6 +372,7 @@ async function jobIncome() {
   await gymCompare();
   await jobIncome();
   await upgradeSink();
+  auditProbes();
   fs.mkdirSync(path.join(ROOT, "artifacts"), { recursive: true });
   fs.writeFileSync(path.join(ROOT, "artifacts", "economy-probes.json"), JSON.stringify(out, null, 1));
   console.log(JSON.stringify(out, null, 1));
