@@ -1002,6 +1002,7 @@
      pocket and the shares - the broker takes a cut each way - so the one
      thing the exchange creates is that dividend. */
   var STOCK_STEP_MS = 1 * 1000;   // one price step every second of real time
+  var STOCK_SYNC_MS = 5 * 1000;   // how often the Exchange tab pulls a fresh tick
   var STOCK_CATCHUP = 4 * HOUR / STOCK_STEP_MS;   // a long absence replays at most four hours
   var STOCK_HISTORY = 90;         // steps kept for the chart
   // The drifts and volatilities below were tuned for a ten-minute window. Each
@@ -5473,6 +5474,7 @@
     exchange: {
       fee: STOCK_FEE,
       stepMs: STOCK_STEP_MS,
+      syncMs: STOCK_SYNC_MS,
       maxOrder: STOCK_MAX_ORDER,
       phases: STOCK_PHASES,
       riskGrades: STOCK_RISK,
@@ -6550,7 +6552,7 @@
         '<div class="row-meta">' + money(s.player.cash) + " on you \u00b7 " + money(Math.round(value)) +
           " in shares \u00b7 " + rising + " of " + list.length + " up on the last step.</div>" +
         '<div class="rift-pl ' + plCls + '">Total P/L <strong>' + plSign + cents(Math.abs(pl)) + "</strong></div>" +
-        '<div class="row-meta">Prices step every second and pay a dividend once a game day. ' +
+        '<div class="row-meta">The market steps every second, the board refreshes every five, and a dividend pays once a game day. ' +
           "Buy in a fall, sell into a run, and mind the phase the desk is calling.</div>" +
       "</div>" +
     "</div>";
@@ -6828,11 +6830,18 @@
       }
     }, 4000);
 
-    // Prices only move on the clock, so while the Exchange is open ask the game
-    // for a fresh tick every price step and let the charts move on their own.
-    var exchangeBusy = false, stepMs = (xapi() && xapi().stepMs) || 1000;
+    // The board is cheap to paint but a tick is not, so the two run on their own
+    // clocks: repaint on every price step, and ask the game for a fresh tick at
+    // most once a sync window. The first paint after the tab opens is stale, so
+    // it pulls straight away instead of waiting the window out.
+    var exchangeBusy = false, lastPull = 0,
+      stepMs = (xapi() && xapi().stepMs) || 1000,
+      syncMs = (xapi() && xapi().syncMs) || 5000;
     setInterval(function () {
-      if (exchangeBusy || tab !== "exchange" || !panel || !panel.isConnected) return;
+      if (tab !== "exchange" || !panel || !panel.isConnected) return;
+      paint();
+      if (exchangeBusy || Date.now() - lastPull < syncMs) return;
+      lastPull = Date.now();
       exchangeBusy = true;
       Promise.resolve(run("refresh", {})).then(function () { exchangeBusy = false; },
         function () { exchangeBusy = false; });

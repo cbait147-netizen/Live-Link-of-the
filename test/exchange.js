@@ -110,6 +110,8 @@ const DESK = ["APLX", "MCRS", "GOGL", "AMZNX", "METO", "TSLO", "NVDO", "TSMX", "
   const seen = [];
   for (let i = 0; i < 6; i++) { await advance(6 * HOUR); seen.push(...ex().list().map((x) => x.price)); }
   ok("the desk reprices every second", ex().stepMs === 1000, ex().stepMs + "ms a step");
+  ok("a fresh tick is pulled less often than the board is painted",
+    ex().syncMs > ex().stepMs, ex().stepMs + "ms step, " + ex().syncMs + "ms pull");
   ok("prices actually move when time passes", seen.some((p) => p !== list[0].price), "steps: " + seen.length);
   ok("prices never leave the bounds their listing declares",
     ex().list().every((x) => x.price >= x.min && x.price <= x.max),
@@ -185,6 +187,28 @@ const DESK = ["APLX", "MCRS", "GOGL", "AMZNX", "METO", "TSLO", "NVDO", "TSMX", "
     ok("the price box shows the new price after the tab's own refresh",
       !!afterPill && afterPill.textContent !== beforePill,
       beforePill + " -> " + (afterPill && afterPill.textContent));
+    // The split loop: the board repaints on the price clock, but the game is only
+    // asked for a tick once a sync window. Mark a card, wait, and check it was
+    // repainted with no more than one refresh sent in the meantime.
+    const realFetch = w.fetch;
+    let refreshPulls = 0;
+    w.fetch = function (input, init) {
+      try {
+        const sent = JSON.parse((init && init.body) || "{}");
+        if (sent && sent.action === "refresh") refreshPulls++;
+      } catch (e) {}
+      return realFetch.apply(this, arguments);
+    };
+    const mark = doc.querySelector("#rift-bank-list .row");
+    if (mark) mark.setAttribute("data-stale", "yes");
+    refreshPulls = 0;
+    await wait(2600);
+    const markGone = !doc.querySelector("#rift-bank-list [data-stale]");
+    const pullsInWindow = refreshPulls;
+    w.fetch = realFetch;
+    ok("the board repaints every second without pulling a tick every second",
+      markGone && pullsInWindow <= 1,
+      "repainted " + markGone + ", " + pullsInWindow + " refresh pull(s) in 2.6s, window " + ex().syncMs + "ms");
     const chg = Array.from(doc.querySelectorAll("#rift-bank-list .rift-chg"));
     ok("every change is green when it rose and red when it fell",
       chg.length >= 14 && chg.every((n) =>
