@@ -815,6 +815,9 @@ card shows in profit the moment it is up, and **Close profit short**, in red,
 does the same for every short; anything still under water is left alone. The
 buttons work off the quoted profit, without waiting for the exit commission to
 be covered, while the history records what each close actually made after it.
+The confirmation says how many positions were closed and what they realised once
+the commission was paid, and calls a close that landed under its cost after the
+fee what it was instead of folding it into profit.
 Every close — a button, a by-hand sale, a working order or the desk — is written to
 the history with who did it.
 

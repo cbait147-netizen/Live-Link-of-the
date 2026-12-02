@@ -5845,7 +5845,7 @@
     // button that did it.
     stockCloseProfitLong: function (s) {
       if (busy(s)) fail(busy(s));
-      var x = exchangeOf(s), ids = [], id, i, closed = 0, made = 0;
+      var x = exchangeOf(s), ids = [], id, i, closed = 0, made = 0, loss = 0;
       for (id in x.shares) if (x.shares[id] && x.shares[id].qty > 0) ids.push(id);
       for (i = 0; i < ids.length; i++) {
         var d = stockDef(ids[i]), row = x.rows[ids[i]], h = x.shares[ids[i]];
@@ -5853,15 +5853,20 @@
         var cost = h.cost;
         if (!(row.p * h.qty - cost > 0)) continue;
         var out = stockLongSell(s, d, row, h.qty, "profit taken", "player", "profit");
-        if (out) { closed++; made += out.net - cost; }
+        if (out) {
+          closed++;
+          var net = out.net - cost;
+          made += net;
+          if (net < 0) loss++;
+        }
       }
       if (!closed) fail("No long is showing a profit. Nothing to take.");
-      return { closed: closed, pl: Math.round(made * 100) / 100, side: "long" };
+      return { closed: closed, pl: Math.round(made * 100) / 100, loss: loss, side: "long" };
     },
 
     stockCloseProfitShort: function (s) {
       if (busy(s)) fail(busy(s));
-      var x = exchangeOf(s), ids = [], id, i, closed = 0, made = 0;
+      var x = exchangeOf(s), ids = [], id, i, closed = 0, made = 0, loss = 0;
       for (id in x.shorts) if (x.shorts[id] && x.shorts[id].qty > 0) ids.push(id);
       for (i = 0; i < ids.length; i++) {
         var d = stockDef(ids[i]), row = x.rows[ids[i]], sh = x.shorts[ids[i]];
@@ -5869,10 +5874,14 @@
         // A short is up the moment the tape is under the price it was sold at.
         if (!((sh.entry - row.p) * sh.qty > 0)) continue;
         var out = stockShortCover(s, d, row, sh.qty, "profit taken", "player", "profit");
-        if (out) { closed++; made += out.pl; }
+        if (out) {
+          closed++;
+          made += out.pl;
+          if (out.pl < 0) loss++;
+        }
       }
       if (!closed) fail("No short is showing a profit. Nothing to take.");
-      return { closed: closed, pl: Math.round(made * 100) / 100, side: "short" };
+      return { closed: closed, pl: Math.round(made * 100) / 100, loss: loss, side: "short" };
     },
 
     // One of the four working orders: buy limit, buy stop, sell limit, sell stop.
@@ -7488,7 +7497,22 @@
     }
   }
 
-  function doneText(action) {
+  // What the two profit buttons report: how many positions went at the market
+  // and what they made once the broker's cut was paid. A close that was up on
+  // the card but lands under its cost after the fee is named as one, so a
+  // hair-thin winner is never dressed up as profit.
+  function closeText(r, side) {
+    var n = (r && r.closed) || 0, pl = Number((r && r.pl) || 0), loss = (r && r.loss) || 0;
+    var text = "Closed " + (n === 1 ? "1 " + side : n + " " + side + "s") + " at the market \u2014 " +
+      (pl < 0 ? "\u2212" : pl > 0 ? "+" : "") + cents(Math.abs(pl)) + " realised after commission";
+    if (loss > 0) {
+      text += ", and " + (loss === 1 ? (n === 1 ? "it came in under its cost" : "one of them came in under its cost")
+        : loss + " of them came in under their cost") + " once the broker's fee was paid";
+    }
+    return text + ".";
+  }
+
+  function doneText(action, r) {
     switch (action) {
       case "bankDeposit": return "Deposited.";
       case "bankWithdraw": return "Cash in hand.";
@@ -7500,8 +7524,8 @@
       case "stockSell": return "Sold. The money is in your pocket.";
       case "stockShort": return "Shorted. The shares are owed, the cash is banked.";
       case "stockCover": return "Bought back. The short is closed.";
-      case "stockCloseProfitLong": return "Profit taken on every long that was up.";
-      case "stockCloseProfitShort": return "Profit taken on every short that was up.";
+      case "stockCloseProfitLong": return closeText(r, "long");
+      case "stockCloseProfitShort": return closeText(r, "short");
       case "stockOrder": return "Order on the book.";
       case "stockOrderCancel": return "Order pulled.";
       case "stockBot": return "Auto-desk switched.";
@@ -7519,7 +7543,7 @@
     }).then(function (r) { return r.json(); }).then(function (res) {
       if (res && res.error) { msg(res.error, true); return; }
       paint();
-      msg(doneText(action), false);
+      msg(doneText(action, res && res.result), false);
       if (action === "refresh") msg("", false);
       try { window.dispatchEvent(new Event("visibilitychange")); } catch (e) {}
     }).catch(function () { msg("That did not go through.", true); });

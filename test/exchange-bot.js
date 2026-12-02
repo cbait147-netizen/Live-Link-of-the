@@ -400,16 +400,44 @@ const act = async (action, extra) => {
       JSON.stringify(tookShort.result || tookShort.error) + " \u00b7 up " + shortQty(upShort.id) + ", down " + shortQty(downShort.id));
 
     // the buttons themselves, clicked with a fresh winner on each side
+    const said = () => (doc.querySelector("#rift-bank-msg") || {}).textContent || "";
     const clickLong = await mkPos(10, "long", 1.16);
     const greenLive = doc.querySelector('#rift-bank-list [data-act="stockCloseProfitLong"]');
     if (greenLive) { greenLive.click(); await wait(450); }
     ok("clicking the green button takes the profit", !!clickLong && ex().held(clickLong.id) === 0,
       clickLong && clickLong.ticker + " held " + ex().held(clickLong.id));
+    const longSaid = said();
     const clickShort = await mkPos(11, "short", 0.84);
     const redLive = doc.querySelector('#rift-bank-list [data-act="stockCloseProfitShort"]');
     if (redLive) { redLive.click(); await wait(450); }
     ok("clicking the red button takes the profit", !!clickShort && shortQty(clickShort.id) === 0,
       clickShort && clickShort.ticker + " short " + shortQty(clickShort.id));
+    const shortSaid = said();
+    ok("the green button's message says how many closed and what they realised after commission",
+      /^Closed 1 long at the market/.test(longSaid) && /realised after commission/.test(longSaid) &&
+      /\+/.test(longSaid), longSaid);
+    ok("the red button's message says how many shorts closed and what they realised",
+      /^Closed 1 short at the market/.test(shortSaid) && /realised after commission/.test(shortSaid) &&
+      /\+/.test(shortSaid), shortSaid);
+
+    // A position the card shows in profit can still land under its cost once the
+    // exit fee is paid. The message has to say so rather than call it profit.
+    const thinD = s()[12];
+    await act("stockBuy", { id: thinD.id, qty: 3 });
+    const thinL = ex().list().find((x) => x.id === thinD.id);
+    w.__rift.state.exchange.rows[thinD.id].p =
+      Math.round((thinL.cost / thinL.qty) * (1 + thinL.fee * 0.5) * 100) / 100;
+    const greenThin = doc.querySelector('#rift-bank-list [data-act="stockCloseProfitLong"]');
+    if (greenThin) { greenThin.click(); await wait(500); }
+    const thinSaid = said();
+    ok("a hair-thin close that loses the fee is reported as one, not as profit",
+      /^Closed 1 long at the market/.test(thinSaid) && /realised after commission/.test(thinSaid) &&
+      /under its cost/.test(thinSaid) && !/Profit taken/i.test(thinSaid), thinSaid);
+    ok("the close it reports really was a loss after commission",
+      ex().held(thinD.id) === 0 &&
+      ex().history().some((h) => h.stock === thinD.id && h.kind === "profit" && h.pl < 0),
+      thinD.ticker + " held " + ex().held(thinD.id) + " \u00b7 " +
+        (ex().history().find((h) => h.stock === thinD.id) || {}).pl);
 
     const tookByButton = ex().history().filter((h) => h.kind === "profit" && h.by === "player");
     ok("every profit the buttons took is in the history",
