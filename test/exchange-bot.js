@@ -272,9 +272,28 @@ const act = async (action, extra) => {
         (green && w.getComputedStyle(green).color) + " / " + (red && w.getComputedStyle(red).color));
       ok("the tab row carries a History tab", !!doc.querySelector('#rift-bank-tabs [data-tab="history"]'),
         (doc.querySelector('#rift-bank-tabs [data-tab="history"]') || {}).textContent);
+      const botFills = ex().history().filter((h) => h.by === "bot");
+      ok("every auto-desk fill records the rule that made it",
+        botFills.every((h) => typeof h.kind === "string" && h.kind.length > 0),
+        botFills.length ? botFills.map((h) => h.kind).join(", ") : "no bot trade has closed in this run");
+      const rules = ex().bot().strats || {};
+      ok("the desk counts the rules it has traded",
+        Object.keys(rules).length >= 1 && Object.values(rules).every((n) => n > 0),
+        JSON.stringify(rules));
+      const ruleRow = histRows.find((r) => /trend|swing|momentum|breakout|news|mean reversion/.test(r.textContent));
+      ok("a completed auto-desk order shows its rule on the row",
+        botFills.length ? !!ruleRow : true,
+        ruleRow ? ruleRow.textContent.replace(/\s+/g, " ").trim().slice(0, 80) : "no bot trade has closed in this run");
       const exTab = doc.querySelector('#rift-bank-tabs [data-tab="exchange"]');
       if (exTab) { exTab.click(); await wait(250); }
       ok("the Exchange tab comes back with its switch", !!doc.querySelector("#rift-bank-list .rift-pl-row .rift-bot-btn"));
+      const mixHead = Array.from(doc.querySelectorAll("#rift-bank-list .rift-bot-sec"))
+        .find((h) => /What it has traded/.test(h.textContent));
+      const mixLine = mixHead && mixHead.nextElementSibling;
+      ok("the desk card lists the rules it has used",
+        !!mixLine && /trend|swing|momentum|breakout/.test(mixLine.textContent) && /\d/.test(mixLine.textContent),
+        mixLine && mixLine.textContent.trim().slice(0, 70));
+
     }
   }
 

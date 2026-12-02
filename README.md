@@ -776,16 +776,44 @@ orders — **buy limit**, **buy stop**, **sell limit** and **sell stop** — tha
 fill off the tape: a limit fills at its own price or better, a stop fills at the
 market the step it is touched, and the other leg of a bracket comes off the book
 the moment one leg fills. Beside the P/L counter the **Bot** switch hands the
-book to the auto-desk. It reads the phase the desk prints on every card and
-only trades a running-hot phase long (30-step average over the 80-step one) or
-a sliding phase short (the reverse): it enters on a stop just beyond the tape,
-risks at least 8% of the price — a round trip already costs about 4% in
-commission, so a tighter stop would only feed the fees — trails a sell stop
-under the best price it has seen (a buy stop over the worst, for a short),
-takes profit at 35%, and closes at market when the phase ends. It trades a fifth of the cash at a time, four positions at
-most. Switching it off pulls its working orders. Beside it, **Order history** opens a tab of every
-completed order — entry, exit, commission and the profit or loss, green when the
-trade made money and red when it lost — with the realised total at the top.
+book to the auto-desk, which runs eight rules off the same ninety-step tape and
+labels every trade with the rule that made it:
+
+- **trend** — long only in a running-hot phase with the 30-step average over the
+  80-step one, short only in a sliding phase with the reverse.
+- **breakout** — a new 40-step high (low) in the direction of the phase, and
+  only while sixty-step momentum still points that way.
+- **momentum** — the two strongest names over sixty steps get first refusal on
+  the long slots, the two weakest on the short slots.
+- **swing** — a pullback to the middle of the 40-step range inside a run (a
+  bounce inside a slide, for a short).
+- **news** — a headline shock that carries the tape to a new extreme is traded
+  in the direction of the shock, not faded.
+- **mean reversion** — in a quiet or correcting phase, a listing a tenth under
+  its 20-step mean is bought back to the mean (a tenth over, sold back to it),
+  because a smaller gap would not pay the commission.
+- **pairs** — two same-risk houses whose prices have drifted 3σ apart from their
+  own means keep the desk off the rich leg and out of the cheap one.
+- **carry** — the top-yield name near its payout takes 8% more size, and the
+  desk will not open a short into a payout it would owe.
+
+A stop just beyond the tape opens a trade, a sell stop trailed under the best
+price (a buy stop over the worst, for a short) and a 35% take-profit close it,
+and the desk risks at least 8% of the price — a round trip already costs about
+4% in commission, so a tighter stop would only feed the fees. Mean-reversion
+trades close at the mean or after 90 minutes, news trades when the headline
+window closes, and everything else at market when its phase ends. It trades an
+eighth of the cash at a time, three positions at most, and scales size down when
+the tape is wilder than usual. Switching it off pulls its working orders. Beside
+it, **Order history** opens a tab of every completed order — entry, exit,
+commission, the rule that made it and the profit or loss, green when the trade
+made money and red when it lost — with the realised total at the top.
+
+The article those rules come from lists thirty categories; the ones this market
+cannot express are not pretended here. Options and volatility straddles, forex,
+bonds, gold, macro and seasonality need instruments the Exchange does not list,
+index and sector rotation need an index, and scalping cannot survive a 4% round
+trip — that is why every rule above needs a move far larger than the fees.
 
 ## Gym
 
@@ -899,3 +927,12 @@ npm run sim          # 90 days x 4 logins, plus the exploit probes, then the rep
   sales, smuggling, drug market impact, gym comparison, job pay).
 - `sim/report.js` — writes `artifacts/economy-report.md` and a charted
   `artifacts/economy-report.html`.
+- `sim/botsweep.js` — the auto-desk sizing sweep: seeded six-hour sessions of
+  the real shim at a fixed start, equity sampled every game minute so a
+  drawdown cannot hide between samples, and net P/L per rule. `--configs`
+  takes `label=size:0.2,maxPositions:4` pairs and `--seeds` the tape seeds;
+  everything else (hours, sample seconds, start cash, shim path) is a flag too.
+
+```bash
+node sim/botsweep.js --seeds 1,2,3,4,5 --hours 6 --sample 60
+```

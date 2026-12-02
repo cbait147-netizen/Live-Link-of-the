@@ -1117,7 +1117,7 @@
   // One price step. The phase sets the drift, the risk grade sets how hard the
   // drift bites and how often news lands, being far above or below the listing
   // price pulls the stock back, and the company's own volatility sets the noise.
-  function stockStep(row, d) {
+  function stockStep(row, d, at) {
     var m = row.p / d.price;
     var risk = STOCK_RISK[d.risk] || STOCK_RISK.high;
     if (!(row.left > 0)) {
@@ -1137,18 +1137,22 @@
       shock = -(0.09 + Math.random() * 0.16);
       row.phase = "dip"; row.left = Math.round(8 * STOCK_PHASE_K);
       row.headline = d.name + ": " + STOCK_CRASHES[Math.floor(Math.random() * STOCK_CRASHES.length)] + ".";
+      row.newsAt = at || Date.now(); row.newsDir = -1;
     } else if (m < 0.7 && roll < news * 1.25) {
       shock = 0.09 + Math.random() * 0.15;
       row.phase = "boom"; row.left = Math.round(8 * STOCK_PHASE_K);
       row.headline = d.name + ": " + STOCK_SURGES[Math.floor(Math.random() * STOCK_SURGES.length)] + ".";
+      row.newsAt = at || Date.now(); row.newsDir = 1;
     } else if (roll < 0.014 * STOCK_DRIFT_K) {
       shock = 0.08 + Math.random() * 0.12;
       row.phase = "boom"; row.left = Math.round(8 * STOCK_PHASE_K);
       row.headline = d.name + ": " + STOCK_SURGES[Math.floor(Math.random() * STOCK_SURGES.length)] + ".";
+      row.newsAt = at || Date.now(); row.newsDir = 1;
     } else if (roll > 1 - 0.014 * STOCK_DRIFT_K) {
       shock = -(0.1 + Math.random() * 0.16);
       row.phase = "dip"; row.left = Math.round(8 * STOCK_PHASE_K);
       row.headline = d.name + ": " + STOCK_CRASHES[Math.floor(Math.random() * STOCK_CRASHES.length)] + ".";
+      row.newsAt = at || Date.now(); row.newsDir = -1;
     }
 
     var noise = (Math.random() - 0.5) * 2 * d.vol * STOCK_NOISE_K;
@@ -1196,7 +1200,7 @@
     }
     for (var k = 0; k < steps; k++) {
       x.at += STOCK_STEP_MS;
-      for (var i = 0; i < STOCKS.length; i++) stockStep(x.rows[STOCKS[i].id], STOCKS[i]);
+      for (var i = 0; i < STOCKS.length; i++) stockStep(x.rows[STOCKS[i].id], STOCKS[i], x.at);
       stockOrdersRun(s, x, x.at);
       stockBotRun(s, x, x.at);
     }
@@ -1237,10 +1241,12 @@
      and it will take the other side of a short. A buy limit waits under the
      tape, a buy stop triggers over it, a sell limit waits over it and a sell
      stop triggers under it; a sell order can open a short instead of closing
-     a long, and a buy can cover one. On top of that sits the auto-desk, which
-     trades a 9/21 moving-average trend: it enters on a breakout stop, risks a
-     fifth of the cash a trade, and brackets the position with an ATR stop and
-     a wider ATR target, re-placing both legs as the stop trails. */
+     a long, and a buy can cover one. On top of that sits the auto-desk: eight
+     rules off one ninety-step tape — trend, breakout, momentum rotation, swing
+     pullbacks, news follow-through, mean reversion, a pairs filter and a
+     dividend carry tilt — each labelled on the trade it makes, entering on a
+     stop just beyond the tape and bracketing the position with a trailed stop
+     and a take-profit. */
   var STOCK_MARGIN = 0.30;        // cash behind a short before it may open
   var STOCK_ORDERS_MAX = 24;      // working orders the desk holds at once
   var STOCK_ORDER_LABEL = {
@@ -1249,8 +1255,8 @@
   };
   var STOCK_BOT = {
     fast: 30, slow: 80, every: 30,  // slow averages and one pass every 30 steps
-    size: 0.2,                      // a fifth of the cash (or equity) a trade
-    maxPositions: 4,
+    size: 0.12,                     // an eighth of the cash (or equity) a trade
+    maxPositions: 3,
     // A one-second tape's average move is a fifth of a percent, so an ATR-sized
     // stop would sit inside the noise while the round trip costs about four
     // percent. The desk therefore risks at least eight percent of the price,
@@ -1258,7 +1264,13 @@
     // the trade has seen, which keeps the winners big enough to pay the
     // commission on the many small stops that a trend system takes.
     stopPct: 0.12, minRiskPct: 0.08, stopAtr: 4,
-    targetPct: 0.35, breakPct: 0.004
+    targetPct: 0.35, breakPct: 0.004,
+    carryMs: 20 * 60 * 1000,       // buy the top yield this close to the payout
+    carryHoldMs: 25 * 60 * 1000,   // and hold through it
+    newsMs: 10 * 60 * 1000,        // how long a headline is worth fading
+    meanMs: 90 * 60 * 1000,
+    pairMs: 120 * 60 * 1000,
+    pairSigma: 3
   };
 
   function stockSma(hist, n) {
@@ -1306,7 +1318,8 @@
       id: uid("fill"), stock: r.stock, ticker: d ? d.ticker : "", name: d ? d.name : "",
       side: r.side === "short" ? "short" : "long", qty: r.qty,
       entry: cents2(r.entry), exit: cents2(r.exitPrice), pl: cents2(r.pl),
-      fee: cents2(r.fee || 0), by: r.by === "bot" ? "bot" : "player", at: Date.now()
+      fee: cents2(r.fee || 0), by: r.by === "bot" ? "bot" : "player",
+      kind: r.kind || "manual", at: Date.now()
     });
     if (x.history.length > 60) x.history.length = 60;
     if (r.by === "bot") {
@@ -1315,7 +1328,7 @@
     }
   }
 
-  function stockLongSell(s, d, row, qty, note, by) {
+  function stockLongSell(s, d, row, qty, note, by, kind) {
     var x = exchangeOf(s), h = x.shares[d.id], held = h ? h.qty : 0;
     if (!(held > 0)) return null;
     if (!(qty > 0) || qty > held) qty = held;
@@ -1324,7 +1337,7 @@
     var avg = h.cost / held;
     s.player.cash = Math.round((s.player.cash + net) * 100) / 100;
     stockHistoryPush(s, { stock: d.id, side: "long", qty: qty, entry: avg,
-      exitPrice: row.p, pl: net - avg * qty, fee: fee, by: by });
+      exitPrice: row.p, pl: net - avg * qty, fee: fee, by: by, kind: kind });
     h.qty -= qty;
     h.cost = h.qty > 0 ? Math.round((h.cost - avg * qty) * 100) / 100 : 0;
     if (h.qty <= 0) delete x.shares[d.id];
@@ -1348,7 +1361,7 @@
     return { qty: qty, price: row.p, fee: fee, net: net };
   }
 
-  function stockShortCover(s, d, row, qty, note, by) {
+  function stockShortCover(s, d, row, qty, note, by, kind) {
     var x = exchangeOf(s), sh = x.shorts[d.id];
     if (!sh || !(sh.qty > 0)) return null;
     if (!(qty > 0) || qty > sh.qty) qty = sh.qty;
@@ -1358,7 +1371,7 @@
     var pl = Math.round(((sh.entry - row.p) * qty - fee) * 100) / 100;
     s.player.cash = Math.round((s.player.cash - total) * 100) / 100;
     stockHistoryPush(s, { stock: d.id, side: "short", qty: qty, entry: sh.entry,
-      exitPrice: row.p, pl: pl, fee: fee, by: by });
+      exitPrice: row.p, pl: pl, fee: fee, by: by, kind: kind });
     sh.qty -= qty;
     if (sh.qty <= 0) delete x.shorts[d.id];
     logEvent(s, "money", "Exchange: covered " + qty + " " + d.ticker + " at " + fmt(row.p) + " — " +
@@ -1372,7 +1385,7 @@
       id: o.id, stock: o.stock, ticker: d ? d.ticker : "", name: d ? d.name : "",
       type: o.type, label: STOCK_ORDER_LABEL[o.type] || o.type,
       qty: o.qty, price: o.price, cover: !!o.cover, short: !!o.short,
-      by: o.by || "player", group: o.group || "", placedAt: o.at || 0
+      by: o.by || "player", group: o.group || "", kind: o.kind || "trend", placedAt: o.at || 0
     };
   }
 
@@ -1382,7 +1395,7 @@
     var order = {
       id: uid("ord"), stock: o.stock, type: o.type, qty: Math.floor(o.qty),
       price: Math.round(o.price * 100) / 100, cover: !!o.cover, short: !!o.short,
-      by: o.by || "player", group: o.group || "", at: Date.now()
+      by: o.by || "player", group: o.group || "", kind: o.kind || "trend", at: Date.now()
     };
     x.orders.push(order);
     if (order.by === "bot" && x.bot) {
@@ -1411,9 +1424,9 @@
       if (!hit) continue;
       var at = { p: fill }, done = null, note = STOCK_ORDER_LABEL[o.type] || o.type;
       if (o.type === "buy_limit" || o.type === "buy_stop") {
-        done = o.cover ? stockShortCover(s, d, at, o.qty, note, o.by) : stockLongBuy(s, d, at, o.qty, note);
+        done = o.cover ? stockShortCover(s, d, at, o.qty, note, o.by, o.kind) : stockLongBuy(s, d, at, o.qty, note);
       } else {
-        done = o.short ? stockShortOpen(s, d, at, o.qty, note) : stockLongSell(s, d, at, o.qty, note, o.by);
+        done = o.short ? stockShortOpen(s, d, at, o.qty, note) : stockLongSell(s, d, at, o.qty, note, o.by, o.kind);
       }
       if (!done) {
         if (o.by === "player") {
@@ -1430,6 +1443,15 @@
           b.trades = (b.trades || 0) + 1;
           b.used = b.used || {};
           b.used[o.type] = 1;
+          var opened = null;
+          if ((o.type === "buy_stop" || o.type === "buy_limit") && !o.cover) opened = x.shares[o.stock];
+          if ((o.type === "sell_stop" || o.type === "sell_limit") && o.short) opened = x.shorts[o.stock];
+          if (opened) {
+            opened.kind = o.kind || "trend";
+            opened.at = now;
+            b.strats = b.strats || {};
+            b.strats[opened.kind] = (b.strats[opened.kind] || 0) + 1;
+          }
           b.last = { text: (o.type.indexOf("buy") === 0 ? "Bought " : "Sold ") + done.qty + " " + d.ticker +
             " at " + fmt(fill) + " · " + note, at: now };
         }
@@ -1453,11 +1475,166 @@
     x.orders = keep;
   }
 
-  // The auto-desk. Every pass it reads the tape for each listing: a fast
-  // average over the slow one is an uptrend, under it a downtrend. A flat
-  // book enters on a stop just beyond the tape, a long is bracketed by a sell
-  // stop under it and a sell limit over it, a short by a buy stop over it and
-  // a buy limit under it, and a trend that turns closes the trade at market.
+  // Every strategy reads the same ninety steps: averages, a Bollinger
+  // z-score, an RSI, the forty-step channel and the sixty-step momentum.
+  function stockIndicators(hist) {
+    var n = hist.length, last = hist[n - 1], i;
+    var k = Math.min(20, n), mean = 0;
+    for (i = n - k; i < n; i++) mean += hist[i];
+    mean /= k;
+    var varSum = 0;
+    for (i = n - k; i < n; i++) varSum += (hist[i] - mean) * (hist[i] - mean);
+    var sd = Math.sqrt(varSum / k) || last * 0.005;
+    var m = Math.min(14, n - 1), gains = 0, losses = 0;
+    for (i = n - m; i < n; i++) {
+      var ch = hist[i] - hist[i - 1];
+      if (ch > 0) gains += ch; else losses -= ch;
+    }
+    var w = Math.min(40, n), hi = -Infinity, lo = Infinity;
+    for (i = n - w; i < n; i++) { if (hist[i] > hi) hi = hist[i]; if (hist[i] < lo) lo = hist[i]; }
+    return {
+      price: last, mean: mean, sd: sd, z: (last - mean) / sd,
+      rsi: losses > 0 ? 100 - 100 / (1 + gains / losses) : 100,
+      high: hi, low: lo,
+      pullback: hi > lo ? (last - lo) / (hi - lo) : 0.5,
+      fast: stockSma(hist, Math.min(STOCK_BOT.fast, n)),
+      slow: stockSma(hist, Math.min(STOCK_BOT.slow, n)),
+      atr: stockAtrPct(hist, 14) * last
+    };
+  }
+
+  // What the whole market is saying: the momentum leaders and laggards, the
+  // best dividend yields, and the widest market-neutral pair among same-risk
+  // houses whose prices have drifted apart against their own means.
+  function stockBotContext(s, x, now) {
+    var i, j, d, row, hist, roc = [], yields = [], yieldRank = {};
+    for (i = 0; i < STOCKS.length; i++) {
+      d = STOCKS[i]; row = x.rows[d.id]; hist = row.hist;
+      if (hist.length > 61) {
+        roc.push({ id: d.id, v: (hist[hist.length - 1] - hist[hist.length - 61]) / hist[hist.length - 61] });
+      }
+      yields.push({ id: d.id, v: d.div / row.p });
+    }
+    roc.sort(function (p, q) { return q.v - p.v; });
+    yields.sort(function (p, q) { return q.v - p.v; });
+    for (i = 0; i < yields.length; i++) yieldRank[yields[i].id] = i;
+    var ctx = {
+      best: roc.slice(0, 2).map(function (r) { return r.id; }),
+      worst: roc.slice(-2).map(function (r) { return r.id; }),
+      yieldRank: yieldRank,
+      divIn: (x.divAt + DAY) - now,
+      pair: null,
+      pairZ: 0
+    };
+    for (i = 0; i < STOCKS.length; i++) {
+      for (j = i + 1; j < STOCKS.length; j++) {
+        var a = STOCKS[i], b = STOCKS[j];
+        if (a.risk !== b.risk) continue;
+        var ha = x.rows[a.id].hist, hb = x.rows[b.id].hist;
+        if (ha.length < 62 || hb.length < 62) continue;
+        var ma = 0, mb = 0, k;
+        for (k = ha.length - 60; k < ha.length; k++) { ma += ha[k]; mb += hb[k]; }
+        ma /= 60; mb /= 60;
+        var spread = [], sum = 0;
+        for (k = ha.length - 60; k < ha.length; k++) {
+          var v = ha[k] / ma - hb[k] / mb;
+          spread.push(v); sum += v;
+        }
+        var avg = sum / spread.length, varSum = 0;
+        for (k = 0; k < spread.length; k++) varSum += (spread[k] - avg) * (spread[k] - avg);
+        var sd = Math.sqrt(varSum / spread.length) || 1;
+        var z = (spread[spread.length - 1] - avg) / sd;
+        if (Math.abs(z) >= STOCK_BOT.pairSigma && Math.abs(z) > Math.abs(ctx.pairZ)) {
+          ctx.pairZ = z;
+          ctx.pair = { long: z > 0 ? b.id : a.id, short: z > 0 ? a.id : b.id, z: z };
+        }
+      }
+    }
+    return ctx;
+  }
+
+  // The strategies, in the order the desk prefers them. Each returns the side,
+  // the rule that fired, and whether it is a market entry or a stop entry.
+  function stockBotSignal(d, row, ind, ctx, now) {
+    // News: trade the shock with the tape, not against it. The headline sets
+    // the phase, so this is an early entry into the move it started.
+    if (row.newsAt && now - row.newsAt <= STOCK_BOT.newsMs && row.newsDir) {
+      var withRun = row.newsDir > 0
+        ? row.phase === "boom" && ind.fast >= ind.slow * 0.995 && ind.price >= ind.high
+        : row.phase === "dip" && ind.fast <= ind.slow * 1.005 && ind.price <= ind.low;
+      if (withRun) {
+        return { side: row.newsDir > 0 ? "long" : "short", kind: "news",
+          why: "trading the headline " + (row.newsDir > 0 ? "surge" : "crash") + " once it confirms" };
+      }
+    }
+    // Mean reversion in a range. The move back to the mean has to be worth
+    // more than the commission both ways, so only a real displacement counts.
+    if (row.phase === "accumulation" || row.phase === "correction") {
+      if (ind.z <= -1.6 && row.p <= ind.mean * 0.9) {
+        return { side: "long", kind: "meanrev", market: true, why: "a tenth under the 20-step mean" };
+      }
+      if (ind.z >= 1.6 && row.p >= ind.mean * 1.1) {
+        return { side: "short", kind: "meanrev", market: true, why: "a tenth over the 20-step mean" };
+      }
+    }
+    if (row.phase === "boom" && ind.fast > ind.slow) {
+      if (ctx.pair && ctx.pair.short === d.id) return null;
+      // a breakout is only worth the commission if the name is not already
+      // rolling over; momentum rank decides which leader gets the slot
+      if (ind.price >= ind.high && ind.roc >= 0) return { side: "long", kind: "breakout", why: "breaking the 40-step high" };
+      if (ctx.best.indexOf(d.id) !== -1) {
+        return { side: "long", kind: "momentum", why: "strongest 60-step momentum in the city" };
+      }
+      if (ind.pullback >= 0.2 && ind.pullback <= 0.55) {
+        return { side: "long", kind: "swing", why: "buying a pullback inside the run" };
+      }
+      return { side: "long", kind: "trend", why: "uptrend in a running-hot phase" };
+    }
+    if (row.phase === "dip" && ind.fast < ind.slow) {
+      // Carry works as a filter here rather than a trade: a payout does not
+      // pay for the commission, but shorting into one is paying it twice.
+      if (ctx.divIn > 0 && ctx.divIn <= STOCK_BOT.carryMs && (ctx.yieldRank[d.id] || 99) <= 2) return null;
+      if (ctx.pair && ctx.pair.long === d.id) return null;
+      if (ind.price <= ind.low && ind.roc <= 0) return { side: "short", kind: "breakout", why: "breaking the 40-step low" };
+      if (ctx.worst.indexOf(d.id) !== -1) {
+        return { side: "short", kind: "momentum", why: "weakest 60-step momentum in the city" };
+      }
+      if (ind.pullback >= 0.45 && ind.pullback <= 0.8) {
+        return { side: "short", kind: "swing", why: "selling a bounce inside the slide" };
+      }
+      return { side: "short", kind: "trend", why: "downtrend in a sliding phase" };
+    }
+    return null;
+  }
+
+  // How each rule is closed: a trailing stop and a take-profit for the trend
+  // family, the mean for a mean-reversion trade, a short clock for a news
+  // fade, and the payout for a dividend capture.
+  function stockBotBracket(s, d, row, ind, side, qty, entry, best, kind, group) {
+    var p = row.p, risk = Math.max(p * STOCK_BOT.minRiskPct, ind.atr * STOCK_BOT.stopAtr);
+    if (side === "long") {
+      var stopPct = kind === "meanrev" ? 0.10 : kind === "news" ? 0.05 : kind === "carry" ? 0.06 : STOCK_BOT.stopPct;
+      var target = kind === "meanrev" ? Math.max(entry * 1.02, ind.mean)
+        : entry * (1 + STOCK_BOT.targetPct);
+      var stopL = Math.round(Math.max(entry * (1 - stopPct), best - risk) * 100) / 100;
+      var targetL = Math.round(Math.max(target, p + risk) * 100) / 100;
+      stockOrderPush(s, { stock: d.id, type: "sell_stop", qty: qty, price: stopL, group: group, by: "bot", kind: kind });
+      stockOrderPush(s, { stock: d.id, type: "sell_limit", qty: qty, price: targetL, group: group, by: "bot", kind: kind });
+      return;
+    }
+    var stopPctS = kind === "meanrev" ? 0.10 : kind === "news" ? 0.05 : STOCK_BOT.stopPct;
+    var targetS = kind === "meanrev" ? Math.min(entry * 0.98, ind.mean)
+      : entry * (1 - STOCK_BOT.targetPct);
+    var stopS = Math.round(Math.min(entry * (1 + stopPctS), best + risk) * 100) / 100;
+    var targetS2 = Math.round(Math.min(targetS, p - risk) * 100) / 100;
+    stockOrderPush(s, { stock: d.id, type: "buy_stop", qty: qty, price: stopS, cover: true, group: group, by: "bot", kind: kind });
+    stockOrderPush(s, { stock: d.id, type: "buy_limit", qty: qty, price: targetS2, cover: true, group: group, by: "bot", kind: kind });
+  }
+
+  // The auto-desk. Every pass it prices the market, manages what it holds by
+  // the rule that opened it, then looks for a new trade: dividend carry, a
+  // headline fade, mean reversion in a range, trend, breakout, momentum,
+  // swing pullback, or a market-neutral pair.
   function stockBotRun(s, x, now) {
     var b = x.bot;
     if (!b || !b.on) return;
@@ -1466,70 +1643,104 @@
     var id, open = 0, cash = s.player.cash, equity = s.player.cash + exchangeValue(s);
     for (id in x.shares) if (x.shares[id] && x.shares[id].qty > 0) open++;
     for (id in x.shorts) if (x.shorts[id] && x.shorts[id].qty > 0) open++;
+    var ctx = stockBotContext(s, x, now);
 
-    for (var i = 0; i < STOCKS.length; i++) {
-      var d = STOCKS[i], row = x.rows[d.id], hist = row.hist;
+    // momentum rotation: the strongest and weakest names get first refusal on
+    // the slots, which is what makes this a rotation rather than a stock pick
+    var order = STOCKS.slice().sort(function (p, q) {
+      var hp = x.rows[p.id].hist, hq = x.rows[q.id].hist;
+      var rp = hp.length > 61 ? hp[hp.length - 1] / hp[hp.length - 61] : 1;
+      var rq = hq.length > 61 ? hq[hq.length - 1] / hq[hq.length - 61] : 1;
+      return rq - rp;
+    });
+    for (var i = 0; i < order.length; i++) {
+      var d = order[i], row = x.rows[d.id], hist = row.hist;
       if (!row || hist.length < STOCK_BOT.slow + 3) continue;
-      var fast = stockSma(hist, STOCK_BOT.fast), slow = stockSma(hist, STOCK_BOT.slow);
-      var atr = Math.max(row.p * 0.004, stockAtrPct(hist, 14) * row.p);
+      var ind = stockIndicators(hist);
       var longH = x.shares[d.id], sh = x.shorts[d.id];
       var heldQty = longH ? longH.qty : 0, shortQty = sh ? sh.qty : 0;
+      var kind = heldQty > 0 ? (longH.kind || "trend") : shortQty > 0 ? (sh.kind || "trend") : "";
       var group = "bot-" + d.id;
       stockBotClear(s, group);
-
-      var risk = Math.max(row.p * STOCK_BOT.minRiskPct, atr * STOCK_BOT.stopAtr);
+      var age = now - ((longH && longH.at) || (sh && sh.at) || now);
 
       if (heldQty > 0) {
-        // The phase is the desk's own read of the market, printed on every card,
-        // and the trade lives exactly as long as it does.
         longH.peak = Math.max(longH.peak || 0, row.p);
-        if (row.phase !== "boom") {
-          var sold = stockLongSell(s, d, row, heldQty, "auto regime exit", "bot");
-          if (sold && b) { b.trades = (b.trades || 0) + 1; b.last = { text: "Sold " + sold.qty + " " + d.ticker + " at " + fmt(sold.price) + " · the run ended", at: now }; }
+        var exitL = "";
+        if (kind === "trend" || kind === "breakout" || kind === "swing" || kind === "momentum") {
+          if (row.phase !== "boom") exitL = "the run ended";
+        } else if (kind === "pairs") {
+          if (Math.abs(ctx.pairZ) < 0.6) exitL = "the pair converged";
+          else if (age > STOCK_BOT.pairMs) exitL = "the pair timed out";
+        } else if (kind === "meanrev") {
+          if (row.p >= ind.mean) exitL = "back at the mean";
+          else if (age > STOCK_BOT.meanMs) exitL = "the reversion timed out";
+        } else if (kind === "news") {
+          if (age > STOCK_BOT.newsMs) exitL = "the headline faded";
+        } else if (kind === "carry") {
+          if (age > STOCK_BOT.carryHoldMs) exitL = "dividend captured";
+        }
+        if (exitL) {
+          var sold = stockLongSell(s, d, row, heldQty, exitL, "bot", kind);
+          if (sold) b.last = { text: "Sold " + sold.qty + " " + d.ticker + " at " + fmt(sold.price) + " · " + exitL, at: now };
           continue;
         }
-        var entryL = longH.cost / heldQty;
-        var stopL = Math.round(Math.max(entryL * (1 - STOCK_BOT.stopPct), longH.peak - risk) * 100) / 100;
-        var targetL = Math.round(Math.max(entryL * (1 + STOCK_BOT.targetPct), row.p + risk * 2.5) * 100) / 100;
-        stockOrderPush(s, { stock: d.id, type: "sell_stop", qty: heldQty, price: stopL, group: group, by: "bot" });
-        stockOrderPush(s, { stock: d.id, type: "sell_limit", qty: heldQty, price: targetL, group: group, by: "bot" });
+        stockBotBracket(s, d, row, ind, "long", heldQty, longH.cost / heldQty, longH.peak, kind, group);
         continue;
       }
 
       if (shortQty > 0) {
         sh.trough = Math.min(sh.trough || Infinity, row.p);
-        if (row.phase !== "dip") {
-          var covered = stockShortCover(s, d, row, shortQty, "auto regime exit", "bot");
-          if (covered && b) { b.trades = (b.trades || 0) + 1; b.last = { text: "Covered " + covered.qty + " " + d.ticker + " at " + fmt(covered.price) + " · the slide ended", at: now }; }
+        var exitS = "";
+        if (kind === "trend" || kind === "breakout" || kind === "swing" || kind === "momentum") {
+          if (row.phase !== "dip") exitS = "the slide ended";
+        } else if (kind === "pairs") {
+          if (Math.abs(ctx.pairZ) < 0.6) exitS = "the pair converged";
+          else if (age > STOCK_BOT.pairMs) exitS = "the pair timed out";
+        } else if (kind === "meanrev") {
+          if (row.p <= ind.mean) exitS = "back at the mean";
+          else if (age > STOCK_BOT.meanMs) exitS = "the reversion timed out";
+        } else if (kind === "news") {
+          if (age > STOCK_BOT.newsMs) exitS = "the headline faded";
+        }
+        if (exitS) {
+          var covered = stockShortCover(s, d, row, shortQty, exitS, "bot", kind);
+          if (covered) b.last = { text: "Covered " + covered.qty + " " + d.ticker + " at " + fmt(covered.price) + " · " + exitS, at: now };
           continue;
         }
-        var entryS = sh.entry;
-        var stopS = Math.round(Math.min(entryS * (1 + STOCK_BOT.stopPct), sh.trough + risk) * 100) / 100;
-        var targetS = Math.round(Math.min(entryS * (1 - STOCK_BOT.targetPct), row.p - risk * 2.5) * 100) / 100;
-        stockOrderPush(s, { stock: d.id, type: "buy_stop", qty: shortQty, price: stopS, cover: true, group: group, by: "bot" });
-        stockOrderPush(s, { stock: d.id, type: "buy_limit", qty: shortQty, price: targetS, cover: true, group: group, by: "bot" });
+        stockBotBracket(s, d, row, ind, "short", shortQty, sh.entry, sh.trough, kind, group);
         continue;
       }
 
-      // A flat book only takes a side the desk is already calling: long in a
-      // running-hot phase with the fast average over the slow, short in a slide
-      // with it under. Quiet and correcting phases are left alone.
       if (open >= STOCK_BOT.maxPositions) continue;
-      if (fast > slow && row.phase === "boom") {
-        var qtyL = Math.floor((cash * STOCK_BOT.size) / (row.p * (1 + (d.fee || STOCK_FEE))));
-        if (qtyL > 0) {
-          stockOrderPush(s, { stock: d.id, type: "buy_stop", qty: Math.min(qtyL, STOCK_MAX_ORDER),
-            price: Math.round(row.p * (1 + STOCK_BOT.breakPct) * 100) / 100, group: group, by: "bot" });
-          open++;
-        }
-      } else if (fast < slow && row.phase === "dip") {
-        var qtyS = Math.floor((equity * STOCK_BOT.size) / row.p);
-        if (qtyS > 0 && cash >= Math.round(row.p * qtyS * STOCK_MARGIN)) {
-          stockOrderPush(s, { stock: d.id, type: "sell_stop", qty: Math.min(qtyS, STOCK_MAX_ORDER), short: true,
-            price: Math.round(row.p * (1 - STOCK_BOT.breakPct) * 100) / 100, group: group, by: "bot" });
-          open++;
-        }
+      var sig = stockBotSignal(d, row, ind, ctx, now);
+      if (!sig) continue;
+      // volatility-scaled sizing: a quiet tape takes full size, a wild one less
+      var volScale = clamp(0.0025 / Math.max(0.0008, stockAtrPct(hist, 40)), 0.7, 1.15);
+      var carryTilt = sig.side === "long" && ctx.divIn <= STOCK_BOT.carryMs && (ctx.yieldRank[d.id] || 99) <= 2 ? 1.08 : 1;
+      var budget = (sig.side === "long" ? cash : equity) * STOCK_BOT.size * volScale * carryTilt;
+      var qty = Math.floor(budget / (row.p * (1 + (d.fee || STOCK_FEE))));
+      if (!(qty > 0)) continue;
+      qty = Math.min(qty, STOCK_MAX_ORDER);
+      if (sig.side === "short" && cash < Math.round(row.p * qty * STOCK_MARGIN)) continue;
+      if (sig.market) {
+        var got = sig.side === "long" ? stockLongBuy(s, d, row, qty, sig.why) : stockShortOpen(s, d, row, qty, sig.why);
+        if (!got) continue;
+        var pos = sig.side === "long" ? x.shares[d.id] : x.shorts[d.id];
+        if (pos) { pos.kind = sig.kind; pos.at = now; }
+        b.strats = b.strats || {};
+        b.strats[sig.kind] = (b.strats[sig.kind] || 0) + 1;
+        b.trades = (b.trades || 0) + 1;
+        b.last = { text: sig.why + " · bought " + got.qty + " " + d.ticker + " at " + fmt(row.p), at: now };
+        open++;
+        continue;
       }
+      var placed = stockOrderPush(s, {
+        stock: d.id, type: sig.side === "long" ? "buy_stop" : "sell_stop", qty: qty,
+        price: Math.round(row.p * (1 + (sig.side === "long" ? STOCK_BOT.breakPct : -STOCK_BOT.breakPct)) * 100) / 100,
+        short: sig.side === "short", group: group, by: "bot", kind: sig.kind
+      });
+      if (placed) open++;
     }
   }
 
@@ -1558,7 +1769,7 @@
     return {
       on: !!b.on, fast: STOCK_BOT.fast, slow: STOCK_BOT.slow, size: STOCK_BOT.size,
       maxPositions: STOCK_BOT.maxPositions, margin: STOCK_MARGIN,
-      trades: b.trades || 0, wins: b.wins || 0, used: b.used || {}, last: b.last || null,
+      trades: b.trades || 0, wins: b.wins || 0, used: b.used || {}, strats: b.strats || {}, last: b.last || null,
       cash: s.player.cash, equity: Math.round(s.player.cash + exchangeValue(s)),
       shortPl: shortPl, positions: positions, orders: orders
     };
@@ -5584,7 +5795,7 @@
       var avg = h.cost / held;
       s.player.cash = Math.round(s.player.cash + net);
       stockHistoryPush(s, { stock: d.id, side: "long", qty: qty, entry: avg,
-        exitPrice: row.p, pl: net - avg * qty, fee: fee, by: "player" });
+        exitPrice: row.p, pl: net - avg * qty, fee: fee, by: "player", kind: "manual" });
       h.qty -= qty;
       h.cost = h.qty > 0 ? Math.round((h.cost - avg * qty) * 100) / 100 : 0;
       if (h.qty <= 0) delete x.shares[d.id];
@@ -5682,7 +5893,7 @@
         b.last = { text: "Auto-desk paused. Its working orders were pulled.", at: Date.now() };
       } else {
         b.step = 0;
-        b.last = { text: "Auto-desk on: trend " + STOCK_BOT.fast + "/" + STOCK_BOT.slow + ", " + Math.round(STOCK_BOT.size * 100) + "% a trade.", at: Date.now() };
+        b.last = { text: "Auto-desk on: eight rules, " + STOCK_BOT.fast + "/" + STOCK_BOT.slow + " trend, " + Math.round(STOCK_BOT.size * 100) + "% a trade.", at: Date.now() };
         logEvent(s, "info", "Rift Exchange: the auto-desk is trading for you.");
       }
       return { on: b.on };
@@ -6999,6 +7210,11 @@
     "</div>";
   }
 
+  var RIFT_RULE = {
+    trend: "trend", breakout: "breakout", momentum: "momentum", swing: "swing",
+    meanrev: "mean reversion", news: "news", pairs: "pairs", carry: "carry", manual: "by hand"
+  };
+
   // Every closed trade, newest first: the entry, the exit, and the profit or
   // loss after the broker's cut, green when it made money and red when it lost.
   function historyTab(s) {
@@ -7034,6 +7250,7 @@
         '<div class="row-main">' +
           '<div class="row-title">' + esc(r.name || r.ticker) + ' <span class="tag">' + esc(r.ticker) + "</span> " +
             '<span class="tag">' + (r.side === "short" ? "short" : "long") + "</span> " +
+            (r.kind && r.kind !== "manual" ? '<span class="tag">' + esc(RIFT_RULE[r.kind] || r.kind) + "</span> " : "") +
             '<span class="' + (up ? "rift-gain" : "tag is-bad") + '">' + (up ? "+" : "\u2212") + money(Math.abs(r.pl || 0)) + "</span></div>" +
           '<div class="row-meta">' + r.qty + " shares \u00b7 opened at " + cents(r.entry) + " \u00b7 closed at " + cents(r.exit) +
             " \u00b7 commission " + cents(r.fee) + (r.by === "bot" ? " \u00b7 auto-desk" : "") +
@@ -7064,16 +7281,21 @@
         " at " + cents(o.price) + (o.by === "bot" ? ' <span class="rift-bot-src">auto</span>' : ' <span class="rift-bot-src">yours</span>') + "</div>";
     }
     if (!orders) orders = '<div class="rift-bot-line muted small">No working orders.</div>';
+    var mix = "", ks = Object.keys(b.strats || {}).sort(function (p, q) { return b.strats[q] - b.strats[p]; });
+    for (i = 0; i < ks.length; i++) mix += (mix ? " \u00b7 " : "") + esc(RIFT_RULE[ks[i]] || ks[i]) + " " + b.strats[ks[i]];
+    if (!mix) mix = "none yet";
     return '<div class="rift-bot-box">' +
       '<div class="rift-bot-line"><strong>Auto-desk</strong> ' +
         (b.on ? '<span class="tag rift-bot-live">working</span>' : '<span class="tag">paused</span>') +
         " \u00b7 trend " + b.fast + "/" + b.slow + " \u00b7 " + Math.round(b.size * 100) + "% a trade \u00b7 " + b.trades + " fills</div>" +
       '<div class="rift-bot-line">Cash ' + money(b.cash) + " \u00b7 equity " + money(b.equity) +
         (b.shortPl ? " \u00b7 shorts " + (b.shortPl >= 0 ? "+" : "\u2212") + money(Math.abs(b.shortPl)) : "") + "</div>" +
+      '<div class="rift-bot-sec">What it has traded</div>' +
+      '<div class="rift-bot-line">' + mix + "</div>" +
       '<div class="rift-bot-sec">Positions</div>' + rows +
       '<div class="rift-bot-sec">Working orders</div>' + orders +
       (b.last ? '<div class="rift-bot-line muted small">Last: ' + esc(b.last.text) + "</div>" : "") +
-      '<div class="rift-bot-line muted small">It only trades a running-hot phase long and a sliding one short: a buy stop over the tape opens the trade, a sell stop trailed under the best price and a sell limit far above it close it (a buy stop and a buy limit to cover a short). It risks at least 8% of the price and takes profit at 35%, because a round trip costs about 4% in commission and the stops have to be wide enough to sit outside the noise.</div>' +
+      '<div class="rift-bot-line muted small">Eight rules share the book, each labelled on the trade: trend (a running-hot phase long, a sliding one short, 30-step average over the 80), breakout (a new 40-step high or low with momentum behind it), momentum (the strongest or weakest names over sixty steps get the slot first), swing (a pullback to the middle of the range inside a run), news (a headline shock traded to a new extreme, not faded), mean reversion (a tenth off the 20-step mean in a quiet market, back to the mean), pairs (a 3\u03c3 spread between same-risk houses keeps the desk off the rich leg and out of the cheap one) and carry (more size in the top yield near a payout, and no short into one). A stop just beyond the tape opens a trade, a trailed stop and a 35% take-profit close it, and it risks at least 8% of the price because a round trip costs about 4% in commission.</div>' +
     "</div>";
   }
 
