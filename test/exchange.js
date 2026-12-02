@@ -109,6 +109,7 @@ const DESK = ["APLX", "MCRS", "GOGL", "AMZNX", "METO", "TSLO", "NVDO", "TSMX", "
   // ------------------------------------------------------------------- prices
   const seen = [];
   for (let i = 0; i < 6; i++) { await advance(6 * HOUR); seen.push(...ex().list().map((x) => x.price)); }
+  ok("the desk reprices every second", ex().stepMs === 1000, ex().stepMs + "ms a step");
   ok("prices actually move when time passes", seen.some((p) => p !== list[0].price), "steps: " + seen.length);
   ok("prices never leave the bounds their listing declares",
     ex().list().every((x) => x.price >= x.min && x.price <= x.max),
@@ -117,8 +118,10 @@ const DESK = ["APLX", "MCRS", "GOGL", "AMZNX", "METO", "TSLO", "NVDO", "TSMX", "
     ex().list().every((x) => x.hist.length <= 90 && x.hist.length >= 2),
     String(ex().list()[0].hist.length));
   ok("every phase is one the desk knows", ex().list().every((x) => !!ex().phases[x.phase]), ex().list()[0].phase);
-  ok("a phase reports how many steps it has left", ex().list().every((x) => x.left >= 0 && x.left <= 2640),
-    String(ex().list()[0].left));
+  // A phase runs for ten to twenty-one ten-minute windows, however long a step is.
+  const phaseCap = Math.round(22 * (10 * 60 * 1000) / ex().stepMs);
+  ok("a phase reports how many steps it has left", ex().list().every((x) => x.left >= 0 && x.left <= phaseCap),
+    String(ex().list()[0].left) + " of " + phaseCap);
 
   // A long absence is caught up in steps, never in one jump.
   await advance(30 * DAY);
@@ -172,12 +175,12 @@ const DESK = ["APLX", "MCRS", "GOGL", "AMZNX", "METO", "TSLO", "NVDO", "TSMX", "
     ok("the price pill carries the cents, not a rounded dollar",
       !!pricePill && /\$\d[\d,]*\.\d\d/.test(pricePill.textContent.trim()), pricePill && pricePill.textContent);
     // There is no manual refresh button any more: the open tab asks for a tick
-    // every five seconds, so the price box follows the clock on its own.
+    // every second, so the price box follows the clock on its own.
     const refreshBtn = doc.querySelector('#rift-bank-list [data-act="refresh"]');
     ok("the exchange has no manual refresh button", !refreshBtn);
     const beforePill = pricePill.textContent;
     clock += 2 * 60000;
-    await wait(6000);
+    await wait(3000);
     const afterPill = doc.querySelector("#rift-bank-list .rift-price");
     ok("the price box shows the new price after the tab's own refresh",
       !!afterPill && afterPill.textContent !== beforePill,
@@ -227,10 +230,11 @@ const DESK = ["APLX", "MCRS", "GOGL", "AMZNX", "METO", "TSLO", "NVDO", "TSMX", "
     const heldBefore = ex().held(d0.id);
     const priceNow = ex().list().find((x) => x.id === d0.id).price;
     const expectQty = Math.floor((st().player.cash * 0.25) / (priceNow * (1 + d0.fee)));
-    const buyBtn = doc.querySelector('#rift-bank-list [data-act="stockBuy"][data-stock="' + d0.id + '"][data-frac="0.25"]');
+    const buySel = '#rift-bank-list [data-act="stockBuy"][data-stock="' + d0.id + '"][data-frac="0.25"]';
+    const buyBtn = doc.querySelector(buySel);
     ok("the first listing has a quarter-cash buy button", !!buyBtn);
     if (buyBtn && !buyBtn.disabled) {
-      buyBtn.click();
+      (doc.querySelector(buySel) || buyBtn).click();
       await wait(400);
       const gotQty = ex().held(d0.id) - heldBefore;
       const plAfter = readPl();
@@ -248,20 +252,22 @@ const DESK = ["APLX", "MCRS", "GOGL", "AMZNX", "METO", "TSLO", "NVDO", "TSMX", "
       ok("a percentage order is not clipped by the desk's share cap",
         ex().maxOrder ? gotQty > ex().maxOrder || expectQty <= ex().maxOrder : true,
         gotQty + " bought, cap " + ex().maxOrder);
-      const sellBtn = doc.querySelector('#rift-bank-list [data-act="stockSell"][data-stock="' + d0.id + '"][data-frac="0.5"]');
+      const sellSel = '#rift-bank-list [data-act="stockSell"][data-stock="' + d0.id + '"][data-frac="0.5"]';
+      const sellBtn = doc.querySelector(sellSel);
       ok("the same card has a half-holding sell button", !!sellBtn && !sellBtn.disabled);
       if (sellBtn && !sellBtn.disabled) {
         const heldMid = ex().held(d0.id);
-        sellBtn.click();
+        (doc.querySelector(sellSel) || sellBtn).click();
         await wait(400);
         const sold = heldMid - ex().held(d0.id);
         ok("clicking sell 50% halves the holding",
           sold >= Math.floor(heldMid * 0.5) && sold <= Math.ceil(heldMid * 0.5),
           heldMid + " -> " + ex().held(d0.id));
-        const allBtn = doc.querySelector('#rift-bank-list [data-act="stockSell"][data-stock="' + d0.id + '"][data-frac="1"]');
+        const allSel = '#rift-bank-list [data-act="stockSell"][data-stock="' + d0.id + '"][data-frac="1"]';
+        const allBtn = doc.querySelector(allSel);
         ok("the same card has a sell-all button", !!allBtn && !allBtn.disabled);
         if (allBtn && !allBtn.disabled) {
-          allBtn.click();
+          (doc.querySelector(allSel) || allBtn).click();
           await wait(400);
           ok("clicking sell 100% clears what is left",
             ex().held(d0.id) === 0, "holding " + ex().held(d0.id));

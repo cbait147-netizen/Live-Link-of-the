@@ -1001,13 +1001,13 @@
      dividend once a game day. Buying and selling only move money between the
      pocket and the shares - the broker takes a cut each way - so the one
      thing the exchange creates is that dividend. */
-  var STOCK_STEP_MS = 5 * 1000;   // one price step every five seconds of real time
-  var STOCK_CATCHUP = 2880;       // steps replayed after a long absence (four hours)
+  var STOCK_STEP_MS = 1 * 1000;   // one price step every second of real time
+  var STOCK_CATCHUP = 4 * HOUR / STOCK_STEP_MS;   // a long absence replays at most four hours
   var STOCK_HISTORY = 90;         // steps kept for the chart
-  // The drifts and volatilities below were tuned for a ten-minute step. A five
-  // second step takes a hundred-and-twentieth of that drift and a ninth of the
-  // noise, and a phase lasts a hundred and twenty times as many steps, so the
-  // market travels just as far over an hour - it simply shows you every step.
+  // The drifts and volatilities below were tuned for a ten-minute window. Each
+  // step scales that drift down to its own length, takes a matching slice of
+  // the noise and gives a phase more steps to run, so the market still travels
+  // the same distance over an hour - it simply shows you every step.
   var STOCK_TUNE_MS = 10 * MIN;
   var STOCK_DRIFT_K = STOCK_STEP_MS / STOCK_TUNE_MS;
   var STOCK_NOISE_K = Math.sqrt(STOCK_DRIFT_K);
@@ -6542,7 +6542,7 @@
         '<div class="row-meta">' + money(s.player.cash) + " on you \u00b7 " + money(Math.round(value)) +
           " in shares \u00b7 " + rising + " of " + list.length + " up on the last step.</div>" +
         '<div class="rift-pl ' + plCls + '">Total P/L <strong>' + plSign + cents(Math.abs(pl)) + "</strong></div>" +
-        '<div class="row-meta">Prices step every five seconds and pay a dividend once a game day. ' +
+        '<div class="row-meta">Prices step every second and pay a dividend once a game day. ' +
           "Buy in a fall, sell into a run, and mind the phase the desk is calling.</div>" +
       "</div>" +
     "</div>";
@@ -6821,14 +6821,14 @@
     }, 4000);
 
     // Prices only move on the clock, so while the Exchange is open ask the game
-    // for a fresh tick every five seconds and let the charts move on their own.
-    var exchangeBusy = false;
+    // for a fresh tick every price step and let the charts move on their own.
+    var exchangeBusy = false, stepMs = (xapi() && xapi().stepMs) || 1000;
     setInterval(function () {
       if (exchangeBusy || tab !== "exchange" || !panel || !panel.isConnected) return;
       exchangeBusy = true;
       Promise.resolve(run("refresh", {})).then(function () { exchangeBusy = false; },
         function () { exchangeBusy = false; });
-    }, 5000);
+    }, stepMs);
 
     paint();
   }
