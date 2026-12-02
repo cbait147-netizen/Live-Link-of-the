@@ -111,8 +111,9 @@ const act = async (action, extra) => {
   ok("a short is a liability against the shares' value",
     Math.abs(ex().value() - (longValue - shortValue)) <= 1,
     money(ex().value()) + " vs " + money(longValue - shortValue));
-  ok("the short carries a profit against its entry",
-    Math.abs(shortList.shortPl - (shortList.shortEntry - shortList.price) * qtyShort) <= 0.02,
+  ok("the short carries a profit against its entry, after the cover commission",
+    Math.abs(shortList.shortPl -
+      ((shortList.shortEntry - shortList.price) * qtyShort - shortList.price * qtyShort * shortList.fee)) <= 0.02,
     money(shortList.shortPl));
 
   ok("the desk keeps a short margin between a tenth and a half",
@@ -272,30 +273,46 @@ const act = async (action, extra) => {
     !!after.last && /Auto-desk off/.test(after.last.text) && /closed at the market/.test(after.last.text),
     after.last && after.last.text);
 
-  // The buttons act on the profit the card quotes, not on a profit big enough
-  // to also clear the exit commission: a position a hair above its cost is
-  // taken the moment the button is pressed.
+  // The buttons only take a position once its close would clear the commission.
+  // A holding a hair above its cost is still a loss after the fee, so it stays
+  // on the book; the card and the counter book it on the same line.
   const freeList = s().filter((l) => ex().held(l.id) === 0 && ex().shorted(l.id) === 0);
   const dHair = freeList[0], dHairS = freeList[1];
   await act("stockBuy", { id: dHair.id, qty: 4 });
   const hairL = ex().list().find((x) => x.id === dHair.id);
   const hairBasis = hairL.cost / hairL.qty;
   w.__rift.state.exchange.rows[dHair.id].p = Math.round(hairBasis * (1 + hairL.fee * 0.5) * 100) / 100;
+  const hairUp = ex().list().find((x) => x.id === dHair.id);
+  ok("a long a hair above its cost is a loss once the exit commission is counted",
+    hairUp.qty * hairUp.price - hairUp.cost > 0 && hairUp.pl < 0,
+    money(hairUp.qty * hairUp.price - hairUp.cost) + " on the tape, " + money(hairUp.pl) + " after commission");
   const hairLong = await act("stockCloseProfitLong");
-  ok("a long only a hair above its cost still closes on the button",
-    !hairLong.error && ex().held(dHair.id) === 0,
+  ok("a long only a hair above its cost is left on the book by the button",
+    !!hairLong.error && ex().held(dHair.id) === 4,
     (hairLong.error || "closed " + hairLong.result.closed) + " \u00b7 held " + ex().held(dHair.id));
 
   await act("stockShort", { id: dHairS.id, qty: 4 });
   const hairS = ex().list().find((x) => x.id === dHairS.id);
   w.__rift.state.exchange.rows[dHairS.id].p = Math.round(hairS.shortEntry * (1 - hairS.fee * 0.5) * 100) / 100;
   const hairShort = await act("stockCloseProfitShort");
-  ok("a short only a hair under its sale price still closes on the button",
-    !hairShort.error && ex().shorted(dHairS.id) === 0,
+  ok("a short only a hair under its sale price is left on the book by the button",
+    !!hairShort.error && ex().shorted(dHairS.id) === 4,
     (hairShort.error || "closed " + hairShort.result.closed) + " \u00b7 short " + ex().shorted(dHairS.id));
-  ok("the hair-thin closes are in the history with their real profit or loss",
-    ex().history().some((h) => h.stock === dHair.id && h.kind === "profit") &&
-    ex().history().some((h) => h.stock === dHairS.id && h.kind === "profit"));
+  ok("neither hair-thin close reached the history", ex().history().every((h) =>
+    h.stock !== dHair.id && h.stock !== dHairS.id || h.kind !== "profit"),
+    ex().history().filter((h) => h.stock === dHair.id || h.stock === dHairS.id)
+      .map((h) => h.ticker + " " + h.kind + " " + money(h.pl)).join(", ") || "no closes");
+
+  // Let the tape carry the same two past the fee and the buttons take them.
+  await act("stockCover", { id: dHairS.id, all: 1 });
+  w.__rift.state.exchange.rows[dHair.id].p = Math.round(hairBasis * (1 + hairL.fee * 2.2) * 100) / 100;
+  const clearedLong = await act("stockCloseProfitLong");
+  ok("a long past its commission is closed by the button",
+    !clearedLong.error && ex().held(dHair.id) === 0,
+    (clearedLong.error || "closed " + clearedLong.result.closed) + " \u00b7 held " + ex().held(dHair.id));
+  ok("that close is in the history with a profit after commission",
+    ex().history().some((h) => h.stock === dHair.id && h.kind === "profit" && h.pl > 0),
+    (ex().history().find((h) => h.stock === dHair.id) || {}).pl);
 
   // One profit and one loss, at prices the test sets, so both colours are
   // proven rather than depending on which way the tape happened to move.
@@ -420,24 +437,23 @@ const act = async (action, extra) => {
       /^Closed 1 short at the market/.test(shortSaid) && /realised after commission/.test(shortSaid) &&
       /\+/.test(shortSaid), shortSaid);
 
-    // A position the card shows in profit can still land under its cost once the
-    // exit fee is paid. The message has to say so rather than call it profit.
+    // A close that only just clears the commission is taken, and the message
+    // reports the money it really realised rather than the tape's paper gain.
     const thinD = s()[12];
     await act("stockBuy", { id: thinD.id, qty: 3 });
     const thinL = ex().list().find((x) => x.id === thinD.id);
     w.__rift.state.exchange.rows[thinD.id].p =
-      Math.round((thinL.cost / thinL.qty) * (1 + thinL.fee * 0.5) * 100) / 100;
+      Math.round((thinL.cost / thinL.qty) * (1 + thinL.fee * 2.2) * 100) / 100;
     const greenThin = doc.querySelector('#rift-bank-list [data-act="stockCloseProfitLong"]');
     if (greenThin) { greenThin.click(); await wait(500); }
     const thinSaid = said();
-    ok("a hair-thin close that loses the fee is reported as one, not as profit",
+    ok("a close that only just clears the commission is taken and reported",
       /^Closed 1 long at the market/.test(thinSaid) && /realised after commission/.test(thinSaid) &&
-      /under its cost/.test(thinSaid) && !/Profit taken/i.test(thinSaid), thinSaid);
-    ok("the close it reports really was a loss after commission",
+      /\+/.test(thinSaid) && !/under its cost/.test(thinSaid), thinSaid);
+    ok("the close it reports really did clear its commission",
       ex().held(thinD.id) === 0 &&
-      ex().history().some((h) => h.stock === thinD.id && h.kind === "profit" && h.pl < 0),
-      thinD.ticker + " held " + ex().held(thinD.id) + " \u00b7 " +
-        (ex().history().find((h) => h.stock === thinD.id) || {}).pl);
+      ex().history().some((h) => h.stock === thinD.id && h.kind === "profit" && h.pl > 0),
+      thinD.ticker + " held " + ex().held(thinD.id));
 
     const tookByButton = ex().history().filter((h) => h.kind === "profit" && h.by === "player");
     ok("every profit the buttons took is in the history",

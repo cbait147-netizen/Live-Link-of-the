@@ -237,11 +237,12 @@ const DESK = ["APLX", "MCRS", "GOGL", "AMZNX", "METO", "TSLO", "NVDO", "TSMX", "
         value: m ? Number(m[2].replace(/,/g, "")) * (m[1] === "\u2212" || m[1] === "-" ? -1 : 1) : null };
     };
     const expectedPl = () => Math.round(ex().list().reduce((a, x) =>
-      a + (x.qty || 0) * x.price - (x.qty ? x.cost : 0), 0) * 100) / 100;
+      a + (x.qty || 0) * x.price - (x.qty ? x.cost : 0) -
+        (x.qty ? x.qty * x.price * x.fee : 0), 0) * 100) / 100;
     const plNode = readPl();
     ok("the exchange shows a total P/L counter", !!plNode && /Total P\/L/i.test(plNode.text),
       plNode && plNode.text);
-    ok("the counter matches the holdings and their cost",
+    ok("the counter matches the holdings, their cost and the exit commission",
       !!plNode && plNode.value !== null && Math.abs(plNode.value - expectedPl()) <= 0.011 &&
       plNode.cls.includes(expectedPl() > 0 ? "rift-pl-up" : expectedPl() < 0 ? "rift-pl-down" : "rift-pl-flat"),
       plNode && plNode.value + " vs " + expectedPl() + ", class " + (plNode && plNode.cls));

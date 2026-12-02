@@ -810,14 +810,14 @@ the book and the cash is back on the wallet. Beside
 it, **Order history** opens a tab of every completed order — entry, exit,
 commission, the rule that made it and the profit or loss, green when the trade
 made money and red when it lost — with the realised total at the top. Two more
-buttons sit in that row: **Close profit long**, in green, books every long the
-card shows in profit the moment it is up, and **Close profit short**, in red,
-does the same for every short; anything still under water is left alone. The
-buttons work off the quoted profit, without waiting for the exit commission to
-be covered, while the history records what each close actually made after it.
-The confirmation says how many positions were closed and what they realised once
-the commission was paid, and calls a close that landed under its cost after the
-fee what it was instead of folding it into profit.
+buttons sit in that row: **Close profit long**, in green, books every long that
+is still ahead once the exit commission is paid, and **Close profit short**, in
+red, does the same for every short; anything under water, or only up by less
+than the fee, is left alone. The cards, the desk's position list and the Total
+P/L counter all price a position the same way — the tape against the cost and
+the commission a close would pay — so a figure drawn green is exactly what the
+buttons will take. The confirmation says how many positions were closed and what
+they realised, and the history records the same money.
 Every close — a button, a by-hand sale, a working order or the desk — is written to
 the history with who did it.
 

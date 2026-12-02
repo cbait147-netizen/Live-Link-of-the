@@ -1294,6 +1294,20 @@
   function stockFeeOn(d, gross) { return Math.round(gross * (d.fee || STOCK_FEE) * 100) / 100; }
   function cents2(n) { return Math.round((n || 0) * 100) / 100; }
 
+  // What an open position would leave once the desk's commission on the way out
+  // is paid, which is the money a close actually puts back on the wallet. The
+  // cards, the panel counter and the two close buttons all read this figure, so
+  // a position painted green is one the buttons will really take.
+  function stockLongPl(d, row, h) {
+    if (!h || !(h.qty > 0)) return 0;
+    var gross = row.p * h.qty;
+    return cents2(gross - h.cost - stockFeeOn(d, gross));
+  }
+  function stockShortPl(d, row, sh) {
+    if (!sh || !(sh.qty > 0)) return 0;
+    return cents2((sh.entry - row.p) * sh.qty - stockFeeOn(d, row.p * sh.qty));
+  }
+
   // A long buy: the same arithmetic the buy button uses, so the two agree to
   // the cent. Returns null when the cash is not there.
   function stockLongBuy(s, d, row, qty, note) {
@@ -1755,12 +1769,12 @@
       var row = x.rows[id];
       positions.push({ id: id, ticker: d.ticker, side: "long", qty: h.qty,
         entry: Math.round((h.cost / h.qty) * 100) / 100, price: row.p,
-        pl: Math.round((h.qty * row.p - h.cost) * 100) / 100 });
+        pl: stockLongPl(d, row, h) });
     }
     for (id in x.shorts) {
       var sh = x.shorts[id], sd = stockDef(id);
       if (!sd || !sh || !(sh.qty > 0)) continue;
-      var srow = x.rows[id], spl = Math.round((sh.entry - srow.p) * sh.qty * 100) / 100;
+      var srow = x.rows[id], spl = stockShortPl(sd, srow, sh);
       shortPl += spl;
       positions.push({ id: id, ticker: sd.ticker, side: "short", qty: sh.qty,
         entry: sh.entry, price: srow.p, pl: spl });
@@ -5836,52 +5850,43 @@
       return done;
     },
 
-    // Close every long the card is quoting in profit, and every short, the
-    // moment it is up. The card prices a holding at the tape against what was
-    // paid, with no exit commission on it, so that is the line the buttons use
-    // too — a position a few dollars ahead is taken rather than held until it
-    // clears the fee. The history still records what each close made after the
-    // broker's cut. Each close is written there like any other, tagged with the
-    // button that did it.
+    // Close every long and every short the desk is genuinely ahead on: the
+    // price it sells at has to cover the commission as well as what was paid,
+    // so a position only a few dollars up is left on the book until the move
+    // actually clears the fee. The cards and the panel counter price positions
+    // the same way, so whatever they paint green is what the buttons close.
     stockCloseProfitLong: function (s) {
       if (busy(s)) fail(busy(s));
-      var x = exchangeOf(s), ids = [], id, i, closed = 0, made = 0, loss = 0;
+      var x = exchangeOf(s), ids = [], id, i, closed = 0, made = 0;
       for (id in x.shares) if (x.shares[id] && x.shares[id].qty > 0) ids.push(id);
       for (i = 0; i < ids.length; i++) {
         var d = stockDef(ids[i]), row = x.rows[ids[i]], h = x.shares[ids[i]];
         if (!d || !row || !h || !(h.qty > 0)) continue;
+        // Taken only once the sale clears the broker's fee as well as the cost.
+        if (!(stockLongPl(d, row, h) > 0)) continue;
         var cost = h.cost;
-        if (!(row.p * h.qty - cost > 0)) continue;
         var out = stockLongSell(s, d, row, h.qty, "profit taken", "player", "profit");
-        if (out) {
-          closed++;
-          var net = out.net - cost;
-          made += net;
-          if (net < 0) loss++;
-        }
+        if (out) { closed++; made += out.net - cost; }
       }
-      if (!closed) fail("No long is showing a profit. Nothing to take.");
-      return { closed: closed, pl: Math.round(made * 100) / 100, loss: loss, side: "long" };
+      if (!closed) fail("No long is in profit after commission. Nothing to take.");
+      return { closed: closed, pl: Math.round(made * 100) / 100, side: "long" };
     },
 
     stockCloseProfitShort: function (s) {
       if (busy(s)) fail(busy(s));
-      var x = exchangeOf(s), ids = [], id, i, closed = 0, made = 0, loss = 0;
+      var x = exchangeOf(s), ids = [], id, i, closed = 0, made = 0;
       for (id in x.shorts) if (x.shorts[id] && x.shorts[id].qty > 0) ids.push(id);
       for (i = 0; i < ids.length; i++) {
         var d = stockDef(ids[i]), row = x.rows[ids[i]], sh = x.shorts[ids[i]];
         if (!d || !row || !sh || !(sh.qty > 0)) continue;
-        // A short is up the moment the tape is under the price it was sold at.
-        if (!((sh.entry - row.p) * sh.qty > 0)) continue;
+        // A short is up only once the tape is far enough under the sale price to
+        // pay for buying the shares back and the commission on top of that.
+        if (!(stockShortPl(d, row, sh) > 0)) continue;
         var out = stockShortCover(s, d, row, sh.qty, "profit taken", "player", "profit");
-        if (out) {
-          closed++;
-          made += out.pl;
-          if (out.pl < 0) loss++;
-        }
+        if (out) { closed++; made += out.pl; }
       }
-      if (!closed) fail("No short is showing a profit. Nothing to take.");
-      return { closed: closed, pl: Math.round(made * 100) / 100, loss: loss, side: "short" };
+      if (!closed) fail("No short is in profit after commission. Nothing to take.");
+      return { closed: closed, pl: Math.round(made * 100) / 100, side: "short" };
     },
 
     // One of the four working orders: buy limit, buy stop, sell limit, sell stop.
@@ -6253,7 +6258,7 @@
             hist: row.hist.slice(), headline: row.headline,
             fee: d.fee, dividend: stockDividendOf(d, 1), qty: h.qty, cost: h.cost,
             shortQty: sh.qty, shortEntry: sh.entry,
-            shortPl: sh.qty > 0 ? Math.round((sh.entry - row.p) * sh.qty * 100) / 100 : 0
+            pl: stockLongPl(d, row, h), shortPl: stockShortPl(d, row, sh)
           };
         });
       },
@@ -7271,17 +7276,19 @@
     var hist = d.hist || [], lo = price, hi = price, i;
     for (i = 0; i < hist.length; i++) { if (hist[i] < lo) lo = hist[i]; if (hist[i] > hi) hi = hist[i]; }
     var avg = held ? d.cost / held : 0;
-    var worth = held * price, pl = held ? worth - d.cost : 0;
+    // Priced as a close would leave it: the tape against the cost and the
+    // commission on the way out.
+    var worth = held * price, pl = held ? worth - d.cost - worth * fee : 0;
     var sign = function (n) { return n >= 0 ? "+" : "\u2212"; };
 
     var shortLine = (d.shortQty > 0)
       ? "<br>You are short <strong>" + d.shortQty + "</strong> at " + money(Math.round(d.shortEntry)) + " \u00b7 worth " + money(d.shortQty * price) +
-        ' \u00b7 <span class="' + (d.shortPl >= 0 ? "rift-gain" : "tag is-bad") + '">' + sign(d.shortPl) + money(Math.abs(d.shortPl)) + "</span> made since you sold them"
+        ' \u00b7 <span class="' + (d.shortPl >= 0 ? "rift-gain" : "tag is-bad") + '">' + sign(d.shortPl) + cents(Math.abs(d.shortPl)) + "</span> made since you sold them, after commission"
       : "";
     var holdLine = held
       ? "You hold <strong>" + held + "</strong> at an average of " + money(Math.round(avg)) + " \u00b7 worth " + money(worth) +
-        ' \u00b7 <span class="' + (pl >= 0 ? "rift-gain" : "tag is-bad") + '">' + sign(pl) + money(Math.abs(pl)) + "</span>" +
-        " against what you paid" + shortLine
+        ' \u00b7 <span class="' + (pl >= 0 ? "rift-gain" : "tag is-bad") + '">' + sign(pl) + cents(Math.abs(pl)) + "</span>" +
+        " against what you paid, after commission" + shortLine
       : "No shares held. The desk deals at the price shown, plus a " + pct(fee, 1) + " commission each way." + shortLine;
 
     return '<div class="row">' +
@@ -7368,7 +7375,7 @@
       var p = b.positions[i];
       rows += '<div class="rift-bot-line">' + (p.side === "long" ? "Long" : "Short") + " " + p.qty + " " + esc(p.ticker) +
         " at " + money(Math.round(p.entry)) + " \u00b7 now " + cents(p.price) + ' \u00b7 <span class="' +
-        (p.pl >= 0 ? "rift-gain" : "tag is-bad") + '">' + (p.pl >= 0 ? "+" : "\u2212") + money(Math.abs(p.pl)) + "</span></div>";
+        (p.pl >= 0 ? "rift-gain" : "tag is-bad") + '">' + (p.pl >= 0 ? "+" : "\u2212") + cents(Math.abs(p.pl)) + "</span></div>";
     }
     if (!rows) rows = '<div class="rift-bot-line muted small">Nothing open. The desk is waiting for a trend to start.</div>';
     for (i = 0; i < b.orders.length && i < 6; i++) {
@@ -7388,7 +7395,7 @@
         (b.shortPl ? " \u00b7 shorts " + (b.shortPl >= 0 ? "+" : "\u2212") + money(Math.abs(b.shortPl)) : "") + "</div>" +
       '<div class="rift-bot-sec">What it has traded</div>' +
       '<div class="rift-bot-line">' + mix + "</div>" +
-      '<div class="rift-bot-sec">Positions</div>' + rows +
+      '<div class="rift-bot-sec">Positions \u00b7 after commission</div>' + rows +
       '<div class="rift-bot-sec">Working orders</div>' + orders +
       (b.last ? '<div class="rift-bot-line muted small">Last: ' + esc(b.last.text) + "</div>" : "") +
       '<div class="rift-bot-line muted small">Eight rules share the book, each labelled on the trade: trend (a running-hot phase long, a sliding one short, 30-step average over the 80), breakout (a new 40-step high or low with momentum behind it), momentum (the strongest or weakest names over sixty steps get the slot first), swing (a pullback to the middle of the range inside a run), news (a headline shock traded to a new extreme, not faded), mean reversion (a tenth off the 20-step mean in a quiet market, back to the mean), pairs (a 3\u03c3 spread between same-risk houses keeps the desk off the rich leg and out of the cheap one) and carry (more size in the top yield near a payout, and no short into one). A stop just beyond the tape opens a trade, a trailed stop and a 35% take-profit close it, and it risks at least 8% of the price because a round trip costs about 4% in commission.</div>' +
@@ -7396,11 +7403,12 @@
   }
 
   function exchangeTab(s) {
-    var list = (xapi() && xapi().list()) || [], value = 0, basis = 0, shortValue = 0, shortPl = 0, rising = 0, loFee = 1, hiFee = 0, i;
+    var list = (xapi() && xapi().list()) || [], value = 0, basis = 0, exitFees = 0, shortValue = 0, shortPl = 0, rising = 0, loFee = 1, hiFee = 0, i;
     for (i = 0; i < list.length; i++) {
       if (list[i].qty > 0) {
         value += list[i].qty * list[i].price;
         basis += list[i].cost || 0;
+        exitFees += list[i].qty * list[i].price * deskFee(list[i]);
       }
       if (list[i].shortQty > 0) {
         shortValue += list[i].shortQty * list[i].price;
@@ -7411,9 +7419,10 @@
       if (list[i].fee > hiFee) hiFee = list[i].fee;
     }
     if (!list.length) { loFee = 0; hiFee = 0; }
-    // Everything held, priced now against what was paid for it; a short's
-    // profit is the entry price it was sold at against the price now.
-    var pl = Math.round((value - basis + shortPl) * 100) / 100;
+    // Everything held, priced now against what was paid for it and the
+    // commission a close would pay; a short's profit is the sale price against
+    // the price now, less the fee on buying the shares back.
+    var pl = Math.round((value - basis - exitFees + shortPl) * 100) / 100;
     var bot = xapi() && xapi().bot ? xapi().bot() : null;
     var plSign = pl > 0 ? "+" : pl < 0 ? "\u2212" : "";
     var plCls = pl > 0 ? "rift-pl-up" : pl < 0 ? "rift-pl-down" : "rift-pl-flat";
@@ -7429,8 +7438,8 @@
             (bot && bot.on ? 0 : 1) + '" title="' + (bot && bot.on ? "Turn the auto-desk off: it closes its positions at the market and pulls its orders" : "Let the auto-desk trade for you") + '">' +
             (bot && bot.on ? "Bot ON" : "Bot OFF") + "</button>" +
           '<button class="btn btn-sm rift-hist-btn" data-tab="history" title="Every completed order and what it made">Order history</button>' +
-          '<button class="btn btn-sm rift-profit-btn rift-profit-long" data-act="stockCloseProfitLong" title="Close every long the card shows in profit, the moment it is up">Close profit long</button>' +
-          '<button class="btn btn-sm rift-profit-btn rift-profit-short" data-act="stockCloseProfitShort" title="Close every short the card shows in profit, the moment it is up">Close profit short</button>' +
+          '<button class="btn btn-sm rift-profit-btn rift-profit-long" data-act="stockCloseProfitLong" title="Close every long that is still in profit after the commission">Close profit long</button>' +
+          '<button class="btn btn-sm rift-profit-btn rift-profit-short" data-act="stockCloseProfitShort" title="Close every short that is still in profit after the commission">Close profit short</button>' +
         "</div>" +
         botPanel(bot) +
         '<div class="row-meta">The market steps every second, the board refreshes every five, and a dividend pays once a game day. ' +
@@ -7498,18 +7507,12 @@
   }
 
   // What the two profit buttons report: how many positions went at the market
-  // and what they made once the broker's cut was paid. A close that was up on
-  // the card but lands under its cost after the fee is named as one, so a
-  // hair-thin winner is never dressed up as profit.
+  // and what they made once the broker's cut was paid. Every close they take
+  // has cleared the fee, so the figure is always a profit.
   function closeText(r, side) {
-    var n = (r && r.closed) || 0, pl = Number((r && r.pl) || 0), loss = (r && r.loss) || 0;
-    var text = "Closed " + (n === 1 ? "1 " + side : n + " " + side + "s") + " at the market \u2014 " +
-      (pl < 0 ? "\u2212" : pl > 0 ? "+" : "") + cents(Math.abs(pl)) + " realised after commission";
-    if (loss > 0) {
-      text += ", and " + (loss === 1 ? (n === 1 ? "it came in under its cost" : "one of them came in under its cost")
-        : loss + " of them came in under their cost") + " once the broker's fee was paid";
-    }
-    return text + ".";
+    var n = (r && r.closed) || 0, pl = Number((r && r.pl) || 0);
+    return "Closed " + (n === 1 ? "1 " + side : n + " " + side + "s") + " at the market \u2014 " +
+      (pl < 0 ? "\u2212" : pl > 0 ? "+" : "") + cents(Math.abs(pl)) + " realised after commission.";
   }
 
   function doneText(action, r) {
