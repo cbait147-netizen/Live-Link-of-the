@@ -53,6 +53,16 @@ const act = async (action, extra) => {
   const s = () => ex().list();
   const d0 = s()[0];
   const p0 = () => ex().price(d0.id);
+  // The tape keeps every price inside its listing's own band and pulls a price
+  // written outside it straight back to the cap, so a position the test drives
+  // is opened from the listing price: a mark 15% either way is still inside the
+  // band. Opening at a cap instead leaves no room to mark a winner at all.
+  const park = (id) => {
+    const row = w.__rift.state.exchange.rows[id];
+    const d = s().find((l) => l.id === id);
+    row.p = d.base;
+    row.prev = d.base;
+  };
 
   // ---------------------------------------------------------- the order types
   ok("the desk trades fourteen listings before any order", s().length === 14, String(s().length));
@@ -243,10 +253,38 @@ const act = async (action, extra) => {
     for (let i = 0; i < r.length; i++) den += (r[i] - mean) * (r[i] - mean);
     return den ? num / den : 0;
   };
-  const listNow = ex().list();
-  const clustering = listNow.reduce((a, l) => a + acf1(l.hist), 0) / listNow.length;
+  // The tape is random by design, so one 60-step sample of it reads flat by
+  // chance often enough to fail this check on a rerun. The dice are seeded for
+  // the measurement and it walks several hundred steps a listing, which pins
+  // the sample and steadies the estimate; the threshold is untouched.
+  const seeded = async (seed, fn) => {
+    const real = w.Math.random;
+    let z = seed >>> 0;
+    w.Math.random = () => {
+      z = (Math.imul(z, 1664525) + 1013904223) >>> 0;
+      return z / 4294967296;
+    };
+    try { return await fn(); } finally { w.Math.random = real; }
+  };
+  // The desk is switched off for the measurement so the extra steps move the
+  // tape and nothing else: it goes back to work flat, with its slots free.
+  await act("stockBot", { on: 0 });
+  const tapeSeries = await seeded(0x51ed, async () => {
+    const series = {};
+    for (const l of ex().list()) series[l.id] = l.hist.slice();
+    for (let k = 0; k < 8; k++) {
+      await advance(50);
+      for (const l of ex().list()) series[l.id] = series[l.id].concat(l.hist.slice(-50));
+    }
+    return series;
+  });
+  await act("stockBot", { on: 1 });
+  const clustering = Object.values(tapeSeries).reduce((a, h) => a + acf1(h), 0) /
+    Object.keys(tapeSeries).length;
   ok("the tape clusters its volatility instead of rolling iid noise", clustering > 0.02,
-    "mean lag-1 |return| autocorrelation " + clustering.toFixed(3));
+    "mean lag-1 |return| autocorrelation " + clustering.toFixed(3) + " over " +
+      (Object.values(tapeSeries)[0] || []).length + " steps a listing");
+  const listNow = ex().list();
   ok("every listing names the theme its factor rides on",
     listNow.every((l) => typeof l.group === "string" && l.group.length > 0),
     Array.from(new Set(listNow.map((l) => l.group))).join(", "));
@@ -293,7 +331,8 @@ const act = async (action, extra) => {
     exo.themes = {}; exo.themeTide = {};
   };
   for (const l of ex().list()) {
-    const row = xr[l.id], base = row.p, n = row.hist.length;
+    const row = xr[l.id], base = l.base, n = row.hist.length;
+    row.p = base; row.prev = base;
     row.hist = row.hist.map((_, i) => Math.round(base * (0.8 + 0.2 * (i / Math.max(1, n - 1))) * 100) / 100);
     row.phase = "boom"; row.left = 600; row.newsAt = 0; row.newsDir = 0;
   }
@@ -332,7 +371,8 @@ const act = async (action, extra) => {
     if (l.shortQty > 0) await act("stockCover", { id: l.id, all: 1 });
   }
   for (const l of ex().list()) {
-    const row = xr[l.id], base = row.p, n = row.hist.length;
+    const row = xr[l.id], base = l.base, n = row.hist.length;
+    row.p = base; row.prev = base;
     row.hist = row.hist.map((_, i) => Math.round(base * (0.8 + 0.2 * (i / Math.max(1, n - 1))) * 100) / 100);
     row.phase = "boom"; row.left = 600; row.newsAt = 0; row.newsDir = 0;
   }
@@ -351,6 +391,7 @@ const act = async (action, extra) => {
   const mine = s().find((l) => !deskOpen.includes(l.id) && ex().held(l.id) === 0);
   await act("stockBuy", { id: mine.id, qty: 1 });
   const cashBeforeOff = cash();
+  const seenHist = new Set(ex().history().map((h) => h.id));
   const paused = await act("stockBot", { on: 0 });
   const after = ex().bot();
   ok("switching the auto-desk off pauses it", !paused.error && after.on === false, paused.error);
@@ -362,12 +403,25 @@ const act = async (action, extra) => {
     deskOpen.every((id) => ex().held(id) === 0 && ex().shorted(id) === 0) &&
     after.positions.every((q) => q.id === mine.id),
     deskOpen.join(", ") + " \u2192 " + (after.positions.map((q) => q.ticker).join(", ") || "nothing") + " open");
-  const pauseRows = ex().history().filter((h) => h.kind === "pause" && h.by === "bot");
+  // Only the rows this switch just wrote: an earlier flatten left its own.
+  const pauseRows = ex().history().filter((h) => h.kind === "pause" && h.by === "bot" && !seenHist.has(h.id));
   ok("every position the switch closed is in the history as the desk's",
     deskOpen.every((id) => pauseRows.some((h) => h.stock === id)),
     pauseRows.map((h) => h.ticker + " " + money(h.pl)).join(", ") || "none");
   ok("the cash the closed positions were riding is back on the wallet",
     cash() > cashBeforeOff, money(cashBeforeOff) + " \u2192 " + money(cash()));
+  // The switch's own arithmetic, to the cent: closing a long banks what it
+  // realised plus the cost basis it was holding, closing a short pays the
+  // buy-back, and the wallet has to move by exactly that much and no more.
+  const pausePl = pauseRows.reduce((a, h) => a + h.pl, 0);
+  const pauseCash = pauseRows.reduce((a, h) => a + (h.side === "long"
+    ? h.pl + h.entry * h.qty
+    : -(h.exit * h.qty + h.fee)), 0);
+  const pauseSlack = 0.05 + 0.01 * pauseRows.reduce((a, h) => a + h.qty, 0);
+  ok("the flatten's realised total plus the capital it held is the wallet change",
+    pauseRows.length > 0 && Math.abs(pauseCash - (cash() - cashBeforeOff)) <= pauseSlack,
+    money(pausePl) + " realised on " + pauseRows.length + " row" + (pauseRows.length === 1 ? "" : "s") +
+      " \u00b7 wallet " + money(cash() - cashBeforeOff) + " of " + money(pauseCash) + " accounted");
   ok("a by-hand holding is left alone by the switch", ex().held(mine.id) === 1,
     mine.ticker + " " + ex().held(mine.id));
   ok("the switch leaves a last-action line saying what it did",
@@ -379,6 +433,7 @@ const act = async (action, extra) => {
   // on the book; the card and the counter book it on the same line.
   const freeList = s().filter((l) => ex().held(l.id) === 0 && ex().shorted(l.id) === 0);
   const dHair = freeList[0], dHairS = freeList[1];
+  park(dHair.id);
   await act("stockBuy", { id: dHair.id, qty: 4 });
   const hairL = ex().list().find((x) => x.id === dHair.id);
   const hairBasis = hairL.cost / hairL.qty;
@@ -392,6 +447,7 @@ const act = async (action, extra) => {
     !!hairLong.error && ex().held(dHair.id) === 4,
     (hairLong.error || "closed " + hairLong.result.closed) + " \u00b7 held " + ex().held(dHair.id));
 
+  park(dHairS.id);
   await act("stockShort", { id: dHairS.id, qty: 4 });
   const hairS = ex().list().find((x) => x.id === dHairS.id);
   w.__rift.state.exchange.rows[dHairS.id].p = Math.round(hairS.shortEntry * (1 - hairS.fee * 0.5) * 100) / 100;
@@ -418,12 +474,14 @@ const act = async (action, extra) => {
   // One profit and one loss, at prices the test sets, so both colours are
   // proven rather than depending on which way the tape happened to move.
   const dP = s()[4];
+  park(dP.id);
   await act("stockBuy", { id: dP.id, qty: 2 });
   const bought = ex().list().find((x) => x.id === dP.id);
   const basis = bought.cost / bought.qty;
   w.__rift.state.exchange.rows[dP.id].p = Math.round(basis * 1.12 * 100) / 100;
   const winSale = await act("stockSell", { id: dP.id, all: 1 });
   ok("a sale above the entry is a profit", !winSale.error && ex().history()[0].pl > 0, ex().history()[0].pl);
+  park(dP.id);
   await act("stockBuy", { id: dP.id, qty: 2 });
   const bought2 = ex().list().find((x) => x.id === dP.id);
   const basis2 = bought2.cost / bought2.qty;
@@ -486,6 +544,7 @@ const act = async (action, extra) => {
     const shortQty = (id) => { const l = ex().list().find((x) => x.id === id); return l ? l.shortQty : 0; };
     const mkPos = async (idx, side, move) => {
       const d = s()[idx];
+      park(d.id);
       const r = await act(side === "long" ? "stockBuy" : "stockShort", { id: d.id, qty: 3 });
       if (r.error) return null;
       const row = w.__rift.state.exchange.rows[d.id];
@@ -545,6 +604,7 @@ const act = async (action, extra) => {
     // A close that only just clears the commission is taken, and the message
     // reports the money it really realised rather than the tape's paper gain.
     const thinD = s()[12];
+    park(thinD.id);
     await act("stockBuy", { id: thinD.id, qty: 3 });
     const thinL = ex().list().find((x) => x.id === thinD.id);
     w.__rift.state.exchange.rows[thinD.id].p =
