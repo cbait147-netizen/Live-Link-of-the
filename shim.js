@@ -5836,9 +5836,13 @@
       return done;
     },
 
-    // Close every long that would bank a profit after the commission, and
-    // every short that would. Each close is written to the order history like
-    // any other, tagged with the button that did it.
+    // Close every long the card is quoting in profit, and every short, the
+    // moment it is up. The card prices a holding at the tape against what was
+    // paid, with no exit commission on it, so that is the line the buttons use
+    // too — a position a few dollars ahead is taken rather than held until it
+    // clears the fee. The history still records what each close made after the
+    // broker's cut. Each close is written there like any other, tagged with the
+    // button that did it.
     stockCloseProfitLong: function (s) {
       if (busy(s)) fail(busy(s));
       var x = exchangeOf(s), ids = [], id, i, closed = 0, made = 0;
@@ -5846,11 +5850,12 @@
       for (i = 0; i < ids.length; i++) {
         var d = stockDef(ids[i]), row = x.rows[ids[i]], h = x.shares[ids[i]];
         if (!d || !row || !h || !(h.qty > 0)) continue;
-        var gross = row.p * h.qty, pl = Math.round((gross - stockFeeOn(d, gross) - h.cost) * 100) / 100;
-        if (!(pl > 0)) continue;
-        if (stockLongSell(s, d, row, h.qty, "profit taken", "player", "profit")) { closed++; made += pl; }
+        var cost = h.cost;
+        if (!(row.p * h.qty - cost > 0)) continue;
+        var out = stockLongSell(s, d, row, h.qty, "profit taken", "player", "profit");
+        if (out) { closed++; made += out.net - cost; }
       }
-      if (!closed) fail("No long is in profit after the commission. Nothing to take.");
+      if (!closed) fail("No long is showing a profit. Nothing to take.");
       return { closed: closed, pl: Math.round(made * 100) / 100, side: "long" };
     },
 
@@ -5861,12 +5866,12 @@
       for (i = 0; i < ids.length; i++) {
         var d = stockDef(ids[i]), row = x.rows[ids[i]], sh = x.shorts[ids[i]];
         if (!d || !row || !sh || !(sh.qty > 0)) continue;
-        var gross = row.p * sh.qty, fee = stockFeeOn(d, gross);
-        var pl = Math.round(((sh.entry - row.p) * sh.qty - fee) * 100) / 100;
-        if (!(pl > 0)) continue;
-        if (stockShortCover(s, d, row, sh.qty, "profit taken", "player", "profit")) { closed++; made += pl; }
+        // A short is up the moment the tape is under the price it was sold at.
+        if (!((sh.entry - row.p) * sh.qty > 0)) continue;
+        var out = stockShortCover(s, d, row, sh.qty, "profit taken", "player", "profit");
+        if (out) { closed++; made += out.pl; }
       }
-      if (!closed) fail("No short is in profit after the commission. Nothing to take.");
+      if (!closed) fail("No short is showing a profit. Nothing to take.");
       return { closed: closed, pl: Math.round(made * 100) / 100, side: "short" };
     },
 
@@ -7415,8 +7420,8 @@
             (bot && bot.on ? 0 : 1) + '" title="' + (bot && bot.on ? "Turn the auto-desk off: it closes its positions at the market and pulls its orders" : "Let the auto-desk trade for you") + '">' +
             (bot && bot.on ? "Bot ON" : "Bot OFF") + "</button>" +
           '<button class="btn btn-sm rift-hist-btn" data-tab="history" title="Every completed order and what it made">Order history</button>' +
-          '<button class="btn btn-sm rift-profit-btn rift-profit-long" data-act="stockCloseProfitLong" title="Close every long that is in profit after commission">Close profit long</button>' +
-          '<button class="btn btn-sm rift-profit-btn rift-profit-short" data-act="stockCloseProfitShort" title="Close every short that is in profit after commission">Close profit short</button>' +
+          '<button class="btn btn-sm rift-profit-btn rift-profit-long" data-act="stockCloseProfitLong" title="Close every long the card shows in profit, the moment it is up">Close profit long</button>' +
+          '<button class="btn btn-sm rift-profit-btn rift-profit-short" data-act="stockCloseProfitShort" title="Close every short the card shows in profit, the moment it is up">Close profit short</button>' +
         "</div>" +
         botPanel(bot) +
         '<div class="row-meta">The market steps every second, the board refreshes every five, and a dividend pays once a game day. ' +

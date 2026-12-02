@@ -272,6 +272,31 @@ const act = async (action, extra) => {
     !!after.last && /Auto-desk off/.test(after.last.text) && /closed at the market/.test(after.last.text),
     after.last && after.last.text);
 
+  // The buttons act on the profit the card quotes, not on a profit big enough
+  // to also clear the exit commission: a position a hair above its cost is
+  // taken the moment the button is pressed.
+  const freeList = s().filter((l) => ex().held(l.id) === 0 && ex().shorted(l.id) === 0);
+  const dHair = freeList[0], dHairS = freeList[1];
+  await act("stockBuy", { id: dHair.id, qty: 4 });
+  const hairL = ex().list().find((x) => x.id === dHair.id);
+  const hairBasis = hairL.cost / hairL.qty;
+  w.__rift.state.exchange.rows[dHair.id].p = Math.round(hairBasis * (1 + hairL.fee * 0.5) * 100) / 100;
+  const hairLong = await act("stockCloseProfitLong");
+  ok("a long only a hair above its cost still closes on the button",
+    !hairLong.error && ex().held(dHair.id) === 0,
+    (hairLong.error || "closed " + hairLong.result.closed) + " \u00b7 held " + ex().held(dHair.id));
+
+  await act("stockShort", { id: dHairS.id, qty: 4 });
+  const hairS = ex().list().find((x) => x.id === dHairS.id);
+  w.__rift.state.exchange.rows[dHairS.id].p = Math.round(hairS.shortEntry * (1 - hairS.fee * 0.5) * 100) / 100;
+  const hairShort = await act("stockCloseProfitShort");
+  ok("a short only a hair under its sale price still closes on the button",
+    !hairShort.error && ex().shorted(dHairS.id) === 0,
+    (hairShort.error || "closed " + hairShort.result.closed) + " \u00b7 short " + ex().shorted(dHairS.id));
+  ok("the hair-thin closes are in the history with their real profit or loss",
+    ex().history().some((h) => h.stock === dHair.id && h.kind === "profit") &&
+    ex().history().some((h) => h.stock === dHairS.id && h.kind === "profit"));
+
   // One profit and one loss, at prices the test sets, so both colours are
   // proven rather than depending on which way the tape happened to move.
   const dP = s()[4];
