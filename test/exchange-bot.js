@@ -583,6 +583,15 @@ const act = async (action, extra) => {
   ok("a fifth ahead takes a second slice while the rest rides",
     slice2.length >= 2 && ex().held(dSlice.id) < heldBefore2 && ex().held(dSlice.id) > 0,
     "held " + ex().held(dSlice.id) + " from " + heldBefore2);
+  const slicePlan = ex().bot();
+  ok("the desk publishes its target and the slices on the way",
+    Math.abs(slicePlan.targetPct - 0.25) < 1e-9 && slicePlan.tpTiers.length === 2 &&
+      Math.abs(slicePlan.tpTiers[0].at - 0.10) < 1e-9 && Math.abs(slicePlan.tpTiers[1].at - 0.20) < 1e-9,
+    slicePlan.targetPct + " target, " + slicePlan.tpTiers.map((t) => t.at + " takes " + t.frac).join(" / "));
+  const slicePos = slicePlan.positions.find((q) => q.id === dSlice.id && q.side === "long");
+  ok("the desk counts the slices each position has banked",
+    !!slicePos && slicePos.tp === 2 && slicePos.qty === 2,
+    slicePos ? slicePos.ticker + " " + slicePos.tp + " slices, " + slicePos.qty + " left" : "no position");
   await sliceAt(1.06);
   ok("the rest is closed rather than handed back down",
     ex().held(dSlice.id) === 0,
@@ -590,6 +599,48 @@ const act = async (action, extra) => {
   const lastSlice = ex().history().find((h) => h.stock === dSlice.id);
   ok("a trade taken in parts still banks money after commission",
     !!lastSlice && lastSlice.pl > 0, lastSlice ? money(lastSlice.pl) : "nothing");
+  // The same staged take on the short side: a short a tenth under its sale
+  // takes the first slice, a fifth under takes the second, and the rest is
+  // covered under the target rather than ridden back up into the sale.
+  await freeDesk();
+  await act("stockBot", { on: 0 });
+  const coverNames = s().filter((l) => ex().held(l.id) === 0 && ex().shorted(l.id) === 0);
+  const dCover = coverNames[0];
+  park(dCover.id);
+  await act("stockShort", { id: dCover.id, qty: 4 });
+  const coverHeld = ex().list().find((l) => l.id === dCover.id);
+  const coverBasis = coverHeld.shortEntry;
+  const coverAt = async (mult) => {
+    xr[dCover.id].p = Math.round(coverBasis * mult * 100) / 100;
+    w.__rift.state.exchange.bot.step = 29;
+    await advance(1);
+  };
+  // A sliding tape, so the long-side rule does not close the short before the
+  // staged take gets a pass at it.
+  xr[dCover.id].phase = "dip"; xr[dCover.id].left = 600;
+  await act("stockBot", { on: 1 });
+  await coverAt(0.88);
+  const cover1 = ex().history().find((h) => h.stock === dCover.id && h.by === "bot" && h.side === "short");
+  ok("a tenth under takes the first slice off a short",
+    !!cover1 && cover1.qty > 0 && cover1.qty < 4 && ex().shorted(dCover.id) === 4 - cover1.qty,
+    cover1 ? cover1.ticker + " covered " + cover1.qty + " - short " + ex().shorted(dCover.id) : "no slice");
+  const shortBefore2 = ex().shorted(dCover.id);
+  await coverAt(0.76);
+  const cover2 = ex().history().filter((h) => h.stock === dCover.id && h.by === "bot" && h.side === "short");
+  ok("a fifth under takes a second slice while the rest rides",
+    cover2.length >= 2 && ex().shorted(dCover.id) < shortBefore2 && ex().shorted(dCover.id) > 0,
+    "short " + ex().shorted(dCover.id) + " from " + shortBefore2);
+  const coverPos = ex().bot().positions.find((q) => q.id === dCover.id && q.side === "short");
+  ok("the desk counts the slices the short has banked",
+    !!coverPos && coverPos.tp === 2 && coverPos.qty === 2,
+    coverPos ? coverPos.ticker + " " + coverPos.tp + " slices, " + coverPos.qty + " left" : "no position");
+  await coverAt(0.9);
+  ok("the rest is covered rather than handed back up",
+    ex().shorted(dCover.id) === 0,
+    ex().history().filter((h) => h.stock === dCover.id).map((h) => money(h.pl)).join(", "));
+  const lastCover = ex().history().find((h) => h.stock === dCover.id);
+  ok("a short taken in parts still banks money after commission",
+    !!lastCover && lastCover.pl > 0, lastCover ? money(lastCover.pl) : "nothing");
 
   // The switch is also a flatten. Put the desk back into a position with its
   // bracket working, keep a by-hand holding beside it, and turn it off: the
@@ -1027,6 +1078,10 @@ const act = async (action, extra) => {
     tabBtn = doc.querySelector('#rift-bank-page [data-tab="exchange"]');
   }
   ok("the bank still offers the Exchange tab", !!tabBtn);
+  // One position, opened by hand while the desk is paused, so the card this
+  // tab paints has a live row to read the slice count from.
+  const dCard = s().find((l) => ex().held(l.id) === 0 && ex().shorted(l.id) === 0);
+  await act("stockBuy", { id: dCard.id, qty: 3 });
   if (tabBtn) {
     tabBtn.click();
     await wait(200);
@@ -1036,6 +1091,17 @@ const act = async (action, extra) => {
       plRow.contains(plRow.querySelector(".rift-pl")) && plRow.contains(botBtn),
       plRow ? plRow.textContent.replace(/\s+/g, " ").trim().slice(0, 60) : "no row");
     ok("the switch reads Bot OFF while the desk is paused", !!botBtn && /Bot OFF/i.test(botBtn.textContent), botBtn && botBtn.textContent);
+    const cardText = (doc.querySelector("#rift-bank-list .rift-bot-box") || {}).textContent || "";
+    ok("the desk card names the take-profit and its slices",
+      /Take-profit 25%/.test(cardText) && /10% banks 40%/.test(cardText) && /20% banks 35%/.test(cardText),
+      cardText.replace(/\s+/g, " ").trim().slice(0, 130));
+    const cardRow = Array.from(doc.querySelectorAll("#rift-bank-list .rift-bot-line"))
+      .find((r) => r.textContent.includes(dCard.ticker));
+    ok("the card counts the slices each position has banked",
+      !!cardRow && /0\/2 slices/.test(cardRow.textContent),
+      cardRow ? cardRow.textContent.replace(/\s+/g, " ").trim() :
+        "no row for " + (dCard && dCard.ticker) + " in " + cardText.replace(/\s+/g, " ").trim().slice(0, 300));
+    await act("stockSell", { id: dCard.id, all: 1 });
     ok("the desk card states its risk budget and heat",
       /Risk 1(\.0)?% of equity a trade/.test(doc.querySelector("#rift-bank-list").textContent || "") &&
       /heat/i.test(doc.querySelector("#rift-bank-list").textContent || ""),

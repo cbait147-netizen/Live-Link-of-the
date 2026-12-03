@@ -2304,7 +2304,7 @@
       if (!d || !h || !(h.qty > 0)) continue;
       var row = x.rows[id];
       positions.push({ id: id, ticker: d.ticker, group: d.group, side: "long", qty: h.qty,
-        entry: Math.round((h.cost / h.qty) * 100) / 100, price: row.p,
+        entry: Math.round((h.cost / h.qty) * 100) / 100, price: row.p, tp: h.tp || 0,
         pl: stockLongPl(d, row, h, "bot") });
     }
     for (id in x.shorts) {
@@ -2313,11 +2313,12 @@
       var srow = x.rows[id], spl = stockShortPl(sd, srow, sh, "bot");
       shortPl += spl;
       positions.push({ id: id, ticker: sd.ticker, group: sd.group, side: "short", qty: sh.qty,
-        entry: sh.entry, price: srow.p, pl: spl });
+        entry: sh.entry, price: srow.p, tp: sh.tp || 0, pl: spl });
     }
     for (i = 0; i < x.orders.length; i++) orders.push(stockOrderPublic(x.orders[i]));
     return {
       on: !!b.on, fast: STOCK_BOT.fast, slow: STOCK_BOT.slow, size: stockBotSize(x),
+      targetPct: STOCK_BOT.targetPct, tpTiers: STOCK_BOT.tpTiers,
       maxPositions: STOCK_BOT.maxPositions, margin: STOCK_MARGIN,
       riskPerTrade: stockBotRiskPct(x), heatCap: stockBotHeatCap(x), riskLevels: STOCK_BOT_RISK,
       heat: stockBotHeat(x), groupMax: STOCK_BOT.groupMax,
@@ -8000,7 +8001,8 @@
       var p = b.positions[i];
       rows += '<div class="rift-bot-line">' + (p.side === "long" ? "Long" : "Short") + " " + p.qty + " " + esc(p.ticker) +
         " at " + money(Math.round(p.entry)) + " \u00b7 now " + cents(p.price) + ' \u00b7 <span class="' +
-        (p.pl >= 0 ? "rift-gain" : "tag is-bad") + '">' + (p.pl >= 0 ? "+" : "\u2212") + cents(Math.abs(p.pl)) + "</span></div>";
+        (p.pl >= 0 ? "rift-gain" : "tag is-bad") + '">' + (p.pl >= 0 ? "+" : "\u2212") + cents(Math.abs(p.pl)) + "</span>" +
+        " \u00b7 " + (p.tp || 0) + "/" + ((b.tpTiers || []).length) + " slices</div>";
     }
     if (!rows) rows = '<div class="rift-bot-line muted small">Nothing open. The desk is waiting for a trend to start.</div>';
     for (i = 0; i < b.orders.length && i < 6; i++) {
@@ -8027,6 +8029,11 @@
         (lk.length === 1 ? "" : "s") + " on file and is still trading them."
         : "Nothing learned yet: no rule has lost twice in the same tape.");
     }
+    // Where the take-profit sits and the slices that come off on the way: the
+    // card reads the same plan the desk trades, so the target is named and
+    // each tier says what it banks.
+    var take = "", tt = b.tpTiers || [];
+    for (i = 0; i < tt.length; i++) take += (take ? " \u00b7 " : "") + pct(tt[i].at, 0) + " banks " + pct(tt[i].frac, 0);
     return '<div class="rift-bot-box">' +
       '<div class="rift-bot-line"><strong>Auto-desk</strong> ' +
         (b.on ? '<span class="tag rift-bot-live">working</span>' : '<span class="tag">paused</span>') +
@@ -8035,6 +8042,7 @@
         pct(b.heat / Math.max(1, b.equity), 1) + " of " + pct(b.heatCap, 0) + " \u00b7 " +
         b.positions.length + "/" + b.maxPositions + " slots \u00b7 " + b.groupMax + " a theme" +
         (b.streak >= b.lossStreak ? " \u00b7 size halved after " + b.streak + " straight losses" : "") + "</div>" +
+      '<div class="rift-bot-line">Take-profit ' + pct(b.targetPct, 0) + (take ? " \u00b7 " + take : "") + "</div>" +
       '<div class="rift-bot-line">Cash ' + money(b.cash) + " \u00b7 equity " + money(b.equity) +
         (b.shortPl ? " \u00b7 shorts " + (b.shortPl >= 0 ? "+" : "\u2212") + money(Math.abs(b.shortPl)) + " live" : "") + "</div>" +
       '<div class="rift-bot-sec">What it has traded</div>' +
