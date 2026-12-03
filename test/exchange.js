@@ -216,22 +216,27 @@ const DESK = ["APLX", "MCRS", "GOGL", "AMZNX", "METO", "TSLO", "NVDO", "TSMX", "
     await wait(120);
     const rows = doc.querySelectorAll("#rift-bank-list .row");
     ok("the exchange paints a card for every listing", rows.length >= 15, String(rows.length));
-    // The panel's "on you" is the same total the header paints: the wallet plus
-    // the shares at the tape, and the auto-desk card's cash is that same figure.
+    // The panel names the total the header paints and the two parts it is made
+    // of, so the arithmetic is on the line: the total is the cash on the wallet
+    // plus the shares at the tape. The auto-desk card splits the same pair.
     const panelHeader = await headerOf();
     const exRow = Array.from(doc.querySelectorAll("#rift-bank-list .row"))
       .find((r) => /Rift Exchange/.test(r.textContent || ""));
     const exMeta = exRow && exRow.querySelector(".row-meta");
-    ok("the exchange's 'on you' is the total cash the header paints",
-      !!exMeta && exMeta.textContent.indexOf(money(panelHeader.cash) + " on you") === 0 &&
+    ok("the exchange names the total, the cash and the shares that make it",
+      !!exMeta && exMeta.textContent.indexOf(money(panelHeader.cash) + " total") === 0 &&
+        exMeta.textContent.indexOf(money(panelHeader.wallet) + " cash") !== -1 &&
+        exMeta.textContent.indexOf(money(Math.round(ex().value())) + " in shares") !== -1 &&
         Math.abs(panelHeader.cash - (panelHeader.wallet + ex().value())) <= 1 &&
         ex().held(d1.id) > 0,
       (exMeta && exMeta.textContent) + " vs " + money(panelHeader.cash) +
         " (wallet " + money(panelHeader.wallet) + ")");
     const botBox = doc.querySelector("#rift-bank-list .rift-bot-box");
-    ok("the auto-desk card's cash is that same total, not the raw wallet",
-      !!botBox && botBox.textContent.indexOf("Cash " + money(panelHeader.cash) + " \u00b7") !== -1,
-      (botBox && botBox.textContent.replace(/\s+/g, " ").trim()) + " vs " + money(panelHeader.cash));
+    ok("the auto-desk card's cash is the wallet and its equity the total",
+      !!botBox && botBox.textContent.indexOf("Cash " + money(panelHeader.wallet) + " \u00b7") !== -1 &&
+        botBox.textContent.indexOf("equity " + money(panelHeader.cash)) !== -1,
+      (botBox && botBox.textContent.replace(/\s+/g, " ").trim()) + " vs " +
+        money(panelHeader.wallet) + " / " + money(panelHeader.cash));
     const svgs = doc.querySelectorAll("#rift-bank-list svg.rift-chart");
     ok("every card carries its own chart", svgs.length >= 14, String(svgs.length));
     ok("a card shows the ticker, the sector and the risk grade",
@@ -300,9 +305,11 @@ const DESK = ["APLX", "MCRS", "GOGL", "AMZNX", "METO", "TSLO", "NVDO", "TSMX", "
       return { node: n, text: txt, cls: n.className,
         value: m ? Number(m[2].replace(/,/g, "")) * (m[1] === "\u2212" || m[1] === "-" ? -1 : 1) : null };
     };
-    const expectedPl = () => Math.round(ex().list().reduce((a, x) =>
+    // The counter is the whole session: what the closes have banked plus what
+    // the open book would leave after the commission a close would pay.
+    const expectedPl = () => Math.round((ex().realised() + ex().list().reduce((a, x) =>
       a + (x.qty || 0) * x.price - (x.qty ? x.cost : 0) -
-        (x.qty ? x.qty * x.price * x.fee : 0), 0) * 100) / 100;
+        (x.qty ? x.qty * x.price * x.fee : 0), 0)) * 100) / 100;
     const plNode = readPl();
     ok("the exchange shows a total P/L counter", !!plNode && /Total P\/L/i.test(plNode.text),
       plNode && plNode.text);
@@ -311,7 +318,15 @@ const DESK = ["APLX", "MCRS", "GOGL", "AMZNX", "METO", "TSLO", "NVDO", "TSMX", "
     ok("the counter says it is already after the full exit commission",
       !!plNode && /after the full exit commission/i.test(plNode.text),
       plNode && plNode.text);
-    ok("the counter matches the holdings, their cost and the exit commission",
+    ok("the counter breaks its figure into what is banked and what is still open",
+      !!plNode && /banked [+\u2212]\$/.test(plNode.text) && /open [+\u2212]\$/.test(plNode.text),
+      plNode && plNode.text);
+    const realisedNow = ex().realised();
+    ok("the banked side of the counter is the P/L of every close in the history",
+      Math.abs(realisedNow - ex().history().reduce((a, h) => a + h.pl, 0)) <= 0.5,
+      money(realisedNow) + " vs " +
+        money(ex().history().reduce((a, h) => a + h.pl, 0)) + " over " + ex().history().length + " fills");
+    ok("the counter matches the banked closes, the holdings and the exit commission",
       !!plNode && plNode.value !== null && Math.abs(plNode.value - expectedPl()) <= 0.011 &&
       plNode.cls.includes(expectedPl() > 0 ? "rift-pl-up" : expectedPl() < 0 ? "rift-pl-down" : "rift-pl-flat"),
       plNode && plNode.value + " vs " + expectedPl() + ", class " + (plNode && plNode.cls));

@@ -191,6 +191,30 @@ const act = async (action, extra) => {
       " move and " + money(cover.result.fee) + " commission");
   ok("covering books the profit on the short", typeof cover.result.pl === "number", String(cover.result.pl));
 
+  // A slice of a short taken on the step the tape moved: the covered shares'
+  // profit is banked and what is left of the mark is re-priced at this step, so
+  // the wallet keeps the move the shares still held made. Reading the cash
+  // against a stale mark is what let the wallet and the book drift apart.
+  const slicer = s().find((l) => ex().held(l.id) === 0 && ex().shorted(l.id) === 0 &&
+    cash() > 120 * l.price * (1 + ex().margin));
+  if (slicer) {
+    park(slicer.id);
+    await act("stockShort", { id: slicer.id, qty: 120 });
+    const srow = st().exchange.rows[slicer.id];
+    srow.p = Math.round(srow.p * 0.9 * 100) / 100;   // the tape moved; the mark has not
+    const markWas = (st().exchange.shorts[slicer.id] || {}).mark || 0;
+    const cashBeforeSlice = cash();
+    const slice = await act("stockCover", { id: slicer.id, qty: 48 });
+    const markLeft = (st().exchange.shorts[slicer.id] || {}).mark || 0;
+    ok("a slice on the step the tape moved leaves the rest of the mark on the wallet",
+      !slice.error && ex().shorted(slicer.id) === 72 &&
+        Math.abs((cash() - cashBeforeSlice) - ((slice.result || {}).pl + markLeft - markWas)) <= 0.02,
+      slice.error || money(cash() - cashBeforeSlice) + " wallet vs " +
+        money(((slice.result || {}).pl || 0) + markLeft - markWas) + " (banked " +
+        money((slice.result || {}).pl || 0) + ", left " + money(markLeft) + ", carried " + money(markWas) + ")");
+    await act("stockCover", { id: slicer.id, all: 1 });
+  }
+
   // A one-day step also runs the desk's daily charges (rent, bills, travel).
   // A dividend on a held long is cash in and basis out, so the reported long
   // P/L moves by exactly the cash the wallet was credited. Run with the book
@@ -1102,18 +1126,21 @@ const act = async (action, extra) => {
       !!cardRow && /0\/2 slices/.test(cardRow.textContent),
       cardRow ? cardRow.textContent.replace(/\s+/g, " ").trim() :
         "no row for " + (dCard && dCard.ticker) + " in " + cardText.replace(/\s+/g, " ").trim().slice(0, 300));
-    // One position on the book, so the header's Total P/L is that position and
-    // nothing else. The counter and the desk's own row have to be the same
-    // money: a single open trade whose figure disagreed with the header was the
-    // complaint, and the gap was the exit commission priced at the wrong rate.
+    // One position on the book, so the header's Total P/L is what the closes
+    // have banked plus that position and nothing else. The counter and the
+    // desk's own row have to be the same money: a single open trade whose
+    // figure disagreed with the header was the complaint, and the gap was the
+    // exit commission priced at the wrong rate.
     const oneBook = ex().bot().positions;
     const headPlText = ((doc.querySelector("#rift-bank-list .rift-pl strong")) || {}).textContent || "";
     const headPlNum = Number(headPlText.replace(/[^0-9.]/g, "")) * (headPlText.indexOf("\u2212") >= 0 ? -1 : 1);
     const rowPlM = cardRow && cardRow.textContent.match(/([+\u2212])\$([\d,]+\.\d{2})/);
     const rowPlNum = rowPlM ? Number(rowPlM[2].replace(/,/g, "")) * (rowPlM[1] === "\u2212" ? -1 : 1) : NaN;
-    ok("with one position open the total P/L is that position's own figure",
-      oneBook.length === 1 && Math.abs(headPlNum - rowPlNum) < 0.02 && Math.abs(headPlNum - oneBook[0].pl) < 0.02,
-      oneBook.length + " open \u00b7 header " + headPlText + " \u00b7 row " + (rowPlM ? rowPlM[0] : "none"));
+    ok("with one position open the total P/L is the banked closes plus that position",
+      oneBook.length === 1 && Math.abs(rowPlNum - oneBook[0].pl) < 0.02 &&
+        Math.abs(headPlNum - (ex().realised() + oneBook[0].pl)) < 0.03,
+      oneBook.length + " open \u00b7 header " + headPlText + " \u00b7 banked " + money(ex().realised()) +
+        " \u00b7 row " + (rowPlM ? rowPlM[0] : "none"));
     await act("stockSell", { id: dCard.id, all: 1 });
     ok("the desk card states its risk budget and heat",
       /Risk 1(\.0)?% of equity a trade/.test(doc.querySelector("#rift-bank-list").textContent || "") &&

@@ -1122,6 +1122,14 @@
     if (!x.shorts) x.shorts = {};
     if (!x.bot) x.bot = { on: false, step: 0, trades: 0, used: {}, last: null };
     if (!x.history) x.history = [];
+    // What every close the desk has taken banked, kept beside the record so a
+    // session longer than the record can still say what it made. A save written
+    // before this line is seeded from the closes it still lists.
+    if (typeof x.realised !== "number") {
+      var banked = 0;
+      for (var hi = 0; hi < x.history.length; hi++) banked += x.history[hi].pl || 0;
+      x.realised = cents2(banked);
+    }
     for (var i = 0; i < STOCKS.length; i++) {
       var d = STOCKS[i], row = x.rows[d.id];
       if (!row) {
@@ -1672,6 +1680,7 @@
       fee: cents2(r.fee || 0), by: r.by === "bot" ? "bot" : "player",
       kind: r.kind || "manual", at: Date.now()
     });
+    x.realised = cents2((x.realised || 0) + cents2(r.pl));
     // The record holds a session, not a sample of one: a book twice the size
     // closes twice the trades, and a history that dropped the start of the run
     // could no longer say what an order it still listed was made of.
@@ -1718,7 +1727,10 @@
     if (s.player.cash < Math.round(gross * STOCK_MARGIN)) return null;
     sh = sh || (x.shorts[d.id] = { qty: 0, entry: 0, cost: 0 });
     if (!(sh.qty > 0) && by === "bot") sh.by = "bot";
-    var was = stockShortMark(d, row, sh);
+    // The wallet carries the mark the book last stored, not one priced again
+    // here: the tape may have moved since it was stored, and pricing it fresh
+    // would drop that move out of the cash while the mark kept it.
+    var was = sh.mark || 0;
     // The basis is what the sale would really have banked, commission taken: it
     // is what the cover is measured against, not money sitting in the wallet.
     sh.cost = cents2(stockShortBasis(d, sh) + net);
@@ -1740,20 +1752,23 @@
     var total = Math.round((gross + fee) * 100) / 100;
     var avg = stockShortBasis(d, sh) / sh.qty;
     var pl = Math.round((avg * qty - gross - fee) * 100) / 100;
-    // The wallet has already been carrying what the position was marked at, so
-    // the cover settles only the rest: this step's move and the commission on
-    // buying the shares back. Their price never comes out of the cash again.
-    var marked = cents2((sh.mark || 0) * (qty / sh.qty));
-    // Charged in full, never rounded up to zero: a loss that outgrew the wallet
-    // is a debt the player carries, not money made out of nothing.
-    s.player.cash = cents2(s.player.cash + pl - marked);
+    // The wallet has already been carrying the whole position's mark, priced at
+    // the step before this one. The cover banks the slice's own profit and puts
+    // what is left of the mark back at this step's tape, so a slice never
+    // swallows the move the shares still held made on the way: the mark and the
+    // cash stay the same money. Charged in full, never rounded up to zero: a
+    // loss that outgrew the wallet is a debt the player carries, not money made
+    // out of nothing.
+    var was = sh.mark || 0;
     stockHistoryPush(s, { stock: d.id, side: "short", qty: qty, entry: sh.entry,
       exitPrice: row.p, pl: pl, fee: fee, by: by, kind: kind,
       rule: sh.kind, band: sh.band });
     sh.cost = cents2(avg * (sh.qty - qty));
     sh.qty -= qty;
+    var left = sh.qty > 0 ? stockShortMark(d, row, sh) : 0;
+    s.player.cash = cents2(s.player.cash + pl + left - was);
     if (sh.qty <= 0) delete x.shorts[d.id];
-    else sh.mark = stockShortMark(d, row, sh);
+    else sh.mark = left;
     logEvent(s, "money", "Exchange: covered " + qty + " " + d.ticker + " at " + fmt(row.p) + " — " +
       (pl >= 0 ? "+" : "−") + fmt(Math.abs(pl)) + " on the short" + (note ? " (" + note + ")" : "") + ".");
     return { qty: qty, price: row.p, fee: fee, total: total, pl: pl };
@@ -2444,7 +2459,10 @@
       streak: b.streak || 0, lossStreak: STOCK_BOT.lossStreak,
       trades: b.trades || 0, wins: b.wins || 0, used: b.used || {}, strats: b.strats || {}, last: b.last || null,
       lessons: b.lessons || {}, avgDown: b.avgDown || 0, firstFill: STOCK_BOT.firstFill, addAt: STOCK_BOT.addAt,
-      cash: stockTotalCash(s), equity: Math.round(s.player.cash + exchangeValue(s)),
+      // The cash line is what may leave the wallet; equity is the wallet plus
+      // the shares at the tape. The two were the same number before, which made
+      // the card look like it counted the same money twice.
+      cash: stockCashOnHand(s), equity: Math.round(s.player.cash + exchangeValue(s)),
       shortPl: shortPl, positions: positions, orders: orders
     };
   }
@@ -6984,6 +7002,9 @@
       orders: function () { return exchangeOf(state).orders.map(stockOrderPublic); },
       bot: function () { return stockBotInfo(state); },
       history: function () { return exchangeOf(state).history.slice(); },
+      // Everything the closes have banked, so the counter can price the whole
+      // session rather than only the trades that are open this minute.
+      realised: function () { return cents2(exchangeOf(state).realised || 0); },
       botCfg: STOCK_BOT,
       margin: STOCK_MARGIN,
       orderTypes: ["buy_limit", "buy_stop", "sell_limit", "sell_stop"]
@@ -8211,19 +8232,29 @@
     // Everything held, priced now against what was paid for it and the
     // commission a close would pay; a short's profit is the sale price against
     // the price now, less the fee on buying the shares back.
-    var pl = Math.round((value - basis - exitFees + shortPl) * 100) / 100;
+    // The open book first: what every holding would leave once the commission a
+    // close costs is paid. The counter is that plus what the closes have already
+    // banked, so it answers the whole session instead of only the trades that
+    // happen to be open this minute.
+    var openPl = Math.round((value - basis - exitFees + shortPl) * 100) / 100;
+    var banked = (xapi() && xapi().realised()) || 0;
+    var pl = Math.round((banked + openPl) * 100) / 100;
     var bot = xapi() && xapi().bot ? xapi().bot() : null;
     var plSign = pl > 0 ? "+" : pl < 0 ? "\u2212" : "";
     var plCls = pl > 0 ? "rift-pl-up" : pl < 0 ? "rift-pl-down" : "rift-pl-flat";
     var html = '<div class="row">' +
       '<div class="row-main">' +
         '<div class="row-title">Rift Exchange <span class="tag">' + list.length + " listings</span></div>" +
-        '<div class="row-meta">' + money(xapi().totalCash()) + " on you \u00b7 " + money(Math.round(value)) +
-          " in shares" + (shortPl ? " \u00b7 " + (shortPl >= 0 ? "+" : "\u2212") + money(Math.abs(Math.round(shortPl))) + " live on the shorts" : "") +
+        '<div class="row-meta">' + money(xapi().totalCash()) + " total \u00b7 " + money(s.player.cash) + " cash \u00b7 " +
+          money(Math.round(value)) + " in shares" +
+          (shortPl ? " \u00b7 " + (shortPl >= 0 ? "+" : "\u2212") + money(Math.abs(Math.round(shortPl))) + " on the shorts, already in the cash" : "") +
           " \u00b7 " + rising + " of " + list.length + " up on the last step.</div>" +
         '<div class="rift-pl-row">' +
           '<div class="rift-pl ' + plCls + '">Total P/L <strong>' + plSign + cents(Math.abs(pl)) + "</strong>" +
-            '<span class="rift-pl-note" title="The counter already pays the commission a hand close would take, at the full listing rate, on every open position">after the full exit commission</span></div>' +
+            '<span class="rift-pl-note" title="The counter already pays the commission a hand close would take, at the full listing rate, on every open position">after the full exit commission</span>' +
+            '<span class="rift-pl-note" title="What the closes have already banked and what the open book is still worth, so the pair is the whole session">banked ' +
+              (banked < 0 ? "\u2212" : "+") + short(Math.abs(banked)) + " \u00b7 open " +
+              (openPl < 0 ? "\u2212" : "+") + short(Math.abs(openPl)) + "</span></div>" +
           '<button class="btn btn-sm rift-bot-btn ' + (bot && bot.on ? "is-on" : "is-off") + '" data-act="stockBot" data-on="' +
             (bot && bot.on ? 0 : 1) + '" title="' + (bot && bot.on ? "Turn the auto-desk off: it closes its positions at the market and pulls its orders" : "Let the auto-desk trade for you") + '">' +
             (bot && bot.on ? "Bot ON" : "Bot OFF") + "</button>" +

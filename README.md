@@ -874,7 +874,11 @@ at the same ratio, so the highest appetite is out of a winner soonest. The cards
 P/L counter all price a position the same way — the tape against the cost and
 the commission a close would pay — so a figure drawn green is exactly what the
 buttons will take, and the counter says beside the figure that it is already
-after the full exit commission. On the short side that basis is the sale's own money:
+after the full exit commission. The figure itself is the whole session, not
+only the open book: everything the closes have already banked plus what the open
+positions would leave, both named beside it — so a desk that has banked four
+million and is three million under water on the book reads as a million up,
+which is what the wallet and the shares together already say. On the short side that basis is the sale's own money:
 the proceeds less the entry commission and any dividend paid since, so a short
 only reports a profit once its cover has cleared every cost the position has
 carried — and because the position is marked into the wallet as the tape
@@ -884,11 +888,12 @@ they realised, and the history records the same money. The cash in the header
 is the total: the wallet plus what every long is worth at the tape now, so a
 holding moves money into shares rather than spending it, and a step of the tape
 moves the total by what it moves the shares — which is what the desk's Total P/L
-moves by. The Exchange panel's "on you" figure and the auto-desk card's cash
-line are painted from that same total, not the raw wallet. The wallet stays the
-money actually on you, and what may leave it is
-the wallet less any profit still riding on a short that has to be bought back
-first.
+moves by. The Exchange panel names all three — that total, the cash on the wallet, and the
+shares at the tape — so the arithmetic is on the line, and the shorts' live
+figure is marked as already inside the cash. The auto-desk card splits the same
+pair: its cash line is what may leave the wallet, which is the wallet less any
+profit still riding on a short that has to be bought back first, and its equity
+is that same total.
 
 The tape itself behaves more like a market than it used to. Every house carries
 a volatility state that clusters — a busy stretch keeps the next steps busy, then
