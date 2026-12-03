@@ -93,6 +93,30 @@ const DESK = ["APLX", "MCRS", "GOGL", "AMZNX", "METO", "TSLO", "NVDO", "TSMX", "
     Math.abs(worthAfterBuy - (worthBefore + gross - gross)) < worthBefore * 0.001 + 10,
     money(worthAfterBuy) + " vs " + money(worthBefore));
 
+  // The total cash the header paints is the wallet plus the shares at the market:
+  // opening a holding moves money into shares instead of spending it, and a step
+  // of the tape moves that total by exactly what it moves the shares. The wallet
+  // is still the money on you, and what may leave it is the wallet less a profit
+  // still riding on a short that has to be bought back first.
+  const headerOf = async () => (await (await w.fetch("/api/me")).json()).state.player;
+  const headerBuy = await headerOf();
+  ok("the header paints the wallet plus the shares at the market",
+    Math.abs(headerBuy.cash - (cash() + ex().value())) <= 1 &&
+    Math.abs(headerBuy.wallet - cash()) <= 0.001 &&
+    Math.abs(headerBuy.spendable - ex().cashOnHand()) <= 1,
+    money(headerBuy.cash) + " vs " + money(cash() + ex().value()));
+  ok("opening a holding moves the total by the commission, not the shares' price",
+    Math.abs(headerBuy.cash - (before - fee)) <= 1,
+    money(headerBuy.cash) + " vs " + money(before) + " less " + money(fee));
+  const rowHeld = w.__rift.state.exchange.rows[d0.id];
+  const pin = rowHeld.p, qtyHeld = ex().held(d0.id);
+  rowHeld.p = Math.round(pin * 1.05 * 100) / 100;
+  const headerStep = await headerOf();
+  ok("a rise in the tape is money in the total, by the amount the price moved",
+    Math.abs((headerStep.cash - headerBuy.cash) - qtyHeld * (rowHeld.p - pin)) <= 1,
+    money(headerStep.cash - headerBuy.cash) + " vs " + money(qtyHeld * (rowHeld.p - pin)));
+  rowHeld.p = pin;
+
   // ------------------------------------------------------------------ selling
   const cashBeforeSale = cash();
   const r2 = await act("stockSell", { id: d0.id, all: 1 });

@@ -863,7 +863,13 @@ only reports a profit once its cover has cleared every cost the position has
 carried — and because the position is marked into the wallet as the tape
 moves, the cash on you already carries that figure, up or down, while the trade
 is open. The confirmation says how many positions were closed and what
-they realised, and the history records the same money.
+they realised, and the history records the same money. The cash in the header
+is the total: the wallet plus what every long is worth at the tape now, so a
+holding moves money into shares rather than spending it, and a step of the tape
+moves the total by what it moves the shares — which is what the desk's Total P/L
+moves by. The wallet stays the money actually on you, and what may leave it is
+the wallet less any profit still riding on a short that has to be bought back
+first.
 
 The tape itself behaves more like a market than it used to. Every house carries
 a volatility state that clusters — a busy stretch keeps the next steps busy, then

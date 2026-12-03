@@ -1230,6 +1230,31 @@
     return Math.round(v);
   }
 
+  // What all the cash on you is: the wallet plus every long at the tape now.
+  // Opening a holding moves money into shares rather than spending it, so it does
+  // not cost the total the price of the shares, and a step of the tape moves
+  // this figure by exactly what it moves the shares - which is what the desk's
+  // Total P/L moves by. Shorts are already marked into the wallet, so their
+  // side is not counted twice.
+  function stockTotalCash(s) {
+    return cents2(s.player.cash + exchangeValue(s));
+  }
+
+  // The state the screens are painted from. They read the header and every
+  // "cash" label off player.cash, so that is the total, while the wallet stays
+  // the money actually on you and spendable is what may leave it: the wallet
+  // less a profit still riding on a short that has to be bought back first.
+  function clientState(s) {
+    var out = {}, k;
+    for (k in s) if (Object.prototype.hasOwnProperty.call(s, k)) out[k] = s[k];
+    out.player = {};
+    for (k in s.player) if (Object.prototype.hasOwnProperty.call(s.player, k)) out.player[k] = s.player[k];
+    out.player.cash = stockTotalCash(s);
+    out.player.wallet = cents2(s.player.cash);
+    out.player.spendable = stockCashOnHand(s);
+    return out;
+  }
+
   // Prices only move as time does. A player who has been away a week is caught
   // up a step at a time, capped, and then the day's dividends are paid on
   // whatever shares are still held.
@@ -6654,7 +6679,7 @@
       save(s);
       syncPrices(s);
       syncShops(s);
-      return Promise.resolve(respond(200, { state: s, user: { name: s.player.name || "Player", id: "local" } }));
+      return Promise.resolve(respond(200, { state: clientState(s), user: { name: s.player.name || "Player", id: "local" } }));
     }
 
     var action = null;
@@ -6675,7 +6700,7 @@
       save(s);
       syncPrices(s);
       syncShops(s);
-      return Promise.resolve(respond(200, { state: s, result: result }));
+      return Promise.resolve(respond(200, { state: clientState(s), result: result }));
     } catch (err) {
       save(s);
       if (err instanceof Fail) return Promise.resolve(respond(400, { error: err.message }));
