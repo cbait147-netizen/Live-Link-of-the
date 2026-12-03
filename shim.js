@@ -1450,6 +1450,31 @@
   // copy carries five times the position against the same stop, so the money at
   // stake at the bracket really is five times as much and not a label.
   function stockBotSize(x) { return Math.min(1, STOCK_BOT.size * stockBotRiskPct(x) / STOCK_BOT.riskPerTrade); }
+  // The take-profit runs the other way to the appetite, on purpose. A copy that
+  // risks a quarter of the book on a trade has five times the money riding on
+  // the same move, so it banks a smaller move and banks it sooner: a stall at
+  // twenty-five percent is worth five times as much as the same stall at one,
+  // and a run that turns back hands the whole of it over. The cube root keeps
+  // the four appetites apart without letting a swept target fall inside the
+  // commission - the quarter at one percent becomes fifteen at five, twelve at
+  // ten and nine at twenty-five.
+  function stockBotTargetScale(x) {
+    return clamp(Math.cbrt(STOCK_BOT.riskPerTrade / stockBotRiskPct(x)), 0.34, 1);
+  }
+  function stockBotTargetPct(x) {
+    return Math.round(STOCK_BOT.targetPct * stockBotTargetScale(x) * 1000) / 1000;
+  }
+  // The slices ride the same scale, so the first one comes off sooner in a
+  // bigger appetite too. Each label is built from the move it actually banks.
+  function stockBotTpTiers(x) {
+    var k = stockBotTargetScale(x), out = [], base = STOCK_BOT.tpTiers, i;
+    for (i = 0; i < base.length; i++) {
+      var at = Math.round(base[i].at * k * 1000) / 1000;
+      out.push({ at: at, frac: base[i].frac,
+        why: Math.round(at * 1000) / 10 + "% ahead, so the " + (i === 0 ? "first" : "second") + " slice comes off" });
+    }
+    return out;
+  }
 
   function stockSma(hist, n) {
     if (!hist || hist.length < n) return 0;
@@ -2143,7 +2168,7 @@
     var p = row.p, risk = riskFix > 0 ? riskFix : stockBotRisk(row, row.hist);
     if (side === "long") {
       var target = kind === "meanrev" ? Math.max(entry * 1.02, ind.mean)
-        : entry * (1 + STOCK_BOT.targetPct);
+        : entry * (1 + stockBotTargetPct(exchangeOf(s)));
       // The ATR distance alone sets the stop. A fixed percentage would be too
       // tight on a wild tape and sit inside the noise; the size is scaled to the
       // stop, so widening it lowers the shares rather than raising the risk.
@@ -2156,7 +2181,7 @@
       return;
     }
     var targetS = kind === "meanrev" ? Math.min(entry * 0.98, ind.mean)
-      : entry * (1 - STOCK_BOT.targetPct);
+      : entry * (1 - stockBotTargetPct(exchangeOf(s)));
     var stopS = stockBotStop(kind, "short", entry, best, risk, floor);
     var targetS2 = Math.round(Math.min(targetS, p - risk) * 100) / 100;
     stockOrderPush(s, { stock: d.id, type: "buy_stop", qty: qty, price: stopS, cover: true, group: group, by: "bot", kind: kind });
@@ -2176,7 +2201,7 @@
     var entry = side === "long" ? pos.cost / pos.qty : stockShortBasis(d, pos) / pos.qty;
     if (!(entry > 0)) return false;
     var gain = side === "long" ? (row.p - entry) / entry : (entry - row.p) / entry;
-    var taken = pos.tp || 0, tier = STOCK_BOT.tpTiers[taken];
+    var taken = pos.tp || 0, tier = stockBotTpTiers(exchangeOf(s))[taken];
     if (!tier || gain < tier.at) return false;
     var qty = Math.floor(pos.qty * tier.frac);
     if (qty < 1 || qty >= pos.qty) qty = pos.qty;
@@ -2412,7 +2437,7 @@
     for (i = 0; i < x.orders.length; i++) orders.push(stockOrderPublic(x.orders[i]));
     return {
       on: !!b.on, fast: STOCK_BOT.fast, slow: STOCK_BOT.slow, size: stockBotSize(x),
-      targetPct: STOCK_BOT.targetPct, tpTiers: STOCK_BOT.tpTiers,
+      targetPct: stockBotTargetPct(x), tpTiers: stockBotTpTiers(x),
       maxPositions: STOCK_BOT.maxPositions, margin: STOCK_MARGIN,
       riskPerTrade: stockBotRiskPct(x), heatCap: stockBotHeatCap(x), riskLevels: STOCK_BOT_RISK,
       heat: stockBotHeat(x), groupMax: STOCK_BOT.groupMax,
@@ -8149,7 +8174,7 @@
       '<div class="rift-bot-sec">Positions \u00b7 after commission</div>' + rows +
       '<div class="rift-bot-sec">Working orders</div>' + orders +
       (b.last ? '<div class="rift-bot-line muted small">Last: ' + esc(b.last.text) + "</div>" : "") +
-      '<div class="rift-bot-line muted small">Eleven rules share the book, each labelled on the trade: trend (a running-hot phase long, a sliding one short, 30-step average over the 80), breakout (a new 40-step high or low with momentum behind it), momentum (the strongest or weakest names over sixty steps get the slot first), swing (a pullback to the middle of the range inside a run), news (a headline shock traded to a new extreme, not faded), gap (a hole in the tape traded in its own direction while the name holds it), squeeze (forty quiet steps, then the side that breaks the box), relative strength (the name outrunning the whole book over sixty steps), mean reversion (a tenth off the 20-step mean in a quiet market, back to the mean), pairs (a 3\u03c3 spread between same-risk houses keeps the desk off the rich leg and out of the cheap one) and carry (more size in the top yield near a payout, and no short into one). A stop just beyond the tape opens a trade and a trailed stop and a quarter take-profit close it, in parts: a tenth ahead banks 40% of the trade, a fifth banks another 35% and the rest rides to the quarter, so a run that turns back after the first slice has already paid the desk. It risks at least 8% of the price because its round trip costs the listing rate in commission.</div>' +
+      '<div class="rift-bot-line muted small">Eleven rules share the book, each labelled on the trade: trend (a running-hot phase long, a sliding one short, 30-step average over the 80), breakout (a new 40-step high or low with momentum behind it), momentum (the strongest or weakest names over sixty steps get the slot first), swing (a pullback to the middle of the range inside a run), news (a headline shock traded to a new extreme, not faded), gap (a hole in the tape traded in its own direction while the name holds it), squeeze (forty quiet steps, then the side that breaks the box), relative strength (the name outrunning the whole book over sixty steps), mean reversion (a tenth off the 20-step mean in a quiet market, back to the mean), pairs (a 3\u03c3 spread between same-risk houses keeps the desk off the rich leg and out of the cheap one) and carry (more size in the top yield near a payout, and no short into one). A stop just beyond the tape opens a trade and a trailed stop and a quarter take-profit close it, in parts: a tenth ahead banks 40% of the trade, a fifth banks another 35% and the rest rides to the quarter, so a run that turns back after the first slice has already paid the desk. A bigger appetite banks a smaller move and banks it sooner: the target and every slice scale down as the risk goes up, so the twenty-five percent copy is out at a tenth of what the one percent copy waits the quarter for. It risks at least 8% of the price because its round trip costs the listing rate in commission.</div>' +
     "</div>";
   }
 

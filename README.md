@@ -866,7 +866,11 @@ percent, never past the whole book) and the notional a slot may spend all scale
 with it. So a five-percent copy carries five times the position of the one-percent
 desk for the same stop, and at twenty-five it may spend the whole wallet; the
 running appetite is the one drawn lit, and tapping the plain switch again brings
-the desk back to one percent. The cards, the desk's position list and the Total
+the desk back to one percent. The take-profit runs the other way to the
+appetite, because the same move is worth five times as much to a copy risking
+five times as much: the quarter the one-percent desk waits for becomes fifteen
+percent at five, twelve at ten and nine at twenty-five, and each slice comes off
+at the same ratio, so the highest appetite is out of a winner soonest. The cards, the desk's position list and the Total
 P/L counter all price a position the same way — the tape against the cost and
 the commission a close would pay — so a figure drawn green is exactly what the
 buttons will take, and the counter says beside the figure that it is already

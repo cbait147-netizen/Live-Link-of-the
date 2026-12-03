@@ -1149,6 +1149,10 @@ const act = async (action, extra) => {
       Math.abs(ex().bot().heatCap - 0.5) < 1e-9, String(ex().bot().heatCap));
     ok("a slot may carry five times the notional it carries at one percent",
       Math.abs(ex().bot().size - 0.45) < 1e-6, String(ex().bot().size));
+    ok("a five percent copy takes its profit sooner than the one percent desk",
+      ex().bot().targetPct < cfg.targetPct && ex().bot().tpTiers[0].at < cfg.tpTiers[0].at,
+      ex().bot().targetPct + " target and " + ex().bot().tpTiers[0].at + " first slice against " +
+        cfg.targetPct + " and " + cfg.tpTiers[0].at);
     ok("the desk card reads the risk it is really running",
       /Risk 5(\.0)?% of equity a trade/.test(doc.querySelector("#rift-bank-list").textContent || ""),
       (doc.querySelector("#rift-bank-list .rift-bot-line") || {}).textContent);
@@ -1163,6 +1167,13 @@ const act = async (action, extra) => {
       ex().bot().riskPerTrade + " risk, " + ex().bot().heatCap + " heat");
     ok("at twenty-five percent a slot may spend the whole book",
       Math.abs(ex().bot().size - 1) < 1e-9, String(ex().bot().size));
+    ok("the bigger the appetite the smaller the target, and at twenty-five it is smallest",
+      ex().bot().targetPct < 0.12 && ex().bot().tpTiers[0].at < 0.05 && ex().bot().tpTiers[1].at < 0.08,
+      ex().bot().targetPct + " target, slices " + ex().bot().tpTiers.map((t) => t.at).join(" / "));
+    ok("the desk card paints the smaller target it is really running",
+      (doc.querySelector("#rift-bank-list").textContent || "")
+        .includes("Take-profit " + Math.round(ex().bot().targetPct * 100) + "%"),
+      "wanted Take-profit " + Math.round(ex().bot().targetPct * 100) + "%");
     // The cap is the desk's own heat setting times the appetite, not a figure
     // invented from the risk alone: a sweep that re-prices heatCap still moves
     // it, and it is still capped at the whole book.
