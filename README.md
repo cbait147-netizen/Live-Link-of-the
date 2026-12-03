@@ -786,7 +786,12 @@ dividend the position has paid come off it; the same basis is carried through a
 partial cover, and a save written before this accounting existed starts carrying
 its shorts from wherever the tape stands the first time it is read, leaving the
 wallet untouched: the number of shares in a short never moves the cash. What
-moves it is only the profit or the loss. The desk also keeps working
+moves it is only the profit or the loss. Because a mark is not settled money, a
+profit still on the tape cannot be spent or banked ahead of the trade that has to
+pay for it: purchases, deposits and loan repayments read the settled cash, while
+the headline figure stays live. And a loss that outgrows the wallet is a debt the
+player carries — closing the short charges it in full instead of rounding what is
+owed away to zero. The desk also keeps working
 orders — **buy limit**, **buy stop**, **sell limit** and **sell stop** — that
 fill off the tape: a limit fills at its own price or better, a stop fills at the
 market the step it is touched, and the other leg of a bracket comes off the book

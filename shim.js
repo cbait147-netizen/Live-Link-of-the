@@ -1496,6 +1496,22 @@
     if (moved) s.player.cash = Math.round(s.player.cash * 100) / 100;
   }
 
+  // What is really in the pocket. The wallet carries every open short as a live
+  // mark, and a mark is not money until the shares are bought back: a profit
+  // still on the tape cannot be spent ahead of the trade that has to pay for
+  // it, and a loss still on the tape has already been charged to the wallet, so
+  // what is left here is never more than the headline cash. Everything that
+  // takes cash out - a share purchase, a deposit at the bank, a repayment -
+  // reads this instead of the raw wallet.
+  function stockCashOnHand(s) {
+    var x = exchangeOf(s), marked = 0;
+    for (var id in x.shorts) {
+      if (!Object.prototype.hasOwnProperty.call(x.shorts, id)) continue;
+      marked += x.shorts[id].mark || 0;
+    }
+    return Math.max(0, Math.min(s.player.cash, cents2(s.player.cash - marked)));
+  }
+
   // A long buy: the same arithmetic the buy button uses, so the two agree to
   // the cent. Returns null when the cash is not there.
   function stockLongBuy(s, d, row, qty, note, by) {
@@ -1503,7 +1519,9 @@
     var x = exchangeOf(s), h = x.shares[d.id];
     var gross = row.p * qty, fee = stockFeeOn(d, gross, h && h.qty > 0 ? h.by : by);
     var total = Math.round((gross + fee) * 100) / 100;
-    if (total > s.player.cash) return null;
+    // Only settled money buys shares: a profit still open on a short is not
+    // cash yet, and spending it would leave the loss that follows unpaid.
+    if (total > stockCashOnHand(s)) return null;
     s.player.cash = Math.round((s.player.cash - total) * 100) / 100;
     h = h || (x.shares[d.id] = { qty: 0, cost: 0 });
     if (!(h.qty > 0) && by === "bot") h.by = "bot";
@@ -1593,7 +1611,9 @@
     // the cover settles only the rest: this step's move and the commission on
     // buying the shares back. Their price never comes out of the cash again.
     var marked = cents2((sh.mark || 0) * (qty / sh.qty));
-    s.player.cash = Math.max(0, cents2(s.player.cash + pl - marked));
+    // Charged in full, never rounded up to zero: a loss that outgrew the wallet
+    // is a debt the player carries, not money made out of nothing.
+    s.player.cash = cents2(s.player.cash + pl - marked);
     stockHistoryPush(s, { stock: d.id, side: "short", qty: qty, entry: sh.entry,
       exitPrice: row.p, pl: pl, fee: fee, by: by, kind: kind,
       rule: sh.kind, band: sh.band });
@@ -6200,7 +6220,7 @@
         // The button's percentage is a slice of the cash on hand, so the desk's share cap
         // (meant for a typed share count) does not clip it; 100% simply spends all of it.
         var per = row.p * (1 + rate);
-        qty = per > 0 ? Math.floor((s.player.cash * a.frac) / per) : 0;
+        qty = per > 0 ? Math.floor((stockCashOnHand(s) * a.frac) / per) : 0;
       }
       if (!(qty > 0)) fail(a.frac > 0 ? "That is not enough cash for a single " + d.ticker + "." : "Pick how many shares to buy.");
       if (!(a.frac > 0) && qty > STOCK_MAX_ORDER) fail("The desk fills at most " + STOCK_MAX_ORDER.toLocaleString("en-US") + " shares in one order.");
@@ -6430,10 +6450,10 @@
     // what it holds at the market and leaves nothing working under the tape.
     bankDeposit: function (s, a) {
       bankMoveGate(s);
-      var b = bankOf(s);
-      var amount = a.all ? Math.floor(s.player.cash) : Math.floor(a.amount || 0);
+      var b = bankOf(s), free = stockCashOnHand(s);
+      var amount = a.all ? Math.floor(free) : Math.floor(a.amount || 0);
       if (!(amount > 0)) fail(a.all ? "You have no cash on you." : "Enter an amount to deposit.");
-      if (s.player.cash < amount) fail("You only have " + fmt(s.player.cash) + " on you.");
+      if (free < amount) fail("You only have " + fmt(free) + " free on you.");
       s.player.cash -= amount;
       b.balance = Math.round((b.balance + amount) * 100) / 100;
       bankTx(s, "in", a.all ? "Deposit all" : "Cash deposit", amount);
@@ -6511,7 +6531,7 @@
       if (!(amount > 0)) fail("Enter an amount to repay.");
       var pay = Math.min(amount, Math.round(loan.balance));
       var fromBank = Math.min(b.balance, pay);
-      if (fromBank + s.player.cash < pay) fail("You need " + fmt(pay) + " to make that payment.");
+      if (fromBank + stockCashOnHand(s) < pay) fail("You need " + fmt(pay) + " to make that payment.");
       b.balance = Math.round((b.balance - fromBank) * 100) / 100;
       s.player.cash -= pay - fromBank;
       loan.balance = Math.max(0, loan.balance - pay);
@@ -6678,6 +6698,10 @@
       stepMs: STOCK_STEP_MS,
       syncMs: STOCK_SYNC_MS,
       maxOrder: STOCK_MAX_ORDER,
+      // The money a purchase, a deposit or a repayment may touch: the wallet
+      // less any profit still open on a short. The panels draw with it so the
+      // buttons and the action agree, and the headline cash stays live.
+      cashOnHand: function () { return stockCashOnHand(state); },
       phases: STOCK_PHASES,
       riskGrades: STOCK_RISK,
       list: function () {
@@ -7466,11 +7490,17 @@
     var daily = (api() && api().accountDaily) || 0.0004;
     var mugPct = (api() && api().fightMug) || 0.15;
     var perDay = Math.round(bal * daily);
+    // A short's mark rides in the wallet but is not settled money, so the
+    // account only ever deals in what is free: the rest is named separately.
+    var free = (xapi() && xapi().cashOnHand) ? xapi().cashOnHand() : s.player.cash;
+    var openOnShorts = Math.round((s.player.cash - free) * 100) / 100;
     var html = '<div class="row">' +
       '<div class="row-main">' +
         '<div class="row-title">Current account <span class="tag">' + esc(b.accountNo) + "</span></div>" +
-        '<div class="row-meta">' + money(bal) + " in the bank · " + money(s.player.cash) +
-          " in your pocket. Cash on you can be mugged — lose a fight and " + pct(mugPct, 0) +
+        '<div class="row-meta">' + money(bal) + " in the bank · " + money(free) +
+          " free in your pocket" +
+          (openOnShorts > 0.005 ? " (" + money(openOnShorts) + " of it still open on a short)" : "") +
+          ". Cash on you can be mugged — lose a fight and " + pct(mugPct, 0) +
           " of it is gone. The bank balance is safe.</div>" +
         '<div class="row-meta rift-profit">' + (bal > 0
           ? "The bank pays <strong>" + pct(daily) + "</strong> a day on this balance, added every day on top of " +
@@ -7483,7 +7513,7 @@
         '<input class="input rift-num" type="number" min="1" step="1" data-field="deposit" placeholder="Amount" aria-label="Deposit amount">' +
         '<button class="btn btn-sm btn-gold" data-act="bankDeposit"' + shut + shutWhy + ">Deposit</button>" +
         '<button class="btn btn-sm btn-ghost" data-act="bankDeposit" data-all="1"' +
-          (botOn || s.player.cash < 1 ? " disabled" : "") + shutWhy + '>Deposit all · ' + short(Math.floor(s.player.cash)) + "</button>" +
+          (botOn || free < 1 ? " disabled" : "") + shutWhy + '>Deposit all · ' + short(Math.floor(free)) + "</button>" +
         '<input class="input rift-num" type="number" min="1" step="1" data-field="withdraw" placeholder="Amount" aria-label="Withdraw amount">' +
         '<button class="btn btn-sm btn-ghost" data-act="bankWithdraw"' + shut + shutWhy + ">Withdraw</button>" +
         '<button class="btn btn-sm btn-ghost" data-act="bankWithdraw" data-all="1"' +
@@ -7717,7 +7747,7 @@
     var unit = price * (1 + fee);
     // Same arithmetic the buy action uses, so the tooltip count is the number that fills.
     var sharesAt = function (f) {
-      return unit > 0 ? Math.floor((s.player.cash * f) / unit) : 0;
+      return unit > 0 ? Math.floor(((xapi() && xapi().cashOnHand ? xapi().cashOnHand() : s.player.cash) * f) / unit) : 0;
     };
     var buyBtn = function (f) {
       var q = sharesAt(f);

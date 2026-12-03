@@ -243,6 +243,47 @@ const act = async (action, extra) => {
       money(moved) + " moved on " + money(banked) + " of shares");
   }
 
+  // A profit still open on a short is not money the player can bank: the account
+  // takes only what is settled, and what is left on you is exactly the mark.
+  const marked = s().find((l) => ex().held(l.id) === 0 && ex().shorted(l.id) === 0);
+  if (marked) {
+    park(marked.id);
+    await act("stockShort", { id: marked.id, qty: 20 });
+    const mrow = st().exchange.rows[marked.id];
+    mrow.p = Math.round(mrow.p * 0.85 * 100) / 100;
+    await advance(1);
+    const markNow = st().exchange.shorts[marked.id].mark;
+    const cashNow = cash(), balNow = st().bank.balance;
+    ok("a short that is up leaves a real profit on the tape", markNow > 1, money(markNow));
+    await act("bankDeposit", { all: 1 });
+    const leftOnYou = cash(), bankedNow = st().bank.balance - balNow;
+    ok("deposit all banks the settled money and leaves the open profit on you",
+      Math.abs((cashNow - bankedNow) - leftOnYou) <= 2 && leftOnYou > 1 && markNow > leftOnYou * 0.5,
+      money(bankedNow) + " banked, " + money(leftOnYou) + " left of a " + money(markNow) + " mark");
+    await act("stockCover", { id: marked.id, all: 1 });
+    await act("grantCash");
+  }
+
+  // A loss that outgrew the wallet is a debt: closing the short charges it in
+  // full instead of rounding what is owed away to zero.
+  const deep = s().find((l) => ex().held(l.id) === 0 && ex().shorted(l.id) === 0);
+  if (deep) {
+    park(deep.id);
+    st().player.cash = 3000;
+    await act("stockShort", { id: deep.id, qty: 40 });
+    st().player.cash = 50;
+    const drow = st().exchange.rows[deep.id];
+    drow.p = Math.round(drow.p * 1.15 * 100) / 100;
+    await advance(1);
+    const drowning = cash();
+    ok("a short that lost more than the wallet leaves it in the red",
+      drowning < 0, money(drowning));
+    await act("stockCover", { id: deep.id, all: 1 });
+    ok("closing it charges the whole loss instead of rounding it to nothing",
+      cash() < 0, money(cash()));
+    await act("grantCash");
+  }
+
   // ------------------------------------------------------- the order history
   const hist = ex().history();
   ok("closing a trade writes it to the order history", hist.length >= 2, hist.length + " closed");
