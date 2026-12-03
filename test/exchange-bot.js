@@ -51,13 +51,16 @@ const act = async (action, extra) => {
       return z / 4294967296;
     };
   }
+  // A controlled clock: the tape steps on time, so the test drives it. It is
+  // frozen before the reset, so the tape's own start time is the instant the
+  // test steps from: the number of steps then comes from the steps asked for,
+  // not from however long the reset happened to take on this run.
+  let clock = w.Date.now();
+  w.Date.now = () => clock;
   await act("reset");
   await act("rename", { name: "Desk Vane" });
   await act("grantCash");
 
-  // A controlled clock: the tape steps on time, so the test drives it.
-  let clock = w.Date.now();
-  w.Date.now = () => clock;
   const advance = async (steps) => { clock += steps * ex().stepMs; await act("refresh"); };
 
   const s = () => ex().list();
