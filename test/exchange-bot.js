@@ -364,6 +364,7 @@ const act = async (action, extra) => {
     const b = ex().bot();
     b.active = active;
     b.botFee = botFee;
+    b.botClose = ex().history().find((h) => h.by === "bot" && h.qty > 0 && h.fee > 0) || null;
     return b;
   });
   ok("the auto-desk trades on its own", running.trades > 0, running.trades + " fills");
@@ -377,13 +378,48 @@ const act = async (action, extra) => {
   ok("the desk never trades itself into debt", cash() >= 0, money(cash()));
   ok("the bot's cash and equity are reported", running.cash >= 0 && typeof running.equity === "number",
     money(running.cash) + " / " + money(running.equity));
-  // The auto-desk's discount is half of that listing's own rate on every leg, so
-  // a round trip costs the listing's single rate instead of the by-hand double.
-  ok("a position the auto-desk opened pays half its listing's commission each way",
-    !!running.botFee && Math.abs(running.botFee.heldFee - running.botFee.fee / 2) <= 1e-9,
+  // The discount follows the trade, not the position: a name the desk opened is
+  // still priced at the full rate for the person who closes it by hand, and only
+  // the legs the desk works itself get half.
+  ok("a name the auto-desk opened is priced at the full rate for a hand close",
+    !!running.botFee && Math.abs(running.botFee.heldFee - running.botFee.fee) <= 1e-9,
     running.botFee && running.botFee.ticker + " " + (running.botFee.heldFee * 100).toFixed(2) +
-      "% a leg against " + (running.botFee.fee * 100).toFixed(2) + "% by hand");
+      "% a hand close against " + (running.botFee.fee * 100).toFixed(2) + "% the listing charges");
+  const botRow = running.botClose;
+  const botRate = botRow ? (s().find((l) => l.ticker === botRow.ticker) || {}).fee : 0;
+  const botHalf = botRow ? Math.round(((botRow.qty * botRow.exit * botRate) / 2) * 100) / 100 : 0;
+  ok("the auto-desk's own exits pay half the listing's rate",
+    !!botRow && Math.abs(botRow.fee - botHalf) <= 0.011,
+    botRow && botRow.ticker + " " + money(botRow.fee) + " on the exit against " + money(botHalf) +
+      " half of " + money(botRow.qty * botRow.exit * botRate) + " at " + (botRate * 100).toFixed(2) + "%");
   ok("the bot leaves a last-action line", !!running.last && !!running.last.text, running.last && running.last.text);
+
+  // A position the desk opened, closed by a person, is a by-hand trade on the
+  // way out: the full listing rate on the exit, never the desk's half.
+  const dBotName = s().find((l) => l.fee > 0 && ex().held(l.id) === 0 && ex().shorted(l.id) === 0);
+  park(dBotName.id);
+  await act("stockBuy", { id: dBotName.id, qty: 4 });
+  st().exchange.shares[dBotName.id].by = "bot";
+  const handOut = await act("stockSell", { id: dBotName.id, all: 1 });
+  const handRow = ex().history().find((h) => h.stock === dBotName.id);
+  const handFull = Math.round(handRow.qty * handRow.exit * dBotName.fee * 100) / 100;
+  ok("closing a name the auto-desk opened pays the full commission by hand",
+    !handOut.error && handRow.by === "player" && Math.abs(handRow.fee - handFull) <= 0.011,
+    handRow.ticker + " " + money(handRow.fee) + " on the exit against " + money(handFull) +
+      " full and " + money(handFull / 2) + " half");
+
+  const dBotShort = s().find((l) => l.fee > 0 && l.id !== dBotName.id &&
+    ex().held(l.id) === 0 && ex().shorted(l.id) === 0);
+  park(dBotShort.id);
+  await act("stockShort", { id: dBotShort.id, qty: 4 });
+  st().exchange.shorts[dBotShort.id].by = "bot";
+  const coverOut = await act("stockCover", { id: dBotShort.id, all: 1 });
+  const coverRow = ex().history().find((h) => h.stock === dBotShort.id);
+  const coverFull = Math.round(coverRow.qty * coverRow.exit * dBotShort.fee * 100) / 100;
+  ok("covering a short the auto-desk opened pays the full commission by hand",
+    !coverOut.error && coverRow.by === "player" && Math.abs(coverRow.fee - coverFull) <= 0.011,
+    coverRow.ticker + " " + money(coverRow.fee) + " on the cover against " + money(coverFull) +
+      " full and " + money(coverFull / 2) + " half");
 
   // The tape's own statistics, which is what the new rules are built on: moves
   // cluster, houses in one theme share a factor, and every listing names its

@@ -898,10 +898,13 @@ for the correlation; a name that has just been closed is left alone for ten
 minutes while the book is full and two minutes while a slot is spare, so the
 desk can still fill all ten; and three straight
 losses halve the size until a winner resets it. It also refuses any trade that
-would be against the market and theme tide. A position the auto-desk opens pays
-half that listing's own commission each way, rounded to the cent — so its round
-trip costs the listing's single rate instead of the double a by-hand order pays
-on the same shares. The desk card shows the budget, the
+would be against the market and theme tide. The commission follows the trade, not
+the position: every leg the auto-desk works itself pays half that listing's own
+rate, rounded to the cent, so a name it opens and closes costs the listing's
+single rate instead of the double a by-hand order pays on the same shares, and
+the flatten when the switch goes off counts as the desk's own. A leg you work
+pays the full rate even on a name the desk opened: close one by hand, or add to
+it yourself, and that side is charged like any other by-hand order. The desk card shows the budget, the
 heat in use and the slots left, and the sweep in `sim/botsweep.js` scores it on
 a seeded tape: twelve seeds of two hours on the shipped config — ten positions, a
 tenth of equity a position, 1% a side, an 80% first bite — averaged 77.4% return
