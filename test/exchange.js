@@ -39,12 +39,15 @@ const DESK = ["APLX", "MCRS", "GOGL", "AMZNX", "METO", "TSLO", "NVDO", "TSMX", "
   const cash = () => st().player.cash;
   const ex = () => w.__rift.exchange;
 
+  // A controlled clock: the market steps on time, so the test drives time. It
+  // is frozen before the reset, so the tape's own start time is the instant the
+  // test steps from: the number of steps then comes from the time asked for,
+  // not from however long the reset happened to take on this run.
+  let clock = w.Date.now();
+  w.Date.now = () => clock;
   await act("reset");
   await act("rename", { name: "Ledger Vane" });
 
-  // A controlled clock: the market steps on time, so the test drives time.
-  let clock = w.Date.now();
-  w.Date.now = () => clock;
   const advance = async (ms) => { clock += ms; await act("refresh"); };
 
   // ------------------------------------------------------------- the listings
