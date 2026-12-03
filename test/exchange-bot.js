@@ -140,11 +140,15 @@ const act = async (action, extra) => {
   // the short's own mark moved, so it rises and falls with the position instead
   // of jumping by the sale price when the short opens.
   const markRow = () => ex().list().find((x) => x.id === d1.id);
-  const liveCash0 = cash(), livePl0 = markRow().shortPl;
+  // The wallet carries the position's mark, which is the tape against the entry
+  // and nothing else: the exit commission belongs to the cover, so the fee-inclusive
+  // P/L only agrees with a step while the tape has barely moved.
+  const markOf = () => ((w.__rift.state.exchange.shorts[d1.id] || {}).mark) || 0;
+  const liveCash0 = cash(), liveMark0 = markOf();
   await advance(1);
   ok("the cash on you is marked live against the tape",
-    Math.abs((cash() - liveCash0) - (markRow().shortPl - livePl0)) <= 0.02,
-    money(cash() - liveCash0) + " wallet, " + money(markRow().shortPl - livePl0) + " mark");
+    Math.abs((cash() - liveCash0) - (markOf() - liveMark0)) <= 0.02,
+    (cash() - liveCash0).toFixed(4) + " wallet, " + (markOf() - liveMark0).toFixed(4) + " mark");
 
   ok("the desk keeps a short margin between a tenth and a half",
     ex().margin > 0.1 && ex().margin < 0.5, String(ex().margin));
@@ -992,11 +996,27 @@ const act = async (action, extra) => {
       ex().bot().riskPerTrade + " risk, " + ex().bot().heatCap + " heat");
     ok("at twenty-five percent a slot may spend the whole book",
       Math.abs(ex().bot().size - 1) < 1e-9, String(ex().bot().size));
+    // The cap is the desk's own heat setting times the appetite, not a figure
+    // invented from the risk alone: a sweep that re-prices heatCap still moves
+    // it, and it is still capped at the whole book.
+    const heatSaved = cfg.heatCap;
+    await act("stockBot", { on: 1, risk: 0.05 });
+    cfg.heatCap = 0.02;
+    ok("the heat cap is the desk's own setting times the risk, not the risk alone",
+      Math.abs(ex().bot().heatCap - 0.1) < 1e-9, String(ex().bot().heatCap));
+    cfg.heatCap = 0.004;
+    ok("a swept heat setting moves the cap too",
+      Math.abs(ex().bot().heatCap - 0.02) < 1e-9, String(ex().bot().heatCap));
+    cfg.heatCap = heatSaved;
+    ok("the one percent desk still carries the tenth it was swept at",
+      Math.abs(ex().botCfg.heatCap - 0.1) < 1e-9 && Math.abs(ex().bot().heatCap - 0.5) < 1e-9,
+      ex().botCfg.heatCap + " set, " + ex().bot().heatCap + " at 5%");
     await act("stockBot", { on: 0 });
     await act("stockBot", { on: 1 });
     ok("the plain switch comes back to the one percent the desk was built on",
-      ex().bot().on === true && Math.abs(ex().bot().riskPerTrade - 0.01) < 1e-9,
-      String(ex().bot().riskPerTrade));
+      ex().bot().on === true && Math.abs(ex().bot().riskPerTrade - 0.01) < 1e-9 &&
+      Math.abs(ex().bot().heatCap - 0.1) < 1e-9,
+      ex().bot().riskPerTrade + " risk, " + ex().bot().heatCap + " heat");
     await act("stockBot", { on: 0 });
     const oddRisk = await act("stockBot", { on: 1, risk: 0.5 });
     ok("a risk the desk does not sell is refused",

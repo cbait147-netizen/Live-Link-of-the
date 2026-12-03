@@ -1364,10 +1364,15 @@
     var r = Number((x && x.bot && x.bot.risk) || 0);
     return r > 0 && r <= 1 ? r : STOCK_BOT.riskPerTrade;
   }
-  // Ten slots at the risk a trade carries, which is what the built-in tenth
-  // already is: a percent times ten. It never climbs past the whole book, so at
-  // twenty-five percent it is the cash, not the cap, that stops the desk.
-  function stockBotHeatCap(x) { return Math.min(1, stockBotRiskPct(x) * STOCK_BOT.maxPositions); }
+  // The heat the book may carry is the desk's own cap scaled by the appetite it
+  // is running at: the built-in tenth is what a one-percent desk does, and a
+  // five-percent copy carries five times that, 50%. It stays a multiple of the
+  // config, so a sweep that re-prices heatCap still moves it, and it never climbs
+  // past the whole book: at twenty-five percent it is the cash, not the cap, that
+  // stops the desk.
+  function stockBotHeatCap(x) {
+    return Math.min(1, STOCK_BOT.heatCap * stockBotRiskPct(x) / STOCK_BOT.riskPerTrade);
+  }
   // The notional a slot may spend, scaled the way the risk was: a five-percent
   // copy carries five times the position against the same stop, so the money at
   // stake at the bracket really is five times as much and not a label.
