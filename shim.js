@@ -1304,7 +1304,7 @@
   var STOCK_BOT = {
     fast: 30, slow: 80, every: 30,  // slow averages and one pass every 30 steps
     size: 0.25,                     // most of the book one position may take
-    maxPositions: 3,
+    maxPositions: 10,
     // A one-second tape's average move is a fifth of a percent, so an ATR-sized
     // stop would sit inside the noise while the round trip costs about four
     // percent. The desk therefore risks at least eight percent of the price,
@@ -1389,7 +1389,11 @@
     return n;
   }
 
-  function stockFeeOn(d, gross) { return Math.round(gross * (d.fee || STOCK_FEE) * 100) / 100; }
+  // The commission a position pays each way: the desk's flat two percent when
+  // the auto-desk opened it, the listing's own rate when it was bought by hand.
+  // Either way it comes off the notional and is rounded to the cent.
+  function stockFeeRate(d, by) { return by === "bot" ? STOCK_FEE : ((d && d.fee) || STOCK_FEE); }
+  function stockFeeOn(d, gross, by) { return Math.round(gross * stockFeeRate(d, by) * 100) / 100; }
   function cents2(n) { return Math.round((n || 0) * 100) / 100; }
 
   // What an open position would leave once the desk's commission on the way out
@@ -1399,7 +1403,7 @@
   function stockLongPl(d, row, h) {
     if (!h || !(h.qty > 0)) return 0;
     var gross = row.p * h.qty;
-    return cents2(gross - h.cost - stockFeeOn(d, gross));
+    return cents2(gross - h.cost - stockFeeOn(d, gross, h.by));
   }
   // What a short actually banked: the sale proceeds less the commission on the
   // way in, less every dividend paid out on the borrowed shares since. Old saves
@@ -1408,7 +1412,7 @@
   function stockShortBasis(d, sh) {
     if (!sh || !(sh.qty > 0)) return 0;
     if (sh.cost === undefined || sh.cost === null) {
-      return cents2(sh.entry * sh.qty * (1 - (d.fee || STOCK_FEE)));
+      return cents2(sh.entry * sh.qty - stockFeeOn(d, sh.entry * sh.qty, sh.by));
     }
     return sh.cost;
   }
@@ -1419,19 +1423,20 @@
   function stockShortPl(d, row, sh) {
     if (!sh || !(sh.qty > 0)) return 0;
     var avg = stockShortBasis(d, sh) / sh.qty;
-    return cents2(avg * sh.qty - row.p * sh.qty - stockFeeOn(d, row.p * sh.qty));
+    return cents2(avg * sh.qty - row.p * sh.qty - stockFeeOn(d, row.p * sh.qty, sh.by));
   }
 
   // A long buy: the same arithmetic the buy button uses, so the two agree to
   // the cent. Returns null when the cash is not there.
-  function stockLongBuy(s, d, row, qty, note) {
+  function stockLongBuy(s, d, row, qty, note, by) {
     if (!(qty > 0)) return null;
-    var gross = row.p * qty, fee = stockFeeOn(d, gross);
+    var x = exchangeOf(s), h = x.shares[d.id];
+    var gross = row.p * qty, fee = stockFeeOn(d, gross, h && h.qty > 0 ? h.by : by);
     var total = Math.round((gross + fee) * 100) / 100;
     if (total > s.player.cash) return null;
     s.player.cash = Math.round((s.player.cash - total) * 100) / 100;
-    var x = exchangeOf(s);
-    var h = x.shares[d.id] || (x.shares[d.id] = { qty: 0, cost: 0 });
+    h = h || (x.shares[d.id] = { qty: 0, cost: 0 });
+    if (!(h.qty > 0) && by === "bot") h.by = "bot";
     h.qty += qty;
     h.cost = Math.round((h.cost + total) * 100) / 100;
     logEvent(s, "money", "Exchange: bought " + qty + " " + d.ticker + " at " + fmt(row.p) + " — " + fmt(total) + " paid" + (note ? " (" + note + ")" : "") + ".");
@@ -1465,7 +1470,7 @@
     var x = exchangeOf(s), h = x.shares[d.id], held = h ? h.qty : 0;
     if (!(held > 0)) return null;
     if (!(qty > 0) || qty > held) qty = held;
-    var gross = row.p * qty, fee = stockFeeOn(d, gross);
+    var gross = row.p * qty, fee = stockFeeOn(d, gross, h.by);
     var net = Math.round((gross - fee) * 100) / 100;
     var avg = h.cost / held;
     s.player.cash = Math.round((s.player.cash + net) * 100) / 100;
@@ -1480,14 +1485,15 @@
 
   // Selling shares the desk does not have: the proceeds land now, the shares
   // are owed back, and the position pays the dividend instead of receiving it.
-  function stockShortOpen(s, d, row, qty, note) {
+  function stockShortOpen(s, d, row, qty, note, by) {
     if (!(qty > 0)) return null;
-    var gross = row.p * qty, fee = stockFeeOn(d, gross);
+    var x = exchangeOf(s), sh = x.shorts[d.id];
+    var gross = row.p * qty, fee = stockFeeOn(d, gross, sh && sh.qty > 0 ? sh.by : by);
     var net = Math.round((gross - fee) * 100) / 100;
     if (s.player.cash < Math.round(gross * STOCK_MARGIN)) return null;
     s.player.cash = Math.round((s.player.cash + net) * 100) / 100;
-    var x = exchangeOf(s);
-    var sh = x.shorts[d.id] || (x.shorts[d.id] = { qty: 0, entry: 0, cost: 0 });
+    sh = sh || (x.shorts[d.id] = { qty: 0, entry: 0, cost: 0 });
+    if (!(sh.qty > 0) && by === "bot") sh.by = "bot";
     // The basis is the money the sale really banked, commission taken: it is
     // what the cover is measured against when the trade is priced.
     sh.cost = cents2(stockShortBasis(d, sh) + net);
@@ -1501,7 +1507,7 @@
     var x = exchangeOf(s), sh = x.shorts[d.id];
     if (!sh || !(sh.qty > 0)) return null;
     if (!(qty > 0) || qty > sh.qty) qty = sh.qty;
-    var gross = row.p * qty, fee = stockFeeOn(d, gross);
+    var gross = row.p * qty, fee = stockFeeOn(d, gross, sh.by);
     var total = Math.round((gross + fee) * 100) / 100;
     if (total > s.player.cash) return null;
     var avg = stockShortBasis(d, sh) / sh.qty;
@@ -1562,9 +1568,9 @@
       if (!hit) continue;
       var at = { p: fill }, done = null, note = STOCK_ORDER_LABEL[o.type] || o.type;
       if (o.type === "buy_limit" || o.type === "buy_stop") {
-        done = o.cover ? stockShortCover(s, d, at, o.qty, note, o.by, o.kind) : stockLongBuy(s, d, at, o.qty, note);
+        done = o.cover ? stockShortCover(s, d, at, o.qty, note, o.by, o.kind) : stockLongBuy(s, d, at, o.qty, note, o.by);
       } else {
-        done = o.short ? stockShortOpen(s, d, at, o.qty, note) : stockLongSell(s, d, at, o.qty, note, o.by, o.kind);
+        done = o.short ? stockShortOpen(s, d, at, o.qty, note, o.by) : stockLongSell(s, d, at, o.qty, note, o.by, o.kind);
       }
       if (!done) {
         if (o.by === "player") {
@@ -1880,12 +1886,12 @@
       var riskBudget = equity * STOCK_BOT.riskPerTrade * volScale * carryTilt * streakScale * corrScale;
       var room = equity * STOCK_BOT.heatCap - stockBotHeat(x);
       var qty = Math.floor(Math.min(riskBudget, Math.max(0, room)) / risk);
-      var notionalCap = Math.floor((equity * STOCK_BOT.size) / (row.p * (1 + (d.fee || STOCK_FEE))));
+      var notionalCap = Math.floor((equity * STOCK_BOT.size) / (row.p * (1 + stockFeeRate(d, "bot"))));
       qty = Math.min(qty, notionalCap, STOCK_MAX_ORDER);
       if (!(qty > 0)) continue;
       if (sig.side === "short" && cash < Math.round(row.p * qty * STOCK_MARGIN)) continue;
       if (sig.market) {
-        var got = sig.side === "long" ? stockLongBuy(s, d, row, qty, sig.why) : stockShortOpen(s, d, row, qty, sig.why);
+        var got = sig.side === "long" ? stockLongBuy(s, d, row, qty, sig.why, "bot") : stockShortOpen(s, d, row, qty, sig.why, "bot");
         if (!got) continue;
         var pos = sig.side === "long" ? x.shares[d.id] : x.shorts[d.id];
         if (pos) { pos.kind = sig.kind; pos.at = now; }
@@ -5913,24 +5919,27 @@
       if (busy(s)) fail(busy(s));
       var d = stockDef(a.id);
       if (!d) fail("No company trades under that ticker.");
-      var x = exchangeOf(s), row = stockRowOf(s, d);
+      var x = exchangeOf(s), row = stockRowOf(s, d), holding = x.shares[d.id];
+      // A position the auto-desk opened keeps the desk's flat two percent on
+      // every leg; one bought by hand pays that listing's own commission.
+      var rate = stockFeeRate(d, holding && holding.qty > 0 ? holding.by : "player");
       var qty = Math.floor(Number(a.qty) || 0);
       if (a.frac > 0) {
         // The button's percentage is a slice of the cash on hand, so the desk's share cap
         // (meant for a typed share count) does not clip it; 100% simply spends all of it.
-        var per = row.p * (1 + (d.fee || STOCK_FEE));
+        var per = row.p * (1 + rate);
         qty = per > 0 ? Math.floor((s.player.cash * a.frac) / per) : 0;
       }
       if (!(qty > 0)) fail(a.frac > 0 ? "That is not enough cash for a single " + d.ticker + "." : "Pick how many shares to buy.");
       if (!(a.frac > 0) && qty > STOCK_MAX_ORDER) fail("The desk fills at most " + STOCK_MAX_ORDER.toLocaleString("en-US") + " shares in one order.");
       var gross = row.p * qty;
-      var fee = Math.round(gross * (d.fee || STOCK_FEE) * 100) / 100;
+      var fee = Math.round(gross * rate * 100) / 100;
       var total = Math.round((gross + fee) * 100) / 100;
       // A 100% order is sized from the cash, so trim until the fee fits too.
       while (qty > 1 && total > s.player.cash) {
         qty -= 1;
         gross = row.p * qty;
-        fee = Math.round(gross * (d.fee || STOCK_FEE) * 100) / 100;
+        fee = Math.round(gross * rate * 100) / 100;
         total = Math.round((gross + fee) * 100) / 100;
       }
       if (s.player.cash < total) fail("That order costs " + fmt(total) + " with the broker's fee. You are carrying " + fmt(s.player.cash) + ".");
@@ -5954,7 +5963,7 @@
       if (!(qty > 0)) fail("Pick how many shares to sell.");
       if (qty > held) fail("You hold " + held + " " + d.ticker + ".");
       var gross = row.p * qty;
-      var fee = Math.round(gross * (d.fee || STOCK_FEE) * 100) / 100;
+      var fee = Math.round(gross * stockFeeRate(d, h.by) * 100) / 100;
       var net = Math.round((gross - fee) * 100) / 100;
       var avg = h.cost / held;
       s.player.cash = Math.round(s.player.cash + net);
@@ -5996,7 +6005,7 @@
       if (!(qty > 0)) fail("Pick how many shares to buy back.");
       if (qty > held) qty = held;
       var done = stockShortCover(s, d, row, qty, "short cover");
-      if (!done) fail("Buying those shares back costs " + fmt(row.p * qty * (1 + (d.fee || STOCK_FEE))) + " and you are carrying " + fmt(s.player.cash) + ".");
+      if (!done) fail("Buying those shares back costs " + fmt(row.p * qty * (1 + stockFeeRate(d, sh.by))) + " and you are carrying " + fmt(s.player.cash) + ".");
       return done;
     },
 
@@ -6127,7 +6136,7 @@
           if (!got) {
             // A gap big enough to outrun the wallet: buy back what the cash
             // reaches rather than leaving the whole position on the book.
-            var afford = Math.floor(s.player.cash / (srow.p * (1 + (sd.fee || STOCK_FEE))));
+            var afford = Math.floor(s.player.cash / (srow.p * (1 + stockFeeRate(sd, sh.by))));
             if (afford > 0) got = stockShortCover(s, sd, srow, Math.min(afford, want), "the desk was switched off", "bot", "pause");
           }
           if (!got) { left++; continue; }
@@ -6407,7 +6416,8 @@
             phase: row.phase, phaseLabel: STOCK_PHASES[row.phase].label, left: row.left,
             hist: row.hist.slice(), headline: row.headline,
             fee: d.fee, dividend: stockDividendOf(d, 1), qty: h.qty, cost: h.cost,
-            shortQty: sh.qty, shortEntry: sh.entry,
+            heldFee: h.qty > 0 ? stockFeeRate(d, h.by) : 0,
+            shortQty: sh.qty, shortEntry: sh.entry, shortFee: sh.qty > 0 ? stockFeeRate(d, sh.by) : 0,
             pl: stockLongPl(d, row, h), shortPl: stockShortPl(d, row, sh)
           };
         });
@@ -7428,7 +7438,8 @@
     var avg = held ? d.cost / held : 0;
     // Priced as a close would leave it: the tape against the cost and the
     // commission on the way out.
-    var worth = held * price, pl = held ? worth - d.cost - worth * fee : 0;
+    var holdFee = d.heldFee || fee;
+    var worth = held * price, pl = held ? worth - d.cost - worth * holdFee : 0;
     var sign = function (n) { return n >= 0 ? "+" : "\u2212"; };
 
     var shortLine = (d.shortQty > 0)
@@ -7521,7 +7532,7 @@
   function botPanel(b) {
     if (!b) return "";
     var i, rows = "", orders = "";
-    for (i = 0; i < b.positions.length && i < 6; i++) {
+    for (i = 0; i < b.positions.length && i < 10; i++) {
       var p = b.positions[i];
       rows += '<div class="rift-bot-line">' + (p.side === "long" ? "Long" : "Short") + " " + p.qty + " " + esc(p.ticker) +
         " at " + money(Math.round(p.entry)) + " \u00b7 now " + cents(p.price) + ' \u00b7 <span class="' +
@@ -7562,7 +7573,7 @@
       if (list[i].qty > 0) {
         value += list[i].qty * list[i].price;
         basis += list[i].cost || 0;
-        exitFees += list[i].qty * list[i].price * deskFee(list[i]);
+        exitFees += list[i].qty * list[i].price * (list[i].heldFee || deskFee(list[i]));
       }
       if (list[i].shortQty > 0) {
         shortValue += list[i].shortQty * list[i].price;

@@ -331,14 +331,28 @@ const act = async (action, extra) => {
       running.positions.length === 0,
     running.positions.map((q) => q.ticker + " " + money(riskOf(q))).join(", ") || "nothing open");
 
-  // Close whatever the desk holds so slots are free, then put every listing on
-  // the same rising tape in a running-hot phase. Nothing is left divergent for
-  // the pairs filter to veto and nothing is a tenth under its mean, so the next
-  // pass must open a breakout — and the test decides where that stop fills.
-  for (const l of ex().list()) {
-    if (l.qty > 0) await act("stockSell", { id: l.id, all: 1 });
-    if (l.shortQty > 0) await act("stockCover", { id: l.id, all: 1 });
-  }
+  // Free the whole book — every position closed and every working order pulled —
+  // then put every listing on the same rising tape in a running-hot phase.
+  // Nothing is left divergent for the pairs filter to veto and nothing is a
+  // tenth under its mean, so the next pass must open a breakout — and the test
+  // decides where that stop fills. The orders are pulled because the ten slots
+  // are filled by whatever is already working: left on the book, the stops the
+  // desk placed earlier all fill on this tape and it has nowhere to put the
+  // breakout this scenario is driving.
+  const freeDesk = async () => {
+    // The pause closed the desk's own book, and every name it closed sits out the
+    // ten-minute cooldown; ten slots is most of the market, so the tape the test
+    // lays down would find nothing left to trade. Ten minutes cannot be stepped
+    // here without disturbing that tape, so the cooldowns are aged instead.
+    const desk = w.__rift.state.exchange.bot || {};
+    for (const id in (desk.closed || {})) desk.closed[id] -= cfg.coolMs + 1000;
+    for (const o of ex().orders()) if (o.by === "bot") await act("stockOrderCancel", { orderId: o.id });
+    for (const l of ex().list()) {
+      if (l.qty > 0) await act("stockSell", { id: l.id, all: 1 });
+      if (l.shortQty > 0) await act("stockCover", { id: l.id, all: 1 });
+    }
+  };
+  await freeDesk();
   const xr = w.__rift.state.exchange.rows;
   const risingTide = () => {
     const exo = w.__rift.state.exchange;
@@ -381,10 +395,7 @@ const act = async (action, extra) => {
   // The switch is also a flatten. Put the desk back into a position with its
   // bracket working, keep a by-hand holding beside it, and turn it off: the
   // desk's own book goes flat and the cash comes back, the manual share stays.
-  for (const l of ex().list()) {
-    if (l.qty > 0) await act("stockSell", { id: l.id, all: 1 });
-    if (l.shortQty > 0) await act("stockCover", { id: l.id, all: 1 });
-  }
+  await freeDesk();
   for (const l of ex().list()) {
     const row = xr[l.id], base = l.base, n = row.hist.length;
     row.p = base; row.prev = base;
