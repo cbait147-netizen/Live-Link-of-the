@@ -515,6 +515,48 @@ const act = async (action, extra) => {
   const loseSale = await act("stockSell", { id: dP.id, all: 1 });
   ok("a sale under the entry is a loss", !loseSale.error && ex().history()[0].pl < 0, ex().history()[0].pl);
 
+  // --------------------------------------------------------- the ten is a cap
+  // Slots count positions now, not the entries waiting under the tape, so the
+  // ten has to be held where a waiting entry becomes a position. Put the whole
+  // market into a run so the desk works a stop on every name it may hold, then
+  // drive all of those stops at once: the book has to stop at its slot count
+  // and the entries it cannot fit have to be pulled, never filled.
+  await freeDesk();
+  await act("stockBot", { on: 1 });
+  for (const l of ex().list()) {
+    const row = xr[l.id], base = l.base, n = row.hist.length;
+    row.p = base; row.prev = base;
+    row.hist = row.hist.map((_, i) => Math.round(base * (0.8 + 0.2 * (i / Math.max(1, n - 1))) * 100) / 100);
+    row.phase = "boom"; row.left = 600; row.newsAt = 0; row.newsDir = 0;
+  }
+  risingTide();
+  await advance(30);
+  const queued = ex().bot().orders.filter((o) => o.by === "bot" && o.type === "buy_stop");
+  ok("the desk works an entry on more names than it has slots",
+    queued.length > cfg.maxPositions,
+    queued.length + " stops working for " + cfg.maxPositions + " slots");
+  // Re-price each live entry's name just over its stop every step until none is
+  // left: what the tape does with the price between two reads cannot leave the
+  // outcome to chance, and a stop the desk pulls is gone from the book either
+  // way. A pass that re-places an entry is read again rather than raced.
+  for (let k = 0; k < 12; k++) {
+    const live = ex().bot().orders.filter((o) => o.by === "bot" && o.type === "buy_stop" && ex().held(o.stock) === 0);
+    if (!live.length) break;
+    for (const o of live) xr[o.stock].p = Math.round(o.price * 1.002 * 100) / 100;
+    await advance(1);
+  }
+  const fullBook = ex().bot();
+  ok("the auto-desk stops at maxPositions when every stop it works is hit",
+    fullBook.positions.length === cfg.maxPositions,
+    fullBook.positions.length + " open of " + cfg.maxPositions + " after " + queued.length + " stops were driven");
+  ok("the entries the full book could not fit are pulled rather than filled",
+    queued.every((o) => ex().held(o.stock) > 0 ||
+      !fullBook.orders.some((w) => w.by === "bot" && w.stock === o.stock)),
+    queued.filter((o) => ex().held(o.stock) === 0).map((o) => o.ticker).join(", ") +
+      " never became a position and is no longer working");
+  await freeDesk();
+  await act("stockBot", { on: 0 });
+
   // ------------------------------------------------------------------- the tab
   w.eval(fs.readFileSync(path.join(root, "assets/index-CIV6y_VA.js"), "utf8"));
   await wait(500);
