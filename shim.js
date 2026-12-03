@@ -1215,12 +1215,8 @@
       if (!d || !h || !(h.qty > 0)) continue;
       v += h.qty * (x.rows[id] ? x.rows[id].p : d.price);
     }
-    for (var sid in x.shorts) {
-      if (!Object.prototype.hasOwnProperty.call(x.shorts, sid)) continue;
-      var sd = stockDef(sid), sh = x.shorts[sid];
-      if (!sd || !sh || !(sh.qty > 0)) continue;
-      v -= sh.qty * (x.rows[sid] ? x.rows[sid].p : sd.price);
-    }
+    // A short is not a negative holding here: its mark is carried in the wallet
+    // itself (stockMarkShorts), so the book's value is the shares held outright.
     return Math.round(v);
   }
 
@@ -1243,6 +1239,7 @@
       }
       stockOrdersRun(s, x, x.at);
       stockBotRun(s, x, x.at);
+      stockMarkShorts(s);
     }
     if (steps > 0) x.at = Math.max(x.at, now - STOCK_STEP_MS);
 
@@ -1275,15 +1272,14 @@
       if (!sd || !srow || !(srow.qty > 0)) continue;
       var due = stockDividendOf(sd, srow.qty) * days;
       owed += due;
-      // The payout comes out of the short's own money, so the basis it is
-      // measured against falls by the same amount.
+      // The payout comes out of the short's own money: the basis it is measured
+      // against falls by the same amount, so the mark the wallet is carrying
+      // takes the loss rather than the wallet paying it a second time.
       srow.cost = cents2(stockShortBasis(sd, srow) - due);
     }
     owed = Math.round(owed * 100) / 100;
-    if (owed > 0) {
-      s.player.cash = Math.max(0, Math.round((s.player.cash - owed) * 100) / 100);
-      logEvent(s, "money", "Dividends: " + fmt(owed) + " paid out on your short positions.");
-    }
+    if (owed > 0) logEvent(s, "money", "Dividends: " + fmt(owed) + " charged against your short positions.");
+    stockMarkShorts(s);
   }
   /* ------------------------------------------------------- the Exchange desk
      Beyond the buy and sell buttons the desk keeps a book of working orders
@@ -1462,6 +1458,34 @@
     return cents2(avg * sh.qty - row.p * sh.qty - stockFeeOn(d, row.p * sh.qty, sh.by));
   }
 
+  // What a short is carried at: the net proceeds of the sale against the price
+  // the shares would cost back now. It is a mark, not a wallet credit - the sale
+  // price of borrowed shares is never added to the cash - so the exit commission
+  // is left to the cover, where the trade is actually priced.
+  function stockShortMark(d, row, sh) {
+    if (!sh || !(sh.qty > 0)) return 0;
+    return cents2(stockShortBasis(d, sh) - row.p * sh.qty);
+  }
+
+  // Every open short is marked against the tape and the change is carried into
+  // the wallet as the step moves. That is what makes the cash on the player a
+  // live figure that rises and falls with the position: it holds the trade's
+  // profit or loss, never the price of the shares that were sold.
+  function stockMarkShorts(s) {
+    var x = exchangeOf(s), moved = false;
+    for (var id in x.shorts) {
+      if (!Object.prototype.hasOwnProperty.call(x.shorts, id)) continue;
+      var d = stockDef(id), sh = x.shorts[id];
+      if (!d || !sh || !(sh.qty > 0)) continue;
+      var mark = stockShortMark(d, x.rows[id], sh), was = sh.mark || 0;
+      if (mark === was) continue;
+      s.player.cash = cents2(s.player.cash + mark - was);
+      sh.mark = mark;
+      moved = true;
+    }
+    if (moved) s.player.cash = Math.round(s.player.cash * 100) / 100;
+  }
+
   // A long buy: the same arithmetic the buy button uses, so the two agree to
   // the cent. Returns null when the cash is not there.
   function stockLongBuy(s, d, row, qty, note, by) {
@@ -1521,23 +1545,29 @@
     return { qty: qty, price: row.p, fee: fee, net: net };
   }
 
-  // Selling shares the desk does not have: the proceeds land now, the shares
-  // are owed back, and the position pays the dividend instead of receiving it.
+  // Selling shares the desk does not have: the shares are owed back and the
+  // position pays the dividend instead of receiving it. The sale price never
+  // reaches the wallet - only the trade's own mark does, so the cash on the
+  // player moves by the profit or the loss and by nothing else.
   function stockShortOpen(s, d, row, qty, note, by) {
     if (!(qty > 0)) return null;
     var x = exchangeOf(s), sh = x.shorts[d.id];
     var gross = row.p * qty, fee = stockFeeOn(d, gross, sh && sh.qty > 0 ? sh.by : by);
     var net = Math.round((gross - fee) * 100) / 100;
     if (s.player.cash < Math.round(gross * STOCK_MARGIN)) return null;
-    s.player.cash = Math.round((s.player.cash + net) * 100) / 100;
     sh = sh || (x.shorts[d.id] = { qty: 0, entry: 0, cost: 0 });
     if (!(sh.qty > 0) && by === "bot") sh.by = "bot";
-    // The basis is the money the sale really banked, commission taken: it is
-    // what the cover is measured against when the trade is priced.
+    var was = stockShortMark(d, row, sh);
+    // The basis is what the sale would really have banked, commission taken: it
+    // is what the cover is measured against, not money sitting in the wallet.
     sh.cost = cents2(stockShortBasis(d, sh) + net);
     sh.entry = Math.round(((sh.entry * sh.qty + gross) / (sh.qty + qty)) * 100) / 100;
     sh.qty += qty;
-    logEvent(s, "money", "Exchange: shorted " + qty + " " + d.ticker + " at " + fmt(row.p) + " — " + fmt(net) + " banked" + (note ? " (" + note + ")" : "") + ".");
+    var mark = stockShortMark(d, row, sh);
+    s.player.cash = cents2(s.player.cash + mark - was);
+    sh.mark = mark;
+    logEvent(s, "money", "Exchange: shorted " + qty + " " + d.ticker + " at " + fmt(row.p) + " — " + qty +
+      " share" + (qty === 1 ? "" : "s") + " owed; only the profit or loss touches the wallet" + (note ? " (" + note + ")" : "") + ".");
     return { qty: qty, price: row.p, fee: fee, net: net };
   }
 
@@ -1547,16 +1577,20 @@
     if (!(qty > 0) || qty > sh.qty) qty = sh.qty;
     var gross = row.p * qty, fee = stockFeeOn(d, gross, sh.by);
     var total = Math.round((gross + fee) * 100) / 100;
-    if (total > s.player.cash) return null;
     var avg = stockShortBasis(d, sh) / sh.qty;
     var pl = Math.round((avg * qty - gross - fee) * 100) / 100;
-    s.player.cash = Math.round((s.player.cash - total) * 100) / 100;
+    // The wallet has already been carrying what the position was marked at, so
+    // the cover settles only the rest: this step's move and the commission on
+    // buying the shares back. Their price never comes out of the cash again.
+    var marked = cents2((sh.mark || 0) * (qty / sh.qty));
+    s.player.cash = Math.max(0, cents2(s.player.cash + pl - marked));
     stockHistoryPush(s, { stock: d.id, side: "short", qty: qty, entry: sh.entry,
       exitPrice: row.p, pl: pl, fee: fee, by: by, kind: kind,
       rule: sh.kind, band: sh.band });
     sh.cost = cents2(avg * (sh.qty - qty));
     sh.qty -= qty;
     if (sh.qty <= 0) delete x.shorts[d.id];
+    else sh.mark = stockShortMark(d, row, sh);
     logEvent(s, "money", "Exchange: covered " + qty + " " + d.ticker + " at " + fmt(row.p) + " — " +
       (pl >= 0 ? "+" : "−") + fmt(Math.abs(pl)) + " on the short" + (note ? " (" + note + ")" : "") + ".");
     return { qty: qty, price: row.p, fee: fee, total: total, pl: pl };
@@ -6233,7 +6267,7 @@
       if (!(qty > 0)) fail("Pick how many shares to buy back.");
       if (qty > held) qty = held;
       var done = stockShortCover(s, d, row, qty, "short cover");
-      if (!done) fail("Buying those shares back costs " + fmt(row.p * qty * (1 + stockFeeRate(d, sh.by))) + " and you are carrying " + fmt(s.player.cash) + ".");
+      if (!done) fail("The desk could not buy those shares back.");
       return done;
     },
 
@@ -6361,12 +6395,6 @@
           if (!sd || !srow || !sh || !(sh.qty > 0)) continue;
           var want = sh.qty;
           var got = stockShortCover(s, sd, srow, want, "the desk was switched off", "bot", "pause");
-          if (!got) {
-            // A gap big enough to outrun the wallet: buy back what the cash
-            // reaches rather than leaving the whole position on the book.
-            var afford = Math.floor(s.player.cash / (srow.p * (1 + stockFeeRate(sd, sh.by))));
-            if (afford > 0) got = stockShortCover(s, sd, srow, Math.min(afford, want), "the desk was switched off", "bot", "pause");
-          }
           if (!got) { left++; continue; }
           covered++;
           realised += got.pl;
@@ -7706,8 +7734,8 @@
     var sign = function (n) { return n >= 0 ? "+" : "\u2212"; };
 
     var shortLine = (d.shortQty > 0)
-      ? "<br>You are short <strong>" + d.shortQty + "</strong> at " + money(Math.round(d.shortEntry)) + " \u00b7 worth " + money(d.shortQty * price) +
-        ' \u00b7 <span class="' + (d.shortPl >= 0 ? "rift-gain" : "tag is-bad") + '">' + sign(d.shortPl) + cents(Math.abs(d.shortPl)) + "</span> made since you sold them, after both commissions and any dividend paid"
+      ? "<br>You are short <strong>" + d.shortQty + "</strong> at " + money(Math.round(d.shortEntry)) +
+        ' \u00b7 <span class="' + (d.shortPl >= 0 ? "rift-gain" : "tag is-bad") + '">' + sign(d.shortPl) + cents(Math.abs(d.shortPl)) + "</span> made since you sold them, after both commissions and any dividend paid, and marked live into the cash on you"
       : "";
     var holdLine = held
       ? "You hold <strong>" + held + "</strong> at an average of " + money(Math.round(avg)) + " \u00b7 worth " + money(worth) +
@@ -7835,7 +7863,7 @@
         b.positions.length + "/" + b.maxPositions + " slots \u00b7 " + b.groupMax + " a theme" +
         (b.streak >= b.lossStreak ? " \u00b7 size halved after " + b.streak + " straight losses" : "") + "</div>" +
       '<div class="rift-bot-line">Cash ' + money(b.cash) + " \u00b7 equity " + money(b.equity) +
-        (b.shortPl ? " \u00b7 shorts " + (b.shortPl >= 0 ? "+" : "\u2212") + money(Math.abs(b.shortPl)) : "") + "</div>" +
+        (b.shortPl ? " \u00b7 shorts " + (b.shortPl >= 0 ? "+" : "\u2212") + money(Math.abs(b.shortPl)) + " live" : "") + "</div>" +
       '<div class="rift-bot-sec">What it has traded</div>' +
       '<div class="rift-bot-line">' + mix + "</div>" +
       '<div class="rift-bot-sec">What it has learned</div>' +
@@ -7850,17 +7878,14 @@
   }
 
   function exchangeTab(s) {
-    var list = (xapi() && xapi().list()) || [], value = 0, basis = 0, exitFees = 0, shortValue = 0, shortPl = 0, rising = 0, loFee = 1, hiFee = 0, i;
+    var list = (xapi() && xapi().list()) || [], value = 0, basis = 0, exitFees = 0, shortPl = 0, rising = 0, loFee = 1, hiFee = 0, i;
     for (i = 0; i < list.length; i++) {
       if (list[i].qty > 0) {
         value += list[i].qty * list[i].price;
         basis += list[i].cost || 0;
         exitFees += list[i].qty * list[i].price * (list[i].heldFee || deskFee(list[i]));
       }
-      if (list[i].shortQty > 0) {
-        shortValue += list[i].shortQty * list[i].price;
-        shortPl += list[i].shortPl || 0;
-      }
+      if (list[i].shortQty > 0) shortPl += list[i].shortPl || 0;
       if (list[i].changePct > 0) rising++;
       if (list[i].fee < loFee) loFee = list[i].fee;
       if (list[i].fee > hiFee) hiFee = list[i].fee;
@@ -7877,7 +7902,7 @@
       '<div class="row-main">' +
         '<div class="row-title">Rift Exchange <span class="tag">' + list.length + " listings</span></div>" +
         '<div class="row-meta">' + money(s.player.cash) + " on you \u00b7 " + money(Math.round(value)) +
-          " in shares" + (shortValue > 0 ? " \u00b7 " + money(Math.round(shortValue)) + " sold short" : "") +
+          " in shares" + (shortPl ? " \u00b7 " + (shortPl >= 0 ? "+" : "\u2212") + money(Math.abs(Math.round(shortPl))) + " live on the shorts" : "") +
           " \u00b7 " + rising + " of " + list.length + " up on the last step.</div>" +
         '<div class="rift-pl-row">' +
           '<div class="rift-pl ' + plCls + '">Total P/L <strong>' + plSign + cents(Math.abs(pl)) + "</strong></div>" +
@@ -7972,7 +7997,7 @@
       case "bankInvest": return "Locked up. It pays out when the term is up.";
       case "stockBuy": return "Order filled.";
       case "stockSell": return "Sold. The money is in your pocket.";
-      case "stockShort": return "Shorted. The shares are owed, the cash is banked.";
+      case "stockShort": return "Shorted. The shares are owed; only the profit or loss moves your cash.";
       case "stockCover": return "Bought back. The short is closed.";
       case "stockCloseProfitLong": return closeText(r, "long");
       case "stockCloseProfitShort": return closeText(r, "short");

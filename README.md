@@ -775,13 +775,16 @@ fixed dividend per share a game day and a broker's commission each way. A long's
 dividend is credited to the wallet and taken off its cost basis, so a sale's profit
 counts it once. Buy and sell at 25/50/75/100% of the cash or the holding, or sell
 shares you do not own:
-a short banks the proceeds, owes the shares back, needs a 30% cash margin and
-pays the dividend out rather than collecting it. A short's profit is what the
-sale actually banked against the cost of buying the shares back now, so the
-commission on **both** legs and every dividend the position has paid come off
-it; the same basis is carried through a partial cover, and a save written before
-this accounting existed is rebuilt from its average sale price the first time it
-is read. The desk also keeps working
+a short owes the shares back, needs a 30% cash margin and pays the dividend out
+rather than collecting it — and it never banks the sale price. Only the
+position's own profit or loss moves the wallet: the short is marked against the
+tape on every step, so the cash on you rises and falls with it instead of
+jumping by what was sold, and a cover settles whatever the mark had not already
+taken. A short's profit is what the sale would have banked against the cost of
+buying the shares back now, so the commission on **both** legs and every
+dividend the position has paid come off it; the same basis is carried through a
+partial cover, and a save written before this accounting existed is rebuilt from
+its average sale price the first time it is read. The desk also keeps working
 orders — **buy limit**, **buy stop**, **sell limit** and **sell stop** — that
 fill off the tape: a limit fills at its own price or better, a stop fills at the
 market the step it is touched, and the other leg of a bracket comes off the book
@@ -837,10 +840,12 @@ red, does the same for every short; anything under water, or only up by less
 than the fee, is left alone. The cards, the desk's position list and the Total
 P/L counter all price a position the same way — the tape against the cost and
 the commission a close would pay — so a figure drawn green is exactly what the
-buttons will take. On the short side that basis is the cash the sale banked:
+buttons will take. On the short side that basis is the sale's own money:
 the proceeds less the entry commission and any dividend paid since, so a short
 only reports a profit once its cover has cleared every cost the position has
-carried. The confirmation says how many positions were closed and what
+carried — and because the position is marked into the wallet as the tape
+moves, the cash on you already carries that figure, up or down, while the trade
+is open. The confirmation says how many positions were closed and what
 they realised, and the history records the same money.
 
 The tape itself behaves more like a market than it used to. Every house carries
@@ -870,7 +875,7 @@ pays — rounded to the cent, where one bought by hand pays that listing's own
 rate. The desk card shows the budget, the
 heat in use and the slots left, and the sweep in `sim/botsweep.js` scores it on
 a seeded tape: twelve seeds of two hours on the shipped config — ten positions, a
-tenth of equity a position, 1% a side, an 80% first bite — averaged 77.3% return
+tenth of equity a position, 1% a side, an 80% first bite — averaged 77.4% return
 (median 78.8%, worst seed 43.2%) at a 2.4% median drawdown and a 6.8% worst one.
 Every config on a seed walks the identical tape — the sweep freezes the clock
 before the reset, so a rerun reports the same numbers — and the same desk entering
@@ -881,12 +886,12 @@ drawdown (2.4% against 3.0%) and gives back the tail (6.8% against 4.6%).
 The first bite is picked by a drawdown budget, not by taste, because the ladder
 has no peak in it: on those twelve seeds every step up bought return and paid for
 it in drawdown, and return per point of worst-seed drawdown rose the whole way —
-0.6 a median 55.1% at a 5.7% worst drawdown (9.6), 0.7 66.2% at 6.3% (10.6), 0.75
-72.4% at 6.6% (11.1), 0.8 78.8% at 6.8% (11.6), 0.85 85.4% at 7.1% (12.0). So the
+0.6 a median 55.1% at a 5.7% worst drawdown (9.7), 0.7 66.2% at 6.2% (10.7), 0.75
+72.5% at 6.5% (11.2), 0.8 78.8% at 6.8% (11.7), 0.85 85.4% at 7.0% (12.2). So the
 rule is the largest first bite whose worst seed stays under a seven percent
 drawdown, three points inside the ten percent of equity the book may carry as
-open risk: that is 80%. 75% gives away six and a half points of median return to
-save a quarter point of drawdown, and 85% is over the line by nine hundredths, so
+open risk: that is 80%. 75% gives away six points of median return to save a
+quarter point of drawdown, and 85% is over the line by two hundredths, so
 if that step is wanted it is the budget that should move, not the rule. That is a simulator reading on a generous, seeded tape,
 not a promise; every knob above is a field on the auto-desk's config, so
 `--configs` can re-price them and the same seeds will re-score the result.
@@ -899,14 +904,14 @@ the losses are what it learns from: three losses in a row on the same rule and t
 with no win since put that book to bed for fifteen minutes, so no entry comes
 from it while it is cold; one win wakes it again. On the same twelve seeds the
 book is worth about six points of median return at the shipped size — 78.8%
-against 73.0% with it switched off — and it buys no drawdown at all: the median
-is 2.4% either way and the worst 6.8% against 4.8%, so what the book buys is
+against 73.1% with it switched off — and it buys no drawdown at all: the median
+is 2.3% against 2.4% and the worst 6.8% against 4.8%, so what the book buys is
 return, and the tail is deeper for it. It does not trade less either — 304 losing
 closes out of 704 against 297 out of 706, 56.8% winners against 57.9% — so on
 these seeds it is a return filter, not a risk one. A colder book that sits out
 after only two losses and for three quarters of an hour was measured too: 73.9%
-median at a 3.0% median and 4.8% worst drawdown, 253 losing closes, the best win
-rate of the three (63.6%) and the best worst seed (56.0%), so it lands between
+median at a 2.9% median and 4.8% worst drawdown, 253 losing closes, the best win
+rate of the three (63.6%) and the best worst seed (56.3%), so it lands between
 the shipped book and no book at all on return and trades the least. The shipped
 pairing — three losses and a quarter of an hour — is the one with the highest
 median return of the three; the colder book is the choice when the worst seed

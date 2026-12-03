@@ -119,16 +119,15 @@ const act = async (action, extra) => {
   const qtyShort = 10;
   const rs = await act("stockShort", { id: d1.id, qty: qtyShort });
   ok("a short sale opens a position", !rs.error && ex().shorted(d1.id) === qtyShort, rs.error);
-  ok("a short sale banks the proceeds less the commission",
-    Math.abs((cash() - beforeShort) - (rs.result.price * qtyShort - rs.result.fee)) <= 1,
-    money(cash() - beforeShort) + " for " + money(rs.result.price * qtyShort - rs.result.fee));
+  ok("a short sale never banks the price of the shares",
+    Math.abs((cash() - beforeShort) + rs.result.fee) <= 0.02,
+    money(cash() - beforeShort) + " moved, " + money(rs.result.fee) + " of it the entry commission");
   const shortList = ex().list().find((x) => x.id === d1.id);
   ok("the listing reports the short leg", shortList.shortQty === qtyShort, String(shortList.shortQty));
   const longValue = ex().list().reduce((a, x) => a + (x.qty > 0 ? x.qty * x.price : 0), 0);
-  const shortValue = ex().list().reduce((a, x) => a + (x.shortQty > 0 ? x.shortQty * x.price : 0), 0);
-  ok("a short is a liability against the shares' value",
-    Math.abs(ex().value() - (longValue - shortValue)) <= 1,
-    money(ex().value()) + " vs " + money(longValue - shortValue));
+  ok("the book's value is the shares held outright, the short carried in the cash",
+    Math.abs(ex().value() - longValue) <= 1,
+    money(ex().value()) + " vs " + money(longValue));
   // Both legs are charged: the sale banks its proceeds less the commission on
   // the way in, and the cover costs the price plus the commission on the way out.
   ok("the short carries a profit against its entry, after both commissions",
@@ -136,6 +135,16 @@ const act = async (action, extra) => {
       (shortList.shortEntry * qtyShort * (1 - shortList.fee) -
         shortList.price * qtyShort - shortList.price * qtyShort * shortList.fee)) <= 0.02,
     money(shortList.shortPl));
+
+  // The cash on the player is a live figure: a step of the tape moves it by what
+  // the short's own mark moved, so it rises and falls with the position instead
+  // of jumping by the sale price when the short opens.
+  const markRow = () => ex().list().find((x) => x.id === d1.id);
+  const liveCash0 = cash(), livePl0 = markRow().shortPl;
+  await advance(1);
+  ok("the cash on you is marked live against the tape",
+    Math.abs((cash() - liveCash0) - (markRow().shortPl - livePl0)) <= 0.02,
+    money(cash() - liveCash0) + " wallet, " + money(markRow().shortPl - livePl0) + " mark");
 
   ok("the desk keeps a short margin between a tenth and a half",
     ex().margin > 0.1 && ex().margin < 0.5, String(ex().margin));
@@ -145,27 +154,50 @@ const act = async (action, extra) => {
   const rbig = await act("stockShort", { id: rich.id, qty: huge });
   ok("a short too big for the cash behind it is refused", !!rbig.error, rbig.error);
 
+  const divStart = w.Date.now();
   const beforeDiv = cash();
   const divRate = ex().dividend(d1.id);
+  const pxBeforeDiv = markRow().price;
   await advance(Math.round(DAY / ex().stepMs) + 1);
   const openShort = ex().shorted(d1.id);
-  ok("a short pays the dividend out instead of collecting it",
-    Math.abs((cash() - beforeDiv) + divRate * openShort) <= 1,
-    money(cash() - beforeDiv) + " vs " + money(-divRate * openShort));
+  const pxAfterDiv = markRow().price;
+  // The day's rent and bills move the wallet outside the exchange, so they are
+  // taken back out of the change; what is left has to be the tape's own move on
+  // the short less the dividend it owed, because the wallet carries the mark.
+  const divLiving = (st().events || []).filter((e) => e.at >= divStart && /^Cost of living: \$/.test(e.text))
+    .reduce((a, e) => a + parseFloat(e.text.replace(/^Cost of living: \$/, "").replace(/,/g, "")), 0);
+  const divMark = qtyShort * (pxBeforeDiv - pxAfterDiv) - divRate * qtyShort;
+  ok("a short pays the dividend out of its own mark instead of collecting it",
+    Math.abs((cash() - beforeDiv + divLiving) - divMark) <= 1.5,
+    money(cash() - beforeDiv) + " wallet, " + money(divMark) + " mark " + money(divRate * qtyShort) + " of it the dividend");
   ok("the short survived the dividend step", openShort === qtyShort, String(openShort));
 
-  // A one-day step also runs the desk's daily charges (rent, bills, travel),
+  const beforeCover = cash();
+  const qtyAtCover = ex().shorted(d1.id);
+  const pxAtCover = ex().price(d1.id);
+  const cover = await act("stockCover", { id: d1.id, all: 1 });
+  ok("a short can be bought back", !cover.error && ex().shorted(d1.id) === 0, cover.error);
+  // The wallet was already carrying the marked position, so the cover settles
+  // the step the price moved and the commission on buying the shares back. The
+  // price of the shares never leaves the wallet again.
+  ok("covering settles the marked position and pays only the exit commission",
+    Math.abs((cash() - beforeCover) - (qtyAtCover * (pxAtCover - cover.result.price) - cover.result.fee)) <= 0.02,
+    money(cash() - beforeCover) + " wallet for a " + money(qtyAtCover * (pxAtCover - cover.result.price)) +
+      " move and " + money(cover.result.fee) + " commission");
+  ok("covering books the profit on the short", typeof cover.result.pl === "number", String(cover.result.pl));
+
+  // A one-day step also runs the desk's daily charges (rent, bills, travel).
   // A dividend on a held long is cash in and basis out, so the reported long
-  // P/L moves by exactly the cash the wallet was credited. Run once the short
-  // is closed, so no short debit in the same step can net against the credit.
+  // P/L moves by exactly the cash the wallet was credited. Run with the book
+  // flat, so no short mark moves the wallet against the credit in that step.
   const longBefore = ex().held(d0.id);
   if (longBefore > 0) {
     const costOf = () => s().find((l) => l.id === d0.id).cost;
     const costBefore = costOf();
     const lrate = ex().dividend(d0.id);
-    // A one-day step also runs the desk's daily charges (rent, bills, travel),
-    // which move cash outside the exchange. The dividend is the part of the
-    // change that the cost basis gives up, so the check compares against that.
+    // The living charge moves cash outside the exchange. The dividend is the
+    // part of the change that the cost basis gives up, so the check compares
+    // against that.
     const stepStart = w.Date.now();
     const cashL0 = cash();
     await advance(Math.round(DAY / ex().stepMs) + 1);
@@ -182,15 +214,6 @@ const act = async (action, extra) => {
     ok("the dividend comes off the long's cost basis by the cash credited",
       Math.abs(credit - costDrop) <= 1.5, money(credit) + " vs " + money(costDrop));
   }
-
-  const beforeCover = cash();
-  const qtyAtCover = ex().shorted(d1.id);
-  const cover = await act("stockCover", { id: d1.id, all: 1 });
-  ok("a short can be bought back", !cover.error && ex().shorted(d1.id) === 0, cover.error);
-  ok("covering pays the price plus the commission",
-    Math.abs((beforeCover - cash()) - (cover.result.price * qtyAtCover + cover.result.fee)) <= 1,
-    money(beforeCover - cash()));
-  ok("covering books the profit on the short", typeof cover.result.pl === "number", String(cover.result.pl));
 
   // ------------------------------------------------------- the order history
   const hist = ex().history();
@@ -452,12 +475,13 @@ const act = async (action, extra) => {
   ok("the cash the closed positions were riding is back on the wallet",
     cash() > cashBeforeOff, money(cashBeforeOff) + " \u2192 " + money(cash()));
   // The switch's own arithmetic, to the cent: closing a long banks what it
-  // realised plus the cost basis it was holding, closing a short pays the
-  // buy-back, and the wallet has to move by exactly that much and no more.
+  // realised plus the cost basis it was holding, while a short's mark was
+  // already on the wallet before the switch, so closing one settles only the
+  // commission on buying the shares back.
   const pausePl = pauseRows.reduce((a, h) => a + h.pl, 0);
   const pauseCash = pauseRows.reduce((a, h) => a + (h.side === "long"
     ? h.pl + h.entry * h.qty
-    : -(h.exit * h.qty + h.fee)), 0);
+    : -h.fee), 0);
   const pauseSlack = 0.05 + 0.01 * pauseRows.reduce((a, h) => a + h.qty, 0);
   ok("the flatten's realised total plus the capital it held is the wallet change",
     pauseRows.length > 0 && Math.abs(pauseCash - (cash() - cashBeforeOff)) <= pauseSlack,
