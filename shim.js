@@ -2305,12 +2305,12 @@
       var row = x.rows[id];
       positions.push({ id: id, ticker: d.ticker, group: d.group, side: "long", qty: h.qty,
         entry: Math.round((h.cost / h.qty) * 100) / 100, price: row.p, tp: h.tp || 0,
-        pl: stockLongPl(d, row, h, "bot") });
+        pl: stockLongPl(d, row, h, "player") });
     }
     for (id in x.shorts) {
       var sh = x.shorts[id], sd = stockDef(id);
       if (!sd || !sh || !(sh.qty > 0)) continue;
-      var srow = x.rows[id], spl = stockShortPl(sd, srow, sh, "bot");
+      var srow = x.rows[id], spl = stockShortPl(sd, srow, sh, "player");
       shortPl += spl;
       positions.push({ id: id, ticker: sd.ticker, group: sd.group, side: "short", qty: sh.qty,
         entry: sh.entry, price: srow.p, tp: sh.tp || 0, pl: spl });

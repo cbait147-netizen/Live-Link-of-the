@@ -1101,6 +1101,18 @@ const act = async (action, extra) => {
       !!cardRow && /0\/2 slices/.test(cardRow.textContent),
       cardRow ? cardRow.textContent.replace(/\s+/g, " ").trim() :
         "no row for " + (dCard && dCard.ticker) + " in " + cardText.replace(/\s+/g, " ").trim().slice(0, 300));
+    // One position on the book, so the header's Total P/L is that position and
+    // nothing else. The counter and the desk's own row have to be the same
+    // money: a single open trade whose figure disagreed with the header was the
+    // complaint, and the gap was the exit commission priced at the wrong rate.
+    const oneBook = ex().bot().positions;
+    const headPlText = ((doc.querySelector("#rift-bank-list .rift-pl strong")) || {}).textContent || "";
+    const headPlNum = Number(headPlText.replace(/[^0-9.]/g, "")) * (headPlText.indexOf("\u2212") >= 0 ? -1 : 1);
+    const rowPlM = cardRow && cardRow.textContent.match(/([+\u2212])\$([\d,]+\.\d{2})/);
+    const rowPlNum = rowPlM ? Number(rowPlM[2].replace(/,/g, "")) * (rowPlM[1] === "\u2212" ? -1 : 1) : NaN;
+    ok("with one position open the total P/L is that position's own figure",
+      oneBook.length === 1 && Math.abs(headPlNum - rowPlNum) < 0.02 && Math.abs(headPlNum - oneBook[0].pl) < 0.02,
+      oneBook.length + " open \u00b7 header " + headPlText + " \u00b7 row " + (rowPlM ? rowPlM[0] : "none"));
     await act("stockSell", { id: dCard.id, all: 1 });
     ok("the desk card states its risk budget and heat",
       /Risk 1(\.0)?% of equity a trade/.test(doc.querySelector("#rift-bank-list").textContent || "") &&
