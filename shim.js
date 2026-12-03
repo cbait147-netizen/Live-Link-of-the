@@ -1325,6 +1325,14 @@
     riskPerTrade: 0.01, heatCap: 0.10,
     groupMax: 3, groupRho: 0.6,
     lossStreak: 3, throttle: 0.5,
+    // Averaging down, done the only way that does not raise the risk: the trade
+    // is planned at the size the budget allows and entered in part, and the
+    // rest is added once, halfway to the stop, under the same stop. The whole
+    // position still risks what a single entry would have.
+    firstFill: 0.6, addAt: 0.5,
+    // A rule that has lost twice in a row in the same kind of tape sits that
+    // tape out for a while. The desk keeps the lesson from its own closes.
+    learnCold: 2, learnMs: 45 * 60 * 1000,
     // A name that has just been closed is left alone for a while: even at a
     // percent a side the commission is the biggest cost the desk pays, and
     // re-entering the same whipsaw is how a trend system bleeds to death. The
@@ -1486,6 +1494,7 @@
     if (r.by === "bot") {
       var b = x.bot;
       if (b) {
+        stockBotLearn(b, r.rule || r.kind, r.band, r.pl);
         if (r.pl > 0) { b.wins = (b.wins || 0) + 1; b.streak = 0; }
         else { b.streak = (b.streak || 0) + 1; }
         b.closed = b.closed || {};
@@ -1503,7 +1512,8 @@
     var avg = h.cost / held;
     s.player.cash = Math.round((s.player.cash + net) * 100) / 100;
     stockHistoryPush(s, { stock: d.id, side: "long", qty: qty, entry: avg,
-      exitPrice: row.p, pl: net - avg * qty, fee: fee, by: by, kind: kind });
+      exitPrice: row.p, pl: net - avg * qty, fee: fee, by: by, kind: kind,
+      rule: h.kind, band: h.band });
     h.qty -= qty;
     h.cost = h.qty > 0 ? Math.round((h.cost - avg * qty) * 100) / 100 : 0;
     if (h.qty <= 0) delete x.shares[d.id];
@@ -1542,7 +1552,8 @@
     var pl = Math.round((avg * qty - gross - fee) * 100) / 100;
     s.player.cash = Math.round((s.player.cash - total) * 100) / 100;
     stockHistoryPush(s, { stock: d.id, side: "short", qty: qty, entry: sh.entry,
-      exitPrice: row.p, pl: pl, fee: fee, by: by, kind: kind });
+      exitPrice: row.p, pl: pl, fee: fee, by: by, kind: kind,
+      rule: sh.kind, band: sh.band });
     sh.cost = cents2(avg * (sh.qty - qty));
     sh.qty -= qty;
     if (sh.qty <= 0) delete x.shorts[d.id];
@@ -1567,7 +1578,8 @@
     var order = {
       id: uid("ord"), stock: o.stock, type: o.type, qty: Math.floor(o.qty),
       price: Math.round(o.price * 100) / 100, cover: !!o.cover, short: !!o.short,
-      by: o.by || "player", group: o.group || "", kind: o.kind || (o.by === "bot" ? "trend" : "order"), at: Date.now()
+      by: o.by || "player", group: o.group || "", kind: o.kind || (o.by === "bot" ? "trend" : "order"),
+      plan: o.plan || null, at: Date.now()
     };
     x.orders.push(order);
     if (order.by === "bot" && x.bot) {
@@ -1630,6 +1642,9 @@
             opened.at = now;
             b.strats = b.strats || {};
             b.strats[opened.kind] = (b.strats[opened.kind] || 0) + 1;
+            // The entry was planned before it filled: its stop, its tape and the
+            // room left for one add travel with the order and land here.
+            if (o.plan) stockBotPlan(opened, row, row.hist, o.plan.qty, o.plan.budget, opened.kind, o.type.indexOf("buy") === 0 ? "long" : "short");
           }
           b.last = { text: (o.type.indexOf("buy") === 0 ? "Bought " : "Sold ") + done.qty + " " + d.ticker +
             " at " + fmt(fill) + " · " + note, at: now };
@@ -1791,28 +1806,121 @@
     return null;
   }
 
+  // The stop a bracket would sit at: the trail behind the best price, held up
+  // by the floor the position was opened with. That floor is what stops an add
+  // from widening the stop, which is the one thing that turns averaging down
+  // into a bigger loss.
+  function stockBotStop(kind, side, entry, best, risk, floor) {
+    if (side === "long") {
+      var pct = kind === "meanrev" ? 0.10 : kind === "news" ? 0.05 : kind === "carry" ? 0.06 : STOCK_BOT.stopPct;
+      return Math.round(Math.max(best - risk, floor || entry * (1 - pct)) * 100) / 100;
+    }
+    var pctS = kind === "meanrev" ? 0.10 : kind === "news" ? 0.05 : STOCK_BOT.stopPct;
+    return Math.round(Math.min(best + risk, floor || entry * (1 + pctS)) * 100) / 100;
+  }
+
+  // The stop a fresh trade is opened with, priced off its own entry rather than
+  // the tape's latest print, so the floor is the same number the bracket uses.
+  function stockBotStopPrice(entry, hist, side, kind) {
+    var wide = Math.max(entry * STOCK_BOT.minRiskPct, stockAtrPct(hist, 14) * entry * STOCK_BOT.stopAtr);
+    var risk = Math.min(wide, entry * STOCK_BOT.stopPct);
+    return stockBotStop(kind, side, entry, entry, risk, null);
+  }
+
+  // The kind of tape a trade was taken in, from the name's own ATR. It is half
+  // of a lesson's key: a rule that fails on a wild tape is not discredited on a
+  // calm one, and the other way round.
+  function stockTapeBand(hist) {
+    var atr = stockAtrPct(hist, 14);
+    if (atr < 0.002) return "calm";
+    if (atr > 0.0035) return "wild";
+    return "normal";
+  }
+
+  // The lesson book: one line per rule and tape band, written from the desk's
+  // own closed trades. A loss is counted against the rule and the tape it was
+  // taken in; two in a row with no win since and that rule sits that tape out
+  // for a while, so the desk stops repeating the trade that just cost it money.
+  var BOT_RULES = { trend: 1, breakout: 1, momentum: 1, swing: 1, news: 1, meanrev: 1, pairs: 1, carry: 1 };
+  function stockBotLearn(b, kind, band, pl) {
+    if (!b || !kind || !BOT_RULES[kind]) return;
+    band = band || "normal";
+    b.lessons = b.lessons || {};
+    var key = kind + "|" + band;
+    var l = b.lessons[key] || (b.lessons[key] = { kind: kind, band: band, wins: 0, losses: 0, cold: 0, last: 0 });
+    l.last = Date.now();
+    if (pl >= 0) { l.wins++; l.losses = 0; l.cold = 0; }
+    else {
+      l.losses++;
+      if (l.losses >= STOCK_BOT.learnCold) l.cold = l.last + STOCK_BOT.learnMs;
+    }
+  }
+
+  function stockBotLessonCold(b, kind, band) {
+    var l = b && b.lessons && b.lessons[kind + "|" + (band || "normal")];
+    return !!(l && l.cold && Date.now() < l.cold);
+  }
+
+  // What the desk may add: only what is left of the trade's own risk budget at
+  // the shared stop, never more than the first fill, never past the heat cap and
+  // never past the tenth of equity a slot may hold. The stop never moves down to
+  // make room for it.
+  function stockBotAddQty(x, d, row, pos, side, equity) {
+    if (!pos.plan || pos.plan.added) return 0;
+    var stop = pos.stop0;
+    if (!(stop > 0)) return 0;
+    var perShare = side === "long" ? row.p - stop : stop - row.p;
+    if (!(perShare > 0)) return 0;
+    var used = Math.abs(pos.plan.entry0 - stop) * pos.qty;
+    var left = Math.max(0, pos.plan.budget - used);
+    var byRisk = Math.floor(left / perShare);
+    var room = equity * STOCK_BOT.heatCap - stockBotHeat(x);
+    var byHeat = room > 0 ? Math.floor(room / perShare) : 0;
+    var slice = Math.floor((equity * STOCK_BOT.size) / (row.p * (1 + stockFeeRate(d, "bot"))));
+    var bySize = Math.max(0, slice - pos.qty);
+    return Math.max(0, Math.min(byRisk, byHeat, bySize, pos.qty, STOCK_MAX_ORDER));
+  }
+
+  // The plan a fresh trade carries: the size it was allowed, the cash it may
+  // risk at the stop, the stop it was opened with, and the price its one add
+  // waits at. Everything about averaging down is decided here, before the
+  // trade has gone against anything.
+  function stockBotPlan(pos, row, hist, planned, budget, kind, side) {
+    var stop = stockBotStopPrice(row.p, hist, side, kind);
+    var dist = Math.abs(row.p - stop) * STOCK_BOT.addAt;
+    pos.stop0 = stop;
+    pos.risk0 = Math.round(Math.abs(row.p - stop) * 100) / 100;
+    pos.band = stockTapeBand(hist);
+    pos.plan = {
+      qty: planned, budget: budget, entry0: row.p, added: 0,
+      addAt: Math.round((side === "long" ? row.p - dist : row.p + dist) * 100) / 100
+    };
+    if (side === "long") pos.peak = row.p;
+    else pos.trough = row.p;
+  }
+
   // How each rule is closed: a trailing stop and a take-profit for the trend
   // family, the mean for a mean-reversion trade, a short clock for a news
   // fade, and the payout for a dividend capture.
-  function stockBotBracket(s, d, row, ind, side, qty, entry, best, kind, group) {
-    var p = row.p, risk = stockBotRisk(row, row.hist);
+  function stockBotBracket(s, d, row, ind, side, qty, entry, best, kind, group, floor, riskFix) {
+    var p = row.p, risk = riskFix > 0 ? riskFix : stockBotRisk(row, row.hist);
     if (side === "long") {
-      var stopPct = kind === "meanrev" ? 0.10 : kind === "news" ? 0.05 : kind === "carry" ? 0.06 : STOCK_BOT.stopPct;
       var target = kind === "meanrev" ? Math.max(entry * 1.02, ind.mean)
         : entry * (1 + STOCK_BOT.targetPct);
       // The ATR distance alone sets the stop. A fixed percentage would be too
       // tight on a wild tape and sit inside the noise; the size is scaled to the
       // stop, so widening it lowers the shares rather than raising the risk.
-      var stopL = Math.round(Math.max(best - risk, entry * (1 - stopPct)) * 100) / 100;
+      // The floor is the stop the position was opened with, so an add can never
+      // push it down.
+      var stopL = stockBotStop(kind, "long", entry, best, risk, floor);
       var targetL = Math.round(Math.max(target, p + risk) * 100) / 100;
       stockOrderPush(s, { stock: d.id, type: "sell_stop", qty: qty, price: stopL, group: group, by: "bot", kind: kind });
       stockOrderPush(s, { stock: d.id, type: "sell_limit", qty: qty, price: targetL, group: group, by: "bot", kind: kind });
       return;
     }
-    var stopPctS = kind === "meanrev" ? 0.10 : kind === "news" ? 0.05 : STOCK_BOT.stopPct;
     var targetS = kind === "meanrev" ? Math.min(entry * 0.98, ind.mean)
       : entry * (1 - STOCK_BOT.targetPct);
-    var stopS = Math.round(Math.min(best + risk, entry * (1 + stopPctS)) * 100) / 100;
+    var stopS = stockBotStop(kind, "short", entry, best, risk, floor);
     var targetS2 = Math.round(Math.min(targetS, p - risk) * 100) / 100;
     stockOrderPush(s, { stock: d.id, type: "buy_stop", qty: qty, price: stopS, cover: true, group: group, by: "bot", kind: kind });
     stockOrderPush(s, { stock: d.id, type: "buy_limit", qty: qty, price: targetS2, cover: true, group: group, by: "bot", kind: kind });
@@ -1873,7 +1981,25 @@
           if (sold) b.last = { text: "Sold " + sold.qty + " " + d.ticker + " at " + fmt(sold.price) + " · " + exitL, at: now };
           continue;
         }
-        stockBotBracket(s, d, row, ind, "long", heldQty, longH.cost / heldQty, longH.peak, kind, group);
+        // Planned averaging: one add, at the level set when the trade was
+        // planned, under the stop it was opened with. The stop has to still be
+        // the one the trade was planned around — if the tape has widened it,
+        // the add would risk more than the budget allows, so it is not taken.
+        if (longH.plan && !longH.plan.added && row.p <= longH.plan.addAt && row.p > longH.stop0 &&
+            stockBotStop(kind, "long", longH.cost / heldQty, longH.peak, stockBotRisk(row, hist), null) >= longH.stop0 - 0.02) {
+          var addQtyL = stockBotAddQty(x, d, row, longH, "long", equity);
+          if (addQtyL > 0) {
+            var addL = stockLongBuy(s, d, row, addQtyL, "adding at " + fmt(longH.plan.addAt), "bot");
+            if (addL) {
+              longH.plan.added = 1;
+              b.avgDown = (b.avgDown || 0) + 1;
+              b.trades = (b.trades || 0) + 1;
+              b.last = { text: "Added " + addL.qty + " " + d.ticker + " at " + fmt(row.p) +
+                " — average now " + fmt(longH.cost / longH.qty), at: now };
+            }
+          }
+        }
+        stockBotBracket(s, d, row, ind, "long", longH.qty, longH.cost / longH.qty, longH.peak, kind, group, longH.stop0, longH.risk0);
         continue;
       }
 
@@ -1896,7 +2022,23 @@
           if (covered) b.last = { text: "Covered " + covered.qty + " " + d.ticker + " at " + fmt(covered.price) + " · " + exitS, at: now };
           continue;
         }
-        stockBotBracket(s, d, row, ind, "short", shortQty, sh.entry, sh.trough, kind, group);
+        // The same planned add on the short side: sold again at the planned
+        // level above the entry, under the stop the trade was opened with.
+        if (sh.plan && !sh.plan.added && row.p >= sh.plan.addAt && row.p < sh.stop0 &&
+            stockBotStop(kind, "short", sh.entry, sh.trough, stockBotRisk(row, hist), null) <= sh.stop0 + 0.02) {
+          var addQtyS = stockBotAddQty(x, d, row, sh, "short", equity);
+          if (addQtyS > 0) {
+            var addS = stockShortOpen(s, d, row, addQtyS, "adding at " + fmt(sh.plan.addAt), "bot");
+            if (addS) {
+              sh.plan.added = 1;
+              b.avgDown = (b.avgDown || 0) + 1;
+              b.trades = (b.trades || 0) + 1;
+              b.last = { text: "Added " + addS.qty + " " + d.ticker + " short at " + fmt(row.p) +
+                " — average now " + fmt(sh.entry), at: now };
+            }
+          }
+        }
+        stockBotBracket(s, d, row, ind, "short", sh.qty, sh.entry, sh.trough, kind, group, sh.stop0, sh.risk0);
         continue;
       }
 
@@ -1904,8 +2046,13 @@
       if (stockBotGroupOpen(x, d.group) >= STOCK_BOT.groupMax) continue;
       var cool = open >= STOCK_BOT.maxPositions ? STOCK_BOT.coolMs : STOCK_BOT.warmMs;
       if (now - ((b.closed && b.closed[d.id]) || 0) < cool) continue;
+      var band = stockTapeBand(hist);
       var sig = stockBotSignal(d, row, ind, ctx, now);
       if (!sig) continue;
+      // What the desk has learned from its own losses: a rule that has just lost
+      // twice in this kind of tape sits it out until it has had time to be wrong
+      // again for another reason.
+      if (stockBotLessonCold(b, sig.kind, band)) continue;
       // Never against the tide: a name being bought into a falling market or
       // shorted into a rising one is the trade that pays the commission twice.
       var tide = ctx.tide[d.id] || 0;
@@ -1933,12 +2080,21 @@
       var notionalCap = Math.max(1, Math.floor((equity * STOCK_BOT.size) / (row.p * (1 + stockFeeRate(d, "bot")))));
       qty = Math.min(qty, notionalCap, STOCK_MAX_ORDER);
       if (!(qty > 0)) continue;
+      // The trade is planned at the size the budget allows and entered in part:
+      // the rest is the one planned add, taken under the same stop if the name
+      // goes against the entry without breaking it. This is the only form of
+      // averaging down that does not raise the risk of the trade.
+      var planned = qty;
+      qty = Math.max(1, Math.floor(planned * STOCK_BOT.firstFill));
       if (sig.side === "short" && cash < Math.round(row.p * qty * STOCK_MARGIN)) continue;
       if (sig.market) {
         var got = sig.side === "long" ? stockLongBuy(s, d, row, qty, sig.why, "bot") : stockShortOpen(s, d, row, qty, sig.why, "bot");
         if (!got) continue;
         var pos = sig.side === "long" ? x.shares[d.id] : x.shorts[d.id];
-        if (pos) { pos.kind = sig.kind; pos.at = now; }
+        if (pos) {
+          pos.kind = sig.kind; pos.at = now;
+          stockBotPlan(pos, row, hist, planned, riskBudget, sig.kind, sig.side);
+        }
         b.strats = b.strats || {};
         b.strats[sig.kind] = (b.strats[sig.kind] || 0) + 1;
         b.trades = (b.trades || 0) + 1;
@@ -1949,7 +2105,8 @@
       stockOrderPush(s, {
         stock: d.id, type: sig.side === "long" ? "buy_stop" : "sell_stop", qty: qty,
         price: Math.round(row.p * (1 + (sig.side === "long" ? STOCK_BOT.breakPct : -STOCK_BOT.breakPct)) * 100) / 100,
-        short: sig.side === "short", group: group, by: "bot", kind: sig.kind
+        short: sig.side === "short", group: group, by: "bot", kind: sig.kind,
+        plan: { qty: planned, budget: riskBudget }
       });
     }
   }
@@ -1983,6 +2140,7 @@
       heat: stockBotHeat(x), groupMax: STOCK_BOT.groupMax,
       streak: b.streak || 0, lossStreak: STOCK_BOT.lossStreak,
       trades: b.trades || 0, wins: b.wins || 0, used: b.used || {}, strats: b.strats || {}, last: b.last || null,
+      lessons: b.lessons || {}, avgDown: b.avgDown || 0, firstFill: STOCK_BOT.firstFill, addAt: STOCK_BOT.addAt,
       cash: s.player.cash, equity: Math.round(s.player.cash + exchangeValue(s)),
       shortPl: shortPl, positions: positions, orders: orders
     };
@@ -7651,6 +7809,21 @@
     var mix = "", ks = Object.keys(b.strats || {}).sort(function (p, q) { return b.strats[q] - b.strats[p]; });
     for (i = 0; i < ks.length; i++) mix += (mix ? " \u00b7 " : "") + esc(RIFT_RULE[ks[i]] || ks[i]) + " " + b.strats[ks[i]];
     if (!mix) mix = "none yet";
+    // What the lesson book is holding against the desk right now, and nothing
+    // more: the rule, the tape it lost in, and how long it is sitting out.
+    var now = Date.now(), learned = [], lk = Object.keys(b.lessons || {});
+    for (i = 0; i < lk.length; i++) {
+      var les = b.lessons[lk[i]];
+      if (les && les.cold && now < les.cold) {
+        learned.push((RIFT_RULE[les.kind] || les.kind) + " in a " + esc(les.band) + " tape \u2014 " +
+          les.losses + " loss" + (les.losses === 1 ? "" : "es") + " in a row, sitting out " + countdown(les.cold));
+      }
+    }
+    if (!learned.length) {
+      learned.push(lk.length ? "No rule is sitting out. It has " + lk.length + " lesson" +
+        (lk.length === 1 ? "" : "s") + " on file and is still trading them."
+        : "Nothing learned yet: no rule has lost twice in the same tape.");
+    }
     return '<div class="rift-bot-box">' +
       '<div class="rift-bot-line"><strong>Auto-desk</strong> ' +
         (b.on ? '<span class="tag rift-bot-live">working</span>' : '<span class="tag">paused</span>') +
@@ -7663,6 +7836,10 @@
         (b.shortPl ? " \u00b7 shorts " + (b.shortPl >= 0 ? "+" : "\u2212") + money(Math.abs(b.shortPl)) : "") + "</div>" +
       '<div class="rift-bot-sec">What it has traded</div>' +
       '<div class="rift-bot-line">' + mix + "</div>" +
+      '<div class="rift-bot-sec">What it has learned</div>' +
+      '<div class="rift-bot-line">' + learned.slice(0, 3).join(" \u00b7 ") + "</div>" +
+      (b.avgDown ? '<div class="rift-bot-line">Averaged into ' + b.avgDown + " losing trade" + (b.avgDown === 1 ? "" : "s") +
+        " at the planned level, under the same stop.</div>" : "") +
       '<div class="rift-bot-sec">Positions \u00b7 after commission</div>' + rows +
       '<div class="rift-bot-sec">Working orders</div>' + orders +
       (b.last ? '<div class="rift-bot-line muted small">Last: ' + esc(b.last.text) + "</div>" : "") +

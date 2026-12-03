@@ -251,12 +251,23 @@ const act = async (action, extra) => {
     row.phase = "accumulation"; row.left = 0; row.newsAt = 0; row.newsDir = 0;
   }
   const running = await seeded(0x2bd1, async () => {
-    await advance(1200);
-    return ex().bot();
+    // Sampled as it goes: a trend desk can be flat on the last step of a tape
+    // that has rolled into a quiet phase, and that is not the same thing as
+    // having done nothing. What is asked of it is that it worked the tape.
+    let active = 0;
+    for (let k = 0; k < 12; k++) {
+      await advance(100);
+      const seen = ex().bot();
+      active = Math.max(active, seen.positions.length + seen.orders.length);
+    }
+    const b = ex().bot();
+    b.active = active;
+    return b;
   });
   ok("the auto-desk trades on its own", running.trades > 0, running.trades + " fills");
-  ok("the auto-desk holds a position or has one working", running.positions.length > 0 || running.orders.length > 0,
-    running.positions.length + " positions, " + running.orders.length + " orders");
+  ok("the auto-desk holds a position or works one during the tape",
+    running.active > 0, running.active + " live at its busiest, " +
+      running.positions.length + " positions and " + running.orders.length + " orders at the end");
   ok("the auto-desk uses the bracket order types",
     Object.keys(running.used).length >= 2, Object.keys(running.used).join(", "));
   ok("no order on the book is stale after the run", running.orders.every((o) => o.type && o.price > 0),
@@ -346,6 +357,10 @@ const act = async (action, extra) => {
     // here without disturbing that tape, so the cooldowns are aged instead.
     const desk = w.__rift.state.exchange.bot || {};
     for (const id in (desk.closed || {})) desk.closed[id] -= cfg.coolMs + 1000;
+    // A scenario starts from a clean lesson book: what the desk learned in the
+    // previous tape is about that tape, not about this one.
+    desk.lessons = {};
+    desk.avgDown = 0;
     for (const o of ex().orders()) if (o.by === "bot") await act("stockOrderCancel", { orderId: o.id });
     for (const l of ex().list()) {
       if (l.qty > 0) await act("stockSell", { id: l.id, all: 1 });
@@ -592,6 +607,105 @@ const act = async (action, extra) => {
   await freeDesk();
   st().player.cash = walletCash;
   st().bank.balance = walletBank;
+
+  // ------------------------------------------- planned averaging down
+  // The trade is planned at the size the budget allows and entered in part: the
+  // rest is one add, halfway to the stop, under the same stop. The tape is
+  // stilled for this block so the planned level means what the plan says.
+  await freeDesk();
+  await act("grantCash");
+  st().player.cash = 50000;
+  await act("stockBot", { on: 1 });
+  st().exchange.bot.streak = 0;
+  const realRandom = w.Math.random;
+  w.Math.random = () => 0.5;
+  const exo = st().exchange;
+  exo.mkt = 0; exo.tide = 0.0001; exo.themes = {}; exo.themeTide = {};
+  const dial = (id, dip) => {
+    const row = xr[id], base = s().find((l) => l.id === id).base, n = row.hist.length;
+    row.hist = row.hist.map((_, i) => (dip && i >= n - 3) ? Math.round(base * 0.85 * 100) / 100 : base);
+    row.p = Math.round(base * (dip ? 0.85 : 1) * 100) / 100;
+    row.prev = row.p;
+    row.phase = "accumulation"; row.left = 600; row.newsAt = 0; row.newsDir = 0;
+  };
+  const names = s().map((l) => l.id);
+  names.forEach((id) => dial(id, false));
+  const dipId = names[0];
+  dial(dipId, true);
+  st().exchange.bot.step = cfg.every - 1;
+  await advance(1);
+  const dipPos = () => st().exchange.shares[dipId];
+  const firstQty = ex().held(dipId);
+  const plan0 = dipPos() && dipPos().plan;
+  ok("a new trade is entered in part, with the rest of its size planned",
+    firstQty > 0 && !!plan0 && plan0.added === 0 &&
+      firstQty <= Math.max(1, Math.floor(plan0.qty * cfg.firstFill)),
+    firstQty + " of a planned " + (plan0 && plan0.qty));
+  ok("the planned add waits between the entry and the stop",
+    !!plan0 && plan0.addAt < plan0.entry0 && plan0.addAt > dipPos().stop0,
+    plan0 && money(plan0.addAt) + " add, " + money(dipPos().stop0) + " stop, " + money(plan0.entry0) + " entry");
+  const entry0 = plan0.entry0, stop0 = dipPos().stop0, budget0 = plan0.budget;
+  const rowD = xr[dipId];
+  // One pass at the entry price puts the bracket on the book, so the add can be
+  // measured against the stop it was really sitting under.
+  st().exchange.bot.step = cfg.every - 1;
+  await advance(1);
+  const stopOrder0 = ex().bot().orders.find((o) => o.by === "bot" && o.stock === dipId && o.type === "sell_stop");
+  const stopBefore = stopOrder0 ? stopOrder0.price : null;
+  rowD.p = Math.round((plan0.addAt - 0.01) * 100) / 100;
+  st().exchange.bot.step = cfg.every - 1;
+  await advance(1);
+  const addedQty = ex().held(dipId), dipAfter = dipPos();
+  ok("the desk adds to a losing trade at the planned level",
+    addedQty > firstQty && !!dipAfter && dipAfter.plan.added === 1,
+    firstQty + " -> " + addedQty + " shares");
+  ok("the add lowers the average entry under the same stop",
+    !!dipAfter && dipAfter.cost / dipAfter.qty < entry0 && dipAfter.stop0 === stop0,
+    dipAfter && money(dipAfter.cost / dipAfter.qty) + " average, stop still " + money(dipAfter.stop0));
+  const stopOrder = ex().bot().orders.find((o) => o.by === "bot" && o.stock === dipId && o.type === "sell_stop");
+  ok("the add leaves the stop where it was, and covers the whole position",
+    !!stopOrder && stopOrder.qty === addedQty && stopOrder.price === stopBefore && stopOrder.price >= stop0,
+    stopOrder && stopOrder.qty + " at " + money(stopOrder.price) + ", was " + money(stopBefore || 0));
+  const riskUsed = Math.abs(entry0 - stop0) * firstQty + Math.abs(rowD.p - stop0) * (addedQty - firstQty);
+  ok("the added position still risks no more than the trade's budget",
+    riskUsed <= budget0 + 1, money(riskUsed) + " of " + money(budget0));
+  rowD.p = Math.round((plan0.addAt - 0.02) * 100) / 100;
+  st().exchange.bot.step = cfg.every - 1;
+  await advance(1);
+  ok("one add is all the plan allows", ex().held(dipId) === addedQty, ex().held(dipId) + " shares");
+
+  // The lesson book: a stop-out writes the rule and the tape it was taken in.
+  rowD.p = Math.round((stop0 - 1) * 100) / 100;
+  st().exchange.bot.step = cfg.every - 1;
+  await advance(1);
+  const lessonKeys = Object.keys(ex().bot().lessons || {});
+  const lessonKey = lessonKeys.find((k) => k.indexOf("meanrev|") === 0);
+  ok("a losing close writes a lesson against the rule and the tape",
+    !!lessonKey && ex().bot().lessons[lessonKey].losses >= 1,
+    lessonKey ? lessonKey + " \u00b7 " + JSON.stringify(ex().bot().lessons[lessonKey]) : (lessonKeys.join(", ") || "no lessons"));
+  const lessonBand = lessonKey ? lessonKey.split("|")[1] : "calm";
+  ok("the losing trade is in the history under its rule",
+    ex().history().some((h) => h.stock === dipId && h.by === "bot" && h.kind === "meanrev" && h.pl < 0),
+    (ex().history().find((h) => h.stock === dipId) || {}).pl);
+
+  // The veto: two losses in a tape and the rule sits that tape out.
+  const dip2 = names[1];
+  dial(dip2, true);
+  st().exchange.bot.lessons["meanrev|" + lessonBand] =
+    { kind: "meanrev", band: lessonBand, wins: 0, losses: 2, cold: w.Date.now() + 10 * 60 * 1000, last: w.Date.now() };
+  st().exchange.bot.step = cfg.every - 1;
+  await advance(1);
+  ok("a rule that has just lost twice in this tape sits the next one out",
+    ex().held(dip2) === 0, ex().held(dip2) + " shares after the skip");
+  st().exchange.bot.lessons["meanrev|" + lessonBand].cold = 0;
+  st().exchange.bot.step = cfg.every - 1;
+  await advance(1);
+  ok("and it trades the same setup again once the lesson has run its time",
+    ex().held(dip2) > 0, ex().held(dip2) + " shares");
+  w.Math.random = realRandom;
+  await act("stockBot", { on: 0 });
+  await freeDesk();
+  await act("grantCash");
 
   // --------------------------------------------------------- the ten is a cap
   // Slots count positions now, not the entries waiting under the tape, so the

@@ -870,12 +870,40 @@ pays — rounded to the cent, where one bought by hand pays that listing's own
 rate. The desk card shows the budget, the
 heat in use and the slots left, and the sweep in `sim/botsweep.js` scores it on
 a seeded tape: three seeds of two hours on the shipped config — ten positions, a
-tenth of equity a position, 1% a side — averaged 90.9% return (worst seed 78.5%)
-at a 3.1% worst drawdown. That is a simulator reading on a generous, seeded tape,
+tenth of equity a position, 1% a side — averaged 50.6% return (worst seed 29.6%)
+at a 4.3% worst drawdown. The return is the price of the first bite: entering
+with 60% of the plan puts less money on the trades that run, and the add only
+pays on the ones that come back (the same seeds with `firstFill:0.9` score 97.1%,
+with almost nothing left over to add). That is a simulator reading on a generous, seeded tape,
 not a promise; every knob above is a field on the auto-desk's config, so
 `--configs` can re-price them and the same seeds will re-score the result.
 Every close — a button, a by-hand sale, a working order or the desk — is written to
 the history with who did it.
+
+The desk keeps a lesson book. Every close is filed under the rule that made the
+trade and the tape it was made on — calm, normal or wild, read off the ATR — and
+the losses are what it learns from: two losses in a row on the same rule and tape
+with no win since put that book to bed for forty-five minutes, so no entry comes
+from it while it is cold; one win wakes it again. Two losses on a quiet tape do
+not stop the same rule trading a wild one, which is the point of keying the lesson
+to the tape and not to the rule alone. The panel's "What it has learned" section
+lists each book with its wins, losses and whether it is sitting out, and the desk
+reports how many times it has averaged in.
+
+An entry is filled in two bites, which is the one form of averaging down that
+leaves the risk budget intact. The first fill is 60% of the sized position and the
+stop is set for the whole planned position at once; if the price then falls to
+half the distance to that stop, the desk buys the rest under the same stop — capped
+by the trade's leftover risk budget, by the heat the book has free, by the
+tenth-of-equity slot and by the first fill, so the add can never be bigger than
+the bite that opened the trade, and the stop is never widened to make room. The
+average falls and the risk does not: the trade still loses at most its one percent
+at the stop, and a smaller loss is the whole of the gain. Doubling into a loser is
+not this — published comparisons put martingale sizing behind fixed size on every
+measure and far ahead on risk of ruin, and an unplanned add that needs a wider
+stop is the same mistake wearing a different hat. The straight-line counter-check
+is the one that matters: a trade that runs never gets its second bite, so the desk
+holds less of it than it would have, and the sweep above is where that shows.
 
 The article those rules come from lists thirty categories; the ones this market
 cannot express are not pretended here. Options and volatility straddles, forex,
