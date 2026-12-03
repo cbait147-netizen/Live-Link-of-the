@@ -860,7 +860,8 @@ running appetite is the one drawn lit, and tapping the plain switch again brings
 the desk back to one percent. The cards, the desk's position list and the Total
 P/L counter all price a position the same way — the tape against the cost and
 the commission a close would pay — so a figure drawn green is exactly what the
-buttons will take. On the short side that basis is the sale's own money:
+buttons will take, and the counter says beside the figure that it is already
+after the full exit commission. On the short side that basis is the sale's own money:
 the proceeds less the entry commission and any dividend paid since, so a short
 only reports a profit once its cover has cleared every cost the position has
 carried — and because the position is marked into the wallet as the tape

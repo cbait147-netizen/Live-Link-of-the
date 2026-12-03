@@ -1518,14 +1518,15 @@
   function stockFeeOn(d, gross, by) { return Math.round(gross * stockFeeRate(d, by) * 100) / 100; }
   function cents2(n) { return Math.round((n || 0) * 100) / 100; }
 
-  // What an open position would leave once the desk's commission on the way out
-  // is paid, which is the money a close actually puts back on the wallet. The
-  // cards, the panel counter and the two close buttons all read this figure, so
-  // a position painted green is one the buttons will really take.
-  function stockLongPl(d, row, h, by) {
+  // What an open position would leave once the commission on the way out is
+  // paid, which is the money a close actually puts back on the wallet. Every
+  // screen prices the exit at the full rate a hand close pays - the cards, the
+  // desk's own rows, the counter and the two close buttons all read this one
+  // figure - so there is no second rate left to disagree with the header.
+  function stockLongPl(d, row, h) {
     if (!h || !(h.qty > 0)) return 0;
     var gross = row.p * h.qty;
-    return cents2(gross - h.cost - stockFeeOn(d, gross, by));
+    return cents2(gross - h.cost - stockFeeOn(d, gross, "player"));
   }
   // What a short actually banked: the sale proceeds less the commission on the
   // way in, less every dividend paid out on the borrowed shares since. Old saves
@@ -1541,11 +1542,13 @@
 
   // A short's profit is what the sale banked against the cost of buying the
   // shares back now, so the commission on both legs and any dividend paid sit
-  // inside the one figure the cards, the panel and the two buttons read.
-  function stockShortPl(d, row, sh, by) {
+  // inside the one figure the cards, the desk's rows, the panel and the two
+  // buttons read. Like the long side, the cover is priced at the full rate a
+  // hand close pays, never at the half rate the desk's own legs get.
+  function stockShortPl(d, row, sh) {
     if (!sh || !(sh.qty > 0)) return 0;
     var avg = stockShortBasis(d, sh) / sh.qty;
-    return cents2(avg * sh.qty - row.p * sh.qty - stockFeeOn(d, row.p * sh.qty, by));
+    return cents2(avg * sh.qty - row.p * sh.qty - stockFeeOn(d, row.p * sh.qty, "player"));
   }
 
   // What a short is carried at: the net proceeds of the sale against the price
@@ -2305,12 +2308,12 @@
       var row = x.rows[id];
       positions.push({ id: id, ticker: d.ticker, group: d.group, side: "long", qty: h.qty,
         entry: Math.round((h.cost / h.qty) * 100) / 100, price: row.p, tp: h.tp || 0,
-        pl: stockLongPl(d, row, h, "player") });
+        pl: stockLongPl(d, row, h) });
     }
     for (id in x.shorts) {
       var sh = x.shorts[id], sd = stockDef(id);
       if (!sd || !sh || !(sh.qty > 0)) continue;
-      var srow = x.rows[id], spl = stockShortPl(sd, srow, sh, "player");
+      var srow = x.rows[id], spl = stockShortPl(sd, srow, sh);
       shortPl += spl;
       positions.push({ id: id, ticker: sd.ticker, group: sd.group, side: "short", qty: sh.qty,
         entry: sh.entry, price: srow.p, tp: sh.tp || 0, pl: spl });
@@ -6432,7 +6435,7 @@
         var d = stockDef(ids[i]), row = x.rows[ids[i]], h = x.shares[ids[i]];
         if (!d || !row || !h || !(h.qty > 0)) continue;
         // Taken only once the sale clears the broker's fee as well as the cost.
-        if (!(stockLongPl(d, row, h, "player") > 0)) continue;
+        if (!(stockLongPl(d, row, h) > 0)) continue;
         var cost = h.cost;
         var out = stockLongSell(s, d, row, h.qty, "profit taken", "player", "profit");
         if (out) { closed++; made += out.net - cost; }
@@ -6450,7 +6453,7 @@
         if (!d || !row || !sh || !(sh.qty > 0)) continue;
         // A short is up only once the tape is far enough under the sale price to
         // pay for buying the shares back and the commission on top of that.
-        if (!(stockShortPl(d, row, sh, "player") > 0)) continue;
+        if (!(stockShortPl(d, row, sh) > 0)) continue;
         var out = stockShortCover(s, d, row, sh.qty, "profit taken", "player", "profit");
         if (out) { closed++; made += out.pl; }
       }
@@ -6853,7 +6856,7 @@
             fee: d.fee, dividend: stockDividendOf(d, 1), qty: h.qty, cost: h.cost,
             heldFee: h.qty > 0 ? stockFeeRate(d, "player") : 0,
             shortQty: sh.qty, shortEntry: sh.entry, shortFee: sh.qty > 0 ? stockFeeRate(d, "player") : 0,
-            pl: stockLongPl(d, row, h, "player"), shortPl: stockShortPl(d, row, sh, "player")
+            pl: stockLongPl(d, row, h), shortPl: stockShortPl(d, row, sh)
           };
         });
       },
@@ -8102,7 +8105,8 @@
           " in shares" + (shortPl ? " \u00b7 " + (shortPl >= 0 ? "+" : "\u2212") + money(Math.abs(Math.round(shortPl))) + " live on the shorts" : "") +
           " \u00b7 " + rising + " of " + list.length + " up on the last step.</div>" +
         '<div class="rift-pl-row">' +
-          '<div class="rift-pl ' + plCls + '">Total P/L <strong>' + plSign + cents(Math.abs(pl)) + "</strong></div>" +
+          '<div class="rift-pl ' + plCls + '">Total P/L <strong>' + plSign + cents(Math.abs(pl)) + "</strong>" +
+            '<span class="rift-pl-note" title="The counter already pays the commission a hand close would take, at the full listing rate, on every open position">after the full exit commission</span></div>' +
           '<button class="btn btn-sm rift-bot-btn ' + (bot && bot.on ? "is-on" : "is-off") + '" data-act="stockBot" data-on="' +
             (bot && bot.on ? 0 : 1) + '" title="' + (bot && bot.on ? "Turn the auto-desk off: it closes its positions at the market and pulls its orders" : "Let the auto-desk trade for you") + '">' +
             (bot && bot.on ? "Bot ON" : "Bot OFF") + "</button>" +
@@ -8256,6 +8260,7 @@
       "#rift-bank .rift-chg-down{color:#f0a9a9;border-color:rgba(240,169,169,.5);background:rgba(240,169,169,.1);}",
       "#rift-bank .rift-pl{display:inline-flex;align-items:baseline;flex-wrap:wrap;row-gap:2px;max-width:100%;gap:7px;margin:2px 0 9px;padding:6px 11px;border-radius:8px;font-size:12.5px;font-weight:600;letter-spacing:.03em;text-transform:uppercase;}",
       "#rift-bank .rift-pl strong{font-size:15px;font-weight:700;letter-spacing:0;text-transform:none;font-variant-numeric:tabular-nums;}",
+      "#rift-bank .rift-pl-note{font-size:10.5px;font-weight:500;letter-spacing:.02em;text-transform:none;opacity:.72;}",
       "#rift-bank .rift-pl-up{color:#8ce8a0;background:rgba(140,232,160,.1);border:1px solid rgba(140,232,160,.42);}",
       "#rift-bank .rift-pl-down{color:#f0a9a9;background:rgba(240,169,169,.1);border:1px solid rgba(240,169,169,.42);}",
       "#rift-bank .rift-pl-flat{color:#c9d3dd;background:rgba(201,211,221,.07);border:1px solid rgba(201,211,221,.28);}",

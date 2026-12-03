@@ -305,6 +305,11 @@ const DESK = ["APLX", "MCRS", "GOGL", "AMZNX", "METO", "TSLO", "NVDO", "TSMX", "
     const plNode = readPl();
     ok("the exchange shows a total P/L counter", !!plNode && /Total P\/L/i.test(plNode.text),
       plNode && plNode.text);
+    // The figure already pays the exit, so it sits under the raw move on the
+    // tape; the pill says which rate it is priced at, beside the number.
+    ok("the counter says it is already after the full exit commission",
+      !!plNode && /after the full exit commission/i.test(plNode.text),
+      plNode && plNode.text);
     ok("the counter matches the holdings, their cost and the exit commission",
       !!plNode && plNode.value !== null && Math.abs(plNode.value - expectedPl()) <= 0.011 &&
       plNode.cls.includes(expectedPl() > 0 ? "rift-pl-up" : expectedPl() < 0 ? "rift-pl-down" : "rift-pl-flat"),
