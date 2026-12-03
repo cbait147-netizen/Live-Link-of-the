@@ -350,14 +350,20 @@ const act = async (action, extra) => {
     // Sampled as it goes: a trend desk can be flat on the last step of a tape
     // that has rolled into a quiet phase, and that is not the same thing as
     // having done nothing. What is asked of it is that it worked the tape.
-    let active = 0;
+    let active = 0, botFee = null;
     for (let k = 0; k < 12; k++) {
       await advance(100);
       const seen = ex().bot();
       active = Math.max(active, seen.positions.length + seen.orders.length);
+      if (!botFee) {
+        const held = ex().list().find((l) => l.qty > 0 &&
+          (st().exchange.shares[l.id] || {}).by === "bot");
+        if (held) botFee = { ticker: held.ticker, fee: held.fee, heldFee: held.heldFee };
+      }
     }
     const b = ex().bot();
     b.active = active;
+    b.botFee = botFee;
     return b;
   });
   ok("the auto-desk trades on its own", running.trades > 0, running.trades + " fills");
@@ -371,6 +377,12 @@ const act = async (action, extra) => {
   ok("the desk never trades itself into debt", cash() >= 0, money(cash()));
   ok("the bot's cash and equity are reported", running.cash >= 0 && typeof running.equity === "number",
     money(running.cash) + " / " + money(running.equity));
+  // The auto-desk's discount is half of that listing's own rate on every leg, so
+  // a round trip costs the listing's single rate instead of the by-hand double.
+  ok("a position the auto-desk opened pays half its listing's commission each way",
+    !!running.botFee && Math.abs(running.botFee.heldFee - running.botFee.fee / 2) <= 1e-9,
+    running.botFee && running.botFee.ticker + " " + (running.botFee.heldFee * 100).toFixed(2) +
+      "% a leg against " + (running.botFee.fee * 100).toFixed(2) + "% by hand");
   ok("the bot leaves a last-action line", !!running.last && !!running.last.text, running.last && running.last.text);
 
   // The tape's own statistics, which is what the new rules are built on: moves

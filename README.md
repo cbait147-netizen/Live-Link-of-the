@@ -819,8 +819,9 @@ labels every trade with the rule that made it:
 
 A stop just beyond the tape opens a trade, a sell stop trailed under the best
 price (a buy stop over the worst, for a short) and a 35% take-profit close it,
-and the desk risks at least 8% of the price — a round trip already costs about
-2% in commission, so a tighter stop would only feed the fees. Mean-reversion
+and the desk risks at least 8% of the price — its round trip already costs
+the listing's own rate in commission, so a tighter stop would only feed the
+fees. Mean-reversion
 trades close at the mean or after 90 minutes, news trades when the headline
 window closes, and everything else at market when its phase ends. It trades an
 a tenth of the equity a slot and holds ten positions at once — a working entry
@@ -877,7 +878,10 @@ The tape itself behaves more like a market than it used to. Every house carries
 a volatility state that clusters — a busy stretch keeps the next steps busy, then
 calms down — and now and then a step is far larger than the noise alone allows,
 which is the fat tail that stops get gapped through. A market factor and a
-theme factor ride on top, both slow random walks rather than oscillations, so
+theme factor ride on top, both slow random walks rather than oscillations, and
+a gap needs no extreme and no phase: every step draws its own small chance,
+so the wait between two of them is random too — a couple of minutes of quiet,
+then a lurch an hour or two later, up or down, whatever the tape's level. So
 the four tech houses move together, the three AI houses move together, and the
 whole book leans one way for a stretch before it leans the other. A ship that
 sails against that tide pays the commission twice.
@@ -895,9 +899,9 @@ minutes while the book is full and two minutes while a slot is spare, so the
 desk can still fill all ten; and three straight
 losses halve the size until a winner resets it. It also refuses any trade that
 would be against the market and theme tide. A position the auto-desk opens pays
-the desk's flat 1% commission each way — half the 2% rate a by-hand order
-pays — rounded to the cent, where one bought by hand pays that listing's own
-rate. The desk card shows the budget, the
+half that listing's own commission each way, rounded to the cent — so its round
+trip costs the listing's single rate instead of the double a by-hand order pays
+on the same shares. The desk card shows the budget, the
 heat in use and the slots left, and the sweep in `sim/botsweep.js` scores it on
 a seeded tape: twelve seeds of two hours on the shipped config — ten positions, a
 tenth of equity a position, 1% a side, an 80% first bite — averaged 77.4% return

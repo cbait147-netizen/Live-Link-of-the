@@ -1015,7 +1015,12 @@
   var STOCK_PHASE_K = 1 / STOCK_DRIFT_K;
   var STOCK_MAX_ORDER = 100000;   // shares the desk fills in one order
   var STOCK_FEE = 0.02;           // the desk's default commission, charged each way
-  var STOCK_BOT_FEE = STOCK_FEE / 2;  // a position the auto-desk opened pays half that
+  // A gap is not on a schedule: every step draws its own small chance, so the
+  // wait between two of them is random too - minutes, then an hour or two. It
+  // lands at any price and either way, and it is a real move, not a drift.
+  var STOCK_JUMP_RATE = 1 / (90 * 60);   // a gap per listing every ninety minutes on average
+  var STOCK_JUMP_MIN = 0.04;             // the smallest gap, this way ...
+  var STOCK_JUMP_MAX = 0.12;             // ... or that way, drawn fresh every time
 
   // The four phases a listing cycles through, and the drift each one gives a
   // house of a given risk grade. A boom lifts everything; a dip hurts the wild
@@ -1192,6 +1197,17 @@
       row.headline = d.name + ": " + STOCK_CRASHES[Math.floor(Math.random() * STOCK_CRASHES.length)] + ".";
       row.newsAt = at || Date.now(); row.newsDir = -1;
     }
+
+    // A gap can land at any moment the extreme-news draws above missed: no
+    // phase, price or clock decides it, and both ways and every size are drawn
+    // fresh, so the tape can lurch out of a quiet stretch with no warning.
+    if (!shock && Math.random() < STOCK_JUMP_RATE) {
+      var up = Math.random() < 0.5;
+      shock = (up ? 1 : -1) * (STOCK_JUMP_MIN + Math.random() * (STOCK_JUMP_MAX - STOCK_JUMP_MIN));
+      row.headline = d.name + ": " + (up ? STOCK_SURGES : STOCK_CRASHES)[Math.floor(Math.random() * 4)] + ".";
+      row.newsAt = at || Date.now(); row.newsDir = up ? 1 : -1;
+    }
+    if (shock) row.jumps = (row.jumps || 0) + 1;
 
     var noise = (Math.random() - 0.5) * 2 * d.vol * STOCK_NOISE_K;
     // Volatility clusters, as it does on a real tape: a busy stretch keeps the
@@ -1480,10 +1496,14 @@
     return n;
   }
 
-  // The commission a position pays each way: half the desk's two percent when
-  // the auto-desk opened it, the listing's own rate when it was bought by hand.
-  // Either way it comes off the notional and is rounded to the cent.
-  function stockFeeRate(d, by) { return by === "bot" ? STOCK_BOT_FEE : ((d && d.fee) || STOCK_FEE); }
+  // The commission a position pays each way: half that listing's own rate when
+  // the auto-desk opened it, so its round trip costs one leg rather than two,
+  // and the full rate when it was bought by hand. Either way it comes off the
+  // notional and is rounded to the cent.
+  function stockFeeRate(d, by) {
+    var rate = (d && d.fee) || STOCK_FEE;
+    return by === "bot" ? rate / 2 : rate;
+  }
   function stockFeeOn(d, gross, by) { return Math.round(gross * stockFeeRate(d, by) * 100) / 100; }
   function cents2(n) { return Math.round((n || 0) * 100) / 100; }
 
@@ -6261,8 +6281,8 @@
       var d = stockDef(a.id);
       if (!d) fail("No company trades under that ticker.");
       var x = exchangeOf(s), row = stockRowOf(s, d), holding = x.shares[d.id];
-      // A position the auto-desk opened keeps the desk's flat two percent on
-      // every leg; one bought by hand pays that listing's own commission.
+      // A position the auto-desk opened keeps half that listing's own
+      // commission on every leg; one bought by hand pays the full rate.
       var rate = stockFeeRate(d, holding && holding.qty > 0 ? holding.by : "player");
       var qty = Math.floor(Number(a.qty) || 0);
       if (a.frac > 0) {
@@ -7978,7 +7998,7 @@
       '<div class="rift-bot-sec">Positions \u00b7 after commission</div>' + rows +
       '<div class="rift-bot-sec">Working orders</div>' + orders +
       (b.last ? '<div class="rift-bot-line muted small">Last: ' + esc(b.last.text) + "</div>" : "") +
-      '<div class="rift-bot-line muted small">Eight rules share the book, each labelled on the trade: trend (a running-hot phase long, a sliding one short, 30-step average over the 80), breakout (a new 40-step high or low with momentum behind it), momentum (the strongest or weakest names over sixty steps get the slot first), swing (a pullback to the middle of the range inside a run), news (a headline shock traded to a new extreme, not faded), mean reversion (a tenth off the 20-step mean in a quiet market, back to the mean), pairs (a 3\u03c3 spread between same-risk houses keeps the desk off the rich leg and out of the cheap one) and carry (more size in the top yield near a payout, and no short into one). A stop just beyond the tape opens a trade, a trailed stop and a 35% take-profit close it, and it risks at least 8% of the price because a round trip costs about 2% in commission.</div>' +
+      '<div class="rift-bot-line muted small">Eight rules share the book, each labelled on the trade: trend (a running-hot phase long, a sliding one short, 30-step average over the 80), breakout (a new 40-step high or low with momentum behind it), momentum (the strongest or weakest names over sixty steps get the slot first), swing (a pullback to the middle of the range inside a run), news (a headline shock traded to a new extreme, not faded), mean reversion (a tenth off the 20-step mean in a quiet market, back to the mean), pairs (a 3\u03c3 spread between same-risk houses keeps the desk off the rich leg and out of the cheap one) and carry (more size in the top yield near a payout, and no short into one). A stop just beyond the tape opens a trade, a trailed stop and a 35% take-profit close it, and it risks at least 8% of the price because its round trip costs the listing rate in commission.</div>' +
     "</div>";
   }
 

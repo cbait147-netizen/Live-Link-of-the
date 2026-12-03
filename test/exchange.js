@@ -158,8 +158,23 @@ const DESK = ["APLX", "MCRS", "GOGL", "AMZNX", "METO", "TSLO", "NVDO", "TSMX", "
     String(ex().list()[0].left) + " of " + phaseCap);
 
   // A long absence is caught up in steps, never in one jump.
+  const jumpRows = () => ex().list().map((l) => st().exchange.rows[l.id] || {});
+  const jumps0 = jumpRows().reduce((a, r) => a + (r.jumps || 0), 0);
   await advance(30 * DAY);
+  const rowsGap = jumpRows();
+  const jumps = rowsGap.reduce((a, r) => a + (r.jumps || 0), 0) - jumps0;
   ok("a month away leaves the price inside its bounds", ex().list().every((x) => x.price >= x.min && x.price <= x.max));
+  // Gaps are on a draw, not a clock: over four hours of steps a market of
+  // fourteen names lurches more than a few times, both ways, and the count per
+  // listing spreads out instead of every house gapping on the same beat.
+  const gapDirs = rowsGap.map((r) => r.newsDir).filter((d) => d);
+  const counts = rowsGap.map((r) => r.jumps || 0);
+  ok("the tape gaps at random moments, not on a fixed schedule", jumps >= 8,
+    jumps + " gaps over four hours, " + Math.min(...counts) + "\u2013" + Math.max(...counts) + " a listing");
+  ok("a gap can come up or down", gapDirs.includes(1) && gapDirs.includes(-1),
+    gapDirs.join(", "));
+  ok("the wait between two gaps is random too", new Set(counts).size >= 3,
+    Array.from(new Set(counts)).sort((a, b) => a - b).join(", "));
 
   // ----------------------------------------------------------------- dividends
   const d1 = ex().list()[1];
