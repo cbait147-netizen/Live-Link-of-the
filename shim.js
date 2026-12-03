@@ -1356,11 +1356,21 @@
     // A one-second tape's average move is a fifth of a percent, so an ATR-sized
     // stop would sit inside the noise while the round trip costs about two
     // percent. The desk therefore risks at least eight percent of the price,
-    // takes profit at thirty-five, and trails the stop behind the best price
-    // the trade has seen, which keeps the winners big enough to pay the
-    // commission on the many small stops that a trend system takes.
+    // takes profit in parts, and trails the stop behind the best price the
+    // trade has seen, which keeps the winners big enough to pay the commission
+    // on the many small stops that a trend system takes. Waiting at a far
+    // target is what hands a paper gain back: a tenth ahead banks 40% of the
+    // trade, a fifth banks another 35%, and the rest rides to a quarter, so a
+    // run that turns round after the first slice has already paid the desk.
     stopPct: 0.12, minRiskPct: 0.08, stopAtr: 4,
-    targetPct: 0.35, breakPct: 0.004,
+    targetPct: 0.25, breakPct: 0.004,
+    // The slices, in the order the tape reaches them: the price the trade has
+    // to be ahead by, against the entry the books carry with the commission
+    // already in it, and the share of the position that comes off there.
+    tpTiers: [
+      { at: 0.10, frac: 0.40, why: "a tenth ahead, so the first slice comes off" },
+      { at: 0.20, frac: 0.35, why: "a fifth ahead, so the second slice comes off" }
+    ],
     // Risk controls. Size comes from the stop, not from a round number: a
     // trade carries a fixed slice of equity of risk, so a wild name takes a
     // smaller position than a quiet one for the same money at stake. The heat
@@ -2060,6 +2070,33 @@
     stockOrderPush(s, { stock: d.id, type: "buy_limit", qty: qty, price: targetS2, cover: true, group: group, by: "bot", kind: kind });
   }
 
+  // Profit is banked in parts, the way a desk banks it, rather than in one lump
+  // at a far target: a slice comes off as soon as the trade is a tenth ahead,
+  // another at a fifth, and the rest rides to the target. A position too small
+  // to split comes off whole at the tier it has reached, since half a share is
+  // no slice. The gain is read against the entry the books carry, commission
+  // included, so no slice is taken on a move the exit fee would turn back into
+  // a loss. This is what makes the desk quicker at a profit: the run only has
+  // to get a tenth ahead once for the trade to have paid for itself.
+  function stockBotBankProfit(s, d, row, pos, side, kind, b, now) {
+    if (!pos || !(pos.qty > 0)) return false;
+    var entry = side === "long" ? pos.cost / pos.qty : stockShortBasis(d, pos) / pos.qty;
+    if (!(entry > 0)) return false;
+    var gain = side === "long" ? (row.p - entry) / entry : (entry - row.p) / entry;
+    var taken = pos.tp || 0, tier = STOCK_BOT.tpTiers[taken];
+    if (!tier || gain < tier.at) return false;
+    var qty = Math.floor(pos.qty * tier.frac);
+    if (qty < 1 || qty >= pos.qty) qty = pos.qty;
+    var done = side === "long"
+      ? stockLongSell(s, d, row, qty, tier.why, "bot", kind)
+      : stockShortCover(s, d, row, qty, tier.why, "bot", kind);
+    if (!done) return false;
+    pos.tp = taken + 1;
+    b.last = { text: (side === "long" ? "Sold " : "Covered ") + done.qty + " " + d.ticker +
+      " at " + fmt(done.price) + " \u00b7 " + tier.why, at: now };
+    return true;
+  }
+
   // The auto-desk. Every pass it prices the market, manages what it holds by
   // the rule that opened it, then looks for a new trade: dividend carry, a
   // headline fade, mean reversion in a range, trend, breakout, momentum,
@@ -2115,6 +2152,11 @@
           if (sold) b.last = { text: "Sold " + sold.qty + " " + d.ticker + " at " + fmt(sold.price) + " · " + exitL, at: now };
           continue;
         }
+        // A gain worth banking is banked now, and the rest of the trade rides
+        // on in a bracket of its own size.
+        if (stockBotBankProfit(s, d, row, longH, "long", kind, b, now)) {
+          if (!(longH.qty > 0)) continue;
+        }
         // Planned averaging: one add, at the level set when the trade was
         // planned, under the stop it was opened with. Nothing else has to hold.
         // The add is sized against that stop, so the whole position still loses
@@ -2157,6 +2199,11 @@
           var covered = stockShortCover(s, d, row, shortQty, exitS, "bot", kind);
           if (covered) b.last = { text: "Covered " + covered.qty + " " + d.ticker + " at " + fmt(covered.price) + " · " + exitS, at: now };
           continue;
+        }
+        // The same staged take on the short side: a slice comes off a tenth
+        // under the sale, another a fifth under it, and the rest rides on.
+        if (stockBotBankProfit(s, d, row, sh, "short", kind, b, now)) {
+          if (!(sh.qty > 0)) continue;
         }
         // The same planned add on the short side: sold again at the planned
         // level above the sale, under the stop the trade was opened with, and
@@ -7999,7 +8046,7 @@
       '<div class="rift-bot-sec">Positions \u00b7 after commission</div>' + rows +
       '<div class="rift-bot-sec">Working orders</div>' + orders +
       (b.last ? '<div class="rift-bot-line muted small">Last: ' + esc(b.last.text) + "</div>" : "") +
-      '<div class="rift-bot-line muted small">Eight rules share the book, each labelled on the trade: trend (a running-hot phase long, a sliding one short, 30-step average over the 80), breakout (a new 40-step high or low with momentum behind it), momentum (the strongest or weakest names over sixty steps get the slot first), swing (a pullback to the middle of the range inside a run), news (a headline shock traded to a new extreme, not faded), mean reversion (a tenth off the 20-step mean in a quiet market, back to the mean), pairs (a 3\u03c3 spread between same-risk houses keeps the desk off the rich leg and out of the cheap one) and carry (more size in the top yield near a payout, and no short into one). A stop just beyond the tape opens a trade, a trailed stop and a 35% take-profit close it, and it risks at least 8% of the price because its round trip costs the listing rate in commission.</div>' +
+      '<div class="rift-bot-line muted small">Eight rules share the book, each labelled on the trade: trend (a running-hot phase long, a sliding one short, 30-step average over the 80), breakout (a new 40-step high or low with momentum behind it), momentum (the strongest or weakest names over sixty steps get the slot first), swing (a pullback to the middle of the range inside a run), news (a headline shock traded to a new extreme, not faded), mean reversion (a tenth off the 20-step mean in a quiet market, back to the mean), pairs (a 3\u03c3 spread between same-risk houses keeps the desk off the rich leg and out of the cheap one) and carry (more size in the top yield near a payout, and no short into one). A stop just beyond the tape opens a trade and a trailed stop and a quarter take-profit close it, in parts: a tenth ahead banks 40% of the trade, a fifth banks another 35% and the rest rides to the quarter, so a run that turns back after the first slice has already paid the desk. It risks at least 8% of the price because its round trip costs the listing rate in commission.</div>' +
     "</div>";
   }
 

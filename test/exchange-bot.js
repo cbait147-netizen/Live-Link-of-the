@@ -551,6 +551,46 @@ const act = async (action, extra) => {
   drivenRule = closedRec ? closedRec.kind : null;
   drivenTicker = closedRec ? closedRec.ticker : "";
 
+  // Profit is banked in parts: the desk does not sit on a paper gain to a far
+  // target while the run it bought can turn round first. A tenth ahead takes
+  // the first slice, a fifth the second, and the rest is closed at market.
+  // The book is cleared and the desk is paused first, so no order it left under
+  // the tape fills against the price this test sets.
+  await freeDesk();
+  await act("stockBot", { on: 0 });
+  const sliceNames = s().filter((l) => ex().held(l.id) === 0 && ex().shorted(l.id) === 0);
+  const dSlice = sliceNames[0];
+  park(dSlice.id);
+  await act("stockBuy", { id: dSlice.id, qty: 4 });
+  const sliceHeld = ex().list().find((l) => l.id === dSlice.id);
+  const sliceBasis = sliceHeld.cost / sliceHeld.qty;
+  const sliceAt = async (mult) => {
+    xr[dSlice.id].p = Math.round(sliceBasis * mult * 100) / 100;
+    // One step with the desk's next pass due: the tape moves, the working
+    // orders fill against the new price, and the desk manages what is left.
+    w.__rift.state.exchange.bot.step = 29;
+    await advance(1);
+  };
+  await act("stockBot", { on: 1 });
+  await sliceAt(1.12);
+  const slice1 = ex().history().find((h) => h.stock === dSlice.id && h.by === "bot" && h.side === "long");
+  ok("a tenth ahead takes the first slice off a long",
+    !!slice1 && slice1.qty > 0 && slice1.qty < 4 && ex().held(dSlice.id) === 4 - slice1.qty,
+    slice1 ? slice1.ticker + " sold " + slice1.qty + " - held " + ex().held(dSlice.id) : "no slice");
+  const heldBefore2 = ex().held(dSlice.id);
+  await sliceAt(1.24);
+  const slice2 = ex().history().filter((h) => h.stock === dSlice.id && h.by === "bot" && h.side === "long");
+  ok("a fifth ahead takes a second slice while the rest rides",
+    slice2.length >= 2 && ex().held(dSlice.id) < heldBefore2 && ex().held(dSlice.id) > 0,
+    "held " + ex().held(dSlice.id) + " from " + heldBefore2);
+  await sliceAt(1.06);
+  ok("the rest is closed rather than handed back down",
+    ex().held(dSlice.id) === 0,
+    ex().history().filter((h) => h.stock === dSlice.id).map((h) => money(h.pl)).join(", "));
+  const lastSlice = ex().history().find((h) => h.stock === dSlice.id);
+  ok("a trade taken in parts still banks money after commission",
+    !!lastSlice && lastSlice.pl > 0, lastSlice ? money(lastSlice.pl) : "nothing");
+
   // The switch is also a flatten. Put the desk back into a position with its
   // bracket working, keep a by-hand holding beside it, and turn it off: the
   // desk's own book goes flat and the cash comes back, the manual share stays.

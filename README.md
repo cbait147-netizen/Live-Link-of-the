@@ -818,10 +818,12 @@ labels every trade with the rule that made it:
   desk will not open a short into a payout it would owe.
 
 A stop just beyond the tape opens a trade, a sell stop trailed under the best
-price (a buy stop over the worst, for a short) and a 35% take-profit close it,
-and the desk risks at least 8% of the price — its round trip already costs
-the listing's own rate in commission, so a tighter stop would only feed the
-fees. Mean-reversion
+price (a buy stop over the worst, for a short) and a quarter take-profit close
+it, in parts: a tenth ahead banks 40% of the trade, a fifth banks another 35%
+and the rest rides to the quarter, so a run that turns back after the first
+slice has already paid the desk. The desk risks at least 8% of the price — its
+round trip already costs the listing's own rate in commission, so a tighter
+stop would only feed the fees. Mean-reversion
 trades close at the mean or after 90 minutes, news trades when the headline
 window closes, and everything else at market when its phase ends. It trades an
 a tenth of the equity a slot and holds ten positions at once — a working entry
