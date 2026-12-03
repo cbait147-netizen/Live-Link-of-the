@@ -882,7 +882,7 @@ The first bite is picked by a drawdown budget, not by taste, because the ladder
 has no peak in it: on those twelve seeds every step up bought return and paid for
 it in drawdown, and return per point of worst-seed drawdown rose the whole way —
 0.6 a median 55.1% at a 5.7% worst drawdown (9.6), 0.7 66.2% at 6.3% (10.6), 0.75
-72.4% at 6.6% (11.1), 0.8 78.8% at 6.8% (11.6), 0.85 85.4% at 7.1% (12.1). So the
+72.4% at 6.6% (11.1), 0.8 78.8% at 6.8% (11.6), 0.85 85.4% at 7.1% (12.0). So the
 rule is the largest first bite whose worst seed stays under a seven percent
 drawdown, three points inside the ten percent of equity the book may carry as
 open risk: that is 80%. 75% gives away six and a half points of median return to
