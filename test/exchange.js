@@ -33,18 +33,28 @@ const act = async (action, extra) => {
 const DESK = ["APLX", "MCRS", "GOGL", "AMZNX", "METO", "TSLO", "NVDO", "TSMX", "ARMK", "LVX", "OIA", "SPXO", "BRKX", "BLRK"];
 
 (async () => {
+  // The tape is random by design. It runs on one fixed seed here so the same
+  // run steps the same prices: the whole tape is one fixed script, and every
+  // threshold it is held to is left as it was.
+  {
+    let z = 0x6f;
+    w.Math.random = () => {
+      z = (Math.imul(z, 1664525) + 1013904223) >>> 0;
+      return z / 4294967296;
+    };
+  }
+  // A controlled clock on a fixed origin: the market steps on time, so the test
+  // drives time. It is set before the shim loads, so the start times the city
+  // stamps for its shops and its tape are the same instant on every run: a step
+  // then covers exactly the time asked for, never the load's own.
+  let clock = 1790000000000;
+  w.Date.now = () => clock;
   w.eval(fs.readFileSync(path.join(root, "shim.js"), "utf8"));
   const doc = w.document;
   const st = () => w.__rift.state;
   const cash = () => st().player.cash;
   const ex = () => w.__rift.exchange;
 
-  // A controlled clock: the market steps on time, so the test drives time. It
-  // is frozen before the reset, so the tape's own start time is the instant the
-  // test steps from: the number of steps then comes from the time asked for,
-  // not from however long the reset happened to take on this run.
-  let clock = w.Date.now();
-  w.Date.now = () => clock;
   await act("reset");
   await act("rename", { name: "Ledger Vane" });
 
