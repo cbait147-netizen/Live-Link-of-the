@@ -7227,6 +7227,12 @@
 
   function accountTab(s) {
     var b = s.bank, bal = b.balance;
+    // The desk trades the wallet only, so while it runs the account controls
+    // read as shut: the buttons come back disabled with a line saying why,
+    // rather than taking the click and failing at the desk afterwards.
+    var botOn = !!(s.exchange && s.exchange.bot && s.exchange.bot.on);
+    var shut = botOn ? " disabled" : "";
+    var shutWhy = botOn ? ' title="Switch the auto-desk off first."' : "";
     var daily = (api() && api().accountDaily) || 0.0004;
     var mugPct = (api() && api().fightMug) || 0.15;
     var perDay = Math.round(bal * daily);
@@ -7243,14 +7249,15 @@
             "on top of itself. The balance is empty, so nothing is earning yet.") + "</div>" +
       "</div>" +
       '<div class="row-side">' +
+        (botOn ? '<div class="rift-lock">Auto-desk is on — switch it off first.</div>' : "") +
         '<input class="input rift-num" type="number" min="1" step="1" data-field="deposit" placeholder="Amount" aria-label="Deposit amount">' +
-        '<button class="btn btn-sm btn-gold" data-act="bankDeposit">Deposit</button>' +
+        '<button class="btn btn-sm btn-gold" data-act="bankDeposit"' + shut + shutWhy + ">Deposit</button>" +
         '<button class="btn btn-sm btn-ghost" data-act="bankDeposit" data-all="1"' +
-          (s.player.cash >= 1 ? "" : " disabled") + '>Deposit all · ' + short(Math.floor(s.player.cash)) + "</button>" +
+          (botOn || s.player.cash < 1 ? " disabled" : "") + shutWhy + '>Deposit all · ' + short(Math.floor(s.player.cash)) + "</button>" +
         '<input class="input rift-num" type="number" min="1" step="1" data-field="withdraw" placeholder="Amount" aria-label="Withdraw amount">' +
-        '<button class="btn btn-sm btn-ghost" data-act="bankWithdraw">Withdraw</button>' +
+        '<button class="btn btn-sm btn-ghost" data-act="bankWithdraw"' + shut + shutWhy + ">Withdraw</button>" +
         '<button class="btn btn-sm btn-ghost" data-act="bankWithdraw" data-all="1"' +
-          (bal >= 1 ? "" : " disabled") + '>Withdraw all · ' + short(Math.floor(bal)) + "</button>" +
+          (botOn || bal < 1 ? " disabled" : "") + shutWhy + '>Withdraw all · ' + short(Math.floor(bal)) + "</button>" +
       "</div>" +
     "</div>";
 
@@ -7788,6 +7795,7 @@
       "  border:1px solid rgba(92,200,176,.3);border-radius:10px;background:rgba(92,200,176,.07);}",
       "#rift-bank .rift-sum strong{display:block;font-family:'Barlow Condensed',sans-serif;font-size:18px;color:#bff0e2;}",
       "#rift-bank .rift-num{width:112px;padding:6px 8px;font-size:13px;}",
+      "#rift-bank .rift-lock{flex-basis:100%;order:-1;font-size:11px;letter-spacing:.02em;color:#ffd28a;}",
       "#rift-bank select.rift-num{width:112px;}",
       "#rift-bank .row{padding:11px 0;gap:10px;}",
       "#rift-bank .row-side{gap:6px;flex-wrap:wrap;}",

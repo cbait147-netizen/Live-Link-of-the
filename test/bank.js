@@ -423,6 +423,38 @@ const cash = () => st().player.cash;
   const saverText = doc.querySelector("#rift-bank-list").textContent;
   ok("the account tab carries the deposit and withdraw controls",
     !!doc.querySelector('#rift-bank-list [data-act="bankDeposit"]') && !!doc.querySelector('#rift-bank-list [data-act="bankWithdraw"]'));
+
+  // The desk trades the wallet, so the account controls read as shut while it
+  // runs: every deposit and withdraw button is disabled and a small line says
+  // why, instead of the click failing at the desk afterwards. The account tab
+  // is reopened for each read, because that is when it is drawn.
+  const acctBtns = () => Array.from(doc.querySelectorAll(
+    '#rift-bank-list [data-act="bankDeposit"], #rift-bank-list [data-act="bankWithdraw"]'));
+  const label = (btn) => (btn.textContent || "").trim() + (btn.disabled ? " [shut]" : "");
+  const plain = (a) => acctBtns().filter((btn) => btn.getAttribute("data-act") === a && btn.getAttribute("data-all") !== "1");
+  const showAccount = async () => {
+    const inv = doc.querySelector('#rift-bank-tabs [data-tab="invest"]');
+    if (inv) { inv.dispatchEvent(new w.MouseEvent("click", { bubbles: true })); await wait(120); }
+    doc.querySelector('#rift-bank-tabs [data-tab="account"]').dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
+    await wait(220);
+  };
+  ok("the deposit and withdraw buttons are live while the auto-desk is off",
+    plain("bankDeposit").length === 1 && plain("bankWithdraw").length === 1 &&
+      plain("bankDeposit").concat(plain("bankWithdraw")).every((btn) => !btn.disabled),
+    acctBtns().map(label).join(" \u00b7 "));
+  ok("no lock line while the desk is off", !doc.querySelector("#rift-bank-list .rift-lock"));
+  await act("stockBot", { on: 1 });
+  await showAccount();
+  ok("every deposit and withdraw button is disabled while the auto-desk trades",
+    acctBtns().length === 4 && acctBtns().every((btn) => btn.disabled), acctBtns().map(label).join(" \u00b7 "));
+  const lockLine = doc.querySelector("#rift-bank-list .rift-lock");
+  ok("a small line above the controls says to switch the desk off first",
+    !!lockLine && /switch it off first/i.test(lockLine.textContent), lockLine && lockLine.textContent.trim());
+  await act("stockBot", { on: 0 });
+  await showAccount();
+  ok("the controls come back when the desk is switched off",
+    plain("bankDeposit").concat(plain("bankWithdraw")).every((btn) => !btn.disabled) &&
+      !doc.querySelector("#rift-bank-list .rift-lock"), acctBtns().map(label).join(" \u00b7 "));
   ok("the account tab says what the balance earns a day",
     saverText.indexOf((daily * 100).toFixed(2) + "% a day") !== -1 &&
       saverText.indexOf("+" + cash0(Math.round(bank().balance * daily))) !== -1,
