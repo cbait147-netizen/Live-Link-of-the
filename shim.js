@@ -3322,9 +3322,17 @@
         // The week's interest is added to what is owed before the instalment is
         // taken. Without this the balance fell by exactly the payment every
         // week, so a loan charged nothing and borrowing was free money.
-        loan.balance = Math.round(loan.balance * (1 + (loan.rate || 0)) * 100) / 100;
-        var due = Math.min(Math.round(loan.balance), Math.round(loan.payment));
-        if (b.balance + p.cash >= due) {
+        // Worked out here and written back only by the branch that settles the
+        // week, so an instalment that is held cannot charge the interest twice.
+        var owed = Math.round(loan.balance * (1 + (loan.rate || 0)) * 100) / 100;
+        var due = Math.min(Math.round(owed), Math.round(loan.payment));
+        // While the auto-desk trades, the wallet is its trading capital: an
+        // instalment is paid out of the current account only. When the account
+        // cannot cover it the payment waits there — nothing is taken from the
+        // wallet, nothing is missed, and no penalty lands on the loan.
+        var pocket = bankBotOn(s) ? 0 : p.cash;
+        if (b.balance + pocket >= due) {
+          loan.balance = owed;
           var fromBank = Math.min(b.balance, due);
           b.balance = Math.round((b.balance - fromBank) * 100) / 100;
           p.cash -= due - fromBank;
@@ -3332,20 +3340,29 @@
           loan.nextDue += WEEK;
           loan.missed = 0;
           loan.defaulted = false;
+          loan.heldAt = 0;
           b.score = Math.min(BANK_SCORE_MAX, b.score + 2);
           bankTx(s, "loan", "Instalment on " + loan.id, -due);
           logEvent(s, "money", "Loan instalment taken: " + fmt(due) + " (" + fmt(loan.balance) + " still owed).");
+        } else if (bankBotOn(s)) {
+          if (!loan.heldAt) {
+            loan.heldAt = now;
+            logEvent(s, "info", "Loan " + loan.id + ": the " + fmt(due) + " instalment is held while the auto-desk trades — the bank will not reach into your wallet for it.");
+          }
+          break;
         } else {
           loan.missed = (loan.missed || 0) + 1;
-          loan.balance = Math.round(loan.balance * (1 + BANK_MISS_PENALTY));
+          loan.heldAt = 0;
+          loan.balance = Math.round(owed * (1 + BANK_MISS_PENALTY));
           loan.nextDue += WEEK;
           b.score = Math.max(BANK_SCORE_MIN, b.score - 35);
           if (loan.missed >= 3) loan.defaulted = true;
           bankTx(s, "bad", "Missed instalment on " + loan.id, -Math.round(loan.balance * BANK_MISS_PENALTY));
           logEvent(s, "bad", "You missed a loan instalment. Penalty added: " + fmt(loan.balance) +
             " owed, credit score " + b.score + ".");
-          // In arrears the bank offsets its own accounts, then your pocket.
-          var pool = b.balance + p.cash;
+          // In arrears the bank offsets its own accounts, then your pocket —
+          // except with the desk trading, when the wallet is left alone.
+          var pool = b.balance + (bankBotOn(s) ? 0 : p.cash);
           var seize = Math.min(Math.round(loan.balance), Math.round(pool * BANK_GARNISH));
           if (seize > 0) {
             bankTake(s, pool, seize);
@@ -7370,7 +7387,9 @@
           '<div class="row-meta">' + money(l.balance) + " outstanding of " + money(l.principal) +
             " · " + money(l.payment) + "/wk · " + pct(l.rate) + "/wk · next instalment " +
             '<span class="rift-timer" data-countdown="' + l.nextDue + '">' + countdown(l.nextDue) + "</span>" +
-            " · " + l.weeks + "-week term</div>" +
+            " · " + l.weeks + "-week term" +
+            (l.heldAt && bankDeskOn(s) ? ' · <strong>held</strong> — the auto-desk is on, so this waits for the account' : "") +
+            "</div>" +
         "</div>" +
         '<div class="row-side">' +
           '<button class="btn btn-sm btn-ghost" data-act="bankRepayLoan" data-loan="' + esc(l.id) + '" data-amount="' + l.payment + '"' + shut + shutWhy + '>Pay a week · ' + short(l.payment) + "</button>" +
@@ -7889,7 +7908,8 @@
         '<div class="rift-sum" id="rift-bank-sum"></div>' +
         '<div class="rift-tabs" id="rift-bank-tabs"></div>' +
         '<div class="rows" id="rift-bank-list"></div>' +
-        '<p class="note rift-foot">Transfer fees are 3% (minimum $25) on top of the amount. Loan instalments are taken weekly from the account, then from cash; ' +
+        '<p class="note rift-foot">Transfer fees are 3% (minimum $25) on top of the amount. Loan instalments are taken weekly from the account, then from cash, ' +
+        'though not while the auto-desk trades: then the account alone pays and an instalment the account cannot cover waits, unpenalised; ' +
         'a miss adds 3% to the balance, costs 35 credit points and lets the bank offset 35% of your deposits each week until it is repaid. ' +
         'Plans are quoted per week because a week is the unit of time here; the yearly figure beside each rate is what it compounds to. ' +
         'The current account pays 0.04% a day on whatever is deposited in it. ' +

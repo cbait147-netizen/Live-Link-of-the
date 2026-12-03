@@ -732,7 +732,10 @@ your own facility. Each week's interest is added to the balance before the
 instalment is taken, which is why a loan is a real cost and not free credit. The rate runs
 from 0.60% a week at 850 down to 2.00% at 300, and the money is paid into your
 account over a 4, 12 or 26-week term at a level weekly instalment. Instalments
-are direct-debited when due — the account first, then the cash in your pocket.
+are direct-debited when due — the account first, then the cash in your pocket,
+except while the auto-desk is trading: then the account alone pays, and an
+instalment the account cannot cover waits where it is, unpenalised and not
+missed, so the desk's trading cash is never debited under it.
 A missed instalment adds 3% to the balance, costs 35 credit points and puts you
 in arrears, where the bank will not lend or take new investments and offsets 35%
 of your deposits against the debt each week. Paying on time is +2 points,

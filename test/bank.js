@@ -181,6 +181,38 @@ const cash = () => st().player.cash;
     bank().balance + cash() === beforeBank + beforeCash - Math.round(loan.payment),
     money(bank().balance + cash()));
 
+  // While the auto-desk trades, an instalment never reaches into the wallet:
+  // the account pays it or it waits, with no penalty and no arrears.
+  await act("stockBot", { on: 1 });
+  st().player.cash = 5000;
+  bank().balance = 0;
+  const heldFrom = loan.balance, heldCash = cash(), heldScore = bank().score;
+  loan.nextDue = Date.now() - 1000;
+  await act("refresh");
+  ok("an instalment with only wallet cash behind it is not taken while the auto-desk trades",
+    cash() === heldCash && loan.balance === heldFrom,
+    money(heldCash) + " cash, balance " + money(heldFrom) + " -> " + money(loan.balance));
+  ok("a held instalment is not a missed one",
+    !loan.missed && bank().score === heldScore && !w.__rift.bank.arrears(),
+    "missed " + (loan.missed || 0) + ", score " + bank().score);
+  ok("the held instalment is marked on the loan", !!loan.heldAt);
+  bank().balance = Math.round(loan.payment * 2);
+  const cashPaid = cash(), bankFrom = bank().balance;
+  loan.nextDue = Date.now() - 1000;
+  await act("refresh");
+  ok("the account pays it once it can, and the wallet is still untouched",
+    cash() === cashPaid && bank().balance < bankFrom && loan.balance < heldFrom && !loan.heldAt,
+    money(cashPaid) + " cash, " + money(bankFrom) + " -> " + money(bank().balance));
+  await act("stockBot", { on: 0 });
+  bank().balance = 0;
+  st().player.cash = Math.round(loan.payment * 3);
+  loan.nextDue = Date.now() - 1000;
+  const pocketBefore = cash();
+  await act("refresh");
+  ok("with the desk off the instalment still comes out of the wallet",
+    cash() < pocketBefore && !loan.missed,
+    money(pocketBefore) + " -> " + money(cash()));
+
   // a missed instalment
   st().player.cash = 0;
   bank().balance = 0;
@@ -189,7 +221,7 @@ const cash = () => st().player.cash;
   loan.nextDue = Date.now() - 1000;
   await act("refresh");
   ok("a missed instalment adds 3% to the balance",
-    loan.balance === Math.round(Math.round(missedFrom * (1 + loan.rate)) * 1.03),
+    loan.balance === Math.round(Math.round(missedFrom * (1 + loan.rate) * 100) / 100 * 1.03),
     money(missedFrom) + " -> " + money(loan.balance));
   ok("a missed instalment costs 35 credit points", bank().score <= scoreBefore - 35, scoreBefore + " -> " + bank().score);
   ok("a miss puts the loan in arrears", loan.missed === 1, String(loan.missed));
