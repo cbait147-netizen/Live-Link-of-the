@@ -215,6 +215,31 @@ const act = async (action, extra) => {
       Math.abs(credit - costDrop) <= 1.5, money(credit) + " vs " + money(costDrop));
   }
 
+  // A save written under the old accounting still has the sale price banked in
+  // the wallet. The first read takes that money back out once and starts
+  // carrying the position as a mark, so nobody is paid for the shares twice.
+  const legacy = s().find((l) => ex().held(l.id) === 0 && ex().shorted(l.id) === 0 &&
+    cash() > 3 * l.price * (1 + ex().margin));
+  if (legacy) {
+    await act("stockShort", { id: legacy.id, qty: 3 });
+    const raw = st().exchange.shorts[legacy.id];
+    const banked = raw.cost;
+    st().player.cash += banked;
+    delete raw.mark;
+    const legacyCash = cash();
+    const legacyRow = ex().list().find((l) => l.id === legacy.id);
+    const markNow = st().exchange.shorts[legacy.id].mark;
+    ok("a save from the old accounting has the sale price taken back out once",
+      Math.abs((cash() - legacyCash) + banked - markNow) <= 0.02 &&
+        typeof markNow === "number" && legacyRow.qty === 0,
+      money(cash() - legacyCash) + " moved: " + money(banked) + " banked out, " + money(markNow) + " marked back in");
+    const settledCash = cash();
+    ex().list();
+    ok("reading the book again does not take the money out twice",
+      cash() === settledCash, money(cash() - settledCash) + " on the second read");
+    await act("stockCover", { id: legacy.id, all: 1 });
+  }
+
   // ------------------------------------------------------- the order history
   const hist = ex().history();
   ok("closing a trade writes it to the order history", hist.length >= 2, hist.length + " closed");
@@ -225,7 +250,7 @@ const act = async (action, extra) => {
   ok("the history P/L is the exit less the entry less the commission",
     !!longRec && Math.abs(longRec.pl - (longRec.exit * longRec.qty - longRec.fee - longRec.entry * longRec.qty)) <= 0.01 * longRec.qty + 0.05,
     longRec && money(longRec.pl));
-  const shortRec = hist.filter((h) => h.side === "short")[0];
+  const shortRec = hist.filter((h) => h.side === "short" && h.stock === d1.id)[0];
   ok("a covered short lands in the history too",
     !!shortRec && Math.abs(shortRec.pl - cover.result.pl) <= 0.02,
     shortRec && money(shortRec.pl) + " vs " + money(cover.result.pl));

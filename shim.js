@@ -1124,6 +1124,19 @@
       if (!row.hist || !row.hist.length) row.hist = [row.p];
       row.p = clamp(row.p, d.min, d.max);
     }
+    // A save written before a short was carried as a mark has the sale price
+    // sitting in the wallet. Take it back out once - the basis is exactly what
+    // that build banked - and carry the position from where it stands now, so
+    // the money is neither there twice nor lost.
+    for (var sid in x.shorts) {
+      if (!Object.prototype.hasOwnProperty.call(x.shorts, sid)) continue;
+      var sd = stockDef(sid), sh = x.shorts[sid];
+      if (!sd || !sh || !(sh.qty > 0) || sh.mark !== undefined) continue;
+      if (!s.player || typeof s.player.cash !== "number") { sh.mark = 0; continue; }
+      var banked = stockShortBasis(sd, sh), mark = stockShortMark(sd, x.rows[sid], sh);
+      s.player.cash = Math.max(0, cents2(s.player.cash - banked + mark));
+      sh.mark = mark;
+    }
     return x;
   }
 
