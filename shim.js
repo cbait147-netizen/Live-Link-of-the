@@ -1049,7 +1049,7 @@
     "a false dawn: the whales sold the top to everybody else"
   ];
 
-  // The fourteen houses quoted on the Rift Exchange. Tickers, sectors and risk
+  // The twenty-four houses quoted on the Rift Exchange. Tickers, sectors and risk
   // grades are the desk's own; the prices are scaled to this city's money, so
   // the cheapest share is pocket change and the dearest is a serious position.
   var STOCKS = [
@@ -1066,7 +1066,17 @@
     { id: "openia", name: "OpenIA", ticker: "OIA", sector: "Frontier AI models", risk: "extreme", group: "ai", riskLabel: "Extreme risk · an AI listing with a fuse", price: 6600, min: 2200, max: 19000, vol: 0.108, fee: 0.03, div: 1.8 },
     { id: "spacox", name: "SpacoX", ticker: "SPXO", sector: "Space and satellites", risk: "extreme", group: "space", riskLabel: "Extreme risk · a launch, or a delay", price: 10500, min: 3500, max: 30500, vol: 0.104, fee: 0.029, div: 2.6 },
     { id: "berkshyre", name: "Berkshyre Global", ticker: "BRKX", sector: "Global investment conglomerate", risk: "moderate", group: "finance", riskLabel: "Moderate risk · heavy institutional money", price: 16500, min: 5500, max: 48000, vol: 0.06, fee: 0.02, div: 9.5 },
-    { id: "blackrokk", name: "BlackRokk", ticker: "BLRK", sector: "Asset management and funds", risk: "high", group: "finance", riskLabel: "High risk · the trillion-dollar gate", price: 26000, min: 8600, max: 76000, vol: 0.074, fee: 0.024, div: 12 }
+    { id: "blackrokk", name: "BlackRokk", ticker: "BLRK", sector: "Asset management and funds", risk: "high", group: "finance", riskLabel: "High risk · the trillion-dollar gate", price: 26000, min: 8600, max: 76000, vol: 0.074, fee: 0.024, div: 12 },
+    { id: "walmrt", name: "Walmrt", ticker: "WLMT", sector: "Discount retail and groceries", risk: "moderate", group: "retail", riskLabel: "Moderate risk · thin margins, steady footfall", price: 74, min: 25, max: 215, vol: 0.048, fee: 0.016, div: 0.42 },
+    { id: "sheinx", name: "Sheinx", ticker: "SHNX", sector: "Online fast fashion", risk: "high", group: "retail", riskLabel: "High risk · a trend can turn in a week", price: 33, min: 11, max: 96, vol: 0.078, fee: 0.024, div: 0.05 },
+    { id: "pfizor", name: "Pfizor", ticker: "PFZR", sector: "Pharmaceuticals", risk: "moderate", group: "health", riskLabel: "Moderate risk · patent cliffs and pipelines", price: 58, min: 19, max: 168, vol: 0.05, fee: 0.017, div: 0.9 },
+    { id: "genetek", name: "Genetek", ticker: "GNTK", sector: "Gene therapy", risk: "extreme", group: "health", riskLabel: "Extreme risk · one trial decides it", price: 380, min: 125, max: 1100, vol: 0.112, fee: 0.03, div: 0.15 },
+    { id: "unihlth", name: "UniHealth", ticker: "UNHL", sector: "Hospitals and health cover", risk: "moderate", group: "health", riskLabel: "Moderate risk · regulated, defensive demand", price: 620, min: 205, max: 1800, vol: 0.046, fee: 0.016, div: 5.4 },
+    { id: "dronex", name: "Dronex", ticker: "DRNX", sector: "Autonomous systems and drones", risk: "extreme", group: "defence", riskLabel: "Extreme risk · a contract, or a crash", price: 210, min: 70, max: 610, vol: 0.108, fee: 0.029, div: 0.12 },
+    { id: "lockmart", name: "Lockmart", ticker: "LKMT", sector: "Defence and aerospace", risk: "moderate", group: "defence", riskLabel: "Moderate risk · long contracts, small swings", price: 1450, min: 480, max: 4200, vol: 0.05, fee: 0.018, div: 6.8 },
+    { id: "aurum", name: "Aurum", ticker: "AURM", sector: "Gold and precious metals", risk: "moderate", group: "metals", riskLabel: "Moderate risk · a hedge that pays a little", price: 3200, min: 1050, max: 9300, vol: 0.058, fee: 0.019, div: 7.5 },
+    { id: "coinstack", name: "Coinstack", ticker: "CNST", sector: "Crypto exchange and custody", risk: "extreme", group: "crypto", riskLabel: "Extreme risk · the whole book follows it", price: 260, min: 85, max: 760, vol: 0.115, fee: 0.031, div: 0.3 },
+    { id: "ironhelm", name: "Ironhelm", ticker: "IRHM", sector: "Heavy machinery and mining", risk: "high", group: "industry", riskLabel: "High risk · a cycle, not a story", price: 880, min: 290, max: 2550, vol: 0.072, fee: 0.021, div: 4.1 }
   ];
 
   function stockDef(id) {
@@ -1206,6 +1216,9 @@
       shock = (up ? 1 : -1) * (STOCK_JUMP_MIN + Math.random() * (STOCK_JUMP_MAX - STOCK_JUMP_MIN));
       row.headline = d.name + ": " + (up ? STOCK_SURGES : STOCK_CRASHES)[Math.floor(Math.random() * 4)] + ".";
       row.newsAt = at || Date.now(); row.newsDir = up ? 1 : -1;
+      // A gap is kept apart from a headline: it is not a story the desk can fade
+      // but a hole in the tape, and it is tradeable in its own direction.
+      row.gapAt = at || Date.now(); row.gapDir = up ? 1 : -1; row.gapPct = Math.abs(shock);
     }
     if (shock) row.jumps = (row.jumps || 0) + 1;
 
@@ -1337,10 +1350,11 @@
      and it will take the other side of a short. A buy limit waits under the
      tape, a buy stop triggers over it, a sell limit waits over it and a sell
      stop triggers under it; a sell order can open a short instead of closing
-     a long, and a buy can cover one. On top of that sits the auto-desk: eight
+     a long, and a buy can cover one. On top of that sits the auto-desk: eleven
      rules off one ninety-step tape — trend, breakout, momentum rotation, swing
-     pullbacks, news follow-through, mean reversion, a pairs filter and a
-     dividend carry tilt — each labelled on the trade it makes, entering on a
+     pullbacks, news follow-through, mean reversion, a gap, a squeeze and a
+     relative-strength pick, a pairs filter and a dividend carry tilt — each
+     labelled on the trade it makes, entering on a
      stop just beyond the tape and bracketing the position with a trailed stop
      and a take-profit. */
   var STOCK_MARGIN = 0.30;        // cash behind a short before it may open
@@ -1377,7 +1391,7 @@
     // cap is the slot count times the per-trade budget, so ten positions can
     // sit on the book at once; a theme may hold at most three positions (sized
     // down again for the correlation), and three straight losses halve the
-    // size until the desk wins one back. The seven themes hold enough names
+    // size until the desk wins one back. The thirteen themes hold enough names
     // that three a theme leaves room for the full ten.
     riskPerTrade: 0.01, heatCap: 0.10,
     groupMax: 3, groupRho: 0.6,
@@ -1402,7 +1416,15 @@
     newsMs: 10 * 60 * 1000,        // how long a headline is worth fading
     meanMs: 90 * 60 * 1000,
     pairMs: 120 * 60 * 1000,
-    pairSigma: 3
+    pairSigma: 3,
+    // A gap and a squeeze are the two trades that do not wait for a phase to
+    // settle: a hole in the tape is traded in its own direction while it holds,
+    // and a range that has gone quiet is traded the way it breaks. Neither
+    // needs the eight percent a trend needs, because the tape has already told
+    // the desk where the trade is wrong.
+    gapMs: 20 * 60 * 1000, gapStopPct: 0.07,
+    squeezeBox: 0.04, squeezeStopPct: 0.10,
+    rsEdge: 0.02                  // points of sixty-step return over the book
   };
   // The desk is sold in four appetites: the one percent it was built on, which
   // the plain switch runs, and three copies at five, ten and twenty-five. The
@@ -1625,7 +1647,10 @@
       fee: cents2(r.fee || 0), by: r.by === "bot" ? "bot" : "player",
       kind: r.kind || "manual", at: Date.now()
     });
-    if (x.history.length > 60) x.history.length = 60;
+    // The record holds a session, not a sample of one: a book twice the size
+    // closes twice the trades, and a history that dropped the start of the run
+    // could no longer say what an order it still listed was made of.
+    if (x.history.length > 240) x.history.length = 240;
     if (r.by === "bot") {
       var b = x.bot;
       if (b) {
@@ -1833,15 +1858,37 @@
     }
     var w = Math.min(40, n), hi = -Infinity, lo = Infinity;
     for (i = n - w; i < n; i++) { if (hist[i] > hi) hi = hist[i]; if (hist[i] < lo) lo = hist[i]; }
+    // The sixty-step return every rule reads: a breakout needs momentum behind
+    // it, and relative strength needs the book's own return to sit against.
+    var rk = Math.min(60, n - 1), rocBase = hist[n - 1 - rk];
     return {
       price: last, mean: mean, sd: sd, z: (last - mean) / sd,
       rsi: losses > 0 ? 100 - 100 / (1 + gains / losses) : 100,
       high: hi, low: lo,
+      roc: rocBase > 0 ? (last - rocBase) / rocBase : 0,
       pullback: hi > lo ? (last - lo) / (hi - lo) : 0.5,
       fast: stockSma(hist, Math.min(STOCK_BOT.fast, n)),
       slow: stockSma(hist, Math.min(STOCK_BOT.slow, n)),
       atr: stockAtrPct(hist, 14) * last
     };
+  }
+
+  // The box a listing has been sitting in: the high and low of the forty steps
+  // before the last one, and how wide that box is against the price. A tape that
+  // has stopped moving has usually stopped because one side is finished, so a
+  // break out of a very narrow box is worth a trade and says where it is wrong.
+  function stockSqueeze(hist) {
+    var n = hist.length;
+    if (n < 41) return null;
+    var hi = -Infinity, lo = Infinity, sum = 0, i;
+    for (i = n - 41; i < n - 1; i++) {
+      if (hist[i] > hi) hi = hist[i];
+      if (hist[i] < lo) lo = hist[i];
+      sum += hist[i];
+    }
+    var mean = sum / 40;
+    if (!(mean > 0) || !(hi > lo)) return null;
+    return { hi: hi, lo: lo, mean: mean, width: (hi - lo) / mean };
   }
 
   // What the whole market is saying: the momentum leaders and laggards, the
@@ -1858,10 +1905,17 @@
     }
     roc.sort(function (p, q) { return q.v - p.v; });
     yields.sort(function (p, q) { return q.v - p.v; });
+    // The book's own sixty-step return, the line relative strength is read
+    // against: a name that is up while the whole book is flat is not the same
+    // trade as one carried up by everything else.
+    var mktRoc = 0;
+    for (i = 0; i < roc.length; i++) mktRoc += roc[i].v;
+    mktRoc = roc.length ? mktRoc / roc.length : 0;
     for (i = 0; i < yields.length; i++) yieldRank[yields[i].id] = i;
     var ctx = {
       best: roc.slice(0, 2).map(function (r) { return r.id; }),
       worst: roc.slice(-2).map(function (r) { return r.id; }),
+      mktRoc: mktRoc,
       yieldRank: yieldRank,
       divIn: (x.divAt + DAY) - now,
       pair: null,
@@ -1913,6 +1967,36 @@
           why: "trading the headline " + (row.newsDir > 0 ? "surge" : "crash") + " once it confirms" };
       }
     }
+    // A gap is a hole in the tape left by a repricing rather than by noise, so
+    // the desk takes it in its own direction while the name holds the move,
+    // and puts a tighter stop on the far side of the hole than a trend gets.
+    if (row.gapAt && now - row.gapAt <= STOCK_BOT.gapMs && row.gapDir) {
+      var gapPct = Math.round((row.gapPct || 0) * 1000) / 10;
+      if (row.gapDir > 0 && row.p > ind.mean && ind.fast >= ind.slow * 0.995) {
+        return { side: "long", kind: "gap", why: "holding a " + gapPct + "% gap up" };
+      }
+      if (row.gapDir < 0 && row.p < ind.mean && ind.fast <= ind.slow * 1.005) {
+        return { side: "short", kind: "gap", why: "holding a " + gapPct + "% gap down" };
+      }
+    }
+    // A squeeze: forty steps held inside a box narrower than four percent, and
+    // then a break out of it. The side that wins the box is the side the desk
+    // takes, and the box itself says where the trade is wrong.
+    var box = stockSqueeze(row.hist);
+    if (box && box.width <= STOCK_BOT.squeezeBox) {
+      var boxPct = Math.round(box.width * 1000) / 10;
+      if (row.p >= box.hi * (1 + STOCK_BOT.breakPct) && ind.fast >= ind.slow * 0.995) {
+        return { side: "long", kind: "squeeze", why: "breaking up out of a " + boxPct + "% box" };
+      }
+      if (row.p <= box.lo * (1 - STOCK_BOT.breakPct) && ind.fast <= ind.slow * 1.005) {
+        return { side: "short", kind: "squeeze", why: "breaking down out of a " + boxPct + "% box" };
+      }
+    }
+    // Relative strength: how far this name has outrun the whole book over sixty
+    // steps. It is the one read that does not care which way the market is
+    // going, only whether this house is beating it.
+    var rs = (ind.roc || 0) - (ctx.mktRoc || 0);
+    var rsPct = Math.round(Math.abs(rs) * 1000) / 10;
     // Mean reversion in a range. The move back to the mean has to be worth
     // more than the commission both ways, so only a real displacement counts.
     if (row.phase === "accumulation" || row.phase === "correction") {
@@ -1928,6 +2012,7 @@
       // a breakout is only worth the commission if the name is not already
       // rolling over; momentum rank decides which leader gets the slot
       if (ind.price >= ind.high && ind.roc >= 0) return { side: "long", kind: "breakout", why: "breaking the 40-step high" };
+      if (rs >= STOCK_BOT.rsEdge) return { side: "long", kind: "rs", why: "beating the book by " + rsPct + " points over sixty steps" };
       if (ctx.best.indexOf(d.id) !== -1) {
         return { side: "long", kind: "momentum", why: "strongest 60-step momentum in the city" };
       }
@@ -1942,6 +2027,7 @@
       if (ctx.divIn > 0 && ctx.divIn <= STOCK_BOT.carryMs && (ctx.yieldRank[d.id] || 99) <= 2) return null;
       if (ctx.pair && ctx.pair.long === d.id) return null;
       if (ind.price <= ind.low && ind.roc <= 0) return { side: "short", kind: "breakout", why: "breaking the 40-step low" };
+      if (rs <= -STOCK_BOT.rsEdge) return { side: "short", kind: "rs", why: "falling behind the book by " + rsPct + " points over sixty steps" };
       if (ctx.worst.indexOf(d.id) !== -1) {
         return { side: "short", kind: "momentum", why: "weakest 60-step momentum in the city" };
       }
@@ -1959,10 +2045,10 @@
   // into a bigger loss.
   function stockBotStop(kind, side, entry, best, risk, floor) {
     if (side === "long") {
-      var pct = kind === "meanrev" ? 0.10 : kind === "news" ? 0.05 : kind === "carry" ? 0.06 : STOCK_BOT.stopPct;
+      var pct = kind === "meanrev" ? 0.10 : kind === "news" ? 0.05 : kind === "carry" ? 0.06 : kind === "gap" ? STOCK_BOT.gapStopPct : kind === "squeeze" ? STOCK_BOT.squeezeStopPct : STOCK_BOT.stopPct;
       return Math.round(Math.max(best - risk, floor || entry * (1 - pct)) * 100) / 100;
     }
-    var pctS = kind === "meanrev" ? 0.10 : kind === "news" ? 0.05 : STOCK_BOT.stopPct;
+    var pctS = kind === "meanrev" ? 0.10 : kind === "news" ? 0.05 : kind === "gap" ? STOCK_BOT.gapStopPct : kind === "squeeze" ? STOCK_BOT.squeezeStopPct : STOCK_BOT.stopPct;
     return Math.round(Math.min(best + risk, floor || entry * (1 + pctS)) * 100) / 100;
   }
 
@@ -1988,7 +2074,11 @@
   // own closed trades. A loss is counted against the rule and the tape it was
   // taken in; two in a row with no win since and that rule sits that tape out
   // for a while, so the desk stops repeating the trade that just cost it money.
-  var BOT_RULES = { trend: 1, breakout: 1, momentum: 1, swing: 1, news: 1, meanrev: 1, pairs: 1, carry: 1 };
+  var BOT_RULES = { trend: 1, breakout: 1, momentum: 1, swing: 1, news: 1, meanrev: 1, gap: 1, squeeze: 1, rs: 1, pairs: 1, carry: 1 };
+  // The rules that live and die with the phase they were taken in: a gap, a
+  // squeeze and a relative-strength pick are momentum entries, so the run
+  // ending is their exit too.
+  var BOT_TREND = { trend: 1, breakout: 1, momentum: 1, swing: 1, gap: 1, squeeze: 1, rs: 1 };
   function stockBotLearn(b, kind, band, pl) {
     if (!b || !kind || !BOT_RULES[kind]) return;
     band = band || "normal";
@@ -2102,8 +2192,9 @@
 
   // The auto-desk. Every pass it prices the market, manages what it holds by
   // the rule that opened it, then looks for a new trade: dividend carry, a
-  // headline fade, mean reversion in a range, trend, breakout, momentum,
-  // swing pullback, or a market-neutral pair.
+  // headline fade, mean reversion in a range, a fresh gap, a squeeze breaking,
+  // relative strength, trend, breakout, momentum, swing pullback, or a
+  // market-neutral pair.
   function stockBotRun(s, x, now) {
     var b = x.bot;
     if (!b || !b.on) return;
@@ -2137,7 +2228,7 @@
       if (heldQty > 0) {
         longH.peak = Math.max(longH.peak || 0, row.p);
         var exitL = "";
-        if (kind === "trend" || kind === "breakout" || kind === "swing" || kind === "momentum") {
+        if (BOT_TREND[kind]) {
           if (row.phase !== "boom") exitL = "the run ended";
         } else if (kind === "pairs") {
           if (Math.abs(ctx.pairZ) < 0.6) exitL = "the pair converged";
@@ -2187,7 +2278,7 @@
       if (shortQty > 0) {
         sh.trough = Math.min(sh.trough || Infinity, row.p);
         var exitS = "";
-        if (kind === "trend" || kind === "breakout" || kind === "swing" || kind === "momentum") {
+        if (BOT_TREND[kind]) {
           if (row.phase !== "dip") exitS = "the slide ended";
         } else if (kind === "pairs") {
           if (Math.abs(ctx.pairZ) < 0.6) exitS = "the pair converged";
@@ -6571,7 +6662,7 @@
         logEvent(s, "info", "Rift Exchange: " + b.last.text + ".");
       } else {
         b.step = 0;
-        b.last = { text: "Auto-desk on: eight rules, " + STOCK_BOT.fast + "/" + STOCK_BOT.slow + " trend, " + Math.round(stockBotRiskPct(x) * 1000) / 10 + "% of equity risked a trade.", at: Date.now() };
+        b.last = { text: "Auto-desk on: " + Object.keys(BOT_RULES).length + " rules, " + STOCK_BOT.fast + "/" + STOCK_BOT.slow + " trend, " + Math.round(stockBotRiskPct(x) * 1000) / 10 + "% of equity risked a trade.", at: Date.now() };
         logEvent(s, "info", "Rift Exchange: the auto-desk is trading for you.");
       }
       return { on: b.on };
@@ -7944,6 +8035,7 @@
   var RIFT_RULE = {
     trend: "trend", breakout: "breakout", momentum: "momentum", swing: "swing",
     meanrev: "mean reversion", news: "news", pairs: "pairs", carry: "carry",
+    gap: "gap", squeeze: "squeeze", rs: "relative strength",
     profit: "profit take", order: "working order", pause: "bot off", manual: "by hand"
   };
 
@@ -8057,7 +8149,7 @@
       '<div class="rift-bot-sec">Positions \u00b7 after commission</div>' + rows +
       '<div class="rift-bot-sec">Working orders</div>' + orders +
       (b.last ? '<div class="rift-bot-line muted small">Last: ' + esc(b.last.text) + "</div>" : "") +
-      '<div class="rift-bot-line muted small">Eight rules share the book, each labelled on the trade: trend (a running-hot phase long, a sliding one short, 30-step average over the 80), breakout (a new 40-step high or low with momentum behind it), momentum (the strongest or weakest names over sixty steps get the slot first), swing (a pullback to the middle of the range inside a run), news (a headline shock traded to a new extreme, not faded), mean reversion (a tenth off the 20-step mean in a quiet market, back to the mean), pairs (a 3\u03c3 spread between same-risk houses keeps the desk off the rich leg and out of the cheap one) and carry (more size in the top yield near a payout, and no short into one). A stop just beyond the tape opens a trade and a trailed stop and a quarter take-profit close it, in parts: a tenth ahead banks 40% of the trade, a fifth banks another 35% and the rest rides to the quarter, so a run that turns back after the first slice has already paid the desk. It risks at least 8% of the price because its round trip costs the listing rate in commission.</div>' +
+      '<div class="rift-bot-line muted small">Eleven rules share the book, each labelled on the trade: trend (a running-hot phase long, a sliding one short, 30-step average over the 80), breakout (a new 40-step high or low with momentum behind it), momentum (the strongest or weakest names over sixty steps get the slot first), swing (a pullback to the middle of the range inside a run), news (a headline shock traded to a new extreme, not faded), gap (a hole in the tape traded in its own direction while the name holds it), squeeze (forty quiet steps, then the side that breaks the box), relative strength (the name outrunning the whole book over sixty steps), mean reversion (a tenth off the 20-step mean in a quiet market, back to the mean), pairs (a 3\u03c3 spread between same-risk houses keeps the desk off the rich leg and out of the cheap one) and carry (more size in the top yield near a payout, and no short into one). A stop just beyond the tape opens a trade and a trailed stop and a quarter take-profit close it, in parts: a tenth ahead banks 40% of the trade, a fifth banks another 35% and the rest rides to the quarter, so a run that turns back after the first slice has already paid the desk. It risks at least 8% of the price because its round trip costs the listing rate in commission.</div>' +
     "</div>";
   }
 

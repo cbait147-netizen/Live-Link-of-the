@@ -1,4 +1,4 @@
-/* The Rift Exchange: fourteen listed houses with tickers, sectors and risk
+/* The Rift Exchange: twenty-four listed houses with tickers, sectors and risk
    grades, a phase-driven price model, a chart of the last forty steps, a fixed
    dividend per share paid once a game day and a broker's commission each way.
    The numbers are read back from the shim itself, so a change to a fee, a bound
@@ -31,7 +31,8 @@ const act = async (action, extra) => {
   return res.json();
 };
 
-const DESK = ["APLX", "MCRS", "GOGL", "AMZNX", "METO", "TSLO", "NVDO", "TSMX", "ARMK", "LVX", "OIA", "SPXO", "BRKX", "BLRK"];
+const DESK = ["APLX", "MCRS", "GOGL", "AMZNX", "METO", "TSLO", "NVDO", "TSMX", "ARMK", "LVX", "OIA", "SPXO", "BRKX", "BLRK",
+  "WLMT", "SHNX", "PFZR", "GNTK", "UNHL", "DRNX", "LKMT", "AURM", "CNST", "IRHM"];
 
 (async () => {
   // The tape is random by design. It runs on one fixed seed here so the same
@@ -57,7 +58,7 @@ const DESK = ["APLX", "MCRS", "GOGL", "AMZNX", "METO", "TSLO", "NVDO", "TSMX", "
 
   // ------------------------------------------------------------- the listings
   const list = ex().list();
-  ok("the exchange lists fourteen companies", list.length === 14, String(list.length));
+  ok("the exchange lists twenty-four companies", list.length === 24, String(list.length));
   ok("the roster is the desk's own", DESK.every((t) => list.some((d) => d.ticker === t)),
     list.map((d) => d.ticker).join(", "));
   ok("every listing has a ticker, a sector and a risk grade",
@@ -165,7 +166,7 @@ const DESK = ["APLX", "MCRS", "GOGL", "AMZNX", "METO", "TSLO", "NVDO", "TSMX", "
   const jumps = rowsGap.reduce((a, r) => a + (r.jumps || 0), 0) - jumps0;
   ok("a month away leaves the price inside its bounds", ex().list().every((x) => x.price >= x.min && x.price <= x.max));
   // Gaps are on a draw, not a clock: over four hours of steps a market of
-  // fourteen names lurches more than a few times, both ways, and the count per
+  // twenty-four names lurches more than a few times, both ways, and the count per
   // listing spreads out instead of every house gapping on the same beat.
   const gapDirs = rowsGap.map((r) => r.newsDir).filter((d) => d);
   const counts = rowsGap.map((r) => r.jumps || 0);

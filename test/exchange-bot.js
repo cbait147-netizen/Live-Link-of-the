@@ -21,10 +21,11 @@ const out = [];
 const ok = (label, cond, extra) => out.push((cond ? "PASS " : "FAIL ") + label + (extra !== undefined ? " — " + extra : ""));
 const money = (n) => "$" + Math.round(n).toLocaleString("en-US");
 const HOUR = 3600000, DAY = 24 * HOUR;
-const RULES = ["trend", "breakout", "momentum", "swing", "meanrev", "news", "pairs", "carry"];
+const RULES = ["trend", "breakout", "momentum", "swing", "meanrev", "news", "gap", "squeeze", "rs", "pairs", "carry"];
 const RULE_LABEL = {
   trend: "trend", breakout: "breakout", momentum: "momentum", swing: "swing",
-  meanrev: "mean reversion", news: "news", pairs: "pairs", carry: "carry"
+  meanrev: "mean reversion", news: "news", pairs: "pairs", carry: "carry",
+  gap: "gap", squeeze: "squeeze", rs: "relative strength"
 };
 
 const act = async (action, extra) => {
@@ -73,7 +74,7 @@ const act = async (action, extra) => {
   };
 
   // ---------------------------------------------------------- the order types
-  ok("the desk trades fourteen listings before any order", s().length === 14, String(s().length));
+  ok("the desk trades twenty-four listings before any order", s().length === 24, String(s().length));
   ok("the desk publishes the four order types",
     ex().orderTypes.length === 4 && ["buy_limit", "buy_stop", "sell_limit", "sell_stop"].every((t) => ex().orderTypes.includes(t)),
     ex().orderTypes.join(", "));

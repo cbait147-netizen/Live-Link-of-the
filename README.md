@@ -769,8 +769,9 @@ pays out by itself, even while you are offline. Saves made before the funds were
 removed are closed out at their last market value, and an old savings balance is
 moved into the current account the first time the bank is opened.
 
-**The Rift Exchange.** The bank's last tab is the share market: fourteen listed
-houses, a price that steps every second, a chart of the last ninety steps, a
+**The Rift Exchange.** The bank's last tab is the share market: twenty-four
+listed houses across thirteen themes — tech, AI, energy, health, defence,
+retail, metals, crypto and the rest — a price that steps every second, a chart of the last ninety steps, a
 fixed dividend per share a game day and a broker's commission each way. A long's
 dividend is credited to the wallet and taken off its cost basis, so a sale's profit
 counts it once. Buy and sell at 25/50/75/100% of the cash or the holding, or sell
@@ -796,7 +797,7 @@ orders — **buy limit**, **buy stop**, **sell limit** and **sell stop** — tha
 fill off the tape: a limit fills at its own price or better, a stop fills at the
 market the step it is touched, and the other leg of a bracket comes off the book
 the moment one leg fills. Beside the P/L counter the **Bot** switch hands the
-book to the auto-desk, which runs eight rules off the same ninety-step tape and
+book to the auto-desk, which runs eleven rules off the same ninety-step tape and
 labels every trade with the rule that made it:
 
 - **trend** — long only in a running-hot phase with the 30-step average over the
@@ -809,6 +810,14 @@ labels every trade with the rule that made it:
   bounce inside a slide, for a short).
 - **news** — a headline shock that carries the tape to a new extreme is traded
   in the direction of the shock, not faded.
+- **gap** — a hole in the tape left by a repricing, taken in the gap's own
+  direction while the name holds it, with a tighter stop than a trend gets
+  because the hole already says where the trade is wrong.
+- **squeeze** — forty steps held inside a box narrower than four percent, then
+  the side that breaks out of it, with the far side of the box as the stop.
+- **relative strength** — a name outrunning the whole book's sixty-step return
+  by two points is bought in a rising tape, and one falling that far behind it
+  is sold in a sliding one, whatever the market itself is doing.
 - **mean reversion** — in a quiet or correcting phase, a listing a tenth under
   its 20-step mean is bought back to the mean (a tenth over, sold back to it),
   because a smaller gap would not pay the commission.
@@ -851,7 +860,7 @@ than the fee, is left alone. Under the P/L row sit three more buttons —
 **Risk 5%**, **Risk 10%** and **Risk 25%** — which run the same desk at a higher
 appetite: the plain switch is the one percent it was built on, and each of these
 starts it at five, ten or twenty-five percent of equity risked a trade. Nothing
-else changes — the eight rules, the stops, the brackets and the heat rule stay
+else changes — the eleven rules, the stops, the brackets and the heat rule stay
 as they are — while the budget a trade gets, the heat cap (ten slots at the new
 percent, never past the whole book) and the notional a slot may spend all scale
 with it. So a five-percent copy carries five times the position of the one-percent
