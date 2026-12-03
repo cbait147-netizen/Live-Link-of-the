@@ -515,6 +515,53 @@ const act = async (action, extra) => {
   const loseSale = await act("stockSell", { id: dP.id, all: 1 });
   ok("a sale under the entry is a loss", !loseSale.error && ex().history()[0].pl < 0, ex().history()[0].pl);
 
+  // -------------------------------------------------- one share over the slice
+  // A tenth of equity is what a slot may spend, not a reason to skip a name.
+  // On a small book an expensive listing's one share costs more than the slice,
+  // and the desk has to take it anyway when the risk budget can carry the stop,
+  // or a modest account could never fill its ten. $50,000 of equity, a $5,000
+  // share: the tenth is $4,500, so the slice buys nothing, while an 8% stop on
+  // one share risks $400 inside the $500 a percent of equity allows. The entry
+  // is a headline, which the desk prices before the pairs filter can veto a
+  // synthetic tape.
+  await freeDesk();
+  await act("stockBot", { on: 1 });
+  // The scenario is about the slice, not the losing-run throttle: three straight
+  // losses would halve the budget on their own and hide what is being checked.
+  st().exchange.bot.streak = 0;
+  st().player.cash = 50000;
+  let wave = 0;
+  for (const l of ex().list()) {
+    const row = xr[l.id], base = l.base, n = row.hist.length;
+    row.p = base; row.prev = base;
+    row.hist = row.hist.map((_, i) => Math.round(base * (1 + 0.02 * Math.sin(i / 9 + wave)) * 100) / 100);
+    row.phase = "correction"; row.left = 60; row.newsAt = 0; row.newsDir = 0;
+    wave += 1.7;
+  }
+  const dear = s().find((l) => l.base > 4000 && l.base < 9000) || s()[s().length - 3];
+  const dearRow = xr[dear.id], dearN = dearRow.hist.length, dearPrice0 = 5000;
+  dearRow.p = dearPrice0; dearRow.prev = dearPrice0; dearRow.phase = "boom"; dearRow.left = 600;
+  // A calm run that ends at the price being tested, so the step into it is not
+  // a sixteen percent jump that would shrink the risk budget on volatility.
+  dearRow.hist = dearRow.hist.map((_, i) => Math.round(dearPrice0 * (0.998 + 0.002 * (i / Math.max(1, dearN - 1))) * 100) / 100);
+  dearRow.newsAt = clock; dearRow.newsDir = 1;   // a headline the desk trades with
+  const dearPrice = dearRow.p;
+  risingTide();
+  st().exchange.bot.step = ex().botCfg.every - 1;   // the next step is a pass
+  await advance(1);
+  const slice = 50000 * ex().botCfg.size;
+  const dearPos = ex().bot().orders.find((o) => o.by === "bot" && o.stock === dear.id) ||
+    ex().bot().positions.find((q) => q.id === dear.id);
+  ok("the test priced a share above the tenth of equity the slot may spend",
+    slice < dearPrice && dearPrice * ex().botCfg.minRiskPct <= 50000 * ex().botCfg.riskPerTrade,
+    money(slice) + " slice, " + money(dearPrice) + " a share, " + money(dearPrice * ex().botCfg.minRiskPct) + " at risk");
+  ok("an expensive listing still gets one share when the risk budget can carry it",
+    !!dearPos && dearPos.qty === 1,
+    dearPos ? (dearPos.ticker || dear.ticker) + " " + dearPos.qty + " @ " + money(dearPos.price || dearPos.entry) : "no entry in " + dear.ticker);
+  await act("stockBot", { on: 0 });
+  await freeDesk();
+  await act("grantCash");
+
   // --------------------------------------------------------- the ten is a cap
   // Slots count positions now, not the entries waiting under the tape, so the
   // ten has to be held where a waiting entry becomes a position. Put the whole

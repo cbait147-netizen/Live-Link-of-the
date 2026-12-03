@@ -813,7 +813,10 @@ window closes, and everything else at market when its phase ends. It trades an
 a tenth of the equity a slot and holds ten positions at once — a working entry
 is not one of the ten, so it can wait under the tape for a full book and is
 pulled rather than filled if the book fills while it waits — and scales size
-down when the tape is wilder than usual. Switching it off flattens the book: every position
+down when the tape is wilder than usual. The tenth is what a slot may spend,
+not a reason to skip a name: a listing whose one share costs more than the tenth
+still gets that one share when the risk budget can carry the stop, which is what
+lets a modest wallet fill the ten instead of leaving the dear names unbought. Switching it off flattens the book: every position
 the desk opened is closed at the market, win or lose, its working orders come off
 the book and the cash is back on the wallet. Beside
 it, **Order history** opens a tab of every completed order — entry, exit,
@@ -842,7 +845,10 @@ sails against that tide pays the commission twice.
 
 The auto-desk now sizes from its stop instead of a round number. A trade risks
 1% of equity at the stop the bracket will use, so a wild name takes fewer
-shares than a quiet one for the same money at stake; the book may hold at most
+shares than a quiet one for the same money at stake; a slot whose tenth of
+equity cannot buy one share of a dear listing takes one share anyway, so a
+modest account can still fill all ten without spending more risk than the budget
+allows; the book may hold at most
 10% of equity of open risk between them (ten positions at a percent each, the heat cap); one theme
 may hold three positions and each one after the first is sized down by 1/√(1 + 0.6n)
 for the correlation; a name that has just been closed is left alone for ten
@@ -855,8 +861,8 @@ pays — rounded to the cent, where one bought by hand pays that listing's own
 rate. The desk card shows the budget, the
 heat in use and the slots left, and the sweep in `sim/botsweep.js` scores it on
 a seeded tape: three seeds of two hours on the shipped config — ten positions, a
-tenth of equity a position, 1% a side — averaged 91.2% return (78.5–114.1%) at a
-2.5% worst drawdown. That is a simulator reading on a generous, seeded tape,
+tenth of equity a position, 1% a side — averaged 90.9% return (worst seed 78.5%)
+at a 3.1% worst drawdown. That is a simulator reading on a generous, seeded tape,
 not a promise; every knob above is a field on the auto-desk's config, so
 `--configs` can re-price them and the same seeds will re-score the result.
 Every close — a button, a by-hand sale, a working order or the desk — is written to

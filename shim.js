@@ -1359,9 +1359,14 @@
   }
 
   // The distance to the stop the bracket would use, in money per share. Sizing,
-  // the heat cap and the bracket itself all read this one line.
+  // the heat cap and the bracket itself all read this one line. The bracket
+  // never places the stop wider than stopPct below the entry, so a wild tape's
+  // ATR must not size the trade as if it could: sizing off a stop that cannot
+  // happen is what shrank an expensive name to nothing on a modest account,
+  // while the risk actually taken at the bracket's stop was unchanged.
   function stockBotRisk(row, hist) {
-    return Math.max(row.p * STOCK_BOT.minRiskPct, stockAtrPct(hist, 14) * row.p * STOCK_BOT.stopAtr);
+    var wide = Math.max(row.p * STOCK_BOT.minRiskPct, stockAtrPct(hist, 14) * row.p * STOCK_BOT.stopAtr);
+    return Math.min(wide, row.p * STOCK_BOT.stopPct);
   }
 
   // Open risk on the book: every position's size times the distance to its
@@ -1917,7 +1922,13 @@
       var riskBudget = equity * STOCK_BOT.riskPerTrade * volScale * carryTilt * streakScale * corrScale;
       var room = equity * STOCK_BOT.heatCap - stockBotHeat(x);
       var qty = Math.floor(Math.min(riskBudget, Math.max(0, room)) / risk);
-      var notionalCap = Math.floor((equity * STOCK_BOT.size) / (row.p * (1 + stockFeeRate(d, "bot"))));
+      // The tenth of equity is what a slot may spend, not a reason to skip a
+      // name: an expensive listing whose one share costs more than the slice is
+      // still a trade the risk budget can carry, and a modest account that
+      // cannot afford the slice would otherwise never fill its ten. One share
+      // is the floor, and the risk budget still has the last word on whether
+      // the desk may take it at all.
+      var notionalCap = Math.max(1, Math.floor((equity * STOCK_BOT.size) / (row.p * (1 + stockFeeRate(d, "bot")))));
       qty = Math.min(qty, notionalCap, STOCK_MAX_ORDER);
       if (!(qty > 0)) continue;
       if (sig.side === "short" && cash < Math.round(row.p * qty * STOCK_MARGIN)) continue;
