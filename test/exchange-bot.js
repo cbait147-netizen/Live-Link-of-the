@@ -215,29 +215,32 @@ const act = async (action, extra) => {
       Math.abs(credit - costDrop) <= 1.5, money(credit) + " vs " + money(costDrop));
   }
 
-  // A save written under the old accounting still has the sale price banked in
-  // the wallet. The first read takes that money back out once and starts
-  // carrying the position as a mark, so nobody is paid for the shares twice.
+  // A short carried over from a save written before the mark existed has no
+  // mark on it. It starts from where the tape stands and the wallet is left
+  // exactly as it is: the shares in a position never move the cash.
   const legacy = s().find((l) => ex().held(l.id) === 0 && ex().shorted(l.id) === 0 &&
     cash() > 3 * l.price * (1 + ex().margin));
   if (legacy) {
     await act("stockShort", { id: legacy.id, qty: 3 });
     const raw = st().exchange.shorts[legacy.id];
     const banked = raw.cost;
-    st().player.cash += banked;
     delete raw.mark;
     const legacyCash = cash();
     const legacyRow = ex().list().find((l) => l.id === legacy.id);
     const markNow = st().exchange.shorts[legacy.id].mark;
-    ok("a save from the old accounting has the sale price taken back out once",
-      Math.abs((cash() - legacyCash) + banked - markNow) <= 0.02 &&
-        typeof markNow === "number" && legacyRow.qty === 0,
-      money(cash() - legacyCash) + " moved: " + money(banked) + " banked out, " + money(markNow) + " marked back in");
+    ok("an old save keeps its cash still when a short is first carried as a mark",
+      cash() === legacyCash && typeof markNow === "number" && legacyRow.qty === 0,
+      money(cash() - legacyCash) + " moved on the first read, mark " + money(markNow));
     const settledCash = cash();
     ex().list();
-    ok("reading the book again does not take the money out twice",
+    ok("reading the book again does not move the money either",
       cash() === settledCash, money(cash() - settledCash) + " on the second read");
-    await act("stockCover", { id: legacy.id, all: 1 });
+    const beforeCover = cash();
+    const legacyCover = await act("stockCover", { id: legacy.id, all: 1 });
+    const moved = cash() - beforeCover;
+    ok("closing that short charges its loss or pays its profit, never the shares",
+      legacyCover.result.qty === 3 && Math.abs(moved) < banked / 3,
+      money(moved) + " moved on " + money(banked) + " of shares");
   }
 
   // ------------------------------------------------------- the order history
