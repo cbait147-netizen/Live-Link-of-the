@@ -562,6 +562,37 @@ const act = async (action, extra) => {
   await freeDesk();
   await act("grantCash");
 
+  // ------------------------------------- the wallet is the desk's capital
+  // A balance at the bank is not buying power for the desk: with millions on
+  // deposit and a few thousand on the wallet, it sizes off the wallet and never
+  // moves the account. The gate below is what keeps that true in play.
+  await freeDesk();
+  const walletCash = cash(), walletBank = st().bank.balance;
+  await act("stockBot", { on: 1 });
+  st().exchange.bot.streak = 0;
+  st().player.cash = 4000;
+  st().bank.balance = 5000000;
+  const walletOnly = ex().bot();
+  ok("the desk's equity is the wallet and its positions, not the bank balance",
+    Math.abs(walletOnly.equity - (st().player.cash + ex().value())) <= 1,
+    money(walletOnly.equity) + " equity with " + money(st().bank.balance) + " in the bank");
+  for (const l of ex().list()) {
+    const row = xr[l.id], base = l.base, n = row.hist.length;
+    row.p = base; row.prev = base;
+    row.hist = row.hist.map((_, i) => Math.round(base * (0.85 + 0.15 * (i / Math.max(1, n - 1))) * 100) / 100);
+    row.phase = "boom"; row.left = 600; row.newsAt = 0; row.newsDir = 0;
+  }
+  risingTide();
+  await advance(40);
+  const walletRun = ex().bot();
+  ok("the desk never moves a cent in or out of the bank while it trades",
+    st().bank.balance >= 5000000 && Math.abs(walletRun.equity - (st().player.cash + ex().value())) <= 1,
+    money(st().bank.balance) + " in the bank, " + money(walletRun.equity) + " desk equity");
+  await act("stockBot", { on: 0 });
+  await freeDesk();
+  st().player.cash = walletCash;
+  st().bank.balance = walletBank;
+
   // --------------------------------------------------------- the ten is a cap
   // Slots count positions now, not the entries waiting under the tape, so the
   // ten has to be held where a waiting entry becomes a position. Put the whole

@@ -1827,6 +1827,8 @@
     if (!b || !b.on) return;
     b.step = (b.step || 0) + 1;
     if (b.step % STOCK_BOT.every !== 0) return;
+    // The wallet and what the tape holds: the bank is never capital for the
+    // desk, so a fortune on deposit buys it nothing while it trades.
     var cash = s.player.cash, equity = s.player.cash + exchangeValue(s);
     var open = stockBotOpen(x);
     var ctx = stockBotContext(s, x, now);
@@ -6199,7 +6201,13 @@
       return { on: b.on };
     },
 
+    // The auto-desk is handed the wallet, not the bank: it can lose what it is
+    // trading, so it is not allowed to feed itself from the account while it
+    // runs. Moving money either way means switching it off first, which closes
+    // what it holds at the market and leaves nothing working under the tape.
     bankDeposit: function (s, a) {
+      var bx = exchangeOf(s);
+      if (bx.bot && bx.bot.on) fail("The auto-desk is trading. Switch it off before you pay money into the bank.");
       var b = bankOf(s);
       var amount = a.all ? Math.floor(s.player.cash) : Math.floor(a.amount || 0);
       if (!(amount > 0)) fail(a.all ? "You have no cash on you." : "Enter an amount to deposit.");
@@ -6212,6 +6220,8 @@
     },
 
     bankWithdraw: function (s, a) {
+      var bx = exchangeOf(s);
+      if (bx.bot && bx.bot.on) fail("The auto-desk is trading. Switch it off before you take money out of the bank.");
       var b = bankOf(s);
       var amount = a.all ? Math.floor(b.balance) : Math.floor(a.amount || 0);
       if (!(amount > 0)) fail(a.all ? "There is nothing in the account to take out." : "Enter an amount to withdraw.");

@@ -73,6 +73,23 @@ const cash = () => st().player.cash;
   r = await act("bankDeposit", { amount: cash() + 1 });
   ok("you cannot deposit cash you do not have", !!r.error, r.error);
 
+  // The desk trades the wallet only, so the bank is shut while it runs: money
+  // moves between wallet and account only once the bot is switched off.
+  w.__rift.exchange.bot();                       // the exchange state exists now
+  w.__rift.state.exchange.bot.on = true;
+  r = await act("bankDeposit", { amount: 100 });
+  ok("a deposit is refused while the auto-desk is trading",
+    !!r.error && /auto-desk/i.test(r.error), r.error);
+  r = await act("bankWithdraw", { amount: 100 });
+  ok("a withdrawal is refused while the auto-desk is trading",
+    !!r.error && /auto-desk/i.test(r.error), r.error);
+  w.__rift.state.exchange.bot.on = false;
+  const gateCash = cash(), gateBank = bank().balance;
+  r = await act("bankDeposit", { amount: 100 });
+  ok("switching the desk off reopens the bank",
+    !r.error && cash() === gateCash - 100 && bank().balance === gateBank + 100,
+    r.error || money(bank().balance - gateBank));
+
   ok("there is no savings account any more", bank().savings === undefined && !w.__rift.state.bank.savings,
     JSON.stringify(Object.keys(bank()).filter((k) => /sav/i.test(k))));
   ok("the savings actions are gone",

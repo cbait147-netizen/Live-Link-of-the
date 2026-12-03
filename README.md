@@ -816,7 +816,11 @@ pulled rather than filled if the book fills while it waits — and scales size
 down when the tape is wilder than usual. The tenth is what a slot may spend,
 not a reason to skip a name: a listing whose one share costs more than the tenth
 still gets that one share when the risk budget can carry the stop, which is what
-lets a modest wallet fill the ten instead of leaving the dear names unbought. Switching it off flattens the book: every position
+lets a modest wallet fill the ten instead of leaving the dear names unbought.
+It trades the cash on the wallet and nothing else: a balance at the bank is not
+buying power for the desk, and while the desk is running the bank refuses
+deposits and withdrawals, so money only moves between wallet and account with
+the switch off. Switching it off flattens the book: every position
 the desk opened is closed at the market, win or lose, its working orders come off
 the book and the cash is back on the wallet. Beside
 it, **Order history** opens a tab of every completed order — entry, exit,
