@@ -2256,7 +2256,7 @@
       streak: b.streak || 0, lossStreak: STOCK_BOT.lossStreak,
       trades: b.trades || 0, wins: b.wins || 0, used: b.used || {}, strats: b.strats || {}, last: b.last || null,
       lessons: b.lessons || {}, avgDown: b.avgDown || 0, firstFill: STOCK_BOT.firstFill, addAt: STOCK_BOT.addAt,
-      cash: s.player.cash, equity: Math.round(s.player.cash + exchangeValue(s)),
+      cash: stockTotalCash(s), equity: Math.round(s.player.cash + exchangeValue(s)),
       shortPl: shortPl, positions: positions, orders: orders
     };
   }
@@ -6763,6 +6763,10 @@
       // less any profit still open on a short. The panels draw with it so the
       // buttons and the action agree, and the headline cash stays live.
       cashOnHand: function () { return stockCashOnHand(state); },
+      // The total the header paints: the wallet plus the shares at the tape.
+      // The Exchange panel draws its "on you" figure with it, so the two
+      // screens answer the same question with the same number.
+      totalCash: function () { return stockTotalCash(state); },
       phases: STOCK_PHASES,
       riskGrades: STOCK_RISK,
       list: function () {
@@ -8018,7 +8022,7 @@
     var html = '<div class="row">' +
       '<div class="row-main">' +
         '<div class="row-title">Rift Exchange <span class="tag">' + list.length + " listings</span></div>" +
-        '<div class="row-meta">' + money(s.player.cash) + " on you \u00b7 " + money(Math.round(value)) +
+        '<div class="row-meta">' + money(xapi().totalCash()) + " on you \u00b7 " + money(Math.round(value)) +
           " in shares" + (shortPl ? " \u00b7 " + (shortPl >= 0 ? "+" : "\u2212") + money(Math.abs(Math.round(shortPl))) + " live on the shorts" : "") +
           " \u00b7 " + rising + " of " + list.length + " up on the last step.</div>" +
         '<div class="rift-pl-row">' +

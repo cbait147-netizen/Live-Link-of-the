@@ -200,6 +200,22 @@ const DESK = ["APLX", "MCRS", "GOGL", "AMZNX", "METO", "TSLO", "NVDO", "TSMX", "
     await wait(120);
     const rows = doc.querySelectorAll("#rift-bank-list .row");
     ok("the exchange paints a card for every listing", rows.length >= 15, String(rows.length));
+    // The panel's "on you" is the same total the header paints: the wallet plus
+    // the shares at the tape, and the auto-desk card's cash is that same figure.
+    const panelHeader = await headerOf();
+    const exRow = Array.from(doc.querySelectorAll("#rift-bank-list .row"))
+      .find((r) => /Rift Exchange/.test(r.textContent || ""));
+    const exMeta = exRow && exRow.querySelector(".row-meta");
+    ok("the exchange's 'on you' is the total cash the header paints",
+      !!exMeta && exMeta.textContent.indexOf(money(panelHeader.cash) + " on you") === 0 &&
+        Math.abs(panelHeader.cash - (panelHeader.wallet + ex().value())) <= 1 &&
+        ex().held(d1.id) > 0,
+      (exMeta && exMeta.textContent) + " vs " + money(panelHeader.cash) +
+        " (wallet " + money(panelHeader.wallet) + ")");
+    const botBox = doc.querySelector("#rift-bank-list .rift-bot-box");
+    ok("the auto-desk card's cash is that same total, not the raw wallet",
+      !!botBox && botBox.textContent.indexOf("Cash " + money(panelHeader.cash) + " \u00b7") !== -1,
+      (botBox && botBox.textContent.replace(/\s+/g, " ").trim()) + " vs " + money(panelHeader.cash));
     const svgs = doc.querySelectorAll("#rift-bank-list svg.rift-chart");
     ok("every card carries its own chart", svgs.length >= 14, String(svgs.length));
     ok("a card shows the ticker, the sector and the risk grade",

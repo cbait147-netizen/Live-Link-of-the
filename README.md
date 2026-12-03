@@ -867,7 +867,9 @@ they realised, and the history records the same money. The cash in the header
 is the total: the wallet plus what every long is worth at the tape now, so a
 holding moves money into shares rather than spending it, and a step of the tape
 moves the total by what it moves the shares — which is what the desk's Total P/L
-moves by. The wallet stays the money actually on you, and what may leave it is
+moves by. The Exchange panel's "on you" figure and the auto-desk card's cash
+line are painted from that same total, not the raw wallet. The wallet stays the
+money actually on you, and what may leave it is
 the wallet less any profit still riding on a short that has to be bought back
 first.
 
