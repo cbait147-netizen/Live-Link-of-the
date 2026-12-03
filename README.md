@@ -850,9 +850,11 @@ the desk's flat 1% commission each way — half the 2% rate a by-hand order
 pays — rounded to the cent, where one bought by hand pays that listing's own
 rate. The desk card shows the budget, the
 heat in use and the slots left, and the sweep in `sim/botsweep.js` scores it on
-a seeded tape: three seeds of two hours went from 6.2% return at a 4.0%
-drawdown before these changes to 27.5% at 6.5% with the 1% budget. Every knob
-above is a field on the auto-desk's config, so the sweep can re-price them.
+a seeded tape: three seeds of two hours on the shipped config — ten slots, a
+tenth of equity a position, 1% a side — averaged 68.4% return (54.5–78.8%) at a
+2.5% worst drawdown. That is a simulator reading on a generous, seeded tape,
+not a promise; every knob above is a field on the auto-desk's config, so
+`--configs` can re-price them and the same seeds will re-score the result.
 Every close — a button, a by-hand sale, a working order or the desk — is written to
 the history with who did it.
 
