@@ -3131,6 +3131,14 @@
     return s.bank;
   }
 
+  // The auto-desk trades the wallet and nothing else: while it runs the bank is
+  // shut in both directions, so every action that moves money through the
+  // account refuses and the page draws its controls disabled.
+  function bankBotOn(s) { return !!(s.exchange && s.exchange.bot && s.exchange.bot.on); }
+  function bankMoveGate(s) {
+    if (bankBotOn(s)) fail("The auto-desk is trading. Switch it off before you move money in or out of the bank.");
+  }
+
   function bankOf(s) {
     if (!s.bank) return bankInit(s);
     var b = s.bank;
@@ -6206,8 +6214,7 @@
     // runs. Moving money either way means switching it off first, which closes
     // what it holds at the market and leaves nothing working under the tape.
     bankDeposit: function (s, a) {
-      var bx = exchangeOf(s);
-      if (bx.bot && bx.bot.on) fail("The auto-desk is trading. Switch it off before you pay money into the bank.");
+      bankMoveGate(s);
       var b = bankOf(s);
       var amount = a.all ? Math.floor(s.player.cash) : Math.floor(a.amount || 0);
       if (!(amount > 0)) fail(a.all ? "You have no cash on you." : "Enter an amount to deposit.");
@@ -6220,8 +6227,7 @@
     },
 
     bankWithdraw: function (s, a) {
-      var bx = exchangeOf(s);
-      if (bx.bot && bx.bot.on) fail("The auto-desk is trading. Switch it off before you take money out of the bank.");
+      bankMoveGate(s);
       var b = bankOf(s);
       var amount = a.all ? Math.floor(b.balance) : Math.floor(a.amount || 0);
       if (!(amount > 0)) fail(a.all ? "There is nothing in the account to take out." : "Enter an amount to withdraw.");
@@ -6234,6 +6240,7 @@
     },
 
     bankTransfer: function (s, a) {
+      bankMoveGate(s);
       var b = bankOf(s);
       var amount = Math.floor(a.amount || 0);
       if (!(amount > 0)) fail("Enter an amount to send.");
@@ -6256,6 +6263,7 @@
     },
 
     bankTakeLoan: function (s, a) {
+      bankMoveGate(s);
       var b = bankOf(s);
       var amount = Math.floor(a.amount || 0);
       var weeks = Number(a.weeks || 0);
@@ -6280,6 +6288,7 @@
     },
 
     bankRepayLoan: function (s, a) {
+      bankMoveGate(s);
       var b = bankOf(s), loan = null;
       for (var i = 0; i < b.loans.length; i++) if (b.loans[i].id === a.loanId) loan = b.loans[i];
       if (!loan) fail("That loan is already settled.");
@@ -6306,6 +6315,7 @@
     },
 
     bankInvest: function (s, a) {
+      bankMoveGate(s);
       var b = bankOf(s);
       var plan = bankPlan(a.plan);
       if (!plan) fail("Unknown plan.");
@@ -6325,6 +6335,7 @@
     },
 
     bankDivest: function (s, a) {
+      bankMoveGate(s);
       var b = bankOf(s), pos = null;
       for (var i = 0; i < b.positions.length; i++) if (b.positions[i].id === a.positionId) pos = b.positions[i];
       if (!pos) fail("That holding is gone.");
@@ -7225,12 +7236,16 @@
     return "in " + (d ? d + "d " : "") + (d || h ? h + "h " : "") + m + "m " + sec + "s";
   }
 
+  // The bank page runs in its own closure, so it reads the desk's switch off the
+  // state it is handed: the city's helper is not in scope here.
+  function bankDeskOn(s) { return !!(s && s.exchange && s.exchange.bot && s.exchange.bot.on); }
+
   function accountTab(s) {
     var b = s.bank, bal = b.balance;
     // The desk trades the wallet only, so while it runs the account controls
     // read as shut: the buttons come back disabled with a line saying why,
     // rather than taking the click and failing at the desk afterwards.
-    var botOn = !!(s.exchange && s.exchange.bot && s.exchange.bot.on);
+    var botOn = bankDeskOn(s);
     var shut = botOn ? " disabled" : "";
     var shutWhy = botOn ? ' title="Switch the auto-desk off first."' : "";
     var daily = (api() && api().accountDaily) || 0.0004;
@@ -7266,6 +7281,9 @@
 
   function transferTab(s) {
     var b = s.bank, people = (api() && api().people()) || [];
+    var botOn = bankDeskOn(s);
+    var shut = botOn ? " disabled" : "";
+    var shutWhy = botOn ? ' title="Switch the auto-desk off first."' : "";
     var opts = "";
     for (var i = 0; i < people.length; i++) opts += '<option value="' + esc(people[i]) + '"></option>';
     var html = '<datalist id="rift-bank-people">' + opts + "</datalist>" +
@@ -7276,9 +7294,10 @@
             + money(b.balance) + " available.</div>" +
         "</div>" +
         '<div class="row-side">' +
+          (botOn ? '<div class="rift-lock">Auto-desk is on — switch it off first.</div>' : "") +
           '<input class="input rift-num" type="text" data-field="to" list="rift-bank-people" placeholder="Player name" aria-label="Recipient">' +
           '<input class="input rift-num" type="number" min="1" step="1" data-field="amount" placeholder="Amount" aria-label="Amount">' +
-          '<button class="btn btn-sm btn-gold" data-act="bankTransfer">Send</button>' +
+          '<button class="btn btn-sm btn-gold" data-act="bankTransfer"' + shut + shutWhy + ">Send</button>" +
         "</div>" +
       "</div>";
 
@@ -7305,7 +7324,11 @@
   function loansTab(s) {
     var b = s.bank, a = api();
     var limit = a ? a.limit() : 0, rate = a ? a.rate() : 0, arrears = a ? a.arrears() : 0;
-    var html = '<div class="row">' +
+    var botOn = bankDeskOn(s);
+    var shut = botOn ? " disabled" : "";
+    var shutWhy = botOn ? ' title="Switch the auto-desk off first."' : "";
+    var html = (botOn ? '<div class="rift-lock">Auto-desk is on — switch it off first.</div>' : "") +
+      '<div class="row">' +
       '<div class="row-main">' +
         '<div class="row-title">Borrow from the bank</div>' +
         '<div class="row-meta">Credit score ' + b.score + " · limit " + money(limit) + " · " + pct(rate) +
@@ -7318,7 +7341,7 @@
           '<option value="12" selected>12 weeks</option>' +
           '<option value="26">26 weeks</option>' +
         "</select>" +
-        '<button class="btn btn-sm btn-gold" data-act="bankTakeLoan">Borrow</button>' +
+        '<button class="btn btn-sm btn-gold" data-act="bankTakeLoan"' + shut + shutWhy + ">Borrow</button>" +
       "</div>" +
     "</div>";
 
@@ -7350,8 +7373,8 @@
             " · " + l.weeks + "-week term</div>" +
         "</div>" +
         '<div class="row-side">' +
-          '<button class="btn btn-sm btn-ghost" data-act="bankRepayLoan" data-loan="' + esc(l.id) + '" data-amount="' + l.payment + '">Pay a week · ' + short(l.payment) + "</button>" +
-          '<button class="btn btn-sm btn-gold" data-act="bankRepayLoan" data-loan="' + esc(l.id) + '" data-amount="' + Math.round(l.balance) + '">Pay off · ' + short(l.balance) + "</button>" +
+          '<button class="btn btn-sm btn-ghost" data-act="bankRepayLoan" data-loan="' + esc(l.id) + '" data-amount="' + l.payment + '"' + shut + shutWhy + '>Pay a week · ' + short(l.payment) + "</button>" +
+          '<button class="btn btn-sm btn-gold" data-act="bankRepayLoan" data-loan="' + esc(l.id) + '" data-amount="' + Math.round(l.balance) + '"' + shut + shutWhy + '>Pay off · ' + short(l.balance) + "</button>" +
         "</div>" +
       "</div>";
     }
@@ -7374,7 +7397,10 @@
   function investTab(s) {
     var b = s.bank, a = api();
     if (!a) return "";
-    var plans = a.plans, html = "";
+    var botOn = bankDeskOn(s);
+    var shut = botOn ? " disabled" : "";
+    var shutWhy = botOn ? ' title="Switch the auto-desk off first."' : "";
+    var plans = a.plans, html = (botOn ? '<div class="rift-lock">Auto-desk is on — switch it off first.</div>' : "");
     for (var i = 0; i < plans.length; i++) {
       var p = plans[i];
       var terms = [p.lock + "-week lock", pct(p.weekly) + " a week", apr(p.weekly)];
@@ -7386,7 +7412,7 @@
         "</div>" +
         '<div class="row-side">' +
           '<input class="input rift-num" type="number" min="1000" step="500" data-field="amount" placeholder="Amount" aria-label="Amount for ' + esc(p.name) + '">' +
-          '<button class="btn btn-sm btn-gold" data-act="bankInvest" data-plan="' + p.id + '">' + esc(p.verb) + "</button>" +
+          '<button class="btn btn-sm btn-gold" data-act="bankInvest" data-plan="' + p.id + '"' + shut + shutWhy + ">" + esc(p.verb) + "</button>" +
         "</div>" +
       "</div>";
     }
@@ -7410,7 +7436,7 @@
           '<div class="row-meta">' + money(pos.principal) + " locked in · " + status + "</div>" +
         "</div>" +
         '<div class="row-side">' +
-          '<button class="btn btn-sm btn-ghost" data-act="bankDivest" data-pos="' + esc(pos.id) + '">' +
+          '<button class="btn btn-sm btn-ghost" data-act="bankDivest" data-pos="' + esc(pos.id) + '"' + shut + shutWhy + '>' +
             "Break early · " + short(Math.round(pos.principal * (1 - 0.02))) +
           "</button>" +
         "</div>" +
@@ -7795,7 +7821,8 @@
       "  border:1px solid rgba(92,200,176,.3);border-radius:10px;background:rgba(92,200,176,.07);}",
       "#rift-bank .rift-sum strong{display:block;font-family:'Barlow Condensed',sans-serif;font-size:18px;color:#bff0e2;}",
       "#rift-bank .rift-num{width:112px;padding:6px 8px;font-size:13px;}",
-      "#rift-bank .rift-lock{flex-basis:100%;order:-1;font-size:11px;letter-spacing:.02em;color:#ffd28a;}",
+      "#rift-bank .rift-lock{margin:0 0 8px;font-size:11px;letter-spacing:.02em;color:#ffd28a;}",
+      "#rift-bank .row-side .rift-lock{flex-basis:100%;order:-1;margin:0;}",
       "#rift-bank select.rift-num{width:112px;}",
       "#rift-bank .row{padding:11px 0;gap:10px;}",
       "#rift-bank .row-side{gap:6px;flex-wrap:wrap;}",

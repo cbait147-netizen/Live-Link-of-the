@@ -83,6 +83,15 @@ const cash = () => st().player.cash;
   r = await act("bankWithdraw", { amount: 100 });
   ok("a withdrawal is refused while the auto-desk is trading",
     !!r.error && /auto-desk/i.test(r.error), r.error);
+  for (const [what, call] of [
+    ["a transfer", () => act("bankTransfer", { to: "Nobody Atall", amount: 100 })],
+    ["a new loan", () => act("bankTakeLoan", { amount: 5000, weeks: 4 })],
+    ["a term plan", () => act("bankInvest", { plan: "term", amount: 5000 })]
+  ]) {
+    const g = await call();
+    ok(what + " is refused while the auto-desk is trading",
+      !!g.error && /auto-desk/i.test(g.error), g.error);
+  }
   w.__rift.state.exchange.bot.on = false;
   const gateCash = cash(), gateBank = bank().balance;
   r = await act("bankDeposit", { amount: 100 });
@@ -455,6 +464,42 @@ const cash = () => st().player.cash;
   ok("the controls come back when the desk is switched off",
     plain("bankDeposit").concat(plain("bankWithdraw")).every((btn) => !btn.disabled) &&
       !doc.querySelector("#rift-bank-list .rift-lock"), acctBtns().map(label).join(" \u00b7 "));
+
+  // The whole page is shut, not just the account tab: a transfer, a loan, a
+  // repayment and a term plan all move money through the account, so every one
+  // of those buttons is disabled with the same line while the desk trades.
+  const showTab = async (name) => {
+    const btn = doc.querySelector('#rift-bank-tabs [data-tab="' + name + '"]');
+    if (btn) { btn.dispatchEvent(new w.MouseEvent("click", { bubbles: true })); await wait(220); }
+  };
+  const lockText = () => ((doc.querySelector("#rift-bank-list .rift-lock") || {}).textContent || "");
+  const btnsFor = (sel) => Array.from(doc.querySelectorAll("#rift-bank-list " + sel));
+  await act("stockBot", { on: 1 });
+  await showTab("transfer");
+  const sendBtn = doc.querySelector('#rift-bank-list [data-act="bankTransfer"]');
+  ok("the Send money button is shut while the auto-desk trades",
+    !!sendBtn && sendBtn.disabled, sendBtn && label(sendBtn));
+  ok("the transfer tab carries the switch-it-off line", /switch it off first/i.test(lockText()), lockText().trim());
+  await showTab("loans");
+  const loanBtns = btnsFor('[data-act="bankTakeLoan"], [data-act="bankRepayLoan"]');
+  ok("the Borrow button and any repayment buttons are shut while the auto-desk trades",
+    loanBtns.length >= 1 && loanBtns.every((btn) => btn.disabled), loanBtns.map(label).join(" \u00b7 "));
+  ok("the loans tab carries the switch-it-off line", /switch it off first/i.test(lockText()), lockText().trim());
+  const repayTry = await act("bankRepayLoan", { loanId: (bank().loans[0] || {}).id, amount: 100 });
+  ok("a loan payment called anyway is refused", !!repayTry.error && /auto-desk/i.test(repayTry.error), repayTry.error);
+  await showTab("invest");
+  const planBtns = btnsFor('[data-act="bankInvest"], [data-act="bankDivest"]');
+  ok("term plans and breaking one early are shut while the auto-desk trades",
+    planBtns.length >= 2 && planBtns.every((btn) => btn.disabled), planBtns.map(label).join(" \u00b7 "));
+  ok("the invest tab carries the switch-it-off line", /switch it off first/i.test(lockText()), lockText().trim());
+  const divestTry = await act("bankDivest", { positionId: (bank().positions[0] || {}).id });
+  ok("breaking a plan called anyway is refused", !!divestTry.error && /auto-desk/i.test(divestTry.error), divestTry.error);
+  await act("stockBot", { on: 0 });
+  await showTab("loans");
+  ok("the loan controls come back when the desk is switched off",
+    btnsFor('[data-act="bankTakeLoan"], [data-act="bankRepayLoan"]').every((btn) => !btn.disabled) && !lockText(),
+    btnsFor('[data-act="bankTakeLoan"], [data-act="bankRepayLoan"]').map(label).join(" \u00b7 "));
+  await showTab("account");
   ok("the account tab says what the balance earns a day",
     saverText.indexOf((daily * 100).toFixed(2) + "% a day") !== -1 &&
       saverText.indexOf("+" + cash0(Math.round(bank().balance * daily))) !== -1,

@@ -818,10 +818,11 @@ not a reason to skip a name: a listing whose one share costs more than the tenth
 still gets that one share when the risk budget can carry the stop, which is what
 lets a modest wallet fill the ten instead of leaving the dear names unbought.
 It trades the cash on the wallet and nothing else: a balance at the bank is not
-buying power for the desk, and while the desk is running the bank refuses
-deposits and withdrawals — the account tab comes back with those buttons shut
-and a line saying to switch the desk off first — so money only moves between
-wallet and account with the switch off. Switching it off flattens the book: every position
+buying power for the desk, and while the desk is running the bank is shut: the
+bank page comes back with every money-moving control disabled — deposit,
+withdraw, transfers, loans and repayments, term plans and breaking one early —
+under a small line saying to switch the desk off first, and the actions refuse
+the call too. Money only moves between wallet and account with the switch off. Switching it off flattens the book: every position
 the desk opened is closed at the market, win or lose, its working orders come off
 the book and the cash is back on the wallet. Beside
 it, **Order history** opens a tab of every completed order — entry, exit,
