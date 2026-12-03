@@ -1015,6 +1015,7 @@
   var STOCK_PHASE_K = 1 / STOCK_DRIFT_K;
   var STOCK_MAX_ORDER = 100000;   // shares the desk fills in one order
   var STOCK_FEE = 0.02;           // the desk's default commission, charged each way
+  var STOCK_BOT_FEE = STOCK_FEE / 2;  // a position the auto-desk opened pays half that
 
   // The four phases a listing cycles through, and the drift each one gives a
   // house of a given risk grade. A boom lifts everything; a dip hurts the wild
@@ -1303,10 +1304,10 @@
   };
   var STOCK_BOT = {
     fast: 30, slow: 80, every: 30,  // slow averages and one pass every 30 steps
-    size: 0.25,                     // most of the book one position may take
+    size: 0.09,                     // most of the book one position may take: a tenth, fees counted
     maxPositions: 10,
     // A one-second tape's average move is a fifth of a percent, so an ATR-sized
-    // stop would sit inside the noise while the round trip costs about four
+    // stop would sit inside the noise while the round trip costs about two
     // percent. The desk therefore risks at least eight percent of the price,
     // takes profit at thirty-five, and trails the stop behind the best price
     // the trade has seen, which keeps the winners big enough to pay the
@@ -1315,14 +1316,15 @@
     targetPct: 0.35, breakPct: 0.004,
     // Risk controls. Size comes from the stop, not from a round number: a
     // trade carries a fixed slice of equity of risk, so a wild name takes a
-    // smaller position than a quiet one for the same money at stake. The whole
-    // book stays inside a heat cap, a theme may hold at most two positions
-    // (sized down for the correlation), and three straight losses halve the
-    // size until the desk wins one back.
-    riskPerTrade: 0.01, heatCap: 0.04,
+    // smaller position than a quiet one for the same money at stake. The heat
+    // cap is the slot count times the per-trade budget, so ten positions can
+    // sit on the book at once; a theme may hold at most two positions (sized
+    // down for the correlation), and three straight losses halve the size
+    // until the desk wins one back.
+    riskPerTrade: 0.01, heatCap: 0.10,
     groupMax: 2, groupRho: 0.6,
     lossStreak: 3, throttle: 0.5,
-    // A name that has just been closed is left alone for a while: at two
+    // A name that has just been closed is left alone for a while: even at a
     // percent a side the commission is the biggest cost the desk pays, and
     // re-entering the same whipsaw is how a trend system bleeds to death.
     coolMs: 10 * 60 * 1000,
@@ -1389,10 +1391,10 @@
     return n;
   }
 
-  // The commission a position pays each way: the desk's flat two percent when
+  // The commission a position pays each way: half the desk's two percent when
   // the auto-desk opened it, the listing's own rate when it was bought by hand.
   // Either way it comes off the notional and is rounded to the cent.
-  function stockFeeRate(d, by) { return by === "bot" ? STOCK_FEE : ((d && d.fee) || STOCK_FEE); }
+  function stockFeeRate(d, by) { return by === "bot" ? STOCK_BOT_FEE : ((d && d.fee) || STOCK_FEE); }
   function stockFeeOn(d, gross, by) { return Math.round(gross * stockFeeRate(d, by) * 100) / 100; }
   function cents2(n) { return Math.round((n || 0) * 100) / 100; }
 
@@ -7563,7 +7565,7 @@
       '<div class="rift-bot-sec">Positions \u00b7 after commission</div>' + rows +
       '<div class="rift-bot-sec">Working orders</div>' + orders +
       (b.last ? '<div class="rift-bot-line muted small">Last: ' + esc(b.last.text) + "</div>" : "") +
-      '<div class="rift-bot-line muted small">Eight rules share the book, each labelled on the trade: trend (a running-hot phase long, a sliding one short, 30-step average over the 80), breakout (a new 40-step high or low with momentum behind it), momentum (the strongest or weakest names over sixty steps get the slot first), swing (a pullback to the middle of the range inside a run), news (a headline shock traded to a new extreme, not faded), mean reversion (a tenth off the 20-step mean in a quiet market, back to the mean), pairs (a 3\u03c3 spread between same-risk houses keeps the desk off the rich leg and out of the cheap one) and carry (more size in the top yield near a payout, and no short into one). A stop just beyond the tape opens a trade, a trailed stop and a 35% take-profit close it, and it risks at least 8% of the price because a round trip costs about 4% in commission.</div>' +
+      '<div class="rift-bot-line muted small">Eight rules share the book, each labelled on the trade: trend (a running-hot phase long, a sliding one short, 30-step average over the 80), breakout (a new 40-step high or low with momentum behind it), momentum (the strongest or weakest names over sixty steps get the slot first), swing (a pullback to the middle of the range inside a run), news (a headline shock traded to a new extreme, not faded), mean reversion (a tenth off the 20-step mean in a quiet market, back to the mean), pairs (a 3\u03c3 spread between same-risk houses keeps the desk off the rich leg and out of the cheap one) and carry (more size in the top yield near a payout, and no short into one). A stop just beyond the tape opens a trade, a trailed stop and a 35% take-profit close it, and it risks at least 8% of the price because a round trip costs about 2% in commission.</div>' +
     "</div>";
   }
 
