@@ -870,13 +870,16 @@ pays — rounded to the cent, where one bought by hand pays that listing's own
 rate. The desk card shows the budget, the
 heat in use and the slots left, and the sweep in `sim/botsweep.js` scores it on
 a seeded tape: eight seeds of two hours on the shipped config — ten positions, a
-tenth of equity a position, 1% a side — averaged 72.3% return (median 70.7%,
-worst seed 50.4%) at a 1.9% median drawdown and a 3.4% worst one. The same desk
-entering once at full size with no lesson book scored a median 104.9% and a 5.2%
-worst drawdown on those seeds, so the pair costs about a third of the return and
-buys the tail: the worst drawdown across the eight halves. The first bite sets
-that trade — 0.6 scores a median 53.8% at a 1.6% drawdown, 0.8 a 77.6% at 1.9%
-with ten more losing closes in 468 — which is why 0.75 is the shipped value. That is a simulator reading on a generous, seeded tape,
+tenth of equity a position, 1% a side — averaged 74.2% return (median 77.2%,
+worst seed 39.9%) at a 2.5% median drawdown and a 6.6% worst one. Every config on
+a seed walks the identical tape — the sweep freezes the clock before the reset, so
+a rerun reports the same numbers — and the same desk entering once at full size
+scored a median 100.8% and a 4.6% worst drawdown on those seeds: the second bite
+costs about a quarter of the return, buys the median drawdown (2.5% against 3.1%)
+and gives back the tail (6.6% against 4.6%). The first bite sets that trade — 0.6
+scores a median 60.6% at a 2.0% drawdown, 0.8 an 83.1% at 2.6% — so 0.75 stays
+the shipped value: return per unit of drawdown is flat between the two (31.4
+against 31.7) and its first bite is the cheaper one. That is a simulator reading on a generous, seeded tape,
 not a promise; every knob above is a field on the auto-desk's config, so
 `--configs` can re-price them and the same seeds will re-score the result.
 Every close — a button, a by-hand sale, a working order or the desk — is written to
@@ -887,13 +890,17 @@ trade and the tape it was made on — calm, normal or wild, read off the ATR —
 the losses are what it learns from: three losses in a row on the same rule and tape
 with no win since put that book to bed for fifteen minutes, so no entry comes
 from it while it is cold; one win wakes it again. On the same eight seeds the
-book is worth about eight points of median return and a third of the median
-drawdown at the shipped size — 70.7% against 62.8%, 1.9% against 2.9% with it
-switched off — and it does that by trading less, not by calling better: 463
-closes against 480 and the same third of them losing. A colder book that sits
-out after only two losses and for three quarters of an hour was measured too,
-and it scored worse than no book at all, which is why three losses and a
-quarter of an hour are the shipped numbers. Two losses on a quiet tape do
+book is worth about seventeen points of median return at the shipped size —
+77.2% against 60.0% with it switched off — and it calls better as much as it
+trades: 201 losing closes out of 471 against 207 out of 473, 57.3% winners
+against 56.2%. It does not buy a smaller drawdown: the median is 2.5% against
+2.3% and the worst 6.6% against 3.6%, so on these seeds the extra return comes
+with a deeper tail rather than a shallower one. A colder book that sits out
+after only two losses and for three quarters of an hour was measured too: 68.2%
+median at a 2.7% median drawdown, 173 losing closes and the best worst seed of
+the three (51.6%), so it sits between the shipped book and no book at all — less
+return, a much tidier tail — which is why three losses and a quarter of an hour
+are the shipped numbers. Two losses on a quiet tape do
 not stop the same rule trading a wild one, which is the point of keying the lesson
 to the tape and not to the rule alone. The panel's "What it has learned" section
 lists each book with its wins, losses and whether it is sitting out, and the desk
@@ -902,7 +909,8 @@ reports how many times it has averaged in.
 An entry is filled in two bites, which is the one form of averaging down that
 leaves the risk budget intact. The first fill is 75% of the sized position and the
 stop is set for the whole planned position at once; if the price then falls to
-half the distance to that stop, the desk buys the rest under the same stop — capped
+half the distance to that stop, the desk buys the rest under the same stop, and a
+short adds the same way when the price rises half the distance to its stop — capped
 by the trade's leftover risk budget, by the heat the book has free, by the
 tenth-of-equity slot and by the first fill, so the add can never be bigger than
 the bite that opened the trade, and the stop is never widened to make room. The
@@ -1037,6 +1045,8 @@ npm run sim          # 90 days x 4 logins, plus the exploit probes, then the rep
   drawdown cannot hide between samples, and net P/L per rule. `--configs`
   takes `label=size:0.2,maxPositions:4` pairs and `--seeds` the tape seeds;
   everything else (hours, sample seconds, start cash, shim path) is a flag too.
+  The clock is frozen before the reset, so a seed walks the same tape on every
+  run and every config in it is compared on the same prices.
 
 ```bash
 node sim/botsweep.js --seeds 1,2,3,4,5 --hours 6 --sample 60

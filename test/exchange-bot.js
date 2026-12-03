@@ -707,6 +707,78 @@ const act = async (action, extra) => {
   await freeDesk();
   await act("grantCash");
 
+  // ---------------------------------- planned averaging down, short side
+  // The mirror image: a short is opened in part and the rest of its size waits
+  // above the sale, under the stop the trade was opened with. Averaging up can
+  // no more widen the stop or spend past the budget than averaging down can.
+  await freeDesk();
+  await act("grantCash");
+  st().player.cash = 50000;
+  await act("stockBot", { on: 1 });
+  st().exchange.bot.streak = 0;
+  const realRandomS = w.Math.random;
+  w.Math.random = () => 0.5;
+  const exoS = st().exchange;
+  exoS.mkt = 0; exoS.tide = -0.0001; exoS.themes = {}; exoS.themeTide = {};
+  const dialS = (id, spike) => {
+    const row = xr[id], base = s().find((l) => l.id === id).base, n = row.hist.length;
+    row.hist = row.hist.map((_, i) => (spike && i >= n - 3) ? Math.round(base * 1.15 * 100) / 100 : base);
+    row.p = Math.round(base * (spike ? 1.15 : 1) * 100) / 100;
+    row.prev = row.p;
+    row.phase = "accumulation"; row.left = 600; row.newsAt = 0; row.newsDir = 0;
+  };
+  // A cheap name keeps the slot's slice wide enough for the add to be affordable;
+  // the rule is the same one the expensive names follow.
+  const shortId = s().slice().sort((a, b) => a.base - b.base)[0].id;
+  s().forEach((l) => dialS(l.id, false));
+  dialS(shortId, true);
+  st().exchange.bot.step = cfg.every - 1;
+  await advance(1);
+  const shortBook = () => st().exchange.shorts[shortId];
+  const firstShort = ex().shorted(shortId);
+  const planS = shortBook() && shortBook().plan;
+  ok("a new short is entered in part, with the rest of its size planned",
+    firstShort > 0 && !!planS && planS.added === 0 &&
+      firstShort <= Math.max(1, Math.floor(planS.qty * cfg.firstFill)),
+    firstShort + " of a planned " + (planS && planS.qty));
+  ok("the short's planned add waits between the sale and the stop",
+    !!planS && planS.addAt > planS.entry0 && planS.addAt < shortBook().stop0,
+    planS && money(planS.addAt) + " add, " + money(shortBook().stop0) + " stop, " + money(planS.entry0) + " sale");
+  const entryS = planS.entry0, stopS = shortBook().stop0, budgetS = planS.budget;
+  const rowS = xr[shortId];
+  // One pass at the sale price puts the bracket on the book, so the add can be
+  // measured against the stop it was really sitting under.
+  st().exchange.bot.step = cfg.every - 1;
+  await advance(1);
+  const coverOrder0 = ex().bot().orders.find((o) => o.by === "bot" && o.stock === shortId && o.type === "buy_stop" && o.cover);
+  const coverBefore = coverOrder0 ? coverOrder0.price : null;
+  rowS.p = Math.round(planS.addAt * 1.002 * 100) / 100;
+  st().exchange.bot.step = cfg.every - 1;
+  await advance(1);
+  const addedQtyS = ex().shorted(shortId), shortAfter = shortBook();
+  ok("the desk adds to a losing short at the planned level",
+    addedQtyS > firstShort && !!shortAfter && shortAfter.plan.added === 1,
+    firstShort + " -> " + addedQtyS + " shares short");
+  ok("the add raises the average sale price under the same stop",
+    !!shortAfter && shortAfter.entry > entryS && shortAfter.stop0 === stopS,
+    shortAfter && money(shortAfter.entry) + " average, stop still " + money(shortAfter.stop0));
+  const coverS = ex().bot().orders.find((o) => o.by === "bot" && o.stock === shortId && o.type === "buy_stop" && o.cover);
+  ok("the short's add never widens the stop, and the stop covers the whole position",
+    !!coverS && coverS.qty === addedQtyS && coverS.price <= coverBefore && coverS.price <= stopS + 0.02,
+    coverS && coverS.qty + " at " + money(coverS.price) + ", was " + money(coverBefore || 0) + ", planned " + money(stopS));
+  const riskUsedS = Math.abs(stopS - entryS) * firstShort + Math.abs(stopS - rowS.p) * (addedQtyS - firstShort);
+  ok("the added short still risks no more than the trade's budget",
+    riskUsedS <= budgetS + 1, money(riskUsedS) + " of " + money(budgetS));
+  rowS.p = Math.round(planS.addAt * 1.003 * 100) / 100;
+  st().exchange.bot.step = cfg.every - 1;
+  await advance(1);
+  ok("one add is all the short's plan allows", ex().shorted(shortId) === addedQtyS,
+    ex().shorted(shortId) + " shares short");
+  w.Math.random = realRandomS;
+  await act("stockBot", { on: 0 });
+  await freeDesk();
+  await act("grantCash");
+
   // --------------------------------------------------------- the ten is a cap
   // Slots count positions now, not the entries waiting under the tape, so the
   // ten has to be held where a waiting entry becomes a position. Put the whole

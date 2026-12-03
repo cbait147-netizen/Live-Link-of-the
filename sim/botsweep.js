@@ -10,7 +10,10 @@
  *     --configs "12/3=size:0.12,maxPositions:3;20/4=size:0.2,maxPositions:4"
  *
  * Every config in a run faces the identical tape for a seed: the same seeded
- * Math.random, the same $100M book, the same clean exchange and warm-up.
+ * Math.random, the same $100M book, the same clean exchange and warm-up. The
+ * clock is frozen before the reset too, so the tape's step count comes from the
+ * steps asked for rather than from how long the reset took on this run: two wire
+ * runs of the same seeds report the same numbers.
  * Options: --seeds, --hours, --sample (seconds between equity samples),
  * --start (cash), --shim (path to a shim to test), --json (machine output).
  */
@@ -79,14 +82,20 @@ async function run(config, seed) {
     return res.json();
   };
 
+  // The tape steps on Date.now, so the clock is frozen before the reset: the
+  // tape starts at exactly the instant the sweep steps from, and a run's step
+  // count is the steps asked for rather than however much wall time the reset
+  // happened to take. Freezing it afterwards left the first step to land a
+  // step or two off, which was enough to walk a different tape on a rerun.
+  let clock = w.Date.now();
+  w.Date.now = () => clock;
+
   await act("reset");
   await act("rename", { name: "Sweep" });
   w.__rift.state.player.cash = START_CASH;
   w.__rift.state.exchange = undefined;
   await act("refresh");
 
-  let clock = w.Date.now();
-  w.Date.now = () => clock;
   const ex = () => w.__rift.exchange;
   const cash = () => w.__rift.state.player.cash;
   const mark = () => cash() + ex().value();
@@ -116,6 +125,9 @@ async function run(config, seed) {
   const bot = ex().bot();
   const end = mark();
   const trades = ex().history();
+  // The window's animation loop outlives the run; left open it keeps the
+  // process alive after the rows are printed.
+  dom.window.close();
   return {
     config: config.label,
     seed: seed,
@@ -154,7 +166,7 @@ async function run(config, seed) {
   }
   if (JSON_OUT) {
     console.log(JSON.stringify(rows, null, 2));
-    return;
+    process.exit(0);
   }
   // averages per config
   const by = {};

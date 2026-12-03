@@ -1372,9 +1372,13 @@
   // ATR must not size the trade as if it could: sizing off a stop that cannot
   // happen is what shrank an expensive name to nothing on a modest account,
   // while the risk actually taken at the bracket's stop was unchanged.
-  function stockBotRisk(row, hist) {
-    var wide = Math.max(row.p * STOCK_BOT.minRiskPct, stockAtrPct(hist, 14) * row.p * STOCK_BOT.stopAtr);
-    return Math.min(wide, row.p * STOCK_BOT.stopPct);
+  function stockBotRisk(row, hist, at) {
+    // `at` prices the risk at another print than the latest one. The add gate
+    // asks for the risk at the trade's own entry, so a price that has drifted
+    // toward the add level is not mistaken for a tape that has widened.
+    var p = at > 0 ? at : row.p;
+    var wide = Math.max(p * STOCK_BOT.minRiskPct, stockAtrPct(hist, 14) * p * STOCK_BOT.stopAtr);
+    return Math.min(wide, p * STOCK_BOT.stopPct);
   }
 
   // Open risk on the book: every position's size times the distance to its
@@ -1985,8 +1989,15 @@
         // planned, under the stop it was opened with. The stop has to still be
         // the one the trade was planned around — if the tape has widened it,
         // the add would risk more than the budget allows, so it is not taken.
+        // That risk is priced at the entry, not at the add level, so a price
+        // drifting toward the add is not read as a wider tape, and a tenth of
+        // the planned distance is allowed for the ATR moving a few cents
+        // since. Priced at the add level alone, the short side could never
+        // add: its add sits above the sale, and the price scaling by itself
+        // pushed the recomputed stop past the plan.
+        var riskL = stockBotRisk(row, hist, longH.cost / heldQty);
         if (longH.plan && !longH.plan.added && row.p <= longH.plan.addAt && row.p > longH.stop0 &&
-            stockBotStop(kind, "long", longH.cost / heldQty, longH.peak, stockBotRisk(row, hist), null) >= longH.stop0 - 0.02) {
+            stockBotStop(kind, "long", longH.cost / heldQty, longH.peak, riskL, null) >= longH.stop0 - longH.risk0 * 0.1) {
           var addQtyL = stockBotAddQty(x, d, row, longH, "long", equity);
           if (addQtyL > 0) {
             var addL = stockLongBuy(s, d, row, addQtyL, "adding at " + fmt(longH.plan.addAt), "bot");
@@ -2023,9 +2034,11 @@
           continue;
         }
         // The same planned add on the short side: sold again at the planned
-        // level above the entry, under the stop the trade was opened with.
+        // level above the entry, under the stop the trade was opened with, and
+        // held to the same one-tenth allowance on the tape's own ATR.
+        var riskS = stockBotRisk(row, hist, sh.entry);
         if (sh.plan && !sh.plan.added && row.p >= sh.plan.addAt && row.p < sh.stop0 &&
-            stockBotStop(kind, "short", sh.entry, sh.trough, stockBotRisk(row, hist), null) <= sh.stop0 + 0.02) {
+            stockBotStop(kind, "short", sh.entry, sh.trough, riskS, null) <= sh.stop0 + sh.risk0 * 0.1) {
           var addQtyS = stockBotAddQty(x, d, row, sh, "short", equity);
           if (addQtyS > 0) {
             var addS = stockShortOpen(s, d, row, addQtyS, "adding at " + fmt(sh.plan.addAt), "bot");
