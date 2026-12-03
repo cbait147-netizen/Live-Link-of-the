@@ -318,10 +318,10 @@ const DESK = ["APLX", "MCRS", "GOGL", "AMZNX", "METO", "TSLO", "NVDO", "TSMX", "
     ok("the counter says it is already after the full exit commission",
       !!plNode && /after the full exit commission/i.test(plNode.text),
       plNode && plNode.text);
-    ok("the counter names what the closed trades have banked beside the open figure",
-      !!plNode && /banked [+\u2212]\$/.test(plNode.text), plNode && plNode.text);
+    ok("the counter shows the open book alone, with no banked figure on it",
+      !!plNode && !/banked/i.test(plNode.text), plNode && plNode.text);
     const realisedNow = ex().realised();
-    ok("the banked figure is the P/L of every close in the history",
+    ok("the ledger still prices every close in the history",
       Math.abs(realisedNow - ex().history().reduce((a, h) => a + h.pl, 0)) <= 0.5,
       money(realisedNow) + " vs " +
         money(ex().history().reduce((a, h) => a + h.pl, 0)) + " over " + ex().history().length + " fills");

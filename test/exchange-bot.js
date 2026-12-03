@@ -1136,15 +1136,15 @@ const act = async (action, extra) => {
     const headPlNum = Number(headPlText.replace(/[^0-9.]/g, "")) * (headPlText.indexOf("\u2212") >= 0 ? -1 : 1);
     const rowPlM = cardRow && cardRow.textContent.match(/([+\u2212])\$([\d,]+\.\d{2})/);
     const rowPlNum = rowPlM ? Number(rowPlM[2].replace(/,/g, "")) * (rowPlM[1] === "\u2212" ? -1 : 1) : NaN;
-    // The headline stays the open book and never folds the banked closes in,
-    // so a desk holding nothing reads zero; the banked figure is its own chip.
+    // The headline is the open book and nothing else, so a desk holding nothing
+    // reads zero; the closes it already banked are not on the counter at all.
     const plPillText = ((doc.querySelector("#rift-bank-list .rift-pl")) || {}).textContent || "";
     ok("with one position open the counter is that position's own figure",
       oneBook.length === 1 && Math.abs(rowPlNum - oneBook[0].pl) < 0.02 &&
         Math.abs(headPlNum - oneBook[0].pl) < 0.02,
       oneBook.length + " open \u00b7 header " + headPlText + " \u00b7 row " + (rowPlM ? rowPlM[0] : "none"));
-    ok("the closes behind it are named as banked, not folded into the headline",
-      /banked [+\u2212]\$/.test(plPillText),
+    ok("the counter carries no banked figure beside the open one",
+      plPillText.trim().length > 0 && !/banked/i.test(plPillText),
       plPillText.replace(/\s+/g, " ").trim().slice(0, 120));
     await act("stockSell", { id: dCard.id, all: 1 });
     ok("the desk card states its risk budget and heat",
