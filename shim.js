@@ -1353,6 +1353,25 @@
     pairMs: 120 * 60 * 1000,
     pairSigma: 3
   };
+  // The desk is sold in four appetites: the one percent it was built on, which
+  // the plain switch runs, and three copies at five, ten and twenty-five. The
+  // rules, the stops and the brackets are the same in every copy; only the slice
+  // of equity a trade risks, the heat the book may carry and the notional a slot
+  // may spend scale with it. The choice lives on the desk's own book, so a save
+  // keeps it.
+  var STOCK_BOT_RISK = [0.05, 0.1, 0.25];
+  function stockBotRiskPct(x) {
+    var r = Number((x && x.bot && x.bot.risk) || 0);
+    return r > 0 && r <= 1 ? r : STOCK_BOT.riskPerTrade;
+  }
+  // Ten slots at the risk a trade carries, which is what the built-in tenth
+  // already is: a percent times ten. It never climbs past the whole book, so at
+  // twenty-five percent it is the cash, not the cap, that stops the desk.
+  function stockBotHeatCap(x) { return Math.min(1, stockBotRiskPct(x) * STOCK_BOT.maxPositions); }
+  // The notional a slot may spend, scaled the way the risk was: a five-percent
+  // copy carries five times the position against the same stop, so the money at
+  // stake at the bracket really is five times as much and not a label.
+  function stockBotSize(x) { return Math.min(1, STOCK_BOT.size * stockBotRiskPct(x) / STOCK_BOT.riskPerTrade); }
 
   function stockSma(hist, n) {
     if (!hist || hist.length < n) return 0;
@@ -1938,9 +1957,9 @@
     var used = Math.abs(pos.plan.entry0 - stop) * pos.qty;
     var left = Math.max(0, pos.plan.budget - used);
     var byRisk = Math.floor(left / perShare);
-    var room = equity * STOCK_BOT.heatCap - stockBotHeat(x);
+    var room = equity * stockBotHeatCap(x) - stockBotHeat(x);
     var byHeat = room > 0 ? Math.floor(room / perShare) : 0;
-    var slice = Math.floor((equity * STOCK_BOT.size) / (row.p * (1 + stockFeeRate(d, "bot"))));
+    var slice = Math.floor((equity * stockBotSize(x)) / (row.p * (1 + stockFeeRate(d, "bot"))));
     var bySize = Math.max(0, slice - pos.qty);
     return Math.max(0, Math.min(byRisk, byHeat, bySize, pos.qty, STOCK_MAX_ORDER));
   }
@@ -2134,8 +2153,8 @@
       var streakScale = (b.streak || 0) >= STOCK_BOT.lossStreak ? STOCK_BOT.throttle : 1;
       var inGroup = stockBotGroupOpen(x, d.group);
       var corrScale = inGroup > 0 ? 1 / Math.sqrt(1 + STOCK_BOT.groupRho * inGroup) : 1;
-      var riskBudget = equity * STOCK_BOT.riskPerTrade * volScale * carryTilt * streakScale * corrScale;
-      var room = equity * STOCK_BOT.heatCap - stockBotHeat(x);
+      var riskBudget = equity * stockBotRiskPct(x) * volScale * carryTilt * streakScale * corrScale;
+      var room = equity * stockBotHeatCap(x) - stockBotHeat(x);
       var qty = Math.floor(Math.min(riskBudget, Math.max(0, room)) / risk);
       // The tenth of equity is what a slot may spend, not a reason to skip a
       // name: an expensive listing whose one share costs more than the slice is
@@ -2143,7 +2162,7 @@
       // cannot afford the slice would otherwise never fill its ten. One share
       // is the floor, and the risk budget still has the last word on whether
       // the desk may take it at all.
-      var notionalCap = Math.max(1, Math.floor((equity * STOCK_BOT.size) / (row.p * (1 + stockFeeRate(d, "bot")))));
+      var notionalCap = Math.max(1, Math.floor((equity * stockBotSize(x)) / (row.p * (1 + stockFeeRate(d, "bot")))));
       qty = Math.min(qty, notionalCap, STOCK_MAX_ORDER);
       if (!(qty > 0)) continue;
       // The trade is planned at the size the budget allows and entered in part:
@@ -2200,9 +2219,9 @@
     }
     for (i = 0; i < x.orders.length; i++) orders.push(stockOrderPublic(x.orders[i]));
     return {
-      on: !!b.on, fast: STOCK_BOT.fast, slow: STOCK_BOT.slow, size: STOCK_BOT.size,
+      on: !!b.on, fast: STOCK_BOT.fast, slow: STOCK_BOT.slow, size: stockBotSize(x),
       maxPositions: STOCK_BOT.maxPositions, margin: STOCK_MARGIN,
-      riskPerTrade: STOCK_BOT.riskPerTrade, heatCap: STOCK_BOT.heatCap,
+      riskPerTrade: stockBotRiskPct(x), heatCap: stockBotHeatCap(x), riskLevels: STOCK_BOT_RISK,
       heat: stockBotHeat(x), groupMax: STOCK_BOT.groupMax,
       streak: b.streak || 0, lossStreak: STOCK_BOT.lossStreak,
       trades: b.trades || 0, wins: b.wins || 0, used: b.used || {}, strats: b.strats || {}, last: b.last || null,
@@ -6387,6 +6406,18 @@
 
     stockBot: function (s, a) {
       var x = exchangeOf(s), b = x.bot, i, id;
+      // A risk figure comes only from the three copies on the Exchange tab. The
+      // plain switch runs the desk as built, so it always comes back to one
+      // percent rather than leaving the last appetite in place after a pause.
+      var risk = Number(a.risk || 0);
+      if (risk) {
+        if (STOCK_BOT_RISK.indexOf(risk) === -1) {
+          fail("The auto-desk runs at 1%, 5%, 10% or 25% of equity risked a trade.");
+        }
+        b.risk = risk;
+      } else if (Number(a.on)) {
+        b.risk = 0;
+      }
       b.on = Number(a.on) ? true : false;
       if (!b.on) {
         // A paused desk leaves nothing running: its working orders come off the
@@ -6438,7 +6469,7 @@
         logEvent(s, "info", "Rift Exchange: " + b.last.text + ".");
       } else {
         b.step = 0;
-        b.last = { text: "Auto-desk on: eight rules, " + STOCK_BOT.fast + "/" + STOCK_BOT.slow + " trend, " + Math.round(STOCK_BOT.riskPerTrade * 1000) / 10 + "% of equity risked a trade.", at: Date.now() };
+        b.last = { text: "Auto-desk on: eight rules, " + STOCK_BOT.fast + "/" + STOCK_BOT.slow + " trend, " + Math.round(stockBotRiskPct(x) * 1000) / 10 + "% of equity risked a trade.", at: Date.now() };
         logEvent(s, "info", "Rift Exchange: the auto-desk is trading for you.");
       }
       return { on: b.on };
@@ -7917,6 +7948,22 @@
     "</div>";
   }
 
+  // The desk's other appetites: the very same rules, stops and brackets, run at
+  // five, ten and twenty-five percent of equity a trade instead of the one
+  // percent the switch above uses. Each button starts the desk at that risk; the
+  // one it is running at now is the one drawn lit.
+  function botRiskRow(bot) {
+    var levels = (bot && bot.riskLevels) || [], live = (bot && bot.riskPerTrade) || 0.01, html = "", i;
+    for (i = 0; i < levels.length; i++) {
+      var lvl = levels[i];
+      html += '<button class="btn btn-sm rift-risk-btn' + (Math.abs(live - lvl) < 1e-9 ? " is-on" : "") +
+        '" data-act="stockBot" data-on="1" data-risk="' + lvl +
+        '" title="Run the auto-desk at ' + pct(lvl, 0) + ' of equity risked a trade: the same rules and stops, a bigger slice of the book">Risk ' +
+        pct(lvl, 0) + "</button>";
+    }
+    return '<div class="rift-risk-row"><span class="rift-risk-label">Risk a trade</span>' + html + "</div>";
+  }
+
   function exchangeTab(s) {
     var list = (xapi() && xapi().list()) || [], value = 0, basis = 0, exitFees = 0, shortPl = 0, rising = 0, loFee = 1, hiFee = 0, i;
     for (i = 0; i < list.length; i++) {
@@ -7949,10 +7996,10 @@
           '<button class="btn btn-sm rift-bot-btn ' + (bot && bot.on ? "is-on" : "is-off") + '" data-act="stockBot" data-on="' +
             (bot && bot.on ? 0 : 1) + '" title="' + (bot && bot.on ? "Turn the auto-desk off: it closes its positions at the market and pulls its orders" : "Let the auto-desk trade for you") + '">' +
             (bot && bot.on ? "Bot ON" : "Bot OFF") + "</button>" +
-          '<button class="btn btn-sm rift-hist-btn" data-tab="history" title="Every completed order and what it made">Order history</button>' +
           '<button class="btn btn-sm rift-profit-btn rift-profit-long" data-act="stockCloseProfitLong" title="Close every long that is still in profit after the commission">Close profit long</button>' +
           '<button class="btn btn-sm rift-profit-btn rift-profit-short" data-act="stockCloseProfitShort" title="Close every short that is still in profit after the commission">Close profit short</button>' +
         "</div>" +
+        botRiskRow(bot) +
         botPanel(bot) +
         '<div class="row-meta">The market steps every second, the board refreshes every five, and a dividend pays once a game day. ' +
           "Buy in a fall, sell into a run, and mind the phase the desk is calling.</div>" +
@@ -8116,7 +8163,10 @@
       "#rift-bank .rift-bot-sec{margin:7px 0 2px;font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;color:#9fb0c4;}",
       "#rift-bank .rift-bot-src{font-size:10px;color:#9fb0c4;}",
       "#rift-bank .rift-bot-live{color:#8ce8a0;border-color:rgba(140,232,160,.5);background:rgba(140,232,160,.1);}",
-      "#rift-bank .rift-hist-btn{padding:5px 11px;font-size:11px;letter-spacing:.06em;}",
+      "#rift-bank .rift-risk-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 11px;}",
+      "#rift-bank .rift-risk-label{font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;color:#9fb0c4;}",
+      "#rift-bank .rift-risk-btn{padding:5px 10px;font-size:11px;letter-spacing:.05em;border-radius:8px;font-weight:600;color:#f0d3a9;border:1px solid rgba(240,197,107,.5);background:rgba(120,86,32,.22);}",
+      "#rift-bank .rift-risk-btn.is-on{color:#1a1204;background:linear-gradient(180deg,#f5d78b,#c9922f);border-color:rgba(245,215,139,.7);}",
       "#rift-bank .rift-hist-sum{margin:2px 0 6px;font-size:13px;}",
       "#rift-bank .rift-hist-sum strong{font-size:15px;font-variant-numeric:tabular-nums;}",
       "#rift-bank .rift-trade{display:flex;flex-direction:column;align-items:stretch;gap:5px;min-width:238px;}",
@@ -8209,7 +8259,11 @@
         payload.id = btn.getAttribute("data-stock");
         payload.frac = Number(btn.getAttribute("data-frac") || 0);
       }
-      if (act === "stockBot") payload.on = Number(btn.getAttribute("data-on") || 0) ? 1 : 0;
+      if (act === "stockBot") {
+        payload.on = Number(btn.getAttribute("data-on") || 0) ? 1 : 0;
+        var riskPick = btn.getAttribute("data-risk");
+        if (riskPick) payload.risk = Number(riskPick);
+      }
       if (act === "bankInvest") {
         payload.plan = btn.getAttribute("data-plan");
         payload.amount = numberIn(row, "amount", undefined);

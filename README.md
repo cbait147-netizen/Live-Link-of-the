@@ -837,14 +837,24 @@ withdraw, transfers, loans and repayments, term plans and breaking one early —
 under a small line saying to switch the desk off first, and the actions refuse
 the call too. Money only moves between wallet and account with the switch off. Switching it off flattens the book: every position
 the desk opened is closed at the market, win or lose, its working orders come off
-the book and the cash is back on the wallet. Beside
-it, **Order history** opens a tab of every completed order — entry, exit,
-commission, the rule that made it and the profit or loss, green when the trade
-made money and red when it lost — with the realised total at the top. Two more
-buttons sit in that row: **Close profit long**, in green, books every long that
+the book and the cash is back on the wallet. The finished orders live on the
+bank's **History** tab rather than behind a button of their own: every completed
+order — entry, exit, commission, the rule that made it and the profit or loss,
+green when the trade made money and red when it lost — with the realised total at
+the top. Two buttons sit beside the switch: **Close profit long**, in green, books every long that
 is still ahead once the exit commission is paid, and **Close profit short**, in
 red, does the same for every short; anything under water, or only up by less
-than the fee, is left alone. The cards, the desk's position list and the Total
+than the fee, is left alone. Under the P/L row sit three more buttons —
+**Risk 5%**, **Risk 10%** and **Risk 25%** — which run the same desk at a higher
+appetite: the plain switch is the one percent it was built on, and each of these
+starts it at five, ten or twenty-five percent of equity risked a trade. Nothing
+else changes — the eight rules, the stops, the brackets and the heat rule stay
+as they are — while the budget a trade gets, the heat cap (ten slots at the new
+percent, never past the whole book) and the notional a slot may spend all scale
+with it. So a five-percent copy carries five times the position of the one-percent
+desk for the same stop, and at twenty-five it may spend the whole wallet; the
+running appetite is the one drawn lit, and tapping the plain switch again brings
+the desk back to one percent. The cards, the desk's position list and the Total
 P/L counter all price a position the same way — the tape against the cost and
 the commission a close would pay — so a figure drawn green is exactly what the
 buttons will take. On the short side that basis is the sale's own money:

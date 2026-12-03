@@ -960,6 +960,47 @@ const act = async (action, extra) => {
       await wait(700);
       ok("clicking it again turns the auto-desk off", ex().bot().on === false, String(ex().bot().on));
     }
+
+    // ------------------------------- the three risk copies of the desk
+    const riskBtn = (r) => doc.querySelector('#rift-bank-list .rift-risk-row [data-risk="' + r + '"]');
+    const riskBtns = Array.from(doc.querySelectorAll('#rift-bank-list .rift-risk-row [data-act="stockBot"]'));
+    ok("three risk buttons sit under the P/L row",
+      riskBtns.length === 3 && ["0.05", "0.1", "0.25"].every((r) => !!riskBtn(r)),
+      riskBtns.map((b) => b.getAttribute("data-risk")).join(", "));
+    ok("they read Risk 5%, Risk 10% and Risk 25%",
+      ["Risk 5%", "Risk 10%", "Risk 25%"].every((t) => riskBtns.some((b) => b.textContent.trim() === t)),
+      riskBtns.map((b) => b.textContent.trim()).join(" \u00b7 "));
+    if (riskBtn("0.05")) { riskBtn("0.05").click(); await wait(700); }
+    ok("Risk 5% starts the desk at five percent of equity a trade",
+      ex().bot().on === true && Math.abs(ex().bot().riskPerTrade - 0.05) < 1e-9,
+      "on " + ex().bot().on + ", risk " + ex().bot().riskPerTrade);
+    ok("the heat cap follows the risk: ten slots at five percent, not the old tenth",
+      Math.abs(ex().bot().heatCap - 0.5) < 1e-9, String(ex().bot().heatCap));
+    ok("a slot may carry five times the notional it carries at one percent",
+      Math.abs(ex().bot().size - 0.45) < 1e-6, String(ex().bot().size));
+    ok("the desk card reads the risk it is really running",
+      /Risk 5(\.0)?% of equity a trade/.test(doc.querySelector("#rift-bank-list").textContent || ""),
+      (doc.querySelector("#rift-bank-list .rift-bot-line") || {}).textContent);
+    const lit = () => doc.querySelector("#rift-bank-list .rift-risk-btn.is-on");
+    ok("the running appetite is the one drawn lit", !!lit() && /5%/.test(lit().textContent),
+      lit() && lit().textContent);
+    ok("the one percent the desk was built on is untouched by the copy",
+      Math.abs(cfg.riskPerTrade - 0.01) < 1e-9, String(cfg.riskPerTrade));
+    if (riskBtn("0.25")) { riskBtn("0.25").click(); await wait(700); }
+    ok("Risk 25% goes to twenty-five percent with the whole book as heat",
+      Math.abs(ex().bot().riskPerTrade - 0.25) < 1e-9 && Math.abs(ex().bot().heatCap - 1) < 1e-9,
+      ex().bot().riskPerTrade + " risk, " + ex().bot().heatCap + " heat");
+    ok("at twenty-five percent a slot may spend the whole book",
+      Math.abs(ex().bot().size - 1) < 1e-9, String(ex().bot().size));
+    await act("stockBot", { on: 0 });
+    await act("stockBot", { on: 1 });
+    ok("the plain switch comes back to the one percent the desk was built on",
+      ex().bot().on === true && Math.abs(ex().bot().riskPerTrade - 0.01) < 1e-9,
+      String(ex().bot().riskPerTrade));
+    await act("stockBot", { on: 0 });
+    const oddRisk = await act("stockBot", { on: 1, risk: 0.5 });
+    ok("a risk the desk does not sell is refused",
+      !!oddRisk.error && /1%, 5%, 10% or 25%/.test(oddRisk.error) && ex().bot().on === false, oddRisk.error);
     const cards = doc.querySelectorAll("#rift-bank-list .row");
     ok("the listings still paint under the bot box", cards.length >= 15, String(cards.length));
 
@@ -1061,15 +1102,19 @@ const act = async (action, extra) => {
       closedIds.every((d) => !!d && ex().history().some((h) => h.stock === d.id)),
       closedIds.map((d) => d && d.ticker).join(", "));
 
-    const histBtn = doc.querySelector("#rift-bank-list .rift-pl-row .rift-hist-btn");
-    ok("an order-history button sits beside the auto-desk switch", !!histBtn && histBtn.getAttribute("data-tab") === "history",
-      histBtn && histBtn.textContent);
+    // The order-history button is gone from the P/L row: the tab row is the only
+    // way into the finished orders now.
+    ok("the order-history button is gone from the P/L row",
+      !doc.querySelector("#rift-bank-list .rift-hist-btn") &&
+      !/Order history/i.test(doc.querySelector("#rift-bank-list").textContent || ""),
+      (doc.querySelector("#rift-bank-list .rift-pl-row") || {}).textContent);
+    const histBtn = doc.querySelector('#rift-bank-tabs [data-tab="history"]');
     ok("the history is not empty when the tab opens", ex().history().length >= 2, ex().history().length + " closed");
     if (histBtn) {
       histBtn.click();
       await wait(300);
       const histText = doc.querySelector("#rift-bank-list").textContent || "";
-      ok("the button opens the completed-orders tab", /Order history/.test(histText) && /Realised P\/L/.test(histText),
+      ok("the History tab opens the completed-orders tab", /Order history/.test(histText) && /Realised P\/L/.test(histText),
         histText.replace(/\s+/g, " ").trim().slice(0, 70));
       const histRows = Array.from(doc.querySelectorAll("#rift-bank-list .row"))
         .filter((r) => /Profit|Loss/.test(r.textContent) && /opened at/.test(r.textContent));
