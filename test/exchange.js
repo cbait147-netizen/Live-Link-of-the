@@ -305,28 +305,27 @@ const DESK = ["APLX", "MCRS", "GOGL", "AMZNX", "METO", "TSLO", "NVDO", "TSMX", "
       return { node: n, text: txt, cls: n.className,
         value: m ? Number(m[2].replace(/,/g, "")) * (m[1] === "\u2212" || m[1] === "-" ? -1 : 1) : null };
     };
-    // The counter is the whole session: what the closes have banked plus what
-    // the open book would leave after the commission a close would pay.
-    const expectedPl = () => Math.round((ex().realised() + ex().list().reduce((a, x) =>
+    // The headline is the open book, after the commission a close would pay;
+    // what the closed trades banked sits beside it as its own figure.
+    const expectedPl = () => Math.round(ex().list().reduce((a, x) =>
       a + (x.qty || 0) * x.price - (x.qty ? x.cost : 0) -
-        (x.qty ? x.qty * x.price * x.fee : 0), 0)) * 100) / 100;
+        (x.qty ? x.qty * x.price * x.fee : 0), 0) * 100) / 100;
     const plNode = readPl();
-    ok("the exchange shows a total P/L counter", !!plNode && /Total P\/L/i.test(plNode.text),
+    ok("the exchange shows an open P/L counter", !!plNode && /Open P\/L/i.test(plNode.text),
       plNode && plNode.text);
     // The figure already pays the exit, so it sits under the raw move on the
     // tape; the pill says which rate it is priced at, beside the number.
     ok("the counter says it is already after the full exit commission",
       !!plNode && /after the full exit commission/i.test(plNode.text),
       plNode && plNode.text);
-    ok("the counter breaks its figure into what is banked and what is still open",
-      !!plNode && /banked [+\u2212]\$/.test(plNode.text) && /open [+\u2212]\$/.test(plNode.text),
-      plNode && plNode.text);
+    ok("the counter names what the closed trades have banked beside the open figure",
+      !!plNode && /banked [+\u2212]\$/.test(plNode.text), plNode && plNode.text);
     const realisedNow = ex().realised();
-    ok("the banked side of the counter is the P/L of every close in the history",
+    ok("the banked figure is the P/L of every close in the history",
       Math.abs(realisedNow - ex().history().reduce((a, h) => a + h.pl, 0)) <= 0.5,
       money(realisedNow) + " vs " +
         money(ex().history().reduce((a, h) => a + h.pl, 0)) + " over " + ex().history().length + " fills");
-    ok("the counter matches the banked closes, the holdings and the exit commission",
+    ok("the counter matches the holdings, their cost and the exit commission",
       !!plNode && plNode.value !== null && Math.abs(plNode.value - expectedPl()) <= 0.011 &&
       plNode.cls.includes(expectedPl() > 0 ? "rift-pl-up" : expectedPl() < 0 ? "rift-pl-down" : "rift-pl-flat"),
       plNode && plNode.value + " vs " + expectedPl() + ", class " + (plNode && plNode.cls));

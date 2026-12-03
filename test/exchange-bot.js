@@ -1136,11 +1136,16 @@ const act = async (action, extra) => {
     const headPlNum = Number(headPlText.replace(/[^0-9.]/g, "")) * (headPlText.indexOf("\u2212") >= 0 ? -1 : 1);
     const rowPlM = cardRow && cardRow.textContent.match(/([+\u2212])\$([\d,]+\.\d{2})/);
     const rowPlNum = rowPlM ? Number(rowPlM[2].replace(/,/g, "")) * (rowPlM[1] === "\u2212" ? -1 : 1) : NaN;
-    ok("with one position open the total P/L is the banked closes plus that position",
+    // The headline stays the open book and never folds the banked closes in,
+    // so a desk holding nothing reads zero; the banked figure is its own chip.
+    const plPillText = ((doc.querySelector("#rift-bank-list .rift-pl")) || {}).textContent || "";
+    ok("with one position open the counter is that position's own figure",
       oneBook.length === 1 && Math.abs(rowPlNum - oneBook[0].pl) < 0.02 &&
-        Math.abs(headPlNum - (ex().realised() + oneBook[0].pl)) < 0.03,
-      oneBook.length + " open \u00b7 header " + headPlText + " \u00b7 banked " + money(ex().realised()) +
-        " \u00b7 row " + (rowPlM ? rowPlM[0] : "none"));
+        Math.abs(headPlNum - oneBook[0].pl) < 0.02,
+      oneBook.length + " open \u00b7 header " + headPlText + " \u00b7 row " + (rowPlM ? rowPlM[0] : "none"));
+    ok("the closes behind it are named as banked, not folded into the headline",
+      /banked [+\u2212]\$/.test(plPillText),
+      plPillText.replace(/\s+/g, " ").trim().slice(0, 120));
     await act("stockSell", { id: dCard.id, all: 1 });
     ok("the desk card states its risk budget and heat",
       /Risk 1(\.0)?% of equity a trade/.test(doc.querySelector("#rift-bank-list").textContent || "") &&

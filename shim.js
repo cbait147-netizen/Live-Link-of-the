@@ -8237,8 +8237,12 @@
     // banked, so it answers the whole session instead of only the trades that
     // happen to be open this minute.
     var openPl = Math.round((value - basis - exitFees + shortPl) * 100) / 100;
+    // The headline is what is on the desk right now and nothing else, so a desk
+    // holding nothing reads zero whether its switch is on or off. What the
+    // closes have already banked is the other half, named beside it rather than
+    // folded in: money the desk made an hour ago is not a position open now.
     var banked = (xapi() && xapi().realised()) || 0;
-    var pl = Math.round((banked + openPl) * 100) / 100;
+    var pl = openPl;
     var bot = xapi() && xapi().bot ? xapi().bot() : null;
     var plSign = pl > 0 ? "+" : pl < 0 ? "\u2212" : "";
     var plCls = pl > 0 ? "rift-pl-up" : pl < 0 ? "rift-pl-down" : "rift-pl-flat";
@@ -8250,11 +8254,10 @@
           (shortPl ? " \u00b7 " + (shortPl >= 0 ? "+" : "\u2212") + money(Math.abs(Math.round(shortPl))) + " on the shorts, already in the cash" : "") +
           " \u00b7 " + rising + " of " + list.length + " up on the last step.</div>" +
         '<div class="rift-pl-row">' +
-          '<div class="rift-pl ' + plCls + '">Total P/L <strong>' + plSign + cents(Math.abs(pl)) + "</strong>" +
+          '<div class="rift-pl ' + plCls + '">Open P/L <strong>' + plSign + cents(Math.abs(pl)) + "</strong>" +
             '<span class="rift-pl-note" title="The counter already pays the commission a hand close would take, at the full listing rate, on every open position">after the full exit commission</span>' +
-            '<span class="rift-pl-note" title="What the closes have already banked and what the open book is still worth, so the pair is the whole session">banked ' +
-              (banked < 0 ? "\u2212" : "+") + short(Math.abs(banked)) + " \u00b7 open " +
-              (openPl < 0 ? "\u2212" : "+") + short(Math.abs(openPl)) + "</span></div>" +
+            '<span class="rift-pl-note" title="What the closed trades have already banked, commission paid. The switch going off never wipes it: the money is in the wallet and the History tab lists every fill">banked ' +
+              (banked < 0 ? "\u2212" : "+") + short(Math.abs(banked)) + "</span></div>" +
           '<button class="btn btn-sm rift-bot-btn ' + (bot && bot.on ? "is-on" : "is-off") + '" data-act="stockBot" data-on="' +
             (bot && bot.on ? 0 : 1) + '" title="' + (bot && bot.on ? "Turn the auto-desk off: it closes its positions at the market and pulls its orders" : "Let the auto-desk trade for you") + '">' +
             (bot && bot.on ? "Bot ON" : "Bot OFF") + "</button>" +

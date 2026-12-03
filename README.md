@@ -874,11 +874,14 @@ at the same ratio, so the highest appetite is out of a winner soonest. The cards
 P/L counter all price a position the same way — the tape against the cost and
 the commission a close would pay — so a figure drawn green is exactly what the
 buttons will take, and the counter says beside the figure that it is already
-after the full exit commission. The figure itself is the whole session, not
-only the open book: everything the closes have already banked plus what the open
-positions would leave, both named beside it — so a desk that has banked four
-million and is three million under water on the book reads as a million up,
-which is what the wallet and the shares together already say. On the short side that basis is the sale's own money:
+after the full exit commission. The headline is the open book and nothing else,
+so a desk with nothing on it reads zero whether its switch is on or off; beside
+it sits what the closed trades have already banked, which is the other half of
+the story — a desk four million up on its closes and three million under water
+on the book shows the three million loss and the four million banked, and the
+wallet and the shares together say the same thing. Switching the desk off never
+clears that banked figure: it is money the closes already made, and the bank's
+History tab lists every fill behind it. On the short side that basis is the sale's own money:
 the proceeds less the entry commission and any dividend paid since, so a short
 only reports a profit once its cover has cleared every cost the position has
 carried — and because the position is marked into the wallet as the tape
