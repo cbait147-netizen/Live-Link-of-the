@@ -869,17 +869,25 @@ the desk's flat 1% commission each way — half the 2% rate a by-hand order
 pays — rounded to the cent, where one bought by hand pays that listing's own
 rate. The desk card shows the budget, the
 heat in use and the slots left, and the sweep in `sim/botsweep.js` scores it on
-a seeded tape: eight seeds of two hours on the shipped config — ten positions, a
-tenth of equity a position, 1% a side — averaged 74.2% return (median 77.2%,
-worst seed 39.9%) at a 2.5% median drawdown and a 6.6% worst one. Every config on
-a seed walks the identical tape — the sweep freezes the clock before the reset, so
-a rerun reports the same numbers — and the same desk entering once at full size
-scored a median 100.8% and a 4.6% worst drawdown on those seeds: the second bite
-costs about a quarter of the return, buys the median drawdown (2.5% against 3.1%)
-and gives back the tail (6.6% against 4.6%). The first bite sets that trade — 0.6
-scores a median 60.6% at a 2.0% drawdown, 0.8 an 83.1% at 2.6% — so 0.75 stays
-the shipped value: return per unit of drawdown is flat between the two (31.4
-against 31.7) and its first bite is the cheaper one. That is a simulator reading on a generous, seeded tape,
+a seeded tape: twelve seeds of two hours on the shipped config — ten positions, a
+tenth of equity a position, 1% a side, an 80% first bite — averaged 77.3% return
+(median 78.8%, worst seed 43.2%) at a 2.4% median drawdown and a 6.8% worst one.
+Every config on a seed walks the identical tape — the sweep freezes the clock
+before the reset, so a rerun reports the same numbers — and the same desk entering
+once at full size scored a median 100.8% and a 4.6% worst drawdown on those
+seeds: the second bite costs about a fifth of the return, buys the median
+drawdown (2.4% against 3.0%) and gives back the tail (6.8% against 4.6%).
+
+The first bite is picked by a drawdown budget, not by taste, because the ladder
+has no peak in it: on those twelve seeds every step up bought return and paid for
+it in drawdown, and return per point of worst-seed drawdown rose the whole way —
+0.6 a median 55.1% at a 5.7% worst drawdown (9.6), 0.7 66.2% at 6.3% (10.6), 0.75
+72.4% at 6.6% (11.1), 0.8 78.8% at 6.8% (11.6), 0.85 85.4% at 7.1% (12.1). So the
+rule is the largest first bite whose worst seed stays under a seven percent
+drawdown, three points inside the ten percent of equity the book may carry as
+open risk: that is 80%. 75% gives away six and a half points of median return to
+save a quarter point of drawdown, and 85% is over the line by nine hundredths, so
+if that step is wanted it is the budget that should move, not the rule. That is a simulator reading on a generous, seeded tape,
 not a promise; every knob above is a field on the auto-desk's config, so
 `--configs` can re-price them and the same seeds will re-score the result.
 Every close — a button, a by-hand sale, a working order or the desk — is written to
@@ -889,25 +897,27 @@ The desk keeps a lesson book. Every close is filed under the rule that made the
 trade and the tape it was made on — calm, normal or wild, read off the ATR — and
 the losses are what it learns from: three losses in a row on the same rule and tape
 with no win since put that book to bed for fifteen minutes, so no entry comes
-from it while it is cold; one win wakes it again. On the same eight seeds the
-book is worth about seventeen points of median return at the shipped size —
-77.2% against 60.0% with it switched off — and it calls better as much as it
-trades: 201 losing closes out of 471 against 207 out of 473, 57.3% winners
-against 56.2%. It does not buy a smaller drawdown: the median is 2.5% against
-2.3% and the worst 6.6% against 3.6%, so on these seeds the extra return comes
-with a deeper tail rather than a shallower one. A colder book that sits out
-after only two losses and for three quarters of an hour was measured too: 68.2%
-median at a 2.7% median drawdown, 173 losing closes and the best worst seed of
-the three (51.6%), so it sits between the shipped book and no book at all — less
-return, a much tidier tail — which is why three losses and a quarter of an hour
-are the shipped numbers. Two losses on a quiet tape do
+from it while it is cold; one win wakes it again. On the same twelve seeds the
+book is worth about six points of median return at the shipped size — 78.8%
+against 73.0% with it switched off — and it buys no drawdown at all: the median
+is 2.4% either way and the worst 6.8% against 4.8%, so what the book buys is
+return, and the tail is deeper for it. It does not trade less either — 304 losing
+closes out of 704 against 297 out of 706, 56.8% winners against 57.9% — so on
+these seeds it is a return filter, not a risk one. A colder book that sits out
+after only two losses and for three quarters of an hour was measured too: 73.9%
+median at a 3.0% median and 4.8% worst drawdown, 253 losing closes, the best win
+rate of the three (63.6%) and the best worst seed (56.0%), so it lands between
+the shipped book and no book at all on return and trades the least. The shipped
+pairing — three losses and a quarter of an hour — is the one with the highest
+median return of the three; the colder book is the choice when the worst seed
+matters more than the median. Two losses on a quiet tape do
 not stop the same rule trading a wild one, which is the point of keying the lesson
 to the tape and not to the rule alone. The panel's "What it has learned" section
 lists each book with its wins, losses and whether it is sitting out, and the desk
 reports how many times it has averaged in.
 
 An entry is filled in two bites, which is the one form of averaging down that
-leaves the risk budget intact. The first fill is 75% of the sized position and the
+leaves the risk budget intact. The first fill is 80% of the sized position and the
 stop is set for the whole planned position at once; if the price then falls to
 half the distance to that stop, the desk buys the rest under the same stop, and a
 short adds the same way when the price rises half the distance to its stop — capped
