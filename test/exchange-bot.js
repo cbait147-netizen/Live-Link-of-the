@@ -5,6 +5,7 @@
 const fs = require("fs");
 const path = require("path");
 const { JSDOM, VirtualConsole } = require("jsdom");
+const { LCG, withSeed } = require("./lcg");
 const root = path.join(__dirname, "..");
 const dom = new JSDOM(`<!doctype html><html><body><div id="root"></div></body></html>`, {
   url: "http://localhost:3000/", runScripts: "outside-only", pretendToBeVisual: true, virtualConsole: new VirtualConsole()
@@ -44,13 +45,7 @@ const act = async (action, extra) => {
   // The tape is random by design. It runs on one fixed seed here so a budget
   // readout can never fail on the draw alone: the same tape steps the same way
   // on every run, and every threshold it is held to is left as it was.
-  {
-    let z = 0x6f;
-    w.Math.random = () => {
-      z = (Math.imul(z, 1664525) + 1013904223) >>> 0;
-      return z / 4294967296;
-    };
-  }
+  w.Math.random = LCG(0x6f);
   // A controlled clock: the tape steps on time, so the test drives it. It is
   // frozen before the reset, so the tape's own start time is the instant the
   // test steps from: the number of steps then comes from the steps asked for,
@@ -240,16 +235,8 @@ const act = async (action, extra) => {
     ex().bot().fast + "/" + ex().bot().slow);
 
   // The dice, held to a fixed seed for one walk: the tape's own random draw is
-  // swapped for an LCG while it runs, then put back.
-  const seeded = async (seed, fn) => {
-    const real = w.Math.random;
-    let z = seed >>> 0;
-    w.Math.random = () => {
-      z = (Math.imul(z, 1664525) + 1013904223) >>> 0;
-      return z / 4294967296;
-    };
-    try { return await fn(); } finally { w.Math.random = real; }
-  };
+  // swapped for a seeded stream while it runs, then put back.
+  const seeded = (seed, fn) => withSeed(w, seed, fn);
   // The tape is random by design, so a walk that lands on a fast, wide-riding
   // position reads over the risk budget or past the heat cap by chance. A
   // repeatable readout needs a repeatable tape to start from, so every listing

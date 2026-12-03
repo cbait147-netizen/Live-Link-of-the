@@ -4,6 +4,7 @@
 const fs = require("fs");
 const path = require("path");
 const { JSDOM, VirtualConsole } = require("jsdom");
+const { LCG } = require("./lcg");
 const root = path.join(__dirname, "..");
 
 const dom = new JSDOM(`<!doctype html><html><body><div id="root"></div></body></html>`, {
@@ -15,12 +16,21 @@ w.Response = w.Response || Response;
 w.fetch = () => Promise.reject(new Error("off"));
 w.scrollTo = () => {};
 w.matchMedia = w.matchMedia || function () { return { matches: false, addListener() {}, removeListener() {} }; };
+// The street rolls its own faces, its stats and its crits, and it reshuffles
+// them as the clock moves. Both are pinned before the shim loads, so a run is a
+// run: one fixed seed for the dice, one fixed instant for the clock. A check
+// that steers a fight still pins its own dice over this one and puts them back.
+w.Math.random = LCG(0x1f2e);
+let clock = 1790000000000;
+w.Date.now = () => clock;
 w.eval(fs.readFileSync(path.join(root, "shim.js"), "utf8"));
 w.eval(fs.readFileSync(path.join(root, "assets/index-CIV6y_VA.js"), "utf8"));
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const doc = w.document;
 const st = () => w.__rift.state;
+// The same clock the page reads, so a bed or a deadline is judged on it too.
+const now = () => w.Date.now();
 const $ = (sel) => doc.querySelector(sel);
 const $$ = (sel) => Array.from(doc.querySelectorAll(sel));
 const click = (el) => el.dispatchEvent(new w.MouseEvent("click", { bubbles: true, cancelable: true }));
@@ -178,14 +188,17 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
     text($('.rf-shell [data-rf="flee"]')) === "Flee",
     text($('.rf-shell [data-rf="flee"]')));
 
-  // Play it out: one click per round until somebody goes down.
+  // Play it out: one click per round until somebody goes down. Each round is
+  // given time to put its next lane or its outcome up, so a slow render is
+  // waited out instead of being read as a stall.
   let rounds = 0;
   while (!$(".rf-outcome") && rounds < 60) {
     const pick = picks()[0];
     if (!pick) { await wait(120); rounds++; continue; }
     click(pick);
     rounds++;
-    await wait(300);
+    await wait(220);
+    for (let t = 0; t < 40 && !$(".rf-outcome") && !picks().length; t++) await wait(100);
   }
   if (!$(".rf-outcome")) {
     console.log("STALL: reason=" + text($(".rf-reason")) + " | turn=" + text($(".rf-turn")) +
@@ -266,7 +279,7 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   const lanes = ["long", "short", "melee"];
   const keys = ["w_long_red", "w_short_red", "w_melee_red"];
   const pieces = keys.map((key, i) => {
-    const piece = { serial: "g_lane" + i, key, paid: 110, service: 0, at: Date.now() };
+    const piece = { serial: "g_lane" + i, key, paid: 110, service: 0, at: now() };
     st().merc.gear.push(piece);
     return piece;
   });
@@ -355,9 +368,9 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   // One box per piece of armour, laid out above the stats: the suit off the
   // shelf, the coat the armory made, then the five set pieces under it. Every
   // box shows what is equipped in it, or says Empty.
-  const helmet = { serial: "g_suit_0", key: "a_helmet_green", paid: 30, service: 0, at: Date.now() };
-  const chest = { serial: "g_suit_1", key: "a_chest_red", paid: 110, service: 0, at: Date.now() };
-  const boots = { serial: "g_suit_2", key: "a_boots_blue", paid: 50, service: 0, at: Date.now() };
+  const helmet = { serial: "g_suit_0", key: "a_helmet_green", paid: 30, service: 0, at: now() };
+  const chest = { serial: "g_suit_1", key: "a_chest_red", paid: 110, service: 0, at: now() };
+  const boots = { serial: "g_suit_2", key: "a_boots_blue", paid: 50, service: 0, at: now() };
   for (const piece of [helmet, chest, boots]) {
     st().merc.gear.push(piece);
     await ask("equipGear", { serial: piece.serial });
@@ -726,9 +739,12 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
     expect("every line carries the life totals behind it",
       (turn1.trace || []).length === (turn1.lines || []).length, (turn1.trace || []).length + " snapshots");
 
-    let final = null, guard = 0;
-    while (guard++ < 40 && (!final || !final.over)) {
-      const next = ((final || turn1).lanes || []).find((l) => l.ready && !l.throw);
+    // The first round can already be the last one - a strong swing on a weak
+    // target settles it - so it starts as the answer and the walk only goes on
+    // while the fight is still running.
+    let final = turn1, guard = 0;
+    while (guard++ < 40 && !final.over) {
+      const next = (final.lanes || []).find((l) => l.ready && !l.throw);
       if (!next) break;
       const step = await ask("fightTurn", { lane: next.lane });
       if (step.error) break;
@@ -878,8 +894,8 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
     ranOut.win === false && !ranOut.cash && !ranOut.xp, "win " + ranOut.win + " cash " + ranOut.cash + " xp " + ranOut.xp);
   expect("and it costs no life", ranView.hp === hpAtStart, hpAtStart + " -> " + ranView.hp);
   expect("the target is left standing on the street",
-    foe.status === "ok" && !(st().player.hospitalUntil > Date.now()),
-    "target " + foe.status + ", hospital " + (st().player.hospitalUntil > Date.now()));
+    foe.status === "ok" && !(st().player.hospitalUntil > now()),
+    "target " + foe.status + ", hospital " + (st().player.hospitalUntil > now()));
   expect("the attack is still spent, so fleeing is not free",
     st().player.stats.attacks === attacksAtStart && st().player.cash === cashAtStart,
     "attacks " + st().player.stats.attacks + ", cash " + st().player.cash);
@@ -921,7 +937,7 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
     lastFlee.result.win === false && lastFlee.result.fled === undefined,
     lastFlee.result ? JSON.stringify(lastFlee.result).slice(0, 70) : "never ended after " + tries);
   expect("and a flee gone wrong can put you in a bed",
-    st().player.hospitalUntil > Date.now(), "hospital " + (st().player.hospitalUntil > Date.now()));
+    st().player.hospitalUntil > now(), "hospital " + (st().player.hospitalUntil > now()));
 
   // The screen's own button: it must send the roll, not close the overlay.
   const lastOne = await ready();
@@ -1100,7 +1116,7 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
     awayOut.win === false && !awayOut.cash && !awayOut.xp && !awayOut.item,
     "win " + awayOut.win + " cash " + awayOut.cash + " xp " + awayOut.xp);
   expect("and nobody ends up in a bed over it",
-    !(st().player.hospitalUntil > Date.now()), "hospital " + (st().player.hospitalUntil > Date.now()));
+    !(st().player.hospitalUntil > now()), "hospital " + (st().player.hospitalUntil > now()));
 
   // The other side of that roll: you read the break and get a free swing at
   // their back, which is exactly the moment the fight can turn.
@@ -1170,11 +1186,13 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   // ---- a target in a bed leaves the street and turns up on the ward ----
   const hurtFoe = st().rivals.find((r) => r.status === "ok");
   hurtFoe.status = "hospital";
-  hurtFoe.until = Date.now() + 3 * 60 * 60 * 1000;
+  hurtFoe.until = now() + 3 * 60 * 60 * 1000;
   w.dispatchEvent(new w.Event("visibilitychange"));
-  await wait(320);
-  expect("a hospitalised target leaves Fight Club",
-    $$(".row").every((r) => text(r).indexOf(hurtFoe.name) === -1),
+  // The list redraws on its own schedule, so wait for the row to go rather than
+  // reading the screen on one fixed sleep.
+  const rowGone = () => $$(".row").every((r) => text(r).indexOf(hurtFoe.name) === -1);
+  for (let t = 0; t < 30 && !rowGone(); t++) await wait(100);
+  expect("a hospitalised target leaves Fight Club", rowGone(),
     hurtFoe.name + " still on the street");
 
   click(navItem("Hospital"));
@@ -1210,7 +1228,7 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   expect("losing puts you in a bed for one to ten hours",
     !!lost.result && lost.result.win === false &&
       lost.result.hospitalMs >= hour && lost.result.hospitalMs <= 10 * hour &&
-      st().player.hospitalUntil > Date.now(),
+      st().player.hospitalUntil > now(),
     lost.result ? Math.round(lost.result.hospitalMs / 60000) + "m" : lost.error);
 
   // ---- no clock over the fight ----

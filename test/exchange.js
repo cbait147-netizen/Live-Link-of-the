@@ -6,6 +6,7 @@
 const fs = require("fs");
 const path = require("path");
 const { JSDOM, VirtualConsole } = require("jsdom");
+const { LCG } = require("./lcg");
 const root = path.join(__dirname, "..");
 const dom = new JSDOM(`<!doctype html><html><body><div id="root"></div></body></html>`, {
   url: "http://localhost:3000/", runScripts: "outside-only", pretendToBeVisual: true, virtualConsole: new VirtualConsole()
@@ -36,13 +37,7 @@ const DESK = ["APLX", "MCRS", "GOGL", "AMZNX", "METO", "TSLO", "NVDO", "TSMX", "
   // The tape is random by design. It runs on one fixed seed here so the same
   // run steps the same prices: the whole tape is one fixed script, and every
   // threshold it is held to is left as it was.
-  {
-    let z = 0x6f;
-    w.Math.random = () => {
-      z = (Math.imul(z, 1664525) + 1013904223) >>> 0;
-      return z / 4294967296;
-    };
-  }
+  w.Math.random = LCG(0x6f);
   // A controlled clock on a fixed origin: the market steps on time, so the test
   // drives time. It is set before the shim loads, so the start times the city
   // stamps for its shops and its tape are the same instant on every run: a step
