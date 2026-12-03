@@ -1126,8 +1126,8 @@ const act = async (action, extra) => {
       !!cardRow && /0\/2 slices/.test(cardRow.textContent),
       cardRow ? cardRow.textContent.replace(/\s+/g, " ").trim() :
         "no row for " + (dCard && dCard.ticker) + " in " + cardText.replace(/\s+/g, " ").trim().slice(0, 300));
-    // One position on the book, so the header's Total P/L is what the closes
-    // have banked plus that position and nothing else. The counter and the
+    // One position on the book, so the header's Open P/L is that position and
+    // nothing else. The counter and the
     // desk's own row have to be the same money: a single open trade whose
     // figure disagreed with the header was the complaint, and the gap was the
     // exit commission priced at the wrong rate.

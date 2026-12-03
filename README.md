@@ -886,7 +886,7 @@ is open. The confirmation says how many positions were closed and what
 they realised, and the history records the same money. The cash in the header
 is the total: the wallet plus what every long is worth at the tape now, so a
 holding moves money into shares rather than spending it, and a step of the tape
-moves the total by what it moves the shares — which is what the desk's Total P/L
+moves the total by what it moves the shares — which is what the desk's Open P/L
 moves by. The Exchange panel names all three — that total, the cash on the wallet, and the
 shares at the tape — so the arithmetic is on the line, and the shorts' live
 figure is marked as already inside the cash. The auto-desk card splits the same

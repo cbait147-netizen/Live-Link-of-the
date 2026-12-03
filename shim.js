@@ -1122,14 +1122,6 @@
     if (!x.shorts) x.shorts = {};
     if (!x.bot) x.bot = { on: false, step: 0, trades: 0, used: {}, last: null };
     if (!x.history) x.history = [];
-    // What every close the desk has taken banked, kept beside the record so a
-    // session longer than the record can still say what it made. A save written
-    // before this line is seeded from the closes it still lists.
-    if (typeof x.realised !== "number") {
-      var banked = 0;
-      for (var hi = 0; hi < x.history.length; hi++) banked += x.history[hi].pl || 0;
-      x.realised = cents2(banked);
-    }
     for (var i = 0; i < STOCKS.length; i++) {
       var d = STOCKS[i], row = x.rows[d.id];
       if (!row) {
@@ -1271,7 +1263,7 @@
   // Opening a holding moves money into shares rather than spending it, so it does
   // not cost the total the price of the shares, and a step of the tape moves
   // this figure by exactly what it moves the shares - which is what the desk's
-  // Total P/L moves by. Shorts are already marked into the wallet, so their
+  // Open P/L moves by. Shorts are already marked into the wallet, so their
   // side is not counted twice.
   function stockTotalCash(s) {
     return cents2(s.player.cash + exchangeValue(s));
@@ -1680,7 +1672,6 @@
       fee: cents2(r.fee || 0), by: r.by === "bot" ? "bot" : "player",
       kind: r.kind || "manual", at: Date.now()
     });
-    x.realised = cents2((x.realised || 0) + cents2(r.pl));
     // The record holds a session, not a sample of one: a book twice the size
     // closes twice the trades, and a history that dropped the start of the run
     // could no longer say what an order it still listed was made of.
@@ -7004,7 +6995,6 @@
       history: function () { return exchangeOf(state).history.slice(); },
       // Everything the closes have banked, so the counter can price the whole
       // session rather than only the trades that are open this minute.
-      realised: function () { return cents2(exchangeOf(state).realised || 0); },
       botCfg: STOCK_BOT,
       margin: STOCK_MARGIN,
       orderTypes: ["buy_limit", "buy_stop", "sell_limit", "sell_stop"]

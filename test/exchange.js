@@ -305,8 +305,7 @@ const DESK = ["APLX", "MCRS", "GOGL", "AMZNX", "METO", "TSLO", "NVDO", "TSMX", "
       return { node: n, text: txt, cls: n.className,
         value: m ? Number(m[2].replace(/,/g, "")) * (m[1] === "\u2212" || m[1] === "-" ? -1 : 1) : null };
     };
-    // The headline is the open book, after the commission a close would pay;
-    // what the closed trades banked sits beside it as its own figure.
+    // The headline is the open book, after the commission a close would pay.
     const expectedPl = () => Math.round(ex().list().reduce((a, x) =>
       a + (x.qty || 0) * x.price - (x.qty ? x.cost : 0) -
         (x.qty ? x.qty * x.price * x.fee : 0), 0) * 100) / 100;
@@ -320,11 +319,6 @@ const DESK = ["APLX", "MCRS", "GOGL", "AMZNX", "METO", "TSLO", "NVDO", "TSMX", "
       plNode && plNode.text);
     ok("the counter shows the open book alone, with no banked figure on it",
       !!plNode && !/banked/i.test(plNode.text), plNode && plNode.text);
-    const realisedNow = ex().realised();
-    ok("the ledger still prices every close in the history",
-      Math.abs(realisedNow - ex().history().reduce((a, h) => a + h.pl, 0)) <= 0.5,
-      money(realisedNow) + " vs " +
-        money(ex().history().reduce((a, h) => a + h.pl, 0)) + " over " + ex().history().length + " fills");
     ok("the counter matches the holdings, their cost and the exit commission",
       !!plNode && plNode.value !== null && Math.abs(plNode.value - expectedPl()) <= 0.011 &&
       plNode.cls.includes(expectedPl() > 0 ? "rift-pl-up" : expectedPl() < 0 ? "rift-pl-down" : "rift-pl-flat"),
@@ -361,7 +355,7 @@ const DESK = ["APLX", "MCRS", "GOGL", "AMZNX", "METO", "TSLO", "NVDO", "TSMX", "
       const gotQty = ex().held(d0.id) - heldBefore;
       const plAfter = readPl();
       const plWant = expectedPl();
-      ok("the total P/L tracks every holding after a buy",
+      ok("the open P/L tracks every holding after a buy",
         !!plAfter && plAfter.value !== null && Math.abs(plAfter.value - plWant) <= 0.011 &&
         plAfter.cls.includes(plWant > 0 ? "rift-pl-up" : plWant < 0 ? "rift-pl-down" : "rift-pl-flat"),
         "shown " + (plAfter && plAfter.value) + ", expected " + plWant + ", class " + (plAfter && plAfter.cls));
