@@ -869,12 +869,14 @@ the desk's flat 1% commission each way — half the 2% rate a by-hand order
 pays — rounded to the cent, where one bought by hand pays that listing's own
 rate. The desk card shows the budget, the
 heat in use and the slots left, and the sweep in `sim/botsweep.js` scores it on
-a seeded tape: three seeds of two hours on the shipped config — ten positions, a
-tenth of equity a position, 1% a side — averaged 50.6% return (worst seed 29.6%)
-at a 4.3% worst drawdown. The return is the price of the first bite: entering
-with 60% of the plan puts less money on the trades that run, and the add only
-pays on the ones that come back (the same seeds with `firstFill:0.9` score 97.1%,
-with almost nothing left over to add). That is a simulator reading on a generous, seeded tape,
+a seeded tape: eight seeds of two hours on the shipped config — ten positions, a
+tenth of equity a position, 1% a side — averaged 72.3% return (median 70.7%,
+worst seed 50.4%) at a 1.9% median drawdown and a 3.4% worst one. The same desk
+entering once at full size with no lesson book scored a median 104.9% and a 5.2%
+worst drawdown on those seeds, so the pair costs about a third of the return and
+buys the tail: the worst drawdown across the eight halves. The first bite sets
+that trade — 0.6 scores a median 53.8% at a 1.6% drawdown, 0.8 a 77.6% at 1.9%
+with ten more losing closes in 468 — which is why 0.75 is the shipped value. That is a simulator reading on a generous, seeded tape,
 not a promise; every knob above is a field on the auto-desk's config, so
 `--configs` can re-price them and the same seeds will re-score the result.
 Every close — a button, a by-hand sale, a working order or the desk — is written to
@@ -882,16 +884,23 @@ the history with who did it.
 
 The desk keeps a lesson book. Every close is filed under the rule that made the
 trade and the tape it was made on — calm, normal or wild, read off the ATR — and
-the losses are what it learns from: two losses in a row on the same rule and tape
-with no win since put that book to bed for forty-five minutes, so no entry comes
-from it while it is cold; one win wakes it again. Two losses on a quiet tape do
+the losses are what it learns from: three losses in a row on the same rule and tape
+with no win since put that book to bed for fifteen minutes, so no entry comes
+from it while it is cold; one win wakes it again. On the same eight seeds the
+book is worth about eight points of median return and a third of the median
+drawdown at the shipped size — 70.7% against 62.8%, 1.9% against 2.9% with it
+switched off — and it does that by trading less, not by calling better: 463
+closes against 480 and the same third of them losing. A colder book that sits
+out after only two losses and for three quarters of an hour was measured too,
+and it scored worse than no book at all, which is why three losses and a
+quarter of an hour are the shipped numbers. Two losses on a quiet tape do
 not stop the same rule trading a wild one, which is the point of keying the lesson
 to the tape and not to the rule alone. The panel's "What it has learned" section
 lists each book with its wins, losses and whether it is sitting out, and the desk
 reports how many times it has averaged in.
 
 An entry is filled in two bites, which is the one form of averaging down that
-leaves the risk budget intact. The first fill is 60% of the sized position and the
+leaves the risk budget intact. The first fill is 75% of the sized position and the
 stop is set for the whole planned position at once; if the price then falls to
 half the distance to that stop, the desk buys the rest under the same stop — capped
 by the trade's leftover risk budget, by the heat the book has free, by the

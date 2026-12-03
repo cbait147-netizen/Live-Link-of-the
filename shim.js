@@ -1329,10 +1329,10 @@
     // is planned at the size the budget allows and entered in part, and the
     // rest is added once, halfway to the stop, under the same stop. The whole
     // position still risks what a single entry would have.
-    firstFill: 0.6, addAt: 0.5,
-    // A rule that has lost twice in a row in the same kind of tape sits that
-    // tape out for a while. The desk keeps the lesson from its own closes.
-    learnCold: 2, learnMs: 45 * 60 * 1000,
+    firstFill: 0.75, addAt: 0.5,
+    // A rule that has lost three times in a row in the same kind of tape sits
+    // that tape out for a while. The desk keeps the lesson from its own closes.
+    learnCold: 3, learnMs: 15 * 60 * 1000,
     // A name that has just been closed is left alone for a while: even at a
     // percent a side the commission is the biggest cost the desk pays, and
     // re-entering the same whipsaw is how a trend system bleeds to death. The
