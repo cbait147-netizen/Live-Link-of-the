@@ -1318,16 +1318,20 @@
     // trade carries a fixed slice of equity of risk, so a wild name takes a
     // smaller position than a quiet one for the same money at stake. The heat
     // cap is the slot count times the per-trade budget, so ten positions can
-    // sit on the book at once; a theme may hold at most two positions (sized
-    // down for the correlation), and three straight losses halve the size
-    // until the desk wins one back.
+    // sit on the book at once; a theme may hold at most three positions (sized
+    // down again for the correlation), and three straight losses halve the
+    // size until the desk wins one back. The seven themes hold enough names
+    // that three a theme leaves room for the full ten.
     riskPerTrade: 0.01, heatCap: 0.10,
-    groupMax: 2, groupRho: 0.6,
+    groupMax: 3, groupRho: 0.6,
     lossStreak: 3, throttle: 0.5,
     // A name that has just been closed is left alone for a while: even at a
     // percent a side the commission is the biggest cost the desk pays, and
-    // re-entering the same whipsaw is how a trend system bleeds to death.
+    // re-entering the same whipsaw is how a trend system bleeds to death. The
+    // long blackout only applies while the book is full; with a slot spare the
+    // name is back on the list sooner, which is how the ten get filled.
     coolMs: 10 * 60 * 1000,
+    warmMs: 2 * 60 * 1000,
     carryMs: 20 * 60 * 1000,       // buy the top yield this close to the payout
     carryHoldMs: 25 * 60 * 1000,   // and hold through it
     newsMs: 10 * 60 * 1000,        // how long a headline is worth fading
@@ -1375,6 +1379,23 @@
       heat += sh.qty * stockBotRisk(x.rows[id], x.rows[id].hist);
     }
     return Math.round(heat * 100) / 100;
+  }
+
+  // How many positions the book holds right now. A working entry is not a
+  // position: it may wait for the tape while the desk is already full, and the
+  // fill is what the ten actually limits.
+  function stockBotOpen(x) {
+    var n = 0, id;
+    for (id in x.shares) if (x.shares[id] && x.shares[id].qty > 0) n++;
+    for (id in x.shorts) if (x.shorts[id] && x.shorts[id].qty > 0) n++;
+    return n;
+  }
+
+  // Whether a working order would open a position rather than close one.
+  function stockOpens(o) {
+    if (!o) return false;
+    if (o.type === "buy_limit" || o.type === "buy_stop") return !o.cover;
+    return !!o.short;
   }
 
   // How many positions the book already holds in one theme.
@@ -1568,6 +1589,13 @@
       else if (o.type === "sell_limit") { hit = p >= o.price; fill = Math.max(p, o.price); }
       else if (o.type === "sell_stop") { hit = p <= o.price; fill = p; }
       if (!hit) continue;
+      // A working entry is not a position: while it waited the book may have
+      // filled, and then the desk pulls the order instead of letting the fill
+      // push it past its ten.
+      if (o.by === "bot" && stockOpens(o) && stockBotOpen(x) >= STOCK_BOT.maxPositions) {
+        o.drop = true;
+        continue;
+      }
       var at = { p: fill }, done = null, note = STOCK_ORDER_LABEL[o.type] || o.type;
       if (o.type === "buy_limit" || o.type === "buy_stop") {
         done = o.cover ? stockShortCover(s, d, at, o.qty, note, o.by, o.kind) : stockLongBuy(s, d, at, o.qty, note, o.by);
@@ -1794,9 +1822,8 @@
     if (!b || !b.on) return;
     b.step = (b.step || 0) + 1;
     if (b.step % STOCK_BOT.every !== 0) return;
-    var id, open = 0, cash = s.player.cash, equity = s.player.cash + exchangeValue(s);
-    for (id in x.shares) if (x.shares[id] && x.shares[id].qty > 0) open++;
-    for (id in x.shorts) if (x.shorts[id] && x.shorts[id].qty > 0) open++;
+    var cash = s.player.cash, equity = s.player.cash + exchangeValue(s);
+    var open = stockBotOpen(x);
     var ctx = stockBotContext(s, x, now);
 
     // momentum rotation: the strongest and weakest names get first refusal on
@@ -1868,7 +1895,8 @@
 
       if (open >= STOCK_BOT.maxPositions) continue;
       if (stockBotGroupOpen(x, d.group) >= STOCK_BOT.groupMax) continue;
-      if (now - ((b.closed && b.closed[d.id]) || 0) < STOCK_BOT.coolMs) continue;
+      var cool = open >= STOCK_BOT.maxPositions ? STOCK_BOT.coolMs : STOCK_BOT.warmMs;
+      if (now - ((b.closed && b.closed[d.id]) || 0) < cool) continue;
       var sig = stockBotSignal(d, row, ind, ctx, now);
       if (!sig) continue;
       // Never against the tide: a name being bought into a falling market or
@@ -1884,7 +1912,8 @@
       var volScale = clamp(0.0025 / Math.max(0.0008, stockAtrPct(hist, 40)), 0.7, 1.15);
       var carryTilt = sig.side === "long" && ctx.divIn <= STOCK_BOT.carryMs && (ctx.yieldRank[d.id] || 99) <= 2 ? 1.08 : 1;
       var streakScale = (b.streak || 0) >= STOCK_BOT.lossStreak ? STOCK_BOT.throttle : 1;
-      var corrScale = stockBotGroupOpen(x, d.group) > 0 ? 1 / Math.sqrt(1 + STOCK_BOT.groupRho) : 1;
+      var inGroup = stockBotGroupOpen(x, d.group);
+      var corrScale = inGroup > 0 ? 1 / Math.sqrt(1 + STOCK_BOT.groupRho * inGroup) : 1;
       var riskBudget = equity * STOCK_BOT.riskPerTrade * volScale * carryTilt * streakScale * corrScale;
       var room = equity * STOCK_BOT.heatCap - stockBotHeat(x);
       var qty = Math.floor(Math.min(riskBudget, Math.max(0, room)) / risk);
@@ -1904,12 +1933,11 @@
         open++;
         continue;
       }
-      var placed = stockOrderPush(s, {
+      stockOrderPush(s, {
         stock: d.id, type: sig.side === "long" ? "buy_stop" : "sell_stop", qty: qty,
         price: Math.round(row.p * (1 + (sig.side === "long" ? STOCK_BOT.breakPct : -STOCK_BOT.breakPct)) * 100) / 100,
         short: sig.side === "short", group: group, by: "bot", kind: sig.kind
       });
-      if (placed) open++;
     }
   }
 

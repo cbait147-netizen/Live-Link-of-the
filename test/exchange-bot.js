@@ -319,7 +319,7 @@ const act = async (action, extra) => {
     money(running.heat) + " of " + money(heatLimit));
   const byTheme = {};
   for (const q of running.positions) byTheme[q.group] = (byTheme[q.group] || 0) + 1;
-  ok("no theme holds more than its two positions",
+  ok("no theme holds more than its cap",
     Object.values(byTheme).every((n) => n <= cfg.groupMax),
     JSON.stringify(byTheme));
   const riskOf = (q) => {
