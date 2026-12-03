@@ -1385,6 +1385,12 @@
       { at: 0.10, frac: 0.40, why: "a tenth ahead, so the first slice comes off" },
       { at: 0.20, frac: 0.35, why: "a fifth ahead, so the second slice comes off" }
     ],
+    // The rider: what is left once every slice is banked is on a clock. Half a
+    // minute after the last slice, still ahead once the exit commission is
+    // paid, it comes off rather than wait out a target the tape may turn away
+    // from - the trade has already been paid in parts, so the rest is the one
+    // piece of the plan with nothing left to bank.
+    riderMs: 30000, riderWhy: "still green half a minute after the last slice",
     // Risk controls. Size comes from the stop, not from a round number: a
     // trade carries a fixed slice of equity of risk, so a wild name takes a
     // smaller position than a quiet one for the same money at stake. The heat
@@ -2207,7 +2213,8 @@
     var entry = side === "long" ? pos.cost / pos.qty : stockShortBasis(d, pos) / pos.qty;
     if (!(entry > 0)) return false;
     var gain = side === "long" ? (row.p - entry) / entry : (entry - row.p) / entry;
-    var taken = pos.tp || 0, tier = stockBotTpTiers(exchangeOf(s))[taken];
+    var tiers = stockBotTpTiers(exchangeOf(s));
+    var taken = pos.tp || 0, tier = tiers[taken];
     if (!tier || gain < tier.at) return false;
     var qty = Math.floor(pos.qty * tier.frac);
     if (qty < 1 || qty >= pos.qty) qty = pos.qty;
@@ -2216,9 +2223,25 @@
       : stockShortCover(s, d, row, qty, tier.why, "bot", kind);
     if (!done) return false;
     pos.tp = taken + 1;
+    // The last slice leaves a rider behind it, and this is the moment its clock
+    // starts: the wait is counted from the slice, not from the next pass.
+    if (pos.tp >= tiers.length) pos.tpAt = now;
     b.last = { text: (side === "long" ? "Sold " : "Covered ") + done.qty + " " + d.ticker +
       " at " + fmt(done.price) + " \u00b7 " + tier.why, at: now };
     return true;
+  }
+
+  // A trade whose slices are all banked is riding for a target that may never
+  // come. Half a minute past the last slice, still ahead after the exit
+  // commission, the rest comes off: the slices have already paid the desk, and a
+  // rider that stalls is the one part of the plan with nothing left to bank. A
+  // rider that has slipped back stays on the book, where its stop and its target
+  // still have a say.
+  function stockBotRiderOut(x, d, row, pos, side, now) {
+    if (!pos || !(pos.qty > 0)) return false;
+    if ((pos.tp || 0) < stockBotTpTiers(x).length) return false;
+    if (!(pos.tpAt > 0) || now - pos.tpAt < STOCK_BOT.riderMs) return false;
+    return (side === "long" ? stockLongPl(d, row, pos) : stockShortPl(d, row, pos)) > 0;
   }
 
   // The auto-desk. Every pass it prices the market, manages what it holds by
@@ -2282,6 +2305,16 @@
         if (stockBotBankProfit(s, d, row, longH, "long", kind, b, now)) {
           if (!(longH.qty > 0)) continue;
         }
+        // Both slices banked and the rest still green half a minute later: the
+        // rider has done its job, so it comes off at the tape.
+        if (stockBotRiderOut(x, d, row, longH, "long", now)) {
+          var riderL = stockLongSell(s, d, row, longH.qty, STOCK_BOT.riderWhy, "bot", kind);
+          if (riderL) {
+            b.last = { text: "Sold " + riderL.qty + " " + d.ticker + " at " + fmt(riderL.price) +
+              " \u00b7 " + STOCK_BOT.riderWhy, at: now };
+            continue;
+          }
+        }
         // Planned averaging: one add, at the level set when the trade was
         // planned, under the stop it was opened with. Nothing else has to hold.
         // The add is sized against that stop, so the whole position still loses
@@ -2329,6 +2362,16 @@
         // under the sale, another a fifth under it, and the rest rides on.
         if (stockBotBankProfit(s, d, row, sh, "short", kind, b, now)) {
           if (!(sh.qty > 0)) continue;
+        }
+        // The same clock on the short side: both slices covered, still green
+        // half a minute later, and what is left is bought back at the tape.
+        if (stockBotRiderOut(x, d, row, sh, "short", now)) {
+          var riderS = stockShortCover(s, d, row, sh.qty, STOCK_BOT.riderWhy, "bot", kind);
+          if (riderS) {
+            b.last = { text: "Covered " + riderS.qty + " " + d.ticker + " at " + fmt(riderS.price) +
+              " \u00b7 " + STOCK_BOT.riderWhy, at: now };
+            continue;
+          }
         }
         // The same planned add on the short side: sold again at the planned
         // level above the sale, under the stop the trade was opened with, and
@@ -8185,7 +8228,7 @@
       '<div class="rift-bot-sec">Positions \u00b7 after commission</div>' + rows +
       '<div class="rift-bot-sec">Working orders</div>' + orders +
       (b.last ? '<div class="rift-bot-line muted small">Last: ' + esc(b.last.text) + "</div>" : "") +
-      '<div class="rift-bot-line muted small">Eleven rules share the book, each labelled on the trade: trend (a running-hot phase long, a sliding one short, 30-step average over the 80), breakout (a new 40-step high or low with momentum behind it), momentum (the strongest or weakest names over sixty steps get the slot first), swing (a pullback to the middle of the range inside a run), news (a headline shock traded to a new extreme, not faded), gap (a hole in the tape traded in its own direction while the name holds it), squeeze (forty quiet steps, then the side that breaks the box), relative strength (the name outrunning the whole book over sixty steps), mean reversion (a tenth off the 20-step mean in a quiet market, back to the mean), pairs (a 3\u03c3 spread between same-risk houses keeps the desk off the rich leg and out of the cheap one) and carry (more size in the top yield near a payout, and no short into one). A stop just beyond the tape opens a trade and a trailed stop and a quarter take-profit close it, in parts: a tenth ahead banks 40% of the trade, a fifth banks another 35% and the rest rides to the quarter, so a run that turns back after the first slice has already paid the desk. A bigger appetite banks a smaller move and banks it sooner: the target and every slice scale down as the risk goes up, so the twenty-five percent copy is out at a tenth of what the one percent copy waits the quarter for. It risks at least 8% of the price because its round trip costs the listing rate in commission.</div>' +
+      '<div class="rift-bot-line muted small">Eleven rules share the book, each labelled on the trade: trend (a running-hot phase long, a sliding one short, 30-step average over the 80), breakout (a new 40-step high or low with momentum behind it), momentum (the strongest or weakest names over sixty steps get the slot first), swing (a pullback to the middle of the range inside a run), news (a headline shock traded to a new extreme, not faded), gap (a hole in the tape traded in its own direction while the name holds it), squeeze (forty quiet steps, then the side that breaks the box), relative strength (the name outrunning the whole book over sixty steps), mean reversion (a tenth off the 20-step mean in a quiet market, back to the mean), pairs (a 3\u03c3 spread between same-risk houses keeps the desk off the rich leg and out of the cheap one) and carry (more size in the top yield near a payout, and no short into one). A stop just beyond the tape opens a trade and a trailed stop and a quarter take-profit close it, in parts: a tenth ahead banks 40% of the trade, a fifth banks another 35% and the rest rides to the quarter, so a run that turns back after the first slice has already paid the desk; a rest still green half a minute after its last slice comes off rather than wait out a target the tape may turn away from. A bigger appetite banks a smaller move and banks it sooner: the target and every slice scale down as the risk goes up, so the twenty-five percent copy is out at a tenth of what the one percent copy waits the quarter for. It risks at least 8% of the price because its round trip costs the listing rate in commission.</div>' +
     "</div>";
   }
 

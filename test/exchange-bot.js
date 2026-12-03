@@ -624,6 +624,50 @@ const act = async (action, extra) => {
   const lastSlice = ex().history().find((h) => h.stock === dSlice.id);
   ok("a trade taken in parts still banks money after commission",
     !!lastSlice && lastSlice.pl > 0, lastSlice ? money(lastSlice.pl) : "nothing");
+
+  // A rider whose slices are all banked is on a clock: half a minute past the
+  // last slice, still green, it comes off rather than wait for a target the
+  // tape may never reach. The price is held where the second slice left it, so
+  // only the clock can close it, and the desk is passed once a second so the
+  // wait is counted in time rather than in passes.
+  await freeDesk();
+  await act("stockBot", { on: 0 });
+  const riderNames = s().filter((l) => ex().held(l.id) === 0 && ex().shorted(l.id) === 0);
+  const dRide = riderNames[0];
+  park(dRide.id);
+  await act("stockBuy", { id: dRide.id, qty: 4 });
+  const rideHeld = ex().list().find((l) => l.id === dRide.id);
+  const rideBasis = rideHeld.cost / rideHeld.qty;
+  const rideTiers = ex().bot().tpTiers;
+  const rideAt = async (frac) => {
+    xr[dRide.id].p = Math.round(rideBasis * (1 + frac) * 100) / 100;
+    w.__rift.state.exchange.bot.step = 29;
+    await advance(1);
+  };
+  await act("stockBot", { on: 1 });
+  await rideAt(rideTiers[0].at + 0.02);
+  await rideAt(rideTiers[1].at + 0.02);
+  const ridePrice = xr[dRide.id].p;
+  const riderLeft = ex().held(dRide.id);
+  const riderPos = ex().bot().positions.find((q) => q.id === dRide.id && q.side === "long") || {};
+  ok("both slices banked leave a rider on the book", riderLeft > 0 && riderPos.tp === 2,
+    riderLeft + " left, " + riderPos.tp + " slices");
+  const perStep = ex().stepMs || 1000;
+  const waitSteps = Math.ceil(30000 / perStep);
+  const rideStep = async () => {
+    xr[dRide.id].p = ridePrice;
+    w.__rift.state.exchange.bot.step = 29;
+    await advance(1);
+  };
+  for (let i = 0; i < waitSteps - 1; i++) await rideStep();
+  ok("the rider is still held a step short of the half minute", ex().held(dRide.id) === riderLeft,
+    ex().held(dRide.id) + " held after " + ((waitSteps - 1) * perStep) + "ms");
+  await rideStep();
+  ok("a rider still green half a minute after the last slice comes off", ex().held(dRide.id) === 0,
+    ex().held(dRide.id) + " held at " + (waitSteps * perStep) + "ms");
+  const riderSaid = (ex().bot().last || {}).text || "";
+  ok("the desk says the rest came off on the clock, not on its stop",
+    /after the last slice/.test(riderSaid), riderSaid);
   // The same staged take on the short side: a short a tenth under its sale
   // takes the first slice, a fifth under takes the second, and the rest is
   // covered under the target rather than ridden back up into the sale.
