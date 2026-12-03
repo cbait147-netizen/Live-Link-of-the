@@ -784,7 +784,9 @@ taken. A short's profit is what the sale would have banked against the cost of
 buying the shares back now, so the commission on **both** legs and every
 dividend the position has paid come off it; the same basis is carried through a
 partial cover, and a save written before this accounting existed is rebuilt from
-its average sale price the first time it is read. The desk also keeps working
+its average sale price the first time it is read — with the sale price that
+build had banked taken back out of the wallet once, so the same shares are never
+paid for twice. The desk also keeps working
 orders — **buy limit**, **buy stop**, **sell limit** and **sell stop** — that
 fill off the tape: a limit fills at its own price or better, a stop fills at the
 market the step it is touched, and the other leg of a bracket comes off the book
