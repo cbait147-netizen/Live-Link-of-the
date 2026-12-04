@@ -220,6 +220,23 @@ const expect = (label, ok, extra) => results.push((ok ? "PASS " : "FAIL ") + lab
   r = await act("enroll", { id: "chem" });
   expect("the next course down the chain now opens", !r.error, r.error);
 
+  // ---- the header shortcut ------------------------------------------------
+  // The test buttons live in the Home hero, so the page has to be there for
+  // the button to exist at all.
+  nav("Home").dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
+  await wait(500);
+  const quick = Array.from(w.document.querySelectorAll(".hero-quick button")).map((b) => b.textContent.trim());
+  const endBtn = Array.from(w.document.querySelectorAll("button")).find((b) => b.textContent.trim() === "End course");
+  expect("the header carries an End course button beside the test buttons", !!endBtn, quick.join(", "));
+  expect("it sits with the other test buttons", quick.indexOf("End course") > 0, quick.join(", "));
+  const done = p().courses.length;
+  if (endBtn) { endBtn.dispatchEvent(new w.MouseEvent("click", { bubbles: true })); await wait(500); }
+  expect("pressing it finishes the course on the spot",
+    !p().education && p().courses.length === done + 1 && p().courses.indexOf("chem") !== -1,
+    p().courses.join(","));
+  r = await act("finishCourse");
+  expect("with nothing on the calendar it refuses", !!r.error, r.error);
+
   expect("no render errors", errors.length === 0, errors[0]);
   console.log(results.join("\n"));
   const failed = results.filter((x) => x.startsWith("FAIL")).length;

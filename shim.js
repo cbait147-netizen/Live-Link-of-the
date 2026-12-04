@@ -5711,6 +5711,16 @@
       return { price: price };
     },
 
+    /* The header's End course button: the course on the calendar is done now.
+       The tick that follows every action is what completes it, so the reward,
+       the log line and the mission counter land exactly as they would in time. */
+    finishCourse: function (s) {
+      if (!s.player.education) fail("You are not enrolled in anything.");
+      var id = s.player.education.id;
+      s.player.education.endsAt = Date.now();
+      return { id: id };
+    },
+
     grantBust: function (s) {
       var level = bustLevel(s);
       if (level >= BUST_SKILL.max) fail("Bust skill is already at the top.");
