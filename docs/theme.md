@@ -1,9 +1,10 @@
 # The theme
 
-One palette, four skins. Every colour the interface paints is a token in
-`assets/theme.css`, and every surface reads those tokens instead of carrying a
-hex of its own. The sheet is loaded after the app bundle in `index.html`, so it
-wins the cascade without touching the minified files.
+One palette, four skins. Every surface this theme paints reads a token in
+`assets/theme.css` instead of carrying a hex of its own. The sheet is loaded
+after the app bundle in `index.html`, so it wins the cascade without touching
+the minified files; the minified sheet keeps the literal values it shipped with
+for the parts the theme does not repaint.
 
 ## Tokens
 

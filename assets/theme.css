@@ -1,4 +1,6 @@
-/* Rift City themes: every colour is a token, every surface reads a token.
+/* Rift City themes: the surfaces this sheet paints read a token, and one
+   token set drives all four skins. The app's own minified sheet keeps the
+   literal values it shipped with; this file is loaded after it and wins.
    Sunset Heist is the default; the other three swap the same names. */
 
 :root {
