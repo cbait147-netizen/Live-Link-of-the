@@ -3237,11 +3237,13 @@
     for (var j = 0; j < (s.deeds || []).length; j++) {
       if (propDef(s.deeds[j].propId)) v += propResalePrice(s, s.deeds[j].propId);
     }
-    // The bank is part of what you are worth: the current account, the deposits
-    // on their way to maturity, and - with a minus sign - what you still owe.
-    // Leaving the debt out let borrowing raise your own credit limit.
+    // The bank is part of what you are worth: the current account, every locked
+    // deposit read out to its maturity payout, and - with a minus sign - what
+    // you still owe. Leaving the debt out let borrowing raise your own credit
+    // limit, and counting a deposit at the interest accrued so far made locking
+    // money look like a loss on the day it was locked.
     v += exchangeValue(s);
-    v += bankWealth(s) - bankOwed(s);
+    v += bankWealthAtMaturity(s) - bankOwed(s);
     return Math.round(v);
   }
 
@@ -3728,9 +3730,14 @@
     return total;
   }
 
-  function bankWealth(s) {
-    var b = bankOf(s);
-    return b.balance + bankInvested(s);
+  // What the bank is worth once every locked term is read out to its last day:
+  // the current account plus each deposit's payout, principal and return
+  // together. Net worth reads it this way, so a player who locks money away is
+  // not told they lost the interest they have not collected yet.
+  function bankWealthAtMaturity(s) {
+    var b = bankOf(s), total = b.balance;
+    for (var i = 0; i < b.positions.length; i++) total += bankPayout(b.positions[i]);
+    return total;
   }
 
   function bankCreditLimit(s) {
@@ -6965,6 +6972,10 @@
     // Hospital stays are read in hours now, so the screen and the log use the
     // same wording for them.
     when: function (ms) { return hospitalText(ms); },
+    // The figure the home card calls net worth: the wallet, everything that
+    // sells for cash, the shares at the tape, the bank and its deposits at
+    // their full maturity payout, less what is still owed.
+    netWorth: function () { return netWorth(state); },
     hospitalMs: function (taken) { return hospitalMs(taken); },
     upgrades: {
       list: UPGRADES,
