@@ -403,13 +403,14 @@ const act = async (action, extra) => {
   ok("the desk never trades itself into debt", cash() >= 0, money(cash()));
   ok("the bot's cash and equity are reported", running.cash >= 0 && typeof running.equity === "number",
     money(running.cash) + " / " + money(running.equity));
-  // The discount follows the trade, not the position: a name the desk opened is
-  // still priced at the full rate for the person who closes it by hand, and only
-  // the legs the desk works itself get half.
-  ok("a name the auto-desk opened is priced at the full rate for a hand close",
-    !!running.botFee && Math.abs(running.botFee.heldFee - running.botFee.fee) <= 1e-9,
+  // The exit is priced at the rate the close that owns the position pays, and
+  // the desk backs its own trades out at half the listing's rate. A name it
+  // opened is carried at that half rate, so the counter it feeds can never be
+  // deeper than the close that will actually happen.
+  ok("a name the auto-desk opened is priced at the desk's own half rate",
+    !!running.botFee && Math.abs(running.botFee.heldFee - running.botFee.fee / 2) <= 1e-9,
     running.botFee && running.botFee.ticker + " " + (running.botFee.heldFee * 100).toFixed(2) +
-      "% a hand close against " + (running.botFee.fee * 100).toFixed(2) + "% the listing charges");
+      "% exit against " + (running.botFee.fee * 100).toFixed(2) + "% the listing charges");
   const botRow = running.botClose;
   const botRate = botRow ? (s().find((l) => l.ticker === botRow.ticker) || {}).fee : 0;
   const botHalf = botRow ? Math.round(((botRow.qty * botRow.exit * botRate) / 2) * 100) / 100 : 0;

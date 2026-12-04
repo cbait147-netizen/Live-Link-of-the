@@ -872,9 +872,11 @@ five times as much: the quarter the one-percent desk waits for becomes fifteen
 percent at five, twelve at ten and nine at twenty-five, and each slice comes off
 at the same ratio, so the highest appetite is out of a winner soonest. The cards, the desk's position list and the Total
 P/L counter all price a position the same way — the tape against the cost and
-the commission a close would pay — so a figure drawn green is exactly what the
-buttons will take, and the counter says beside the figure that it is already
-after the full exit commission. The headline is the open book and nothing else,
+the commission its own close would pay, half the listing's rate on a trade the
+desk opened and the full rate on one bought by hand — so a figure drawn green
+is the money that close would leave, and the counter says beside the figure how
+much exit commission it has already taken off. The two close-profit buttons are
+the hand's, so they still ask the full rate before they take a winner. The headline is the open book and nothing else,
 so a desk with nothing on it reads zero whether its switch is on or off; what a
 close already banked stays in the wallet, and the bank's History tab lists every
 fill behind it. On the short side that basis is the sale's own money:

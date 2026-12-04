@@ -1566,14 +1566,16 @@
   function cents2(n) { return Math.round((n || 0) * 100) / 100; }
 
   // What an open position would leave once the commission on the way out is
-  // paid, which is the money a close actually puts back on the wallet. Every
-  // screen prices the exit at the full rate a hand close pays - the cards, the
-  // desk's own rows, the counter and the two close buttons all read this one
-  // figure - so there is no second rate left to disagree with the header.
-  function stockLongPl(d, row, h) {
+  // paid, which is the money a close actually puts back on the wallet. The exit
+  // is priced at the rate the close that owns the position pays: the desk works
+  // its own legs at half the listing's rate, a hand close pays the full rate.
+  // The cards, the desk's rows and the counter all read this one figure, so a
+  // green number is the money that close would leave; the two close buttons ask
+  // for the full rate, because the hand that works them pays it.
+  function stockLongPl(d, row, h, by) {
     if (!h || !(h.qty > 0)) return 0;
     var gross = row.p * h.qty;
-    return cents2(gross - h.cost - stockFeeOn(d, gross, "player"));
+    return cents2(gross - h.cost - stockFeeOn(d, gross, by === "bot" ? "bot" : "player"));
   }
   // What a short actually banked: the sale proceeds less the commission on the
   // way in, less every dividend paid out on the borrowed shares since. Old saves
@@ -1590,12 +1592,13 @@
   // A short's profit is what the sale banked against the cost of buying the
   // shares back now, so the commission on both legs and any dividend paid sit
   // inside the one figure the cards, the desk's rows, the panel and the two
-  // buttons read. Like the long side, the cover is priced at the full rate a
-  // hand close pays, never at the half rate the desk's own legs get.
-  function stockShortPl(d, row, sh) {
+  // buttons read. Like the long side, the cover is priced at the rate the close
+  // that owns the position pays: half on a short the desk opened, the full
+  // listing rate on one sold by hand.
+  function stockShortPl(d, row, sh, by) {
     if (!sh || !(sh.qty > 0)) return 0;
     var avg = stockShortBasis(d, sh) / sh.qty;
-    return cents2(avg * sh.qty - row.p * sh.qty - stockFeeOn(d, row.p * sh.qty, "player"));
+    return cents2(avg * sh.qty - row.p * sh.qty - stockFeeOn(d, row.p * sh.qty, by === "bot" ? "bot" : "player"));
   }
 
   // What a short is carried at: the net proceeds of the sale against the price
@@ -2430,12 +2433,12 @@
       var row = x.rows[id];
       positions.push({ id: id, ticker: d.ticker, group: d.group, side: "long", qty: h.qty,
         entry: Math.round((h.cost / h.qty) * 100) / 100, price: row.p, tp: h.tp || 0,
-        pl: stockLongPl(d, row, h) });
+        pl: stockLongPl(d, row, h, h.by) });
     }
     for (id in x.shorts) {
       var sh = x.shorts[id], sd = stockDef(id);
       if (!sd || !sh || !(sh.qty > 0)) continue;
-      var srow = x.rows[id], spl = stockShortPl(sd, srow, sh);
+      var srow = x.rows[id], spl = stockShortPl(sd, srow, sh, sh.by);
       shortPl += spl;
       positions.push({ id: id, ticker: sd.ticker, group: sd.group, side: "short", qty: sh.qty,
         entry: sh.entry, price: srow.p, tp: sh.tp || 0, pl: spl });
@@ -6979,9 +6982,9 @@
             phase: row.phase, phaseLabel: STOCK_PHASES[row.phase].label, left: row.left,
             hist: row.hist.slice(), headline: row.headline,
             fee: d.fee, dividend: stockDividendOf(d, 1), qty: h.qty, cost: h.cost,
-            heldFee: h.qty > 0 ? stockFeeRate(d, "player") : 0,
+            heldFee: h.qty > 0 ? stockFeeRate(d, h.by === "bot" ? "bot" : "player") : 0,
             shortQty: sh.qty, shortEntry: sh.entry, shortFee: sh.qty > 0 ? stockFeeRate(d, "player") : 0,
-            pl: stockLongPl(d, row, h), shortPl: stockShortPl(d, row, sh)
+            pl: stockLongPl(d, row, h, h.by), shortPl: stockShortPl(d, row, sh, sh.by)
           };
         });
       },
@@ -8239,7 +8242,8 @@
           " \u00b7 " + rising + " of " + list.length + " up on the last step.</div>" +
         '<div class="rift-pl-row">' +
           '<div class="rift-pl ' + plCls + '">Open P/L <strong>' + plSign + cents(Math.abs(pl)) + "</strong>" +
-            '<span class="rift-pl-note" title="The counter already pays the commission a hand close would take, at the full listing rate, on every open position">after the full exit commission</span></div>' +
+            '<span class="rift-pl-note" title="Every open position is priced at the commission its own close would pay: half the listing rate on a trade the desk opened, the full listing rate on one bought by hand">' +
+            (exitFees > 0 ? "after " + cents(exitFees) + " exit commission" : "nothing open to close") + "</span></div>" +
           '<button class="btn btn-sm rift-bot-btn ' + (bot && bot.on ? "is-on" : "is-off") + '" data-act="stockBot" data-on="' +
             (bot && bot.on ? 0 : 1) + '" title="' + (bot && bot.on ? "Turn the auto-desk off: it closes its positions at the market and pulls its orders" : "Let the auto-desk trade for you") + '">' +
             (bot && bot.on ? "Bot ON" : "Bot OFF") + "</button>" +

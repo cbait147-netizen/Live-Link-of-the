@@ -308,15 +308,28 @@ const DESK = ["APLX", "MCRS", "GOGL", "AMZNX", "METO", "TSLO", "NVDO", "TSMX", "
     // The headline is the open book, after the commission a close would pay.
     const expectedPl = () => Math.round(ex().list().reduce((a, x) =>
       a + (x.qty || 0) * x.price - (x.qty ? x.cost : 0) -
-        (x.qty ? x.qty * x.price * x.fee : 0), 0) * 100) / 100;
+        (x.qty ? x.qty * x.price * (x.heldFee || x.fee) : 0), 0) * 100) / 100;
+    // The exit a position is carried at is the rate the close that owns it
+    // pays: half the listing's rate on a trade the desk opened, the full rate
+    // on one bought by hand. The counter and the cards read the same figure, so
+    // the note beside the number says exactly what has been taken off.
+    const exitFees = () => Math.round(ex().list().reduce((a, x) =>
+      a + (x.qty || 0) * x.price * (x.heldFee || 0), 0) * 100) / 100;
+    const exitText = () => "$" + exitFees().toLocaleString("en-US",
+      { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const hand = ex().list().find((x) => x.id === d1.id) || {};
+    ok("a name bought by hand is carried at the full listing rate",
+      Math.abs(hand.heldFee - hand.fee) <= 1e-9,
+      hand.ticker + " " + (hand.heldFee * 100).toFixed(2) + "% exit against " +
+        (hand.fee * 100).toFixed(2) + "% the listing charges");
     const plNode = readPl();
     ok("the exchange shows an open P/L counter", !!plNode && /Open P\/L/i.test(plNode.text),
       plNode && plNode.text);
     // The figure already pays the exit, so it sits under the raw move on the
     // tape; the pill says which rate it is priced at, beside the number.
-    ok("the counter says it is already after the full exit commission",
-      !!plNode && /after the full exit commission/i.test(plNode.text),
-      plNode && plNode.text);
+    ok("the counter names the exit commission it has already taken off",
+      !!plNode && plNode.text.indexOf("after " + exitText() + " exit commission") !== -1,
+      plNode && plNode.text + " vs " + exitText());
     ok("the counter shows the open book alone, with no banked figure on it",
       !!plNode && !/banked/i.test(plNode.text), plNode && plNode.text);
     ok("the counter matches the holdings, their cost and the exit commission",
