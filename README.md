@@ -12,9 +12,10 @@ originally published at
   small, surgical edits: shop rows and shop buy-back prices now read the market
   price map the UI already understood, three sentences that claimed "fixed
   prices" say what actually happens, the Travel Agency quotes the new leg
-  lengths and the five new foreign items, and there is one extra nav entry and
-  route (`armory` → `#rift-armory-page`) for the Mercenary page the shim fills
-  in. `assets/original/` holds the untouched bundle for comparison.
+  lengths and the five new foreign items, and there are two extra nav entries and
+  routes (`armory` → `#rift-armory-page`, `industry` → `#rift-industry-page`) for
+  the Mercenary and Industry pages the shim fills in. `assets/original/` holds the
+  untouched bundle for comparison.
 - `shim.js` is new. The live app was a thin client whose game logic and saves
   lived on its own server (`GET /api/me`, `POST /api/action`). That server was
   not published, so the shim implements the same contract in the browser. The
@@ -1056,6 +1057,42 @@ Both actions go through the same rules: the per-train mission counter,
 `stats.trains` and the training awards advance once per session, and neither can
 run you past zero.
 
+## Industry
+
+The **Industry** tab is ten sectors, and each one is a company you found, run and
+can sell. Founding costs climb with the complexity of the trade, from a corner
+shop at $250,000 to a launch yard at $60,000,000, and so does the level the city
+wants behind you: 3 for a shop, 27 for the pad.
+
+Every company settles once a game day, out of its own account:
+
+- **What it sells** is the smaller of what the plant can make and what the city
+  will take. The plant is `units × (1 + 18% per level)`, five levels in all.
+- **What it makes** is that figure times a labour factor: a full rota runs the
+  plant, a short one does not, and hands beyond the rota cost more than they add
+  (wages go as the 1.2 power of the rota).
+- **What the city takes** is `units × 1.25 × (1 + 10% a level of advertising) ×
+  price factor × sector index`. The price factor is 1.4% of demand for every 1%
+  of price above the market rate, so a dearer price sells less. The sector index
+  is its own shares on the tape: a sector that is up sells more.
+- **Net** is sales, less materials at `input` a unit, the wage bill and the
+  site's fixed overhead. That is $11,000 a day at the corner shop's defaults and
+  $1,350,000 at the launch yard's, and the founding price takes 23 to 44 days to
+  come back, longer as the plant gets dearer.
+
+The levers are the price (80% to 120% of the market rate), the rota (40% to 160%
+of the rota the sector wants), a refit (four levels, each 18% more capacity, for
+50%, 90%, 150% and 240% of the founding price) and advertising (five levels, 10%
+more demand each, at 8% of the founding price times the level). A company that
+cannot cover a day is shut until money is put into it; a halted one pays no
+wages and earns nothing, and the days it was shut are not settled when it opens.
+
+A company counts in net worth at **75% of its book, plus the cash in its own
+account**, which is the same discount the agent pays on a deed. The agent buys a
+company back at 65% of that same figure, so founding and instantly selling is
+always a loss. You can hold one company to begin with, a second at level 15 and a
+third at level 25, and each sector only once.
+
 ## Saving
 
 Progress is saved in `localStorage` under `riftcity.save.v2`, so a phone and a
@@ -1087,6 +1124,7 @@ node test/property-ui.js  # the Deed market page drives those actions
 node test/economy.js   # listings sell to real buyers; list/cancel cannot ratchet a price
 node test/housing.js   # no agent rent; sell-now buyback price, cap, and no farming
 node test/bank.js      # transfers, loan servicing, the four plans, and the Bank tab
+node test/industry.js  # ten sectors, founding, the settled day, every lever and the page
 node test/mercenary.js # foreign shelves, the manifest desk, elastic supply and profit
 node test/balance.js   # fight win-rate and gym-progression probe
 ```

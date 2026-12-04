@@ -3244,6 +3244,7 @@
     // money look like a loss on the day it was locked.
     v += exchangeValue(s);
     v += bankWealthAtMaturity(s) - bankOwed(s);
+    v += industryWealth(s);
     return Math.round(v);
   }
 
@@ -4007,6 +4008,230 @@
     return earned;
   }
 
+  /* ----------------------------------------------------------------- industry
+     Ten sectors, each one a company you can found once you have the level and
+     the cash. Founding costs climb with the complexity of the trade, and so do
+     the daily takings, but the payback gets longer as you go up: a corner shop
+     returns its price in about three weeks, a launch yard takes six.
+
+     The day is the unit here, not the hour. Every company settles once per
+     game day, out of its own working capital, and only while it is running.
+     What it takes depends on what it can make and what the city will buy: the
+     plant sets a ceiling, the staff decide how much of that ceiling you reach,
+     and the price you set decides how much of it sells. The sector's own
+     shares are the demand gauge, so a hot sector sells more. */
+  var INDUSTRY_DAY = 24 * HOUR;
+  /* Net per day at the defaults is the fourth column: units times the margin
+     per unit, less the wage bill and the fixed overhead. The payback column is
+     founding cost over that figure. */
+  var INDUSTRY_SECTORS = [
+    { id: "retail", name: "Corner Shop", co: "Marlow Provisions", group: "retail", level: 3, cost: 250000,
+      units: 4400, price: 12, input: 9, staff: 4, wage: 400, overhead: 600,
+      blurb: "A till, a chiller and a queue at seven in the morning." },
+    { id: "courier", name: "Courier Depot", co: "Marlow Freight", group: "industry", level: 5, cost: 480000,
+      units: 4000, price: 22, input: 16, staff: 7, wage: 400, overhead: 1200,
+      blurb: "Vans, routes and parcels nobody wants to sign for." },
+    { id: "snack", name: "Snack Works", co: "Marlow Foods", group: "consumer", level: 7, cost: 900000,
+      units: 6000, price: 25, input: 18, staff: 9, wage: 600, overhead: 1600,
+      blurb: "One line, one flavour, and a shelf in every garage in the city." },
+    { id: "solar", name: "Solar Farm", co: "Marlow Power", group: "energy", level: 9, cost: 1700000,
+      units: 9000, price: 30, input: 22, staff: 12, wage: 750, overhead: 3000,
+      blurb: "Panels on reclaimed dockland, and a meter that never stops." },
+    { id: "clinic", name: "Clinic Group", co: "Marlow Health", group: "health", level: 12, cost: 3200000,
+      units: 12600, price: 45, input: 35, staff: 20, wage: 850, overhead: 4000,
+      blurb: "Six waiting rooms, one rota, and a queue that pays." },
+    { id: "steel", name: "Steel Mill", co: "Marlow Steel", group: "metals", level: 15, cost: 6000000,
+      units: 18000, price: 60, input: 48, staff: 29, wage: 1000, overhead: 7000,
+      blurb: "Furnaces that run all night and a rail siding of your own." },
+    { id: "devices", name: "Device Plant", co: "Marlow Devices", group: "tech", level: 18, cost: 11000000,
+      units: 24800, price: 80, input: 65, staff: 50, wage: 1000, overhead: 12000,
+      blurb: "Boards, screens and a box with your name on the back." },
+    { id: "drones", name: "Drone Works", co: "Marlow Aerospace", group: "defence", level: 21, cost: 20000000,
+      units: 31200, price: 120, input: 100, staff: 85, wage: 1000, overhead: 19000,
+      blurb: "Airframes for buyers who never sign the delivery note." },
+    { id: "chips", name: "Chip Fab", co: "Marlow Silicon", group: "ai", level: 24, cost: 35000000,
+      units: 41500, price: 190, input: 166, staff: 100, wage: 1400, overhead: 26000,
+      blurb: "A clean room, a water plant and a waiting list of buyers." },
+    { id: "launch", name: "Launch Yard", co: "Marlow Orbital", group: "space", level: 27, cost: 60000000,
+      units: 54000, price: 300, input: 270, staff: 200, wage: 1150, overhead: 40000,
+      blurb: "A pad, a range licence and a calendar of launch windows." }
+  ];
+
+  // Capacity climbs 18% a level, five levels in all. The upgrade price is a
+  // share of what the company cost to found, so the ladder is the same shape
+  // in every sector and the top is worth about five plants.
+  var INDUSTRY_LEVELS = 5;
+  var INDUSTRY_UPGRADE = [0.5, 0.9, 1.5, 2.4];
+  var INDUSTRY_MARKETING = 5;
+  var INDUSTRY_AD_COST = 0.08;
+  var INDUSTRY_SALE = 0.65;   // what the agent pays for a company, over its book
+  var INDUSTRY_BOOK = 0.75;   // what a company counts for in net worth
+  var INDUSTRY_CATCHUP = 60;  // days a company can settle in one go
+  var INDUSTRY_LOG = 24;
+
+  function industrySector(id) {
+    for (var i = 0; i < INDUSTRY_SECTORS.length; i++) if (INDUSTRY_SECTORS[i].id === id) return INDUSTRY_SECTORS[i];
+    return null;
+  }
+
+  function industryOf(s) {
+    if (!s.industry) s.industry = { companies: [], nextId: 1, log: [] };
+    var ind = s.industry;
+    if (!ind.companies) ind.companies = [];
+    if (!ind.nextId) ind.nextId = 1;
+    if (!ind.log) ind.log = [];
+    for (var i = 0; i < ind.companies.length; i++) {
+      var c = ind.companies[i];
+      if (!c.level) c.level = 1;
+      if (typeof c.cash !== "number") c.cash = 0;
+      if (typeof c.invested !== "number") c.invested = 0;
+      if (typeof c.marketing !== "number") c.marketing = 0;
+      if (typeof c.price !== "number") c.price = 100;
+      if (!c.status) c.status = "running";
+      if (!c.total) c.total = { revenue: 0, cost: 0, net: 0 };
+      if (!c.history) c.history = [];
+      if (!c.lastDay) c.lastDay = Date.now();
+      if (typeof c.days !== "number") c.days = 0;
+      if (!c.foundedAt) c.foundedAt = Date.now();
+      var sec = industrySector(c.sector);
+      if (sec && typeof c.staff !== "number") c.staff = sec.staff;
+    }
+    return ind;
+  }
+
+  function industryLog(s, text) {
+    var ind = industryOf(s);
+    ind.log.unshift({ id: uid("il"), text: text, at: Date.now() });
+    if (ind.log.length > INDUSTRY_LOG) ind.log.length = INDUSTRY_LOG;
+  }
+
+  // How many companies the player may hold. The first one comes with the cash
+  // and the level; the second and third wait for a name big enough to run them.
+  function industryMax(s) {
+    if (s.player.level >= 25) return 3;
+    if (s.player.level >= 15) return 2;
+    return 1;
+  }
+
+  function industryCompany(s, id) {
+    var list = industryOf(s).companies;
+    for (var i = 0; i < list.length; i++) if (list[i].id === id) return list[i];
+    return null;
+  }
+
+  function industryBook(sec, c) {
+    return Math.round(sec.cost + (c.invested || 0));
+  }
+
+  // What the sector's own shares are doing, read off the tape: a sector that is
+  // up sells more of whatever it makes. One is the middle of the road.
+  function industryIndex(s, group) {
+    var x = exchangeOf(s), sum = 0, n = 0;
+    for (var i = 0; i < STOCKS.length; i++) {
+      var d = STOCKS[i];
+      if (d.group !== group) continue;
+      var row = x.rows[d.id];
+      if (!row || !row.p) continue;
+      sum += row.p / d.price;
+      n++;
+    }
+    if (!n) return 1;
+    return clamp(sum / n, 0.6, 1.8);
+  }
+
+  function industryCapacity(sec, c) {
+    return sec.units * (1 + 0.18 * (Math.max(1, c.level) - 1));
+  }
+  function industryStaffRange(sec, c) {
+    var step = Math.max(1, Math.round(sec.staff * 0.05));
+    return {
+      min: Math.max(1, Math.round(sec.staff * 0.4)),
+      max: Math.max(1, Math.round(sec.staff * 1.6)),
+      step: step
+    };
+  }
+  // Understaffed, the plant runs short of its ceiling. Overstaffed, the extra
+  // hands still cost money but only add a little output, so hiring is a
+  // decision rather than a free multiplier.
+  function industryLabour(sec, c) {
+    return clamp(c.staff / sec.staff, 0.4, 1.6);
+  }
+  function industryWages(sec, c) {
+    return Math.round(sec.staff * sec.wage * Math.pow(industryLabour(sec, c), 1.2));
+  }
+  function industryPriceFactor(price) {
+    return clamp(1 - 1.4 * ((price - 100) / 100), 0.25, 1.9);
+  }
+  function industryDemand(sec, c, index) {
+    return sec.units * 1.25 * (1 + 0.1 * (c.marketing || 0)) * industryPriceFactor(c.price) * index;
+  }
+
+  // One settled day for one company, as a projection. The tick writes it down;
+  // the page draws the same figure so the screen and the ledger agree.
+  function industryDay(s, c) {
+    var sec = industrySector(c.sector);
+    if (!sec) return null;
+    var index = industryIndex(s, sec.group);
+    var cap = industryCapacity(sec, c) * industryLabour(sec, c);
+    var demand = industryDemand(sec, c, index);
+    var units = Math.max(0, Math.min(cap, demand));
+    var revenue = units * sec.price * (c.price / 100);
+    var inputs = units * sec.input;
+    var wages = industryWages(sec, c);
+    var overhead = sec.overhead;
+    var cost = inputs + wages + overhead;
+    return {
+      units: units, capacity: cap, demand: demand, revenue: revenue,
+      inputs: inputs, wages: wages, overhead: overhead, cost: cost,
+      net: revenue - cost, index: index
+    };
+  }
+
+  function industryTick(s, now) {
+    var ind = industryOf(s);
+    if (!ind.companies.length) return;
+    now = now || Date.now();
+    for (var i = 0; i < ind.companies.length; i++) {
+      var c = ind.companies[i];
+      if (!c.lastDay) c.lastDay = now;
+      var rounds = 0;
+      while (c.status === "running" && c.lastDay + INDUSTRY_DAY <= now && rounds < INDUSTRY_CATCHUP) {
+        c.lastDay += INDUSTRY_DAY;
+        rounds++;
+        var day = industryDay(s, c);
+        if (!day) break;
+        c.cash += day.net;
+        c.days++;
+        c.total.revenue += day.revenue;
+        c.total.cost += day.cost;
+        c.total.net += day.net;
+        c.history.unshift({ at: c.lastDay, revenue: Math.round(day.revenue), cost: Math.round(day.cost), net: Math.round(day.net) });
+        if (c.history.length > 14) c.history.length = 14;
+        if (c.cash < 0) {
+          // A company that cannot make its day is shut, not lent to. The player
+          // puts money in to open it again, or sells what is left.
+          c.cash = 0;
+          c.status = "insolvent";
+          logEvent(s, "bad", c.name + " could not cover a day's costs and stopped trading.");
+          industryLog(s, c.name + " stopped trading. The day cost " + fmt(-day.net) + " more than it took in.");
+        }
+      }
+      if (c.lastDay + INDUSTRY_DAY <= now) c.lastDay = now;
+    }
+  }
+
+  // A company is worth its book, less a quarter for the fact that it is one
+  // buyer's business, plus whatever cash it is sitting on.
+  function industryWealth(s) {
+    var list = industryOf(s).companies, v = 0;
+    for (var i = 0; i < list.length; i++) {
+      var sec = industrySector(list[i].sector);
+      if (!sec) continue;
+      v += industryBook(sec, list[i]) * INDUSTRY_BOOK + list[i].cash;
+    }
+    return Math.round(v);
+  }
+
   /* ------------------------------------------------------------------- clock */
   function tick(s) {
     var now = Date.now();
@@ -4020,6 +4245,7 @@
     processListings(s);
     processPropertyHoldings(s);
     processBank(s);
+    industryTick(s, now);
     var p = s.player;
 
     var regen = 1 + bonus(s, "regen");
@@ -5346,6 +5572,143 @@
       s.player.cash += 100000000;
       logEvent(s, "money", "+$100,000,000 arrived from nowhere in particular.");
       return {};
+    },
+
+    /* ---------------------------------------------------------- industry */
+    industryFound: function (s, a) {
+      var blocked = busy(s);
+      if (blocked) fail(blocked);
+      var sec = industrySector(a.sector);
+      if (!sec) fail("No such sector.");
+      if (s.player.level < sec.level) fail(sec.name + " needs level " + sec.level + ". You are level " + s.player.level + ".");
+      var ind = industryOf(s);
+      for (var i = 0; i < ind.companies.length; i++) {
+        if (ind.companies[i].sector === sec.id) fail("You already run a company in that sector.");
+      }
+      if (ind.companies.length >= industryMax(s)) {
+        fail("You can run " + industryMax(s) + " companies at this level. Level 15 opens a second, level 25 a third.");
+      }
+      var pool = s.player.cash + bankOf(s).balance;
+      if (pool < sec.cost) fail("Founding " + sec.name + " costs " + fmt(sec.cost) + ". You have " + fmt(pool) + ".");
+      bankTake(s, pool, sec.cost);
+      var c = {
+        id: "co" + (ind.nextId++), sector: sec.id, name: sec.co,
+        level: 1, staff: sec.staff, price: 100, marketing: 0,
+        // Enough in the company account to pay a few days before the first sale lands.
+        cash: Math.round(sec.cost * 0.1), invested: 0,
+        status: "running", foundedAt: Date.now(), lastDay: Date.now(),
+        days: 0, total: { revenue: 0, cost: 0, net: 0 }, history: []
+      };
+      ind.companies.push(c);
+      logEvent(s, "good", "You founded " + c.name + ", a " + sec.name + ".");
+      industryLog(s, c.name + " opened with " + fmt(c.cash) + " in the company account.");
+      return { id: c.id };
+    },
+
+    industryPrice: function (s, a) {
+      var c = industryCompany(s, a.id);
+      if (!c) fail("No such company.");
+      var p = clamp(Math.round(Number(a.price) || 0), 80, 120);
+      if (p === Math.round(c.price)) fail("The price is already " + p + "% of the market rate.");
+      c.price = p;
+      industryLog(s, c.name + " now sells at " + p + "% of the market rate.");
+      return { price: p };
+    },
+
+    industryStaff: function (s, a) {
+      var c = industryCompany(s, a.id);
+      if (!c) fail("No such company.");
+      var sec = industrySector(c.sector);
+      var range = industryStaffRange(sec, c);
+      var next = clamp(Math.round(c.staff + (Number(a.delta) || 0)), range.min, range.max);
+      if (next === c.staff) fail("The rota is already at " + c.staff + ".");
+      c.staff = next;
+      industryLog(s, c.name + " put " + next + " people on the rota.");
+      return { staff: next };
+    },
+
+    industryUpgrade: function (s, a) {
+      var c = industryCompany(s, a.id);
+      if (!c) fail("No such company.");
+      var sec = industrySector(c.sector);
+      if (c.level >= INDUSTRY_LEVELS) fail("That plant is already at level " + INDUSTRY_LEVELS + ".");
+      var cost = Math.round(sec.cost * INDUSTRY_UPGRADE[c.level - 1]);
+      var pool = s.player.cash + bankOf(s).balance;
+      if (pool < cost) fail("That refit costs " + fmt(cost) + ". You have " + fmt(pool) + ".");
+      bankTake(s, pool, cost);
+      c.level += 1;
+      c.invested += cost;
+      logEvent(s, "money", c.name + " refitted to level " + c.level + " for " + fmt(cost) + ".");
+      industryLog(s, c.name + " refitted to level " + c.level + ". It can make 18% more a day.");
+      return { level: c.level };
+    },
+
+    industryMarketing: function (s, a) {
+      var c = industryCompany(s, a.id);
+      if (!c) fail("No such company.");
+      var sec = industrySector(c.sector);
+      if (c.marketing >= INDUSTRY_MARKETING) fail("The advertising is already at level " + INDUSTRY_MARKETING + ".");
+      var cost = Math.round(sec.cost * INDUSTRY_AD_COST * (c.marketing + 1));
+      var pool = s.player.cash + bankOf(s).balance;
+      if (pool < cost) fail("That campaign costs " + fmt(cost) + ". You have " + fmt(pool) + ".");
+      bankTake(s, pool, cost);
+      c.marketing += 1;
+      logEvent(s, "money", c.name + " bought a " + fmt(cost) + " advertising campaign.");
+      industryLog(s, c.name + " advertised up to level " + c.marketing + ". Demand is 10% higher a level.");
+      return { marketing: c.marketing };
+    },
+
+    industryWithdraw: function (s, a) {
+      var c = industryCompany(s, a.id);
+      if (!c) fail("No such company.");
+      var take = Math.floor(c.cash);
+      if (take <= 0) fail("The company account is empty.");
+      c.cash -= take;
+      s.player.cash += take;
+      bankTx(s, "in", "Drawn from " + c.name, take);
+      logEvent(s, "money", "You drew " + fmt(take) + " out of " + c.name + ".");
+      return { taken: take };
+    },
+
+    industryInject: function (s, a) {
+      var c = industryCompany(s, a.id);
+      if (!c) fail("No such company.");
+      var want = Math.round(Number(a.amount) || 0);
+      if (want <= 0) fail("Name an amount to put in.");
+      var pool = s.player.cash + bankOf(s).balance;
+      if (pool < want) fail("You do not have " + fmt(want) + " to put in.");
+      bankTake(s, pool, want);
+      c.cash += want;
+      if (c.status === "insolvent") {
+        c.status = "running";
+        c.lastDay = Date.now();
+        logEvent(s, "good", c.name + " is trading again.");
+      }
+      industryLog(s, c.name + " took " + fmt(want) + " from you as working capital.");
+      return { amount: want };
+    },
+
+    industryToggle: function (s, a) {
+      var c = industryCompany(s, a.id);
+      if (!c) fail("No such company.");
+      if (c.status === "insolvent") fail(c.name + " is out of money. Put money into it before it can trade again.");
+      // The days it sat shut are not settled when it opens: it starts from today.
+      c.lastDay = Date.now();
+      c.status = c.status === "running" ? "halted" : "running";
+      industryLog(s, c.name + (c.status === "running" ? " started trading again." : " was halted. It pays nothing and takes nothing while it is shut."));
+      return { status: c.status };
+    },
+
+    industrySell: function (s, a) {
+      var c = industryCompany(s, a.id);
+      if (!c) fail("No such company.");
+      var ind = industryOf(s), sec = industrySector(c.sector);
+      var price = Math.round((industryBook(sec, c) + c.cash) * INDUSTRY_SALE);
+      s.player.cash += price;
+      ind.companies.splice(ind.companies.indexOf(c), 1);
+      logEvent(s, "money", "You sold " + c.name + " to the agent for " + fmt(price) + ".");
+      industryLog(s, c.name + " was sold to the agent for " + fmt(price) + ".");
+      return { price: price };
     },
 
     grantBust: function (s) {
@@ -6977,6 +7340,37 @@
     // their full maturity payout, less what is still owed.
     netWorth: function () { return netWorth(state); },
     hospitalMs: function (taken) { return hospitalMs(taken); },
+    industry: {
+      list: INDUSTRY_SECTORS,
+      levels: INDUSTRY_LEVELS,
+      marketingMax: INDUSTRY_MARKETING,
+      sale: INDUSTRY_SALE,
+      bookShare: INDUSTRY_BOOK,
+      sector: function (id) { return industrySector(id); },
+      companies: function () { return industryOf(state).companies; },
+      max: function () { return industryMax(state); },
+      day: function (c) { return industryDay(state, c); },
+      book: function (c) {
+        var sec = industrySector(c.sector);
+        return sec ? industryBook(sec, c) : 0;
+      },
+      wealth: function () { return industryWealth(state); },
+      upgradeCost: function (c) {
+        var sec = industrySector(c.sector);
+        if (!sec || c.level >= INDUSTRY_LEVELS) return 0;
+        return Math.round(sec.cost * INDUSTRY_UPGRADE[c.level - 1]);
+      },
+      marketingCost: function (c) {
+        var sec = industrySector(c.sector);
+        if (!sec || c.marketing >= INDUSTRY_MARKETING) return 0;
+        return Math.round(sec.cost * INDUSTRY_AD_COST * (c.marketing + 1));
+      },
+      staffRange: function (c) {
+        var sec = industrySector(c.sector);
+        return sec ? industryStaffRange(sec, c) : null;
+      },
+      settle: function () { industryTick(state, Date.now()); }
+    },
     upgrades: {
       list: UPGRADES,
       level: function (id) { return upgradeLevel(state, id); },
@@ -8689,7 +9083,7 @@
   var ICON_MAT = {"s":"#4b5563","m":"#232932","h":"#c2cbd6","t":"#8b95a3","a":"#ff8a00","A":"#ffc46b","d":"#0b0e12"};
   var ICON_G = {"home":"s:M4 21V10.4L12 3.4l8 7V21h-5.4v-6.2H9.4V21z|h:M4 10.4L12 3.4l8 7-1.4 1.6L12 5.8 5.4 12z|a:M13.4 21v-6.2h2.2V21z|t:M9.4 21v-2.4h5.2V21z","items":"s:M3.4 8.2L12 3l8.6 5.2v9.6L12 23l-8.6-5.2z|m:M6.6 9.9h10.8v5.4H6.6z|a:M10.4 11.2h3.2v2.8h-3.2z|h:M12 3l8.6 5.2-1.4.9L12 4.6 4.8 9.1 3.4 8.2z|t:M4.8 9.1L12 13.4l7.2-4.3v1.8L12 15.2 4.8 10.9z","awards":"s:M12 2.6l2.6 5.4 5.9.8-4.3 4.1 1.1 5.9L12 16l-5.3 2.8 1.1-5.9L3.5 8.8l5.9-.8z|a:M12 6.2l1.4 3 3.3.4-2.4 2.3.6 3.3-2.9-1.6-2.9 1.6.6-3.3-2.4-2.3 3.3-.4z|t:M9.4 18.4l1 3.6 1.6-1.4 1.6 1.4 1-3.6-2.6.9z","events":"s:M3.6 5.4h16.8v15.2H3.6z|h:M3.6 5.4h16.8v4.2H3.6z|a:M7.4 12.4h3.4v3.4H7.4z|m:M13.2 12.4h3.4v3.4h-3.4z|m:M7.4 17.2h9.2v1.8H7.4z|t:M6.2 3.4h2.2v3.6H6.2zM15.6 3.4h2.2v3.6h-2.2z","crimes":"s:M4.4 10.6C4.4 6.4 7.8 3.6 12 3.6s7.6 2.8 7.6 7v6.2c0 2.4-1.6 3.6-3.6 3.6H8c-2 0-3.6-1.2-3.6-3.6z|m:M6.8 9.4h10.4v3H6.8z|a:M8.2 10.2h3v1.4h-3zM13 10.2h3v1.4h-3z|h:M7 6.4c1.4-1.6 3.2-2.4 5-2.6 1.4-.2 2.8.2 4 1-2.2-.2-5.4.4-9 1.6z|t:M6.6 15.6h10.8v1.6H6.6z","gym":"m:M2.6 10.4h18.8v3.2H2.6z|s:M4.4 5.8h4v12.4h-4zM15.6 5.8h4v12.4h-4z|h:M4.4 5.8h1.5v12.4H4.4zM15.6 5.8h1.5v12.4h-1.5z|a:M9.6 9.2h4.8v5.6H9.6z|t:M1.2 8h2.2v7.8H1.2zM20.6 8h2.2v7.8h-2.2z","attack":"s:M7.6 21.4c-2.4-1.6-3.8-4-3.8-6.8V8.4c0-.9.8-1.6 1.7-1.6s1.7.7 1.7 1.6v3.4h.8V4.6c0-.9.8-1.6 1.7-1.6s1.7.7 1.7 1.6v5.6h.8V3.4c0-.9.8-1.6 1.7-1.6s1.7.7 1.7 1.6v6.8h.8V6c0-.9.8-1.6 1.7-1.6s1.7.7 1.7 1.6v8.6c0 3-1.6 5.6-4.4 7z|a:M8.2 14.4h6.6v2.6H8.2z|h:M9.6 5.4h1v4.8h-1z|t:M7.6 21.4h8.2l-.6 1.6H8.2z","market":"s:M3.8 8.4h16.4L19 21.4H5z|h:M3.8 8.4h16.4l-.2 2H4z|a:M9.4 8.4V7c0-1.5 1.2-2.6 2.6-2.6s2.6 1.1 2.6 2.6v1.4h-1.8V7c0-.5-.4-.8-.8-.8s-.8.3-.8.8v1.4z|m:M8.6 13.4h6.8v5.2H8.6z|t:M10 14.6h4v2.8h-4z","jobs":"s:M2.8 8.4h18.4v11.8H2.8z|h:M2.8 8.4h18.4v3H2.8z|a:M10.2 13.6h3.6v2.4h-3.6z|t:M9 8.4V6.6c0-.9.7-1.6 1.6-1.6h2.8c.9 0 1.6.7 1.6 1.6v1.8h-1.8V6.8h-2.4v1.6z","education":"s:M2.2 9L12 4.4 21.8 9 12 13.6z|m:M5.4 11.6l6.6 3.2 6.6-3.2v4.8L12 19.6l-6.6-3.2z|h:M2.2 9L12 4.4v2.1L3.9 9.4z|a:M11.2 6.6h1.6v5.4h-1.6z|t:M19.6 9.8h1.5v5.4l-2.2 1-.7-1.4 1.4-.6z","property":"s:M3 21V9.2L12 3l9 6.2V21z|h:M3 9.2L12 3l9 6.2-.9 1.4L12 5 3.9 10.6z|m:M10.2 21v-6.4h3.6V21z|a:M6 12.4h3v3H6zM15 12.4h3v3h-3z","travel":"s:M12 1.6c.7 0 1.2.6 1.2 1.3v4.6l8.2 5.4v2.6l-8.2-2.2v3.9l2.8 2.1v2.1L12 20.2l-4 1.2v-2.1l2.8-2.1v-3.9l-8.2 2.2v-2.6l8.2-5.4V2.9c0-.7.5-1.3 1.2-1.3z|h:M11.2 2.6h1.6v4.4h-1.6z|a:M10 12.2h4v2h-4z","faction":"s:M5.4 21V3.2h13.2l-2.8 5.4 2.8 5.4H7.2V21z|h:M7.2 3.2h11.4l-2.4 4.6-9 .4z|a:M7.2 9.6h8.2l1 1.4H7.2z|m:M3.4 3.2h2.6v19.4H3.4z","armory":"s:M12 2.2l8.6 3.4v7.2c0 4.8-3.4 7.9-8.6 9.6-5.2-1.7-8.6-4.8-8.6-9.6V5.6z|m:M12 4.4l6.8 2.7v5.7c0 3.5-2.4 5.8-6.8 7.3-4.4-1.5-6.8-3.8-6.8-7.3V7.1z|h:M12 2.2l8.6 3.4v2.2L12 4.5z|a:M12 8.4l4 4.4-1.6 1.6-2.4-2.6-2.4 2.6-1.6-1.6z|A:M11.1 13.4h1.8v2.8h-1.8z","jail":"s:M4.6 3.4h14.8v17.2H4.6z|m:M7 5.6h1.8v12.8H7zM11.1 5.6H13v12.8h-1.9zM15.2 5.6h1.8v12.8h-1.8z|a:M7 10.8h10v1.6H7z|h:M4.6 3.4h14.8v1.6H4.6z","hospital":"s:M4 3.4h16v17.2H4z|m:M7.4 6.6h9.2v10.8H7.4z|a:M10.6 8.6h2.8v3.4h3.4v2.8h-3.4v3.4h-2.8v-3.4H7.2v-2.8h3.4z|h:M4 3.4h16v1.4H4z","missions":"s:M12 2.6c5.2 0 9.4 4.2 9.4 9.4s-4.2 9.4-9.4 9.4S2.6 17.2 2.6 12 6.8 2.6 12 2.6z|m:M12 5.4c3.6 0 6.6 3 6.6 6.6s-3 6.6-6.6 6.6S5.4 15.6 5.4 12 8.4 5.4 12 5.4z|a:M12 8.4c2 0 3.6 1.6 3.6 3.6s-1.6 3.6-3.6 3.6S8.4 14 8.4 12 10 8.4 12 8.4z|t:M11.1 1h1.8v2.6h-1.8zM11.1 20.4h1.8V23h-1.8zM1 11.1h2.6v1.8H1zM20.4 11.1H23v1.8h-2.6z","newspaper":"s:M3.2 5.6h13.4v13.4H3.2z|m:M16.6 8.2h2.4c1 0 1.8.8 1.8 1.8v6.6c0 1.2-1 2.2-2.2 2.2h-2z|a:M5.2 7.6h6.4v4.6H5.2z|t:M5.2 13.6h9.4v1.5H5.2zM5.2 16.1h6.6V17.6H5.2z","hof":"s:M3.2 20.4l1.4-12 4.6 4 2.8-7.2 2.8 7.2 4.6-4 1.4 12z|h:M4.4 9.6l4.4 3.8 3.2-6.6v10.4H4.9z|a:M4.6 21.4h14.8v1.6H4.6z|A:M11.1 12.6h1.8v3.4h-1.8z","bank":"s:M2.6 21V9.4L12 3.4l9.4 6V21z|h:M2.6 9.4L12 3.4l9.4 6-1 1.6L12 5.4 3.6 11z|m:M6.2 12.4h2.2v6.2H6.2zM10.9 12.4h2.2v6.2h-2.2zM15.6 12.4h2.2v6.2h-2.2z|a:M10.9 12.4h2.2v2H10.9z|t:M2.6 19.2h18.8v1.8H2.6z","more":"s:M3.6 5.2h16.8v13.6H3.6z|m:M3.6 5.2h16.8v3.2H3.6z|h:M3.6 5.2h16.8v1H3.6z|a:M6.2 12h3.2v3.4H6.2zM10.4 12h3.2v3.4h-3.2zM14.6 12h3.2v3.4h-3.2z","saw":"s:M3.4 9.4h6.2l2 5.2-2 5.2H3.4z|h:M4.8 10.8h4v7.6h-4z|s:M11.6 11.6h4.8v2.2h-4.8z|m:M17.4 11.6h3.4l-1 2.2h-2.4z|a:M17.8 13.8l1.8 3.6-1.8.9-1.8-3.6z|t:M5.6 7.2h2.4v2.2H5.6z","coat":"s:M8.2 3.2l3.8 2.4 3.8-2.4 4.2 3.4-2.2 4.2v11H6.2v-11L4 6.6z|m:M12 5.6v16.2M9.2 10h5.6v2H9.2z|h:M8.2 3.2l1.4 1.2-1.2 2-1.4-1.2z|a:M10.6 13.4h2.8V16h-2.8z|t:M10.6 7.4h2.8v1.8h-2.8z","vest":"s:M8.4 3.2h2.8l.8 2.2h.2l.8-2.2h2.8l3.2 3v12.2l-4.4 2.4-4-.4-4 .4-4.4-2.4V6.2z|m:M12 5.4v14.6|h:M8.4 3.2h2.8l-.6 3.4H8.2zM15.6 3.2h-2.8l.6 3.4h2.4z|a:M5.4 9.6h2.6v4.2H5.4zM16 9.6h2.6v4.2H16z|A:M11.1 10.2h1.8v5h-1.8z","robot":"s:M5.4 7.6h13.2c1 0 1.8.8 1.8 1.8v8.4c0 1-.8 1.8-1.8 1.8H5.4c-1 0-1.8-.8-1.8-1.8V9.4c0-1 .8-1.8 1.8-1.8z|m:M7.8 11h3.2v3H7.8zM13 11h3.2v3H13z|a:M7.8 11h3.2v3H7.8zM13 11h3.2v3H13z|t:M11.1 2.4h1.8v3.4h-1.8z|h:M5.4 7.6h13.2v1.6H5.4z|m:M9.4 16.4h5.2v1.6H9.4z","syringe":"s:M4.2 19.8l4-4M2.6 21.4l2.2-2.2|m:M7.8 16.2l9.6-9.6 2 2-9.6 9.6z|h:M17.4 6.6l2-2 2 2-2 2z|a:M8.6 16.6l1.4 1.4-2 2-1.4-1.4z|t:M11.4 12.2l1.4 1.4-1.6 1.6-1.4-1.4z","droplet":"s:M12 2.2c3.6 4 6.2 7 6.2 10.6 0 3.6-2.8 6.4-6.2 6.4s-6.2-2.8-6.2-6.4C5.8 9.2 8.4 6.2 12 2.2z|h:M8.4 12.4c0-1.8 1-3.6 2.4-5.2-1.2 2-1.6 3.8-1.4 5.4z|a:M9.6 15.2h4.8v1.6H9.6z","pill":"s:M3.4 13.4l10-10c1.6-1.6 4-1.6 5.6 0l1.6 1.6c1.6 1.6 1.6 4 0 5.6l-10 10c-1.6 1.6-4 1.6-5.6 0l-1.6-1.6c-1.6-1.6-1.6-4 0-5.6z|h:M5.2 11.6l9.8-9.8 2 2-9.8 9.8z|a:M11.1 8.4l4.5 4.5-2 2-4.5-4.5z","cup":"s:M5.6 6.4h10.8l-1.4 14.2H7z|m:M16.4 8.6h2.8c1 0 1.8.8 1.8 1.8v2.4c0 2-1.6 3.4-3.6 3.4h-1.6|h:M6.8 6.4h2.2v14.2H6.8z|a:M8.6 10.2h5.4v2.2H8.6z|t:M4.4 21.4h13.2v1.6H4.4z|A:M12.4 2.4h1.6v3.2h-1.6z","ticket":"s:M2.8 7.4h18.4v3.2c-1.4 0-2.4 1.1-2.4 2.4s1 2.4 2.4 2.4v3.2H2.8v-3.2c1.4 0 2.4-1.1 2.4-2.4s-1-2.4-2.4-2.4z|m:M7.4 7.4h1.8v11.2H7.4z|a:M11.4 10.4h6.6v1.8h-6.6zM11.4 14h4.4v1.8h-4.4z|t:M3.6 8.2h3V10h-3z","teddy":"s:M7.4 5.2a2.2 2.2 0 1 0 0 4.4 2.2 2.2 0 0 0 0-4.4zM16.6 5.2a2.2 2.2 0 1 0 0 4.4 2.2 2.2 0 0 0 0-4.4z|s:M12 6.6c4 0 6.8 2.8 6.8 6.4 0 3.6-2.6 6-6.8 6s-6.8-2.4-6.8-6c0-3.6 2.8-6.4 6.8-6.4z|m:M9 12.4h2v1.8H9zM13 12.4h2v1.8h-2z|a:M11.1 15.4h1.8V17h-1.8z|t:M10.6 18.6h2.8v1.6h-2.8z","moai":"s:M6.4 3.2h11.2c1.4 0 2.4 1 2.4 2.4v13.2c0 1.2-1 2.2-2.2 2.2H6.2C5 21 4 20 4 18.8V5.6c0-1.4 1-2.4 2.4-2.4z|m:M7.4 6.6h9.2v3.2H7.4z|h:M7.4 6.6h2.4v3.2H7.4z|a:M8.6 12.4h6.8v2.6H8.6z|A:M10.4 16.4h3.2v2H10.4z","ring":"s:M12 9.4c4 0 7.2 3.2 7.2 7.2S16 23.8 12 23.8 4.8 20.6 4.8 16.6 8 9.4 12 9.4z|m:M12 11.6c2.8 0 5 2.2 5 5s-2.2 5-5 5-5-2.2-5-5 2.2-5 5-5z|a:M12 13.6c1.6 0 3 1.4 3 3s-1.4 3-3 3-3-1.4-3-3 1.4-3 3-3z|h:M9.6 3.4l2.4-2 2.4 2-1.2 4.6h-2.4z|A:M11.2 6.4h1.6v3h-1.6z","bulb":"s:M12 2.2a6.4 6.4 0 0 1 3.4 11.8v2.4H8.6v-2.4A6.4 6.4 0 0 1 12 2.2z|m:M8.6 17.4h6.8v1.8H8.6zM9.4 20.2h5.2v1.8H9.4z|h:M9.4 6.4c.8-1.2 2-1.8 3.2-1.8-1.6.6-2.6 1.6-3.2 3z|a:M10.6 9.6h2.8v4.4h-2.8z","coin":"s:M12 2.6c5.2 0 9.4 4.2 9.4 9.4s-4.2 9.4-9.4 9.4S2.6 17.2 2.6 12 6.8 2.6 12 2.6z|h:M12 4.6c4 0 7.4 3.4 7.4 7.4l-2 .2c0-3-2.4-5.6-5.4-5.6z|a:M10.4 8.4h3.2v7.2h-3.2z|A:M11.2 6h1.6v12h-1.6z","gem":"s:M12 2.2l7.4 4.6 2.2 5.6L12 22 1.8 12.4 4 6.8z|h:M12 2.2l3.6 4.6L12 22 8.4 6.8z|a:M4.6 10.2h14.8v1.8H4.6z|A:M6.4 6.6h4L12 9H7.2z","box":"s:M3.4 7.2h17.2v13.6H3.4z|m:M3.4 7.2l3.2-3.6h10.8l3.2 3.6z|h:M3.4 7.2h17.2v1.8H3.4z|a:M10.4 7.2h3.2v6.4h-3.2z|t:M3.4 12.6h17.2v1.4H3.4z","wine":"s:M7.4 2.6h9.2l-.8 7.2c-.2 2.2-1.8 3.6-3.8 3.6s-3.6-1.4-3.8-3.6z|m:M11.1 13.4h1.8v5.4h-1.8z|s:M7.4 20.4h9.2v2.4H7.4z|h:M8.6 3.8h2.4l-.4 4.2H8.8z|a:M8 8.4h8v1.6H8z","trophy":"s:M6.4 3.2h11.2v5.2c0 3.6-2.4 6-5.6 6s-5.6-2.4-5.6-6z|m:M6.4 4.4H3.2v2.8c0 2.2 1.4 3.6 3.6 3.6M17.6 4.4h3.2v2.8c0 2.2-1.4 3.6-3.6 3.6|a:M11.1 13.6h1.8v4.4h-1.8z|t:M7.4 18h9.2v2.2H7.4zM6 20.8h12v2.2H6z|h:M7.6 3.2h2.2v4h-2.2z","chain":"s:M4.2 9.4h5.6c1.4 0 2.6 1.2 2.6 2.6s-1.2 2.6-2.6 2.6H4.2C2.8 14.6 1.6 13.4 1.6 12s1.2-2.6 2.6-2.6zM14.2 9.4h5.6c1.4 0 2.6 1.2 2.6 2.6s-1.2 2.6-2.6 2.6h-5.6c-1.4 0-2.6-1.2-2.6-2.6s1.2-2.6 2.6-2.6z|m:M9.4 11.1h5.2v1.8H9.4z|a:M3.2 11.1h4.4v1.8H3.2z|A:M16.4 11.1h4.4v1.8h-4.4z","chart":"s:M3.4 13.4h3.2v7.4H3.4zM9 8.6h3.2v12.2H9z|m:M14.6 3.4h3.2v17.4h-3.2z|a:M2.2 21.2h19.6v1.8H2.2z|h:M9.4 9.6h1.2v4.4H9.4z|t:M14.8 4.4h1.2v5h-1.2z","glove":"s:M7.4 21.4c-2.6-1.6-4-4.2-4-7V8.4c0-1 .8-1.8 1.8-1.8s1.8.8 1.8 1.8v3.2h.8V4.4c0-1 .8-1.8 1.8-1.8s1.8.8 1.8 1.8v6.2h.8V3.4c0-1 .8-1.8 1.8-1.8s1.8.8 1.8 1.8v7.2h.8V6.2c0-1 .8-1.8 1.8-1.8s1.8.8 1.8 1.8v8.6c0 3-1.8 5.6-4.6 6.8z|m:M4.4 15.4h11.4v2.4H4.4z|a:M6.4 13.4h4.2v3.4H6.4z|t:M11.6 18.6h4.2v1.8h-4.2z","store":"s:M3 9.4h18v12.2H3z|m:M2.2 4.6h19.6l1 4.8H1.2z|h:M4.4 9.4h4v6.2h-4z|a:M10.4 11.4h3.2v5.4h-3.2z|t:M15.4 9.4h4v4.2h-4z|A:M4.4 17.4h15.2V21H4.4z","axe":"s:M11.4 21.4l-1.8-1.8L18 5.2l1.8 1.8z|m:M14.4 2.4l7 7-3.4 3.4-7-7z|h:M16 3.8l5.6 5.6-1.4 1.4-5.6-5.6z|a:M9.4 15.4l2.2 2.2-1.6 1.6-2.2-2.2z|t:M3.4 19.2l2.6-2.6 2.2 2.2-2.6 2.6z","check":"s:M3.2 11.2l4.6-4.6 4.4 4.4 7.4-7.4 2.6 2.6-10 10z|h:M4.6 11.2l3.2-3.2 1.4 1.4-3.2 3.2z|a:M13.4 15.6h8v2.4h-8z","pin":"s:M12 2.2c3.6 0 6.6 3 6.6 6.6 0 4.6-6.6 12.2-6.6 12.2S5.4 13.4 5.4 8.8c0-3.6 3-6.6 6.6-6.6z|m:M12 6c1.6 0 2.8 1.2 2.8 2.8S13.6 11.6 12 11.6 9.2 10.4 9.2 8.8 10.4 6 12 6z|a:M11.1 16.4h1.8v3.2h-1.8z|h:M8.4 5.6c.8-1 2-1.6 3.2-1.6-1.4.6-2.4 1.4-3.2 2.6z","folder":"s:M2.6 6.4h6.6l2 2.4h10.2v12.4H2.6z|m:M2.6 10.4h18.8v10.8H2.6z|h:M2.6 6.4h6.6l2 2.4H2.6z|a:M5.4 13.4h7.2v1.8H5.4zM5.4 16.4h4.8v1.8H5.4z|t:M17.4 12.4h2.6v4h-2.6z","cash":"s:M2.4 6.2h19.2v11.6H2.4z|m:M5 8.6h6.4v6.8H5z|h:M2.4 6.2h19.2v1.6H2.4z|a:M13.6 10h2.8v2.6h-2.8zM17.4 10h2.8v2.6h-2.8z|t:M13.6 14h6.6v1.6h-6.6z","siren":"s:M6.4 20.6c-2.4 0-4.2-1.8-4.2-4.2v-4.6C2.2 7.4 6.6 3.4 12 3.4s9.8 4 9.8 8.4v4.6c0 2.4-1.8 4.2-4.2 4.2z|m:M5.6 13.4h12.8v4.2H5.6z|a:M6.6 14.4h3.6v3.2H6.6z|A:M11.4 14.4h3.6v3.2h-3.6z|h:M8.4 6.4c1-1 2.4-1.6 3.8-1.8-1.6.8-2.8 1.6-3.6 2.8z|t:M3 21.4h18v1.6H3z","grenade":"s:M9.4 9.6h5.2c1.7 0 3 1.3 3 3v3.8c0 2.7-2.1 4.8-4.8 4.8h-1.1c-2.7 0-4.8-2.1-4.8-4.8v-3.8c0-1.7 1.3-3 3-3z|h:M10.4 6.4h3.2v3.4h-3.2z|a:M13.4 3.8h5.4v1.8h-5.4z|t:M19 5.6h2.2v1.6h-2.2z|m:M10.6 12.8h2.4v2.4h-2.4z|s:M8.6 7.6h7.4v1.6H8.6z","w_melee":"s:M3 20.8l4.2-4.2 2.6 2.6-4.2 4.2z|s:M7.6 16.4L16.4 5c1.2-1.6 3.2-1.9 4.2-.7l.6.8c.8 1.1.3 2.8-.9 4.3l-9 10.3z|h:M10.6 12.6l6.4-8.6 1.1.9-6.1 9.2z|m:M15 18.6l3.4-3.4 2.4 2.4-3.4 3.4z|t:M14.4 13.6l2.6 2.6-1.2 1.2-2.6-2.6z|a:M12.4 17.2l2.4 2.4-1.5 1.5-2.4-2.4z","w_long":"s:M1.8 11.4h3.4v2.8H1.8z|s:M5 10.2h3.4v4.4H5z|s:M8.2 9.4h9.2v4.6H8.2z|m:M17.2 10.2h4.4v2.2h-4.4z|m:M21.4 9.8h1.6v3h-1.6z|h:M9 9.4h6.6v1.2H9z|a:M9.6 11.4h2.8v1.8H9.6z|m:M10.4 14h3.2l-.5 4.2h-2.7z|m:M14.6 14h2.6l-1.2 4.4h-2.4z|t:M15.6 12.6h2l-.6 1.6h-1.8z|m:M9.6 12.4h2.2v1.6H9.6z","w_short":"s:M3.2 6.6h14.4v5H3.2z|m:M17.6 7.4h3.2v3.4h-3.2z|h:M4 6.6h9.6v1.3H4z|a:M5.6 8h3.2v2.2H5.6z|s:M10.6 11.6h4.2l-2.3 8.4H8.6z|t:M9.2 12.6h2v2.4H9.2z|m:M6.8 15.2h1v2.6h-1z|t:M14.6 6.6h1.4v1.6h-1.4z|m:M11 19.4h3.4l.4 1.6h-3.4z","w_melee_h":"t:M9.2 14.4l2.6 2.6-2.2 2.6-2.6-2.6z","w_melee_m":"a:M13.6 15.8l2 2-1.6 1.8-2-2z","w_melee_x":"A:M16.6 6.4l2-2 1.4 1.4-2 2z","w_long_h":"t:M11 6.8h6.2v2.4H11zM11.6 9.2h1.4v1.2h-1.4zM15.2 9.2h1.4v1.2h-1.4z","w_long_m":"m:M10.6 14.2h3.4l-.5 4h-2.8z","w_long_x":"a:M20.2 8.6h2.2v1.4h-2.2zM20.2 13.4h2.2v1.4h-2.2z","w_short_h":"t:M9.4 4.4h5.4v2H9.4zM10 6.4h1.2v.8h-1.2zM12.8 6.4H14v.8h-1.2z","w_short_m":"a:M12 12.6h1.8l-1 3.4h-1.6z","w_short_x":"m:M18.6 11.2h2.2v1.4h-2.2z","run":"s:M14.6 3.2a2.1 2.1 0 1 0 0 4.2 2.1 2.1 0 0 0 0-4.2z|s:M9.4 8.2l3.6-1.2 2.4 2.6 3 1-1 2.2-3.6-1.4-1.4 3 3.2 3.4-1.6 4.2-2.4-.9 1.2-3.2-4.4-4.2z|a:M6.4 13.2h2.6l2.6 3.6-2.2 1.4z|t:M15.6 16.8l2.4-1 1.4 3.4-2.4 1z","bandage":"s:M8.8 2.6l12.6 12.6-6.2 6.2L2.6 8.8z|m:M11.8 5.6l6.6 6.6-4.6 4.6L7.2 10.2z|a:M9.4 8.4l2.2 2.2-1.6 1.6-2.2-2.2zM12.6 11.6l2.2 2.2-1.6 1.6-2.2-2.2z","book":"s:M2.8 4.2h8.4c1 0 1.6.6 1.6 1.6v14c0-.9-.7-1.5-1.6-1.5H2.8z|s:M21.2 4.2h-8.4c-1 0-1.6.6-1.6 1.6v14c0-.9.7-1.5 1.6-1.5h8.4z|h:M3.8 5.4h6.6v1.4H3.8z|a:M17.6 6.8h2.2v7.6h-2.2z","bolt":"s:M13.4 2L5.4 13.6h5l-1.8 8.4 8.2-11.8h-5.2z|h:M12.6 4.6l-3.4 5h3.4z|a:M11 15.4h3.4l-2 3z","brain":"s:M12 4.2c1.2-1.6 4.6-1.8 5.6.6 2.2.4 3.4 2.2 3.4 4.2 1.6 1.2 1.6 3.6.4 4.8.6 3.2-2.2 5.6-5 4.6-1.2 1.6-4 1.8-5.2 0-2.8 1-5.6-1.4-5-4.6-1.2-1.2-1.2-3.6.4-4.8 0-2 1.2-3.8 3.4-4.2 1-2.4 4.4-2.2 5.6-.6z|m:M12 7.6v9.6M9 9.4c1.4.4 2 1.4 2 2.6M15 9.4c-1.4.4-2 1.4-2 2.6M9.4 14.4c1.2.2 1.8 1 1.8 2M14.6 14.4c-1.2.2-1.8 1-1.8 2|a:M11.2 5.2h1.6v3h-1.6z","heart":"s:M12 21.2C6.6 17.6 3 14.4 3 10.2 3 7 5.4 4.4 8.4 4.4c1.6 0 3 .8 3.6 2 .6-1.2 2-2 3.6-2 3 0 5.4 2.6 5.4 5.8 0 4.2-3.6 7.4-9 11z|h:M6.6 6.8c1.2-.6 2.4-.2 3 .8l-3.6 3.6c-.6-1.6-.4-3.6.6-4.4z|a:M14.6 9.2h2.4v2.4h-2.4z","meat":"s:M15.6 2.8c3 0 5.6 2.4 5.6 5.4 0 2.2-1.4 3.6-2.6 5.2-.6.8-.6 1.8-1.4 2.8L12.4 21c-2.6 1.4-5.6.4-6.6-2-1-2.2 0-4.6 2.2-5.4l4-1.4c.6-.2 1-.6 1.4-1.2l.4-4.4c.2-2.2 1-3.8 1.8-3.8z|m:M13.6 14.6l4.6 4.6-2 2-4.4-4.6z|h:M16.8 5.2c1.4 0 2.4 1 2.4 2.2l-4.2 1c0-1.8.6-3.2 1.8-3.2z|t:M9 16.4l2.4-1 1 2.4-2.6.8z","watch":"s:M12 3.2c4.8 0 8.8 4 8.8 8.8s-4 8.8-8.8 8.8S3.2 16.8 3.2 12 7.2 3.2 12 3.2z|m:M12 5.8c3.4 0 6.2 2.8 6.2 6.2S15.4 18.2 12 18.2 5.8 15.4 5.8 12 8.6 5.8 12 5.8z|a:M11.1 7.4h1.8v4.2h3v1.8h-4.8z|t:M9.8 1.2h4.4v1.9H9.8zM9.8 20.9h4.4v1.9H9.8z","info":"s:M12 2.6c5.2 0 9.4 4.2 9.4 9.4s-4.2 9.4-9.4 9.4S2.6 17.2 2.6 12 6.8 2.6 12 2.6z|m:M12 5.4c3.6 0 6.6 3 6.6 6.6s-3 6.6-6.6 6.6S5.4 15.6 5.4 12 8.4 5.4 12 5.4z|a:M11 7.2h2v2.2h-2zM11 10.8h2v6h-2z","purse":"s:M3.4 9.4h17.2l-1.6 11.2H5z|h:M3.4 9.4h17.2l-.2 1.6H3.6z|a:M9.4 9.4V7.8c0-1.4 1.2-2.4 2.6-2.4s2.6 1 2.6 2.4v1.6h-1.9V7.8c0-.4-.3-.6-.7-.6s-.7.2-.7.6v1.6z|m:M9.6 14.2h4.8v3.6H9.6z|t:M10.8 15.2h2.4v1.6h-2.4z","car":"s:M2.6 15.2l1.4-5.4c.4-1.4 1.4-2.2 2.8-2.2h10.4c1.4 0 2.4.8 2.8 2.2l1.4 5.4v3.2H2.6z|m:M5.4 12h13.2l-.9-2.6c-.2-.6-.6-.9-1.2-.9H7.5c-.6 0-1 .3-1.2.9z|h:M6 9.6h9.2l.5 1.4H5.6z|a:M4.4 15.4h2.6V17H4.4zM17 15.4h2.6V17H17z|t:M9.4 18.6h1.6v2.2H9.4zM13 18.6h1.6v2.2H13z","id":"s:M2.8 5h18.4v14H2.8z|m:M5.4 8.2h4.4v7.6H5.4z|h:M11.4 8.4h7.2v1.6h-7.2z|t:M11.4 11.4h7.2v1.6h-7.2z|a:M11.4 14.4h4.6V16h-4.6z|m:M7.6 12.6a1.8 1.8 0 1 0 0-3.6 1.8 1.8 0 0 0 0 3.6zM5.9 14.8c0-1 1.5-1.4 1.7-1.4h.1c.2 0 1.7.4 1.7 1.4z","glasses":"s:M2.4 9.6h7.6c.6 0 1 .4 1 1v2.2c0 2.2-1.4 3.6-3.6 3.6H6c-2.2 0-3.6-1.4-3.6-3.6zM14 9.6h7.6v3.2c0 2.2-1.4 3.6-3.6 3.6h-1.4c-2.2 0-3.6-1.4-3.6-3.6v-2.2c0-.6.4-1 1-1z|m:M10 11.4h4v1.6h-4z|h:M3.6 10.6h5.2v1.4H3.6zM15.2 10.6h5.2v1.4h-5.2z|a:M4.8 12.8h2.4v1.8H4.8zM16.4 12.8h2.4v1.8h-2.4z","bat":"s:M2.2 8.4c2.6-.4 4.4.6 6 2.2.8.8 1.4 1 2.2 1 .8 0 1.4-.2 2.2-1 1.6-1.6 3.4-2.6 6-2.2 1.4.2 2.2 1.4 1.8 2.6-.4 1.6-2 2.2-3.4 3-1.6.8-2 1.6-2.4 3.4-.2 1.4-1.4 2.2-2.6 1.6-.8-.4-1-1.2-1.6-1.2s-.8.8-1.6 1.2c-1.2.6-2.4-.2-2.6-1.6-.4-1.8-.8-2.6-2.4-3.4-1.4-.8-3-1.4-3.4-3-.4-1.2.4-2.4 1.8-2.6z|a:M7.4 10.2h2.2v1.8H7.4zM14.4 10.2h2.2v1.8h-2.2z|t:M11.1 11.6h1.8v3.6h-1.8z","lion":"s:M4.6 4.2l3.2 2.2c2.6-1 6-1 8.6 0l3.2-2.2-.6 4.4c.9 1.4 1.4 3 1.4 4.8 0 4.6-3.9 7.6-8.8 7.6S3.4 17.8 3.4 13.2c0-1.8.5-3.4 1.4-4.8z|m:M7.6 12.2h2.6v1.8H7.6zM13.8 12.2h2.6v1.8h-2.6z|a:M10.6 15.6h2.8l-1.4 1.6z|h:M6.6 6.6c.8-1.2 2.6-2 4.4-2.2-1.6.8-2.8 1.8-3.4 3.2z|t:M9.6 17.4h4.8v1.4H9.6z","wolf":"s:M5.6 3.4l3.6 2.6c1.8-.6 3.8-.6 5.6 0l3.6-2.6-.4 5.2c.6 1.2 1 2.6 1 4 0 4.4-3.2 7.4-7 7.4s-7-3-7-7.4c0-1.4.4-2.8 1-4z|m:M8 11.8h2.4v1.6H8zM13.6 11.8H16v1.6h-2.4z|a:M10.8 15.2h2.4v1.4h-2.4z|t:M9.4 18.2h5.2v1.4H9.4z|h:M6.8 6.4c.6-1 1.8-1.8 3-2.2-1 1-1.8 2-2.2 3.2z","snake":"s:M17.6 3.2c2 0 3.6 1.4 3.6 3.4 0 2.6-2.4 3.4-4.8 3.8-2.4.4-4.6.8-6 2.2-1.2 1.2-1.4 3-.4 4.2.8 1 2.2 1.4 3.8 1.2 1.6-.2 3.2-.8 4.6-1.8l1.4 2.6c-1.8 1.2-4 2-6.2 2.2-3 .4-5.6-.8-6.8-2.8-1.6-2.6-.8-5.6 1.4-7.6 2-1.8 4.8-2.4 7.4-2.8 1.4-.2 2.6-.6 2.6-1.4 0-.6-.6-1-1.4-1z|a:M19 5.2h1.8v1.8H19z|h:M8.4 6.2c1.4-.6 3-.8 4.4-.8-1.4.6-2.8 1-4 1.8z|t:M19.6 18.6l1.8 2.6-2.6-.6z","boar":"s:M17.6 5.4c2.2 1 3.6 3 3.6 5.4 0 4-3.9 7-9.2 7-5 0-8.8-2.8-8.8-6.4 0-1.4.6-2.6 1.6-3.6L2.4 5.4l5.4 1.4c1.2-.4 2.6-.6 4-.6 1.8 0 3.4.4 4.8 1z|m:M6.4 9.6h2.6v1.8H6.4zM11.6 9.6h2.6v1.8h-2.6z|a:M8.4 13.4h5.2v1.8H8.4z|t:M15.4 13.2l2.4-1.4.6 1.6-2.4 1.4zM3.6 3.6l1.6 3.4-2.6.6z","club":"s:M3 20.8l3.6-3.6 2.4 2.4-3.6 3.6z|s:M8.4 15.6l1.8-2.6c-.8-1.4-.6-3.2.6-4.4l3-3c1-1 2.4-1.4 3.6-1.4l2.6 2.6c0 1.2-.4 2.6-1.4 3.6l-3 3c-1.2 1.2-3 1.4-4.4.6z|a:M12.4 10.2l1.8 1.8-1.4 1.4-1.8-1.8z|t:M15.6 18.4l3.2-3.2 2.2 2.2-3.2 3.2z","beer":"s:M4.6 5.4h10.8v15.2H4.6z|m:M15.4 8.6h3.2v3.4h-3.2z|h:M5.8 5.4h2v15.2h-2z|a:M7.8 8.6h6.4v2.6H7.8z|t:M7.8 13.4h6.4v1.8H7.8z|m:M4.6 3.4h10.8v2H4.6z|t:M7.4 20.6h4.6v1.4H7.4z","leaf":"s:M20.6 3.4c0 9.2-4.4 15-11.6 15-1.6 0-3-.4-4.2-1 0-8.6 5-12 10.4-12.6z|m:M4.8 17.4c1.2-4.6 4-8 8.4-10.2-3.6 3-6.2 6.4-7.2 10.2z|a:M14.4 6.2h3v2.6h-3z|h:M2.6 21.4L9 13l1.6 1.6-5.6 7z","cart":"s:M2.2 4h3.4l1 3.4h14.6l-2.6 8.2H7.4z|m:M7.4 15.6h11l.6 2H6.8z|a:M6.6 7.4h16l-2.4 7.4H8z|t:M9.6 19.4a1.8 1.8 0 1 0 0 3.6 1.8 1.8 0 0 0 0-3.6zM17 19.4a1.8 1.8 0 1 0 0 3.6 1.8 1.8 0 0 0 0-3.6z","medal":"s:M8.4 2.2h7.2l1.4 6.2-5 3.4-5-3.4z|m:M9.6 2.2l2.4 5.4 2.4-5.4z|s:M12 9.4c3.4 0 6.2 2.8 6.2 6.2s-2.8 6.2-6.2 6.2-6.2-2.8-6.2-6.2S8.6 9.4 12 9.4z|a:M12 12l1.4 3 3.2.4-2.4 2.2.6 3.2-2.8-1.6-2.8 1.6.6-3.2-2.4-2.2 3.2-.4z","stethoscope":"s:M4.6 2.6h2.4v6.6c0 2.6 1.8 4.4 4.4 4.4s4.4-1.8 4.4-4.4V2.6h2.4v6.6c0 3.8-2.6 6.6-6.2 6.8v2.6c0 1.4 1.2 2.4 2.6 2.4 1.2 0 2.2-.8 2.4-1.8l1.8.6c-.4 2-2.2 3.4-4.2 3.4-2.6 0-4.6-2-4.6-4.6v-2.6C6.8 17 4.2 14.2 4.2 10.4z|a:M15.4 13.2h2.6v2.6h-2.6z|h:M4.6 2.6h1v3.4h-1zM18.2 2.6h1v3.4h-1z|t:M4.6 2.2h2.4v1.4H4.6zM17 2.2h2.4v1.4H17z","scales":"s:M11.1 2.2h1.8v2.6h6v1.8H5.1V4.8h6z|m:M11.1 4.2h1.8v17.6h-1.8z|s:M2.6 8.2h18.8v1.8H2.6z|s:M2.6 10l3.6 6.4h-7.2z|s:M21.4 10l3.6 6.4h-7.2z|a:M9.4 7.4h1.8v1.8H9.4zM13 7.4h1.8v1.8H13z|t:M2.6 17.4h7.2v1.6H2.6zM14.2 17.4h7.2v1.6h-7.2zM8.6 21.4h6.8V23H8.6z","microscope":"s:M9.6 2.6h5.2c1 0 1.8.8 1.8 1.8v1.2l-2.2 5.4h-4.4L7.8 5.6V4.4c0-1 .8-1.8 1.8-1.8z|m:M12.6 11.2h3.4c2.6 0 4.6 2 4.6 4.6 0 2.4-1.8 4.4-4.2 4.6H7.4v-2.4h9c1.2 0 2.2-1 2.2-2.2 0-1.2-1-2.2-2.2-2.2h-3.8z|s:M3.4 20.8h17.2v1.8H3.4z|a:M4.2 10.4h6.2v2H4.2z|t:M13.6 6.6l2.2-1.2 2.4 4.6-2.2 1.2z","flask":"s:M9.4 2.2h5.2v1.6l-1 1.4v4.6l5.4 8.4c.8 1.2 0 2.8-1.4 2.8H6.4c-1.4 0-2.2-1.6-1.4-2.8l5.4-8.4V5.2l-1-1.4z|a:M7.6 14.4h8.8l2 3.2H5.6z|h:M9.6 3.6h1.2v5.2l-1.2 1.8z|t:M8.2 2.2h7.6v1.6H8.2z|A:M10.4 9.6h1.4v2h-1.4z","laptop":"s:M4.6 4.6h14.8v10.2H4.6z|m:M6.6 6.6h10.8v6.2H6.6z|s:M2.6 15.4h18.8l1.6 3.4H1z|h:M6.6 6.6h10.8v1.4H6.6z|a:M8.6 16.2h6.8v1.4H8.6z|t:M11.1 19.4h1.8v.8h-1.8z","van":"s:M2.6 6.4h11.2c1 0 1.8.4 2.4 1.2l3.4 4.2c.4.4.6 1 .6 1.6v4.6H2.6z|m:M4.4 8.2h8.2v5.2H4.4z|a:M3 18.2h2.8v2.2H3zM15.6 18.2h2.8v2.2h-2.8z|h:M4.4 8.2h8.2v1.4H4.4z|t:M13.6 8.8h2.4l2 2.6h-4.4z","tower":"s:M6.6 21.4V6.2h10.8v15.2z|m:M9 8.4h6v3h-6zM9 13h6v3h-6z|h:M6.6 6.2h10.8v1.6H6.6z|a:M11.1 17.4h1.8v4h-1.8z|t:M5.2 4.4h13.6v1.8H5.2zM11.1 1.6h1.8v2.8h-1.8z","courthouse":"s:M3 8.6L12 3.4l9 5.2v2H3z|s:M4.6 11.8h2.6v6.6H4.6zM10.7 11.8h2.6v6.6h-2.6zM16.8 11.8h2.6v6.6h-2.6z|h:M3 8.6L12 3.4v2.4L4.4 9.4z|a:M4.4 19.4h15.2v1.6H4.4z|t:M2.6 21.4h18.8v1.6H2.6z","city":"s:M2.6 21.4V10.6h5.2v10.8zM9.6 21.4V4.6h5.4v16.8zM16.8 21.4V12.4h4.6v9z|a:M4 12.6h1.4v1.4H4zM4 15.6h1.4v1.4H4zM11 6.6h1.4v1.4H11zM11 9.6h1.4v1.4H11zM11 12.6h1.4v1.4H11zM18.2 14.4h1.4v1.4h-1.4z|h:M9.6 4.6h5.4v1.4H9.6z|t:M11.6 16.6h1.6v4.8h-1.6z","castle":"s:M3 21.4V8.2h3.2v3.2h2.6V8.2h6.4v3.2h2.6V8.2H21v13.2z|m:M9 21.4v-5.4h6v5.4z|a:M5.2 12.4h2v2.6h-2zM16.8 12.4h2v2.6h-2z|h:M3 8.2h3.2v1.6H3zM8.8 8.2h6.4v1.6H8.8zM17.8 8.2H21v1.6h-3.2z|t:M11.4 16.6h1.4v4.8h-1.4z","island":"s:M2.4 17.6c2.4-1 5-1.4 9.6-1.4s7.2.4 9.6 1.4c-1.6 2.4-5 3.6-9.6 3.6s-8-1.2-9.6-3.6z|s:M12.6 15.4V9.2c2.6-2.6 5.4-3.2 8-2.6-.4 3.2-2.4 5.4-5.4 6.2z|a:M13.6 7.2c1.4-1.4 3.2-2 5-1.8-.6 1.6-1.8 2.8-3.4 3.4z|h:M4.6 18.6c2-.6 4.4-1 7.4-1-2.4.8-4.6 1.4-6.4 2z","scorpion":"s:M6.4 12.6c2-2.6 5.4-3.4 8.4-2 1.4.6 2.4 1.6 3 2.8l3.2-1.2c1.2-.4 2.2.8 1.6 1.8-.6 1.2-2 1.8-3.4 1.4l-2.4-.6c-.4 1.2-1.2 2.2-2.4 2.8-2.8 1.4-6.2.6-8-1.8-1-1.2-1.2-2.4-.6-3.6z|m:M6.6 5.4c1.6-1.2 3.8-1.2 5.2.2l1 1-1.6 1.6-1-1c-.6-.6-1.6-.6-2.2 0z|a:M9.4 11.6h2.2v1.8H9.4z|t:M7 15.6l-2 4.4-1.6-.8 2-4.4zM10 16.6l-1 4.6-1.8-.4 1-4.6zM13.4 16.6l1 4.6 1.8-.4-1-4.6zM16.4 15.6l2 4.4 1.6-.8-2-4.4z","swords":"s:M3.2 5.6L15.4 17.8l-2 2L1.2 7.6z|s:M20.8 5.6l-9.4 9.4-2-2 9.4-9.4z|m:M15.6 17.4l1.4-1.4 2.6 2.6c.6.6.6 1.4 0 2s-1.4.6-2 0z|m:M8.4 17.4L7 16l-2.6 2.6c-.6.6-.6 1.4 0 2s1.4.6 2 0z|a:M3.6 3.4l2.4-1.6 1.6 2.4-2.4 1.6zM20.4 3.4L18 1.8l-1.6 2.4 2.4 1.6z|h:M5.4 8.4l8.4 8.4-1 1-8.4-8.4z","lock":"s:M5.6 10.4h12.8v10.4H5.6z|m:M8.6 3.4h6.8c1.6 0 2.8 1.2 2.8 2.8v4.2h-2.8V6.4H8.6v4h-2.8V6.2c0-1.6 1.2-2.8 2.8-2.8z|a:M11 13.4h2v3.4h-2z|h:M5.6 10.4h12.8v1.4H5.6z|t:M9.4 5.4h5.2V7H9.4z","moneybag":"s:M12 4.6c3.4 0 6.6 2.8 8 6.2 1.6 3.8.6 8.2-2.6 10.2-3 1.8-7.8 1.8-10.8 0-3.2-2-4.2-6.4-2.6-10.2 1.4-3.4 4.6-6.2 8-6.2z|m:M9.6 3.2h4.8l1 1.8H8.6z|a:M8.6 12.4h6.8v1.9H8.6z|A:M11.1 10.4h1.8v6h-1.8z|t:M11.1 8.6h1.8v1.8h-1.8z","handshake":"s:M1.8 11.2l4.2-3.2 4.2 1.2 3 2.6 1.4-1 3.6 1.8 3.8-1.4v6.6l-4.4 2.6-4.2-1.6-3 1.6-4.4-2.2z|m:M8.6 13.6l3.4-1.6 3 2.8-2.6 2.2z|a:M10.4 15.4l1.6-1.6 1.6 1.6-1.6 1.6z|h:M2.6 11.6l3.6-2.6 3.2.8-3 2.6z|t:M17 11.8l4-1.4v1.8l-4 1.4z","hammer":"s:M12.6 2.2l9.2 9.2-3.4 3.4-9.2-9.2z|m:M4 9.4l4.6-4.6 6 6-4.6 4.6z|s:M3.2 20.6L9 14.8l2.8 2.8-5.8 5.8z|h:M14.2 3.8l6.8 6.8-1.2 1.2-6.8-6.8z|a:M7.6 11.4l2.8 2.8-1.4 1.4-2.8-2.8z|t:M3.6 19.4l1.8-1.8 2.8 2.8-1.8 1.8z","tophat":"s:M6.4 2.6h11.2v12.6H6.4z|m:M4 15.2h16l1.4 3.4H2.6z|h:M6.4 2.6h2.4v12.6H6.4z|a:M6.4 10.6h11.2v2.2H6.4z|t:M4 15.2h16v1.4H4z","anchor":"s:M11.1 4.6V2.6h-2.4V.8h6.6v1.8h-2.4v2h2.2v1.8h-6.4V4.6z|m:M11.1 6.6h1.8v14.2h-1.8z|s:M6.4 9.4h11.2v1.8H6.4z|a:M3.2 15.4h2.6c0 2.6 2.2 4.6 5.4 4.6v2.2c-4.6 0-8-3-8-6.8z|a:M18.2 15.4h2.6c0 3.8-3.4 6.8-8 6.8v-2.2c3.2 0 5.4-2 5.4-4.6z|t:M9.4 2.2h5.2v1.6H9.4z","moon":"s:M13.6 2.4c-5.4 0-9.6 4.2-9.6 9.6s4.2 9.6 9.6 9.6c2 0 3.8-.6 5.4-1.6-1.8-.4-3.2-1.4-4.2-2.8-2.2-3-1.6-7.4 1.2-9.8 1.2-1 2.6-1.6 3.8-1.8-1.6-1.8-3.8-3.2-6.2-3.2z|m:M11.2 6.6c-2.6 1.4-4 4.6-3.2 7.6.6 2.2 2.4 3.8 4.6 4.4-3.4.6-6.6-1.6-7.2-5-.6-3.4 1.8-6.6 5.8-7z|a:M17.4 8.4h1.8v1.8h-1.8z","shark":"s:M1.6 12.6c3.2-3.4 7.2-5 11.6-5 2.6 0 5 .6 7 1.8l2.2-2v5.4c0 .8-.4 1.4-1.2 1.8-2.6 1.2-5.6 1.8-9 1.8-4.4 0-8-1.4-10.6-3.8z|m:M4.6 15.4c2.8 1.6 6 2.2 9.6 2.2l-3 3.8H7.2z|a:M6.8 10.4h2.4v1.8H6.8z|h:M2.8 11.8c2.8-2.6 6.2-4 10-4.2-4 .8-7.4 2.4-10 4.2z|t:M20 9.4l1.6-1.6v2.8h-1.6z"};
   var ICON_EMOJI = {"💪":"attack","🛡️":"armory","🏃":"run","🎯":"missions","🔪":"w_melee","🩹":"bandage","📖":"book","⚡":"bolt","🧠":"brain","❤️":"heart","🍗":"meat","⏱️":"watch","ℹ️":"info","🛍️":"market","👛":"purse","🚗":"car","👊":"attack","🏚️":"property","🪪":"id","🔫":"w_short","🧳":"jobs","🏦":"bank","🕶️":"glasses","🏋️":"gym","🦹":"wolf","🦇":"bat","🦁":"lion","🐍":"snake","🐗":"boar","🏏":"club","🍺":"beer","🌿":"leaf","🛒":"cart","🎖️":"medal","🩺":"stethoscope","⚖️":"scales","📚":"book","💼":"jobs","🔬":"microscope","⚗️":"flask","💻":"laptop","🛖":"property","🚐":"van","🏢":"tower","🏡":"property","🏛️":"courthouse","🌃":"city","🏰":"castle","🏝️":"island","🐺":"wolf","🦂":"scorpion","⚔️":"swords","🔓":"lock","💰":"moneybag","✈️":"travel","🤝":"handshake","👑":"hof","🔨":"hammer","🎩":"tophat","⚓":"anchor","🌑":"moon","📰":"newspaper","🦈":"shark","🛡":"armory","🪚":"saw","🧥":"coat","🦺":"vest","🤖":"robot","💉":"syringe","🩸":"droplet","💊":"pill","🥤":"cup","🎟":"ticket","🧸":"teddy","🗿":"moai","💍":"ring","🍁":"leaf","🫎":"boar","💡":"bulb","🪙":"coin","💎":"gem","👒":"tophat","📦":"box","📿":"chain","🍷":"wine","🏆":"trophy","🧪":"flask","🗡":"w_melee","🤏":"attack","⛓":"chain","💹":"chart","🎓":"education","🥊":"glove","📈":"chart","🏅":"medal","🏪":"store","🪓":"axe","🦅":"wolf","🦊":"wolf","✓":"check","✅":"check","🗞":"newspaper","📌":"pin","🗂":"folder","💵":"cash","🚨":"siren","☆":"awards"};
-  var ICON_NAV = {"Home":"home","Items":"items","Awards & Merits":"awards","Events":"events","Crimes":"crimes","Gym":"gym","Fight Club":"attack","Marketplace":"market","Job Centre":"jobs","Education":"education","Properties":"property","Bank":"bank","Travel Agency":"travel","Mercenary":"armory","Jail":"jail","Hospital":"hospital","Missions":"missions","Faction":"faction","Newspaper":"newspaper","Hall of Fame":"hof","More":"more","Armory":"armory"};
+  var ICON_NAV = {"Home":"home","Items":"items","Awards & Merits":"awards","Events":"events","Crimes":"crimes","Gym":"gym","Fight Club":"attack","Marketplace":"market","Job Centre":"jobs","Education":"education","Properties":"property","Bank":"bank","Travel Agency":"travel","Mercenary":"armory","Industry":"hammer","Jail":"jail","Hospital":"hospital","Missions":"missions","Faction":"faction","Newspaper":"newspaper","Hall of Fame":"hof","More":"more","Armory":"armory"};
   var ICON_WEAPON = { melee: "w_melee", long: "w_long", short: "w_short" };
   if (window.__rift) window.__rift.icon = function (key, size) { return iconSvg(key, size); };
   if (window.__rift) window.__rift.gearArt = function (key) { return art(key); };
@@ -10740,4 +11134,377 @@
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
   else boot();
+})();
+/* === Industry ===
+   Ten sectors, from a corner shop to a launch yard, each one a company you can
+   found once you have the level and the money. The page is plain DOM mounted
+   into the slot the app renders for the industry route, so it survives every
+   React re-render; actions go through /api/action like everything else. */
+(function () {
+  var tab = "mine";
+  var panel = null;
+
+  function st() { return window.__rift && window.__rift.state; }
+  function api() { return (window.__rift && window.__rift.industry) || null; }
+
+  function money(n) { return "$" + Math.round(n || 0).toLocaleString("en-US"); }
+  function num(n) { return Math.round(n || 0).toLocaleString("en-US"); }
+  function short(n) {
+    var a = Math.abs(n || 0);
+    if (a >= 1e9) return "$" + (n / 1e9).toFixed(2) + "b";
+    if (a >= 1e6) return "$" + (n / 1e6).toFixed(2) + "m";
+    if (a >= 10000) return "$" + Math.round(n / 1000) + "k";
+    return money(n);
+  }
+  function esc(v) {
+    return String(v == null ? "" : v).replace(/[&<>"]/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c];
+    });
+  }
+
+  function css() {
+    if (document.getElementById("rift-industry-style")) return;
+    var s = document.createElement("style");
+    s.id = "rift-industry-style";
+    s.textContent = [
+      "#rift-industry{display:block;}",
+      "#rift-industry .rift-tabs{display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap;}",
+      "#rift-industry .rift-tabs .btn{flex:1;min-width:104px;}",
+      "#rift-industry .btn.is-on{background:linear-gradient(180deg,rgba(255,107,44,.9),rgba(214,78,22,.9));border-color:#ff8a4d;color:#fff;}",
+      "#rift-industry .rift-sum{display:flex;gap:16px;flex-wrap:wrap;padding:10px 12px;margin-bottom:12px;",
+      "  border:1px solid rgba(255,255,255,.08);border-radius:10px;background:rgba(255,255,255,.02);}",
+      "#rift-industry .rift-sum strong{display:block;font-family:'Barlow Condensed',sans-serif;font-size:20px;color:#ffe0a3;}",
+      "#rift-industry .eyebrow{display:block;font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:#b9a98f;}",
+      "#rift-industry .rift-msg{display:none;margin:0 0 10px;padding:8px 10px;border-radius:8px;font-size:12.5px;",
+      "  border:1px solid rgba(122,214,142,.4);background:rgba(122,214,142,.1);color:#d8f0dd;}",
+      "#rift-industry .rift-msg.is-shown{display:block;}",
+      "#rift-industry .rift-msg.is-bad{background:rgba(220,90,90,.12);border-color:rgba(220,90,90,.4);color:#f0c9c9;}",
+      "#rift-industry .ind-card{display:flex;flex-direction:column;gap:10px;padding:12px;margin-bottom:12px;",
+      "  border:1px solid rgba(255,255,255,.1);border-radius:12px;background:rgba(255,255,255,.025);}",
+      "#rift-industry .ind-top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;}",
+      "#rift-industry .ind-name{font-family:'Barlow Condensed',sans-serif;font-size:19px;font-weight:700;letter-spacing:.01em;",
+      "  display:flex;align-items:center;gap:8px;flex-wrap:wrap;}",
+      "#rift-industry .ind-meta{font-size:11.5px;color:#a9a29a;margin-top:2px;}",
+      "#rift-industry .ind-cash{text-align:right;}",
+      "#rift-industry .ind-cash span{display:block;font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:#b9a98f;}",
+      "#rift-industry .ind-cash strong{font-family:'Barlow Condensed',sans-serif;font-size:18px;color:#ffe0a3;}",
+      "#rift-industry .ind-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;}",
+      "#rift-industry .ind-cell{padding:7px 9px;border-radius:9px;background:rgba(0,0,0,.22);border:1px solid rgba(255,255,255,.06);}",
+      "#rift-industry .ind-cell span{display:block;font-size:10.5px;letter-spacing:.07em;text-transform:uppercase;color:#b9a98f;}",
+      "#rift-industry .ind-cell strong{font-size:15px;}",
+      "#rift-industry .ind-cell.is-up strong{color:#9fe0ac;}",
+      "#rift-industry .ind-cell.is-down strong{color:#f0a3a3;}",
+      "#rift-industry .ind-levers{display:flex;gap:10px;flex-wrap:wrap;}",
+      "#rift-industry .ind-lever{flex:1 1 200px;min-width:0;padding:8px 10px;border-radius:9px;",
+      "  background:rgba(0,0,0,.18);border:1px solid rgba(255,255,255,.06);}",
+      "#rift-industry .ind-lever span{display:block;font-size:10.5px;letter-spacing:.07em;text-transform:uppercase;",
+      "  color:#b9a98f;margin-bottom:5px;}",
+      "#rift-industry .ind-step{display:flex;align-items:center;gap:8px;}",
+      "#rift-industry .ind-step strong{font-family:'Barlow Condensed',sans-serif;font-size:16px;min-width:64px;text-align:center;}",
+      "#rift-industry .ind-acts{display:flex;gap:8px;flex-wrap:wrap;align-items:center;}",
+      "#rift-industry .ind-note{font-size:11.5px;color:#a9a29a;margin:0;line-height:1.45;}",
+      "#rift-industry .ind-empty{padding:14px 12px;border-radius:10px;border:1px dashed rgba(255,255,255,.16);",
+      "  font-size:12.5px;color:#cfc6b9;background:rgba(255,255,255,.02);}",
+      "#rift-industry .ind-sec{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 12px;",
+      "  border:1px solid rgba(255,255,255,.09);border-radius:10px;margin-bottom:8px;background:rgba(255,255,255,.02);}",
+      "#rift-industry .ind-sec.is-locked{opacity:.7;}",
+      "#rift-industry .ind-sec-main{min-width:0;}",
+      "#rift-industry .ind-sec-name{font-weight:600;font-size:14px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;}",
+      "#rift-industry .ind-sec-sub{font-size:11.5px;color:#a9a29a;}",
+      "#rift-industry .ind-sec-meta{font-size:11.5px;color:#cfc6b9;margin-top:3px;}",
+      "#rift-industry .ind-sec-side{flex:0 0 auto;text-align:right;}",
+      "#rift-industry .ind-desk{display:flex;flex-direction:column;gap:6px;}",
+      "#rift-industry .ind-log{display:flex;justify-content:space-between;gap:10px;padding:7px 10px;",
+      "  border-radius:8px;background:rgba(0,0,0,.2);border:1px solid rgba(255,255,255,.05);font-size:12px;}",
+      "#rift-industry .ind-log span:last-child{color:#9c948b;flex:0 0 auto;}",
+      "@media(max-width:520px){",
+      "  #rift-industry .ind-cash{text-align:left;}",
+      "  #rift-industry .ind-sec{flex-direction:column;align-items:stretch;}",
+      "  #rift-industry .ind-sec-side{text-align:left;}",
+      "}"
+    ].join("\n");
+    document.head.appendChild(s);
+  }
+
+  function setNote(text, bad) {
+    var box = document.getElementById("rift-ind-msg");
+    if (!box) return;
+    box.textContent = text || "";
+    box.className = "rift-msg" + (text ? " is-shown" : "") + (bad ? " is-bad" : "");
+  }
+
+  function run(action, extra) {
+    var body = { action: action };
+    for (var k in extra) if (Object.prototype.hasOwnProperty.call(extra, k)) body[k] = extra[k];
+    window.fetch("/api/action", {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body)
+    }).then(function (r) { return r.json(); }).then(function (res) {
+      if (res && res.error) setNote(res.error, true);
+      else setNote("", false);
+      paint();
+    }).catch(function () { setNote("That did not work.", true); });
+  }
+
+  function tabBtn(key, label) {
+    return '<button type="button" class="btn' + (tab === key ? " is-on" : "") + '" data-tab="' + key + '">' + label + "</button>";
+  }
+
+  function desc(n) { return n >= 1000 ? Math.round(n / 100) / 10 + "k units" : Math.round(n) + " units"; }
+
+  function summary(s) {
+    var A = api(), list = (s.industry && s.industry.companies) || [];
+    var net = 0, cash = 0, book = 0;
+    for (var i = 0; i < list.length; i++) {
+      var day = A.day(list[i]);
+      if (day && list[i].status === "running") net += day.net;
+      cash += Math.round(list[i].cash);
+      book += A.book(list[i]);
+    }
+    return '<div class="rift-sum">' +
+      '<div><span class="eyebrow">Companies</span><strong>' + list.length + " / " + A.max() + "</strong></div>" +
+      '<div><span class="eyebrow">Net a day</span><strong>' + (net >= 0 ? "+" : "") + short(net) + "</strong></div>" +
+      '<div><span class="eyebrow">Company cash</span><strong>' + short(cash) + "</strong></div>" +
+      '<div><span class="eyebrow">Book value</span><strong>' + short(book) + "</strong></div>" +
+    "</div>";
+  }
+
+  function companyCard(s, c) {
+    var A = api(), sec = A.sector(c.sector), day = A.day(c);
+    var range = A.staffRange(c);
+    var upCost = A.upgradeCost(c), adCost = A.marketingCost(c);
+    var price = Math.round(c.price);
+    var book = A.book(c);
+    var sale = Math.round((book + c.cash) * A.sale);
+    var inject = Math.round(sec.cost * 0.1);
+    var state = c.status === "running" ? "Trading" : c.status === "halted" ? "Halted" : "Out of money";
+    var net = day ? day.net : 0;
+    var out = [];
+
+    out.push('<div class="ind-card" data-company="' + esc(c.id) + '">');
+    out.push('<div class="ind-top"><div>');
+    out.push('<div class="ind-name">' + esc(c.name) + ' <span class="tag">Level ' + c.level + " of " + A.levels + "</span>" +
+      (c.status === "running" ? "" : ' <span class="tag">' + esc(state) + "</span>") + "</div>");
+    out.push('<div class="ind-meta">' + esc(sec.name) + " in the " + esc(sec.group) + " sector · " + esc(state) +
+      " · " + c.days + " days traded</div>");
+    out.push("</div><div class=\"ind-cash\"><span>Company account</span><strong>" + money(c.cash) + "</strong></div></div>");
+
+    out.push('<div class="ind-grid">');
+    out.push('<div class="ind-cell"><span>Sales a day</span><strong>' + short(day ? day.revenue : 0) + "</strong></div>");
+    out.push('<div class="ind-cell"><span>Costs a day</span><strong>' + short(day ? day.cost : 0) + "</strong></div>");
+    out.push('<div class="ind-cell ' + (net >= 0 ? "is-up" : "is-down") + '"><span>Net a day</span><strong>' +
+      (net >= 0 ? "+" : "") + short(net) + "</strong></div>");
+    out.push('<div class="ind-cell"><span>Sells</span><strong>' + desc(day ? day.units : 0) + "</strong></div>");
+    out.push("</div>");
+
+    if (day) {
+      out.push('<p class="ind-note">The plant can make ' + num(day.capacity) + " units a day and the city will take " +
+        num(day.demand) + ". Wages are " + money(day.wages) + " a day, materials " + money(day.inputs) +
+        ", site and licences " + money(day.overhead) + ". The sector index is " + day.index.toFixed(2) + ".</p>");
+    }
+
+    out.push('<div class="ind-levers">');
+    out.push('<div class="ind-lever"><span>Sell price</span><div class="ind-step">' +
+      '<button type="button" class="btn btn-sm btn-dark" data-act="industryPrice" data-id="' + esc(c.id) + '" data-price="' + (price - 5) + '"' +
+        (price <= 80 ? " disabled" : "") + ">-5</button>" +
+      "<strong>" + price + "%</strong>" +
+      '<button type="button" class="btn btn-sm btn-dark" data-act="industryPrice" data-id="' + esc(c.id) + '" data-price="' + (price + 5) + '"' +
+        (price >= 120 ? " disabled" : "") + ">+5</button>" +
+    "</div></div>");
+    out.push('<div class="ind-lever"><span>Rota</span><div class="ind-step">' +
+      '<button type="button" class="btn btn-sm btn-dark" data-act="industryStaff" data-id="' + esc(c.id) + '" data-delta="-' + range.step + '"' +
+        (c.staff <= range.min ? " disabled" : "") + ">-</button>" +
+      "<strong>" + c.staff + "</strong>" +
+      '<button type="button" class="btn btn-sm btn-dark" data-act="industryStaff" data-id="' + esc(c.id) + '" data-delta="' + range.step + '"' +
+        (c.staff >= range.max ? " disabled" : "") + ">+</button>" +
+    "</div></div>");
+    out.push("</div>");
+
+    out.push('<div class="ind-acts">');
+    out.push('<button type="button" class="btn btn-sm btn-gold" data-act="industryUpgrade" data-id="' + esc(c.id) + '"' +
+      (upCost ? "" : " disabled") + ">" + (upCost ? "Refit · " + short(upCost) : "Plant at level " + A.levels) + "</button>");
+    out.push('<button type="button" class="btn btn-sm btn-gold" data-act="industryMarketing" data-id="' + esc(c.id) + '"' +
+      (adCost ? "" : " disabled") + ">" + (adCost ? "Advertise · " + short(adCost) : "Advertising at level " + A.marketingMax) + "</button>");
+    out.push('<button type="button" class="btn btn-sm" data-act="industryWithdraw" data-id="' + esc(c.id) + '"' +
+      (c.cash >= 1 ? "" : " disabled") + ">Draw down" + (c.cash >= 1 ? " " + short(c.cash) : "") + "</button>");
+    out.push('<button type="button" class="btn btn-sm btn-dark" data-act="industryInject" data-id="' + esc(c.id) + '" data-amount="' + inject + '">Put in ' + short(inject) + "</button>");
+    if (c.status !== "insolvent") {
+      out.push('<button type="button" class="btn btn-sm btn-dark" data-act="industryToggle" data-id="' + esc(c.id) + '">' +
+        (c.status === "running" ? "Halt" : "Resume") + "</button>");
+    }
+    out.push('<button type="button" class="btn btn-sm btn-ghost" data-act="industrySell" data-id="' + esc(c.id) + '">Sell · ' + short(sale) + "</button>");
+    out.push("</div>");
+
+    if (c.status === "insolvent") {
+      out.push('<p class="ind-note">It stopped trading because a day cost more than it took in. Put money in to open it again, or sell what is left.</p>');
+    } else if (c.status === "halted") {
+      out.push('<p class="ind-note">It is shut. A shut company pays no wages and earns nothing.</p>');
+    } else if (net < 0) {
+      out.push('<p class="ind-note">A day costs more than it brings in. Raise the price, cut the rota, or advertise.</p>');
+    }
+
+    var last = c.history && c.history[0];
+    if (last) {
+      out.push('<p class="ind-note">Last settled day: ' + short(last.revenue) + " in, " + short(last.cost) + " out, " +
+        (last.net >= 0 ? "+" : "") + short(last.net) + ".</p>");
+    }
+    out.push("</div>");
+    return out.join("");
+  }
+
+  function mineTab(s) {
+    var A = api(), list = (s.industry && s.industry.companies) || [];
+    if (!list.length) {
+      var first = A.list[0];
+      return '<div class="ind-empty">You do not run a company yet. Open the Sectors tab and found one. ' +
+        "The first is " + esc(first.name) + " at " + short(first.cost) + ", and it wants level " + first.level + ".</div>";
+    }
+    var out = "";
+    for (var i = 0; i < list.length; i++) out += companyCard(s, list[i]);
+    return out;
+  }
+
+  function sectorsTab(s) {
+    var A = api(), list = A.list;
+    var owned = {};
+    var mine = (s.industry && s.industry.companies) || [];
+    for (var i = 0; i < mine.length; i++) owned[mine[i].sector] = 1;
+    var pool = s.player.cash + (s.bank ? s.bank.balance : 0);
+    var cap = A.max();
+    var out = '<p class="ind-note" style="margin-bottom:10px;">Every sector settles once a game day. ' +
+      "Founding cost rises with the complexity of the trade, and so does what it makes in a day.</p>";
+    for (var j = 0; j < list.length; j++) {
+      var sec = list[j];
+      var net = sec.units * (sec.price - sec.input) - sec.staff * sec.wage - sec.overhead;
+      var payback = Math.round(sec.cost / net);
+      var reason = "";
+      if (owned[sec.id]) reason = "You already run one";
+      else if (s.player.level < sec.level) reason = "Needs level " + sec.level;
+      else if (mine.length >= cap) reason = "You can run " + cap + " at this level";
+      else if (pool < sec.cost) reason = "Needs " + short(sec.cost);
+      out += '<div class="ind-sec' + (reason ? " is-locked" : "") + '">' +
+        '<div class="ind-sec-main">' +
+          '<div class="ind-sec-name">' + esc(sec.name) + ' <span class="tag">Level ' + sec.level + "</span></div>" +
+          '<div class="ind-sec-sub">' + esc(sec.blurb) + "</div>" +
+          '<div class="ind-sec-meta">Found for ' + money(sec.cost) + " · about " + money(net) +
+            " a day · pays back in " + payback + " days · " + esc(sec.group) + " shares move its demand</div>" +
+        "</div>" +
+        '<div class="ind-sec-side">' +
+          (reason
+            ? '<span class="tag">' + esc(reason) + "</span>"
+            : '<button type="button" class="btn btn-sm btn-gold" data-act="industryFound" data-sector="' + esc(sec.id) + '">Found · ' + short(sec.cost) + "</button>") +
+        "</div></div>";
+    }
+    out += '<p class="ind-note">A second company opens at level 15 and a third at level 25. ' +
+      "Each sector can only be founded once, so the ladder is a route, not a shopping list.</p>";
+    return out;
+  }
+
+  function deskTab(s) {
+    var log = (s.industry && s.industry.log) || [];
+    if (!log.length) {
+      return '<div class="ind-empty">The desk has nothing on its books. Found a company and its days land here.</div>';
+    }
+    var out = '<div class="ind-desk">';
+    for (var i = 0; i < log.length; i++) {
+      out += '<div class="ind-log"><span>' + esc(log[i].text) + "</span><span>" + age(log[i].at) + "</span></div>";
+    }
+    out += "</div>";
+    return out;
+  }
+
+  function age(at) {
+    var mins = Math.max(0, Math.round((Date.now() - (at || 0)) / 60000));
+    if (mins < 1) return "just now";
+    if (mins < 60) return mins + "m ago";
+    var hours = Math.round(mins / 60);
+    if (hours < 24) return hours + "h ago";
+    return Math.round(hours / 24) + "d ago";
+  }
+
+  // A cheap fingerprint of what the page draws, so the five second repaint does
+  // not rebuild the cards under the player's finger for no reason.
+  function stamp(s) {
+    var list = (s.industry && s.industry.companies) || [], n = list.length;
+    for (var i = 0; i < list.length; i++) {
+      var c = list[i];
+      n += c.level * 7 + Math.round(c.staff) * 13 + Math.round(c.price) * 17 + c.marketing * 19 + Math.round(c.cash) + String(c.status).length + c.days * 29;
+    }
+    n += ((s.industry && s.industry.log) || []).length * 23;
+    n += Math.round(s.player.cash / 1000);
+    return Math.round(n);
+  }
+
+  function paint() {
+    var s = st(), root = panel;
+    if (!root || !root.isConnected || !s) return;
+    if (!api()) return;
+
+    var sum = document.getElementById("rift-ind-sum");
+    if (sum) sum.innerHTML = summary(s);
+    var tabs = document.getElementById("rift-ind-tabs");
+    if (tabs) tabs.innerHTML = tabBtn("mine", "My companies") + tabBtn("sectors", "Sectors") + tabBtn("desk", "Desk");
+    var host = document.getElementById("rift-ind-body");
+    if (!host) return;
+    var mark = tab + ":" + stamp(s);
+    if (host.getAttribute("data-mark") === mark) return;
+    host.setAttribute("data-mark", mark);
+    host.innerHTML = tab === "sectors" ? sectorsTab(s) : tab === "desk" ? deskTab(s) : mineTab(s);
+  }
+
+  function mount() {
+    if (panel) return;
+    css();
+    panel = document.createElement("div");
+    panel.id = "rift-industry";
+    panel.innerHTML = '<section class="panel">' +
+      '<header class="panel-head"><div><h2 class="panel-title">Industry</h2>' +
+      '<p class="panel-sub">Found a company, set the price, and let the days settle.</p></div></header>' +
+      '<div class="panel-body">' +
+        '<div class="rift-msg" id="rift-ind-msg"></div>' +
+        '<div id="rift-ind-sum"></div>' +
+        '<div class="rift-tabs" id="rift-ind-tabs"></div>' +
+        '<div id="rift-ind-body" data-mark=""></div>' +
+      "</div></section>";
+
+    function syncMount() {
+      var host = document.getElementById("rift-industry-page");
+      if (!host) return;
+      if (panel.parentNode !== host) { host.appendChild(panel); paint(); }
+    }
+    syncMount();
+    setInterval(syncMount, 300);
+    if (window.MutationObserver) {
+      new window.MutationObserver(syncMount).observe(document.body, { childList: true, subtree: true });
+    }
+
+    panel.addEventListener("click", function (e) {
+      var t = e.target;
+      var tabBtnEl = t.closest && t.closest("[data-tab]");
+      if (tabBtnEl) { tab = tabBtnEl.getAttribute("data-tab"); paint(); return; }
+      var b = t.closest && t.closest("[data-act]");
+      if (!b || b.disabled) return;
+      e.preventDefault();
+      var extra = {};
+      var id = b.getAttribute("data-id");
+      if (id) extra.id = id;
+      var sector = b.getAttribute("data-sector");
+      if (sector) extra.sector = sector;
+      var price = b.getAttribute("data-price");
+      if (price) extra.price = Number(price);
+      var delta = b.getAttribute("data-delta");
+      if (delta) extra.delta = Number(delta);
+      var amount = b.getAttribute("data-amount");
+      if (amount) extra.amount = Number(amount);
+      run(b.getAttribute("data-act"), extra);
+    });
+
+    setInterval(function () {
+      if (panel && panel.isConnected) paint();
+    }, 5000);
+
+    paint();
+  }
+
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", mount);
+  else mount();
 })();
