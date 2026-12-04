@@ -131,6 +131,36 @@ const DESK = ["APLX", "MCRS", "GOGL", "AMZNX", "METO", "TSLO", "NVDO", "TSMX", "
   ok("a round trip at a flat price costs two fees", before - cash() > 0,
     "down " + money(before - cash()));
 
+  // ------------------------------------------------- the session counter
+  // The History tab's session figure adds up every order that closes in the
+  // run, not only the ones the record still lists. The record is capped at 240
+  // rows, so the total is kept beside the fills and takes each one as it lands:
+  // close past the cap and it must still hold the fills the cap pushed out.
+  const startTotal = ex().realised();
+  const recordSum = () => Math.round(ex().history().reduce((a, r) => a + (r.pl || 0), 0) * 100) / 100;
+  ok("the session counter starts at the fills the book already holds",
+    Math.abs(startTotal - recordSum()) <= 0.011, money(startTotal) + " vs " + money(recordSum()));
+  const dPush = ex().list()[2];
+  const pushBuy = await act("stockBuy", { id: dPush.id, qty: 260 });
+  ok("a 260-share holding opens for the cap test", !pushBuy.error, pushBuy.error);
+  let added = 0, pushed = 0;
+  for (let i = 0; i < 250; i++) {
+    const r = await act("stockSell", { id: dPush.id, qty: 1 });
+    if (r.error) break;
+    const newest = ex().history()[0];
+    added += newest ? newest.pl || 0 : 0;
+    pushed++;
+  }
+  added = Math.round(added * 100) / 100;
+  ok("the record still keeps only the last 240 fills",
+    pushed === 250 && ex().history().length === 240,
+    pushed + " fills closed, " + ex().history().length + " kept");
+  ok("the session counter holds every fill, including the ones the cap dropped",
+    Math.abs(ex().realised() - (startTotal + added)) <= 0.011,
+    money(ex().realised()) + " vs " + money(startTotal + added));
+  ok("the record's own sum is the smaller figure once the cap has bitten",
+    Math.abs(recordSum() - ex().realised()) > 0.011, money(recordSum()) + " in the record");
+
   // -------------------------------------------------------------- what is not allowed
   const r3 = await act("stockSell", { id: d0.id, qty: 1 });
   ok("selling what you do not hold is refused", !!r3.error, r3.error);

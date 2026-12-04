@@ -1374,6 +1374,16 @@ const act = async (action, extra) => {
       const histText = doc.querySelector("#rift-bank-list").textContent || "";
       ok("the History tab opens the completed-orders tab", /Order history/.test(histText) && /Realised P\/L/.test(histText),
         histText.replace(/\s+/g, " ").trim().slice(0, 70));
+      // The session figure sits above the record's own sum: it is every fill
+      // the book has taken, while the list below is only what the 240-row cap
+      // still holds, so the two lines are painted from different numbers.
+      const sessionLine = Array.from(doc.querySelectorAll("#rift-bank-list .rift-hist-sum"))
+        .map((n) => (n.textContent || "").replace(/\s+/g, " ").trim())
+        .find((t) => /since the book opened/.test(t)) || "";
+      ok("the History tab paints the session's whole realised figure",
+        sessionLine.indexOf("$" + Math.abs(ex().realised()).toLocaleString("en-US",
+          { minimumFractionDigits: 2, maximumFractionDigits: 2 })) !== -1,
+        sessionLine + " vs " + ex().realised());
       const histRows = Array.from(doc.querySelectorAll("#rift-bank-list .row"))
         .filter((r) => /Profit|Loss/.test(r.textContent) && /opened at/.test(r.textContent));
       ok("every completed order is painted as a row", histRows.length >= 2, histRows.length + " rows");

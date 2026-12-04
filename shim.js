@@ -1122,6 +1122,16 @@
     if (!x.shorts) x.shorts = {};
     if (!x.bot) x.bot = { on: false, step: 0, trades: 0, used: {}, last: null };
     if (!x.history) x.history = [];
+    // What every fill the book has taken since it opened adds up to. The record
+    // below is capped at 240 rows, so once a session runs past that the sum can
+    // no longer be rebuilt from it: the running total lives beside the fills in
+    // the save and takes each one as it closes. A save written before the
+    // counter existed starts from the fills it still holds.
+    if (typeof x.realised !== "number") {
+      var seeded = 0;
+      for (var hx = 0; hx < x.history.length; hx++) seeded += x.history[hx].pl || 0;
+      x.realised = cents2(seeded);
+    }
     for (var i = 0; i < STOCKS.length; i++) {
       var d = STOCKS[i], row = x.rows[d.id];
       if (!row) {
@@ -1678,6 +1688,10 @@
       fee: cents2(r.fee || 0), by: r.by === "bot" ? "bot" : "player",
       kind: r.kind || "manual", at: Date.now()
     });
+    // The running total is the one figure the record cannot lose: it has every
+    // closed order in it, including the ones the cap below pushes out, so the
+    // History tab can always put the session's real profit beside the balance.
+    x.realised = cents2((x.realised || 0) + (r.pl || 0));
     // The record holds a session, not a sample of one: a book twice the size
     // closes twice the trades, and a history that dropped the start of the run
     // could no longer say what an order it still listed was made of.
@@ -7003,6 +7017,9 @@
       orders: function () { return exchangeOf(state).orders.map(stockOrderPublic); },
       bot: function () { return stockBotInfo(state); },
       history: function () { return exchangeOf(state).history.slice(); },
+      // The session's whole realised figure, from every fill it has taken and
+      // not only the ones the capped record still lists.
+      realised: function () { return exchangeOf(state).realised; },
       // Everything the closes have banked, so the counter can price the whole
       // session rather than only the trades that are open this minute.
       botCfg: STOCK_BOT,
@@ -8096,10 +8113,18 @@
     }
     net = Math.round(net * 100) / 100;
     var netCls = net > 0 ? "rift-gain" : net < 0 ? "tag is-bad" : "";
+    // The session's own figure, and the one the balance can be put against: it
+    // is every fill the book has taken, while the sum below it can only be the
+    // ones the record still holds.
+    var total = xapi() && xapi().realised ? xapi().realised() : net;
+    var totalCls = total > 0 ? "rift-gain" : total < 0 ? "tag is-bad" : "";
     var html = '<div class="row">' +
       '<div class="row-main">' +
-        '<div class="row-title">Order history <span class="tag">' + rows.length + " closed</span></div>" +
-        '<div class="rift-hist-sum">Realised P/L <strong class="' + netCls + '">' +
+        '<div class="row-title">Order history <span class="tag">' + rows.length + " on the record</span></div>" +
+        '<div class="rift-hist-sum">Realised P/L since the book opened <strong class="' + totalCls + '">' +
+          (total > 0 ? "+" : total < 0 ? "\u2212" : "") + cents(Math.abs(total)) + "</strong>" +
+          " \u00b7 every order closed this session, counted as it filled</div>" +
+        '<div class="rift-hist-sum">On the record <strong class="' + netCls + '">' +
           (net > 0 ? "+" : net < 0 ? "\u2212" : "") + cents(Math.abs(net)) + "</strong>" +
           " \u00b7 " + wins + " in profit \u00b7 " + losses + " at a loss</div>" +
         '<div class="row-meta">Every completed order, newest first: what it was opened at, what it came off at, and what it made after commission. ' +
@@ -8178,7 +8203,10 @@
     return '<div class="rift-bot-box">' +
       '<div class="rift-bot-line"><strong>Auto-desk</strong> ' +
         (b.on ? '<span class="tag rift-bot-live">working</span>' : '<span class="tag">paused</span>') +
-        " \u00b7 trend " + b.fast + "/" + b.slow + " \u00b7 " + b.trades + " fills</div>" +
+        '<span class="rift-bot-off">' + " \u00b7 trend " + b.fast + "/" + b.slow + " \u00b7 " + b.trades + " fills</span></div>" +
+      '<div class="rift-bot-sec">Positions \u00b7 after commission</div>' + rows +
+      '<div class="rift-bot-sec">Working orders</div>' + orders +
+      '<div class="rift-bot-off">' +
       '<div class="rift-bot-line">Risk ' + pct(b.riskPerTrade, 1) + " of equity a trade at the stop \u00b7 heat " +
         pct(b.heat / Math.max(1, b.equity), 1) + " of " + pct(b.heatCap, 0) + " \u00b7 " +
         b.positions.length + "/" + b.maxPositions + " slots \u00b7 " + b.groupMax + " a theme" +
@@ -8192,10 +8220,9 @@
       '<div class="rift-bot-line">' + learned.slice(0, 3).join(" \u00b7 ") + "</div>" +
       (b.avgDown ? '<div class="rift-bot-line">Averaged into ' + b.avgDown + " losing trade" + (b.avgDown === 1 ? "" : "s") +
         " at the planned level, under the same stop.</div>" : "") +
-      '<div class="rift-bot-sec">Positions \u00b7 after commission</div>' + rows +
-      '<div class="rift-bot-sec">Working orders</div>' + orders +
       (b.last ? '<div class="rift-bot-line muted small">Last: ' + esc(b.last.text) + "</div>" : "") +
       '<div class="rift-bot-line muted small">Eleven rules share the book, each labelled on the trade: trend (a running-hot phase long, a sliding one short, 30-step average over the 80), breakout (a new 40-step high or low with momentum behind it), momentum (the strongest or weakest names over sixty steps get the slot first), swing (a pullback to the middle of the range inside a run), news (a headline shock traded to a new extreme, not faded), gap (a hole in the tape traded in its own direction while the name holds it), squeeze (forty quiet steps, then the side that breaks the box), relative strength (the name outrunning the whole book over sixty steps), mean reversion (a tenth off the 20-step mean in a quiet market, back to the mean), pairs (a 3\u03c3 spread between same-risk houses keeps the desk off the rich leg and out of the cheap one) and carry (more size in the top yield near a payout, and no short into one). A stop just beyond the tape opens a trade and a trailed stop and a quarter take-profit close it, in parts: a tenth ahead banks 40% of the trade, a fifth banks another 35% and the rest rides to the quarter, so a run that turns back after the first slice has already paid the desk. A bigger appetite banks a smaller move and banks it sooner: the target and every slice scale down as the risk goes up, so the twenty-five percent copy is out at a tenth of what the one percent copy waits the quarter for. It risks at least 8% of the price because its round trip costs the listing rate in commission.</div>' +
+      "</div>" +
     "</div>";
   }
 
@@ -8259,7 +8286,7 @@
         "</div>" +
         botRiskRow(bot) +
         botPanel(bot) +
-        '<div class="row-meta">The market steps every second, the board refreshes every five, and a dividend pays once a game day. ' +
+        '<div class="row-meta rift-bot-off">The market steps every second, the board refreshes every five, and a dividend pays once a game day. ' +
           "Buy in a fall, sell into a run, and mind the phase the desk is calling.</div>" +
       "</div>" +
     "</div>";
@@ -8422,6 +8449,7 @@
       "#rift-bank .rift-bot-sec{margin:7px 0 2px;font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;color:#9fb0c4;}",
       "#rift-bank .rift-bot-src{font-size:10px;color:#9fb0c4;}",
       "#rift-bank .rift-bot-live{color:#8ce8a0;border-color:rgba(140,232,160,.5);background:rgba(140,232,160,.1);}",
+      "#rift-bank .rift-bot-off{display:none;}",
       "#rift-bank .rift-risk-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 11px;}",
       "#rift-bank .rift-risk-label{font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;color:#9fb0c4;}",
       "#rift-bank .rift-risk-btn{padding:5px 10px;font-size:11px;letter-spacing:.05em;border-radius:8px;font-weight:600;color:#f0d3a9;border:1px solid rgba(240,197,107,.5);background:rgba(120,86,32,.22);}",
