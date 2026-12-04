@@ -56,6 +56,9 @@ Adding a fifth shim page means adding its id to both the sheet and the guard.
 
 - `npm test` runs `test/theme.js` (the title band and icons) and
   `test/theme-guard.js` (the palette, the tab rows, the focus ring, motion).
+- `npm run shots` walks every skin, six pages and both widths and writes the
+  pictures to `artifacts/shots/`. It needs Playwright, which is not a project
+  dependency: `npm i -D playwright && npx playwright install chromium`.
 - `npm run build` rebuilds `dist/`, ships `shim.min.js` (940 KB to 665 KB,
   about 62 ms to 19 ms to parse and run in jsdom) and stamps every local
   asset with its own content hash. No version number is bumped by hand.
