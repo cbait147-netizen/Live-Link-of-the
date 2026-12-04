@@ -75,6 +75,8 @@ Adding a fifth shim page means adding its id to both the sheet and the guard.
 `industry-tabs-companies.png`, `industry-tabs-sectors.png`,
 `industry-tabs-desk.png`.
 
-Most of `artifacts/` is tracked in this repository, so it was left alone: only
-the untracked experiment files were moved to `/tmp/rift-artifacts-backup`. The
-curated screenshots above are tracked in `docs/img/` instead.
+Most of `artifacts/` is tracked in this repository and was left alone. The
+untracked working files (raw Commons downloads, cut-outs and iteration
+screenshots, about 470 MB) were deleted: the pictures the game actually ships
+live in `assets/items/`, and the curated screenshots above live in `docs/img/`.
+The raw material was only Commons photography, not project data.
