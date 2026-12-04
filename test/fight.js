@@ -227,37 +227,57 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   expect("Close removes the screen", !$(".rf-backdrop"));
 
 
-  // A target in hospital cannot be attacked: the screen explains it instead of
-  // opening a fight, and no energy moves.
-  const hurt = st().rivals.find((r) => r.status !== "ok");
-  if (hurt) {
-    const rowAgain = $$(".row").find((r) => text(r).indexOf(hurt.name) !== -1);
-    // A target in a bed is often off Fight Club altogether, which is the
-    // point of the ward; the screen only has to explain itself if they are not.
-    if (!rowAgain) {
-      // The point is the ward: the rival really is out of action, the list holds
-      // no row for them, and the screen did not open a fight in their absence.
-      expect("a target in a bed has no row left to attack",
-        hurt.status !== "ok" &&
-          !$$(".row").some((r) => text(r).indexOf(hurt.name) !== -1) &&
-          !$(".rf-backdrop"),
-        hurt.name + " is " + hurt.status);
-    }
-  }
-  if (hurt && $$(".row").some((r) => text(r).indexOf(hurt.name) !== -1)) {
-    const rowAgain = $$(".row").find((r) => text(r).indexOf(hurt.name) !== -1);
-    click(rowAgain);
-    await wait(150);
+  // A target in hospital is off Fight Club altogether, which is what the ward
+  // is for. The test puts one there itself instead of waiting for a fight to
+  // land one, so this check runs on every pass rather than on a lucky one.
+  const bedside = st().rivals[0];
+  bedside.status = "hospital";
+  bedside.until = Date.now() + 60 * 60 * 1000;
+  w.dispatchEvent(new w.Event("visibilitychange"));
+  await wait(400);
+  click(navItem("Fight Club"));
+  await wait(400);
+  expect("a target in a bed has no row left to attack",
+    bedside.status === "hospital" &&
+      !$$(".row").some((r) => text(r).indexOf(bedside.name) !== -1) &&
+      !$(".rf-backdrop"),
+    bedside.name + " is " + bedside.status);
+
+  // A target in jail keeps a row, because the city still shows who is where,
+  // but the screen behind it explains itself and the fight button is shut.
+  const jailed = st().rivals[1] || st().rivals[0];
+  jailed.status = "jail";
+  jailed.until = Date.now() + 60 * 60 * 1000;
+  w.dispatchEvent(new w.Event("visibilitychange"));
+  await wait(400);
+  click(navItem("Fight Club"));
+  await wait(400);
+  const jailedRow = $$(".row").find((r) => text(r).indexOf(jailed.name) !== -1);
+  expect("a jailed target keeps a row", !!jailedRow, jailed.name + " is " + jailed.status);
+  if (jailedRow) {
+    click(jailedRow);
+    await wait(200);
     const blocked = $(".rf-banner");
-    expect("a hospitalised target explains itself", !!blocked && /hospital|jail/i.test(text(blocked)), text(blocked));
+    expect("a jailed target explains itself", !!blocked && /hospital|jail/i.test(text(blocked)), text(blocked));
     expect("and its fight button is disabled", !!$('.rf-shell [data-rf="fight"]') && $('.rf-shell [data-rf="fight"]').disabled);
     const before = st().player.energy;
     click($('.rf-shell [data-rf="fight"]'));
     await wait(150);
     expect("pressing it anyway spends nothing", st().player.energy === before);
-    click($('.rf-x'));
+    const shut = $(".rf-x") || $('.rf-shell [data-rf="close"]');
+    if (shut) click(shut);
     await wait(80);
   }
+  // Hand both rivals back to the street, so the checks below start from the
+  // same city every pass rather than one with two people stuck out for an hour.
+  bedside.status = "ok";
+  bedside.until = 0;
+  jailed.status = "ok";
+  jailed.until = 0;
+  w.dispatchEvent(new w.Event("visibilitychange"));
+  await wait(300);
+  click(navItem("Fight Club"));
+  await wait(400);
 
   // The strip is Torn's four boxes. The three weapon lanes show exactly what is
   // equipped in them - the armory piece with its own picture, or the shop
