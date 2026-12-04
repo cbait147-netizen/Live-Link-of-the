@@ -875,8 +875,8 @@ P/L counter all price a position the same way — the tape against the cost and
 the commission its own close would pay, half the listing's rate on a trade the
 desk opened and the full rate on one bought by hand — so a figure drawn green
 is the money that close would leave, and the counter says beside the figure how
-much exit commission it has already taken off. The two close-profit buttons are
-the hand's, so they still ask the full rate before they take a winner. The headline is the open book and nothing else,
+much exit commission it has already taken off. The two close-profit buttons read
+that same figure, so whatever the counter paints green is what they take. The headline is the open book and nothing else,
 so a desk with nothing on it reads zero whether its switch is on or off; what a
 close already banked stays in the wallet, and the bank's History tab lists every
 fill behind it. On the short side that basis is the sale's own money:

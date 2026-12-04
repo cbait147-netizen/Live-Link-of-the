@@ -420,19 +420,21 @@ const act = async (action, extra) => {
       " half of " + money(botRow.qty * botRow.exit * botRate) + " at " + (botRate * 100).toFixed(2) + "%");
   ok("the bot leaves a last-action line", !!running.last && !!running.last.text, running.last && running.last.text);
 
-  // A position the desk opened, closed by a person, is a by-hand trade on the
-  // way out: the full listing rate on the exit, never the desk's half.
+  // The rate belongs to the trade, not to the hand that works a later leg: a
+  // position the desk opened is carried at its half rate and pays it when a
+  // person closes it too, so the wallet settles at the figure the row and the
+  // counter were drawn at rather than some other number.
   const dBotName = s().find((l) => l.fee > 0 && ex().held(l.id) === 0 && ex().shorted(l.id) === 0);
   park(dBotName.id);
   await act("stockBuy", { id: dBotName.id, qty: 4 });
   st().exchange.shares[dBotName.id].by = "bot";
   const handOut = await act("stockSell", { id: dBotName.id, all: 1 });
   const handRow = ex().history().find((h) => h.stock === dBotName.id);
-  const handFull = Math.round(handRow.qty * handRow.exit * dBotName.fee * 100) / 100;
-  ok("closing a name the auto-desk opened pays the full commission by hand",
-    !handOut.error && handRow.by === "player" && Math.abs(handRow.fee - handFull) <= 0.011,
-    handRow.ticker + " " + money(handRow.fee) + " on the exit against " + money(handFull) +
-      " full and " + money(handFull / 2) + " half");
+  const handHalf = Math.round(((handRow.qty * handRow.exit * dBotName.fee) / 2) * 100) / 100;
+  ok("closing a name the auto-desk opened pays the rate it was carried at",
+    !handOut.error && handRow.by === "player" && Math.abs(handRow.fee - handHalf) <= 0.011,
+    handRow.ticker + " " + money(handRow.fee) + " on the exit against " + money(handHalf) +
+      " half and " + money(handHalf * 2) + " full");
 
   const dBotShort = s().find((l) => l.fee > 0 && l.id !== dBotName.id &&
     ex().held(l.id) === 0 && ex().shorted(l.id) === 0);
@@ -441,11 +443,11 @@ const act = async (action, extra) => {
   st().exchange.shorts[dBotShort.id].by = "bot";
   const coverOut = await act("stockCover", { id: dBotShort.id, all: 1 });
   const coverRow = ex().history().find((h) => h.stock === dBotShort.id);
-  const coverFull = Math.round(coverRow.qty * coverRow.exit * dBotShort.fee * 100) / 100;
-  ok("covering a short the auto-desk opened pays the full commission by hand",
-    !coverOut.error && coverRow.by === "player" && Math.abs(coverRow.fee - coverFull) <= 0.011,
-    coverRow.ticker + " " + money(coverRow.fee) + " on the cover against " + money(coverFull) +
-      " full and " + money(coverFull / 2) + " half");
+  const coverHalf = Math.round(((coverRow.qty * coverRow.exit * dBotShort.fee) / 2) * 100) / 100;
+  ok("covering a short the auto-desk opened pays the rate it was carried at",
+    !coverOut.error && coverRow.by === "player" && Math.abs(coverRow.fee - coverHalf) <= 0.011,
+    coverRow.ticker + " " + money(coverRow.fee) + " on the cover against " + money(coverHalf) +
+      " half and " + money(coverHalf * 2) + " full");
 
   // The tape's own statistics, which is what the new rules are built on: moves
   // cluster, houses in one theme share a factor, and every listing names its
@@ -762,6 +764,31 @@ const act = async (action, extra) => {
     h.stock !== dHair.id && h.stock !== dHairS.id || h.kind !== "profit"),
     ex().history().filter((h) => h.stock === dHair.id || h.stock === dHairS.id)
       .map((h) => h.ticker + " " + h.kind + " " + money(h.pl)).join(", ") || "no closes");
+
+  // The counter, the row and the button are one number: a desk-opened name a
+  // hair up is green at the half rate it carries and would still be short at the
+  // full rate a hand would pay, so the button has to take exactly what the row
+  // painted rather than refuse a winner the screen just drew green.
+  const dGreen = s().find((l) => l.fee > 0 && ex().held(l.id) === 0 && ex().shorted(l.id) === 0);
+  park(dGreen.id);
+  await act("stockBuy", { id: dGreen.id, qty: 4 });
+  st().exchange.shares[dGreen.id].by = "bot";
+  const greenL = ex().list().find((x) => x.id === dGreen.id);
+  const greenBasis = greenL.cost / greenL.qty;
+  w.__rift.state.exchange.rows[dGreen.id].p = Math.round(greenBasis * (1 + greenL.fee * 0.75) * 100) / 100;
+  const greenUp = ex().list().find((x) => x.id === dGreen.id);
+  const atFullRate = greenUp.qty * greenUp.price - greenUp.cost -
+    Math.round(greenUp.qty * greenUp.price * greenUp.fee * 100) / 100;
+  ok("a desk-opened name a hair up is green at its rate and short at a hand's",
+    greenUp.pl > 0 && atFullRate < 0,
+    money(greenUp.pl) + " at " + (greenUp.heldFee * 100).toFixed(2) + "% \u00b7 " +
+      money(atFullRate) + " at " + (greenUp.fee * 100).toFixed(2) + "%");
+  const greenTook = await act("stockCloseProfitLong");
+  ok("the close button takes the name the row drew green",
+    !greenTook.error && ex().held(dGreen.id) === 0 &&
+      ex().history().some((h) => h.stock === dGreen.id && h.kind === "profit" && h.pl > 0),
+    (greenTook.error || "closed " + greenTook.result.closed) + " \u00b7 " +
+      ((ex().history().find((h) => h.stock === dGreen.id) || {}).pl));
 
   // Let the tape carry the same two past the fee and the buttons take them.
   await act("stockCover", { id: dHairS.id, all: 1 });

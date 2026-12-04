@@ -1553,11 +1553,13 @@
     return n;
   }
 
-  // The commission a trade pays, chosen by who works it: the auto-desk pays
-  // half that listing's own rate on the legs it trades itself, so one of its
-  // round trips costs the listing's single rate, while every leg a person
-  // works - an entry, an exit, or a close of a position the desk opened - pays
-  // the full rate. It comes off the notional and is rounded to the cent.
+  // The commission a trade pays, chosen by what opened it: the auto-desk pays
+  // half that listing's own rate on the legs it works, so one of its round
+  // trips costs the listing's single rate, and a trade a person opened pays the
+  // full rate each way. The rate belongs to the trade rather than to the hand
+  // that works a later leg, so a position the desk opened is carried and closed
+  // at the desk's half rate and every screen agrees with the wallet. It comes
+  // off the notional and is rounded to the cent.
   function stockFeeRate(d, by) {
     var rate = (d && d.fee) || STOCK_FEE;
     return by === "bot" ? rate / 2 : rate;
@@ -1565,17 +1567,19 @@
   function stockFeeOn(d, gross, by) { return Math.round(gross * stockFeeRate(d, by) * 100) / 100; }
   function cents2(n) { return Math.round((n || 0) * 100) / 100; }
 
+  // The rate a position pays on its way out: the one it was opened at. The
+  // desk's own trades back out at the half rate they went on at and a
+  // hand-bought one at the full listing rate, so the counter, the cards and the
+  // close buttons all read one number and a green figure is the money a close
+  // really leaves on the wallet.
+  function stockHoldRate(by) { return by === "bot" ? "bot" : "player"; }
+
   // What an open position would leave once the commission on the way out is
-  // paid, which is the money a close actually puts back on the wallet. The exit
-  // is priced at the rate the close that owns the position pays: the desk works
-  // its own legs at half the listing's rate, a hand close pays the full rate.
-  // The cards, the desk's rows and the counter all read this one figure, so a
-  // green number is the money that close would leave; the two close buttons ask
-  // for the full rate, because the hand that works them pays it.
-  function stockLongPl(d, row, h, by) {
+  // paid, which is the money a close actually puts back on the wallet.
+  function stockLongPl(d, row, h) {
     if (!h || !(h.qty > 0)) return 0;
     var gross = row.p * h.qty;
-    return cents2(gross - h.cost - stockFeeOn(d, gross, by === "bot" ? "bot" : "player"));
+    return cents2(gross - h.cost - stockFeeOn(d, gross, stockHoldRate(h.by)));
   }
   // What a short actually banked: the sale proceeds less the commission on the
   // way in, less every dividend paid out on the borrowed shares since. Old saves
@@ -1592,13 +1596,12 @@
   // A short's profit is what the sale banked against the cost of buying the
   // shares back now, so the commission on both legs and any dividend paid sit
   // inside the one figure the cards, the desk's rows, the panel and the two
-  // buttons read. Like the long side, the cover is priced at the rate the close
-  // that owns the position pays: half on a short the desk opened, the full
-  // listing rate on one sold by hand.
-  function stockShortPl(d, row, sh, by) {
+  // buttons read. Like the long side, the cover carries the rate the short was
+  // opened at.
+  function stockShortPl(d, row, sh) {
     if (!sh || !(sh.qty > 0)) return 0;
     var avg = stockShortBasis(d, sh) / sh.qty;
-    return cents2(avg * sh.qty - row.p * sh.qty - stockFeeOn(d, row.p * sh.qty, by === "bot" ? "bot" : "player"));
+    return cents2(avg * sh.qty - row.p * sh.qty - stockFeeOn(d, row.p * sh.qty, stockHoldRate(sh.by)));
   }
 
   // What a short is carried at: the net proceeds of the sale against the price
@@ -1691,11 +1694,15 @@
     }
   }
 
+  // A sale banks the shares at the tape less the commission the position
+  // carries - the rate it was opened at - so the wallet settles at the figure
+  // the card and the counter were already showing for it. `by` only records who
+  // worked the leg.
   function stockLongSell(s, d, row, qty, note, by, kind) {
     var x = exchangeOf(s), h = x.shares[d.id], held = h ? h.qty : 0;
     if (!(held > 0)) return null;
     if (!(qty > 0) || qty > held) qty = held;
-    var gross = row.p * qty, fee = stockFeeOn(d, gross, by);
+    var gross = row.p * qty, fee = stockFeeOn(d, gross, stockHoldRate(h.by));
     var net = Math.round((gross - fee) * 100) / 100;
     var avg = h.cost / held;
     s.player.cash = Math.round((s.player.cash + net) * 100) / 100;
@@ -1742,7 +1749,7 @@
     var x = exchangeOf(s), sh = x.shorts[d.id];
     if (!sh || !(sh.qty > 0)) return null;
     if (!(qty > 0) || qty > sh.qty) qty = sh.qty;
-    var gross = row.p * qty, fee = stockFeeOn(d, gross, by);
+    var gross = row.p * qty, fee = stockFeeOn(d, gross, stockHoldRate(sh.by));
     var total = Math.round((gross + fee) * 100) / 100;
     var avg = stockShortBasis(d, sh) / sh.qty;
     var pl = Math.round((avg * qty - gross - fee) * 100) / 100;
@@ -2433,12 +2440,12 @@
       var row = x.rows[id];
       positions.push({ id: id, ticker: d.ticker, group: d.group, side: "long", qty: h.qty,
         entry: Math.round((h.cost / h.qty) * 100) / 100, price: row.p, tp: h.tp || 0,
-        pl: stockLongPl(d, row, h, h.by) });
+        pl: stockLongPl(d, row, h) });
     }
     for (id in x.shorts) {
       var sh = x.shorts[id], sd = stockDef(id);
       if (!sd || !sh || !(sh.qty > 0)) continue;
-      var srow = x.rows[id], spl = stockShortPl(sd, srow, sh, sh.by);
+      var srow = x.rows[id], spl = stockShortPl(sd, srow, sh);
       shortPl += spl;
       positions.push({ id: id, ticker: sd.ticker, group: sd.group, side: "short", qty: sh.qty,
         entry: sh.entry, price: srow.p, tp: sh.tp || 0, pl: spl });
@@ -6504,7 +6511,7 @@
       if (!(qty > 0)) fail("Pick how many shares to sell.");
       if (qty > held) fail("You hold " + held + " " + d.ticker + ".");
       var gross = row.p * qty;
-      var fee = Math.round(gross * stockFeeRate(d, "player") * 100) / 100;
+      var fee = Math.round(gross * stockFeeRate(d, stockHoldRate(h.by)) * 100) / 100;
       var net = Math.round((gross - fee) * 100) / 100;
       var avg = h.cost / held;
       s.player.cash = Math.round(s.player.cash + net);
@@ -6982,9 +6989,9 @@
             phase: row.phase, phaseLabel: STOCK_PHASES[row.phase].label, left: row.left,
             hist: row.hist.slice(), headline: row.headline,
             fee: d.fee, dividend: stockDividendOf(d, 1), qty: h.qty, cost: h.cost,
-            heldFee: h.qty > 0 ? stockFeeRate(d, h.by === "bot" ? "bot" : "player") : 0,
-            shortQty: sh.qty, shortEntry: sh.entry, shortFee: sh.qty > 0 ? stockFeeRate(d, "player") : 0,
-            pl: stockLongPl(d, row, h, h.by), shortPl: stockShortPl(d, row, sh, sh.by)
+            heldFee: h.qty > 0 ? stockFeeRate(d, stockHoldRate(h.by)) : 0,
+            shortQty: sh.qty, shortEntry: sh.entry, shortFee: sh.qty > 0 ? stockFeeRate(d, stockHoldRate(sh.by)) : 0,
+            pl: stockLongPl(d, row, h), shortPl: stockShortPl(d, row, sh)
           };
         });
       },
