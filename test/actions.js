@@ -249,7 +249,7 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
     r.error || JSON.stringify(shelf("Medical", "morphine")));
   r = await act("buy", { id: "morphine", qty: 1, source: "shop", shop: "Medical" });
   expect("an empty shelf refuses the sale", !!r.error && /is sold out/.test(r.error), r.error || "sold anyway");
-  expect("a sold-out shelf says when it restocks", /next one in \d+m/.test(r.error || ""), r.error);
+  expect("a sold-out shelf says when it restocks", /next one in \d+m/i.test(r.error || ""), r.error);
   // The Swiss table is a shipment a day, not a trickle: a hundred land at the
   // turn of the day and the last one is the last one until tomorrow.
   const dest = (id) => w.__rift.mercenary.dest(id);

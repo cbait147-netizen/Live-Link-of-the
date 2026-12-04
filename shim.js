@@ -1,5 +1,5 @@
 /* ===========================================================================
-   Rift City — local game server (drop-in for /api/me and /api/action)
+   Rift City, a local game server (drop-in for /api/me and /api/action)
    ---------------------------------------------------------------------------
    The published app is a React client whose game logic lived on its own
    server. This shim implements that same contract in the browser so the
@@ -1361,9 +1361,9 @@
      tape, a buy stop triggers over it, a sell limit waits over it and a sell
      stop triggers under it; a sell order can open a short instead of closing
      a long, and a buy can cover one. On top of that sits the auto-desk: eleven
-     rules off one ninety-step tape — trend, breakout, momentum rotation, swing
+     rules off one ninety-step tape: trend, breakout, momentum rotation, swing
      pullbacks, news follow-through, mean reversion, a gap, a squeeze and a
-     relative-strength pick, a pairs filter and a dividend carry tilt — each
+     relative-strength pick, a pairs filter and a dividend carry tilt. Each
      labelled on the trade it makes, entering on a
      stop just beyond the tape and bracketing the position with a trailed stop
      and a take-profit. */
@@ -1673,7 +1673,7 @@
     if (!(h.qty > 0) && by === "bot") h.by = "bot";
     h.qty += qty;
     h.cost = Math.round((h.cost + total) * 100) / 100;
-    logEvent(s, "money", "Exchange: bought " + qty + " " + d.ticker + " at " + fmt(row.p) + " — " + fmt(total) + " paid" + (note ? " (" + note + ")" : "") + ".");
+    logEvent(s, "money", "Exchange: bought " + qty + " " + d.ticker + " at " + fmt(row.p) + ". Paid " + fmt(total) + (note ? " (" + note + ")" : "") + ".");
     return { qty: qty, price: row.p, fee: fee, total: total };
   }
 
@@ -1726,7 +1726,7 @@
     h.qty -= qty;
     h.cost = h.qty > 0 ? Math.round((h.cost - avg * qty) * 100) / 100 : 0;
     if (h.qty <= 0) delete x.shares[d.id];
-    logEvent(s, "money", "Exchange: sold " + qty + " " + d.ticker + " at " + fmt(row.p) + " — " + fmt(net) + " banked" + (note ? " (" + note + ")" : "") + ".");
+    logEvent(s, "money", "Exchange: sold " + qty + " " + d.ticker + " at " + fmt(row.p) + ". Banked " + fmt(net) + (note ? " (" + note + ")" : "") + ".");
     return { qty: qty, price: row.p, fee: fee, net: net };
   }
 
@@ -1754,7 +1754,7 @@
     var mark = stockShortMark(d, row, sh);
     s.player.cash = cents2(s.player.cash + mark - was);
     sh.mark = mark;
-    logEvent(s, "money", "Exchange: shorted " + qty + " " + d.ticker + " at " + fmt(row.p) + " — " + qty +
+    logEvent(s, "money", "Exchange: shorted " + qty + " " + d.ticker + " at " + fmt(row.p) + ". " + qty +
       " share" + (qty === 1 ? "" : "s") + " owed; only the profit or loss touches the wallet" + (note ? " (" + note + ")" : "") + ".");
     return { qty: qty, price: row.p, fee: fee, net: net };
   }
@@ -1784,7 +1784,7 @@
     s.player.cash = cents2(s.player.cash + pl + left - was);
     if (sh.qty <= 0) delete x.shorts[d.id];
     else sh.mark = left;
-    logEvent(s, "money", "Exchange: covered " + qty + " " + d.ticker + " at " + fmt(row.p) + " — " +
+    logEvent(s, "money", "Exchange: covered " + qty + " " + d.ticker + " at " + fmt(row.p) + ". " +
       (pl >= 0 ? "+" : "−") + fmt(Math.abs(pl)) + " on the short" + (note ? " (" + note + ")" : "") + ".");
     return { qty: qty, price: row.p, fee: fee, total: total, pl: pl };
   }
@@ -1848,7 +1848,7 @@
       }
       if (!done) {
         if (o.by === "player") {
-          logEvent(s, "info", "Exchange: " + note + " on " + d.ticker + " cancelled — " +
+          logEvent(s, "info", "Exchange: " + note + " on " + d.ticker + " cancelled. " +
             (o.type.indexOf("sell") === 0 ? (o.short ? "no cash behind a short" : "no shares held") : "no cash") + ".");
         }
         o.drop = true;
@@ -2311,7 +2311,7 @@
         // The add is sized against that stop, so the whole position still loses
         // at most the trade's budget if the stop is hit, and the bracket is
         // given the same stop as its floor, so the add cannot move it. A check
-        // on the ATR here would only re-price a stop that cannot move — and it
+        // on the ATR here would only re-price a stop that cannot move, and it
         // read as a veto on the short side, whose add sits above the sale.
         if (longH.plan && !longH.plan.added && row.p <= longH.plan.addAt && row.p > longH.stop0) {
           var addQtyL = stockBotAddQty(x, d, row, longH, "long", equity);
@@ -2322,7 +2322,7 @@
               b.avgDown = (b.avgDown || 0) + 1;
               b.trades = (b.trades || 0) + 1;
               b.last = { text: "Added " + addL.qty + " " + d.ticker + " at " + fmt(row.p) +
-                " — average now " + fmt(longH.cost / longH.qty), at: now };
+                ". Average now " + fmt(longH.cost / longH.qty), at: now };
             }
           }
         }
@@ -2366,7 +2366,7 @@
               b.avgDown = (b.avgDown || 0) + 1;
               b.trades = (b.trades || 0) + 1;
               b.last = { text: "Added " + addS.qty + " " + d.ticker + " short at " + fmt(row.p) +
-                " — average now " + fmt(sh.entry), at: now };
+                ". Average now " + fmt(sh.entry), at: now };
             }
           }
         }
@@ -2555,7 +2555,7 @@
      buy-then-sell-back at the same shop is always a 50% loss however hot the
      market is, and no version of buy-low-dump-high at a counter pays. The full
      price only exists on the player market, where you can ask what you like and
-     wait for a buyer — that is where trading is supposed to pay. */
+     wait for a buyer, and that is where trading is supposed to pay. */
   var SELL_SHARE = 0.5;
   function sellPrice(s, id) {
     var it = ITEMS[id];
@@ -3248,7 +3248,7 @@
   /* ---------------------------------------------------------------- property
      Deeds are tradable: you can own as many as you like, list them on the
      player market, and rent them out. The estate agent's price (the "Buy"
-     column) is fixed for all time — that is the anchor. What changes is the
+     column) is fixed for all time, and that is the anchor. What changes is the
      resale price, which moves with supply and demand exactly like items do. */
   var WEEK = 7 * 24 * HOUR;
   var DEED_FEE = 0.04;   // estate agent's cut of every resale
@@ -3286,7 +3286,7 @@
     return Math.max(50, Math.round(propResalePrice(s, id) * 0.06));
   }
   // What the agent pays if you want out today: 80% of the resale market, and
-  // never more than 80% of the agent's own fixed price. The cap matters — it
+  // never more than 80% of the agent's own fixed price. The cap matters, because it
   // means buying from the agent and instantly selling back is always a loss,
   // so the buyback can never be farmed for profit.
   function agentBuybackPrice(s, id) {
@@ -3822,7 +3822,7 @@
         var due = Math.min(Math.round(owed), Math.round(loan.payment));
         // While the auto-desk trades, the wallet is its trading capital: an
         // instalment is paid out of the current account only. When the account
-        // cannot cover it the payment waits there — nothing is taken from the
+        // cannot cover it the payment waits there. Nothing is taken from the
         // wallet, nothing is missed, and no penalty lands on the loan.
         var pocket = bankBotOn(s) ? 0 : p.cash;
         if (b.balance + pocket >= due) {
@@ -3841,7 +3841,7 @@
         } else if (bankBotOn(s)) {
           if (!loan.heldAt) {
             loan.heldAt = now;
-            logEvent(s, "info", "Loan " + loan.id + ": the " + fmt(due) + " instalment is held while the auto-desk trades — the bank will not reach into your wallet for it.");
+            logEvent(s, "info", "Loan " + loan.id + ": the " + fmt(due) + " instalment is held while the auto-desk trades. The bank will not reach into your wallet for it.");
           }
           break;
         } else {
@@ -3854,7 +3854,7 @@
           bankTx(s, "bad", "Missed instalment on " + loan.id, -Math.round(loan.balance * BANK_MISS_PENALTY));
           logEvent(s, "bad", "You missed a loan instalment. Penalty added: " + fmt(loan.balance) +
             " owed, credit score " + b.score + ".");
-          // In arrears the bank offsets its own accounts, then your pocket —
+          // In arrears the bank offsets its own accounts, then your pocket,
           // except with the desk trading, when the wallet is left alone.
           var pool = b.balance + (bankBotOn(s) ? 0 : p.cash);
           var seize = Math.min(Math.round(loan.balance), Math.round(pool * BANK_GARNISH));
@@ -4342,7 +4342,7 @@
       };
       listing.sellsAt = Date.now() + listingFillDelay(s, listing);
       s.listings.push(listing);
-      // Another seller's stock is supply, exactly like a player's listing —
+      // Another seller's stock is supply, exactly like a player's listing,
       // except for the shelf a brand-new player walks up to, which is simply
       // the state of the world and must not start off the prices at a discount.
       if (affectMarket) trade(s, id, -1, qty, 0.35);
@@ -5491,8 +5491,8 @@
         s.player.xp += xp;
         s.player.stats.crimeWins += 1;
         var bust = bustEarn(s, crime);
-        logEvent(s, "money", crime.name + " paid " + fmt(cash + cut) + " and " + xp + " XP. Bust +" + bust.pay + " — " +
-          (bust.up ? "skill up, " : "") + bustProgress(s) + ".");
+        logEvent(s, "money", crime.name + " paid " + fmt(cash + cut) + " and " + xp + " XP. Bust +" + bust.pay +
+          (bust.up ? ". Skill up, " : ". ") + bustProgress(s) + ".");
         if (cut > 0) logEvent(s, "money", "The fence took " + fmt(cut) + " off the top.");
         var drop = null;
         if (Math.random() < 0.18) {
@@ -5716,7 +5716,7 @@
           var have = shopHave(s, shelfShop, a.id);
           if (have < qty) {
             fail(have <= 0
-              ? item.name + " is sold out at " + shelfShop + " — next one in " +
+              ? item.name + " is sold out at " + shelfShop + ". Next one in " +
                 Math.max(1, Math.ceil(shopNextMs(s, shelfShop, a.id) / MIN)) + "m."
               : "Only " + have + " " + item.name + " left on the " + shelfShop + " shelf.");
           }
@@ -5738,7 +5738,7 @@
         var onShelf = destHave(s, a.id);
         if (onShelf < qty) {
           fail(onShelf <= 0
-            ? "There are no " + item.name + " left in " + dest.name + " — the next one is out in " + Math.max(1, Math.ceil(destNextMs(s, a.id) / MIN)) + "m."
+            ? "There are no " + item.name + " left in " + dest.name + ". The next one is out in " + Math.max(1, Math.ceil(destNextMs(s, a.id) / MIN)) + "m."
             : "Only " + onShelf + " " + item.name + " left in " + dest.name + ".");
         }
       }
@@ -5789,7 +5789,7 @@
       var p = s.player;
       if (item.cat === "weapon") { p.equipped.weapon = a.id; return { equipped: a.id }; }
       if (item.cat === "armor") { p.equipped.armor = a.id; return { equipped: a.id }; }
-      if (item.cat === "collectible") fail("Collectibles are for selling, not eating.");
+      if (item.cat === "collectible") fail("Collectibles cannot be used. Sell them from the Items page.");
       if (item.smokeCover) {
         // The slot holds one temp item. A second one popped over the top of a
         // loaded grenade would be billed and then thrown away with it.
@@ -5798,10 +5798,10 @@
         // it can never be banked, sold on, or stacked.
         p.smoke = 1;
         takeItem(p.inventory, a.id, 1);
-        logEvent(s, "good", "Popped a " + item.name + " \u2014 fifteen seconds of cover in the next fight.");
+        logEvent(s, "good", "Popped a " + item.name + ". Fifteen seconds of cover in the next fight.");
         return { item: a.id, smoke: p.smoke };
       }
-      if (!itemUseHasEffect(s, item)) fail("Max cap hit — " + item.name + " would change nothing right now.");
+      if (!itemUseHasEffect(s, item)) fail("Max cap hit. " + item.name + " would change nothing right now.");
 
       takeItem(p.inventory, a.id, 1);
       if (item.healPct) {
@@ -6013,7 +6013,7 @@
       s.player.rentedDeed = null;
       s.player.rentAcc = 0;
       tradeProperty(s, prop.id, 1, 1);
-      logEvent(s, "good", "You bought " + prop.name + " for " + fmt(prop.buy) + ". The agent's price never moves — what you can resell it for does.");
+      logEvent(s, "good", "You bought " + prop.name + " for " + fmt(prop.buy) + ". The agent's price never moves. What you can resell it for does.");
       addNews(s, "Deed changes hands", "Property records show " + s.player.name + " now owns " + prop.name + ". Neighbours are already complaining.");
       checkAwards(s);
       return { deedId: deed.id };
@@ -6509,7 +6509,7 @@
       var h = x.shares[d.id] || (x.shares[d.id] = { qty: 0, cost: 0 });
       h.qty += qty;
       h.cost = Math.round((h.cost + total) * 100) / 100;
-      logEvent(s, "money", "Exchange: bought " + qty + " " + d.ticker + " at " + fmt(row.p) + " — " + fmt(total) + " paid, broker fee " + fmt(fee) + ".");
+      logEvent(s, "money", "Exchange: bought " + qty + " " + d.ticker + " at " + fmt(row.p) + ". Paid " + fmt(total) + ", broker fee " + fmt(fee) + ".");
       return { id: d.id, qty: qty, price: row.p, fee: fee, total: total };
     },
 
@@ -6534,7 +6534,7 @@
       h.qty -= qty;
       h.cost = h.qty > 0 ? Math.round((h.cost - avg * qty) * 100) / 100 : 0;
       if (h.qty <= 0) delete x.shares[d.id];
-      logEvent(s, "money", "Exchange: sold " + qty + " " + d.ticker + " at " + fmt(row.p) + " — " + fmt(net) + " banked, broker fee " + fmt(fee) + ".");
+      logEvent(s, "money", "Exchange: sold " + qty + " " + d.ticker + " at " + fmt(row.p) + ". Banked " + fmt(net) + ", broker fee " + fmt(fee) + ".");
       return { id: d.id, qty: qty, price: row.p, fee: fee, net: net };
     },
 
@@ -6674,7 +6674,7 @@
         // A paused desk leaves nothing running: its working orders come off the
         // book and every position it opened is closed at the market, win or
         // lose, so the cash riding the tape is back on the wallet. Nothing is
-        // ever held behind a working order — the desk pays at the fill — so
+        // ever held behind a working order, because the desk pays at the fill, so
         // pulling its book frees every dollar it had working.
         var keep = [], pulled = 0;
         for (i = 0; i < x.orders.length; i++) {
@@ -7412,7 +7412,7 @@
     if (!deeds.length) {
       rows += '<div class="row"><div class="row-main">' +
         '<div class="row-title">No deeds yet</div>' +
-        '<div class="row-meta">Buy from the estate agents page. The agent price never moves — you can own as many as you like and resell them.</div>' +
+        '<div class="row-meta">Buy from the estate agents page. The agent price never moves. You can own as many as you like and resell them.</div>' +
         "</div></div>";
     }
     return rows;
@@ -7443,7 +7443,8 @@
         '<div class="row-side">' + side + "</div>" +
       "</div>";
     }
-    if (!rows) rows = '<div class="row"><div class="row-main"><div class="row-title">Nothing listed</div></div></div>';
+    if (!rows) rows = '<div class="row"><div class="row-main"><div class="row-title">Nothing listed</div>' +
+      '<div class="row-meta">List a deed from My deeds. A buyer turns up about every 90 minutes, and an ask at the market price fills first.</div></div></div>';
     return rows;
   }
 
@@ -7463,7 +7464,8 @@
         '<div class="row-side">' + side + "</div>" +
       "</div>";
     }
-    if (!rows) rows = '<div class="row"><div class="row-main"><div class="row-title">Nothing to rent</div></div></div>';
+    if (!rows) rows = '<div class="row"><div class="row-main"><div class="row-title">Nothing to rent</div>' +
+      '<div class="row-meta">Offer a deed from My deeds. A tenant pays the first week up front, then every 7 days.</div></div></div>';
     return rows;
   }
 
@@ -7631,7 +7633,7 @@
         '<div class="rift-sum" id="rift-prop-sum"></div>' +
         '<div class="rift-tabs" id="rift-prop-tabs"></div>' +
         '<div class="rows" id="rift-prop-list"></div>' +
-        '<p class="note rift-foot">Agent prices never move and the agent does not rent: rent is only between players. Resale prices and rents follow supply and demand. Selling now is instant and pays 80% of the resale market (never more than 80% of the agent price); list on the player market if you can wait for the full price. Rent is due weekly — pay up or the landlord changes the locks.</p>' +
+        '<p class="note rift-foot">Agent prices never move and the agent does not rent: rent is only between players. Resale prices and rents follow supply and demand. Selling now is instant and pays 80% of the resale market (never more than 80% of the agent price); list on the player market if you can wait for the full price. Rent is due weekly, so pay up or the landlord changes the locks.</p>' +
       '</div>' +
     '</section>';
 
@@ -7791,16 +7793,16 @@
         '<div class="row-meta">' + money(bal) + " in the bank · " + money(free) +
           " free in your pocket" +
           (openOnShorts > 0.005 ? " (" + money(openOnShorts) + " of it still open on a short)" : "") +
-          ". Cash on you can be mugged — lose a fight and " + pct(mugPct, 0) +
+          ". Cash on you can be mugged. Lose a fight and " + pct(mugPct, 0) +
           " of it is gone. The bank balance is safe.</div>" +
         '<div class="row-meta rift-profit">' + (bal > 0
           ? "The bank pays <strong>" + pct(daily) + "</strong> a day on this balance, added every day on top of " +
-            "itself — that is <strong>+" + money(perDay) + "</strong> a day right now."
+            "itself. That is <strong>+" + money(perDay) + "</strong> a day right now."
           : "The bank pays <strong>" + pct(daily) + "</strong> a day on the money deposited here, added every day " +
             "on top of itself. The balance is empty, so nothing is earning yet.") + "</div>" +
       "</div>" +
       '<div class="row-side">' +
-        (botOn ? '<div class="rift-lock">Auto-desk is on — switch it off first.</div>' : "") +
+        (botOn ? '<div class="rift-lock">Auto-desk is on. Switch it off first.</div>' : "") +
         '<input class="input rift-num" type="number" min="1" step="1" data-field="deposit" placeholder="Amount" aria-label="Deposit amount">' +
         '<button class="btn btn-sm btn-gold" data-act="bankDeposit"' + shut + shutWhy + ">Deposit</button>" +
         '<button class="btn btn-sm btn-ghost" data-act="bankDeposit" data-all="1"' +
@@ -7830,7 +7832,7 @@
             + money(b.balance) + " available.</div>" +
         "</div>" +
         '<div class="row-side">' +
-          (botOn ? '<div class="rift-lock">Auto-desk is on — switch it off first.</div>' : "") +
+          (botOn ? '<div class="rift-lock">Auto-desk is on. Switch it off first.</div>' : "") +
           '<input class="input rift-num" type="text" data-field="to" list="rift-bank-people" placeholder="Player name" aria-label="Recipient">' +
           '<input class="input rift-num" type="number" min="1" step="1" data-field="amount" placeholder="Amount" aria-label="Amount">' +
           '<button class="btn btn-sm btn-gold" data-act="bankTransfer"' + shut + shutWhy + ">Send</button>" +
@@ -7852,7 +7854,7 @@
     }
     if (!sent.length) {
       html += '<div class="row"><div class="row-main"><div class="row-title">Nobody paid yet</div>' +
-        '<div class="row-meta">Pay a landlord, settle a debt, or buy somebody\'s silence. Money sent is gone — there is no recall.</div></div></div>';
+        '<div class="row-meta">Pay a landlord, settle a debt, or buy somebody\'s silence. Money sent is gone, and there is no recall.</div></div></div>';
     }
     return html;
   }
@@ -7863,7 +7865,7 @@
     var botOn = bankDeskOn(s);
     var shut = botOn ? " disabled" : "";
     var shutWhy = botOn ? ' title="Switch the auto-desk off first."' : "";
-    var html = (botOn ? '<div class="rift-lock">Auto-desk is on — switch it off first.</div>' : "") +
+    var html = (botOn ? '<div class="rift-lock">Auto-desk is on. Switch it off first.</div>' : "") +
       '<div class="row">' +
       '<div class="row-main">' +
         '<div class="row-title">Borrow from the bank</div>' +
@@ -7907,7 +7909,7 @@
             " · " + money(l.payment) + "/wk · " + pct(l.rate) + "/wk · next instalment " +
             '<span class="rift-timer" data-countdown="' + l.nextDue + '">' + countdown(l.nextDue) + "</span>" +
             " · " + l.weeks + "-week term" +
-            (l.heldAt && bankDeskOn(s) ? ' · <strong>held</strong> — the auto-desk is on, so this waits for the account' : "") +
+            (l.heldAt && bankDeskOn(s) ? ' · <strong>held</strong>, because the auto-desk is on and this waits for the account' : "") +
             "</div>" +
         "</div>" +
         '<div class="row-side">' +
@@ -7938,7 +7940,7 @@
     var botOn = bankDeskOn(s);
     var shut = botOn ? " disabled" : "";
     var shutWhy = botOn ? ' title="Switch the auto-desk off first."' : "";
-    var plans = a.plans, html = (botOn ? '<div class="rift-lock">Auto-desk is on — switch it off first.</div>' : "");
+    var plans = a.plans, html = (botOn ? '<div class="rift-lock">Auto-desk is on. Switch it off first.</div>' : "");
     for (var i = 0; i < plans.length; i++) {
       var p = plans[i];
       var terms = [p.lock + "-week lock", pct(p.weekly) + " a week", apr(p.weekly)];
@@ -7967,7 +7969,7 @@
       var status = locked
         ? "pays <strong class=\"rift-gain\">+" + money(profit) + "</strong> when it matures · unlocks " +
           '<span class="rift-timer" data-countdown="' + pos.maturesAt + '">' + countdown(pos.maturesAt) + "</span>"
-        : "matured — the payout is on its way to your account";
+        : "matured. The payout is on its way to your account";
       html += '<div class="row row-active">' +
         '<div class="row-main">' +
           '<div class="row-title">' + esc(plan.name) + ' <span class="tag">' + short(payout) + "</span></div>" +
@@ -7983,7 +7985,7 @@
     if (!positions.length) {
       html += '<div class="row"><div class="row-main"><div class="row-title">Nothing locked up</div>' +
         '<div class="row-meta">Pick a term above and the profit is fixed the moment you lock the money in. ' +
-        'No prices to watch and nothing to sell — each plan simply pays out when its term is up.</div></div></div>';
+        'No prices to watch and nothing to sell. Each plan pays out when its term is up.</div></div></div>';
     }
     return html;
   }
@@ -8186,7 +8188,7 @@
     for (i = 0; i < lk.length; i++) {
       var les = b.lessons[lk[i]];
       if (les && les.cold && now < les.cold) {
-        learned.push((RIFT_RULE[les.kind] || les.kind) + " in a " + esc(les.band) + " tape \u2014 " +
+        learned.push((RIFT_RULE[les.kind] || les.kind) + " in a " + esc(les.band) + " tape. " +
           les.losses + " loss" + (les.losses === 1 ? "" : "es") + " in a row, sitting out " + countdown(les.cold));
       }
     }
@@ -8294,7 +8296,7 @@
     html += '<p class="note">Shares trade at the price on the card, and the broker keeps between ' +
       pct(loFee, 1) + " and " + pct(hiFee, 1) + " on the way in and again on the way out, so a round trip needs the price " +
       "to move in your favour by about twice the commission before it pays. Dividends are paid in cash once a game day, " +
-      "a fixed amount per share, whatever the price is doing. The market only moves while time does \u2014 come back after " +
+      "a fixed amount per share, whatever the price is doing. The market only moves while time does. Come back after " +
       "a week and it catches up a step at a time, never all at once.</p>";
     return html;
   }
@@ -8355,7 +8357,7 @@
   // has cleared the fee, so the figure is always a profit.
   function closeText(r, side) {
     var n = (r && r.closed) || 0, pl = Number((r && r.pl) || 0);
-    return "Closed " + (n === 1 ? "1 " + side : n + " " + side + "s") + " at the market \u2014 " +
+    return "Closed " + (n === 1 ? "1 " + side : n + " " + side + "s") + " at the market. " +
       (pl < 0 ? "\u2212" : pl > 0 ? "+" : "") + cents(Math.abs(pl)) + " realised after commission.";
   }
 
@@ -8700,8 +8702,8 @@
       iconPaint(spec) + "</svg>";
   }
 
-  /* The melee lane's picture: a katana drawn from the reference photo —
-     black lacquer blade, crimson blossom, silver edge, gold tsuba and
+  /* The melee lane's picture: a katana drawn from the reference photo.
+     Black lacquer blade, crimson blossom, silver edge, gold tsuba and
      gold-wrapped handle on a transparent canvas, so the tier glow hugs it. */
   /* The melee lane's picture is the reference katana itself: a 192px PNG
      embedded as a data URI on a transparent canvas (no external request),
@@ -8788,7 +8790,7 @@
         "body.rf-club-open::before{content:'';position:fixed;top:0;right:0;bottom:0;left:0;z-index:0;",
         "  pointer-events:none;background:url(/assets/pvp-bg.webp) center top / cover no-repeat;opacity:.4;}",
         "body.rf-club-open{background:#0b0d12;}",
-        /* Cellblock corridor, Old Missouri State Penitentiary — public domain
+        /* Cellblock corridor, Old Missouri State Penitentiary, public domain
            (CC0), via rawpixel. Cropped and re-encoded for the web. */
         "body.rf-jail-open::before{content:'';position:fixed;top:0;right:0;bottom:0;left:0;z-index:0;",
         "  pointer-events:none;background:url(/assets/jail-bg.webp) center center / cover no-repeat;opacity:.4;}",
@@ -8942,7 +8944,7 @@
         '<h2 class="panel-title">Manifest desk</h2>' +
         '<p class="panel-sub">One of every foreign item, all ' + mf.total + ", becomes " + (a ? a.setCoins : 0) + " Mercenary Coins.</p></div></header>" +
       '<div class="panel-body">' +
-        '<p class="note">The desk takes the goods and destroys them \u2014 there is no cash here. A manifest is a world tour: fifteen items, six countries, one long flight each. ' +
+        '<p class="note">The desk takes the goods and destroys them. There is no cash here. A manifest is a world tour: fifteen items, six countries, one long flight each. ' +
         'You have <strong>' + mf.have + " of " + mf.total + "</strong>.</p>" +
         '<div class="rift-manifest">' + mf.html + "</div>" +
         '<div class="rift-actions">' +
@@ -9037,7 +9039,7 @@
         ownedBlock(false) +
         '<div class="rift-grid">' + cards + "</div>" +
         '<p class="note rift-foot">Green is the entry piece and red the best a lane ever gets: 350 accuracy and 4 damage at the bottom, 1,300 and 24 at the top, against a trained body that keeps growing. ' +
-        'Each design opens four commissions, plus one per four manifests exchanged, and every piece costs 10% more than the last of its design \u2014 first come, first paid.</p>' +
+        'Each design opens four commissions, plus one per four manifests exchanged, and every piece costs 10% more than the last of its design, so first come, first paid.</p>' +
       "</div></section>";
   }
 
@@ -9059,8 +9061,8 @@
         ownedBlock(true) +
         '<div class="rift-grid">' + cards + "</div>" +
         '<p class="note rift-foot">One piece per slot, six slots, and the six weights add up to one whole tier: a full red suit is 60 armour, 60% off every hit that lands, ' +
-        'the same as a single plate used to give, but it takes six commissions to get there. The coat carries a quarter of the tier, the chest a quarter, the helmet and trousers a sixth each, and the gloves and boots a tenth each. Every piece is drawn as the thing itself on a bare canvas \u2014 the glow sits on the silhouette.</p>' +
-        '<p class="note rift-foot">Gear never sells for cash. Trading a piece back returns coins \u2014 70% of what it cost, rising to 120% for a piece that has won 300 fights in your hands.</p>' +
+        'the same as a single plate used to give, but it takes six commissions to get there. The coat carries a quarter of the tier, the chest a quarter, the helmet and trousers a sixth each, and the gloves and boots a tenth each. Every piece is drawn as the thing itself on a bare canvas, and the glow sits on the silhouette.</p>' +
+        '<p class="note rift-foot">Gear never sells for cash. Trading a piece back returns coins, 70% of what it cost, rising to 120% for a piece that has won 300 fights in your hands.</p>' +
       "</div></section>";
   }
 
@@ -10684,7 +10686,7 @@
 
 /* === Crime odds ===
    Every crime used to print a "65% success" figure as the first line of its
-   stats. The roll is unchanged — the shim just does not show the number any
+   stats. The roll is unchanged. The shim does not show the number any
    more, so a crime reads as payout, experience and jail risk. The figure is
    hidden rather than removed: it is still the app's own node, so React can keep
    updating it without ever looking for a child that has gone missing. */
