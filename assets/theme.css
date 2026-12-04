@@ -1,0 +1,383 @@
+/* Rift City themes: every colour is a token, every surface reads a token.
+   Sunset Heist is the default; the other three swap the same names. */
+
+:root {
+  color-scheme: dark;
+  --bg: #0b0713;
+  --bg-2: #0f0b1b;
+  --panel: #15122a;
+  --panel-2: #1a1732;
+  --panel-3: #1f1b3a;
+  --line: #2b2547;
+  --line-soft: #1e1a35;
+  --text: #efecf4;
+  --muted: #9d95b3;
+  --accent: #ff6b2c;
+  --accent-2: #ffb347;
+  --accent-3: #ec4899;
+  --good: #46d17f;
+  --bad: #ff5f5f;
+  --gold: #f2c14e;
+  --radius: 12px;
+
+  --tint-1: #ec489933;
+  --tint-2: #ff6b2c29;
+  --tint-3: #6d28d92e;
+  --body-bg: radial-gradient(900px 520px at 82% -8%, var(--tint-1), transparent 62%),
+    radial-gradient(760px 480px at 0% 100%, var(--tint-2), transparent 66%),
+    radial-gradient(700px 420px at 15% -12%, var(--tint-3), transparent 65%),
+    linear-gradient(180deg, #120a22, var(--bg));
+  --topbar-bg: linear-gradient(90deg, #1b0f2ee6, #241038d9 55%, #2a0f2ae6);
+  --topbar-edge: #ff6b2c33;
+  --topbar-shadow: 0 1px 0 #ec48991f;
+  --vitals-bg: linear-gradient(180deg, #1c1032f2, #150c26f5);
+  --vitals-edge: #ff6b2c2e;
+  --sidebar-bg: linear-gradient(180deg, #140c25, #0d0719);
+  --panel-grad: linear-gradient(180deg, #1c1737eb, #130f28f0);
+  --hero-bg: radial-gradient(700px 240px at 0% 0%, #ff6b2c2e, transparent 70%),
+    radial-gradient(520px 260px at 100% 110%, #ec489929, transparent 70%),
+    linear-gradient(135deg, #1d1435, #120c24);
+  --hero-edge: #ec489938;
+  --nav-active: linear-gradient(90deg, #ff6b2c2e, #ec48991a);
+  --mnav-active: #ff8a5c;
+  --primary-bg: linear-gradient(135deg, #ff8a4d, #f2541c 58%, #e0457e);
+  --primary-ink: #200a12;
+  --primary-shadow: 0 8px 20px -12px #ff6b2c, 0 0 0 1px #ff6b2c26 inset;
+  --meter-track: #1c1733;
+  --meter-glow: #ffffff59;
+
+  --tabs-bg: #160e1f;
+  --tabs-ink: #a293b4;
+  --tabs-hover: #ffffff;
+  --tabs-hover-edge: #3c2e4d;
+  --tabs-on-bg: linear-gradient(180deg, rgba(255, 107, 44, 0.9), rgba(214, 78, 22, 0.9));
+  --tabs-on-edge: #ff8a4d;
+  --tabs-on-ink: #ffffff;
+
+  --motion: 140ms;
+}
+
+html[data-theme="neon"] {
+  --bg: #050a12;
+  --bg-2: #071120;
+  --panel: #0b1622;
+  --panel-2: #0e1b29;
+  --panel-3: #122233;
+  --line: #1e3a4d;
+  --line-soft: #14293a;
+  --text: #e8f6ff;
+  --muted: #8fb4c9;
+  --accent: #22d3ee;
+  --accent-2: #67e8f9;
+  --accent-3: #a855f7;
+  --good: #34d399;
+  --bad: #ff6b81;
+  --gold: #f2c14e;
+
+  --tint-1: #a855f733;
+  --tint-2: #22d3ee29;
+  --tint-3: #2563eb33;
+  --body-bg: radial-gradient(900px 520px at 82% -8%, var(--tint-1), transparent 62%),
+    radial-gradient(760px 480px at 0% 100%, var(--tint-2), transparent 66%),
+    radial-gradient(700px 420px at 15% -12%, var(--tint-3), transparent 65%),
+    linear-gradient(180deg, #061019, var(--bg));
+  --topbar-bg: linear-gradient(90deg, #08131fe6, #0a1a2bd9 55%, #0c1226e6);
+  --topbar-edge: #22d3ee33;
+  --topbar-shadow: 0 1px 0 #a855f71f;
+  --vitals-bg: linear-gradient(180deg, #081826f2, #071120f5);
+  --vitals-edge: #22d3ee2e;
+  --sidebar-bg: linear-gradient(180deg, #071320, #050b14);
+  --panel-grad: linear-gradient(180deg, #0c1a29eb, #08121ef0);
+  --hero-bg: radial-gradient(700px 240px at 0% 0%, #22d3ee2e, transparent 70%),
+    radial-gradient(520px 260px at 100% 110%, #a855f729, transparent 70%),
+    linear-gradient(135deg, #0a1b2b, #061019);
+  --hero-edge: #a855f738;
+  --nav-active: linear-gradient(90deg, #22d3ee2e, #a855f71a);
+  --mnav-active: #67e8f9;
+  --primary-bg: linear-gradient(135deg, #67e8f9, #22d3ee 58%, #a855f7);
+  --primary-ink: #03151a;
+  --primary-shadow: 0 8px 20px -12px #22d3ee, 0 0 0 1px #22d3ee26 inset;
+  --meter-track: #0b1c2b;
+  --meter-glow: #22d3ee59;
+
+  --tabs-bg: #08131f;
+  --tabs-ink: #8fb4c9;
+  --tabs-hover: #ffffff;
+  --tabs-hover-edge: #1e3a4d;
+  --tabs-on-bg: linear-gradient(180deg, rgba(34, 211, 238, 0.85), rgba(8, 145, 178, 0.9));
+  --tabs-on-edge: #67e8f9;
+  --tabs-on-ink: #03151a;
+}
+
+html[data-theme="mint"] {
+  --bg: #07110d;
+  --bg-2: #0a1913;
+  --panel: #0d1f18;
+  --panel-2: #10261d;
+  --panel-3: #143024;
+  --line: #1f4536;
+  --line-soft: #163528;
+  --text: #eefcf4;
+  --muted: #93b8a8;
+  --accent: #2dd4a7;
+  --accent-2: #a7f3d0;
+  --accent-3: #f2c14e;
+  --good: #46d17f;
+  --bad: #ff6b6b;
+  --gold: #f2c14e;
+
+  --tint-1: #f2c14e33;
+  --tint-2: #2dd4a729;
+  --tint-3: #10b98133;
+  --body-bg: radial-gradient(900px 520px at 82% -8%, var(--tint-1), transparent 62%),
+    radial-gradient(760px 480px at 0% 100%, var(--tint-2), transparent 66%),
+    radial-gradient(700px 420px at 15% -12%, var(--tint-3), transparent 65%),
+    linear-gradient(180deg, #0a1b15, var(--bg));
+  --topbar-bg: linear-gradient(90deg, #0b241be6, #0e2c21d9 55%, #13241be6);
+  --topbar-edge: #2dd4a733;
+  --topbar-shadow: 0 1px 0 #f2c14e1f;
+  --vitals-bg: linear-gradient(180deg, #0c241df2, #081a14f5);
+  --vitals-edge: #2dd4a72e;
+  --sidebar-bg: linear-gradient(180deg, #081a14, #06120f);
+  --panel-grad: linear-gradient(180deg, #0e2a20eb, #091b15f0);
+  --hero-bg: radial-gradient(700px 240px at 0% 0%, #2dd4a72e, transparent 70%),
+    radial-gradient(520px 260px at 100% 110%, #f2c14e29, transparent 70%),
+    linear-gradient(135deg, #0c261c, #071610);
+  --hero-edge: #f2c14e38;
+  --nav-active: linear-gradient(90deg, #2dd4a72e, #f2c14e1a);
+  --mnav-active: #a7f3d0;
+  --primary-bg: linear-gradient(135deg, #a7f3d0, #2dd4a7 58%, #0ea37a);
+  --primary-ink: #04150f;
+  --primary-shadow: 0 8px 20px -12px #2dd4a7, 0 0 0 1px #2dd4a726 inset;
+  --meter-track: #0d2119;
+  --meter-glow: #a7f3d059;
+
+  --tabs-bg: #081a14;
+  --tabs-ink: #93b8a8;
+  --tabs-hover: #ffffff;
+  --tabs-hover-edge: #1f4536;
+  --tabs-on-bg: linear-gradient(180deg, rgba(52, 211, 153, 0.85), rgba(15, 159, 116, 0.9));
+  --tabs-on-edge: #a7f3d0;
+  --tabs-on-ink: #04150f;
+}
+
+html[data-theme="arcade"] {
+  --bg: #0d0714;
+  --bg-2: #140a18;
+  --panel: #1a0f22;
+  --panel-2: #211329;
+  --panel-3: #291733;
+  --line: #3d2147;
+  --line-soft: #2a1832;
+  --text: #fdeff7;
+  --muted: #b49ab8;
+  --accent: #ff4d6d;
+  --accent-2: #ffd166;
+  --accent-3: #7c3aed;
+  --good: #4ade80;
+  --bad: #ff5f5f;
+  --gold: #ffd166;
+
+  --tint-1: #7c3aed33;
+  --tint-2: #ff4d6d29;
+  --tint-3: #ffd1662e;
+  --body-bg: radial-gradient(900px 520px at 82% -8%, var(--tint-1), transparent 62%),
+    radial-gradient(760px 480px at 0% 100%, var(--tint-2), transparent 66%),
+    radial-gradient(700px 420px at 15% -12%, var(--tint-3), transparent 65%),
+    linear-gradient(180deg, #170b1d, var(--bg));
+  --topbar-bg: linear-gradient(90deg, #231130e6, #2d1231d9 55%, #33101fe6);
+  --topbar-edge: #ff4d6d33;
+  --topbar-shadow: 0 1px 0 #7c3aed1f;
+  --vitals-bg: linear-gradient(180deg, #241232f2, #1a0c22f5);
+  --vitals-edge: #ff4d6d2e;
+  --sidebar-bg: linear-gradient(180deg, #1a0d25, #100715);
+  --panel-grad: linear-gradient(180deg, #241432eb, #180d21f0);
+  --hero-bg: radial-gradient(700px 240px at 0% 0%, #ff4d6d2e, transparent 70%),
+    radial-gradient(520px 260px at 100% 110%, #ffd16629, transparent 70%),
+    linear-gradient(135deg, #261434, #150b1c);
+  --hero-edge: #ffd16638;
+  --nav-active: linear-gradient(90deg, #ff4d6d2e, #7c3aed1a);
+  --mnav-active: #ff8fa3;
+  --primary-bg: linear-gradient(135deg, #ffd166, #ff4d6d 58%, #7c3aed);
+  --primary-ink: #1a0510;
+  --primary-shadow: 0 8px 20px -12px #ff4d6d, 0 0 0 1px #ff4d6d26 inset;
+  --meter-track: #271533;
+  --meter-glow: #ffd16659;
+
+  --tabs-bg: #1a0e23;
+  --tabs-ink: #b49ab8;
+  --tabs-hover: #ffffff;
+  --tabs-hover-edge: #3d2147;
+  --tabs-on-bg: linear-gradient(180deg, rgba(255, 77, 109, 0.88), rgba(200, 30, 66, 0.92));
+  --tabs-on-edge: #ffd166;
+  --tabs-on-ink: #1a0510;
+}
+
+body {
+  background: var(--bg);
+}
+
+body:before {
+  background: var(--body-bg);
+}
+
+.topbar {
+  background: var(--topbar-bg);
+  border-bottom: 1px solid var(--topbar-edge);
+  box-shadow: var(--topbar-shadow);
+}
+
+.mob-vitals {
+  background: var(--vitals-bg);
+  border-bottom: 1px solid var(--vitals-edge);
+}
+
+.sidebar {
+  background: var(--sidebar-bg);
+}
+
+.panel {
+  background: var(--panel-grad);
+  border-color: var(--line);
+}
+
+.hero {
+  background: var(--hero-bg);
+}
+
+.hero:after {
+  border-color: var(--hero-edge);
+}
+
+.nav-item.active {
+  background: var(--nav-active);
+}
+
+.mnav-item.active {
+  color: var(--mnav-active);
+  background: var(--nav-active);
+}
+
+.btn-primary {
+  background: var(--primary-bg);
+  color: var(--primary-ink);
+  box-shadow: var(--primary-shadow);
+}
+
+.meter-track {
+  background: var(--meter-track);
+}
+
+.meter-fill {
+  box-shadow: 0 0 10px -2px var(--meter-glow);
+}
+
+/* Every shim page's tab row is a row of buttons, so each row names its own
+   surface instead of falling back to the browser's grey button. */
+#rift-armory .rift-tabs .btn,
+#rift-bank .rift-tabs .btn,
+#rift-prop .rift-tabs .btn,
+#rift-industry .rift-tabs .btn {
+  background: var(--tabs-bg);
+  border: 1px solid var(--line-soft);
+  color: var(--tabs-ink);
+  border-radius: 99px;
+}
+
+#rift-armory .rift-tabs .btn:hover,
+#rift-bank .rift-tabs .btn:hover,
+#rift-prop .rift-tabs .btn:hover,
+#rift-industry .rift-tabs .btn:hover {
+  color: var(--tabs-hover);
+  border-color: var(--tabs-hover-edge);
+}
+
+#rift-armory .rift-tabs .btn.is-on,
+#rift-bank .rift-tabs .btn.is-on,
+#rift-prop .rift-tabs .btn.is-on,
+#rift-industry .rift-tabs .btn.is-on {
+  background: var(--tabs-on-bg);
+  border-color: var(--tabs-on-edge);
+  color: var(--tabs-on-ink);
+}
+
+/* The theme switcher sits in the sidebar foot, one pill per palette. */
+.sb-theme {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  margin-top: 8px;
+}
+
+.sb-theme-label {
+  display: block;
+  margin-top: 10px;
+  font-size: 9.5px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.sb-theme button {
+  border: 1px solid var(--line-soft);
+  background: var(--tabs-bg);
+  color: var(--tabs-ink);
+  border-radius: 99px;
+  padding: 4px 2px;
+  font-family: "Barlow Condensed", sans-serif;
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: color var(--motion) ease, border-color var(--motion) ease, background var(--motion) ease;
+}
+
+.sb-theme button:hover {
+  color: var(--tabs-hover);
+  border-color: var(--tabs-hover-edge);
+}
+
+.sb-theme button.is-on {
+  background: var(--tabs-on-bg);
+  border-color: var(--tabs-on-edge);
+  color: var(--tabs-on-ink);
+}
+
+/* Keyboard focus stays visible on every control the theme repaints. */
+:focus-visible {
+  outline: 2px solid var(--accent-2);
+  outline-offset: 2px;
+}
+
+.btn:focus-visible,
+.tab:focus-visible,
+.sb-theme button:focus-visible {
+  outline: 2px solid var(--accent-2);
+  outline-offset: 2px;
+}
+
+/* Type and motion: the theme tightens headings and keeps state changes quick. */
+.panel-title,
+.hero-title {
+  letter-spacing: -0.005em;
+}
+
+.panel-sub {
+  font-size: 13px;
+}
+
+.btn,
+.tab,
+.ghost-link {
+  transition: background var(--motion) ease, border-color var(--motion) ease,
+    color var(--motion) ease, transform var(--motion) ease, filter var(--motion) ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+    animation: none !important;
+  }
+}

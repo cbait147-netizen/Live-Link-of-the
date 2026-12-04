@@ -11180,8 +11180,10 @@
       "#rift-industry{display:block;}",
       "#rift-industry .rift-tabs{display:flex;gap:6px;margin-bottom:12px;flex-wrap:nowrap;}",
       "#rift-industry .rift-tabs .btn{flex:1 1 0;min-width:0;padding-left:4px;padding-right:4px;",
-      "  font-size:11.5px;letter-spacing:.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}",
-      "#rift-industry .btn.is-on{background:linear-gradient(180deg,rgba(255,107,44,.9),rgba(214,78,22,.9));border-color:#ff8a4d;color:#fff;}",
+      "  font-size:11.5px;letter-spacing:.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;",
+      "  background:var(--tabs-bg,#160e1f);border:1px solid var(--line-soft,#1e1a35);color:var(--tabs-ink,#a293b4);border-radius:99px;}",
+      "#rift-industry .rift-tabs .btn:hover{color:var(--tabs-hover,#fff);border-color:var(--tabs-hover-edge,#3c2e4d);}",
+      "#rift-industry .btn.is-on{background:var(--tabs-on-bg,linear-gradient(180deg,rgba(255,107,44,.9),rgba(214,78,22,.9)));border-color:var(--tabs-on-edge,#ff8a4d);color:var(--tabs-on-ink,#fff);}",
       "#rift-industry .rift-sum{display:flex;gap:16px;flex-wrap:wrap;padding:10px 12px;margin-bottom:12px;",
       "  border:1px solid rgba(255,255,255,.08);border-radius:10px;background:rgba(255,255,255,.02);}",
       "#rift-industry .rift-sum strong{display:block;font-family:'Barlow Condensed',sans-serif;font-size:20px;color:#ffe0a3;}",
@@ -11518,4 +11520,72 @@
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", mount);
   else mount();
+})();
+
+/* === Theme ===
+   The palette is a token sheet (assets/theme.css); this writes the choice to
+   <html data-theme> and to localStorage. ?theme=neon opens a skin directly. */
+(function () {
+  var KEY = "rift.theme";
+  var NAMES = ["heist", "neon", "mint", "arcade"];
+  var LABELS = { heist: "Sunset", neon: "Neon", mint: "Mint", arcade: "Arcade" };
+  var root = document.documentElement;
+
+  function pick(name) { return NAMES.indexOf(name) >= 0 ? name : "heist"; }
+  function apply(name) {
+    name = pick(name);
+    if (name === "heist") root.removeAttribute("data-theme");
+    else root.setAttribute("data-theme", name);
+    paint();
+    return name;
+  }
+  function paint() {
+    var box = document.querySelector(".sb-theme");
+    if (!box) return;
+    var current = pick(root.getAttribute("data-theme"));
+    var btns = box.querySelectorAll("[data-theme-pick]");
+    for (var i = 0; i < btns.length; i++) {
+      var on = btns[i].getAttribute("data-theme-pick") === current;
+      btns[i].className = on ? "is-on" : "";
+      btns[i].setAttribute("aria-pressed", on ? "true" : "false");
+    }
+  }
+  function mount() {
+    var card = document.querySelector(".sb-player");
+    if (!card || card.querySelector(".sb-theme")) { paint(); return; }
+    var label = document.createElement("span");
+    label.className = "sb-theme-label";
+    label.textContent = "Theme";
+    var box = document.createElement("div");
+    box.className = "sb-theme";
+    box.setAttribute("role", "group");
+    box.setAttribute("aria-label", "Theme");
+    box.innerHTML = NAMES.map(function (n) {
+      return '<button type="button" data-theme-pick="' + n + '" aria-pressed="false">' + LABELS[n] + "</button>";
+    }).join("");
+    card.appendChild(label);
+    card.appendChild(box);
+    box.addEventListener("click", function (e) {
+      var b = e.target.closest && e.target.closest("[data-theme-pick]");
+      if (!b) return;
+      var name = apply(b.getAttribute("data-theme-pick"));
+      try { localStorage.setItem(KEY, name); } catch (err) {}
+    });
+    paint();
+  }
+
+  var saved = "";
+  try { saved = localStorage.getItem(KEY) || ""; } catch (err) {}
+  var asked = "";
+  try { asked = new URLSearchParams(location.search).get("theme") || ""; } catch (err) {}
+  apply(asked || saved || "heist");
+
+  function start() {
+    if (!document.body) return;
+    mount();
+    setInterval(mount, 800);
+    if (window.MutationObserver) new window.MutationObserver(mount).observe(document.body, { childList: true, subtree: true });
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
+  else start();
 })();
