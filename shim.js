@@ -11178,8 +11178,8 @@
     s.id = "rift-industry-style";
     s.textContent = [
       "#rift-industry{display:block;}",
-      "#rift-industry .rift-tabs{display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap;}",
-      "#rift-industry .rift-tabs .btn{flex:1;min-width:104px;}",
+      "#rift-industry .rift-tabs{display:flex;gap:6px;margin-bottom:12px;flex-wrap:nowrap;}",
+      "#rift-industry .rift-tabs .btn{flex:1 1 0;min-width:0;padding-left:6px;padding-right:6px;}",
       "#rift-industry .btn.is-on{background:linear-gradient(180deg,rgba(255,107,44,.9),rgba(214,78,22,.9));border-color:#ff8a4d;color:#fff;}",
       "#rift-industry .rift-sum{display:flex;gap:16px;flex-wrap:wrap;padding:10px 12px;margin-bottom:12px;",
       "  border:1px solid rgba(255,255,255,.08);border-radius:10px;background:rgba(255,255,255,.02);}",
