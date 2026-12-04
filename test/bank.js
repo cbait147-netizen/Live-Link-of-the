@@ -546,11 +546,16 @@ const cash = () => st().player.cash;
   ok("the account tab shows nothing about the investment plans",
     !/Bond|Term Deposit|Instant Saver|matures|weeks locked/i.test(saverText),
     saverText.replace(/\s+/g, " ").slice(0, 90));
-  ok("investment detail stays on the invest tab", (() => {
-    doc.querySelector('#rift-bank-tabs [data-tab="invest"]').dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
-    return true;
-  })());
-  await wait(80);
+  const investBtn = doc.querySelector('#rift-bank-tabs [data-tab="invest"]');
+  if (investBtn) investBtn.dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
+  await wait(120);
+  const investTabNow = doc.querySelector('#rift-bank-tabs [data-tab="invest"]');
+  const accountTabNow = doc.querySelector('#rift-bank-tabs [data-tab="account"]');
+  ok("investment detail stays on the invest tab",
+    !!investTabNow && /btn-dark/.test(investTabNow.className) &&
+      !!accountTabNow && /btn-ghost/.test(accountTabNow.className) &&
+      !/mugged/i.test(doc.querySelector("#rift-bank-list").textContent),
+    investTabNow ? investTabNow.className + " / " + (accountTabNow && accountTabNow.className) : "no invest tab");
   const investOnly = doc.querySelector("#rift-bank-list").textContent;
   ok("the invest tab is where the plans and holdings live",
     /Bond/.test(investOnly) && /Break early/.test(investOnly), investOnly.replace(/\s+/g, " ").slice(0, 80));

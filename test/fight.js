@@ -235,7 +235,13 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
     // A target in a bed is often off Fight Club altogether, which is the
     // point of the ward; the screen only has to explain itself if they are not.
     if (!rowAgain) {
-      expect("a target in a bed has no row left to attack", true, hurt.name + " is off the list");
+      // The point is the ward: the rival really is out of action, the list holds
+      // no row for them, and the screen did not open a fight in their absence.
+      expect("a target in a bed has no row left to attack",
+        hurt.status !== "ok" &&
+          !$$(".row").some((r) => text(r).indexOf(hurt.name) !== -1) &&
+          !$(".rf-backdrop"),
+        hurt.name + " is " + hurt.status);
     }
   }
   if (hurt && $$(".row").some((r) => text(r).indexOf(hurt.name) !== -1)) {

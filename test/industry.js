@@ -240,13 +240,23 @@ const expect = (label, cond, extra) => results.push((cond ? "PASS " : "FAIL ") +
     await wait(400);
     expect("clicking Halt stops the company", co()[0].status === "halted", co()[0].status);
   }
-  expect("the desk tab shows the company's history",
-    (() => {
-      const desk = Array.from(doc.querySelectorAll("#rift-ind-tabs [data-tab]")).find((b) => b.getAttribute("data-tab") === "desk");
-      desk.dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
-      return true;
-    })(), "");
+  const deskBtn = Array.from(doc.querySelectorAll("#rift-ind-tabs [data-tab]"))
+    .find((b) => b.getAttribute("data-tab") === "desk");
+  expect("the page offers a desk tab", !!deskBtn);
+  if (deskBtn) deskBtn.dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
   await wait(300);
+  const entries = (st().industry && st().industry.log) || [];
+  const deskRows = Array.from(doc.querySelectorAll("#rift-ind-body .ind-log"));
+  expect("the desk tab swaps the cards for the log",
+    !doc.querySelector("#rift-ind-body .ind-card") && entries.length > 0 && deskRows.length === entries.length,
+    deskRows.length + " rows for " + entries.length + " entries");
+  expect("every row is one entry, newest first, with its own clock",
+    deskRows.length > 0 && deskRows.every((row, i) => {
+      const spans = row.querySelectorAll("span");
+      return spans.length === 2 && spans[0].textContent.trim() === entries[i].text &&
+        /(just now|\d+[mhd] ago)$/.test(spans[1].textContent.trim());
+    }),
+    deskRows.map((r) => r.textContent.trim().replace(/\s+/g, " ")).slice(0, 2).join(" | "));
   expect("and the log is written down", /opened with/.test(doc.getElementById("rift-ind-body").textContent),
     doc.getElementById("rift-ind-body").textContent.replace(/\s+/g, " ").slice(0, 90));
 
