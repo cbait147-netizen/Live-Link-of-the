@@ -830,10 +830,7 @@ A stop just beyond the tape opens a trade, a sell stop trailed under the best
 price (a buy stop over the worst, for a short) and a quarter take-profit close
 it, in parts: a tenth ahead banks 40% of the trade, a fifth banks another 35%
 and the rest rides to the quarter, so a run that turns back after the first
-slice has already paid the desk. A rider still green half a minute after its
-last slice comes off rather than wait out a target the tape may turn away from,
-which is the one piece of the plan with nothing left to bank. The desk risks at
-least 8% of the price — its
+slice has already paid the desk. The desk risks at least 8% of the price — its
 round trip already costs the listing's own rate in commission, so a tighter
 stop would only feed the fees. Mean-reversion
 trades close at the mean or after 90 minutes, news trades when the headline
