@@ -1,5 +1,24 @@
 # Agent notes
 
+## 2026-12-06 22:56 UTC
+What I changed:
+- Phase 3 of the Industry brief (issue #1): the rota is gone and every company runs on a crew of 3-5 named workers with a skill and a morale. Output is the plant ceiling times skill and morale factors; skill climbs 0.6 a day, a day costs 2 morale, a pushed shift adds 15% capacity and costs 14, a company-paid bonus buys back 18, a hand can be hired up to five, and a crew under 20 morale loses people one at a time.
+- Industry pays XP on every settled day (capped at 600), a merit every tenth day, and one merit for each of seven badges: first day, in the black, ten days, 100k units, first $1M day, deal maker, top of the line. Old saves get a crew from the industry RNG on first load.
+- The company card shows the crew with skill and morale meters, the overtime/bonus/hire buttons, and the badge shelf.
+Files touched:
+- shim.js
+- test/industry.js
+- README.md
+- AGENT_NOTES.md
+Not done yet:
+- Nothing open from issue #1.
+Known bugs or risks:
+- Browser check ran at 320px on production (crew meters, overtime, bonus, hire, badges, reload). The wide layout was not viewed.
+- Other open tabs on the same origin can overwrite the local save; the settlement card can come back until a clean dismiss saves the seen flag.
+- `/api/room/create` still returns 500 on production because no D1 binding is attached.
+What I need from the user:
+- Nothing for Phase 3; say if the wide layout needs a look.
+
 ## 2026-12-06 22:33 UTC
 What I changed:
 - Phase 1 of the Industry brief: next-day countdown in the header and on Home, settlement card for the first load after a day settles, 14-day net chart, confirm dialog before selling a company, company naming on founding.

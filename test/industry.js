@@ -145,7 +145,7 @@ const click = (el) => el && el.dispatchEvent(new w.MouseEvent("click", { bubbles
   expect("the card gives money in, money out and the net",
     !!settleCard && /Money in/.test(settleCard.textContent) && /Money out/.test(settleCard.textContent) && /Net/.test(settleCard.textContent));
   expect("and one line saying why the day paid",
-    !!settleCard && /4,400 units.*at 100% of the market rate/.test(settleCard.textContent),
+    !!settleCard && /Sold [\d,]+ units.*at 100% of the market rate/.test(settleCard.textContent),
     settleCard && (settleCard.textContent.match(/Sold [^.]+\./) || [""])[0]);
   click(settleCard && settleCard.querySelector('[data-modal-act="settle"]'));
   await wait(500);
@@ -198,12 +198,44 @@ const click = (el) => el && el.dispatchEvent(new w.MouseEvent("click", { bubbles
   expect("the price is held to the 80 to 120 band", !r.error && Math.round(c.price) === 120, r.error || c.price + "%");
   await act("industryPrice", { id: c.id, price: 100 });
 
-  const staffBefore = c.staff;
-  r = await act("industryStaff", { id: c.id, delta: 1 });
-  expect("the rota can be padded", !r.error && c.staff === staffBefore + 1, r.error || c.staff + " heads");
-  expect("and the extra hands cost more in wages", A().day(c).wages > 1600, money(A().day(c).wages));
-  await act("industryStaff", { id: c.id, delta: -1 });
-  expect("and cut back again", c.staff === staffBefore, c.staff + " heads");
+  // ------------------------------------------------------------- the crew
+  expect("a company starts with three to five named workers",
+    c.crew.length >= 3 && c.crew.length <= 5 && c.crew.every((w) => !!w.name && w.skill > 0 && w.morale > 0),
+    c.crew.map((w) => w.name + " " + w.skill + "/" + w.morale).join(", "));
+  const crewBefore = c.crew.length;
+  const baseUnits = A().day(c).units;
+  for (const w of c.crew) w.skill = 100;
+  const trainedUnits = A().day(c).units;
+  expect("higher skill raises output", trainedUnits > baseUnits, trainedUnits.toFixed(0) + " from " + baseUnits.toFixed(0));
+  for (const w of c.crew) w.skill = 50;
+
+  const moraleBefore = A().crewMorale(c);
+  c.unitsSold = 99000;
+  const xpBefore = st().player.xp;
+  r = await act("industryOvertime", { id: c.id });
+  expect("overtime is a lever with a price",
+    !r.error && c.overtime === true && A().day(c).capacity > 4400 * 1.1,
+    r.error || A().day(c).capacity.toFixed(0) + " units");
+  c.lastDay -= DAY;
+  A().settle();
+  expect("the pushed shift makes more and drains morale",
+    A().crewMorale(c) <= moraleBefore - 13 && c.overtime === false,
+    A().crewMorale(c).toFixed(0) + " from " + moraleBefore.toFixed(0));
+  expect("a day on the books pays experience", st().player.xp > xpBefore, st().player.xp - xpBefore + " xp");
+  expect("the first day earns its badges", c.badges.indexOf("first-day") !== -1 && c.badges.indexOf("black") !== -1,
+    c.badges.join(","));
+  expect("100k units is a milestone", c.badges.indexOf("hundred-k") !== -1, c.badges.join(","));
+
+  // Low morale loses people; ten days on the books pays a merit.
+  const meritsBefore = st().player.merits;
+  for (const w of c.crew) w.morale = 0;
+  for (let d = 0; d < 10; d++) { c.lastDay -= DAY; A().settle(); }
+  expect("low morale loses workers", c.crew.length < crewBefore, c.crew.length + " left of " + crewBefore);
+  expect("ten days on the books pays a merit", st().player.merits > meritsBefore, st().player.merits - meritsBefore + " merits");
+  expect("ten days is a badge and the log says so",
+    c.badges.indexOf("ten-days") !== -1 &&
+      (st().industry.log || []).some((e) => /has traded 10 days|has traded 20 days/.test(e.text)),
+    c.badges.join(","));
 
   const cashAtRefit = cash();
   const capacity = A().day(c).capacity;
@@ -261,9 +293,12 @@ const click = (el) => el && el.dispatchEvent(new w.MouseEvent("click", { bubbles
     ticker && ticker.textContent.replace(/\s+/g, " "));
   const chart = doc.querySelector("#rift-industry .ind-chart-card");
   const bars = chart ? chart.querySelectorAll(".ind-bar") : [];
-  expect("the 14 day chart draws one bar per settled day", bars.length === 4, bars.length + " bars");
-  expect("a paid day draws a green bar", !!chart && chart.querySelectorAll(".ind-bar.is-up").length === 4);
-  expect("the chart labels the days it covers", !!chart && /Day 1/.test(chart.textContent) && /Day 4/.test(chart.textContent),
+  const chartDays = Math.min(c.days, 14);
+  expect("the 14 day chart draws one bar per settled day", bars.length === chartDays, bars.length + " bars, " + c.days + " days");
+  expect("a paid day draws a green bar", !!chart && chart.querySelectorAll(".ind-bar.is-up").length === chartDays);
+  expect("the chart labels the days it covers",
+    !!chart && chart.textContent.indexOf("Day " + (c.days - chartDays + 1)) !== -1 &&
+      chart.textContent.indexOf("Day " + c.days) !== -1,
     chart && chart.textContent.replace(/\s+/g, " ").slice(0, 90));
 
   // ------------------------------------------------------------- sale
@@ -353,6 +388,16 @@ const click = (el) => el && el.dispatchEvent(new w.MouseEvent("click", { bubbles
     !!card && !!card.querySelector('[data-act="industryUpgrade"]') && !!card.querySelector('[data-act="industryMarketing"]') &&
     !!card.querySelector('[data-act="industrySell"]') && !!halt,
     card ? "controls present" : "no card");
+  expect("the card shows the named crew with skill and morale",
+    !!card && card.querySelectorAll(".ind-worker").length >= 3 &&
+      card.querySelectorAll(".ind-worker .ind-meter").length >= 6,
+    card ? card.querySelectorAll(".ind-worker").length + " workers" : "no card");
+  expect("the crew has overtime, a bonus and a hire button",
+    !!card && !!card.querySelector('[data-act="industryOvertime"]') &&
+      !!card.querySelector('[data-act="industryBonus"]') && !!card.querySelector('[data-act="industryHire"]'));
+  expect("the badge shelf lists every milestone",
+    !!card && card.querySelectorAll(".ind-badge").length === 7,
+    card ? card.querySelectorAll(".ind-badge").length + " badges" : "no card");
   if (halt) {
     halt.dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
     await wait(400);
@@ -392,6 +437,21 @@ const click = (el) => el && el.dispatchEvent(new w.MouseEvent("click", { bubbles
     deskRows.map((r) => r.textContent.trim().replace(/\s+/g, " ")).slice(0, 2).join(" | "));
   expect("and the log is written down", /opened with/.test(doc.getElementById("rift-ind-body").textContent),
     doc.getElementById("rift-ind-body").textContent.replace(/\s+/g, " ").slice(0, 90));
+
+  // ------------------------------------------------------------- a seven figure day
+  // The launch yard's first day clears more than a million, so the badge is
+  // earned by the settlement itself, not by the promise of one.
+  await act("grantCash");
+  for (let i = 0; i < 24; i++) await act("grantLevel");
+  r = await act("industryFound", { sector: "launch", name: "Test Orbital" });
+  const launch = co().find((x) => x.sector === "launch");
+  expect("the launch yard can be founded at level 27", !r.error && !!launch, r.error || st().player.level + " levels");
+  if (launch) {
+    launch.lastDay -= DAY;
+    A().settle();
+    expect("a seven figure day earns the $1M day badge", launch.badges.indexOf("million-day") !== -1,
+      launch.badges.join(",") + " net " + money(launch.history[0].net));
+  }
 
   console.log(results.join("\n"));
   const failed = results.filter((x) => x.startsWith("FAIL"));

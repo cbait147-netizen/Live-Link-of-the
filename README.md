@@ -1080,12 +1080,26 @@ Every company settles once a game day, out of its own account:
   $1,350,000 at the launch yard's, and the founding price takes 23 to 44 days to
   come back, longer as the plant gets dearer.
 
-The levers are the price (80% to 120% of the market rate), the rota (40% to 160%
-of the rota the sector wants), a refit (four levels, each 18% more capacity, for
-50%, 90%, 150% and 240% of the founding price) and advertising (five levels, 10%
-more demand each, at 8% of the founding price times the level). A company that
-cannot cover a day is shut until money is put into it; a halted one pays no
-wages and earns nothing, and the days it was shut are not settled when it opens.
+The levers are the price (80% to 120% of the market rate), the crew, a refit
+(four levels, each 18% more capacity, for 50%, 90%, 150% and 240% of the founding
+price) and advertising (five levels, 10% more demand each, at 8% of the founding
+price times the level). A company that cannot cover a day is shut until money is
+put into it; a halted one pays no wages and earns nothing, and the days it was
+shut are not settled when it opens.
+
+**The crew** is three to five named workers, and the plant runs on what they
+give. Each has a skill and a morale: skill starts at 50 and climbs half a point
+per day worked, and output is the plant's ceiling times a labour factor built
+from the crew's average skill and morale. A day worked costs 2 morale; a pushed
+shift adds 15% capacity for that day and costs 14, and a crew under 20 morale
+starts to walk, one at a time. A bonus from the company account lifts morale 18
+points, and a new hand can be hired up to five.
+
+**Industry feeds the climb.** Every settled day pays experience on what the day
+turned over (capped at 600), every tenth day on the books pays a merit, and every
+badge pays one more the first time it is earned. The badges are First day, In the
+black, Ten days, 100k units, First $1M day, Deal maker and Top of the line, shown
+on the company card and kept forever.
 
 **The city moves too.** One or two news stories are live at a time, each for a
 day or two, and each one moves demand in a sector group by -30% to +40%: a port

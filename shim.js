@@ -4128,6 +4128,27 @@
     launch: ["Orion Launch", "Highline Orbital", "Crestwood Space"]
   };
 
+  var CREW_FIRST = [
+    "Mara", "Dax", "Ines", "Kofi", "Lena", "Otto", "Priya", "Rio", "Sable", "Tomas",
+    "Vera", "Wren", "Yuri", "Zara", "Bram", "Cass", "Dima", "Enzo", "Faye", "Gus"
+  ];
+  var CREW_LAST = [
+    "Voss", "Adeyemi", "Kwan", "Ellis", "Marek", "Osei", "Pike", "Rourke", "Sato", "Thorne",
+    "Ueda", "Vale", "Ward", "Yilmaz", "Zane", "Bell", "Cross", "Dunn", "Frost", "Hale"
+  ];
+
+  // Per-company badges. Every one pays a merit the first time it is earned, so
+  // the trade feeds the climb instead of dead-ending.
+  var INDUSTRY_BADGES = [
+    { id: "first-day", name: "First day", hint: "One settled trading day." },
+    { id: "black", name: "In the black", hint: "A day that made a profit." },
+    { id: "ten-days", name: "Ten days", hint: "Ten settled days." },
+    { id: "hundred-k", name: "100k units", hint: "100,000 units sold." },
+    { id: "million-day", name: "First $1M day", hint: "$1,000,000 clear in one day." },
+    { id: "deal-maker", name: "Deal maker", hint: "Ten contracts delivered." },
+    { id: "top-plant", name: "Top of the line", hint: "A plant at level 5." }
+  ];
+
   function industrySector(id) {
     for (var i = 0; i < INDUSTRY_SECTORS.length; i++) if (INDUSTRY_SECTORS[i].id === id) return INDUSTRY_SECTORS[i];
     return null;
@@ -4162,6 +4183,7 @@
     if (!ind.newsAt) ind.newsAt = 0;
     if (!ind.rivals) ind.rivals = [];
     if (typeof ind.seed !== "number") ind.seed = 987654321;
+    if (!ind.crewSeq) ind.crewSeq = 1;
     for (var i = 0; i < ind.companies.length; i++) {
       var c = ind.companies[i];
       if (!c.level) c.level = 1;
@@ -4178,19 +4200,69 @@
       if (c.report && typeof c.report.days !== "number") c.report = null;
       if (!c.offers) c.offers = [];
       if (!c.contracts) c.contracts = [];
+      if (!c.badges) c.badges = [];
+      if (typeof c.unitsSold !== "number") c.unitsSold = 0;
+      if (typeof c.contractsDone !== "number") c.contractsDone = 0;
+      if (typeof c.overtime !== "boolean") c.overtime = false;
+      if (!c.crew) c.crew = [];
       var sec = industrySector(c.sector);
       if (sec && typeof c.staff !== "number") c.staff = sec.staff;
+      // A save from before the crew gets one named hand for every three the
+      // plant used to count on the rota.
+      if (sec && !c.crew.length) c.crew = industryCrewFor(ind, sec);
     }
     return ind;
   }
 
-  // The industry world rolls its own dice. The city's news, rivals and buyer
-  // offers never consume the game's shared random sequence, so a simulated
-  // fight is still the same fight whether or not the market has woken up.
-  function industryRng(s) {
-    var ind = industryOf(s);
+  // The industry world rolls its own dice. The city's news, rivals, buyer
+  // offers and crew never consume the game's shared random sequence, so a
+  // simulated fight is still the same fight whether or not the market is awake.
+  function industryRngOf(ind) {
     ind.seed = (ind.seed * 1103515245 + 12345) % 2147483648;
     return ind.seed / 2147483648;
+  }
+
+  function industryRng(s) { return industryRngOf(industryOf(s)); }
+
+  // Three named hands at a corner shop, five at a plant that needs a hundred.
+  // Each one carries a skill and a morale, and the plant runs on what they give.
+  function industryCrewSize(sec) {
+    if (!sec) return 3;
+    return clamp(3 + (sec.staff >= 20 ? 1 : 0) + (sec.staff >= 100 ? 1 : 0), 3, 5);
+  }
+
+  function industryWorkerName(rng) {
+    return CREW_FIRST[Math.floor(rng() * CREW_FIRST.length)] + " " +
+      CREW_LAST[Math.floor(rng() * CREW_LAST.length)];
+  }
+
+  function industryCrewFor(ind, sec) {
+    var n = industryCrewSize(sec), out = [];
+    for (var i = 0; i < n; i++) {
+      out.push({
+        id: "wk" + (ind.crewSeq++),
+        name: industryWorkerName(function () { return industryRngOf(ind); }),
+        skill: 50,
+        morale: 100
+      });
+    }
+    return out;
+  }
+
+  function industryNewWorker(s, skill, morale) {
+    var ind = industryOf(s);
+    return {
+      id: "wk" + (ind.crewSeq++),
+      name: industryWorkerName(function () { return industryRng(s); }),
+      skill: skill, morale: morale
+    };
+  }
+
+  function industryCrewAvg(c, key) {
+    if (!c.crew || !c.crew.length) return key === "morale" ? 100 : 50;
+    var sum = 0;
+    for (var i = 0; i < c.crew.length; i++) sum += c.crew[i][key] || 0;
+    return sum / c.crew.length;
   }
 
   function industryLog(s, text) {
@@ -4234,21 +4306,23 @@
   }
 
   function industryCapacity(sec, c) {
-    return sec.units * (1 + 0.18 * (Math.max(1, c.level) - 1));
+    var cap = sec.units * (1 + 0.18 * (Math.max(1, c.level) - 1));
+    // A pushed shift runs the plant harder for the one day it is on.
+    if (c.overtime) cap *= 1.15;
+    return cap;
   }
-  function industryStaffRange(sec, c) {
-    var step = Math.max(1, Math.round(sec.staff * 0.05));
-    return {
-      min: Math.max(1, Math.round(sec.staff * 0.4)),
-      max: Math.max(1, Math.round(sec.staff * 1.6)),
-      step: step
-    };
-  }
-  // Understaffed, the plant runs short of its ceiling. Overstaffed, the extra
-  // hands still cost money but only add a little output, so hiring is a
-  // decision rather than a free multiplier.
+
+  // The plant runs on the crew, not a headcount. A full-morale hand of average
+  // skill gives one; skill above or below average moves output, morale below
+  // full takes the edge off, and a bigger crew adds a little more.
   function industryLabour(sec, c) {
-    return clamp(c.staff / sec.staff, 0.4, 1.6);
+    if (!c.crew || !c.crew.length) return 1;
+    var skill = industryCrewAvg(c, "skill");
+    var morale = industryCrewAvg(c, "morale");
+    var skillFactor = 0.6 + 0.8 * (skill / 100);
+    var moraleFactor = 0.7 + 0.3 * (morale / 100);
+    var crewFactor = 1 + 0.03 * (c.crew.length - 3);
+    return clamp(skillFactor * moraleFactor * crewFactor, 0.3, 1.7);
   }
   function industryWages(sec, c) {
     return Math.round(sec.staff * sec.wage * Math.pow(industryLabour(sec, c), 1.2));
@@ -4453,6 +4527,28 @@
     return "Sold " + n + " units at " + price + "% of the market rate.";
   }
 
+  // Badges pay a merit once, the first time the condition is met.
+  function industryGiveBadges(s, c, day) {
+    if (!c.badges) c.badges = [];
+    function give(id) {
+      if (c.badges.indexOf(id) !== -1) return;
+      var badge = null;
+      for (var i = 0; i < INDUSTRY_BADGES.length; i++) if (INDUSTRY_BADGES[i].id === id) badge = INDUSTRY_BADGES[i];
+      if (!badge) return;
+      c.badges.push(id);
+      s.player.merits += 1;
+      industryLog(s, c.name + " earned the " + badge.name + " badge.");
+      logEvent(s, "good", c.name + " earned the " + badge.name + " badge. One merit to spend.");
+    }
+    give("first-day");
+    if (day.net > 0) give("black");
+    if (c.days >= 10) give("ten-days");
+    if ((c.unitsSold || 0) >= 100000) give("hundred-k");
+    if (day.net >= 1000000) give("million-day");
+    if (c.level >= 5) give("top-plant");
+    if ((c.contractsDone || 0) >= 10) give("deal-maker");
+  }
+
   function industryTick(s, now) {
     var ind = industryOf(s);
     if (!ind.companies.length) return;
@@ -4511,6 +4607,37 @@
         for (var o = 0; o < c.contracts.length; o++) if (c.contracts[o].by > c.lastDay) open.push(c.contracts[o]);
         c.contracts = open;
         c.offers = industryMakeOffers(s, c, c.lastDay);
+        c.unitsSold = (c.unitsSold || 0) + Math.round(day.units);
+        for (var cn = 0; cn < day.contracts.length; cn++) if (!day.contracts[cn].missed) c.contractsDone = (c.contractsDone || 0) + 1;
+        // The crew works the day: they learn, they tire, and overtime tires
+        // them much faster. At the bottom of the bar they start to walk.
+        if (c.crew && c.crew.length) {
+          var fatigue = c.overtime ? 14 : 2;
+          for (var w = 0; w < c.crew.length; w++) {
+            c.crew[w].skill = Math.min(100, c.crew[w].skill + 0.6);
+            c.crew[w].morale = Math.max(0, c.crew[w].morale - fatigue);
+          }
+          c.overtime = false;
+          var stay = [], gone = [];
+          for (w = 0; w < c.crew.length; w++) {
+            if (c.crew[w].morale < 20 && c.crew.length - gone.length > 1 && industryRng(s) < 0.4) gone.push(c.crew[w].name);
+            else stay.push(c.crew[w]);
+          }
+          if (gone.length) {
+            c.crew = stay;
+            industryLog(s, c.name + " lost " + gone.join(", ") + " to low morale.");
+            logEvent(s, "bad", c.name + " lost " + gone.join(", ") + ". The morale was too low to keep them.");
+          }
+        }
+        // The trade feeds the climb: experience on what the day turned over,
+        // and a merit for every ten days on the books.
+        s.player.xp += Math.round(clamp(day.revenue / 2000, 2, 600) * (1 + bonus(s, "xp")));
+        if (c.days % 10 === 0) {
+          s.player.merits += 1;
+          logEvent(s, "good", c.name + " has traded " + c.days + " days. One merit to spend.");
+          industryLog(s, c.name + " has traded " + c.days + " days. One merit to spend.");
+        }
+        industryGiveBadges(s, c, day);
         if (c.cash < 0) {
           c.offers = [];
           // A company that cannot make its day is shut, not lent to. The player
@@ -5903,7 +6030,8 @@
         // Enough in the company account to pay a few days before the first sale lands.
         cash: Math.round(sec.cost * 0.1), invested: 0,
         status: "running", foundedAt: Date.now(), lastDay: Date.now(),
-        days: 0, total: { revenue: 0, cost: 0, net: 0 }, history: [], contracts: []
+        days: 0, total: { revenue: 0, cost: 0, net: 0 }, history: [], contracts: [],
+        crew: industryCrewFor(ind, sec), badges: [], unitsSold: 0, contractsDone: 0, overtime: false
       };
       c.offers = industryMakeOffers(s, c, c.lastDay);
       ind.companies.push(c);
@@ -5922,16 +6050,45 @@
       return { price: p };
     },
 
-    industryStaff: function (s, a) {
+    // A pushed shift is the overtime lever: the next day makes 15% more and
+    // costs the crew morale. It switches itself off once that day settles.
+    industryOvertime: function (s, a) {
+      var c = industryCompany(s, a.id);
+      if (!c) fail("No such company.");
+      if (c.status !== "running") fail("Only a trading company can push a shift.");
+      c.overtime = !c.overtime;
+      industryLog(s, c.name + (c.overtime
+        ? " put the crew on overtime for the next day."
+        : " took the crew off overtime."));
+      return { overtime: c.overtime };
+    },
+
+    // Money out of the company account, morale back into the crew.
+    industryBonus: function (s, a) {
       var c = industryCompany(s, a.id);
       if (!c) fail("No such company.");
       var sec = industrySector(c.sector);
-      var range = industryStaffRange(sec, c);
-      var next = clamp(Math.round(c.staff + (Number(a.delta) || 0)), range.min, range.max);
-      if (next === c.staff) fail("The rota is already at " + c.staff + ".");
-      c.staff = next;
-      industryLog(s, c.name + " put " + next + " people on the rota.");
-      return { staff: next };
+      if (!c.crew || !c.crew.length) fail("There is no crew to pay.");
+      var cost = sec.wage * 3 * c.crew.length;
+      if (c.cash < cost) fail("A crew bonus costs " + fmt(cost) + " and the company account holds " + fmt(c.cash) + ".");
+      c.cash -= cost;
+      for (var i = 0; i < c.crew.length; i++) c.crew[i].morale = Math.min(100, c.crew[i].morale + 18);
+      industryLog(s, c.name + " paid a " + fmt(cost) + " crew bonus. Morale is up.");
+      return { cost: cost };
+    },
+
+    industryHire: function (s, a) {
+      var c = industryCompany(s, a.id);
+      if (!c) fail("No such company.");
+      var sec = industrySector(c.sector);
+      if (c.crew.length >= 5) fail("The crew is full at five.");
+      var cost = sec.wage * 20;
+      if (c.cash < cost) fail("Hiring costs " + fmt(cost) + " and the company account holds " + fmt(c.cash) + ".");
+      c.cash -= cost;
+      var worker = industryNewWorker(s, 35 + Math.floor(industryRng(s) * 26), 70);
+      c.crew.push(worker);
+      industryLog(s, c.name + " hired " + worker.name + " for " + fmt(cost) + ".");
+      return { name: worker.name };
     },
 
     industryUpgrade: function (s, a) {
@@ -6010,6 +6167,7 @@
       }
       // The days it sat shut are not settled when it opens: it starts from today.
       c.lastDay = Date.now();
+      c.overtime = false;
       c.status = c.status === "running" ? "halted" : "running";
       industryLog(s, c.name + (c.status === "running" ? " started trading again." : " was halted. It pays nothing and takes nothing while it is shut."));
       return { status: c.status };
@@ -7746,10 +7904,9 @@
         if (!sec || c.marketing >= INDUSTRY_MARKETING) return 0;
         return Math.round(sec.cost * INDUSTRY_AD_COST * (c.marketing + 1));
       },
-      staffRange: function (c) {
-        var sec = industrySector(c.sector);
-        return sec ? industryStaffRange(sec, c) : null;
-      },
+      badges: INDUSTRY_BADGES,
+      crewSkill: function (c) { return industryCrewAvg(c, "skill"); },
+      crewMorale: function (c) { return industryCrewAvg(c, "morale"); },
       dayMs: INDUSTRY_DAY,
       nextDay: function (c) {
         return c.status === "running" ? Math.max(0, c.lastDay + INDUSTRY_DAY - Date.now()) : -1;
@@ -11808,8 +11965,24 @@
       "  border:1px solid rgba(255,180,90,.22);border-radius:10px;background:rgba(255,180,90,.05);cursor:pointer;}",
       "#rift-ind-news-home strong{font-size:13px;line-height:1.3;}",
       "#rift-ind-news-home:focus-visible{outline:2px solid #ff8a4d;outline-offset:2px;}",
+      "#rift-industry .ind-crew{padding:10px 12px;border-radius:12px;background:rgba(0,0,0,.18);",
+      "  border:1px solid rgba(255,255,255,.07);display:flex;flex-direction:column;gap:8px;}",
+      "#rift-industry .ind-worker{display:grid;grid-template-columns:1fr 150px 150px;gap:10px;align-items:center;font-size:12px;}",
+      "#rift-industry .ind-worker-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}",
+      "#rift-industry .ind-worker-stat{display:flex;align-items:center;gap:6px;}",
+      "#rift-industry .ind-worker-stat span{font-size:10px;letter-spacing:.06em;text-transform:uppercase;color:#b9a98f;width:42px;}",
+      "#rift-industry .ind-worker-stat strong{font-size:11.5px;width:24px;text-align:right;}",
+      "#rift-industry .ind-meter{flex:1;height:6px;border-radius:99px;background:rgba(255,255,255,.1);overflow:hidden;}",
+      "#rift-industry .ind-meter i{display:block;height:100%;background:linear-gradient(90deg,#7ac68e,#3d9f5e);}",
+      "#rift-industry .ind-meter.is-low i{background:linear-gradient(90deg,#f0a3a3,#b34a4a);}",
+      "#rift-industry .ind-badges{display:flex;gap:6px;flex-wrap:wrap;}",
+      "#rift-industry .ind-badge{padding:3px 8px;border-radius:99px;font-size:10.5px;",
+      "  border:1px solid rgba(255,255,255,.12);color:#8f877f;background:rgba(255,255,255,.03);}",
+      "#rift-industry .ind-badge.is-got{color:#ffe0a3;border-color:rgba(255,180,90,.5);background:rgba(255,180,90,.12);}",
       "@media(max-width:520px){",
       "  #rift-industry .ind-cash,#rift-industry .ind-clock-wrap{text-align:left;}",
+      "  #rift-industry .ind-worker{grid-template-columns:1fr;gap:4px;}",
+      "  #rift-industry .ind-worker-stat span{width:56px;}",
       "  #rift-industry .ind-sec{flex-direction:column;align-items:stretch;}",
       "  #rift-industry .ind-sec-side{text-align:left;}",
       "  .ind-settle-grid{grid-template-columns:1fr;}",
@@ -12074,9 +12247,41 @@
     return out + "</div>";
   }
 
+  function badgeRow(c) {
+    var A = api(), out = '<div class="ind-badges">';
+    for (var i = 0; i < A.badges.length; i++) {
+      var b = A.badges[i], got = (c.badges || []).indexOf(b.id) !== -1;
+      out += '<span class="ind-badge' + (got ? " is-got" : "") + '" title="' + esc(b.hint) + '">' + esc(b.name) + "</span>";
+    }
+    return out + "</div>";
+  }
+
+  function crewCard(s, c) {
+    var A = api(), sec = A.sector(c.sector), crew = c.crew || [];
+    if (!crew.length) return "";
+    var out = '<div class="ind-crew"><div class="ind-chart-head"><span class="eyebrow">Crew</span>' +
+      '<span class="ind-note">' + crew.length + " of 5 · skill " + Math.round(A.crewSkill(c)) +
+      " · morale " + Math.round(A.crewMorale(c)) + "</span></div>";
+    for (var i = 0; i < crew.length; i++) {
+      var w = crew[i];
+      out += '<div class="ind-worker">' +
+        '<span class="ind-worker-name">' + esc(w.name) + "</span>" +
+        '<div class="ind-worker-stat"><span>Skill</span><div class="ind-meter"><i style="width:' + Math.round(w.skill) + '%"></i></div><strong>' + Math.round(w.skill) + "</strong></div>" +
+        '<div class="ind-worker-stat"><span>Morale</span><div class="ind-meter' + (w.morale < 30 ? " is-low" : "") + '"><i style="width:' + Math.round(w.morale) + '%"></i></div><strong>' + Math.round(w.morale) + "</strong></div>" +
+      "</div>";
+    }
+    out += '<div class="ind-acts">' +
+      '<button type="button" class="btn btn-sm ' + (c.overtime ? "btn-gold" : "btn-dark") + '" data-act="industryOvertime" data-id="' + esc(c.id) + '">' +
+        (c.overtime ? "Overtime on · cancel" : "Push the shift") + "</button>" +
+      '<button type="button" class="btn btn-sm btn-dark" data-act="industryBonus" data-id="' + esc(c.id) + '">Crew bonus · ' + short(sec.wage * 3 * crew.length) + "</button>" +
+      (crew.length < 5 ? '<button type="button" class="btn btn-sm btn-dark" data-act="industryHire" data-id="' + esc(c.id) + '">Hire · ' + short(sec.wage * 20) + "</button>" : "") +
+      "</div>" +
+      '<p class="ind-note">A day costs 2 morale; a pushed shift makes 15% more and costs 14. Under 20 they start to walk.</p></div>';
+    return out;
+  }
+
   function companyCard(s, c) {
     var A = api(), sec = A.sector(c.sector), day = A.day(c);
-    var range = A.staffRange(c);
     var upCost = A.upgradeCost(c), adCost = A.marketingCost(c);
     var price = Math.round(c.price);
     var book = A.book(c);
@@ -12101,6 +12306,7 @@
       (net >= 0 ? "+" : "") + short(net) + "</strong></div>");
     out.push('<div class="ind-cell"><span>Sells</span><strong>' + desc(day ? day.units : 0) + "</strong></div>");
     out.push("</div>");
+    out.push(badgeRow(c));
 
     if (day) {
       out.push('<p class="ind-note">The plant can make ' + num(day.capacity) + " units a day and the city will take " +
@@ -12116,14 +12322,8 @@
       '<button type="button" class="btn btn-sm btn-dark" data-act="industryPrice" data-id="' + esc(c.id) + '" data-price="' + (price + 5) + '"' +
         (price >= 120 ? " disabled" : "") + ">+5</button>" +
     "</div></div>");
-    out.push('<div class="ind-lever"><span>Rota</span><div class="ind-step">' +
-      '<button type="button" class="btn btn-sm btn-dark" data-act="industryStaff" data-id="' + esc(c.id) + '" data-delta="-' + range.step + '"' +
-        (c.staff <= range.min ? " disabled" : "") + ">-</button>" +
-      "<strong>" + c.staff + "</strong>" +
-      '<button type="button" class="btn btn-sm btn-dark" data-act="industryStaff" data-id="' + esc(c.id) + '" data-delta="' + range.step + '"' +
-        (c.staff >= range.max ? " disabled" : "") + ">+</button>" +
-    "</div></div>");
     out.push("</div>");
+    out.push(crewCard(s, c));
 
     out.push('<div class="ind-acts">');
     out.push('<button type="button" class="btn btn-sm btn-gold" data-act="industryUpgrade" data-id="' + esc(c.id) + '"' +
