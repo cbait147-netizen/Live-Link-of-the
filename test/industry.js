@@ -34,6 +34,11 @@ const money = (n) => "$" + Math.round(n).toLocaleString("en-US");
 const near = (a, b, tol) => Math.abs(a - b) <= (tol == null ? 1 : tol);
 const results = [];
 const expect = (label, cond, extra) => results.push((cond ? "PASS " : "FAIL ") + label + (extra ? " — " + extra : ""));
+const navigateTo = (name) => {
+  const b = Array.from(doc.querySelectorAll(".sb-nav .nav-item")).find((x) => x.textContent.trim() === name);
+  if (b) b.dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
+};
+const click = (el) => el && el.dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
 
 (async () => {
   w.eval(fs.readFileSync(path.join(root, "shim.js"), "utf8"));
@@ -47,6 +52,11 @@ const expect = (label, cond, extra) => results.push((cond ? "PASS " : "FAIL ") +
   await wait(60);
   doc.querySelector("form.start-form").dispatchEvent(new w.Event("submit", { bubbles: true, cancelable: true }));
   await wait(600);
+
+  // Hold the city's news still for the arithmetic below: the news is meant to
+  // move demand, so a live story would make the sector's own figures random.
+  A().news();
+  st().industry.news = [];
 
   // ------------------------------------------------------------- the ladder
   const sectors = A().list;
@@ -125,6 +135,59 @@ const expect = (label, cond, extra) => results.push((cond ? "PASS " : "FAIL ") +
   expect("the ledger holds the last day", c.history[0].net > 0 && typeof c.history[0].revenue === "number",
     JSON.stringify(c.history[0]));
 
+  // ------------------------------------------------------------- the settlement card
+  // Three days settled in one go, so the first card counts them up rather
+  // than opening three of them.
+  await wait(1300);
+  const settleCard = doc.querySelector(".ind-modal");
+  expect("a settled day opens a settlement card", !!settleCard && /Days 1 to 3 settled/.test(settleCard.textContent),
+    settleCard && settleCard.textContent.replace(/\s+/g, " ").slice(0, 90));
+  expect("the card gives money in, money out and the net",
+    !!settleCard && /Money in/.test(settleCard.textContent) && /Money out/.test(settleCard.textContent) && /Net/.test(settleCard.textContent));
+  expect("and one line saying why the day paid",
+    !!settleCard && /4,400 units.*at 100% of the market rate/.test(settleCard.textContent),
+    settleCard && (settleCard.textContent.match(/Sold [^.]+\./) || [""])[0]);
+  click(settleCard && settleCard.querySelector('[data-modal-act="settle"]'));
+  await wait(500);
+  expect("dismissing it marks the day read", c.report.seen === true && !doc.querySelector(".ind-modal"),
+    c.report ? "seen " + c.report.seen : "no report");
+
+  // ------------------------------------------------------------- the city's news
+  st().industry.news = [];
+  st().industry.newsAt = Date.now() - 1;
+  await act("grantCash");
+  await wait(100);
+  const news = A().news();
+  expect("the city runs one or two stories at a time", news.length >= 1 && news.length <= 2, news.length + " stories");
+  expect("every story names a sector, a demand multiplier and an end",
+    news.every((n) => !!n.group && n.mult > 0.5 && n.mult < 1.7 && n.endsAt > Date.now()),
+    JSON.stringify(news.map((n) => [n.group, n.mult])));
+  expect("the news pool is deep enough to feel fresh", A().newsPool() >= 25, A().newsPool() + " stories in the pool");
+
+  // ------------------------------------------------------------- buyer contracts
+  expect("a company opens with one to three buyer offers", c.offers.length >= 1 && c.offers.length <= 3,
+    c.offers.length + " offers");
+  const offer = c.offers[0];
+  expect("an offer names a buyer, units, a price and a penalty",
+    !!offer && !!offer.buyer && offer.units > 0 && offer.price > 0 && offer.penalty > 0,
+    offer && offer.buyer + " " + offer.units + " @ " + offer.price);
+  let cr = await act("industryContractTake", { id: c.id, contractId: offer.id });
+  expect("accepting an order reserves it", !cr.error && c.contracts.length === 1 && c.offers.every((o) => o.id !== offer.id),
+    cr.error || c.contracts.length + " contracts");
+  const reservedDay = A().day(c);
+  expect("the day's projection serves the order first",
+    reservedDay.contracts.length === 1 && reservedDay.contracts[0].want === offer.units && reservedDay.contractRevenue > 0,
+    JSON.stringify(reservedDay.contracts));
+  const cashAtOrder = c.cash;
+  c.contracts[0].by = c.lastDay;
+  c.lastDay -= DAY;
+  A().settle();
+  expect("the order is delivered at the next settlement",
+    c.contracts.length === 0 && c.report.contracts.length === 1 && !c.report.contracts[0].missed,
+    JSON.stringify(c.report.contracts));
+  expect("and the company is paid for it", c.cash > cashAtOrder, money(c.cash - cashAtOrder));
+  c.report.seen = true;
+
   // ------------------------------------------------------------- levers
   const baseDemand = A().day(c).demand;
   r = await act("industryPrice", { id: c.id, price: 110 });
@@ -187,6 +250,22 @@ const expect = (label, cond, extra) => results.push((cond ? "PASS " : "FAIL ") +
   r = await act("industryToggle", { id: c.id });
   expect("and it can be started again", !r.error && c.status === "running", r.error || c.status);
 
+  // ------------------------------------------------------------- the page, phase 1
+  navigateTo("Industry");
+  await wait(500);
+  const clock = doc.getElementById("rift-ind-clock");
+  expect("the header counts down to the next settlement", !!clock && /Next day in \d+h/.test(clock.textContent),
+    clock && clock.textContent);
+  const ticker = doc.querySelector("#rift-ind-news .ind-news-item");
+  expect("the industry page carries a news ticker", !!ticker && /demand/.test(ticker.textContent),
+    ticker && ticker.textContent.replace(/\s+/g, " "));
+  const chart = doc.querySelector("#rift-industry .ind-chart-card");
+  const bars = chart ? chart.querySelectorAll(".ind-bar") : [];
+  expect("the 14 day chart draws one bar per settled day", bars.length === 4, bars.length + " bars");
+  expect("a paid day draws a green bar", !!chart && chart.querySelectorAll(".ind-bar.is-up").length === 4);
+  expect("the chart labels the days it covers", !!chart && /Day 1/.test(chart.textContent) && /Day 4/.test(chart.textContent),
+    chart && chart.textContent.replace(/\s+/g, " ").slice(0, 90));
+
   // ------------------------------------------------------------- sale
   const price = Math.round((A().book(c) + c.cash) * A().sale);
   const wallet3 = cash();
@@ -197,7 +276,9 @@ const expect = (label, cond, extra) => results.push((cond ? "PASS " : "FAIL ") +
   // ------------------------------------------------------------- the page
   const navItem = () => Array.from(doc.querySelectorAll(".sb-nav .nav-item")).find((b) => b.textContent.trim() === "Industry");
   expect("the side slider offers an Industry tab", !!navItem());
-  navItem().dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
+  navigateTo("Home");
+  await wait(250);
+  click(navItem());
   await wait(400);
   expect("the page mounts into the route the app renders", !!doc.getElementById("rift-industry") && !!doc.getElementById("rift-industry-page"));
   const body = () => doc.getElementById("rift-ind-body");
@@ -218,18 +299,55 @@ const expect = (label, cond, extra) => results.push((cond ? "PASS " : "FAIL ") +
 
   const foundBtn = rows[0].querySelector('[data-act="industryFound"]');
   expect("the corner shop offers a Found button", !!foundBtn && /Found/.test(foundBtn.textContent));
-  foundBtn.dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
+  click(foundBtn);
+  await wait(250);
+  const companyNameInput = doc.querySelector("#rift-ind-name");
+  expect("Found opens a naming card with a suggestion", !!companyNameInput && /Vex Provisions/.test(companyNameInput.value),
+    companyNameInput && companyNameInput.value);
+  if (companyNameInput) {
+    setValue.call(companyNameInput, "Vex Provisions");
+    companyNameInput.dispatchEvent(new w.Event("input", { bubbles: true }));
+  }
+  click(doc.querySelector('[data-modal-act="found"]'));
   await wait(500);
-  expect("the button founds the company through the API", co().length === 1 && co()[0].sector === "retail",
-    co().length + " companies");
+  expect("the named company is founded through the API", co().length === 1 && co()[0].sector === "retail" && co()[0].name === "Vex Provisions",
+    co().length + " companies, " + (co()[0] && co()[0].name));
+
+  // The home screen carries the clock too, and a way back into the page.
+  navigateTo("Home");
+  await wait(1300);
+  const homeHook = doc.getElementById("rift-ind-home");
+  expect("home carries the countdown once a company exists",
+    !!homeHook && /Vex Provisions/.test(homeHook.textContent) && /Next day in \d+h/.test(homeHook.textContent),
+    homeHook && homeHook.textContent.replace(/\s+/g, " "));
+  const homeNews = doc.getElementById("rift-ind-news-home");
+  expect("home carries one headline from the city's news",
+    !!homeNews && homeNews.textContent.trim().length > 10 && /demand|City news/.test(homeNews.textContent),
+    homeNews && homeNews.textContent.replace(/\s+/g, " "));
+  click(homeHook);
+  await wait(500);
+  expect("the home card opens the Industry page", !!doc.getElementById("rift-industry-page") && /Industry/.test(doc.body.textContent),
+    doc.querySelector(".sb-nav .nav-item.active") ? doc.querySelector(".sb-nav .nav-item.active").textContent.trim() : "no active nav");
 
   const mineTab = Array.from(doc.querySelectorAll("#rift-ind-tabs [data-tab]")).find((b) => b.getAttribute("data-tab") === "mine");
   mineTab.dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
   await wait(300);
   const card = doc.querySelector("#rift-industry .ind-card");
-  expect("the company card draws the day's figures", !!card && /Marlow Provisions/.test(card.textContent) &&
+  expect("the company card draws the day's figures", !!card && /Vex Provisions/.test(card.textContent) &&
     /Sales a day/.test(card.textContent) && /Net a day/.test(card.textContent),
     card && card.textContent.replace(/\s+/g, " ").slice(0, 100));
+  click(card && card.querySelector('[data-act="industrySell"]'));
+  await wait(200);
+  const contractBox = doc.querySelector("#rift-industry .ind-contracts");
+  expect("the card offers today's buyer contracts",
+    !!contractBox && !!contractBox.querySelector(".ind-offer") && !!contractBox.querySelector('[data-act="industryContractTake"]'),
+    contractBox ? contractBox.querySelectorAll(".ind-offer").length + " offers" : "no contracts box");
+  const sellCard = doc.querySelector(".ind-modal");
+  expect("SELL asks before it sells", !!sellCard && /Sell Vex Provisions\?/.test(sellCard.textContent) && co().length === 1,
+    sellCard && sellCard.textContent.replace(/\s+/g, " ").slice(0, 80));
+  click(sellCard && sellCard.querySelector('[data-modal-act="close"]'));
+  await wait(200);
+  expect("keeping the company leaves it running", !doc.querySelector(".ind-modal") && co().length === 1, co().length + " companies");
   const halt = card && card.querySelector('[data-act="industryToggle"]');
   expect("the card carries the levers and the ways in and out",
     !!card && !!card.querySelector('[data-act="industryUpgrade"]') && !!card.querySelector('[data-act="industryMarketing"]') &&
@@ -240,6 +358,21 @@ const expect = (label, cond, extra) => results.push((cond ? "PASS " : "FAIL ") +
     await wait(400);
     expect("clicking Halt stops the company", co()[0].status === "halted", co()[0].status);
   }
+  const marketBtn = Array.from(doc.querySelectorAll("#rift-ind-tabs [data-tab]"))
+    .find((b) => b.getAttribute("data-tab") === "market");
+  expect("the page offers a market tab", !!marketBtn);
+  if (marketBtn) click(marketBtn);
+  await wait(300);
+  const boards = Array.from(doc.querySelectorAll("#rift-ind-body .ind-market-sec"));
+  expect("the market tab boards every sector", boards.length === 10, boards.length + " boards");
+  expect("every board holds the three rival firms",
+    boards.every((b) => b.querySelectorAll(".ind-market-row").length >= 3),
+    boards.map((b) => b.querySelectorAll(".ind-market-row").length).join(","));
+  expect("the player's company is on its own sector board",
+    /Vex Provisions/.test(doc.getElementById("rift-ind-body").textContent),
+    (doc.getElementById("rift-ind-body").textContent.match(/Vex Provisions[^$]{0,40}/) || [""])[0]);
+  expect("three rivals a sector are on the books", A().rivals().length === 30, A().rivals().length + " firms");
+
   const deskBtn = Array.from(doc.querySelectorAll("#rift-ind-tabs [data-tab]"))
     .find((b) => b.getAttribute("data-tab") === "desk");
   expect("the page offers a desk tab", !!deskBtn);

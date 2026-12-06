@@ -1087,6 +1087,25 @@ more demand each, at 8% of the founding price times the level). A company that
 cannot cover a day is shut until money is put into it; a halted one pays no
 wages and earns nothing, and the days it was shut are not settled when it opens.
 
+**The city moves too.** One or two news stories are live at a time, each for a
+day or two, and each one moves demand in a sector group by -30% to +40%: a port
+strike in `industry`, a festival in `retail`, a chip shortage in `tech`. They are
+on a ticker on the Industry page and as one headline on Home, and they are part
+of the same demand formula, so the projection on the card already includes them.
+
+**Buyer contracts** are the daily decision. Each company gets one to three named
+offers at every settlement, each for a fixed number of units at a fixed price by
+the next settlement, with a cash penalty if the order is missed. Accepting one
+reserves that much plant time, so a big order is served before anything goes on
+the open market; halting a company with orders on the book breaks them and pays
+the penalties. The settlement card names every order that was delivered or
+missed.
+
+**Rivals** are three firms a sector, with their own price, capacity and book
+value. They follow the same news, cut their price when yours is dear, add
+capacity when demand runs hot and can trade themselves into the ground. The
+**Market** tab ranks each sector by book value, with your company alongside them.
+
 A company counts in net worth at **75% of its book, plus the cash in its own
 account**, which is the same discount the agent pays on a deed. The agent buys a
 company back at 65% of that same figure, so founding and instantly selling is

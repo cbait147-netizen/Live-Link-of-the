@@ -4069,9 +4069,87 @@
   var INDUSTRY_CATCHUP = 60;  // days a company can settle in one go
   var INDUSTRY_LOG = 24;
 
+  /* The city's news. One or two of these are live at a time, each for a day or
+     two, and each one moves demand in one sector group. The ticker on the
+     industry page and the headline on Home both read this list. */
+  var INDUSTRY_NEWS = [
+    { id: "port-strike", headline: "Port strike halts the docks", group: "industry", mult: 0.75, days: 2 },
+    { id: "rail-reopen", headline: "Rail line reopens ahead of schedule", group: "industry", mult: 1.2, days: 1 },
+    { id: "fuel-duty", headline: "Fuel duty rise hits hauliers", group: "industry", mult: 0.85, days: 2 },
+    { id: "festival", headline: "City festival floods the high street", group: "retail", mult: 1.3, days: 2 },
+    { id: "price-war", headline: "Supermarket price war spreads", group: "retail", mult: 0.8, days: 2 },
+    { id: "new-mall", headline: "New mall opens on the docks", group: "retail", mult: 1.2, days: 1 },
+    { id: "card-outage", headline: "Card readers down across the city", group: "retail", mult: 0.85, days: 1 },
+    { id: "snack-boom", headline: "Late-night snacking is up again", group: "consumer", mult: 1.25, days: 2 },
+    { id: "sugar-tax", headline: "Sugar tax clears its first reading", group: "consumer", mult: 0.8, days: 1 },
+    { id: "heatwave", headline: "Heatwave drives record power demand", group: "energy", mult: 1.35, days: 2 },
+    { id: "grid-upgrade", headline: "Grid upgrade finished early", group: "energy", mult: 0.85, days: 2 },
+    { id: "cold-snap", headline: "Cold snap grips the outer wards", group: "energy", mult: 1.25, days: 1 },
+    { id: "health-scare", headline: "Health scare shuts three clinics", group: "health", mult: 0.8, days: 2 },
+    { id: "vaccine-drive", headline: "City funds a free vaccination drive", group: "health", mult: 1.25, days: 1 },
+    { id: "nurse-strike", headline: "Nurses walk out over pay", group: "health", mult: 0.85, days: 1 },
+    { id: "building-boom", headline: "Construction boom on the river", group: "metals", mult: 1.3, days: 2 },
+    { id: "scrap-ban", headline: "Scrap export ban clears the council", group: "metals", mult: 0.8, days: 1 },
+    { id: "bridge-contract", headline: "Bridge contract goes out to tender", group: "metals", mult: 1.2, days: 1 },
+    { id: "chip-shortage", headline: "Chip shortage hits every shelf", group: "tech", mult: 1.4, days: 2 },
+    { id: "data-fire", headline: "Data centre fire takes a district offline", group: "tech", mult: 0.75, days: 1 },
+    { id: "smart-meters", headline: "City installs smart meters block by block", group: "tech", mult: 1.2, days: 2 },
+    { id: "border-deal", headline: "Border contract signed in secret", group: "defence", mult: 1.35, days: 2 },
+    { id: "arms-talks", headline: "Arms embargo talks stall exports", group: "defence", mult: 0.75, days: 1 },
+    { id: "drone-show", headline: "Drone show cancelled after complaints", group: "defence", mult: 0.9, days: 1 },
+    { id: "model-ban", headline: "Model ban in three districts", group: "ai", mult: 0.8, days: 2 },
+    { id: "compute-subsidy", headline: "Compute subsidy approved", group: "ai", mult: 1.3, days: 1 },
+    { id: "ai-winter", headline: "Startup bubble cools", group: "ai", mult: 0.75, days: 2 },
+    { id: "launch-window", headline: "Launch window opens over the bay", group: "space", mult: 1.3, days: 1 },
+    { id: "range-licence", headline: "Range licence suspended for review", group: "space", mult: 0.7, days: 2 },
+    { id: "satellite-deal", headline: "Satellite contract won against off-world bids", group: "space", mult: 1.2, days: 1 }
+  ];
+
+  var INDUSTRY_BUYERS = [
+    "Delta Markets", "Hyperion Foods", "Northgate Retail", "Kestrel Logistics", "Vantage Group",
+    "Ironside Supply", "Meridian Health", "Atlas Components", "Sable & Co", "Orion Systems",
+    "Redline Freight", "Cobalt Partners", "Harbour & Finch", "Lumen Retail", "Pacific Shelf",
+    "Union Provisions", "Zenith Metals", "Blackline Motors", "Crestwood Group", "Aurora Labs"
+  ];
+
+  // Three firms a sector. They are not players and they never trade with you;
+  // they are the rest of the market: they follow the news, cut under a dear
+  // price, add capacity when demand runs hot, and can lose their shirt.
+  var INDUSTRY_RIVALS = {
+    retail: ["Hale & Sons", "Brightway Co-op", "Kessler Mart"],
+    courier: ["Northgate Haulage", "Redline Carriers", "Cobalt Freight"],
+    snack: ["Crunch Foods", "Golden Shelf", "Palm & Peak"],
+    solar: ["Sunline Power", "Brightfield Energy", "Volta Grid"],
+    clinic: ["Meridian Health", "Whitecross Clinic", "Aster Care"],
+    steel: ["Ironside Steel", "Furnace Row", "Blackline Metals"],
+    devices: ["Aster Devices", "Lumen Electronics", "Cobalt Works"],
+    drones: ["Kestrel Air", "Sable Systems", "Vantage Defence"],
+    chips: ["Silk Road Silicon", "Aurora Fabs", "Meridian Semi"],
+    launch: ["Orion Launch", "Highline Orbital", "Crestwood Space"]
+  };
+
   function industrySector(id) {
     for (var i = 0; i < INDUSTRY_SECTORS.length; i++) if (INDUSTRY_SECTORS[i].id === id) return INDUSTRY_SECTORS[i];
     return null;
+  }
+
+  // A company carries the name the player gave it. The sector's house name is
+  // the suggestion on the founding card and the fallback for an old save or an
+  // empty box; nothing forces it on anybody any more.
+  function industryName(raw, fallback) {
+    var name = String(raw == null ? "" : raw)
+      .replace(/[^A-Za-z0-9 .,'&\-]/g, " ")
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, 28);
+    return name.length >= 2 ? name : fallback;
+  }
+
+  function industrySuggestedName(s, sec) {
+    var first = String(s.player.name || "").trim().split(/\s+/)[0];
+    var tail = String(sec.co || "").replace(/^[A-Za-z]+ /, "");
+    if (!first || !tail) return sec.co;
+    return industryName(first + " " + tail, sec.co);
   }
 
   function industryOf(s) {
@@ -4080,6 +4158,10 @@
     if (!ind.companies) ind.companies = [];
     if (!ind.nextId) ind.nextId = 1;
     if (!ind.log) ind.log = [];
+    if (!ind.news) ind.news = [];
+    if (!ind.newsAt) ind.newsAt = 0;
+    if (!ind.rivals) ind.rivals = [];
+    if (typeof ind.seed !== "number") ind.seed = 987654321;
     for (var i = 0; i < ind.companies.length; i++) {
       var c = ind.companies[i];
       if (!c.level) c.level = 1;
@@ -4093,10 +4175,22 @@
       if (!c.lastDay) c.lastDay = Date.now();
       if (typeof c.days !== "number") c.days = 0;
       if (!c.foundedAt) c.foundedAt = Date.now();
+      if (c.report && typeof c.report.days !== "number") c.report = null;
+      if (!c.offers) c.offers = [];
+      if (!c.contracts) c.contracts = [];
       var sec = industrySector(c.sector);
       if (sec && typeof c.staff !== "number") c.staff = sec.staff;
     }
     return ind;
+  }
+
+  // The industry world rolls its own dice. The city's news, rivals and buyer
+  // offers never consume the game's shared random sequence, so a simulated
+  // fight is still the same fight whether or not the market has woken up.
+  function industryRng(s) {
+    var ind = industryOf(s);
+    ind.seed = (ind.seed * 1103515245 + 12345) % 2147483648;
+    return ind.seed / 2147483648;
   }
 
   function industryLog(s, text) {
@@ -4166,25 +4260,197 @@
     return sec.units * 1.25 * (1 + 0.1 * (c.marketing || 0)) * industryPriceFactor(c.price) * index;
   }
 
+  // The live news that touches one sector group, multiplied together. One is a
+  // quiet day for that trade.
+  function industryNewsMult(s, group) {
+    var ind = industryOf(s), mult = 1;
+    for (var i = 0; i < ind.news.length; i++) {
+      if (ind.news[i].group === group) mult *= ind.news[i].mult;
+    }
+    return clamp(mult, 0.4, 2.2);
+  }
+
+  // A day of news: what has run out is dropped and one or two fresh stories
+  // start, each for a day or two.
+  function industryRotateNews(s, now) {
+    var ind = industryOf(s), keep = [], i;
+    for (i = 0; i < ind.news.length; i++) {
+      if (ind.news[i].endsAt > now) keep.push(ind.news[i]);
+    }
+    ind.news = keep;
+    var want = 1 + (industryRng(s) < 0.55 ? 1 : 0);
+    var tries = 0;
+    while (ind.news.length < want && tries < 60) {
+      tries++;
+      var pick = INDUSTRY_NEWS[Math.floor(industryRng(s) * INDUSTRY_NEWS.length)];
+      var dup = false;
+      for (i = 0; i < ind.news.length; i++) if (ind.news[i].id === pick.id) dup = true;
+      if (dup) continue;
+      ind.news.push({
+        id: pick.id, headline: pick.headline, group: pick.group, mult: pick.mult,
+        days: pick.days, startedAt: now, endsAt: now + pick.days * INDUSTRY_DAY
+      });
+    }
+  }
+
+  function industrySeedRivals(s) {
+    var ind = industryOf(s);
+    ind.rivals = [];
+    for (var i = 0; i < INDUSTRY_SECTORS.length; i++) {
+      var sec = INDUSTRY_SECTORS[i], names = INDUSTRY_RIVALS[sec.id] || [];
+      for (var j = 0; j < names.length; j++) {
+        var book = Math.round(sec.cost * (0.5 + industryRng(s) * 1.6));
+        ind.rivals.push({
+          id: "rv_" + sec.id + "_" + j, name: names[j], sector: sec.id,
+          price: 88 + Math.floor(industryRng(s) * 27),
+          capacity: Math.round(sec.units * (0.55 + industryRng(s) * 0.6)),
+          book: book, seed: book, cash: Math.round(book * 0.08), bust: false
+        });
+      }
+    }
+  }
+
+  // One day for the rest of the market. Prices chase yours, capacity follows
+  // demand, and a firm that burns through its value shuts its gates.
+  function industryRivalsTick(s, now) {
+    var ind = industryOf(s), indexByGroup = {}, i;
+    if (!ind.rivals.length) industrySeedRivals(s);
+    for (i = 0; i < ind.rivals.length; i++) {
+      var r = ind.rivals[i];
+      if (r.bust) continue;
+      var sec = industrySector(r.sector);
+      if (!sec) continue;
+      if (indexByGroup[sec.group] === undefined) indexByGroup[sec.group] = industryIndex(s, sec.group);
+      var index = indexByGroup[sec.group];
+      var news = industryNewsMult(s, sec.group);
+      var player = null;
+      for (var k = 0; k < ind.companies.length; k++) {
+        if (ind.companies[k].sector === r.sector && ind.companies[k].status === "running") player = ind.companies[k];
+      }
+      if (player && player.price >= 108) r.price = clamp(r.price - 2, 82, 120);
+      else if (player && player.price <= 95) r.price = clamp(r.price + 1, 82, 120);
+      else r.price = Math.round(r.price + (100 - r.price) * 0.15);
+
+      var share = 0.25;
+      var demand = sec.units * 1.25 * industryPriceFactor(r.price) * index * news * share;
+      var units = Math.max(0, Math.min(r.capacity, demand));
+      var revenue = units * sec.price * (r.price / 100);
+      var cost = units * sec.input + sec.staff * sec.wage + sec.overhead;
+      var profit = Math.round((revenue - cost) * (0.85 + industryRng(s) * 0.3));
+      r.book = Math.max(0, r.book + profit);
+      r.cash = Math.max(0, r.cash + profit);
+      if (news > 1.05) r.capacity = Math.round(r.capacity * 1.06);
+      else if (news < 0.92) r.capacity = Math.round(r.capacity * 0.95);
+      r.capacity = clamp(r.capacity, Math.round(sec.units * 0.2), Math.round(sec.units * 1.8));
+      if (r.book < r.seed * 0.3) {
+        r.bust = true;
+        r.book = 0;
+        r.cash = 0;
+        industryLog(s, r.name + " has gone bust in the " + sec.group + " trade.");
+      }
+    }
+  }
+
+  // The day's buyers. Each offer reserves plant time, so accepting two big
+  // orders can leave nothing to sell on the open market.
+  function industryMakeOffers(s, c, now) {
+    var sec = industrySector(c.sector);
+    if (!sec) return [];
+    now = now || Date.now();
+    var cap = industryCapacity(sec, c) * industryLabour(sec, c);
+    var count = 1 + Math.floor(industryRng(s) * 3);
+    var out = [], used = {}, tries = 0;
+    while (out.length < count && tries < 40) {
+      tries++;
+      var buyer = INDUSTRY_BUYERS[Math.floor(industryRng(s) * INDUSTRY_BUYERS.length)];
+      if (used[buyer]) continue;
+      used[buyer] = 1;
+      var units = Math.round(cap * (0.12 + industryRng(s) * 0.4));
+      if (units < 1) units = 1;
+      var price = Math.round(sec.price * (0.92 + industryRng(s) * 0.5) * 100) / 100;
+      var penalty = Math.round(units * sec.price * 0.4);
+      out.push({
+        id: uid("ct"), buyer: buyer, units: units, price: price,
+        penalty: penalty, by: now + INDUSTRY_DAY, madeAt: now
+      });
+    }
+    return out;
+  }
+
+  // The city turns over once a day: news rotates, the rivals trade, and firms
+  // that cannot make a living close. It runs whether or not the player owns a
+  // company, so the market is already alive when they found one.
+  function industryWorldTick(s, now) {
+    var ind = industryOf(s);
+    now = now || Date.now();
+    if (!ind.newsAt) {
+      ind.newsAt = now + INDUSTRY_DAY;
+      industryRotateNews(s, now);
+    }
+    if (!ind.rivals.length) industrySeedRivals(s);
+    var rounds = 0;
+    while (now >= ind.newsAt && rounds < 60) {
+      ind.newsAt += INDUSTRY_DAY;
+      rounds++;
+      industryRotateNews(s, ind.newsAt);
+      industryRivalsTick(s, ind.newsAt);
+    }
+  }
+
   // One settled day for one company, as a projection. The tick writes it down;
-  // the page draws the same figure so the screen and the ledger agree.
-  function industryDay(s, c) {
+  // the page draws the same figure so the screen and the ledger agree. Orders
+  // due on the day are served first, out of reserved plant time, and the rest
+  // of the output goes on the open market at the player's price.
+  function industryDay(s, c, dueAt) {
     var sec = industrySector(c.sector);
     if (!sec) return null;
     var index = industryIndex(s, sec.group);
+    var news = industryNewsMult(s, sec.group);
     var cap = industryCapacity(sec, c) * industryLabour(sec, c);
-    var demand = industryDemand(sec, c, index);
-    var units = Math.max(0, Math.min(cap, demand));
-    var revenue = units * sec.price * (c.price / 100);
+    var demand = industryDemand(sec, c, index) * news;
+    var due = dueAt || c.lastDay + INDUSTRY_DAY;
+    var contracts = [], reserved = 0, i;
+    for (i = 0; i < c.contracts.length; i++) {
+      if (c.contracts[i].by <= due) reserved += c.contracts[i].units;
+    }
+    var made = Math.min(cap, reserved), left = made, contractRevenue = 0, penalty = 0;
+    for (i = 0; i < c.contracts.length; i++) {
+      var ct = c.contracts[i];
+      if (ct.by > due) continue;
+      var got = Math.min(ct.units, left);
+      left -= got;
+      var miss = got < ct.units;
+      contractRevenue += got * ct.price;
+      if (miss) penalty += ct.penalty;
+      contracts.push({ id: ct.id, buyer: ct.buyer, units: got, want: ct.units, price: ct.price, penalty: miss ? ct.penalty : 0, missed: miss });
+    }
+    var freeCap = Math.max(0, cap - made);
+    var sold = Math.max(0, Math.min(freeCap, demand));
+    var units = made + sold;
+    var revenue = contractRevenue + sold * sec.price * (c.price / 100);
     var inputs = units * sec.input;
     var wages = industryWages(sec, c);
     var overhead = sec.overhead;
-    var cost = inputs + wages + overhead;
+    var cost = inputs + wages + overhead + penalty;
     return {
-      units: units, capacity: cap, demand: demand, revenue: revenue,
+      units: units, sold: sold, reserved: made, capacity: cap, demand: demand, news: news,
+      revenue: revenue, contractRevenue: contractRevenue, contracts: contracts, penalty: penalty,
       inputs: inputs, wages: wages, overhead: overhead, cost: cost,
       net: revenue - cost, index: index
     };
+  }
+
+  // What the settlement card says about the day it is showing: the plant, the
+  // city and the price, in one line.
+  function industryReportLine(rep) {
+    var units = Math.round(rep.units || 0);
+    var cap = Math.round(rep.capacity || 0);
+    var demand = Math.round(rep.demand || 0);
+    var price = Math.round(rep.price || 100);
+    var n = units.toLocaleString("en-US");
+    if (units >= cap - 1) return "Sold " + n + " units, everything the plant could make, at " + price + "% of the market rate.";
+    if (units >= demand - 1) return "The city bought " + n + " units at " + price + "% of the market rate and would not take more.";
+    return "Sold " + n + " units at " + price + "% of the market rate.";
   }
 
   function industryTick(s, now) {
@@ -4198,7 +4464,7 @@
       while (c.status === "running" && c.lastDay + INDUSTRY_DAY <= now && rounds < INDUSTRY_CATCHUP) {
         c.lastDay += INDUSTRY_DAY;
         rounds++;
-        var day = industryDay(s, c);
+        var day = industryDay(s, c, c.lastDay);
         if (!day) break;
         c.cash += day.net;
         c.days++;
@@ -4207,7 +4473,46 @@
         c.total.net += day.net;
         c.history.unshift({ at: c.lastDay, revenue: Math.round(day.revenue), cost: Math.round(day.cost), net: Math.round(day.net) });
         if (c.history.length > 14) c.history.length = 14;
+        // The card the page shows on its next load. Catch-up days add up into
+        // one card instead of stacking a modal for every day behind.
+        var rep = c.report && !c.report.seen ? c.report : null;
+        if (rep) {
+          rep.days += 1;
+          rep.day = c.days;
+          rep.revenue += day.revenue;
+          rep.cost += day.cost;
+          rep.net += day.net;
+          rep.units = day.units;
+          rep.capacity = day.capacity;
+          rep.demand = day.demand;
+          rep.price = c.price;
+          rep.at = c.lastDay;
+          rep.penalty = (rep.penalty || 0) + day.penalty;
+          rep.contracts = (rep.contracts || []).concat(day.contracts);
+        } else {
+          c.report = {
+            day: c.days, days: 1, at: c.lastDay, seen: false, price: c.price,
+            revenue: day.revenue, cost: day.cost, net: day.net,
+            units: day.units, capacity: day.capacity, demand: day.demand,
+            penalty: day.penalty, contracts: day.contracts.slice()
+          };
+        }
+        // Every order due today leaves the book, met or missed, and tomorrow's
+        // buyers put their offers in.
+        for (var d = 0; d < day.contracts.length; d++) {
+          var del = day.contracts[d];
+          if (del.missed) {
+            industryLog(s, c.name + " missed " + del.buyer + "'s order. " + fmt(del.penalty) + " penalty charged.");
+          } else {
+            industryLog(s, c.name + " delivered " + Math.round(del.units).toLocaleString("en-US") + " units to " + del.buyer + " at " + fmt(del.price) + " each.");
+          }
+        }
+        var open = [];
+        for (var o = 0; o < c.contracts.length; o++) if (c.contracts[o].by > c.lastDay) open.push(c.contracts[o]);
+        c.contracts = open;
+        c.offers = industryMakeOffers(s, c, c.lastDay);
         if (c.cash < 0) {
+          c.offers = [];
           // A company that cannot make its day is shut, not lent to. The player
           // puts money in to open it again, or sells what is left.
           c.cash = 0;
@@ -4245,6 +4550,7 @@
     processListings(s);
     processPropertyHoldings(s);
     processBank(s);
+    industryWorldTick(s, now);
     industryTick(s, now);
     var p = s.player;
 
@@ -5592,13 +5898,14 @@
       if (pool < sec.cost) fail("Founding " + sec.name + " costs " + fmt(sec.cost) + ". You have " + fmt(pool) + ".");
       bankTake(s, pool, sec.cost);
       var c = {
-        id: "co" + (ind.nextId++), sector: sec.id, name: sec.co,
+        id: "co" + (ind.nextId++), sector: sec.id, name: industryName(a.name, sec.co),
         level: 1, staff: sec.staff, price: 100, marketing: 0,
         // Enough in the company account to pay a few days before the first sale lands.
         cash: Math.round(sec.cost * 0.1), invested: 0,
         status: "running", foundedAt: Date.now(), lastDay: Date.now(),
-        days: 0, total: { revenue: 0, cost: 0, net: 0 }, history: []
+        days: 0, total: { revenue: 0, cost: 0, net: 0 }, history: [], contracts: []
       };
+      c.offers = industryMakeOffers(s, c, c.lastDay);
       ind.companies.push(c);
       logEvent(s, "good", "You founded " + c.name + ", a " + sec.name + ".");
       industryLog(s, c.name + " opened with " + fmt(c.cash) + " in the company account.");
@@ -5692,11 +5999,67 @@
       var c = industryCompany(s, a.id);
       if (!c) fail("No such company.");
       if (c.status === "insolvent") fail(c.name + " is out of money. Put money into it before it can trade again.");
+      // Shutting the gates with orders on the book breaks them, and broken
+      // orders are paid for.
+      if (c.status === "running" && c.contracts && c.contracts.length) {
+        var fine = 0;
+        for (var i = 0; i < c.contracts.length; i++) fine += c.contracts[i].penalty;
+        c.contracts = [];
+        c.cash = Math.max(0, c.cash - fine);
+        industryLog(s, c.name + " halted with open orders. " + fmt(fine) + " in penalties was charged.");
+      }
       // The days it sat shut are not settled when it opens: it starts from today.
       c.lastDay = Date.now();
       c.status = c.status === "running" ? "halted" : "running";
       industryLog(s, c.name + (c.status === "running" ? " started trading again." : " was halted. It pays nothing and takes nothing while it is shut."));
       return { status: c.status };
+    },
+
+    // Accepting an order reserves plant time for the next settlement; the
+    // whole order is served before anything goes on the open market.
+    industryContractTake: function (s, a) {
+      var c = industryCompany(s, a.id);
+      if (!c) fail("No such company.");
+      if (c.status !== "running") fail("The company has to be trading to take an order.");
+      var offer = null, i;
+      for (i = 0; i < c.offers.length; i++) if (c.offers[i].id === a.contractId) offer = c.offers[i];
+      if (!offer) fail("That offer is no longer on the table.");
+      var sec = industrySector(c.sector);
+      var cap = industryCapacity(sec, c) * industryLabour(sec, c);
+      var reserved = 0;
+      for (i = 0; i < c.contracts.length; i++) reserved += c.contracts[i].units;
+      if (reserved + offer.units > cap) {
+        fail("The plant can make " + Math.round(cap).toLocaleString("en-US") + " units a day and " +
+          Math.round(reserved).toLocaleString("en-US") + " are already reserved.");
+      }
+      c.offers = c.offers.filter(function (o) { return o.id !== offer.id; });
+      c.contracts.push({
+        id: offer.id, buyer: offer.buyer, units: offer.units, price: offer.price,
+        penalty: offer.penalty, by: offer.by, takenAt: Date.now()
+      });
+      industryLog(s, c.name + " took " + offer.buyer + "'s order: " +
+        Math.round(offer.units).toLocaleString("en-US") + " units at " + fmt(offer.price) + " each by the next settlement.");
+      return { contractId: offer.id };
+    },
+
+    industryContractPass: function (s, a) {
+      var c = industryCompany(s, a.id);
+      if (!c) fail("No such company.");
+      var offer = null, i;
+      for (i = 0; i < c.offers.length; i++) if (c.offers[i].id === a.contractId) offer = c.offers[i];
+      if (!offer) fail("That offer is no longer on the table.");
+      c.offers = c.offers.filter(function (o) { return o.id !== offer.id; });
+      industryLog(s, c.name + " turned down " + offer.buyer + "'s order.");
+      return { contractId: offer.id };
+    },
+
+    // The settlement card is read once. The report stays on the save with its
+    // flag set, so the same day is never announced twice.
+    industryReportSeen: function (s, a) {
+      var c = industryCompany(s, a.id);
+      if (!c) fail("No such company.");
+      if (c.report) c.report.seen = true;
+      return {};
     },
 
     industrySell: function (s, a) {
@@ -7352,6 +7715,9 @@
     hospitalMs: function (taken) { return hospitalMs(taken); },
     industry: {
       list: INDUSTRY_SECTORS,
+      news: function () { return industryOf(state).news.slice(); },
+      newsPool: function () { return INDUSTRY_NEWS.length; },
+      rivals: function () { return industryOf(state).rivals.slice(); },
       levels: INDUSTRY_LEVELS,
       marketingMax: INDUSTRY_MARKETING,
       sale: INDUSTRY_SALE,
@@ -7360,6 +7726,11 @@
       companies: function () { return industryOf(state).companies; },
       max: function () { return industryMax(state); },
       day: function (c) { return industryDay(state, c); },
+      capacity: function (c) {
+        var sec = industrySector(c.sector);
+        return sec ? Math.round(industryCapacity(sec, c) * industryLabour(sec, c)) : 0;
+      },
+      newsMult: function (group) { return industryNewsMult(state, group); },
       book: function (c) {
         var sec = industrySector(c.sector);
         return sec ? industryBook(sec, c) : 0;
@@ -7379,6 +7750,15 @@
         var sec = industrySector(c.sector);
         return sec ? industryStaffRange(sec, c) : null;
       },
+      dayMs: INDUSTRY_DAY,
+      nextDay: function (c) {
+        return c.status === "running" ? Math.max(0, c.lastDay + INDUSTRY_DAY - Date.now()) : -1;
+      },
+      suggest: function (id) {
+        var sec = industrySector(id);
+        return sec ? industrySuggestedName(state, sec) : "";
+      },
+      reportLine: function (rep) { return industryReportLine(rep); },
       settle: function () { industryTick(state, Date.now()); }
     },
     upgrades: {
@@ -11245,12 +11625,22 @@
 })();
 /* === Industry ===
    Ten sectors, from a corner shop to a launch yard, each one a company you can
-   found once you have the level and the money. The page is plain DOM mounted
-   into the slot the app renders for the industry route, so it survives every
-   React re-render; actions go through /api/action like everything else. */
+   found once you have the level and the money.
+
+   The page owns one DOM tree for the whole session. The header and its
+   countdown are built once and only their text is written; the body is redrawn
+   only when a figure it draws changes. Nothing here rebuilds the page on a
+   timer. Actions go through /api/action like everything else, and the page
+   mounts into the slot the app renders for the industry route. */
 (function () {
   var tab = "mine";
   var panel = null;
+  var homeMark = "";
+  var newsHomeMark = "";
+  var clockMark = "";
+  var sumMark = "";
+  var tabsMark = "";
+  var newsMark = "";
 
   function st() { return window.__rift && window.__rift.state; }
   function api() { return (window.__rift && window.__rift.industry) || null; }
@@ -11264,12 +11654,37 @@
     if (a >= 10000) return "$" + Math.round(n / 1000) + "k";
     return money(n);
   }
+  function signed(n) { return (n > 0 ? "+" : n < 0 ? "-" : "") + money(Math.abs(n || 0)); }
   function esc(v) {
     return String(v == null ? "" : v).replace(/[&<>"]/g, function (c) {
       return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c];
     });
   }
 
+  function companies() {
+    var s = st();
+    return (s && s.industry && s.industry.companies) || [];
+  }
+  function running() {
+    var list = companies(), out = [];
+    for (var i = 0; i < list.length; i++) if (list[i].status === "running") out.push(list[i]);
+    return out;
+  }
+  function nextIn(c) {
+    var A = api();
+    if (!A || !c) return 0;
+    return Math.max(0, c.lastDay + A.dayMs - Date.now());
+  }
+  function until(ms) {
+    var mins = Math.max(0, Math.ceil((ms || 0) / 60000));
+    if (mins < 1) return "under a minute";
+    var h = Math.floor(mins / 60), m = mins % 60;
+    if (h && m) return h + "h " + m + "m";
+    if (h) return h + "h";
+    return m + "m";
+  }
+
+  /* ------------------------------------------------------------ styles */
   function css() {
     if (document.getElementById("rift-industry-style")) return;
     var s = document.createElement("style");
@@ -11290,6 +11705,8 @@
       "  border:1px solid rgba(122,214,142,.4);background:rgba(122,214,142,.1);color:#d8f0dd;}",
       "#rift-industry .rift-msg.is-shown{display:block;}",
       "#rift-industry .rift-msg.is-bad{background:rgba(220,90,90,.12);border-color:rgba(220,90,90,.4);color:#f0c9c9;}",
+      "#rift-industry .ind-clock-wrap{text-align:right;flex:0 0 auto;}",
+      "#rift-industry .ind-clock-wrap strong{display:block;font-family:'Barlow Condensed',sans-serif;font-size:18px;color:#ffe0a3;white-space:nowrap;}",
       "#rift-industry .ind-card{display:flex;flex-direction:column;gap:10px;padding:12px;margin-bottom:12px;",
       "  border:1px solid rgba(255,255,255,.1);border-radius:12px;background:rgba(255,255,255,.025);}",
       "#rift-industry .ind-top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;}",
@@ -11314,6 +11731,15 @@
       "#rift-industry .ind-step strong{font-family:'Barlow Condensed',sans-serif;font-size:16px;min-width:64px;text-align:center;}",
       "#rift-industry .ind-acts{display:flex;gap:8px;flex-wrap:wrap;align-items:center;}",
       "#rift-industry .ind-note{font-size:11.5px;color:#a9a29a;margin:0;line-height:1.45;}",
+      "#rift-industry .ind-chart-card{padding:12px;margin:-4px 0 14px;border-radius:12px;",
+      "  border:1px solid rgba(255,255,255,.07);background:rgba(0,0,0,.18);}",
+      "#rift-industry .ind-chart-head{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-bottom:8px;}",
+      "#rift-industry .ind-chart{display:flex;align-items:flex-end;gap:4px;height:72px;padding-top:4px;}",
+      "#rift-industry .ind-bar-wrap{flex:1 1 0;min-width:0;height:100%;display:flex;align-items:flex-end;justify-content:center;}",
+      "#rift-industry .ind-bar{display:block;width:100%;max-width:26px;border-radius:3px 3px 1px 1px;min-height:3px;}",
+      "#rift-industry .ind-bar.is-up{background:linear-gradient(180deg,#8fe0a2,#3d9f5e);}",
+      "#rift-industry .ind-bar.is-down{background:linear-gradient(180deg,#f0a3a3,#b34a4a);}",
+      "#rift-industry .ind-chart-axis{display:flex;justify-content:space-between;font-size:11px;color:#9c948b;margin:6px 0 6px;}",
       "#rift-industry .ind-empty{padding:14px 12px;border-radius:10px;border:1px dashed rgba(255,255,255,.16);",
       "  font-size:12.5px;color:#cfc6b9;background:rgba(255,255,255,.02);}",
       "#rift-industry .ind-sec{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 12px;",
@@ -11328,15 +11754,71 @@
       "#rift-industry .ind-log{display:flex;justify-content:space-between;gap:10px;padding:7px 10px;",
       "  border-radius:8px;background:rgba(0,0,0,.2);border:1px solid rgba(255,255,255,.05);font-size:12px;}",
       "#rift-industry .ind-log span:last-child{color:#9c948b;flex:0 0 auto;}",
+      ".ind-modal{position:fixed;inset:0;z-index:90;display:flex;align-items:center;justify-content:center;padding:16px;",
+      "  background:rgba(6,4,10,.72);}",
+      ".ind-modal-card{width:100%;max-width:420px;max-height:90vh;overflow:auto;padding:16px;border-radius:14px;",
+      "  background:#150f1f;border:1px solid rgba(255,255,255,.14);box-shadow:0 24px 60px rgba(0,0,0,.55);}",
+      ".ind-modal-title{margin:4px 0 10px;font-family:'Barlow Condensed',sans-serif;font-size:24px;line-height:1.1;}",
+      ".ind-modal-sub{margin:0 0 12px;font-size:12.5px;color:#cfc6b9;line-height:1.45;}",
+      ".ind-settle{margin-bottom:12px;}",
+      ".ind-settle-top{display:flex;justify-content:space-between;gap:10px;font-size:13px;margin-bottom:8px;}",
+      ".ind-settle-top span{color:#9c948b;flex:0 0 auto;}",
+      ".ind-settle-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:8px;}",
+      ".ind-settle-grid div{padding:8px;border-radius:9px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.07);}",
+      ".ind-settle-grid span{display:block;font-size:10px;letter-spacing:.06em;text-transform:uppercase;color:#b9a98f;}",
+      ".ind-settle-grid strong{font-family:'Barlow Condensed',sans-serif;font-size:17px;}",
+      ".ind-settle-grid .is-up strong{color:#9fe0ac;}",
+      ".ind-settle-grid .is-down strong{color:#f0a3a3;}",
+      ".ind-modal-acts{display:flex;gap:8px;justify-content:flex-end;margin-top:12px;flex-wrap:wrap;}",
+      ".ind-field{display:block;margin-bottom:12px;}",
+      ".ind-field span{display:block;font-size:10.5px;letter-spacing:.07em;text-transform:uppercase;color:#b9a98f;margin-bottom:6px;}",
+      ".ind-field input{width:100%;padding:10px;border-radius:9px;background:rgba(0,0,0,.35);",
+      "  border:1px solid rgba(255,255,255,.18);color:#fff;font-size:15px;box-sizing:border-box;}",
+      ".ind-field input:focus{outline:none;border-color:#ff8a4d;}",
+      ".ind-danger{color:#f0a3a3;border-color:rgba(240,163,163,.4);}",
+      "#rift-ind-home{display:flex;flex-direction:column;gap:2px;margin-top:10px;padding:8px 10px;",
+      "  border:1px solid rgba(255,255,255,.1);border-radius:10px;background:rgba(255,255,255,.03);cursor:pointer;}",
+      "#rift-ind-home:hover{border-color:rgba(255,138,77,.5);}",
+      "#rift-ind-home .rift-ind-home-name{font-weight:600;font-size:14px;}",
+      "#rift-ind-home .rift-ind-home-line{font-size:11.5px;color:#a9a29a;}",
+      "#rift-ind-home:focus-visible{outline:2px solid #ff8a4d;outline-offset:2px;}",
+      "#rift-industry .ind-news{display:flex;flex-direction:column;gap:4px;margin:0 0 12px;padding:8px 10px;",
+      "  border-radius:10px;border:1px solid rgba(255,180,90,.25);background:rgba(255,180,90,.07);}",
+      "#rift-industry .ind-news-item{display:flex;justify-content:space-between;gap:10px;font-size:12px;flex-wrap:wrap;}",
+      "#rift-industry .ind-news-item strong{font-weight:600;}",
+      "#rift-industry .ind-news-item span{color:#d8b98a;flex:0 0 auto;}",
+      "#rift-industry .ind-contracts{padding:12px;margin:-4px 0 14px;border-radius:12px;",
+      "  border:1px solid rgba(255,255,255,.07);background:rgba(0,0,0,.18);}",
+      "#rift-industry .ind-offer{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 10px;",
+      "  margin-bottom:6px;border-radius:9px;background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.07);flex-wrap:wrap;}",
+      "#rift-industry .ind-offer.is-taken{border-color:rgba(255,138,77,.35);}",
+      "#rift-industry .ind-offer-main{min-width:0;display:flex;flex-direction:column;gap:2px;}",
+      "#rift-industry .ind-offer-main span{font-size:11.5px;color:#a9a29a;}",
+      "#rift-industry .ind-offer-acts{display:flex;gap:6px;flex:0 0 auto;}",
+      "#rift-industry .ind-market-sec{padding:10px 12px;margin-bottom:10px;border-radius:12px;",
+      "  border:1px solid rgba(255,255,255,.08);background:rgba(0,0,0,.16);}",
+      "#rift-industry .ind-market-row{display:grid;grid-template-columns:22px 1fr 46px 74px 80px;gap:8px;align-items:center;",
+      "  padding:6px 0;border-top:1px solid rgba(255,255,255,.05);font-size:12px;}",
+      "#rift-industry .ind-market-row.is-you{color:#ffe0a3;}",
+      "#rift-industry .ind-market-rank{color:#8f877f;}",
+      "#rift-industry .ind-market-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}",
+      "#rift-industry .ind-market-num{text-align:right;color:#b9b0a5;}",
+      "#rift-industry .ind-market-value{text-align:right;font-family:'Barlow Condensed',sans-serif;font-size:15px;}",
+      "#rift-ind-news-home{display:flex;flex-direction:column;gap:2px;margin-top:10px;padding:8px 10px;",
+      "  border:1px solid rgba(255,180,90,.22);border-radius:10px;background:rgba(255,180,90,.05);cursor:pointer;}",
+      "#rift-ind-news-home strong{font-size:13px;line-height:1.3;}",
+      "#rift-ind-news-home:focus-visible{outline:2px solid #ff8a4d;outline-offset:2px;}",
       "@media(max-width:520px){",
-      "  #rift-industry .ind-cash{text-align:left;}",
+      "  #rift-industry .ind-cash,#rift-industry .ind-clock-wrap{text-align:left;}",
       "  #rift-industry .ind-sec{flex-direction:column;align-items:stretch;}",
       "  #rift-industry .ind-sec-side{text-align:left;}",
+      "  .ind-settle-grid{grid-template-columns:1fr;}",
       "}"
     ].join("\n");
     document.head.appendChild(s);
   }
 
+  /* ------------------------------------------------------------ run + notes */
   function setNote(text, bad) {
     var box = document.getElementById("rift-ind-msg");
     if (!box) return;
@@ -11356,6 +11838,162 @@
     }).catch(function () { setNote("That did not work.", true); });
   }
 
+  function go(route) {
+    if (typeof window.__riftCityGo === "function") window.__riftCityGo(route);
+  }
+
+  /* ------------------------------------------------------------ modals */
+  function closeModal() {
+    var m = document.querySelector(".ind-modal");
+    if (m && m.parentNode) m.parentNode.removeChild(m);
+  }
+
+  function openModal(html, onAct, opts) {
+    opts = opts || {};
+    closeModal();
+    var wrap = document.createElement("div");
+    wrap.className = "ind-modal";
+    wrap.setAttribute("data-locked", opts.locked ? "1" : "0");
+    wrap.innerHTML = '<div class="ind-modal-card" role="dialog" aria-modal="true">' + html + "</div>";
+    document.body.appendChild(wrap);
+
+    wrap.addEventListener("click", function (e) {
+      var b = e.target.closest && e.target.closest("[data-modal-act]");
+      if (b) {
+        e.preventDefault();
+        var act = b.getAttribute("data-modal-act");
+        if (act === "close") { closeModal(); return; }
+        if (onAct) onAct(act);
+        return;
+      }
+      if (!opts.locked && e.target === wrap) closeModal();
+    });
+    wrap.addEventListener("keydown", function (e) {
+      if (e.key === "Enter" && e.target && e.target.tagName === "INPUT" && opts.enter && onAct) {
+        e.preventDefault();
+        onAct(opts.enter);
+      }
+    });
+
+    var focus = wrap.querySelector("input") || wrap.querySelector("button");
+    if (focus && focus.focus) {
+      setTimeout(function () {
+        try { focus.focus(); if (focus.select) focus.select(); } catch (err) {}
+      }, 30);
+    }
+    return wrap;
+  }
+
+  /* ------------------------------------------------------------ settlement */
+  function unseenReports() {
+    var list = companies(), out = [];
+    for (var i = 0; i < list.length; i++) {
+      if (list[i].report && !list[i].report.seen) out.push(list[i]);
+    }
+    return out;
+  }
+
+  function row(rep) {
+    return '<div class="ind-settle-grid">' +
+      '<div><span>Money in</span><strong>' + money(rep.revenue) + "</strong></div>" +
+      '<div><span>Money out</span><strong>' + money(rep.cost) + "</strong></div>" +
+      '<div class="' + (rep.net >= 0 ? "is-up" : "is-down") + '"><span>Net</span><strong>' + signed(rep.net) + "</strong></div>" +
+    "</div>";
+  }
+
+  function seen(id) {
+    window.fetch("/api/action", {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ action: "industryReportSeen", id: id })
+    }).then(function (r) { return r.json(); }).then(function () { paint(); }).catch(function () {});
+  }
+
+  function showSettlement() {
+    var waiting = unseenReports();
+    if (!waiting.length || document.querySelector(".ind-modal")) return;
+    var A = api(), parts = [], title = "";
+    for (var i = 0; i < waiting.length; i++) {
+      var c = waiting[i], rep = c.report;
+      var when = rep.days > 1 ? "Days " + (rep.day - rep.days + 1) + " to " + rep.day : "Day " + rep.day;
+      if (!title) title = rep.days > 1 ? "Days " + (rep.day - rep.days + 1) + " to " + rep.day + " settled" : "Day " + rep.day + " settled";
+      var notes = "";
+      for (var q = 0; q < (rep.contracts || []).length; q++) {
+        var d = rep.contracts[q];
+        notes += '<p class="ind-note">' + (d.missed ? "Missed " : "Delivered to ") + esc(d.buyer) + ": " +
+          num(d.units) + " of " + num(d.want) + " units" +
+          (d.missed ? ", " + money(d.penalty) + " penalty" : " at " + money(d.price) + " each") + ".</p>";
+      }
+      if (rep.penalty > 0) notes += '<p class="ind-note">Penalties on the day: ' + money(rep.penalty) + ".</p>";
+      parts.push('<div class="ind-settle">' +
+        '<div class="ind-settle-top"><strong>' + esc(c.name) + "</strong><span>" + esc(when) + "</span></div>" +
+        row(rep) +
+        '<p class="ind-note">' + esc(A.reportLine(rep)) + "</p>" + notes +
+      "</div>");
+    }
+    if (waiting.length > 1) title = "Settlements are in";
+    openModal(
+      '<span class="eyebrow">Settlement</span>' +
+      '<h3 class="ind-modal-title">' + esc(title) + "</h3>" +
+      parts.join("") +
+      '<div class="ind-modal-acts"><button type="button" class="btn btn-gold" data-modal-act="settle">Settle up</button></div>',
+      function (act) {
+        if (act !== "settle") return;
+        closeModal();
+        for (var j = 0; j < waiting.length; j++) seen(waiting[j].id);
+      },
+      { locked: true }
+    );
+  }
+
+  /* ------------------------------------------------------------ founding */
+  function foundDialog(sec) {
+    var suggestion = api().suggest(sec.id);
+    var html = '<span class="eyebrow">Found a company</span>' +
+      '<h3 class="ind-modal-title">Name your ' + esc(String(sec.name).toLowerCase()) + "</h3>" +
+      '<p class="ind-modal-sub">Founding costs ' + money(sec.cost) + " out of your wallet and bank. " +
+        "The name is yours: the one below is only a suggestion.</p>" +
+      '<label class="ind-field"><span>Company name</span>' +
+        '<input id="rift-ind-name" type="text" maxlength="28" autocomplete="off" spellcheck="false" value="' + esc(suggestion) + '">' +
+      "</label>" +
+      '<div class="ind-modal-acts">' +
+        '<button type="button" class="btn btn-ghost" data-modal-act="close">Cancel</button>' +
+        '<button type="button" class="btn btn-gold" data-modal-act="found">Found for ' + short(sec.cost) + "</button>" +
+      "</div>";
+    var wrap = openModal(html, function (act) {
+      if (act !== "found") return;
+      var input = wrap.querySelector("#rift-ind-name");
+      var name = input ? String(input.value || "").trim() : "";
+      closeModal();
+      run("industryFound", { sector: sec.id, name: name });
+    }, { enter: "found" });
+    return wrap;
+  }
+
+  /* ------------------------------------------------------------ selling */
+  function sellDialog(c) {
+    var A = api(), sec = A.sector(c.sector);
+    var sale = Math.round((A.book(c) + c.cash) * A.sale);
+    var html = '<span class="eyebrow">Sell the company</span>' +
+      '<h3 class="ind-modal-title">Sell ' + esc(c.name) + "?</h3>" +
+      '<p class="ind-modal-sub">' + esc(sec.name) + ", level " + c.level + ", " + c.days + " days traded.</p>" +
+      '<div class="ind-settle-grid">' +
+        "<div><span>The agent pays</span><strong>" + money(sale) + "</strong></div>" +
+        "<div><span>Book value</span><strong>" + money(A.book(c)) + "</strong></div>" +
+        "<div><span>Company cash</span><strong>" + money(c.cash) + "</strong></div>" +
+      "</div>" +
+      '<p class="ind-note">This sells the company for good. The sector can be founded again, but its level and every day it traded are gone.</p>' +
+      '<div class="ind-modal-acts">' +
+        '<button type="button" class="btn btn-ghost" data-modal-act="close">Keep it</button>' +
+        '<button type="button" class="btn btn-ghost ind-danger" data-modal-act="sell">Sell for ' + short(sale) + "</button>" +
+      "</div>";
+    openModal(html, function (act) {
+      if (act !== "sell") return;
+      closeModal();
+      run("industrySell", { id: c.id });
+    });
+  }
+
+  /* ------------------------------------------------------------ the page */
   function tabBtn(key, label) {
     return '<button type="button" class="btn' + (tab === key ? " is-on" : "") + '" data-tab="' + key + '">' + label + "</button>";
   }
@@ -11377,6 +12015,63 @@
       '<div><span class="eyebrow">Company cash</span><strong>' + short(cash) + "</strong></div>" +
       '<div><span class="eyebrow">Book value</span><strong>' + short(book) + "</strong></div>" +
     "</div>";
+  }
+
+  function chartCard(s, c) {
+    var hist = (c.history || []).slice(0, 14), i;
+    if (!hist.length) {
+      return '<div class="ind-chart-card"><span class="eyebrow">Net a day</span>' +
+        '<p class="ind-note">No settled days yet. The first lands in ' + until(nextIn(c)) + ".</p></div>";
+    }
+    var max = 1;
+    for (i = 0; i < hist.length; i++) max = Math.max(max, Math.abs(hist[i].net));
+    var days = c.days;
+    var out = '<div class="ind-chart-card"><div class="ind-chart-head">' +
+      '<span class="eyebrow">Net a day</span><span class="ind-note">last ' + hist.length + " days</span></div>" +
+      '<div class="ind-chart" role="img" aria-label="Net for the last ' + hist.length + " days of " + esc(c.name) + '">';
+    for (i = hist.length - 1; i >= 0; i--) {
+      var d = hist[i], h = Math.max(3, Math.round(Math.abs(d.net) / max * 100));
+      var dayNo = days - i;
+      out += '<div class="ind-bar-wrap" title="Day ' + dayNo + ": " + signed(d.net) + " net, " +
+        money(d.revenue) + " in, " + money(d.cost) + ' out">' +
+        '<span class="ind-bar ' + (d.net >= 0 ? "is-up" : "is-down") + '" style="height:' + h + '%"></span></div>';
+    }
+    out += "</div>" +
+      '<div class="ind-chart-axis"><span>Day ' + (days - hist.length + 1) + "</span><span>Day " + days + "</span></div>" +
+      '<p class="ind-note">Green paid, red cost. Hover a bar for the figures.</p></div>';
+    return out;
+  }
+
+  // A day's buyers, and the orders already taken against the next settlement.
+  function contractsCard(s, c) {
+    var offers = c.offers || [], taken = c.contracts || [];
+    if (!offers.length && !taken.length) return "";
+    var A = api();
+    function when(by) {
+      return "Day " + (c.days + Math.max(1, Math.ceil((by - c.lastDay) / A.dayMs)));
+    }
+    var out = '<div class="ind-contracts"><div class="ind-chart-head">' +
+      '<span class="eyebrow">Buyer contracts</span><span class="ind-note">' +
+      (offers.length ? offers.length + " on the table" : "none on the table") + "</span></div>";
+    for (var i = 0; i < offers.length; i++) {
+      var o = offers[i];
+      out += '<div class="ind-offer">' +
+        '<div class="ind-offer-main"><strong>' + esc(o.buyer) + "</strong>" +
+          "<span>" + num(o.units) + " units at " + money(o.price) + " each by " + when(o.by) +
+          " · " + money(o.units * o.price) + " · " + money(o.penalty) + " penalty if missed</span></div>" +
+        '<div class="ind-offer-acts">' +
+          '<button type="button" class="btn btn-sm btn-gold" data-act="industryContractTake" data-id="' + esc(c.id) + '" data-cid="' + esc(o.id) + '">Accept</button>' +
+          '<button type="button" class="btn btn-sm btn-dark" data-act="industryContractPass" data-id="' + esc(c.id) + '" data-cid="' + esc(o.id) + '">Pass</button>' +
+        "</div></div>";
+    }
+    for (var j = 0; j < taken.length; j++) {
+      var t = taken[j];
+      out += '<div class="ind-offer is-taken"><div class="ind-offer-main"><strong>' + esc(t.buyer) + "</strong>" +
+        "<span>Reserved: " + num(t.units) + " units at " + money(t.price) + " each · due " + when(t.by) +
+        " · " + money(t.penalty) + " penalty if missed</span></div>" +
+        '<span class="tag">Taken</span></div>';
+    }
+    return out + "</div>";
   }
 
   function companyCard(s, c) {
@@ -11463,14 +12158,14 @@
   }
 
   function mineTab(s) {
-    var A = api(), list = (s.industry && s.industry.companies) || [];
+    var list = (s.industry && s.industry.companies) || [];
     if (!list.length) {
-      var first = A.list[0];
+      var first = api().list[0];
       return '<div class="ind-empty">You do not run a company yet. Open the Sectors tab and found one. ' +
         "The first is " + esc(first.name) + " at " + short(first.cost) + ", and it wants level " + first.level + ".</div>";
     }
     var out = "";
-    for (var i = 0; i < list.length; i++) out += companyCard(s, list[i]);
+    for (var i = 0; i < list.length; i++) out += companyCard(s, list[i]) + chartCard(s, list[i]) + contractsCard(s, list[i]);
     return out;
   }
 
@@ -11510,6 +12205,51 @@
     return out;
   }
 
+  // The rest of the market: three firms a sector, ranked against the player's
+  // own company by what the business is worth.
+  function marketTab(s) {
+    var A = api(), rivals = (s.industry && s.industry.rivals) || [];
+    var mine = (s.industry && s.industry.companies) || [];
+    var out = '<p class="ind-note" style="margin-bottom:10px;">Three firms a sector, priced against you. ' +
+      "Book value is founding cost and refits for you, and what the rivals have built for themselves.</p>";
+    for (var i = 0; i < A.list.length; i++) {
+      var sec = A.list[i], rows = [], j, r, c;
+      for (j = 0; j < rivals.length; j++) {
+        r = rivals[j];
+        if (r.sector !== sec.id) continue;
+        rows.push({
+          name: r.name, you: false, bust: !!r.bust, price: r.price,
+          cap: r.capacity, value: r.bust ? 0 : r.book + r.cash
+        });
+      }
+      for (j = 0; j < mine.length; j++) {
+        c = mine[j];
+        if (c.sector !== sec.id) continue;
+        rows.push({
+          name: c.name, you: true, bust: false, price: Math.round(c.price),
+          cap: A.capacity(c), value: A.book(c) + Math.round(c.cash)
+        });
+      }
+      rows.sort(function (a, b) { return b.value - a.value; });
+      var pct = Math.round((A.newsMult(sec.group) - 1) * 100);
+      out += '<div class="ind-market-sec"><div class="ind-chart-head"><span class="eyebrow">' + esc(sec.name) +
+        '</span><span class="ind-note">' + esc(sec.group) + " · demand " + (pct > 0 ? "+" : "") + pct + "%</span></div>";
+      for (j = 0; j < rows.length; j++) {
+        var row = rows[j];
+        out += '<div class="ind-market-row' + (row.you ? " is-you" : "") + '">' +
+          '<span class="ind-market-rank">' + (j + 1) + "</span>" +
+          '<span class="ind-market-name">' + esc(row.name) + (row.you ? ' <span class="tag">You</span>' : "") +
+            (row.bust ? ' <span class="tag">Bust</span>' : "") + "</span>" +
+          '<span class="ind-market-num">' + (row.bust ? "-" : row.price + "%") + "</span>" +
+          '<span class="ind-market-num">' + (row.bust ? "-" : short(row.cap) + " u") + "</span>" +
+          '<span class="ind-market-value">' + (row.bust ? "$0" : short(row.value)) + "</span>" +
+        "</div>";
+      }
+      out += "</div>";
+    }
+    return out;
+  }
+
   function deskTab(s) {
     var log = (s.industry && s.industry.log) || [];
     if (!log.length) {
@@ -11532,61 +12272,197 @@
     return Math.round(hours / 24) + "d ago";
   }
 
-  // A cheap fingerprint of what the page draws, so the five second repaint does
-  // not rebuild the cards under the player's finger for no reason.
+  // A cheap fingerprint of what the page draws. The countdown is deliberately
+  // not in it: the clock lives in the header, which is never rebuilt, and the
+  // body only changes when one of these figures does.
   function stamp(s) {
     var list = (s.industry && s.industry.companies) || [], n = list.length;
     for (var i = 0; i < list.length; i++) {
       var c = list[i];
-      n += c.level * 7 + Math.round(c.staff) * 13 + Math.round(c.price) * 17 + c.marketing * 19 + Math.round(c.cash) + String(c.status).length + c.days * 29;
+      n += c.level * 7 + Math.round(c.staff) * 13 + Math.round(c.price) * 17 + c.marketing * 19 +
+        Math.round(c.cash) + String(c.status).length + c.days * 29;
+      n += (c.history ? c.history.length : 0) * 31 + (c.history && c.history[0] ? Math.round(c.history[0].net) : 0);
+      n += (c.offers ? c.offers.length : 0) * 41 + (c.contracts ? c.contracts.length : 0) * 43;
     }
     n += ((s.industry && s.industry.log) || []).length * 23;
+    var news = (s.industry && s.industry.news) || [];
+    n += news.length * 37;
+    for (var k = 0; k < news.length; k++) n += news[k].id.length * 3 + Math.round(news[k].mult * 100);
+    var rivals = (s.industry && s.industry.rivals) || [];
+    for (k = 0; k < rivals.length; k++) n += Math.round(rivals[k].price) + Math.round(rivals[k].book / 1000);
     n += Math.round(s.player.cash / 1000);
     return Math.round(n);
   }
 
-  function paint() {
-    var s = st(), root = panel;
-    if (!root || !root.isConnected || !s) return;
-    if (!api()) return;
-
-    var sum = document.getElementById("rift-ind-sum");
-    if (sum) sum.innerHTML = summary(s);
-    var tabs = document.getElementById("rift-ind-tabs");
-    if (tabs) tabs.innerHTML = tabBtn("mine", "Companies") + tabBtn("sectors", "Sectors") + tabBtn("desk", "Desk");
-    var host = document.getElementById("rift-ind-body");
-    if (!host) return;
-    var mark = tab + ":" + stamp(s);
-    if (host.getAttribute("data-mark") === mark) return;
-    host.setAttribute("data-mark", mark);
-    host.innerHTML = tab === "sectors" ? sectorsTab(s) : tab === "desk" ? deskTab(s) : mineTab(s);
+  /* ------------------------------------------------------------ clock + home */
+  function clockText() {
+    var list = companies(), live = running();
+    if (!api()) return "";
+    if (!list.length) return "No company yet";
+    if (!live.length) return "Nothing trading";
+    var best = live[0], ms = nextIn(live[0]);
+    for (var i = 1; i < live.length; i++) {
+      var other = nextIn(live[i]);
+      if (other < ms) { ms = other; best = live[i]; }
+    }
+    return "Next day in " + until(ms);
   }
 
-  function mount() {
-    if (panel) return;
+  function paintClock() {
+    var el = document.getElementById("rift-ind-clock");
+    if (!el) return;
+    var text = clockText();
+    if (text === clockMark && el.textContent === text) return;
+    clockMark = text;
+    el.textContent = text;
+    var wrap = document.getElementById("rift-ind-clock-wrap");
+    if (wrap) wrap.style.display = text ? "" : "none";
+  }
+
+  function homeInfo() {
+    var list = companies();
+    if (!list.length || !api()) return null;
+    var c = list[0], day = api().day(c), line;
+    if (c.status === "running") line = "Next day in " + until(nextIn(c)) + " · " + signed(day ? day.net : 0) + " a day";
+    else if (c.status === "halted") line = "Halted · no day settling";
+    else line = "Out of money · put cash in to trade again";
+    return { head: c.name, line: line };
+  }
+
+  function btn(el, label) {
+    el.setAttribute("role", "button");
+    el.setAttribute("tabindex", "0");
+    el.setAttribute("aria-label", label);
+    el.addEventListener("click", function () { go("industry"); });
+    el.addEventListener("keydown", function (e) {
+      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go("industry"); }
+    });
+  }
+
+  function topNews() {
+    var s = st();
+    if (!s || !s.industry || !s.industry.news || !s.industry.news.length) return null;
+    return s.industry.news[0];
+  }
+
+  function newsEffect(n) {
+    var pct = Math.round((n.mult - 1) * 100);
+    return esc(n.group) + " demand " + (pct > 0 ? "+" : "") + pct + "%";
+  }
+
+  function paintHome() {
+    var side = document.querySelector(".hero-side");
+    var el = document.getElementById("rift-ind-home");
+    var info = side ? homeInfo() : null;
+    if (!side || !info) {
+      if (el && el.parentNode) el.parentNode.removeChild(el);
+      homeMark = "";
+    } else {
+      if (!el) {
+        el = document.createElement("div");
+        el.id = "rift-ind-home";
+        el.className = "rift-ind-home";
+        btn(el, "Open Industry");
+      }
+      if (el.parentNode !== side) side.appendChild(el);
+      var mark = info.head + "|" + info.line;
+      if (mark !== homeMark || el.getAttribute("data-mark") !== mark) {
+        homeMark = mark;
+        el.setAttribute("data-mark", mark);
+        el.innerHTML = '<span class="eyebrow">Industry</span>' +
+          '<strong class="rift-ind-home-name">' + esc(info.head) + "</strong>" +
+          '<span class="rift-ind-home-line">' + esc(info.line) + "</span>";
+      }
+    }
+
+    var news = side ? topNews() : null;
+    var newsEl = document.getElementById("rift-ind-news-home");
+    if (!side || !news) {
+      if (newsEl && newsEl.parentNode) newsEl.parentNode.removeChild(newsEl);
+      newsHomeMark = "";
+      return;
+    }
+    if (!newsEl) {
+      newsEl = document.createElement("div");
+      newsEl.id = "rift-ind-news-home";
+      newsEl.className = "rift-ind-news-home";
+      btn(newsEl, "Open Industry, city news");
+    }
+    if (newsEl.parentNode !== side) side.appendChild(newsEl);
+    var nMark = news.id + "|" + news.headline;
+    if (nMark !== newsHomeMark) {
+      newsHomeMark = nMark;
+      newsEl.innerHTML = '<span class="eyebrow">City news</span>' +
+        "<strong>" + esc(news.headline) + "</strong>" +
+        '<span class="rift-ind-home-line">' + newsEffect(news) + "</span>";
+    }
+  }
+
+  function newsTicker(s) {
+    var news = (s.industry && s.industry.news) || [];
+    if (!news.length) return "";
+    var out = "";
+    for (var i = 0; i < news.length; i++) {
+      out += '<div class="ind-news-item"><strong>' + esc(news[i].headline) + "</strong>" +
+        "<span>" + newsEffect(news[i]) + "</span></div>";
+    }
+    return out;
+  }
+
+  /* ------------------------------------------------------------ paint */
+  function paint() {
+    var s = st();
+    paintClock();
+    paintHome();
+    if (!panel || !panel.isConnected || !s || !api()) {
+      if (s && api()) showSettlement();
+      return;
+    }
+
+    var sum = document.getElementById("rift-ind-sum");
+    if (sum) {
+      var sumNow = summary(s);
+      if (sumNow !== sumMark) { sumMark = sumNow; sum.innerHTML = sumNow; }
+    }
+    var newsBox = document.getElementById("rift-ind-news");
+    if (newsBox) {
+      var newsNow = newsTicker(s);
+      if (newsNow !== newsMark) { newsMark = newsNow; newsBox.innerHTML = newsNow; }
+    }
+    var tabs = document.getElementById("rift-ind-tabs");
+    if (tabs) {
+      var tabsNow = tabBtn("mine", "Companies") + tabBtn("sectors", "Sectors") + tabBtn("market", "Market") + tabBtn("desk", "Desk");
+      if (tabsNow !== tabsMark) { tabsMark = tabsNow; tabs.innerHTML = tabsNow; }
+    }
+
+    var host = document.getElementById("rift-ind-body");
+    if (host) {
+      var mark = tab + ":" + stamp(s);
+      if (host.getAttribute("data-mark") !== mark) {
+        host.setAttribute("data-mark", mark);
+        host.innerHTML = tab === "sectors" ? sectorsTab(s) : tab === "market" ? marketTab(s) : tab === "desk" ? deskTab(s) : mineTab(s);
+      }
+    }
+    showSettlement();
+  }
+
+  /* ------------------------------------------------------------ mount */
+  function build() {
     css();
     panel = document.createElement("div");
     panel.id = "rift-industry";
     panel.innerHTML = '<section class="panel">' +
       '<header class="panel-head"><div><h2 class="panel-title">Industry</h2>' +
-      '<p class="panel-sub">Found a company, set the price, and let the days settle.</p></div></header>' +
+      '<p class="panel-sub">Found a company, set the price, and let the days settle.</p></div>' +
+      '<div class="panel-right ind-clock-wrap" id="rift-ind-clock-wrap">' +
+        '<span class="eyebrow">Settlement</span><strong id="rift-ind-clock"></strong></div></header>' +
       '<div class="panel-body">' +
         '<div class="rift-msg" id="rift-ind-msg"></div>' +
+        '<div id="rift-ind-news"></div>' +
         '<div id="rift-ind-sum"></div>' +
         '<div class="rift-tabs" id="rift-ind-tabs"></div>' +
         '<div id="rift-ind-body" data-mark=""></div>' +
       "</div></section>";
-
-    function syncMount() {
-      var host = document.getElementById("rift-industry-page");
-      if (!host) return;
-      if (panel.parentNode !== host) { host.appendChild(panel); paint(); }
-    }
-    syncMount();
-    setInterval(syncMount, 300);
-    if (window.MutationObserver) {
-      new window.MutationObserver(syncMount).observe(document.body, { childList: true, subtree: true });
-    }
 
     panel.addEventListener("click", function (e) {
       var t = e.target;
@@ -11595,24 +12471,65 @@
       var b = t.closest && t.closest("[data-act]");
       if (!b || b.disabled) return;
       e.preventDefault();
+      var act = b.getAttribute("data-act");
+
+      // Selling a company is final, and one tap used to do it. Ask first.
+      if (act === "industrySell") {
+        var sell = null, list = companies(), id = b.getAttribute("data-id");
+        for (var i = 0; i < list.length; i++) if (list[i].id === id) sell = list[i];
+        if (sell) sellDialog(sell);
+        return;
+      }
+      // Founding is a name and a price, so it opens a small form first.
+      if (act === "industryFound") {
+        var sec = api().sector(b.getAttribute("data-sector"));
+        if (sec) foundDialog(sec);
+        return;
+      }
+
       var extra = {};
-      var id = b.getAttribute("data-id");
-      if (id) extra.id = id;
-      var sector = b.getAttribute("data-sector");
-      if (sector) extra.sector = sector;
+      var cid = b.getAttribute("data-id");
+      if (cid) extra.id = cid;
+      var contract = b.getAttribute("data-cid");
+      if (contract) extra.contractId = contract;
       var price = b.getAttribute("data-price");
       if (price) extra.price = Number(price);
       var delta = b.getAttribute("data-delta");
       if (delta) extra.delta = Number(delta);
       var amount = b.getAttribute("data-amount");
       if (amount) extra.amount = Number(amount);
-      run(b.getAttribute("data-act"), extra);
+      run(act, extra);
     });
 
-    setInterval(function () {
-      if (panel && panel.isConnected) paint();
-    }, 5000);
+    document.addEventListener("keydown", function (e) {
+      if (e.key !== "Escape") return;
+      var m = document.querySelector(".ind-modal");
+      if (!m || m.getAttribute("data-locked") === "1") return;
+      closeModal();
+    });
+  }
 
+  function ensure() {
+    if (!panel) return;
+    var host = document.getElementById("rift-industry-page");
+    if (host && panel.parentNode !== host) {
+      host.appendChild(panel);
+      paint();
+    }
+  }
+
+  function mount() {
+    if (panel) return;
+    build();
+    ensure();
+    if (window.MutationObserver) {
+      new window.MutationObserver(ensure).observe(document.body, { childList: true, subtree: true });
+    }
+    // One tick a second, and every part of the page is fingerprinted: the
+    // clock text, the home card, the summary, the tabs and the body. Only the
+    // parts whose text actually changed are written, so a day landing on the
+    // screen never rebuilds the card under the player's finger.
+    setInterval(function () { ensure(); paint(); }, 1000);
     paint();
   }
 
