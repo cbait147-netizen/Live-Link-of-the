@@ -9908,23 +9908,14 @@
       ".rf-body:has(.rg-mates){grid-template-columns:1fr;}",
       ".rf-duel:has(> .rf-mid){grid-template-columns:1fr auto 1fr;}",
       ".rf-duel > .rf-mid{flex-direction:column;justify-content:center;padding:0 2px;}",
-      // A laptop window is 700-800px of screen, and the fight has to be one
-      // screen: the lane boxes you swing, both life bars, the log and the call
-      // button all at once, with nothing below the fold. Under 860px the
-      // instruction paragraph goes, the log keeps four lines instead of seven
-      // and the gear boxes lose their air, which is about 250px back.
       "@media (max-height:860px) and (min-width:900px){",
-      // One screen, no scrolling to reach the fight: the frame is the viewport,
-      // the two halves take what is left between the bar and the log, and each
-      // fighter's name, life bar and level stick to the top of that window so
-      // they are still there while the lanes scroll under them.
       "  .rf-backdrop{overflow:hidden;}",
       "  .rf-shell{height:100%;display:flex;flex-direction:column;min-height:0;}",
-      "  .rf-duel{flex:1 1 auto;min-height:0;overflow:auto;align-content:start;}",
+      "  .rf-duel{flex:1 1 auto;min-height:0;overflow:auto;align-content:start;",
+      "    box-shadow:inset 0 -16px 16px -12px rgba(11,13,18,.95);}",
       "  .rf-side{overflow:visible;}",
       "  .rf-namebar{position:sticky;top:0;z-index:3;}",
       "  .rf-foot{flex:0 0 auto;}",
-      "  .rf-duel{box-shadow:inset 0 -16px 16px -12px rgba(11,13,18,.95);}",
       "  .rf-head{padding:4px 8px;}",
       "  .rf-hint{display:none;}",
       "  .rf-duel{padding:4px;gap:4px;}",
@@ -9933,7 +9924,6 @@
       "  .rf-gearbox{padding:1px 3px 3px;grid-template-rows:8px auto 1fr auto;}",
       "  .rf-gearbox::before{height:8px;}",
       "  .rf-gearbox-art svg,.rf-gearbox-art img{max-height:28px;}",
-      "  .rf-gearbox{grid-template-rows:8px auto 1fr auto;}",
       "  .rf-armour-set .rf-item-art{width:16px;height:16px;}",
       "  .rf-gearbox.is-compact .rf-gearbox-art{height:16px;}",
       "  .rf-gearbox.is-compact .rf-gearbox-art svg,.rf-gearbox.is-compact .rf-gearbox-art img{",
@@ -10779,6 +10769,12 @@
     return out;
   }
 
+  function myStay() {
+    var s = state();
+    var until = s && s.player ? s.player.hospitalUntil || 0 : 0;
+    return until > Date.now() ? until - Date.now() : 0;
+  }
+
   function build() {
     var node = document.createElement("section");
     node.className = "panel";
@@ -10786,13 +10782,6 @@
     node.innerHTML =
       '<div class="panel-body"><div class="rows" id="rift-ward-list"></div></div>';
     return node;
-  }
-
-  /* How long the player is still in a bed, in milliseconds, or 0. */
-  function myStay() {
-    var s = state();
-    var until = s && s.player ? s.player.hospitalUntil || 0 : 0;
-    return until > Date.now() ? until - Date.now() : 0;
   }
 
   function clock(ms) {
@@ -10816,8 +10805,6 @@
     if (!list) return;
     var rows = patients(), html = "", cd = cooldown(), i, mine = myStay();
     var box = panel();
-    // A ward with nobody in it is nothing at all - unless the player is in one
-    // of the beds, which is the case this page used to have no answer for.
     if (box) box.style.display = rows.length || mine ? "" : "none";
     if (mine) {
       html += '<div class="row is-me"><div class="row-main">' +
@@ -10842,9 +10829,6 @@
     list.innerHTML = html;
   }
 
-  /* The street's own explanation. Four Attack buttons go grey with no reason
-     printed anywhere; this is the reason, on whatever page the player is
-     looking at, counting down with the ward's own clock. */
   function note(mine) {
     var node = document.getElementById("rift-hospital-note");
     var host = document.querySelector(".content");
