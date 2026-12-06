@@ -9907,7 +9907,47 @@
       // supported, which is a wider page, not a broken one.
       ".rf-body:has(.rg-mates){grid-template-columns:1fr;}",
       ".rf-duel:has(> .rf-mid){grid-template-columns:1fr auto 1fr;}",
-      ".rf-duel > .rf-mid{flex-direction:column;justify-content:center;padding:0 2px;}"
+      ".rf-duel > .rf-mid{flex-direction:column;justify-content:center;padding:0 2px;}",
+      // A laptop window is 700-800px of screen, and the fight has to be one
+      // screen: the lane boxes you swing, both life bars, the log and the call
+      // button all at once, with nothing below the fold. Under 860px the
+      // instruction paragraph goes, the log keeps four lines instead of seven
+      // and the gear boxes lose their air, which is about 250px back.
+      "@media (max-height:860px) and (min-width:900px){",
+      // One screen, no scrolling to reach the fight: the frame is the viewport,
+      // the two halves take what is left between the bar and the log, and each
+      // fighter's name, life bar and level stick to the top of that window so
+      // they are still there while the lanes scroll under them.
+      "  .rf-backdrop{overflow:hidden;}",
+      "  .rf-shell{height:100%;display:flex;flex-direction:column;min-height:0;}",
+      "  .rf-duel{flex:1 1 auto;min-height:0;overflow:auto;align-content:start;}",
+      "  .rf-side{overflow:visible;}",
+      "  .rf-namebar{position:sticky;top:0;z-index:3;}",
+      "  .rf-foot{flex:0 0 auto;}",
+      "  .rf-duel{box-shadow:inset 0 -16px 16px -12px rgba(11,13,18,.95);}",
+      "  .rf-head{padding:4px 8px;}",
+      "  .rf-hint{display:none;}",
+      "  .rf-duel{padding:4px;gap:4px;}",
+      "  .rf-body{padding:4px;gap:4px;}",
+      "  .rf-gear{gap:4px;}",
+      "  .rf-gearbox{padding:1px 3px 3px;grid-template-rows:8px auto 1fr auto;}",
+      "  .rf-gearbox::before{height:8px;}",
+      "  .rf-gearbox-art svg,.rf-gearbox-art img{max-height:28px;}",
+      "  .rf-gearbox{grid-template-rows:8px auto 1fr auto;}",
+      "  .rf-armour-set .rf-item-art{width:16px;height:16px;}",
+      "  .rf-gearbox.is-compact .rf-gearbox-art{height:16px;}",
+      "  .rf-gearbox.is-compact .rf-gearbox-art svg,.rf-gearbox.is-compact .rf-gearbox-art img{",
+      "    width:16px;height:16px;}",
+      "  .rf-gearbox.is-compact{padding:1px 2px 2px;}",
+      "  .rf-stats{padding:0 4px 4px;}",
+      "  .rf-stat{padding:1px 2px;}",
+      "  .rf-stat .rf-eff{font-size:12px;}",
+      "  .rf-tally{min-height:26px;padding:1px 8px 3px;}",
+      "  .rf-tally b{font-size:22px;}",
+      "  .rf-foot{padding:0 4px 8px;gap:4px;}",
+      "  .rf-rows{max-height:104px;min-height:72px;}",
+      "  .rf-call{padding:6px;gap:4px;}",
+      "}"
     ].join("\n");
     document.head.appendChild(s);
   }
@@ -10136,9 +10176,21 @@
     return true;
   }
 
+  /* Nothing is allowed to leave a finished fight on screen: every card goes,
+     whatever else fails on the way out. */
+  function dismissResult() {
+    var cards = document.querySelectorAll(".rf-result"), i;
+    for (i = 0; i < cards.length; i++) {
+      if (cards[i].parentNode) cards[i].parentNode.removeChild(cards[i]);
+    }
+  }
+
   function close() {
     stopCover();
-    if (window.__riftGroup) window.__riftGroup.withdraw();
+    dismissResult();
+    if (window.__riftGroup && window.__riftGroup.withdraw) {
+      try { window.__riftGroup.withdraw(); } catch (e) {}
+    }
     if (timer) { clearTimeout(timer); timer = null; }
     document.removeEventListener("keydown", onKey, true);
     window.removeEventListener("resize", matchHalves);
@@ -10167,7 +10219,10 @@
     var what = b.getAttribute("data-rf");
     // While the fight is live the X and Flee both take the roll: shutting the
     // screen is what walking away means, and walking away is no longer certain.
-    if (what === "flee" || what === "close") { if (phase === "live") fleeNow(); else close(); }
+    // A finished fight always closes: the card is the page's own way out and
+    // must not depend on the phase the last round happened to leave behind.
+    if (what === "close" && el(".rf-result", backdrop)) close();
+    else if (what === "flee" || what === "close") { if (phase === "live") fleeNow(); else close(); }
     else if (what === "fight") fight();
   }
 
@@ -10593,6 +10648,9 @@
     if (result.respect) facts.push(["Respect", "+" + num(result.respect)]);
     if (result.item) facts.push(["Loot", fightApi().itemName(result.item)]);
     if (result.hospitalMs) facts.push(["Hospital", window.__rift.when(result.hospitalMs)]);
+    // One card at a time: a second settle of a fight that is already over
+    // repaints the card it has instead of stacking another on top of it.
+    dismissResult();
     var shellPage = el(".rf-shell", backdrop) || backdrop;
     var wrap = document.createElement("div");
     wrap.className = "rf-result";
@@ -10605,6 +10663,19 @@
       }).join("") + "</dl>" +
       '<button class="btn btn-primary btn-lg btn-full" type="button" data-rf="close">Continue</button>';
     wrap.appendChild(box);
+    // The card owns its own exit. Dismissal used to hang on the single
+    // delegated handler on the backdrop, which reads the fight's transient
+    // phase first: a click that landed while the phase still read "live" sent
+    // a flee at a fight that was already over, and the full-screen card stayed
+    // put with every button behind it unreachable. Now the button removes the
+    // card and the screen itself, whatever the phase says.
+    wrap.addEventListener("click", function (e) {
+      var b = e.target && e.target.closest ? e.target.closest('[data-rf="close"]') : null;
+      if (!b) return;
+      e.preventDefault();
+      e.stopPropagation();
+      close();
+    }, true);
     shellPage.appendChild(wrap);
     // What the fight was worth, on the bars at the foot of each half.
     var won = el('.rf-side.is-me [data-rf="won"]', shell);
@@ -10717,6 +10788,13 @@
     return node;
   }
 
+  /* How long the player is still in a bed, in milliseconds, or 0. */
+  function myStay() {
+    var s = state();
+    var until = s && s.player ? s.player.hospitalUntil || 0 : 0;
+    return until > Date.now() ? until - Date.now() : 0;
+  }
+
   function clock(ms) {
     var total = Math.max(0, Math.ceil(ms / 1000)), m = Math.floor(total / 60), sec = total % 60;
     return m + ":" + (sec < 10 ? "0" : "") + sec;
@@ -10736,10 +10814,20 @@
     if (!panel()) h.appendChild(build());
     var list = document.getElementById("rift-ward-list");
     if (!list) return;
-    var rows = patients(), html = "", cd = cooldown(), i;
+    var rows = patients(), html = "", cd = cooldown(), i, mine = myStay();
     var box = panel();
-    // A ward with nobody in it is nothing at all: the page shows patients only.
-    if (box) box.style.display = rows.length ? "" : "none";
+    // A ward with nobody in it is nothing at all - unless the player is in one
+    // of the beds, which is the case this page used to have no answer for.
+    if (box) box.style.display = rows.length || mine ? "" : "none";
+    if (mine) {
+      html += '<div class="row is-me"><div class="row-main">' +
+        '<div class="row-title">You <span class="small muted">in a bed</span></div>' +
+        '<div class="row-meta"><span>Out in ' + esc(span(mine)) + '</span>' +
+        '<span class="small muted">' + esc(clock(mine)) + '</span></div>' +
+        '</div><div class="row-side">' +
+        '<button class="btn btn-sm" type="button" disabled>Resting</button>' +
+        '</div></div>';
+    }
     for (i = 0; i < rows.length; i++) {
       html += '<div class="row"><div class="row-main">' +
         '<div class="row-title">' + esc(rows[i].name) +
@@ -10752,6 +10840,30 @@
         '</div></div>';
     }
     list.innerHTML = html;
+  }
+
+  /* The street's own explanation. Four Attack buttons go grey with no reason
+     printed anywhere; this is the reason, on whatever page the player is
+     looking at, counting down with the ward's own clock. */
+  function note(mine) {
+    var node = document.getElementById("rift-hospital-note");
+    var host = document.querySelector(".content");
+    if (!mine || !host) {
+      if (node && node.parentNode) node.parentNode.removeChild(node);
+      return;
+    }
+    if (!node) {
+      node = document.createElement("div");
+      node.className = "panel";
+      node.id = "rift-hospital-note";
+      node.innerHTML = '<div class="panel-body"><p class="small" style="margin:0">' +
+        '<b>In hospital</b> <span id="rift-hospital-left"></span>' +
+        ' <span class="muted">- attacks, training and travel are closed until you are out.</span>' +
+        '</p></div>';
+      host.insertBefore(node, host.firstChild);
+    }
+    var left = document.getElementById("rift-hospital-left");
+    if (left) left.textContent = span(mine) + " (" + clock(mine) + ")";
   }
 
   function closePopup() {
@@ -10852,6 +10964,8 @@
     }, true);
     setInterval(function () {
       dressPage();
+      var mine = myStay();
+      note(mine);
       if (!host()) return;
       mount();
       paint();
