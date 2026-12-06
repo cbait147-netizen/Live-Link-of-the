@@ -4,5 +4,8 @@ server.pid
 install.log
 dist/
 .venv-cut/
+.env
+.env.local
 artifacts/city-shard-*.json
 artifacts/city-shard-*.log
+.wrangler/

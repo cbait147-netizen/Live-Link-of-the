@@ -1,0 +1,2476 @@
+{
+ "summary": {
+  "generated": "2026-12-04T21:15:25.502Z",
+  "model": {
+   "players": 100,
+   "playsPerPlayer": 100,
+   "minutesPerPlay": 4,
+   "hours": 6.666666666666667,
+   "seed": 1,
+   "engine": "shim.js"
+  },
+  "totals": {
+   "minted": 938687,
+   "burned": 151504,
+   "netCreated": 787183,
+   "wealth": 1029998,
+   "cashHeld": 924719,
+   "playersInJail": 0
+  },
+  "earned": {
+   "min": 1229,
+   "max": 22963,
+   "mean": 7190,
+   "median": 6851,
+   "p10": 2249,
+   "p90": 13517,
+   "total": 718998
+  },
+  "worth": {
+   "min": 4339,
+   "max": 26073,
+   "mean": 10300,
+   "median": 9961,
+   "p10": 5359,
+   "p90": 16627,
+   "total": 1029998
+  },
+  "faucets": {
+   "crime": 674583,
+   "mission": 150000,
+   "work": 112464,
+   "mug": 1640
+  },
+  "richest": {
+   "name": "Player 58",
+   "profile": "balanced",
+   "netWorth": 26073,
+   "earned": 22963,
+   "cash": 24832
+  },
+  "poorest": {
+   "name": "Player 30",
+   "profile": "criminal",
+   "netWorth": 4339,
+   "earned": 1229,
+   "cash": 3720
+  },
+  "bestEarner": {
+   "name": "Player 58",
+   "profile": "balanced",
+   "earned": 22963,
+   "netWorth": 26073
+  },
+  "worstEarner": {
+   "name": "Player 30",
+   "profile": "criminal",
+   "earned": 1229,
+   "netWorth": 4339
+  },
+  "byProfile": {
+   "criminal": {
+    "n": 46,
+    "earned": 348267,
+    "worth": 491327,
+    "meanEarned": 7571,
+    "meanWorth": 10681
+   },
+   "worker": {
+    "n": 35,
+    "earned": 218916,
+    "worth": 327766,
+    "meanEarned": 6255,
+    "meanWorth": 9365
+   },
+   "balanced": {
+    "n": 19,
+    "earned": 151815,
+    "worth": 210905,
+    "meanEarned": 7990,
+    "meanWorth": 11100
+   }
+  }
+ },
+ "rows": [
+  {
+   "profile": "criminal",
+   "level": 1,
+   "actions": 20,
+   "startWealth": 3110,
+   "cash": 4785,
+   "bank": 0,
+   "items": 619,
+   "netWorth": 5404,
+   "earned": 2294,
+   "minted": 2728,
+   "burned": 443,
+   "faucets": {
+    "crime": 1228,
+    "mission": 1500
+   },
+   "sinks": {
+    "bail": 320,
+    "fence": 123
+   },
+   "servedMinutes": 22,
+   "jail": false
+  },
+  {
+   "profile": "worker",
+   "level": 2,
+   "actions": 274,
+   "startWealth": 3110,
+   "cash": 13240,
+   "bank": 0,
+   "items": 566,
+   "netWorth": 13806,
+   "earned": 10696,
+   "minted": 16956,
+   "burned": 4368,
+   "faucets": {
+    "work": 1848,
+    "crime": 13465,
+    "mission": 1500,
+    "mug": 143
+   },
+   "sinks": {
+    "fence": 1272,
+    "mugged": 3096
+   },
+   "servedMinutes": 46,
+   "jail": false
+  },
+  {
+   "profile": "criminal",
+   "level": 2,
+   "actions": 28,
+   "startWealth": 3110,
+   "cash": 11893,
+   "bank": 0,
+   "items": 611,
+   "netWorth": 12504,
+   "earned": 9394,
+   "minted": 10938,
+   "burned": 1545,
+   "faucets": {
+    "crime": 9438,
+    "mission": 1500
+   },
+   "sinks": {
+    "fence": 945,
+    "bail": 600
+   },
+   "servedMinutes": 2,
+   "jail": false
+  },
+  {
+   "profile": "balanced",
+   "level": 2,
+   "actions": 40,
+   "startWealth": 3110,
+   "cash": 9064,
+   "bank": 0,
+   "items": 1388,
+   "netWorth": 10452,
+   "earned": 7342,
+   "minted": 8320,
+   "burned": 1228,
+   "faucets": {
+    "crime": 6292,
+    "mission": 1500,
+    "work": 528
+   },
+   "sinks": {
+    "fence": 628,
+    "bail": 600
+   },
+   "servedMinutes": 130,
+   "jail": false
+  },
+  {
+   "profile": "balanced",
+   "level": 2,
+   "actions": 21,
+   "startWealth": 3110,
+   "cash": 6178,
+   "bank": 0,
+   "items": 614,
+   "netWorth": 6792,
+   "earned": 3682,
+   "minted": 4465,
+   "burned": 787,
+   "faucets": {
+    "crime": 2965,
+    "mission": 1500
+   },
+   "sinks": {
+    "fence": 247,
+    "bail": 540
+   },
+   "servedMinutes": 134,
+   "jail": false
+  },
+  {
+   "profile": "worker",
+   "level": 1,
+   "actions": 39,
+   "startWealth": 3110,
+   "cash": 5173,
+   "bank": 0,
+   "items": 613,
+   "netWorth": 5786,
+   "earned": 2676,
+   "minted": 5271,
+   "burned": 486,
+   "faucets": {
+    "work": 2112,
+    "crime": 1659,
+    "mission": 1500
+   },
+   "sinks": {
+    "bail": 320,
+    "fence": 166
+   },
+   "servedMinutes": 42,
+   "jail": false
+  },
+  {
+   "profile": "criminal",
+   "level": 2,
+   "actions": 38,
+   "startWealth": 3110,
+   "cash": 13466,
+   "bank": 0,
+   "items": 617,
+   "netWorth": 14083,
+   "earned": 10973,
+   "minted": 13401,
+   "burned": 1775,
+   "faucets": {
+    "crime": 11241,
+    "mission": 1500,
+    "work": 660
+   },
+   "sinks": {
+    "fence": 1035,
+    "bail": 740
+   },
+   "servedMinutes": 50,
+   "jail": false
+  },
+  {
+   "profile": "criminal",
+   "level": 2,
+   "actions": 25,
+   "startWealth": 3110,
+   "cash": 10404,
+   "bank": 0,
+   "items": 634,
+   "netWorth": 11038,
+   "earned": 7928,
+   "minted": 9038,
+   "burned": 1134,
+   "faucets": {
+    "crime": 7538,
+    "mission": 1500
+   },
+   "sinks": {
+    "bail": 380,
+    "fence": 754
+   },
+   "servedMinutes": 154,
+   "jail": false
+  },
+  {
+   "profile": "criminal",
+   "level": 1,
+   "actions": 21,
+   "startWealth": 3110,
+   "cash": 6111,
+   "bank": 0,
+   "items": 623,
+   "netWorth": 6734,
+   "earned": 3624,
+   "minted": 4290,
+   "burned": 679,
+   "faucets": {
+    "crime": 2790,
+    "mission": 1500
+   },
+   "sinks": {
+    "fence": 279,
+    "bail": 400
+   },
+   "servedMinutes": 14,
+   "jail": false
+  },
+  {
+   "profile": "balanced",
+   "level": 1,
+   "actions": 27,
+   "startWealth": 3110,
+   "cash": 6469,
+   "bank": 0,
+   "items": 614,
+   "netWorth": 7083,
+   "earned": 3973,
+   "minted": 4688,
+   "burned": 719,
+   "faucets": {
+    "crime": 3188,
+    "mission": 1500
+   },
+   "sinks": {
+    "bail": 400,
+    "fence": 319
+   },
+   "servedMinutes": 18,
+   "jail": false
+  },
+  {
+   "profile": "criminal",
+   "level": 2,
+   "actions": 46,
+   "startWealth": 3110,
+   "cash": 11219,
+   "bank": 0,
+   "items": 2119,
+   "netWorth": 13338,
+   "earned": 10228,
+   "minted": 11707,
+   "burned": 1536,
+   "faucets": {
+    "crime": 8755,
+    "mission": 1500,
+    "work": 1452
+   },
+   "sinks": {
+    "bail": 660,
+    "fence": 876
+   },
+   "servedMinutes": 78,
+   "jail": false
+  },
+  {
+   "profile": "criminal",
+   "level": 2,
+   "actions": 30,
+   "startWealth": 3110,
+   "cash": 16454,
+   "bank": 0,
+   "items": 1693,
+   "netWorth": 18147,
+   "earned": 15037,
+   "minted": 16450,
+   "burned": 2496,
+   "faucets": {
+    "crime": 14950,
+    "mission": 1500
+   },
+   "sinks": {
+    "fence": 1496,
+    "bail": 1000
+   },
+   "servedMinutes": 106,
+   "jail": false
+  },
+  {
+   "profile": "worker",
+   "level": 2,
+   "actions": 193,
+   "startWealth": 3110,
+   "cash": 6576,
+   "bank": 0,
+   "items": 577,
+   "netWorth": 7153,
+   "earned": 4043,
+   "minted": 7875,
+   "burned": 1687,
+   "faucets": {
+    "work": 2112,
+    "crime": 4263,
+    "mission": 1500
+   },
+   "sinks": {
+    "bail": 100,
+    "fence": 426,
+    "mugged": 1161
+   },
+   "servedMinutes": 110,
+   "jail": false
+  },
+  {
+   "profile": "criminal",
+   "level": 1,
+   "actions": 20,
+   "startWealth": 3110,
+   "cash": 4497,
+   "bank": 0,
+   "items": 611,
+   "netWorth": 5108,
+   "earned": 1998,
+   "minted": 2275,
+   "burned": 278,
+   "faucets": {
+    "crime": 775,
+    "mission": 1500
+   },
+   "sinks": {
+    "bail": 200,
+    "fence": 78
+   },
+   "servedMinutes": 34,
+   "jail": false
+  },
+  {
+   "profile": "worker",
+   "level": 2,
+   "actions": 144,
+   "startWealth": 3110,
+   "cash": 8981,
+   "bank": 0,
+   "items": 1584,
+   "netWorth": 10565,
+   "earned": 7455,
+   "minted": 10752,
+   "burned": 2423,
+   "faucets": {
+    "work": 1848,
+    "crime": 7368,
+    "mission": 1500,
+    "mug": 36
+   },
+   "sinks": {
+    "bail": 100,
+    "fence": 738,
+    "mugged": 1585
+   },
+   "servedMinutes": 66,
+   "jail": false
+  },
+  {
+   "profile": "worker",
+   "level": 2,
+   "actions": 49,
+   "startWealth": 3110,
+   "cash": 11107,
+   "bank": 0,
+   "items": 917,
+   "netWorth": 12024,
+   "earned": 8914,
+   "minted": 12507,
+   "burned": 1524,
+   "faucets": {
+    "work": 2376,
+    "crime": 8631,
+    "mission": 1500
+   },
+   "sinks": {
+    "fence": 864,
+    "bail": 660
+   },
+   "servedMinutes": 154,
+   "jail": false
+  },
+  {
+   "profile": "criminal",
+   "level": 1,
+   "actions": 21,
+   "startWealth": 3110,
+   "cash": 5741,
+   "bank": 0,
+   "items": 890,
+   "netWorth": 6631,
+   "earned": 3521,
+   "minted": 3870,
+   "burned": 629,
+   "faucets": {
+    "crime": 2370,
+    "mission": 1500
+   },
+   "sinks": {
+    "bail": 440,
+    "fence": 189
+   },
+   "servedMinutes": 10,
+   "jail": false
+  },
+  {
+   "profile": "worker",
+   "level": 2,
+   "actions": 49,
+   "startWealth": 3110,
+   "cash": 6769,
+   "bank": 0,
+   "items": 606,
+   "netWorth": 7375,
+   "earned": 4265,
+   "minted": 7037,
+   "burned": 656,
+   "faucets": {
+    "work": 2112,
+    "crime": 3425,
+    "mission": 1500
+   },
+   "sinks": {
+    "bail": 360,
+    "fence": 296
+   },
+   "servedMinutes": 106,
+   "jail": false
+  },
+  {
+   "profile": "criminal",
+   "level": 1,
+   "actions": 20,
+   "startWealth": 3110,
+   "cash": 4457,
+   "bank": 0,
+   "items": 635,
+   "netWorth": 5092,
+   "earned": 1982,
+   "minted": 2363,
+   "burned": 406,
+   "faucets": {
+    "crime": 863,
+    "mission": 1500
+   },
+   "sinks": {
+    "bail": 320,
+    "fence": 86
+   },
+   "servedMinutes": 22,
+   "jail": false
+  },
+  {
+   "profile": "criminal",
+   "level": 1,
+   "actions": 24,
+   "startWealth": 3110,
+   "cash": 4855,
+   "bank": 0,
+   "items": 611,
+   "netWorth": 5466,
+   "earned": 2356,
+   "minted": 2983,
+   "burned": 628,
+   "faucets": {
+    "crime": 1483,
+    "mission": 1500
+   },
+   "sinks": {
+    "fence": 148,
+    "bail": 480
+   },
+   "servedMinutes": 10,
+   "jail": false
+  },
+  {
+   "profile": "worker",
+   "level": 2,
+   "actions": 48,
+   "startWealth": 3110,
+   "cash": 10259,
+   "bank": 0,
+   "items": 1334,
+   "netWorth": 11593,
+   "earned": 8483,
+   "minted": 10922,
+   "burned": 1051,
+   "faucets": {
+    "work": 2112,
+    "crime": 7310,
+    "mission": 1500
+   },
+   "sinks": {
+    "bail": 320,
+    "fence": 731
+   },
+   "servedMinutes": 110,
+   "jail": false
+  },
+  {
+   "profile": "worker",
+   "level": 2,
+   "actions": 53,
+   "startWealth": 3110,
+   "cash": 7235,
+   "bank": 0,
+   "items": 876,
+   "netWorth": 8111,
+   "earned": 5001,
+   "minted": 8158,
+   "burned": 915,
+   "faucets": {
+    "work": 2508,
+    "crime": 4150,
+    "mission": 1500
+   },
+   "sinks": {
+    "fence": 415,
+    "bail": 500
+   },
+   "servedMinutes": 174,
+   "jail": false
+  },
+  {
+   "profile": "worker",
+   "level": 1,
+   "actions": 39,
+   "startWealth": 3110,
+   "cash": 6024,
+   "bank": 0,
+   "items": 609,
+   "netWorth": 6633,
+   "earned": 3523,
+   "minted": 6396,
+   "burned": 892,
+   "faucets": {
+    "work": 1980,
+    "crime": 2916,
+    "mission": 1500
+   },
+   "sinks": {
+    "fence": 292,
+    "bail": 600
+   },
+   "servedMinutes": 14,
+   "jail": false
+  },
+  {
+   "profile": "criminal",
+   "level": 2,
+   "actions": 24,
+   "startWealth": 3110,
+   "cash": 8459,
+   "bank": 0,
+   "items": 1672,
+   "netWorth": 10131,
+   "earned": 7021,
+   "minted": 6938,
+   "burned": 979,
+   "faucets": {
+    "crime": 5438,
+    "mission": 1500
+   },
+   "sinks": {
+    "fence": 499,
+    "bail": 480
+   },
+   "servedMinutes": 70,
+   "jail": false
+  },
+  {
+   "profile": "criminal",
+   "level": 2,
+   "actions": 67,
+   "startWealth": 3110,
+   "cash": 14927,
+   "bank": 0,
+   "items": 2756,
+   "netWorth": 17683,
+   "earned": 14573,
+   "minted": 17128,
+   "burned": 2061,
+   "faucets": {
+    "crime": 12988,
+    "mission": 1500,
+    "work": 2640
+   },
+   "sinks": {
+    "fence": 1221,
+    "bail": 840
+   },
+   "servedMinutes": 0,
+   "jail": false
+  },
+  {
+   "profile": "criminal",
+   "level": 2,
+   "actions": 30,
+   "startWealth": 3110,
+   "cash": 12644,
+   "bank": 0,
+   "items": 634,
+   "netWorth": 13278,
+   "earned": 10168,
+   "minted": 11883,
+   "burned": 1739,
+   "faucets": {
+    "crime": 10383,
+    "mission": 1500
+   },
+   "sinks": {
+    "fence": 1039,
+    "bail": 700
+   },
+   "servedMinutes": 134,
+   "jail": false
+  },
+  {
+   "profile": "worker",
+   "level": 1,
+   "actions": 39,
+   "startWealth": 3110,
+   "cash": 4465,
+   "bank": 0,
+   "items": 615,
+   "netWorth": 5080,
+   "earned": 1970,
+   "minted": 4484,
+   "burned": 407,
+   "faucets": {
+    "work": 2112,
+    "crime": 872,
+    "mission": 1500
+   },
+   "sinks": {
+    "bail": 320,
+    "fence": 87
+   },
+   "servedMinutes": 42,
+   "jail": false
+  },
+  {
+   "profile": "worker",
+   "level": 2,
+   "actions": 47,
+   "startWealth": 3110,
+   "cash": 6209,
+   "bank": 0,
+   "items": 597,
+   "netWorth": 6806,
+   "earned": 3696,
+   "minted": 6600,
+   "burned": 779,
+   "faucets": {
+    "work": 2112,
+    "crime": 2988,
+    "mission": 1500
+   },
+   "sinks": {
+    "fence": 299,
+    "bail": 480
+   },
+   "servedMinutes": 94,
+   "jail": false
+  },
+  {
+   "profile": "criminal",
+   "level": 2,
+   "actions": 29,
+   "startWealth": 3110,
+   "cash": 6637,
+   "bank": 0,
+   "items": 2039,
+   "netWorth": 8676,
+   "earned": 5566,
+   "minted": 5475,
+   "burned": 1338,
+   "faucets": {
+    "crime": 3975,
+    "mission": 1500
+   },
+   "sinks": {
+    "fence": 398,
+    "bail": 940
+   },
+   "servedMinutes": 174,
+   "jail": false
+  },
+  {
+   "profile": "criminal",
+   "level": 1,
+   "actions": 20,
+   "startWealth": 3110,
+   "cash": 3720,
+   "bank": 0,
+   "items": 619,
+   "netWorth": 4339,
+   "earned": 1229,
+   "minted": 1500,
+   "burned": 280,
+   "faucets": {
+    "mission": 1500
+   },
+   "sinks": {
+    "bail": 280
+   },
+   "servedMinutes": 26,
+   "jail": false
+  },
+  {
+   "profile": "criminal",
+   "level": 2,
+   "actions": 28,
+   "startWealth": 3110,
+   "cash": 9102,
+   "bank": 0,
+   "items": 1332,
+   "netWorth": 10434,
+   "earned": 7324,
+   "minted": 7947,
+   "burned": 1345,
+   "faucets": {
+    "crime": 6447,
+    "mission": 1500
+   },
+   "sinks": {
+    "fence": 645,
+    "bail": 700
+   },
+   "servedMinutes": 134,
+   "jail": false
+  },
+  {
+   "profile": "worker",
+   "level": 2,
+   "actions": 50,
+   "startWealth": 3110,
+   "cash": 10096,
+   "bank": 0,
+   "items": 1728,
+   "netWorth": 11824,
+   "earned": 8714,
+   "minted": 10830,
+   "burned": 1122,
+   "faucets": {
+    "work": 2112,
+    "crime": 7218,
+    "mission": 1500
+   },
+   "sinks": {
+    "fence": 722,
+    "bail": 400
+   },
+   "servedMinutes": 102,
+   "jail": false
+  },
+  {
+   "profile": "criminal",
+   "level": 2,
+   "actions": 35,
+   "startWealth": 3110,
+   "cash": 10222,
+   "bank": 0,
+   "items": 606,
+   "netWorth": 10828,
+   "earned": 7718,
+   "minted": 10228,
+   "burned": 1846,
+   "faucets": {
+    "crime": 8068,
+    "mission": 1500,
+    "work": 660
+   },
+   "sinks": {
+    "fence": 806,
+    "bail": 1040
+   },
+   "servedMinutes": 142,
+   "jail": false
+  },
+  {
+   "profile": "criminal",
+   "level": 1,
+   "actions": 24,
+   "startWealth": 3110,
+   "cash": 5541,
+   "bank": 0,
+   "items": 611,
+   "netWorth": 6152,
+   "earned": 3042,
+   "minted": 3692,
+   "burned": 651,
+   "faucets": {
+    "crime": 2192,
+    "mission": 1500
+   },
+   "sinks": {
+    "fence": 171,
+    "bail": 480
+   },
+   "servedMinutes": 10,
+   "jail": false
+  },
+  {
+   "profile": "criminal",
+   "level": 1,
+   "actions": 20,
+   "startWealth": 3110,
+   "cash": 4581,
+   "bank": 0,
+   "items": 613,
+   "netWorth": 5194,
+   "earned": 2084,
+   "minted": 2546,
+   "burned": 465,
+   "faucets": {
+    "crime": 1046,
+    "mission": 1500
+   },
+   "sinks": {
+    "fence": 105,
+    "bail": 360
+   },
+   "servedMinutes": 18,
+   "jail": false
+  },
+  {
+   "profile": "balanced",
+   "level": 2,
+   "actions": 28,
+   "startWealth": 3110,
+   "cash": 6849,
+   "bank": 0,
+   "items": 614,
+   "netWorth": 7463,
+   "earned": 4353,
+   "minted": 5178,
+   "burned": 829,
+   "faucets": {
+    "crime": 3678,
+    "mission": 1500
+   },
+   "sinks": {
+    "bail": 460,
+    "fence": 369
+   },
+   "servedMinutes": 150,
+   "jail": false
+  },
+  {
+   "profile": "worker",
+   "level": 1,
+   "actions": 44,
+   "startWealth": 3110,
+   "cash": 5322,
+   "bank": 0,
+   "items": 1699,
+   "netWorth": 7021,
+   "earned": 3911,
+   "minted": 5436,
+   "burned": 502,
+   "faucets": {
+    "work": 2112,
+    "crime": 1824,
+    "mission": 1500
+   },
+   "sinks": {
+    "bail": 320,
+    "fence": 182
+   },
+   "servedMinutes": 46,
+   "jail": false
+  },
+  {
+   "profile": "criminal",
+   "level": 2,
+   "actions": 36,
+   "startWealth": 3110,
+   "cash": 8245,
+   "bank": 0,
+   "items": 2027,
+   "netWorth": 10272,
+   "earned": 7162,
+   "minted": 7267,
+   "burned": 1126,
+   "faucets": {
+    "crime": 5371,
+    "mission": 1500,
+    "work": 396
+   },
+   "sinks": {
+    "fence": 486,
+    "bail": 640
+   },
+   "servedMinutes": 114,
+   "jail": false
+  },
+  {
+   "profile": "worker",
+   "level": 2,
+   "actions": 47,
+   "startWealth": 3110,
+   "cash": 9950,
+   "bank": 0,
+   "items": 610,
+   "netWorth": 10560,
+   "earned": 7450,
+   "minted": 10570,
+   "burned": 1008,
+   "faucets": {
+    "work": 2112,
+    "crime": 6958,
+    "mission": 1500
+   },
+   "sinks": {
+    "bail": 360,
+    "fence": 648
+   },
+   "servedMinutes": 46,
+   "jail": false
+  },
+  {
+   "profile": "criminal",
+   "level": 2,
+   "actions": 64,
+   "startWealth": 3110,
+   "cash": 12188,
+   "bank": 0,
+   "items": 603,
+   "netWorth": 12791,
+   "earned": 9681,
+   "minted": 13214,
+   "burned": 1282,
+   "faucets": {
+    "crime": 9470,
+    "mission": 1500,
+    "work": 2244
+   },
+   "sinks": {
+    "fence": 802,
+    "bail": 480
+   },
+   "servedMinutes": 28,
+   "jail": false
+  },
+  {
+   "profile": "criminal",
+   "level": 2,
+   "actions": 56,
+   "startWealth": 3110,
+   "cash": 9585,
+   "bank": 0,
+   "items": 848,
+   "netWorth": 10433,
+   "earned": 7323,
+   "minted": 9753,
+   "burned": 1084,
+   "faucets": {
+    "crime": 6669,
+    "mission": 1500,
+    "work": 1584
+   },
+   "sinks": {
+    "bail": 580,
+    "fence": 504
+   },
+   "servedMinutes": 102,
+   "jail": false
+  },
+  {
+   "profile": "worker",
+   "level": 2,
+   "actions": 145,
+   "startWealth": 3110,
+   "cash": 10403,
+   "bank": 0,
+   "items": 1262,
+   "netWorth": 11665,
+   "earned": 8555,
+   "minted": 12824,
+   "burned": 3073,
+   "faucets": {
+    "work": 1848,
+    "crime": 9377,
+    "mission": 1500,
+    "mug": 99
+   },
+   "sinks": {
+    "fence": 937,
+    "bail": 300,
+    "mugged": 1836
+   },
+   "servedMinutes": 46,
+   "jail": false
+  },
+  {
+   "profile": "worker",
+   "level": 1,
+   "actions": 44,
+   "startWealth": 3110,
+   "cash": 6030,
+   "bank": 0,
+   "items": 605,
+   "netWorth": 6635,
+   "earned": 3525,
+   "minted": 6172,
+   "burned": 530,
+   "faucets": {
+    "work": 2112,
+    "crime": 2560,
+    "mission": 1500
+   },
+   "sinks": {
+    "bail": 320,
+    "fence": 210
+   },
+   "servedMinutes": 46,
+   "jail": false
+  },
+  {
+   "profile": "criminal",
+   "level": 1,
+   "actions": 24,
+   "startWealth": 3110,
+   "cash": 5822,
+   "bank": 0,
+   "items": 606,
+   "netWorth": 6428,
+   "earned": 3318,
+   "minted": 3969,
+   "burned": 647,
+   "faucets": {
+    "crime": 2469,
+    "mission": 1500
+   },
+   "sinks": {
+    "bail": 400,
+    "fence": 247
+   },
+   "servedMinutes": 18,
+   "jail": false
+  },
+  {
+   "profile": "criminal",
+   "level": 2,
+   "actions": 48,
+   "startWealth": 3110,
+   "cash": 13432,
+   "bank": 0,
+   "items": 873,
+   "netWorth": 14305,
+   "earned": 11195,
+   "minted": 14144,
+   "burned": 1892,
+   "faucets": {
+    "crime": 11324,
+    "mission": 1500,
+    "work": 1320
+   },
+   "sinks": {
+    "fence": 1132,
+    "bail": 760
+   },
+   "servedMinutes": 74,
+   "jail": false
+  },
+  {
+   "profile": "worker",
+   "level": 1,
+   "actions": 35,
+   "startWealth": 3110,
+   "cash": 3800,
+   "bank": 0,
+   "items": 620,
+   "netWorth": 4420,
+   "earned": 1310,
+   "minted": 3612,
+   "burned": 200,
+   "faucets": {
+    "work": 2112,
+    "mission": 1500
+   },
+   "sinks": {
+    "bail": 200
+   },
+   "servedMinutes": 50,
+   "jail": false
+  },
+  {
+   "profile": "worker",
+   "level": 1,
+   "actions": 40,
+   "startWealth": 3110,
+   "cash": 5408,
+   "bank": 0,
+   "items": 602,
+   "netWorth": 6010,
+   "earned": 2900,
+   "minted": 5578,
+   "burned": 690,
+   "faucets": {
+    "work": 1980,
+    "crime": 2098,
+    "mission": 1500
+   },
+   "sinks": {
+    "fence": 210,
+    "bail": 480
+   },
+   "servedMinutes": 26,
+   "jail": false
+  },
+  {
+   "profile": "worker",
+   "level": 1,
+   "actions": 43,
+   "startWealth": 3110,
+   "cash": 4188,
+   "bank": 0,
+   "items": 619,
+   "netWorth": 4807,
+   "earned": 1697,
+   "minted": 4221,
+   "burned": 421,
+   "faucets": {
+    "work": 2112,
+    "crime": 609,
+    "mission": 1500
+   },
+   "sinks": {
+    "fence": 61,
+    "bail": 360
+   },
+   "servedMinutes": 42,
+   "jail": false
+  },
+  {
+   "profile": "criminal",
+   "level": 2,
+   "actions": 24,
+   "startWealth": 3110,
+   "cash": 6297,
+   "bank": 0,
+   "items": 1743,
+   "netWorth": 8040,
+   "earned": 4930,
+   "minted": 4652,
+   "burned": 855,
+   "faucets": {
+    "crime": 3152,
+    "mission": 1500
+   },
+   "sinks": {
+    "fence": 315,
+    "bail": 540
+   },
+   "servedMinutes": 138,
+   "jail": false
+  },
+  {
+   "profile": "balanced",
+   "level": 1,
+   "actions": 19,
+   "startWealth": 3110,
+   "cash": 5559,
+   "bank": 0,
+   "items": 613,
+   "netWorth": 6172,
+   "earned": 3062,
+   "minted": 3674,
+   "burned": 615,
+   "faucets": {
+    "mission": 1500,
+    "crime": 2174
+   },
+   "sinks": {
+    "bail": 440,
+    "fence": 175
+   },
+   "servedMinutes": 10,
+   "jail": false
+  },
+  {
+   "profile": "worker",
+   "level": 1,
+   "actions": 39,
+   "startWealth": 3110,
+   "cash": 5153,
+   "bank": 0,
+   "items": 893,
+   "netWorth": 6046,
+   "earned": 2936,
+   "minted": 5340,
+   "burned": 707,
+   "faucets": {
+    "work": 1980,
+    "crime": 1860,
+    "mission": 1500
+   },
+   "sinks": {
+    "fence": 187,
+    "bail": 520
+   },
+   "servedMinutes": 22,
+   "jail": false
+  },
+  {
+   "profile": "balanced",
+   "level": 2,
+   "actions": 38,
+   "startWealth": 3110,
+   "cash": 11335,
+   "bank": 0,
+   "items": 602,
+   "netWorth": 11937,
+   "earned": 8827,
+   "minted": 10975,
+   "burned": 1216,
+   "faucets": {
+    "crime": 8551,
+    "mission": 1500,
+    "work": 924
+   },
+   "sinks": {
+    "bail": 360,
+    "fence": 856
+   },
+   "servedMinutes": 4,
+   "jail": false
+  },
+  {
+   "profile": "criminal",
+   "level": 2,
+   "actions": 28,
+   "startWealth": 3110,
+   "cash": 7549,
+   "bank": 0,
+   "items": 642,
+   "netWorth": 8191,
+   "earned": 5081,
+   "minted": 5973,
+   "burned": 924,
+   "faucets": {
+    "crime": 4473,
+    "mission": 1500
+   },
+   "sinks": {
+    "fence": 404,
+    "bail": 520
+   },
+   "servedMinutes": 70,
+   "jail": false
+  },
+  {
+   "profile": "criminal",
+   "level": 2,
+   "actions": 39,
+   "startWealth": 3110,
+   "cash": 15036,
+   "bank": 0,
+   "items": 879,
+   "netWorth": 15915,
+   "earned": 12805,
+   "minted": 15089,
+   "burned": 1893,
+   "faucets": {
+    "crime": 12929,
+    "mission": 1500,
+    "work": 660
+   },
+   "sinks": {
+    "fence": 1293,
+    "bail": 600
+   },
+   "servedMinutes": 44,
+   "jail": false
+  },
+  {
+   "profile": "criminal",
+   "level": 1,
+   "actions": 23,
+   "startWealth": 3110,
+   "cash": 5791,
+   "bank": 0,
+   "items": 1681,
+   "netWorth": 7472,
+   "earned": 4362,
+   "minted": 3973,
+   "burned": 682,
+   "faucets": {
+    "crime": 2473,
+    "mission": 1500
+   },
+   "sinks": {
+    "fence": 202,
+    "bail": 480
+   },
+   "servedMinutes": 10,
+   "jail": false
+  },
+  {
+   "profile": "criminal",
+   "level": 1,
+   "actions": 19,
+   "startWealth": 3110,
+   "cash": 4801,
+   "bank": 0,
+   "items": 631,
+   "netWorth": 5432,
+   "earned": 2322,
+   "minted": 2612,
+   "burned": 311,
+   "faucets": {
+    "crime": 1112,
+    "mission": 1500
+   },
+   "sinks": {
+    "bail": 200,
+    "fence": 111
+   },
+   "servedMinutes": 34,
+   "jail": false
+  },
+  {
+   "profile": "balanced",
+   "level": 1,
+   "actions": 24,
+   "startWealth": 3110,
+   "cash": 4631,
+   "bank": 0,
+   "items": 1720,
+   "netWorth": 6351,
+   "earned": 3241,
+   "minted": 2512,
+   "burned": 381,
+   "faucets": {
+    "mission": 1500,
+    "crime": 1012
+   },
+   "sinks": {
+    "bail": 280,
+    "fence": 101
+   },
+   "servedMinutes": 26,
+   "jail": false
+  },
+  {
+   "profile": "balanced",
+   "level": 3,
+   "actions": 339,
+   "startWealth": 3110,
+   "cash": 24832,
+   "bank": 0,
+   "items": 1241,
+   "netWorth": 26073,
+   "earned": 22963,
+   "minted": 34617,
+   "burned": 10437,
+   "faucets": {
+    "crime": 30889,
+    "mission": 1500,
+    "work": 1848,
+    "mug": 380
+   },
+   "sinks": {
+    "fence": 2999,
+    "mugged": 7438
+   },
+   "servedMinutes": 150,
+   "jail": false
+  },
+  {
+   "profile": "criminal",
+   "level": 1,
+   "actions": 20,
+   "startWealth": 3110,
+   "cash": 4743,
+   "bank": 0,
+   "items": 616,
+   "netWorth": 5359,
+   "earned": 2249,
+   "minted": 2770,
+   "burned": 527,
+   "faucets": {
+    "crime": 1270,
+    "mission": 1500
+   },
+   "sinks": {
+    "fence": 127,
+    "bail": 400
+   },
+   "servedMinutes": 14,
+   "jail": false
+  },
+  {
+   "profile": "balanced",
+   "level": 1,
+   "actions": 35,
+   "startWealth": 3110,
+   "cash": 5483,
+   "bank": 0,
+   "items": 1030,
+   "netWorth": 6513,
+   "earned": 3403,
+   "minted": 3970,
+   "burned": 987,
+   "faucets": {
+    "crime": 2470,
+    "mission": 1500
+   },
+   "sinks": {
+    "fence": 247,
+    "bail": 740
+   },
+   "servedMinutes": 138,
+   "jail": false
+  },
+  {
+   "profile": "balanced",
+   "level": 1,
+   "actions": 21,
+   "startWealth": 3110,
+   "cash": 4379,
+   "bank": 0,
+   "items": 1336,
+   "netWorth": 5715,
+   "earned": 2605,
+   "minted": 2143,
+   "burned": 264,
+   "faucets": {
+    "crime": 643,
+    "mission": 1500
+   },
+   "sinks": {
+    "bail": 200,
+    "fence": 64
+   },
+   "servedMinutes": 34,
+   "jail": false
+  },
+  {
+   "profile": "balanced",
+   "level": 2,
+   "actions": 33,
+   "startWealth": 3110,
+   "cash": 7917,
+   "bank": 0,
+   "items": 621,
+   "netWorth": 8538,
+   "earned": 5428,
+   "minted": 6285,
+   "burned": 868,
+   "faucets": {
+    "crime": 4785,
+    "mission": 1500
+   },
+   "sinks": {
+    "fence": 388,
+    "bail": 480
+   },
+   "servedMinutes": 74,
+   "jail": false
+  },
+  {
+   "profile": "worker",
+   "level": 2,
+   "actions": 112,
+   "startWealth": 3110,
+   "cash": 13456,
+   "bank": 0,
+   "items": 1318,
+   "netWorth": 14774,
+   "earned": 11664,
+   "minted": 17606,
+   "burned": 4274,
+   "faucets": {
+    "work": 2376,
+    "crime": 13673,
+    "mission": 1500,
+    "mug": 57
+   },
+   "sinks": {
+    "fence": 1319,
+    "bail": 580,
+    "mugged": 2375
+   },
+   "servedMinutes": 0,
+   "jail": false
+  },
+  {
+   "profile": "worker",
+   "level": 1,
+   "actions": 43,
+   "startWealth": 3110,
+   "cash": 5181,
+   "bank": 0,
+   "items": 1019,
+   "netWorth": 6200,
+   "earned": 3090,
+   "minted": 5270,
+   "burned": 477,
+   "faucets": {
+    "work": 2112,
+    "crime": 1658,
+    "mission": 1500
+   },
+   "sinks": {
+    "fence": 117,
+    "bail": 360
+   },
+   "servedMinutes": 42,
+   "jail": false
+  },
+  {
+   "profile": "balanced",
+   "level": 2,
+   "actions": 171,
+   "startWealth": 3110,
+   "cash": 14845,
+   "bank": 0,
+   "items": 1983,
+   "netWorth": 16828,
+   "earned": 13718,
+   "minted": 18355,
+   "burned": 3898,
+   "faucets": {
+    "mission": 1500,
+    "crime": 14702,
+    "work": 2112,
+    "mug": 41
+   },
+   "sinks": {
+    "fence": 1353,
+    "bail": 560,
+    "mugged": 1985
+   },
+   "servedMinutes": 210,
+   "jail": false
+  },
+  {
+   "profile": "worker",
+   "level": 1,
+   "actions": 36,
+   "startWealth": 3110,
+   "cash": 4978,
+   "bank": 0,
+   "items": 1031,
+   "netWorth": 6009,
+   "earned": 2899,
+   "minted": 5144,
+   "burned": 686,
+   "faucets": {
+    "work": 1980,
+    "crime": 1664,
+    "mission": 1500
+   },
+   "sinks": {
+    "fence": 166,
+    "bail": 520
+   },
+   "servedMinutes": 18,
+   "jail": false
+  },
+  {
+   "profile": "balanced",
+   "level": 2,
+   "actions": 26,
+   "startWealth": 3110,
+   "cash": 10109,
+   "bank": 0,
+   "items": 877,
+   "netWorth": 10986,
+   "earned": 7876,
+   "minted": 9155,
+   "burned": 1546,
+   "faucets": {
+    "crime": 7655,
+    "mission": 1500
+   },
+   "sinks": {
+    "fence": 766,
+    "bail": 780
+   },
+   "servedMinutes": 126,
+   "jail": false
+  },
+  {
+   "profile": "criminal",
+   "level": 2,
+   "actions": 41,
+   "startWealth": 3110,
+   "cash": 14614,
+   "bank": 0,
+   "items": 2013,
+   "netWorth": 16627,
+   "earned": 13517,
+   "minted": 15144,
+   "burned": 1974,
+   "faucets": {
+    "crime": 12588,
+    "mission": 1500,
+    "work": 1056
+   },
+   "sinks": {
+    "fence": 1234,
+    "bail": 740
+   },
+   "servedMinutes": 82,
+   "jail": false
+  },
+  {
+   "profile": "balanced",
+   "level": 1,
+   "actions": 24,
+   "startWealth": 3110,
+   "cash": 3720,
+   "bank": 0,
+   "items": 627,
+   "netWorth": 4347,
+   "earned": 1237,
+   "minted": 1500,
+   "burned": 280,
+   "faucets": {
+    "mission": 1500
+   },
+   "sinks": {
+    "bail": 280
+   },
+   "servedMinutes": 26,
+   "jail": false
+  },
+  {
+   "profile": "criminal",
+   "level": 2,
+   "actions": 51,
+   "startWealth": 3110,
+   "cash": 13290,
+   "bank": 0,
+   "items": 607,
+   "netWorth": 13897,
+   "earned": 10787,
+   "minted": 14188,
+   "burned": 2078,
+   "faucets": {
+    "crime": 11368,
+    "mission": 1500,
+    "work": 1320
+   },
+   "sinks": {
+    "fence": 1138,
+    "bail": 940
+   },
+   "servedMinutes": 58,
+   "jail": false
+  },
+  {
+   "profile": "worker",
+   "level": 2,
+   "actions": 52,
+   "startWealth": 3110,
+   "cash": 16348,
+   "bank": 0,
+   "items": 604,
+   "netWorth": 16952,
+   "earned": 13842,
+   "minted": 17911,
+   "burned": 1951,
+   "faucets": {
+    "work": 2112,
+    "crime": 14299,
+    "mission": 1500
+   },
+   "sinks": {
+    "fence": 1431,
+    "bail": 520
+   },
+   "servedMinutes": 34,
+   "jail": false
+  },
+  {
+   "profile": "criminal",
+   "level": 2,
+   "actions": 85,
+   "startWealth": 3110,
+   "cash": 14535,
+   "bank": 0,
+   "items": 2357,
+   "netWorth": 16892,
+   "earned": 13782,
+   "minted": 15732,
+   "burned": 1981,
+   "faucets": {
+    "crime": 12516,
+    "mission": 1500,
+    "work": 1716
+   },
+   "sinks": {
+    "fence": 1161,
+    "bail": 820
+   },
+   "servedMinutes": 134,
+   "jail": false
+  },
+  {
+   "profile": "balanced",
+   "level": 2,
+   "actions": 146,
+   "startWealth": 3110,
+   "cash": 12947,
+   "bank": 0,
+   "items": 3062,
+   "netWorth": 16009,
+   "earned": 12899,
+   "minted": 15450,
+   "burned": 2759,
+   "faucets": {
+    "crime": 11564,
+    "mission": 1500,
+    "work": 2244,
+    "mug": 142
+   },
+   "sinks": {
+    "fence": 1124,
+    "mugged": 1275,
+    "bail": 360
+   },
+   "servedMinutes": 48,
+   "jail": false
+  },
+  {
+   "profile": "worker",
+   "level": 2,
+   "actions": 197,
+   "startWealth": 3110,
+   "cash": 10685,
+   "bank": 0,
+   "items": 1661,
+   "netWorth": 12346,
+   "earned": 9236,
+   "minted": 12970,
+   "burned": 2277,
+   "faucets": {
+    "work": 2508,
+    "crime": 8962,
+    "mission": 1500
+   },
+   "sinks": {
+    "fence": 896,
+    "mugged": 1101,
+    "bail": 280
+   },
+   "servedMinutes": 170,
+   "jail": false
+  },
+  {
+   "profile": "balanced",
+   "level": 2,
+   "actions": 55,
+   "startWealth": 3110,
+   "cash": 17641,
+   "bank": 0,
+   "items": 1329,
+   "netWorth": 18970,
+   "earned": 15860,
+   "minted": 18709,
+   "burned": 2116,
+   "faucets": {
+    "crime": 15757,
+    "mission": 1500,
+    "work": 1452
+   },
+   "sinks": {
+    "fence": 1576,
+    "bail": 540
+   },
+   "servedMinutes": 18,
+   "jail": false
+  },
+  {
+   "profile": "worker",
+   "level": 2,
+   "actions": 205,
+   "startWealth": 3110,
+   "cash": 9129,
+   "bank": 0,
+   "items": 832,
+   "netWorth": 9961,
+   "earned": 6851,
+   "minted": 11743,
+   "burned": 2738,
+   "faucets": {
+    "work": 2376,
+    "crime": 7867,
+    "mission": 1500
+   },
+   "sinks": {
+    "bail": 340,
+    "fence": 787,
+    "mugged": 1611
+   },
+   "servedMinutes": 0,
+   "jail": false
+  },
+  {
+   "profile": "criminal",
+   "level": 1,
+   "actions": 19,
+   "startWealth": 3110,
+   "cash": 4191,
+   "bank": 0,
+   "items": 629,
+   "netWorth": 4820,
+   "earned": 1710,
+   "minted": 2068,
+   "burned": 377,
+   "faucets": {
+    "crime": 568,
+    "mission": 1500
+   },
+   "sinks": {
+    "bail": 320,
+    "fence": 57
+   },
+   "servedMinutes": 22,
+   "jail": false
+  },
+  {
+   "profile": "worker",
+   "level": 2,
+   "actions": 48,
+   "startWealth": 3110,
+   "cash": 7032,
+   "bank": 0,
+   "items": 606,
+   "netWorth": 7638,
+   "earned": 4528,
+   "minted": 7425,
+   "burned": 781,
+   "faucets": {
+    "work": 2112,
+    "crime": 3813,
+    "mission": 1500
+   },
+   "sinks": {
+    "fence": 381,
+    "bail": 400
+   },
+   "servedMinutes": 102,
+   "jail": false
+  },
+  {
+   "profile": "criminal",
+   "level": 2,
+   "actions": 26,
+   "startWealth": 3110,
+   "cash": 8869,
+   "bank": 0,
+   "items": 890,
+   "netWorth": 9759,
+   "earned": 6649,
+   "minted": 7333,
+   "burned": 964,
+   "faucets": {
+    "crime": 5833,
+    "mission": 1500
+   },
+   "sinks": {
+    "bail": 380,
+    "fence": 584
+   },
+   "servedMinutes": 154,
+   "jail": false
+  },
+  {
+   "profile": "criminal",
+   "level": 2,
+   "actions": 37,
+   "startWealth": 3110,
+   "cash": 16693,
+   "bank": 0,
+   "items": 2075,
+   "netWorth": 18768,
+   "earned": 15658,
+   "minted": 17308,
+   "burned": 2455,
+   "faucets": {
+    "crime": 15148,
+    "mission": 1500,
+    "work": 660
+   },
+   "sinks": {
+    "fence": 1515,
+    "bail": 940
+   },
+   "servedMinutes": 38,
+   "jail": false
+  },
+  {
+   "profile": "criminal",
+   "level": 2,
+   "actions": 35,
+   "startWealth": 3110,
+   "cash": 12043,
+   "bank": 0,
+   "items": 608,
+   "netWorth": 12651,
+   "earned": 9541,
+   "minted": 11976,
+   "burned": 1773,
+   "faucets": {
+    "mission": 1500,
+    "crime": 9816,
+    "work": 660
+   },
+   "sinks": {
+    "fence": 933,
+    "bail": 840
+   },
+   "servedMinutes": 118,
+   "jail": false
+  },
+  {
+   "profile": "criminal",
+   "level": 2,
+   "actions": 43,
+   "startWealth": 3110,
+   "cash": 13788,
+   "bank": 0,
+   "items": 866,
+   "netWorth": 14654,
+   "earned": 11544,
+   "minted": 13881,
+   "burned": 1933,
+   "faucets": {
+    "crime": 11721,
+    "mission": 1500,
+    "work": 660
+   },
+   "sinks": {
+    "fence": 1093,
+    "bail": 840
+   },
+   "servedMinutes": 134,
+   "jail": false
+  },
+  {
+   "profile": "criminal",
+   "level": 2,
+   "actions": 78,
+   "startWealth": 3110,
+   "cash": 19812,
+   "bank": 0,
+   "items": 2756,
+   "netWorth": 22568,
+   "earned": 19458,
+   "minted": 22440,
+   "burned": 2620,
+   "faucets": {
+    "crime": 18432,
+    "mission": 1500,
+    "work": 2508
+   },
+   "sinks": {
+    "fence": 1780,
+    "bail": 840
+   },
+   "servedMinutes": 92,
+   "jail": false
+  },
+  {
+   "profile": "worker",
+   "level": 2,
+   "actions": 44,
+   "startWealth": 3110,
+   "cash": 6935,
+   "bank": 0,
+   "items": 1679,
+   "netWorth": 8614,
+   "earned": 5504,
+   "minted": 7408,
+   "burned": 993,
+   "faucets": {
+    "work": 1980,
+    "crime": 3928,
+    "mission": 1500
+   },
+   "sinks": {
+    "fence": 393,
+    "bail": 600
+   },
+   "servedMinutes": 78,
+   "jail": false
+  },
+  {
+   "profile": "balanced",
+   "level": 2,
+   "actions": 172,
+   "startWealth": 3110,
+   "cash": 21219,
+   "bank": 0,
+   "items": 2002,
+   "netWorth": 23221,
+   "earned": 20111,
+   "minted": 25214,
+   "burned": 5043,
+   "faucets": {
+    "crime": 22262,
+    "mission": 1500,
+    "work": 1452
+   },
+   "sinks": {
+    "fence": 2227,
+    "bail": 360,
+    "mugged": 2456
+   },
+   "servedMinutes": 106,
+   "jail": false
+  },
+  {
+   "profile": "balanced",
+   "level": 2,
+   "actions": 21,
+   "startWealth": 3110,
+   "cash": 6379,
+   "bank": 0,
+   "items": 604,
+   "netWorth": 6983,
+   "earned": 3873,
+   "minted": 4400,
+   "burned": 521,
+   "faucets": {
+    "crime": 2900,
+    "mission": 1500
+   },
+   "sinks": {
+    "fence": 241,
+    "bail": 280
+   },
+   "servedMinutes": 14,
+   "jail": false
+  },
+  {
+   "profile": "worker",
+   "level": 2,
+   "actions": 195,
+   "startWealth": 3110,
+   "cash": 7353,
+   "bank": 0,
+   "items": 605,
+   "netWorth": 7958,
+   "earned": 4848,
+   "minted": 8466,
+   "burned": 1501,
+   "faucets": {
+    "work": 2112,
+    "crime": 4854,
+    "mission": 1500
+   },
+   "sinks": {
+    "bail": 100,
+    "fence": 399,
+    "mugged": 1002
+   },
+   "servedMinutes": 110,
+   "jail": false
+  },
+  {
+   "profile": "worker",
+   "level": 2,
+   "actions": 246,
+   "startWealth": 3110,
+   "cash": 11887,
+   "bank": 0,
+   "items": 1233,
+   "netWorth": 13120,
+   "earned": 10010,
+   "minted": 16053,
+   "burned": 4950,
+   "faucets": {
+    "work": 1716,
+    "crime": 12462,
+    "mission": 1500,
+    "mug": 375
+   },
+   "sinks": {
+    "fence": 1247,
+    "mugged": 3703
+   },
+   "servedMinutes": 26,
+   "jail": false
+  },
+  {
+   "profile": "criminal",
+   "level": 2,
+   "actions": 47,
+   "startWealth": 3110,
+   "cash": 8414,
+   "bank": 0,
+   "items": 1360,
+   "netWorth": 9774,
+   "earned": 6664,
+   "minted": 8412,
+   "burned": 1046,
+   "faucets": {
+    "crime": 5460,
+    "mission": 1500,
+    "work": 1452
+   },
+   "sinks": {
+    "bail": 500,
+    "fence": 546
+   },
+   "servedMinutes": 86,
+   "jail": false
+  },
+  {
+   "profile": "balanced",
+   "level": 2,
+   "actions": 123,
+   "startWealth": 3110,
+   "cash": 9520,
+   "bank": 0,
+   "items": 952,
+   "netWorth": 10472,
+   "earned": 7362,
+   "minted": 11026,
+   "burned": 2554,
+   "faucets": {
+    "crime": 8001,
+    "mission": 1500,
+    "work": 1452,
+    "mug": 73
+   },
+   "sinks": {
+    "bail": 100,
+    "fence": 774,
+    "mugged": 1680
+   },
+   "servedMinutes": 62,
+   "jail": false
+  },
+  {
+   "profile": "worker",
+   "level": 2,
+   "actions": 203,
+   "startWealth": 3110,
+   "cash": 13591,
+   "bank": 0,
+   "items": 1266,
+   "netWorth": 14857,
+   "earned": 11747,
+   "minted": 17866,
+   "burned": 4399,
+   "faucets": {
+    "work": 2376,
+    "crime": 13990,
+    "mission": 1500
+   },
+   "sinks": {
+    "fence": 1400,
+    "bail": 600,
+    "mugged": 2399
+   },
+   "servedMinutes": 0,
+   "jail": false
+  },
+  {
+   "profile": "worker",
+   "level": 2,
+   "actions": 226,
+   "startWealth": 3110,
+   "cash": 12216,
+   "bank": 0,
+   "items": 1949,
+   "netWorth": 14165,
+   "earned": 11055,
+   "minted": 17099,
+   "burned": 4743,
+   "faucets": {
+    "work": 2640,
+    "crime": 12665,
+    "mission": 1500,
+    "mug": 294
+   },
+   "sinks": {
+    "fence": 1234,
+    "mugged": 3149,
+    "bail": 360
+   },
+   "servedMinutes": 198,
+   "jail": false
+  },
+  {
+   "profile": "criminal",
+   "level": 2,
+   "actions": 27,
+   "startWealth": 3110,
+   "cash": 10310,
+   "bank": 0,
+   "items": 1317,
+   "netWorth": 11627,
+   "earned": 8517,
+   "minted": 9067,
+   "burned": 1257,
+   "faucets": {
+    "crime": 7567,
+    "mission": 1500
+   },
+   "sinks": {
+    "fence": 757,
+    "bail": 500
+   },
+   "servedMinutes": 146,
+   "jail": false
+  },
+  {
+   "profile": "criminal",
+   "level": 2,
+   "actions": 70,
+   "startWealth": 3110,
+   "cash": 11869,
+   "bank": 0,
+   "items": 608,
+   "netWorth": 12477,
+   "earned": 9367,
+   "minted": 12985,
+   "burned": 1372,
+   "faucets": {
+    "crime": 9241,
+    "mission": 1500,
+    "work": 2244
+   },
+   "sinks": {
+    "fence": 852,
+    "bail": 520
+   },
+   "servedMinutes": 40,
+   "jail": false
+  },
+  {
+   "profile": "criminal",
+   "level": 1,
+   "actions": 24,
+   "startWealth": 3110,
+   "cash": 5337,
+   "bank": 0,
+   "items": 618,
+   "netWorth": 5955,
+   "earned": 2845,
+   "minted": 3385,
+   "burned": 548,
+   "faucets": {
+    "crime": 1885,
+    "mission": 1500
+   },
+   "sinks": {
+    "bail": 360,
+    "fence": 188
+   },
+   "servedMinutes": 22,
+   "jail": false
+  },
+  {
+   "profile": "worker",
+   "level": 1,
+   "actions": 47,
+   "startWealth": 3110,
+   "cash": 6249,
+   "bank": 0,
+   "items": 608,
+   "netWorth": 6857,
+   "earned": 3747,
+   "minted": 6511,
+   "burned": 650,
+   "faucets": {
+    "work": 2112,
+    "mission": 1500,
+    "crime": 2899
+   },
+   "sinks": {
+    "bail": 360,
+    "fence": 290
+   },
+   "servedMinutes": 46,
+   "jail": false
+  },
+  {
+   "profile": "worker",
+   "level": 2,
+   "actions": 195,
+   "startWealth": 3110,
+   "cash": 13058,
+   "bank": 0,
+   "items": 922,
+   "netWorth": 13980,
+   "earned": 10870,
+   "minted": 15184,
+   "burned": 2514,
+   "faucets": {
+    "work": 2112,
+    "crime": 11572,
+    "mission": 1500
+   },
+   "sinks": {
+    "bail": 100,
+    "fence": 1114,
+    "mugged": 1300
+   },
+   "servedMinutes": 110,
+   "jail": false
+  },
+  {
+   "profile": "worker",
+   "level": 2,
+   "actions": 44,
+   "startWealth": 3110,
+   "cash": 9439,
+   "bank": 0,
+   "items": 976,
+   "netWorth": 10415,
+   "earned": 7305,
+   "minted": 10103,
+   "burned": 1184,
+   "faucets": {
+    "work": 1980,
+    "crime": 6623,
+    "mission": 1500
+   },
+   "sinks": {
+    "fence": 664,
+    "bail": 520
+   },
+   "servedMinutes": 86,
+   "jail": false
+  },
+  {
+   "profile": "criminal",
+   "level": 2,
+   "actions": 18,
+   "startWealth": 3110,
+   "cash": 12682,
+   "bank": 0,
+   "items": 613,
+   "netWorth": 13295,
+   "earned": 10185,
+   "minted": 11547,
+   "burned": 1365,
+   "faucets": {
+    "crime": 10047,
+    "mission": 1500
+   },
+   "sinks": {
+    "fence": 1005,
+    "bail": 360
+   },
+   "servedMinutes": 10,
+   "jail": false
+  },
+  {
+   "profile": "criminal",
+   "level": 2,
+   "actions": 69,
+   "startWealth": 3110,
+   "cash": 12067,
+   "bank": 0,
+   "items": 598,
+   "netWorth": 12665,
+   "earned": 9555,
+   "minted": 13489,
+   "burned": 1678,
+   "faucets": {
+    "crime": 9745,
+    "mission": 1500,
+    "work": 2244
+   },
+   "sinks": {
+    "fence": 898,
+    "bail": 780
+   },
+   "servedMinutes": 0,
+   "jail": false
+  }
+ ]
+}

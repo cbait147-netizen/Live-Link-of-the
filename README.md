@@ -1111,6 +1111,27 @@ desktop browser each keep their own city. Open `/?reset=1` to start over.
   destinations, merits, awards, missions) were recovered from the app's bundle
   and are reproduced exactly.
 
+## The desk (email)
+
+The city keeps an address of its own on [AgentMail](https://docs.agentmail.to). `agent-mail.mjs`
+opens one inbox — created with a `clientId`, so a restart finds the same address instead of a new
+one — sends the standing note on where net worth is counted, and answers what comes back over
+AgentMail's WebSocket. No public URL and no tunnel: the socket was opened with the API key, so
+nothing unsigned reaches the handler, and mail the desk sent itself is skipped so a reply cannot
+ping-pong. The note and the answers carry the game's own arithmetic: cash, the bank, deposits at
+maturity with their interest, and companies at 75% of book plus company cash.
+
+```bash
+cp .env.example .env    # paste AGENTMAIL_API_KEY
+npm run desk            # open the inbox and answer replies as they land
+node agent-mail.mjs --check   # one pass: open, send, receive, reply, exit
+```
+
+`AGENTMAIL_API_KEY` is read from the environment (a `.env` is loaded when present) and is the only
+secret involved. `AGENTMAIL_DESK_TO` picks where the standing note goes; left empty it goes to the
+desk's own inbox. Answered mail is labelled `desk-replied`; a reply saying STOP is labelled
+`unsubscribed` and the desk stops writing.
+
 ## Tests
 
 ```bash
