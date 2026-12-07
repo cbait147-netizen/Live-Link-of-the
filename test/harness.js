@@ -214,7 +214,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   check("attack resolves and is recorded", s3 && s3.player.stats.attacks === attackBefore + 1,
     s3 ? "attacks=" + s3.player.stats.attacks + " won=" + s3.player.stats.won + " lost=" + s3.player.stats.lost : "no save");
   const outcome = w.document.querySelector(".rf-outcome");
-  check("attack produces a result", !!outcome && /You won|You lost|Escaped|Got away/.test(outcome.textContent),
+  check("attack produces a result", !!outcome && /WON|LOST|ESCAPED|GOT AWAY/.test(outcome.textContent),
     outcome ? outcome.textContent.slice(0, 90) : "no result");
   const shut = w.document.querySelector(".rf-shell [data-rf=\"close\"]");
   if (shut) { shut.dispatchEvent(new w.MouseEvent("click", { bubbles: true })); await wait(150); }

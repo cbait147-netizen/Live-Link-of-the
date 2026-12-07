@@ -10567,7 +10567,7 @@
   var backdrop = null, shell = null, rivalId = null, preview = null, running = false, timer = null;
   // The fight on the screen: "ready" before it starts, "live" while the player
   // is choosing swings, "over" once one of them is on the floor.
-  var phase = "ready", live = null, startedAt = 0;
+  var phase = "ready", live = null, startedAt = 0, openedId = "";
 
   function el(sel, scope) { return (scope || document).querySelector(sel); }
   function state() { return (window.__rift && window.__rift.state) || null; }
@@ -10849,6 +10849,210 @@
       "  .rf-foot{padding:0 4px 8px;gap:4px;}",
       "  .rf-rows{max-height:104px;min-height:72px;}",
       "  .rf-call{padding:6px;gap:4px;}",
+      "}",
+      // ---- Issue #21: the Torn body page ------------------------------------
+      // A dark plate behind the whole room, so the paper panels read as paper.
+      ".rf-backdrop{background:#08090c;}",
+      ".rf-backdrop .rf-shell{background:#0b0d12;}",
+      // The bar: city mark, round and phase, back arrow, opponent, clock.
+      ".rf-backdrop .rf-head{display:flex;align-items:center;gap:8px;padding:6px 10px;",
+      "  border-bottom:1px solid #262a34;background:#0e1015;flex-wrap:nowrap;}",
+      ".rf-backdrop .rf-brand{display:flex;align-items:baseline;gap:3px;",
+      "  font-family:'Barlow Condensed',sans-serif;font-weight:800;font-size:13px;line-height:1;",
+      "  letter-spacing:.2em;color:#f2efe8;white-space:nowrap;}",
+      ".rf-backdrop .rf-mark{color:#e8b26a;font-size:19px;line-height:.8;}",
+      ".rf-backdrop .rf-round{display:flex;flex-direction:row;align-items:baseline;gap:5px;",
+      "  padding-left:8px;border-left:1px solid #262a34;white-space:nowrap;}",
+      ".rf-backdrop .rf-round b{font-size:11px;line-height:1;letter-spacing:.16em;color:#d7d3cb;",
+      "  font-weight:700;}",
+      ".rf-backdrop .rf-round span{font-size:11px;line-height:1;letter-spacing:.1em;",
+      "  color:#e8b26a;font-weight:700;}",
+      ".rf-backdrop .rf-round span::before{content:\"- \";}",
+      ".rf-backdrop .rf-clock{display:flex;flex-direction:column;align-items:flex-end;gap:1px;",
+      "  white-space:nowrap;}",
+      ".rf-backdrop .rf-clock b{font-family:'Barlow Condensed',sans-serif;font-weight:700;",
+      "  font-size:16px;line-height:1;color:#f2efe8;font-variant-numeric:tabular-nums;}",
+      ".rf-backdrop .rf-clock span{font-size:11px;line-height:1;letter-spacing:.1em;",
+      "  text-transform:uppercase;color:#7e8290;}",
+      // Two halves side by side on a desktop, stacked on a phone with a dashed
+      // rule between them.
+      ".rf-backdrop .rf-duel{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);",
+      "  gap:10px;padding:10px;align-items:stretch;}",
+      ".rf-backdrop .rf-vsbar{display:flex;align-items:center;justify-content:center;",
+      "  color:#e8b26a;font-family:'Barlow Condensed',sans-serif;font-weight:800;font-size:13px;",
+      "  letter-spacing:.18em;}",
+      ".rf-backdrop .rf-vsbar::before{content:\"\";width:1px;align-self:stretch;",
+      "  background:repeating-linear-gradient(#3a3f4b 0 5px,transparent 5px 10px);}",
+      // The body and the four rows: the rows are exactly as tall as the figure.
+      ".rf-backdrop .rf-board{display:grid;grid-template-columns:96px minmax(0,1fr);gap:8px;",
+      "  align-items:stretch;padding:8px;}",
+      ".rf-backdrop .rf-figbox{position:relative;display:flex;flex-direction:column;",
+      "  border:1px solid #2d323d;border-radius:8px;background:",
+      "  radial-gradient(120% 70% at 50% 0%,#1a1e26,#0c0e13 70%);overflow:hidden;",
+      "  min-height:196px;}",
+      ".rf-backdrop .rf-fig{flex:1 1 auto;display:block;min-height:0;padding:4px 2px 16px;}",
+      ".rf-backdrop .rf-fig svg{display:block;width:100%;height:100%;}",
+      ".rf-backdrop .rff-body{fill:#242a35;stroke:#59616f;stroke-width:1.2;",
+      "  vector-effect:non-scaling-stroke;}",
+      ".rf-backdrop .rff-body [data-part=\"chest\"],.rf-backdrop .rff-body [data-part=\"stomach\"]{",
+      "  stroke:none;}",
+      ".rf-backdrop .rf-side.is-them .rff-body{fill:#2c2327;stroke:#6b5a5c;}",
+      ".rf-backdrop .rff-glow{color:#ff8a6a;}",
+      ".rf-backdrop .rf-side.is-me .rff-glow{color:#8dffc0;}",
+      ".rf-backdrop .rff-hit{animation:rff-fade .2s ease-out forwards;}",
+      ".rf-backdrop .rff-hit.is-crit{animation:rff-fade .26s ease-out forwards;}",
+      "@keyframes rff-fade{0%{opacity:1;}100%{opacity:0;}}",
+      ".rf-backdrop .rff-mark line{stroke:#fff;stroke-width:2.2;stroke-linecap:round;",
+      "  animation:rff-fade .2s ease-out forwards;}",
+      ".rf-backdrop .rff-mark.is-crit line{animation:rff-fade .26s ease-out forwards;}",
+      ".rf-backdrop .rff-ring{fill:none;stroke:#ffd9a0;stroke-width:2;",
+      "  animation:rff-ring .26s ease-out forwards;}",
+      "@keyframes rff-ring{0%{opacity:.95;transform-box:fill-box;transform-origin:center;",
+      "  transform:scale(.5);}100%{opacity:0;transform-box:fill-box;transform-origin:center;",
+      "  transform:scale(1.25);}}",
+      ".rf-backdrop .rff-dot{fill:#ffd9a0;animation:rff-fade .26s ease-out forwards;}",
+      ".rf-backdrop .rff-dmg{fill:#fff;font-family:'Barlow Condensed',sans-serif;",
+      "  font-weight:800;font-size:15px;text-anchor:middle;paint-order:stroke;",
+      "  stroke:#0a0b0e;stroke-width:2.6px;animation:rff-fade .2s ease-out forwards;}",
+      ".rf-backdrop .rff-mark.is-crit .rff-dmg{font-size:23px;color:#ffe4b5;",
+      "  animation:rff-fade .26s ease-out forwards;}",
+      ".rf-backdrop .rff-stamp text{fill:#ffd9a0;font-family:'Barlow Condensed',sans-serif;",
+      "  font-weight:800;font-size:12px;letter-spacing:.16em;paint-order:stroke;",
+      "  stroke:#0a0b0e;stroke-width:3px;animation:rff-fade .62s ease-out forwards;}",
+      ".rf-backdrop .rf-figcap{position:absolute;left:0;right:0;bottom:3px;text-align:center;",
+      "  font-size:11px;line-height:1.2;letter-spacing:.1em;text-transform:uppercase;",
+      "  color:#8f95a3;pointer-events:none;}",
+      // Four rows, each the width of the column beside the body.
+      ".rf-backdrop .rf-gear{display:flex;flex-direction:column;gap:5px;min-width:0;}",
+      ".rf-backdrop .rf-gearbox.rf-wrow{position:relative;display:flex;flex:1 1 0;",
+      "  flex-direction:column;justify-content:center;gap:2px;min-height:44px;min-width:0;",
+      "  padding:5px 44px 5px 12px;border:1px solid #2d323d;border-radius:8px;",
+      "  background:#101319;text-align:left;box-shadow:none;overflow:hidden;}",
+      ".rf-backdrop .rf-gearbox.rf-wrow::before{display:none;}",
+      ".rf-backdrop .rf-wbody{position:relative;z-index:1;display:flex;flex-direction:column;",
+      "  gap:3px;min-width:0;}",
+      ".rf-backdrop .rf-wlabel{font-family:'Barlow Condensed',sans-serif;font-weight:600;",
+      "  font-size:11px;line-height:1;letter-spacing:.18em;text-transform:uppercase;",
+      "  color:#8f95a3;}",
+      ".rf-backdrop .rf-wname{font-family:Inter,sans-serif;font-weight:600;font-size:13px;",
+      "  line-height:1.15;color:#e7e3db;white-space:nowrap;overflow:visible;",
+      "  text-overflow:clip;max-width:none;}",
+      ".rf-backdrop .rf-wart{position:absolute;right:4px;top:0;bottom:0;width:40px;",
+      "  display:flex;align-items:center;justify-content:center;opacity:.16;",
+      "  pointer-events:none;z-index:0;}",
+      ".rf-backdrop .rf-wart svg,.rf-backdrop .rf-wart img{width:38px;height:38px;",
+      "  max-width:38px;max-height:38px;display:block;}",
+      ".rf-backdrop .rf-gearbox.rf-wrow.is-empty .rf-wname{color:#8f95a3;font-weight:500;}",
+      ".rf-backdrop .rf-gearbox.rf-wrow.is-hand{border-color:#a8402f;",
+      "  background:linear-gradient(90deg,rgba(164,52,36,.32),rgba(120,36,26,.16));",
+      "  box-shadow:inset 4px 0 0 #d14a33;}",
+      ".rf-backdrop .rf-gearbox.rf-wrow.is-hand .rf-wname{font-weight:800;color:#fff;}",
+      ".rf-backdrop .rf-gearbox.rf-wrow.is-hand .rf-wlabel{color:#ffc5b6;}",
+      ".rf-backdrop .rf-gearbox.rf-wrow[data-lane=\"temp\"]{pointer-events:none;cursor:default;}",
+      ".rf-backdrop .rf-gearbox-note{position:relative;z-index:1;font-size:10px;line-height:1;",
+      "  color:#7e8290;white-space:nowrap;}",
+      ".rf-backdrop .rf-gearbox-with{display:none;}",
+      // Six slots of kit, with the piece's own picture faded behind the name.
+      ".rf-backdrop .rf-armour{display:flex;align-items:center;justify-content:space-between;",
+      "  gap:8px;padding:2px 10px 4px;}",
+      ".rf-backdrop .rf-armour span{font-size:11px;letter-spacing:.14em;text-transform:uppercase;",
+      "  color:#8f95a3;}",
+      ".rf-backdrop .rf-armour em{font-size:11px;letter-spacing:.1em;color:#8f95a3;",
+      "  font-style:normal;}",
+      ".rf-backdrop .rf-armour-set.rf-kit{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));",
+      "  gap:5px;padding:0 10px 8px;}",
+      ".rf-backdrop .rf-kslot{position:relative;display:flex;flex-direction:column;",
+      "  align-items:center;justify-content:flex-end;gap:2px;min-height:58px;min-width:0;",
+      "  padding:6px 4px;border:1px solid #2d323d;border-radius:8px;background:#101319;",
+      "  overflow:hidden;}",
+      ".rf-backdrop .rf-kslot.is-empty{border-style:dashed;background:#0c0e13;}",
+      ".rf-backdrop .rf-kart{position:absolute;top:2px;right:2px;left:2px;bottom:14px;",
+      "  display:flex;align-items:center;justify-content:center;opacity:.13;",
+      "  pointer-events:none;}",
+      ".rf-backdrop .rf-kart svg,.rf-backdrop .rf-kart img{width:30px;height:30px;display:block;}",
+      ".rf-backdrop .rf-klabel{position:relative;z-index:1;font-size:11px;line-height:1;",
+      "  letter-spacing:.08em;color:#8f95a3;font-weight:600;}",
+      ".rf-backdrop .rf-kname{position:relative;z-index:1;font-size:11px;line-height:1.15;",
+      "  color:#e7e3db;text-align:center;font-weight:600;overflow:hidden;",
+      "  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;}",
+      ".rf-backdrop .rf-kslot.is-empty .rf-kname{color:#767c8a;font-weight:400;}",
+      // The health numbers sit over the bar, and the bar runs red under a third.
+      ".rf-backdrop .rf-vitals b{font-family:'Barlow Condensed',sans-serif;font-weight:700;",
+      "  font-size:15px;line-height:1;color:#f2efe8;font-variant-numeric:tabular-nums;}",
+      ".rf-backdrop .rf-vitals.is-low .rf-fill{background:#c0392b;}",
+      ".rf-backdrop .rf-vitals.is-low b{color:#ff8d78;}",
+      // CRIT and MISS take their own rows in the log.
+      ".rf-backdrop .rf-tagword{display:inline-block;margin-left:6px;padding:0 5px;",
+      "  border-radius:3px;font-size:11px;line-height:16px;letter-spacing:.1em;",
+      "  text-transform:uppercase;font-style:normal;font-weight:700;",
+      "  vertical-align:1px;background:#d9a441;color:#191204;}",
+      ".rf-backdrop .rf-rows li.is-crit span{color:#ffe2a8;font-weight:600;}",
+      ".rf-backdrop .rf-rows li.is-crit{background:rgba(217,164,65,.09);}",
+      ".rf-backdrop .rf-rows li.is-miss span{color:#9aa0ad;font-style:italic;}",
+      ".rf-backdrop .rf-rows li.is-miss .rf-tagword{background:#3a3f4b;color:#c9ced8;}",
+      // The verdict on the card that ends the fight, with a way back in.
+      ".rf-backdrop .rf-verdict{display:block;font-family:'Barlow Condensed',sans-serif;",
+      "  font-weight:800;font-size:34px;line-height:1;letter-spacing:.14em;color:#fff;",
+      "  text-align:center;margin:2px 0 10px;}",
+      ".rf-outcome.is-bad .rf-verdict{color:#ff8d78;}",
+      ".rf-backdrop .rf-outcome-acts{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px;}",
+      ".rf-backdrop .rf-outcome-acts .btn{width:100%;}",
+      ".rf-backdrop .rf-again{background:#171a21;color:#e8b26a;border:1px solid #3a3f4b;font-weight:700;",
+      "  letter-spacing:.06em;}",
+      "@media (max-width:1023px){",
+      "  .rf-backdrop .rf-duel{grid-template-columns:minmax(0,1fr);gap:0;}",
+      "  .rf-backdrop .rf-vsbar{width:100%;padding:6px 0;}",
+      "  .rf-backdrop .rf-vsbar::before{display:none;}",
+      "  .rf-backdrop .rf-vsbar span{display:flex;align-items:center;gap:8px;",
+      "    width:100%;font-size:12px;}",
+      "  .rf-backdrop .rf-vsbar span::before,.rf-backdrop .rf-vsbar span::after{",
+      "    content:\"\";flex:1 1 auto;border-top:1px dashed #4a505c;}",
+      "  .rf-backdrop .rf-board{grid-template-columns:84px minmax(0,1fr);padding:6px;gap:6px;}",
+      "  .rf-backdrop .rf-figbox{min-height:176px;}",
+      "  .rf-backdrop .rf-gearbox.rf-wrow{min-height:44px;padding:4px 8px 4px 10px;}",
+      "  .rf-backdrop .rf-wname{font-size:13px;}",
+      "  .rf-backdrop .rf-wart{width:34px;padding-right:2px;}",
+      "  .rf-backdrop .rf-wart svg,.rf-backdrop .rf-wart img{width:32px;height:32px;",
+      "    max-width:32px;max-height:32px;}",
+      // The bar has more to say than a phone can hold in one line: the turn and
+      // the energy are already in the call box, so the phone leaves them out and
+      // stacks what is left into two clean rows.
+      "  .rf-backdrop .rf-head{display:grid;grid-template-columns:1fr auto auto;",
+      "    grid-template-areas:\"brand round back\" \"title odds clock\";",
+      "    gap:2px 8px;align-items:center;padding:5px 8px;}",
+      "  .rf-backdrop .rf-brand{grid-area:brand;}",
+      "  .rf-backdrop .rf-round{grid-area:round;flex-direction:row;align-items:baseline;",
+      "    gap:6px;padding-left:0;border-left:0;}",
+      "  .rf-backdrop .rf-x{grid-area:back;justify-self:end;}",
+      "  .rf-backdrop .rf-title{grid-area:title;min-width:0;}",
+      "  .rf-backdrop .rf-title h2{font-size:16px;line-height:1.1;white-space:nowrap;",
+      "    overflow:hidden;text-overflow:ellipsis;}",
+      "  .rf-backdrop .rf-mid{grid-area:odds;flex-direction:row;align-items:baseline;gap:2px;",
+      "    padding:0;}",
+      "  .rf-backdrop .rf-clock{grid-area:clock;align-items:flex-end;}",
+      "  .rf-backdrop .rf-grow,.rf-backdrop .rf-turns,.rf-backdrop .rf-cost,",
+      "  .rf-backdrop .rf-mid .rf-vs{display:none;}",
+      "  .rf-backdrop .rf-odds span{display:none;}",
+      "  .rf-backdrop .rf-odds b{font-size:13px;}",
+      "  .rf-backdrop .rf-armour-set.rf-kit{grid-template-columns:repeat(3,minmax(0,1fr));}",
+      "  .rf-backdrop .rf-brand{font-size:12px;letter-spacing:.12em;}",
+      "  .rf-backdrop .rf-mark{font-size:17px;}",
+      "  .rf-backdrop .rf-clock b{font-size:14px;}",
+      "}",
+      "@media (min-width:1280px){",
+      "  .rf-backdrop .rf-board{grid-template-columns:120px minmax(0,1fr);}",
+      "  .rf-backdrop .rf-figbox{min-height:224px;}",
+      "}",
+      // A laptop screen is 720 tall: the whole card has to fit without scrolling
+      // the body out of the page the log already fills.
+      "@media (max-height:860px) and (min-width:900px){",
+      "  .rf-backdrop .rf-board{grid-template-columns:104px minmax(0,1fr);padding:6px;gap:6px;}",
+      "  .rf-backdrop .rf-figbox{min-height:148px;}",
+      "  .rf-backdrop .rf-gearbox.rf-wrow{padding-top:2px;padding-bottom:2px;}",
+      "  .rf-backdrop .rf-kslot{min-height:40px;padding:3px 3px;}",
+      "  .rf-backdrop .rf-board{padding:5px;}",
+      "  .rf-backdrop .rf-stats{padding-bottom:0;}",
+      "  .rf-backdrop .rf-kslot .rf-kart{bottom:12px;}",
       "}"
     ].join("\n");
     document.head.appendChild(s);
@@ -10907,18 +11111,21 @@
   /* Torn's strip: four boxes, one under the other, each a label plate over a
      silhouette over the name. Empty boxes stay visible - a bare lane is
      information, and "Unknown" told the player nothing. */
+  /* Issue #21: a weapon row, not a box. The label sits small over the name, the
+     name takes the full ink and never truncates, and the weapon's own art is a
+     large faded picture anchored to the right edge of the row. No damage numbers
+     on the row: the log and the tally carry the numbers. */
   function gearBox(b) {
-    var cls = "rf-gearbox" + (b.filled ? "" : " is-empty") + (b.hand ? " is-hand" : "") +
+    var cls = "rf-gearbox rf-wrow" + (b.filled ? "" : " is-empty") + (b.hand ? " is-hand" : "") +
       (b.compact ? " is-compact" : "") + (b.kind ? " is-" + b.kind : "");
-    // A premium piece is drawn as the thing itself, tinted by its tier; a shop
-    // weapon keeps the game's icon language, because it has no portrait.
     return '<div class="' + cls + '" data-lane="' + esc(b.slot) + '"' +
       (b.color ? ' style="--gc:' + b.color + '"' : "") + ">" +
-      '<span class="rf-gearbox-label">' + esc(b.label) + "</span>" +
-      '<span class="rf-gearbox-art">' + (b.art || glyph(b.icon)) + "</span>" +
-      '<span class="rf-gearbox-foot"><span class="rf-gearbox-name">' + esc(b.name) + "</span>" +
-        (b.note ? '<span class="rf-gearbox-note">' + esc(b.note) + "</span>" : "") + "</span>" +
-      (b.extra ? '<span class="rf-gearbox-with">' + esc(b.extra) + "</span>" : "") + "</div>";
+      '<span class="rf-gearbox-art rf-wart">' + (b.art || glyph(b.icon)) + "</span>" +
+      '<span class="rf-wbody">' +
+        '<span class="rf-gearbox-label rf-wlabel">' + esc(String(b.label || "").toUpperCase() === "TEMPORARY" ? "TEMP" : String(b.label || "").toUpperCase()) + "</span>" +
+        '<span class="rf-gearbox-name rf-wname">' + esc(b.name) + "</span>" +
+      "</span>" +
+      "</div>";
   }
 
   function glyph(key) {
@@ -10932,6 +11139,29 @@
     var slots = (side && side.armourSlots) || [], n = 0, i;
     for (i = 0; i < slots.length; i++) if (slots[i].filled) n++;
     return n;
+  }
+
+  /* The six slots of the gear strip, in the order a body is dressed: head,
+     suit, chest, hands, legs, feet. A filled slot carries the piece's own
+     picture faded behind its label and name; an empty one stays visible, because
+     a bare slot is information. */
+  var KIT_ORDER = ["helmet", "coat", "chest", "gloves", "trousers", "boots"];
+  var KIT_LABEL = { helmet: "Head", coat: "Suit", chest: "Chest", gloves: "Hands", trousers: "Legs", boots: "Feet" };
+
+  function kitStrip(side) {
+    var slots = (side && side.armourSlots) || [], by = {}, i;
+    for (i = 0; i < slots.length; i++) by[slots[i].slot] = slots[i];
+    var out = [];
+    for (i = 0; i < KIT_ORDER.length; i++) {
+      var key = KIT_ORDER[i];
+      var b = by[key] || (key === "coat" && (by.suit || by.armor)) ||
+        { name: "Empty", art: "", icon: "armory", filled: false };
+      out.push('<div class="rf-kslot' + (b.filled ? "" : " is-empty") + '" data-kit="' + key + '">' +
+        '<span class="rf-kart">' + (b.art || glyph(b.icon)) + "</span>" +
+        '<span class="rf-klabel">' + esc(String(KIT_LABEL[key]).toUpperCase()) + "</span>" +
+        '<span class="rf-kname">' + esc(b.name || "Empty") + "</span></div>");
+    }
+    return out.join("");
   }
 
   function card(side, kind) {
@@ -10949,21 +11179,30 @@
         "<strong>" + esc(side.name) + "</strong>" +
         "<em>Lv " + side.level + "</em>" +
         '<div class="rf-vitals" data-rf="hp">' +
+          "<b>" + num(side.hp) + " / " + num(side.maxHp) + "</b>" +
           '<span class="rf-track"><i class="rf-chip" style="width:' +
             width(side.hp / Math.max(1, side.maxHp)) + '"></i><i class="rf-fill" style="width:' +
             width(side.hp / Math.max(1, side.maxHp)) + '"></i></span>' +
-          "<b>" + num(side.hp) + " / " + num(side.maxHp) + "</b>" +
         "</div>" +
         '<span class="rf-bstats">Battle stats <b>' + num(battle) + "</b></span>" +
       "</div>" + '<div class="rf-alert">' + banner + "</div>" +
       '<div class="rf-body">' +
+        // Issue #21: the body on the left, the four weapon rows beside it from
+        // the figure's edge to the card's edge, and the six-slot gear strip
+        // under the pair.
+        '<div class="rf-board">' +
+          '<div class="rf-figbox">' +
+            '<div class="rf-fig" data-fig="' + kind + '" data-side="' + kind + '"></div>' +
+            '<span class="rf-figcap">' + (kind === "me" ? "You" : esc(side.name)) + "</span>" +
+          "</div>" +
+          '<div class="rf-gear">' + side.slots.map(gearBox).join("") + "</div>" +
+        "</div>" +
         second +
-        '<div class="rf-gear">' + side.slots.map(gearBox).join("") + "</div>" +
-        // The suit is named on the line, and the count beside it is how many of
-        // the six boxes are filled; the boxes themselves are the pieces.
-        '<div class="rf-armour" title="Armour pieces worn"><em>' +
+        // The suit count and the strip: six real slots, each with the piece's
+        // own picture faded behind its name.
+        '<div class="rf-armour" title="Armour pieces worn"><span>Gear</span><em>' +
           num(armourWorn(side)) + " / 6</em></div>" +
-        '<div class="rf-armour-set">' + (side.armourSlots || []).map(gearBox).join("") + "</div>" +
+        '<div class="rf-armour-set rf-kit">' + kitStrip(side) + "</div>" +
       "</div>" +
       '<div class="rf-info">' +
         '<div class="rf-stats">' +
@@ -11018,7 +11257,88 @@
     }
   }
 
+  /* Issue #21: the two bodies and the clock. The figure module is the page's
+     own (src/figure.js, shipped as /figure.js); if it is not there the fight
+     still runs and the boxes simply stay paper. */
+  var figs = { me: null, them: null };
+  var clockTimer = null, fightStarted = 0, armFlip = 0, legFlip = 0;
+
+  var ZONE_OF = [
+    [/the head|the throat|the heart/i, "head"],
+    [/the chest/i, "chest"],
+    [/the stomach|the groin/i, "stomach"],
+    [/an arm|a hand/i, "arm"],
+    [/a leg|a foot/i, "leg"]
+  ];
+
+  // Where a logged swing landed, read off the words the engine already prints.
+  // An arm or a leg alternates sides so two hits in a row do not stack on the
+  // same limb.
+  function zoneOf(line) {
+    for (var i = 0; i < ZONE_OF.length; i++) {
+      if (ZONE_OF[i][0].test(line)) {
+        var z = ZONE_OF[i][1];
+        if (z === "arm") { armFlip += 1; return armFlip % 2 ? "armL" : "armR"; }
+        if (z === "leg") { legFlip += 1; return legFlip % 2 ? "legL" : "legR"; }
+        return z;
+      }
+    }
+    return "";
+  }
+
+  function mountFigures() {
+    figs = { me: null, them: null };
+    if (!window.RiftFigure || !shell) return;
+    var sides = ["me", "them"], i;
+    for (i = 0; i < sides.length; i++) {
+      var host = el('.rf-side.is-' + sides[i] + ' [data-fig]', shell);
+      if (host) figs[sides[i]] = window.RiftFigure.create(host, { label: sides[i] === "me" ? "You" : "Target" });
+    }
+  }
+
+  function clockText(ms) {
+    var s = Math.max(0, Math.round(ms / 1000));
+    return Math.floor(s / 60) + ":" + (s % 60 < 10 ? "0" : "") + (s % 60);
+  }
+
+  function setPhase(word) {
+    var box = el('.rf-head [data-rf="phase"]', shell);
+    if (box && word) box.textContent = word;
+  }
+
+  function paintClock() {
+    if (!shell) return;
+    var box = el('.rf-head [data-rf="clock"]', shell);
+    if (box) box.textContent = clockText(fightStarted ? Date.now() - fightStarted : 0);
+    var round = el('.rf-head [data-rf="round"]', shell);
+    if (round && live) round.textContent = "ROUND " + (Math.max(1, live.round) < 10 ? "0" : "") + Math.max(1, live.round);
+  }
+
+  function startClock() {
+    stopClock();
+    fightStarted = Date.now();
+    paintClock();
+    clockTimer = setInterval(paintClock, 500);
+  }
+
+  function stopClock() {
+    if (clockTimer) { clearInterval(clockTimer); clockTimer = null; }
+  }
+
+  // One logged swing on the body: the glow, the cross, the damage, and a ring
+  // when it was a critical. A miss lights nothing, it only takes its own row.
+  function hitOn(line) {
+    if (!line || /miss/i.test(line)) return;
+    var m = /for (\d+)/.exec(line);
+    var crit = /critical/i.test(line);
+    var side = /^You /.test(line) ? "them" : "me";
+    var fig = figs[side];
+    if (!fig) return;
+    fig.flash(zoneOf(line) || "chest", { dmg: m ? Number(m[1]) : null, crit: crit });
+  }
+
   function open(id) {
+    openedId = id || "";
     var a = fightApi();
     if (!a || !state()) return false;
     preview = a.preview(id);
@@ -11036,11 +11356,14 @@
       // A page bar, not a dialog title: back arrow, whose fight this is, the
       // odds, the clock and what the attack costs.
       '<header class="rf-head">' +
+        // Issue #21: the bar carries the city mark, what round this is and what
+        // it is doing, and a clock that runs for as long as the fight does.
+        '<div class="rf-brand"><span class="rf-mark">/</span><span class="rf-word">RIFT CITY</span></div>' +
+        '<div class="rf-round"><b data-rf="round">ROUND 01</b><span data-rf="phase">READY</span></div>' +
         '<button class="rf-x" type="button" data-rf="close" aria-label="Back to the street">\u2190</button>' +
-        // The bar says whose fight this is and nothing else: the defender's
-        // name, with no eyebrow over it to read first.
         '<div class="rf-title"><h2 id="rf-title">' + esc(preview.them.name) + "</h2></div>" +
         '<div class="rf-grow"></div>' +
+        '<div class="rf-clock"><b data-rf="clock">0:00</b><span>clock</span></div>' +
         '<div class="rf-mid"><span class="rf-vs">VS</span>' +
           '<div class="rf-odds"><b>' + preview.odds + "%</b><span>odds</span></div>" +
         "</div>" +
@@ -11049,6 +11372,9 @@
       "</header>" +
       '<div class="rf-duel">' +
         card(preview.me, "me") +
+        // Issue #21: a dashed VS between the two halves on a phone, a column
+        // divider on a desktop.
+        '<div class="rf-vsbar"><span>VS</span></div>' +
         card(preview.them, "them") +
       "</div>" +
       '<div class="rf-foot">' +
@@ -11059,6 +11385,10 @@
         '<section class="rf-call">' +
           '<button class="btn btn-primary btn-lg btn-full" type="button" data-rf="fight"' +
             (preview.ready ? "" : " disabled") + ">Solo attack</button>" +
+          // The temp row is not tappable (issue #21), so the throw lives here.
+          '<button class="btn rf-throw" type="button" data-rf="throw" hidden>Throw ' +
+            esc((preview.me.slots.filter(function (s) { return s.slot === "temp"; })[0] || {}).name || "temp item") +
+          "</button>" +
           '<p class="rf-reason"' + (preview.ready ? " hidden" : "") + ">" + esc(preview.reason) + "</p>" +
           '<p class="rf-turn" hidden></p>' +
           '<p class="rf-hint">Each lane shows what you have equipped in it, and the orange edge marks the one that deals the damage. ' +
@@ -11070,6 +11400,9 @@
     document.body.appendChild(backdrop);
     shell = backdrop.firstChild;
     matchHalves();
+    mountFigures();
+    startClock();
+    setPhase("READY");
     window.addEventListener("resize", matchHalves);
     backdrop.addEventListener("click", onClick);
     document.addEventListener("keydown", onKey, true);
@@ -11089,6 +11422,10 @@
 
   function close() {
     stopCover();
+    stopClock();
+    if (figs.me) figs.me.destroy();
+    if (figs.them) figs.them.destroy();
+    figs = { me: null, them: null };
     dismissResult();
     if (window.__riftGroup && window.__riftGroup.withdraw) {
       try { window.__riftGroup.withdraw(); } catch (e) {}
@@ -11116,6 +11453,8 @@
     // A weapon box is a button while it is your turn: clicking it swings it.
     var pick = e.target && e.target.closest ? e.target.closest("[data-pick]") : null;
     if (pick) { choose(pick.getAttribute("data-pick")); return; }
+    var toss = e.target && e.target.closest ? e.target.closest('[data-rf="throw"]') : null;
+    if (toss) { choose("temp"); return; }
     var b = e.target && e.target.closest ? e.target.closest("[data-rf]") : null;
     if (!b) return;
     var what = b.getAttribute("data-rf");
@@ -11140,9 +11479,19 @@
     var empty = el(".rf-empty", list);
     if (empty) list.removeChild(empty);
     var li = document.createElement("li");
-    if (tone) li.className = "is-" + tone;
+    var cls = [], crit = /critical/i.test(text), miss = /miss/i.test(text);
+    if (tone) cls.push("is-" + tone);
+    if (crit) cls.push("is-crit");
+    if (miss) cls.push("is-miss");
+    if (cls.length) li.className = cls.join(" ");
     var line = document.createElement("span");
     line.textContent = text;
+    if (crit || miss) {
+      var tag = document.createElement("i");
+      tag.className = "rf-tagword";
+      tag.textContent = crit ? "CRIT" : "MISS";
+      line.appendChild(tag);
+    }
     var time = document.createElement("time");
     time.textContent = when;
     li.appendChild(line);
@@ -11250,6 +11599,7 @@
   function beginLive(view) {
     if (!view) { running = false; return; }
     phase = "live";
+    setPhase("ATTACKING");
     var btn = el(".rf-call .btn", shell);
     if (btn) {
       btn.disabled = false;
@@ -11310,10 +11660,14 @@
     if (!shell) return;
     var ready = {}, lanes = (view && view.lanes) || [], i;
     for (i = 0; i < lanes.length; i++) if (lanes[i].ready) ready[lanes[i].lane] = true;
+    var toss = el('.rf-call [data-rf="throw"]', shell);
+    if (toss) toss.hidden = !(phase === "live" && ready.temp);
     var boxes = shell.querySelectorAll(".rf-side.is-me .rf-gear > .rf-gearbox");
     for (i = 0; i < boxes.length; i++) {
       var box = boxes[i], lane = box.getAttribute("data-lane");
-      var on = phase === "live" && !!ready[lane];
+      // Issue #21: the temp row is not a weapon you can equip, so it is not
+      // tappable. The throw gets its own button in the call box instead.
+      var on = phase === "live" && !!ready[lane] && lane !== "temp";
       if (on) {
         box.classList.add("is-live");
         box.setAttribute("data-pick", lane);
@@ -11355,6 +11709,8 @@
     if (chip && fill && fill.style.width && fill.style.width !== next) chip.style.width = fill.style.width;
     if (fill) fill.style.width = next;
     if (figure) figure.textContent = num(capped) + " / " + num(max);
+    // A bar that turns red under a third is the only warning the panel gives.
+    if (box.classList) box.classList.toggle("is-low", capped / Math.max(1, max) <= 0.34);
   }
 
   function playLines(lines, trace, view, done) {
@@ -11370,6 +11726,7 @@
         life("them", at.them, view.theirMaxHp);
       }
       row(list, line, ((Date.now() - startedAt) / 1000).toFixed(1) + "s", /^You /.test(line) ? "you" : "them");
+      hitOn(line);
       timer = setTimeout(step, 90);
     })();
   }
@@ -11535,6 +11892,8 @@
     running = false;
     timer = null;
     stopCover();
+    stopClock();
+    setPhase(result && result.win ? "WON" : result && (result.fled || result.escaped) ? "AWAY" : "LOST");
     var btn = el(".rf-call .btn", shell);
     if (btn) {
       btn.disabled = false;
@@ -11547,7 +11906,7 @@
     if (result.cash) facts.push(["Mugged", money(result.cash)]);
     if (result.mugged) facts.push(["Dropped", money(result.mugged)]);
     if (result.xp) facts.push(["XP", "+" + num(result.xp)]);
-    if (result.respect) facts.push(["Respect", "+" + num(result.respect)]);
+    if (result.respect) facts.push(["REP", "+" + num(result.respect)]);
     if (result.item) facts.push(["Loot", fightApi().itemName(result.item)]);
     if (result.hospitalMs) facts.push(["Hospital", window.__rift.when(result.hospitalMs)]);
     // One card at a time: a second settle of a fight that is already over
@@ -11558,12 +11917,17 @@
     wrap.className = "rf-result";
     var box = document.createElement("div");
     box.className = "rf-outcome" + (result.win || result.fled || result.escaped ? "" : " is-bad");
-    box.innerHTML = "<strong>" + (result.win ? "You won" : result.fled ? "Escaped" : result.escaped ? "Got away" :
-      "You lost") + "</strong><dl>" +
+    // Issue #21: the banner says WON in the banner's own voice, and the fight
+    // can be run again from it without walking back to the street.
+    box.innerHTML = "<strong class=\"rf-verdict\">" + (result.win ? "WON" : result.fled ? "ESCAPED" :
+      result.escaped ? "GOT AWAY" : "LOST") + "</strong><dl>" +
       facts.map(function (f) {
         return "<dt>" + esc(f[0]) + "</dt><dd>" + esc(f[1]) + "</dd>";
       }).join("") + "</dl>" +
-      '<button class="btn btn-primary btn-lg btn-full" type="button" data-rf="close">Continue</button>';
+      '<div class="rf-outcome-acts">' +
+        '<button class="btn btn-primary btn-lg btn-full" type="button" data-rf="close">Continue</button>' +
+        '<button class="btn btn-lg btn-full rf-again" type="button" data-rf="again">Fight again</button>' +
+      "</div>";
     wrap.appendChild(box);
     // The card owns its own exit. Dismissal used to hang on the single
     // delegated handler on the backdrop, which reads the fight's transient
@@ -11572,6 +11936,15 @@
     // put with every button behind it unreachable. Now the button removes the
     // card and the screen itself, whatever the phase says.
     wrap.addEventListener("click", function (e) {
+      var again = e.target && e.target.closest ? e.target.closest('[data-rf="again"]') : null;
+      if (again) {
+        e.preventDefault();
+        e.stopPropagation();
+        var next = openedId;
+        close();
+        if (next) open(next);
+        return;
+      }
       var b = e.target && e.target.closest ? e.target.closest('[data-rf="close"]') : null;
       if (!b) return;
       e.preventDefault();

@@ -2,6 +2,16 @@
 
 ## 2026-12-07
 What I changed:
+- Issue #21, the Fight Club screen. The bar now carries the city mark, `ROUND NN - ATTACKING` and a clock that runs with the fight; the two halves sit side by side on a desktop with a dashed VS between them and stack on a phone.
+- Each half is a body plus four weapon rows: PRIMARY, SECONDARY, MELEE, TEMP, each the width of the column and the same height as the figure box beside it. The row holding the shop weapon is the bold one with the inset red bar, the TEMP row is not tappable (the throw moved to its own button in the call box), and no row prints a damage or accuracy number any more.
+- The six-slot gear strip is HEAD, SUIT, CHEST, HANDS, LEGS, FEET with each piece's own picture faded behind its name. The body is a new `src/figure.js`, shipped as `/figure.js`, exposing `RiftFigure` with create, flash, mark, zoneAt, anchor, resize, destroy and seven zones. A swing glows inside the body's own clip path with a cross and the number, 200ms, 260ms and a ring for a crit, and the CRITICAL word is drawn inside the SVG so it cannot cover the strip, the caption or the bars.
+- The log marks CRIT and MISS in their own rows, and the card that ends the fight says WON and offers Fight again.
+- Not done: the reference body is a CC0 Blender Studio mesh render, and this repo has no such asset or licence record for one, so the body is drawn in SVG here instead. The four rows also swing on tap rather than equipping for the next strike, because a lane in this engine is a swing.
+Files touched:
+- src/figure.js (new), shim.js, index.html, scripts/build.mjs, test/fight.js, test/harness.js
+
+## 2026-12-07
+What I changed:
 - Issue #22, the licensing. `fhc.png` was a British Museum admission-ticket scan, and the museum publishes that scan under CC BY-NC-SA, whose NC clause forbids commercial use. It is now a hotel coupon photograph by Solomon203 on Commons, released CC BY-SA 4.0, fetched through `tools/item-art.py` like the rest of the set: 256 square, the 12% cream wash, faded edges. Same file name, same path, same slot.
 - `docs/theme.md` carries the exact licence string and the source URL for the replacement, and the `za_wine` row now carries the URL of the Commons Pinotage photograph that actually ships. Its licence line already matched the file.
 - The credits table was audited against Commons itself: 34 of the 36 item sources resolved through the API, each CC0, public domain, CC BY or CC BY-SA, none with an NC or ND clause. The two left are the Rawpixel public-domain photographs, read off their pages in the earlier pass and not revisited here.
