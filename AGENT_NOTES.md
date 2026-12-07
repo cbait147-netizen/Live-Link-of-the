@@ -1,5 +1,18 @@
 # Agent notes
 
+## 2026-12-07
+What I changed:
+- Added `AGENTS.md` at the repo root with the open-issues-first rule as its first line: check GitHub open issues before any work, do the open one, comment and close it, otherwise carry on with the request.
+Files touched:
+- AGENTS.md
+- AGENT_NOTES.md
+Not done yet:
+- Nothing, the rule is written and committed.
+Known bugs or risks:
+- Commenting on and closing an issue still needs a GitHub connection; there is no `gh` CLI or token in this workspace.
+What I need from the user:
+- Connect GitHub if issue comments and closes should happen from here.
+
 ## 2026-12-06 22:56 UTC
 What I changed:
 - Phase 3 of the Industry brief (issue #1): the rota is gone and every company runs on a crew of 3-5 named workers with a skill and a morale. Output is the plant ceiling times skill and morale factors; skill climbs 0.6 a day, a day costs 2 morale, a pushed shift adds 15% capacity and costs 14, a company-paid bonus buys back 18, a hand can be hired up to five, and a crew under 20 morale loses people one at a time.
