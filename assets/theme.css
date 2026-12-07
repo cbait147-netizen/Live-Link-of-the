@@ -1268,6 +1268,19 @@ body.rf-busted {
   color: var(--ink-dim);
 }
 
+#rift-bank-sum .eyebrow {
+  color: #57503f;
+}
+
+.stat-cell .stat-name {
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.stat-cell .stat-name .thumb {
+  flex: 0 0 auto;
+}
+
 /* Entries are written in Courier on a blank line of the form, never a dark
    well: the same field serves the bank, the market and the asking prices. */
 .input,

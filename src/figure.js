@@ -1,5 +1,12 @@
 /* RiftFigure, the fighter's body (issue #21).
 
+   The body is a redraw of the CC0 Blender Studio human base mesh
+   (https://commons.wikimedia.org/wiki/File:Body_male_realistic_by_Dan_Ulrich_(CC0).stl),
+   licence CC0 1.0 public domain, credit line "Human body mesh: Blender Studio,
+   Human Base Meshes (CC0 1.0 public domain)". This file is a redraw, not the
+   mesh itself, and carries the same CC0. The record is in docs/theme.md,
+   section NOTICE.
+
    One front-on body, drawn once in SVG, with the seven zones a swing can find
    anchored to the anatomy rather than to a box: head, chest, stomach, left and
    right arm, left and right leg. The page inlines this file so the fight screen

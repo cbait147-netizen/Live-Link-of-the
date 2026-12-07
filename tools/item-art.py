@@ -56,8 +56,11 @@ ITEMS = [
     ("mx_figurine", 76994465, "https://commons.wikimedia.org/w/index.php?curid=76994465"),
     ("mx_bracelet", 50573685, "https://commons.wikimedia.org/w/index.php?curid=50573685"),
     ("ca_syrup", "File:Maple syrup.jpg", "https://commons.wikimedia.org/wiki/File:Maple_syrup.jpg"),
-    ("ca_moose", None, "https://www.rawpixel.com/image/3301358/free-photo-image-background-winter-armchair-bath-towel"),
-    ("jp_sword", None, "https://www.rawpixel.com/image/6552069/image-public-domain-black-illustrations"),
+    # Issue #25: both replaced. Rawpixel's own page was the only licence record
+    # for the old pair, which is not verifiable enough for a game that may be
+    # sold. These two carry a Commons record: public domain and CC0 1.0.
+    ("ca_moose", "File:Moose standing.jpg", "https://commons.wikimedia.org/wiki/File:Moose_standing.jpg"),
+    ("jp_sword", "File:Katana 1 - Tula State Museum of Weapons.jpg", "https://commons.wikimedia.org/wiki/File:Katana_1_-_Tula_State_Museum_of_Weapons.jpg"),
     ("jp_neon", 1123808, "https://commons.wikimedia.org/w/index.php?curid=1123808"),
     ("ch_gold", 70003226, "https://commons.wikimedia.org/w/index.php?curid=70003226"),
     ("za_diamond", "File:Diamond-249289.jpg", "https://commons.wikimedia.org/wiki/File:Diamond-249289.jpg"),

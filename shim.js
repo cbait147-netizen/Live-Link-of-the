@@ -1402,17 +1402,31 @@
   function stockBotDay(s, x, b) {
     var n = Math.floor((x.at || 0) / STOCK_DAY_MS);
     if (!b.day || b.day.n !== n) {
-      b.day = { n: n, open: cents2(s.player.cash + exchangeValue(s)), hit: 0 };
+      // Issue #23: the day opens with the equity the previous step closed on,
+      // not with whatever the book is worth after the first step of the new day
+      // has already traded. The lazy figure could put the line above the real
+      // open, and a day's close could then land past 1.2x without the brake
+      // seeing it.
+      var open = b.lastEq != null ? b.lastEq : cents2(s.player.cash + exchangeValue(s));
+      b.day = { n: n, open: open, hit: 0 };
     }
     return b.day;
   }
   function stockBotDayBrake(s, x, now) {
     var b = x.bot;
     if (!b || !b.on) return;
-    var day = stockBotDay(s, x, b);
-    if (day.hit) return;
     var eq = cents2(s.player.cash + exchangeValue(s));
-    if (!(day.open > 0) || eq < day.open * STOCK_BOT.dayCap) return;
+    var day = stockBotDay(s, x, b);
+    // Remember this step's mark for the next day's opening line, whichever way
+    // this one ends.
+    b.lastEq = eq;
+    if (day.hit) return;
+    // Issue #23: the cap is 1.2x on the mark, not only on the close. A step of
+    // tape can move a book by about half a percent, so the brake trips that
+    // much before the line; otherwise the mark would show 1.205x for one step
+    // before the close brought it back. The day still ends under 1.2x, and
+    // seven days at that rate stay under 1.2^7, about 3.58x.
+    if (!(day.open > 0) || eq < day.open * STOCK_BOT.dayCap / (1 + STOCK_BOT.daySlip)) return;
     // The day is made: the book goes flat at the tape and the desk stands down
     // until the next day opens. Stopping new entries alone would not hold the
     // rule, because a loaded book keeps gaining while it is held; closing it is
@@ -1605,8 +1619,10 @@
     tpTiers: [
       { at: 0.45, frac: 0.50, why: "a good run, so half of it comes off" }
     ],
-    // The day's brake: the cap the guard trips at, and the rule it enforces.
-    dayCap: 1.9, dayLimit: 2,
+    // The day's brake: the cap the guard trips at, the rule it shows, and the
+    // two and a half percent of tape movement reserved so the mark never
+    // crosses the cap on the step that trips it.
+    dayCap: 1.2, dayLimit: 1.2, daySlip: 0.025,
     // Risk controls. Size comes from the stop, not from a round number: a
     // trade carries a fixed slice of equity of risk, so a wild name takes a
     // smaller position than a quiet one for the same money at stake. The heat
@@ -5178,9 +5194,17 @@
       return it.cat === "weapon" && itemDamage(it) <= mineDmg * 1.15 && itemDamage(it) >= mineDmg * 0.45;
     });
     if (!weapons.length) weapons = ["knife"];
+    // Issue #23: a rival may never draw the player's own name. The bank refuses
+    // a transfer to yourself by name, so a collision made one transfer test fail
+    // at random; the name is drawn again until it is somebody else.
+    var rivalName = npcName();
+    for (var guard = 0; guard < 12 &&
+      rivalName.toLowerCase() === String(s.player.name).toLowerCase(); guard++) {
+      rivalName = npcName();
+    }
     return {
       id: "r" + i + "_" + Math.random().toString(36).slice(2, 6),
-      name: npcName(),
+      name: rivalName,
       level: lvl,
       stats: {
         strength: Math.max(1, Math.round((pool * weights[0]) / sum)),
@@ -6142,10 +6166,11 @@
       var t = fightDamage(rival.stats.strength, itemDamage(theirWeapon), pDef, itemArmor(armour),
         armourShare(s, "me"));
       fightLive.hp -= t.dmg;
-      fightSay(rival.name + " catches you in " + t.label + " for " + t.dmg +
-        (t.mult >= 1.5 ? " (critical)" : "") + ".");
+      fightSay(rival.name + " swings the " + rivalWeaponName(rival) + " into " + t.label +
+        " for " + t.dmg + (t.mult >= 1.5 ? " (critical)" : "") + ".");
     } else {
-      fightSay(rival.name + " swings at your back and misses. You are still in it.");
+      fightSay(rival.name + " swings the " + rivalWeaponName(rival) +
+        " at your back and misses. You are still in it.");
     }
 
     var over = fightLive.hp <= 0 || fightLive.round >= RIFT_COMBAT.maxTurns;
@@ -6177,6 +6202,14 @@
      fight has turned and they still have legs, swing otherwise. Every branch
      reads the same mark table, the same hit roll and the same damage formula as
      the rest of the fight, so a rival plays by the player's own rules. */
+  /* What the rival is swinging. Every log row for a strike names it, the way the
+     player's rows name their lane, so a reader can tell a bat from a pistol
+     without looking back at the card. An unarmed rival hits with their fists. */
+  function rivalWeaponName(rival) {
+    var w = rival && ITEMS[rival.weapon];
+    return (w && w.name) || "fists";
+  }
+
   function rivalMove(s, rival, lanes, pDex, pDef, myArmour) {
     var out = { kind: "swing", escaped: false, lines: [] };
     var style = RIVAL_STYLES[rival.style] || RIVAL_STYLES.brawler;
@@ -6234,10 +6267,10 @@
         pDex * (1 + (marks.me.dexterity || 0)))) {
       fightLive.hp -= t.dmg;
       if (t.mult >= 1.5) { fightLive.theirCritDmg = t.dmg; fightLive.theirCritSeq += 1; }
-      out.lines.push(rival.name + " catches you in " + t.label + " for " + t.dmg +
-        (t.mult >= 1.5 ? " (critical)" : "") + ".");
+      out.lines.push(rival.name + " swings the " + rivalWeaponName(rival) + " into " + t.label +
+        " for " + t.dmg + (t.mult >= 1.5 ? " (critical)" : "") + ".");
     } else {
-      out.lines.push(rival.name + " misses you.");
+      out.lines.push(rival.name + " swings the " + rivalWeaponName(rival) + " and misses you.");
     }
     return out;
   }
@@ -11617,6 +11650,11 @@
     if (window.__riftGroup) window.__riftGroup.offer(rivalId, function () { return live; });
   }
 
+  /* Issue #26/#21: this is the mid-fight weapon switch. Clicking a lane sets
+     that lane as this swing's weapon; the engine resolves the swing at once and
+     every row it writes names the weapon that landed the strike, for both
+     sides, so a switch is visible in the log as the next row carrying the new
+     name. There is no "equip for next turn" step here: a lane is the swing. */
   function choose(lane) {
     if (groupHolds()) return;
     if (running || phase !== "live" || !lane) return;

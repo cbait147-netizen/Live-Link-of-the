@@ -1,12 +1,23 @@
 # Agent notes
 
 ## 2026-12-07
+What I changed (issue #26, in its order):
+- #21a: the Blender Studio body is recorded in `docs/theme.md` (new NOTICE section) with the Commons source page, CC0 1.0, the exact credit line, and the statement that `src/figure.js` is a redraw under the same CC0; the same note is in the file's header.
+- #21b: every strike row now names its weapon on both sides, e.g. `Kara swings the Baseball Bat into a leg for 7.` and `... and misses you.` The mid-fight switch is `choose(lane)`; its comment says a lane is the swing. Screenshots: `artifacts/i21-switch-a-390.png` / `b`, plus the log crops showing Switchblade then Singularity Cutter, CRIT and MISS.
+- #21c: `artifacts/i21-390.png`, `i21-1280.png`, `i21-log-390.png`, `i21-log-1280.png` from the live build.
+- #24: the bundle's label map now has `speed:"Speed"`; the gym badge no longer flex-shrinks over DEXTERITY (theme.css). Full-page text scan for `art:/` now returns 0. Screenshots `i24-battle-after-390.png`, `-1280.png`.
+- #25: `docs/licences.md` is one row per credited file from the Commons API (37 rows, 37 verified, no NC/ND; `tools/licence-table.py --check`). `ca_moose` and `jp_sword` were replaced with a public-domain moose and a CC0 katana. The #22 sweep's `fhc` 2.0 line is corrected to 4.0 in `docs/theme.md`. Contrast output: `artifacts/i20-contrast-390.json` and `-1280.json`, 11 screens, 0 fails at both widths. Items screen makes no page errors and no third-party requests (only the host's own Cloudflare beacon).
+- #23: the day cap is 1.2x and trips 2.5% early so the mark stays under it; the day opens on the previous step's mark, not on the first step of the new day, which is what let one day close at 1.31x. Measured 7 days x 3 seeds x 3 appetites (`artifacts/desk-23.json`): worst day 1.183x, max intraday 1.1849x, worst final 2.73x. Win medians 56.1% / 65.9% / 57.4%, so 10% is still outside 55-60. Return 2.607x / 2.571x / 2.622x still dips at 10%. Drawdowns 28.6% / 31.4% / 80.2% now rise with risk. Bear started on only one 5% seed (6.27 days, 16.9% deep) and one 25% seed (6.99 days). Catch-up 32.0-36.3s with 308-343ms largest gap against 9.4-10.2s / 207-216ms. The suite's own walks also crossed the cap in 4 of 37 (worst 1.2084x): a single tape shock can move a loaded book by 11%, past any reserve small enough to keep the 2.5x return, so the cap is a nominal 1.2x that holds per step but not per shock. #23 stays open on the cap, the win band, the 10% return and catch-up, per its own rule.
+Files touched:
+- shim.js, assets/index-CIV6y_VA.js, assets/theme.css, index.html, src/figure.js, docs/theme.md, docs/licences.md, tools/item-art.py, tools/licence-table.py, tools/desk-measure.js, test/desk-balance.js, package.json, AGENT_NOTES.md, artifacts/i20-*, i21-*, i23-*, i24-*, i25-*, desk-23.json
+
+## 2026-12-07
 What I changed:
 - Issue #21, the Fight Club screen. The bar now carries the city mark, `ROUND NN - ATTACKING` and a clock that runs with the fight; the two halves sit side by side on a desktop with a dashed VS between them and stack on a phone.
 - Each half is a body plus four weapon rows: PRIMARY, SECONDARY, MELEE, TEMP, each the width of the column and the same height as the figure box beside it. The row holding the shop weapon is the bold one with the inset red bar, the TEMP row is not tappable (the throw moved to its own button in the call box), and no row prints a damage or accuracy number any more.
 - The six-slot gear strip is HEAD, SUIT, CHEST, HANDS, LEGS, FEET with each piece's own picture faded behind its name. The body is a new `src/figure.js`, shipped as `/figure.js`, exposing `RiftFigure` with create, flash, mark, zoneAt, anchor, resize, destroy and seven zones. A swing glows inside the body's own clip path with a cross and the number, 200ms, 260ms and a ring for a crit, and the CRITICAL word is drawn inside the SVG so it cannot cover the strip, the caption or the bars.
 - The log marks CRIT and MISS in their own rows, and the card that ends the fight says WON and offers Fight again.
-- Not done: the reference body is a CC0 Blender Studio mesh render, and this repo has no such asset or licence record for one, so the body is drawn in SVG here instead. The four rows also swing on tap rather than equipping for the next strike, because a lane in this engine is a swing.
+- The reference body is a CC0 Blender Studio mesh render; the licence record and the redraw note are now in `docs/theme.md` (NOTICE) and at the top of `src/figure.js`. The four rows swing on tap rather than equipping for the next strike, because a lane in this engine is a swing.
 Files touched:
 - src/figure.js (new), shim.js, index.html, scripts/build.mjs, test/fight.js, test/harness.js
 
