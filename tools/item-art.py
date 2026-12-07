@@ -48,7 +48,9 @@ ITEMS = [
     ("speed", "File:Amphetamine (Drug).jpg", "https://commons.wikimedia.org/wiki/File:Amphetamine_(Drug).jpg"),
     ("edrink", "File:202601 A Coffee beverage can with French marigolds garden of orange.jpg", "https://commons.wikimedia.org/wiki/File:202601_A_Coffee_beverage_can_with_French_marigolds_garden_of_orange.jpg"),
     ("smoke-grenade", 45683632, "https://commons.wikimedia.org/w/index.php?curid=45683632"),
-    ("fhc", "File:Print, admission-ticket (BM 1983,U.1371).jpg", "https://commons.wikimedia.org/wiki/File:Print,_admission-ticket_(BM_1983,U.1371).jpg"),
+    # Issue #22: the British Museum scan is CC BY-NC-SA, which forbids the
+    # commercial use this game may see. The coupon is now a CC BY-SA 4.0 photo.
+    ("fhc", "File:Hotel Cozzi The Lounge coupon from Cathay United Bank ATM 20151212.jpg", "https://commons.wikimedia.org/wiki/File:Hotel_Cozzi_The_Lounge_coupon_from_Cathay_United_Bank_ATM_20151212.jpg"),
     ("uk_plush", "File:2023 Pluszowy miś.jpg", "https://commons.wikimedia.org/wiki/File:2023_Pluszowy_mi%C5%9B.jpg"),
     ("uk_watch", 95021402, "https://commons.wikimedia.org/w/index.php?curid=95021402"),
     ("mx_figurine", 76994465, "https://commons.wikimedia.org/w/index.php?curid=76994465"),

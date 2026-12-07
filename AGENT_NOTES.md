@@ -2,6 +2,14 @@
 
 ## 2026-12-07
 What I changed:
+- Issue #22, the licensing. `fhc.png` was a British Museum admission-ticket scan, and the museum publishes that scan under CC BY-NC-SA, whose NC clause forbids commercial use. It is now a hotel coupon photograph by Solomon203 on Commons, released CC BY-SA 4.0, fetched through `tools/item-art.py` like the rest of the set: 256 square, the 12% cream wash, faded edges. Same file name, same path, same slot.
+- `docs/theme.md` carries the exact licence string and the source URL for the replacement, and the `za_wine` row now carries the URL of the Commons Pinotage photograph that actually ships. Its licence line already matched the file.
+- The credits table was audited against Commons itself: 34 of the 36 item sources resolved through the API, each CC0, public domain, CC BY or CC BY-SA, none with an NC or ND clause. The two left are the Rawpixel public-domain photographs, read off their pages in the earlier pass and not revisited here.
+Files touched:
+- assets/items/fhc.png, tools/item-art.py, docs/theme.md
+
+## 2026-12-07
+What I changed:
 - Issue #20, the frame photograph on the Fight Club. It was a 118px strip in the panel's bottom-left corner; it is now the background layer of the whole box, edge to edge, `object-fit: cover` so nothing tiles or letterboxes, with the caption still a caption in its own chip at the bottom-left.
 - The scrim is paper, not black, as a vertical gradient: opaque at the head, 0.84 at the foot. That is what keeps the sheet at 247,238,219 behind the smallest muted line, so the muted line there reads 5.80:1 where it read 5.54:1 before. Down the list, where the photograph is at its strongest, the sheet is 231,223,206 and the names read 13.47:1 against 14.64:1 before: a small drop, still far above AA, and the price of a visible photograph.
 - `test/precinct.js` asserted the red ellipse over the face, which #20 removes; it now asserts the layer rules and the paper scrim, 30 checks.

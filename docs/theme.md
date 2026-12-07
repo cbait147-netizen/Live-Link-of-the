@@ -148,7 +148,7 @@ edges. The other 12 are CC0 or public domain and need no credit.
 | `speed.png` | Amphetamine | CC BY-SA 4.0 | DMTrott, Wikimedia Commons |
 | `edrink.png` | Energy Drink | CC BY-SA 4.0 | Junyu-K, Wikimedia Commons |
 | `smoke-grenade.png` | Smoke Grenade | CC BY-SA 4.0 | KingaNBM, Wikimedia Commons |
-| `fhc.png` | Feathery Hotel Coupon | CC BY-SA 4.0 | The Trustees of the British Museum, Wikimedia Commons |
+| `fhc.png` | Feathery Hotel Coupon | CC BY-SA 4.0 | Solomon203, Wikimedia Commons, https://commons.wikimedia.org/wiki/File:Hotel_Cozzi_The_Lounge_coupon_from_Cathay_United_Bank_ATM_20151212.jpg |
 | `uk_plush.png` | Union Jack Plushie | CC BY-SA 4.0 | Jacek Halicki, Wikimedia Commons |
 | `uk_watch.png` | Pocket Watch | CC BY-SA 4.0 | LGLou, Wikimedia Commons |
 | `mx_bracelet.png` | Silver Bracelet | CC BY-SA 4.0 | Earthsphere, Wikimedia Commons |
@@ -157,11 +157,21 @@ edges. The other 12 are CC0 or public domain and need no credit.
 | `mx_sombrero.png` | Charro Sombrero | CC BY-SA 4.0 | لا روسا, Wikimedia Commons |
 | `jp_lacquer.png` | Lacquer Box | CC BY-SA 4.0 | Khalili Collections, Wikimedia Commons |
 | `za_beads.png` | Trade Beads | CC BY 4.0 | Auckland Museum, Wikimedia Commons |
-| `za_wine.png` | Pinotage Crate | CC BY-SA 2.0 | Anna and Michal, Brussels, Wikimedia Commons |
+| `za_wine.png` | Pinotage Crate | CC BY-SA 2.0 | Anna and Michal, Brussels, Wikimedia Commons, https://commons.wikimedia.org/wiki/File:2008_Simonsig_Stellenbosch_Pinotage_Redhill_from_South_Africa_(5027222064).jpg |
 | `ch_watch.png` | Chronograph | CC BY-SA 2.0 | Shane Lin, Wikimedia Commons |
 
-Two notes on the set. `za_wine` was planned from a Museums Victoria record, but
-that host answers 403 to this machine for both the page and the image, so the
-row is filled from a Commons photograph of the same wine and licence family; the
-credit above is the one that applies. `za_beads` carried no author on its row, so
-the Auckland Museum attribution was read off the Commons record.
+Notes on the set. `fhc` shipped a British Museum admission-ticket scan in an
+earlier build. The British Museum publishes that scan under CC BY-NC-SA: the NC
+clause forbids the commercial use this game may see, so the file was replaced
+with a hotel coupon photograph released CC BY-SA 4.0, and the credit above is the
+one that applies. `za_wine` was planned from a Museums Victoria record, but that
+host answers 403 to this machine for both the page and the image, so the row is
+filled from a Commons photograph of the same wine and licence family; the credit
+and the URL above are the ones that apply. `za_beads` carried no author on its
+row, so the Auckland Museum attribution was read off the Commons record.
+
+Every Commons record behind these files was re-checked through the API: 34 of
+the 36 item sources, each CC0, public domain, CC BY or CC BY-SA, none with an NC
+or ND clause. The two remaining sources are Rawpixel public-domain photographs
+(`ca_moose`, `jp_sword`), which the earlier pass read off their pages and this
+pass did not revisit.
