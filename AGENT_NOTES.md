@@ -1,6 +1,10 @@
 # Agent notes
 
 ## 2026-12-07
+Added after live verification (the issue's later comment, 19:02Z):
+- #26.1: the CRITICAL stamp is page type now, pinned across the top of the figure box (`critical()` in `src/figure.js`, `.rf-backdrop .rff-stamp` in the shim's own CSS), because inside the 200-unit viewBox it scaled to 27x7 at 1280 and 21.4x6.0 at 390. Measured on a real crit: 96x19 at 1280x720, 76x19 at 390x844, 12px type, 68px of text. `artifacts/i26-crit-1280.json` / `-390.json` carry the stamp box and the box of every element it must clear (caption, weapon rows, panel heading, health track, opponent name, fight header): all six clear at both widths, on both halves. Shots: `i26-crit-1280.png`, `i26-crit-390.png`, log rows marked CRIT.
+- #26.2: the opponent's name in the fight bar was `--accent-2` #755718 on the bar's #0e1015 (2.84:1). In the backdrop scope it now takes the bar's own gold #e8b26a: 9.97:1 measured, background untouched.
+- #26.3: your four weapon rows are `<button type="button">` (the target's stay divs) and are enabled only while that lane can swing; `onKey` swings on Enter and Space, and `.is-live:focus-visible` draws a 2px #ffb347 ring. Keyboard only: Tab from the back arrow reached `melee|Katana` (243x51), Enter logged `You swing the Switchblade into the groin for 95.`, then Tab to `short|Singularity Cutter`, Space logged `You swing the Singularity Cutter into a leg for 65.` Shot: `i26-keys-1280.png`.
 What I changed (issue #26, in its order):
 - #21a: the Blender Studio body is recorded in `docs/theme.md` (new NOTICE section) with the Commons source page, CC0 1.0, the exact credit line, and the statement that `src/figure.js` is a redraw under the same CC0; the same note is in the file's header.
 - #21b: every strike row now names its weapon on both sides, e.g. `Kara swings the Baseball Bat into a leg for 7.` and `... and misses you.` The mid-fight switch is `choose(lane)`; its comment says a lane is the swing. Screenshots: `artifacts/i21-switch-a-390.png` / `b`, plus the log crops showing Switchblade then Singularity Cutter, CRIT and MISS.

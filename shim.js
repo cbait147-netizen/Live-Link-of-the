@@ -10894,6 +10894,10 @@
       "  font-family:'Barlow Condensed',sans-serif;font-weight:800;font-size:13px;line-height:1;",
       "  letter-spacing:.2em;color:#f2efe8;white-space:nowrap;}",
       ".rf-backdrop .rf-mark{color:#e8b26a;font-size:19px;line-height:.8;}",
+      // Issue #26: the opponent's name was the paper theme's ochre (#755718) on
+      // the bar's own #0e1015, which samples 2.84:1. It takes the bar's gold
+      // instead: 10.0:1 on the same background, and the bar keeps its colour.
+      ".rf-backdrop .rf-title h2{color:#e8b26a;}",
       ".rf-backdrop .rf-round{display:flex;flex-direction:row;align-items:baseline;gap:5px;",
       "  padding-left:8px;border-left:1px solid #262a34;white-space:nowrap;}",
       ".rf-backdrop .rf-round b{font-size:11px;line-height:1;letter-spacing:.16em;color:#d7d3cb;",
@@ -10949,9 +10953,15 @@
       "  stroke:#0a0b0e;stroke-width:2.6px;animation:rff-fade .2s ease-out forwards;}",
       ".rf-backdrop .rff-mark.is-crit .rff-dmg{font-size:23px;color:#ffe4b5;",
       "  animation:rff-fade .26s ease-out forwards;}",
-      ".rf-backdrop .rff-stamp text{fill:#ffd9a0;font-family:'Barlow Condensed',sans-serif;",
-      "  font-weight:800;font-size:12px;letter-spacing:.16em;paint-order:stroke;",
-      "  stroke:#0a0b0e;stroke-width:3px;animation:rff-fade .62s ease-out forwards;}",
+      // Issue #26: the stamp is page type pinned to the top of the figure box.
+      // Inside the viewBox it scaled down to 6px and stopped reading as a stamp.
+      ".rf-backdrop .rff-stamp{position:absolute;top:3px;left:3px;right:3px;z-index:2;",
+      "  display:block;padding:2px 0 3px;text-align:center;pointer-events:none;",
+      "  font-family:'Barlow Condensed',sans-serif;font-weight:800;font-size:12px;",
+      "  line-height:1;letter-spacing:.12em;color:#ffd9a0;",
+      "  text-shadow:0 1px 0 #0a0b0e,0 0 8px rgba(0,0,0,.9);",
+      "  background:rgba(10,11,14,.82);border:1px solid rgba(255,217,160,.55);",
+      "  border-radius:4px;animation:rff-fade .62s ease-out forwards;}",
       ".rf-backdrop .rf-figcap{position:absolute;left:0;right:0;bottom:3px;text-align:center;",
       "  font-size:11px;line-height:1.2;letter-spacing:.1em;text-transform:uppercase;",
       "  color:#8f95a3;pointer-events:none;}",
@@ -10982,6 +10992,14 @@
       ".rf-backdrop .rf-gearbox.rf-wrow.is-hand .rf-wname{font-weight:800;color:#fff;}",
       ".rf-backdrop .rf-gearbox.rf-wrow.is-hand .rf-wlabel{color:#ffc5b6;}",
       ".rf-backdrop .rf-gearbox.rf-wrow[data-lane=\"temp\"]{pointer-events:none;cursor:default;}",
+      // Issue #26: a weapon row is a real button on your side, so the browser
+      // gives it focus, Enter and Space for free. The reset keeps the row's own
+      // look and its 44px hit area; the focus ring is the visible state.
+      ".rf-backdrop button.rf-gearbox.rf-wrow{appearance:none;-webkit-appearance:none;",
+      "  font:inherit;color:inherit;margin:0;width:100%;}",
+      ".rf-backdrop button.rf-gearbox.rf-wrow:disabled{opacity:1;color:inherit;}",
+      ".rf-backdrop .rf-gearbox.rf-wrow.is-live:focus-visible{outline:2px solid #ffb347;",
+      "  outline-offset:2px;}",
       ".rf-backdrop .rf-gearbox-note{position:relative;z-index:1;font-size:10px;line-height:1;",
       "  color:#7e8290;white-space:nowrap;}",
       ".rf-backdrop .rf-gearbox-with{display:none;}",
@@ -11148,17 +11166,23 @@
      name takes the full ink and never truncates, and the weapon's own art is a
      large faded picture anchored to the right edge of the row. No damage numbers
      on the row: the log and the tally carry the numbers. */
-  function gearBox(b) {
+  function gearBox(b, who) {
     var cls = "rf-gearbox rf-wrow" + (b.filled ? "" : " is-empty") + (b.hand ? " is-hand" : "") +
       (b.compact ? " is-compact" : "") + (b.kind ? " is-" + b.kind : "");
-    return '<div class="' + cls + '" data-lane="' + esc(b.slot) + '"' +
+    // Issue #26: your four rows are buttons, not divs with a click listener, so
+    // focus, Enter and Space are the platform's rather than something bolted on.
+    // The target's rows stay read-only text. A row swings only while it is live,
+    // which is what the disabled state carries.
+    var mine = who === "me", tag = mine ? "button" : "div";
+    return "<" + tag + ' class="' + cls + '" data-lane="' + esc(b.slot) + '"' +
+      (mine ? ' type="button" disabled' : "") +
       (b.color ? ' style="--gc:' + b.color + '"' : "") + ">" +
       '<span class="rf-gearbox-art rf-wart">' + (b.art || glyph(b.icon)) + "</span>" +
       '<span class="rf-wbody">' +
         '<span class="rf-gearbox-label rf-wlabel">' + esc(String(b.label || "").toUpperCase() === "TEMPORARY" ? "TEMP" : String(b.label || "").toUpperCase()) + "</span>" +
         '<span class="rf-gearbox-name rf-wname">' + esc(b.name) + "</span>" +
       "</span>" +
-      "</div>";
+      "</" + tag + ">";
   }
 
   function glyph(key) {
@@ -11228,7 +11252,7 @@
             '<div class="rf-fig" data-fig="' + kind + '" data-side="' + kind + '"></div>' +
             '<span class="rf-figcap">' + (kind === "me" ? "You" : esc(side.name)) + "</span>" +
           "</div>" +
-          '<div class="rf-gear">' + side.slots.map(gearBox).join("") + "</div>" +
+          '<div class="rf-gear">' + side.slots.map(function (b) { return gearBox(b, kind); }).join("") + "</div>" +
         "</div>" +
         second +
         // The suit count and the strip: six real slots, each with the piece's
@@ -11475,6 +11499,16 @@
     if (groupHolds()) return;
     if (e.key === "Escape" || e.keyCode === 27) {
       if (phase === "live") fleeNow(); else close();
+      return;
+    }
+    // Issue #26: a lane is a real button, so Enter and Space swing the weapon it
+    // holds - a switch mid-fight is possible from the keyboard alone, and the
+    // next log row is what names the weapon that landed.
+    if (e.key === "Enter" || e.key === " " || e.key === "Spacebar" || e.keyCode === 13 || e.keyCode === 32) {
+      var lane = e.target && e.target.closest ? e.target.closest("[data-pick]") : null;
+      if (!lane) return;
+      e.preventDefault();
+      choose(lane.getAttribute("data-pick"));
     }
   }
 
@@ -11706,17 +11740,15 @@
       // Issue #21: the temp row is not a weapon you can equip, so it is not
       // tappable. The throw gets its own button in the call box instead.
       var on = phase === "live" && !!ready[lane] && lane !== "temp";
+      // A button is focusable and keys itself only while it can swing.
+      if (box.tagName === "BUTTON") box.disabled = !on;
       if (on) {
         box.classList.add("is-live");
         box.setAttribute("data-pick", lane);
-        box.setAttribute("role", "button");
-        box.setAttribute("tabindex", "0");
-        box.setAttribute("title", "Swing the " + (lane === "temp" ? "temp item" : "weapon in this lane"));
+        box.setAttribute("title", "Swing the weapon in this lane");
       } else {
         box.classList.remove("is-live");
         box.removeAttribute("data-pick");
-        box.removeAttribute("role");
-        box.removeAttribute("tabindex");
         box.removeAttribute("title");
       }
     }
@@ -11874,7 +11906,10 @@
   function blankTemp(cardEl) {
     var box = cardEl && el('.rf-gear > .rf-gearbox[data-lane="temp"]', cardEl);
     if (!box || box.classList.contains("is-empty")) return;
-    box.className = "rf-gearbox is-empty";
+    // Issue #26: the row keeps its furniture when it empties; it is a button on
+    // your side, so it is disabled rather than left focusable with no weapon.
+    box.className = "rf-gearbox rf-wrow is-empty";
+    if (box.tagName === "BUTTON") box.disabled = true;
     box.removeAttribute("data-pick");
     box.removeAttribute("role");
     box.removeAttribute("tabindex");

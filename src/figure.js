@@ -176,18 +176,24 @@
       if (stamp && crit) stamp(zone);
     }
 
-    /* The word over your own head when a critical lands: it is placed against the
-       body, not the page, so it can never cover the log, the bars or the boxes. */
+    /* The word over your own head when a critical lands. It is page type, not SVG
+       type: drawn inside the viewBox it scaled with the 84-96px figure and came
+       out 6px tall, which is not a stamp. It is pinned across the top of the
+       figure's own box, inside the box's overflow, so it cannot reach the weapon
+       rows beside it, the caption under it, the panel heading above it, the
+       opponent name in the bar or the health track. */
     function critical(zone) {
-      var old = marks.querySelector(".rff-stamp");
+      var box = host.closest ? host.closest(".rf-figbox") : null;
+      var wrap = box || host;
+      var old = wrap.querySelector(".rff-stamp");
       if (old && old.parentNode) old.parentNode.removeChild(old);
-      var z = ZONES[zone] || ZONES.chest;
-      var g = document.createElementNS("http://www.w3.org/2000/svg", "g");
-      g.setAttribute("class", "rff-stamp");
-      g.innerHTML =
-        '<text x="100" y="' + Math.max(18, z.cy - z.ry - 30) + '" text-anchor="middle">CRITICAL</text>';
-      marks.appendChild(g);
-      fade(g, 620);
+      var stampEl = document.createElement("span");
+      stampEl.className = "rff-stamp";
+      stampEl.setAttribute("aria-hidden", "true");
+      stampEl.setAttribute("data-zone", zone || "chest");
+      stampEl.textContent = "CRITICAL";
+      wrap.appendChild(stampEl);
+      fade(stampEl, 620);
     }
     stamp = critical;
 
