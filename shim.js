@@ -1487,8 +1487,18 @@
     // equity early in a day, and then a half-percent step of tape is a few
     // percent of the mark, so the exposure is the term that holds the first
     // day; the measured gain is the term that holds a save already walking.
-    var expo = stockBotExposure(x) / day.open * STOCK_BOT.stepBook;
-    var reserve = day.open * clamp(Math.max(4 * (b.stepGain || 0), expo), 0.02, 0.04);
+    var byStep = 5 * (b.stepGain || 0);
+    var reserve = day.open * clamp(byStep, 0.03, 0.1);
+    var room = day.open * STOCK_BOT.dayCap - eq;
+    // The book's own exposure only has to be measured where it can matter: the
+    // reserve is never above ten percent, so a day with more room than twelve is
+    // nowhere near the line and the pass over the positions is skipped. That
+    // keeps the per-step cost of the brake down to the one mark it already
+    // took, which is what the catch-up walk pays for.
+    if (room < day.open * 0.12) {
+      var expo = stockBotExposure(x) / day.open * STOCK_BOT.stepBook;
+      reserve = day.open * clamp(Math.max(byStep, expo), 0.03, 0.1);
+    }
     // A day has a floor as well as a cap. Without one a quarter-of-the-book
     // appetite can be carried through a slide until the wallet itself goes
     // negative, which is not a drawdown but a debt the game has no way to pay;
@@ -1680,7 +1690,7 @@
     // move when the brake reserves room for it. One and a quarter percent is
     // several times a quiet step, so the term only binds on a book that carries
     // more than the equity.
-    stepBook: 0.02,
+    stepBook: 0.04,
     // How much of the book's own equity the desk may hold as notional at once.
     // Not a trading rule but the cap that makes a daily mark cap hold: a book
     // of N times equity moves N times as far on the same step of tape.
