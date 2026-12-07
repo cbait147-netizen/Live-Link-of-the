@@ -1,6 +1,15 @@
 # Agent notes
 
 ## 2026-12-07
+Issue #27, the literal 1.2x day cap. What I changed:
+- The slip is gone: `STOCK_BOT.daySlip` no longer exists and the test asserts `maxIntraday <= 1.2` and `worstDayClose <= 1.2` with no epsilon. The brake trips on the mark at 1.2x, and the room it reserves ahead of that line is measured, not fixed: `max(3 x the largest one-step gain the mark has taken this save, book notional x 0.0075)`, clamped to 1.5%-8% of the day's open (`stockBotHeadroom` is `stockBotDayBrake` and `stockBotFlatten` in shim.js). Without that reserve a step lands past the line before any check can see it; with it, no run does.
+- Measured on the deployed build (`shim.min.js?v=d5fdac54`), nine seven-day runs, 27 day-closes, `artifacts/desk-27-deployed.json`: **0 breaches**, worst day-close 1.1677, max intraday 1.1856. Median final 1.945x / 2.233x / 2.127x at 5/10/25%, worst drawdown 9.2% / 47.3% / 92.9%. The return is lower than the 2.607x the slip build took at 5%, as the issue expected.
+- Criteria #27 carries that do **not** pass: the win band at 5% (63.0% median) and 10% (48.5%, runs 45.7-60.6), return dipping 2.233x -> 2.127x at 25%, and the downturn wave starting on one run only (6.85 days, 9.1% deep) because the 6-10 day gap rarely fits a seven-day walk. Reported, not closed, per #23's rule.
+- Catch-up was already inside the baseline: on the deployed build at 390x844, 604,800 steps walked in 4.887-6.983s with a largest gap of 23-31ms, against 9.4-10.2s and 207-216ms. The 32-36s in the last note came from an ad-hoc page run, not this harness; `tools/desk-measure.js` now walks the page's own 12ms/6,000-step schedule so the harness cannot drift from it again.
+- `#23`'s record: the correction is posted on the issue (two of nine runs had a bear start, not "five of six"; the breach count is stated from the same table).
+- Deploy: production went from `shim.min.js?v=dbde8fd6` to `dfa14aa2` and then `d5fdac54`; the screenshots and every number above come from it. Stamp at 390x844 on a live crit: 76x19, 12px type. The 1280 crit shot was not captured this pass (only two swings before the fight ended), so that width rests on the earlier 96x19 measurement of the same code.
+
+## 2026-12-07
 Added after live verification (the issue's later comment, 19:02Z):
 - #26.1: the CRITICAL stamp is page type now, pinned across the top of the figure box (`critical()` in `src/figure.js`, `.rf-backdrop .rff-stamp` in the shim's own CSS), because inside the 200-unit viewBox it scaled to 27x7 at 1280 and 21.4x6.0 at 390. Measured on a real crit: 96x19 at 1280x720, 76x19 at 390x844, 12px type, 68px of text. `artifacts/i26-crit-1280.json` / `-390.json` carry the stamp box and the box of every element it must clear (caption, weapon rows, panel heading, health track, opponent name, fight header): all six clear at both widths, on both halves. Shots: `i26-crit-1280.png`, `i26-crit-390.png`, log rows marked CRIT.
 - #26.2: the opponent's name in the fight bar was `--accent-2` #755718 on the bar's #0e1015 (2.84:1). In the backdrop scope it now takes the bar's own gold #e8b26a: 9.97:1 measured, background untouched.

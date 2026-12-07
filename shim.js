@@ -1471,8 +1471,9 @@
     // measured from the mark itself - the largest gain any step has made - and
     // reserved ahead of the line. Nothing else is reserved, and the day close
     // still lands under the cap because the book is closed before it.
-    if (b.markAt > 0) {
-      var gain = eq / b.markAt - 1;
+    var prev = b.markAt;
+    if (prev > 0 && !day.hit) {
+      var gain = eq / prev - 1;
       if (gain > (b.stepGain || 0)) b.stepGain = gain;
     }
     b.markAt = eq;
@@ -1480,7 +1481,14 @@
     // this one ends.
     b.lastEq = eq;
     if (day.hit || !(day.open > 0)) return;
-    var reserve = day.open * clamp(3 * (b.stepGain || 0), 0.015, 0.05);
+    // The room to reserve is whichever is larger: a step like the biggest this
+    // save has taken (three of them, so a doubling of the worst still fits), or
+    // a step on the book as it stands. A book can carry several times the
+    // equity early in a day, and then a half-percent step of tape is a few
+    // percent of the mark, so the exposure is the term that holds the first
+    // day; the measured gain is the term that holds a save already walking.
+    var expo = stockBotExposure(x) / day.open * STOCK_BOT.stepBook;
+    var reserve = day.open * clamp(Math.max(3 * (b.stepGain || 0), expo), 0.015, 0.08);
     if (eq < day.open * STOCK_BOT.dayCap - reserve) return;
     stockBotFlatten(s, x, day, now, eq, "the day is made");
   }
@@ -1654,6 +1662,11 @@
     // is no slip allowance (issue #27): the guard trips on the mark at 1.2x and
     // the exposure guard below keeps the mark from reaching it on a step.
     dayCap: 1.2, dayLimit: 1.2,
+    // The share of the book's own notional that one step of tape is assumed to
+    // move when the brake reserves room for it: three quarters of a percent,
+    // about the largest a quiet name steps by with volatility clustering and a
+    // fat tail.
+    stepBook: 0.0075,
     // Risk controls. Size comes from the stop, not from a round number: a
     // trade carries a fixed slice of equity of risk, so a wild name takes a
     // smaller position than a quiet one for the same money at stake. The heat
