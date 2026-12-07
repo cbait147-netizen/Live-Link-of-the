@@ -2,6 +2,21 @@
 
 ## 2026-12-07
 What I changed:
+- Issue #2, MARKET readability: below 520px the ranking row is no longer one squeezed line. It is a four column grid with areas `rank name name value` / `rank price cap value`, so the firm name gets a full line and wraps instead of ellipsizing, with price and capacity on the second line and book value on the right. Board padding drops to 9px and the board head may wrap.
+- Issue #2, news: `newsTicker` now emits a `.ind-news-track` holding two `.ind-news-group` copies of the headlines, so the block is a real marquee that scrolls at -50% and wraps without a jump. The box clips, the animation pauses on hover and focus, the second copy is `aria-hidden`, and `prefers-reduced-motion` turns the animation off and lets the box scroll by hand.
+Files touched:
+- shim.js
+- test/industry.js
+- AGENT_NOTES.md
+Not done yet:
+- Issue #3 is still open: Phase 4 wants a level 1 starter company (cart or kiosk, about $20,000, about $800 a day) on the normal settlement, contract and news systems.
+Known bugs or risks:
+- jsdom cannot evaluate the media query, so the tests assert the narrow screen rules are present in the stylesheet; the real check was the 390x844 browser run.
+What I need from the user:
+- Nothing for #2. Say when to take #3.
+
+## 2026-12-07
+What I changed:
 - Connected GitHub to the workspace and used it to close the loop on issue #1: posted the Phase 3 summary (crew, XP and merits, badges, tests, build, deploy, browser check) and closed it as completed.
 Files touched:
 - AGENT_NOTES.md

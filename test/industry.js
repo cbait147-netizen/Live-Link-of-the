@@ -291,6 +291,23 @@ const click = (el) => el && el.dispatchEvent(new w.MouseEvent("click", { bubbles
   const ticker = doc.querySelector("#rift-ind-news .ind-news-item");
   expect("the industry page carries a news ticker", !!ticker && /demand/.test(ticker.textContent),
     ticker && ticker.textContent.replace(/\s+/g, " "));
+  const newsTrack = doc.querySelector("#rift-ind-news .ind-news-track");
+  const newsGroups = newsTrack ? newsTrack.querySelectorAll(".ind-news-group") : [];
+  const newsCount = ((st().industry && st().industry.news) || []).length;
+  const trackedItems = newsTrack ? newsTrack.querySelectorAll(".ind-news-item").length : 0;
+  expect("the news block scrolls as a track with a second copy to wrap into",
+    !!newsTrack && newsGroups.length === 2 && trackedItems === newsCount * 2,
+    newsGroups.length + " groups, " + trackedItems + " items for " + newsCount + " headlines");
+  expect("the second copy is hidden from screen readers",
+    newsGroups.length === 2 && newsGroups[1].getAttribute("aria-hidden") === "true",
+    newsGroups[1] && newsGroups[1].getAttribute("aria-hidden"));
+  const sheet = (doc.getElementById("rift-industry-style") || {}).textContent || "";
+  expect("the track is animated and pauses under the pointer or focus",
+    /\.ind-news-track\{[^}]*animation:ind-news-scroll/.test(sheet) &&
+      /\.ind-news:hover \.ind-news-track/.test(sheet) && /@keyframes ind-news-scroll/.test(sheet),
+    sheet.length + " chars of css");
+  expect("reduced motion stops the marquee instead of moving it",
+    /prefers-reduced-motion:reduce[\s\S]*\.ind-news-track\{animation:none;\}/.test(sheet));
   const chart = doc.querySelector("#rift-industry .ind-chart-card");
   const bars = chart ? chart.querySelectorAll(".ind-bar") : [];
   const chartDays = Math.min(c.days, 14);
@@ -417,6 +434,13 @@ const click = (el) => el && el.dispatchEvent(new w.MouseEvent("click", { bubbles
     /Vex Provisions/.test(doc.getElementById("rift-ind-body").textContent),
     (doc.getElementById("rift-ind-body").textContent.match(/Vex Provisions[^$]{0,40}/) || [""])[0]);
   expect("three rivals a sector are on the books", A().rivals().length === 30, A().rivals().length + " firms");
+  const mobileCss = sheet.slice(sheet.indexOf("@media(max-width:520px)"));
+  expect("narrow screens give the firm name a full line of its own",
+    /\.ind-market-row\{grid-template-columns:18px minmax\(0,1fr\) auto auto;/.test(mobileCss) &&
+      /grid-template-areas:'rank name name value' 'rank price cap value'/.test(mobileCss),
+    mobileCss.slice(0, 70).replace(/\s+/g, " "));
+  expect("and the name wraps instead of being ellipsized",
+    /\.ind-market-row>:nth-child\(2\)\{grid-area:name;white-space:normal/.test(mobileCss));
 
   const deskBtn = Array.from(doc.querySelectorAll("#rift-ind-tabs [data-tab]"))
     .find((b) => b.getAttribute("data-tab") === "desk");

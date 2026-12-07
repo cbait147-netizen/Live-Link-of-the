@@ -11939,11 +11939,20 @@
       "#rift-ind-home .rift-ind-home-name{font-weight:600;font-size:14px;}",
       "#rift-ind-home .rift-ind-home-line{font-size:11.5px;color:#a9a29a;}",
       "#rift-ind-home:focus-visible{outline:2px solid #ff8a4d;outline-offset:2px;}",
-      "#rift-industry .ind-news{display:flex;flex-direction:column;gap:4px;margin:0 0 12px;padding:8px 10px;",
+      "#rift-industry .ind-news{margin:0 0 12px;padding:8px 10px;overflow:hidden;",
       "  border-radius:10px;border:1px solid rgba(255,180,90,.25);background:rgba(255,180,90,.07);}",
-      "#rift-industry .ind-news-item{display:flex;justify-content:space-between;gap:10px;font-size:12px;flex-wrap:wrap;}",
+      "#rift-industry .ind-news-track{display:flex;width:max-content;animation:ind-news-scroll 34s linear infinite;}",
+      "#rift-industry .ind-news:hover .ind-news-track,#rift-industry .ind-news:focus-within .ind-news-track{animation-play-state:paused;}",
+      "#rift-industry .ind-news-group{display:flex;align-items:baseline;}",
+      "#rift-industry .ind-news-item{display:flex;justify-content:space-between;gap:10px;font-size:12px;",
+      "  white-space:nowrap;margin-right:26px;}",
       "#rift-industry .ind-news-item strong{font-weight:600;}",
       "#rift-industry .ind-news-item span{color:#d8b98a;flex:0 0 auto;}",
+      "@keyframes ind-news-scroll{from{transform:translateX(0);}to{transform:translateX(-50%);}}",
+      "@media(prefers-reduced-motion:reduce){",
+      "  #rift-industry .ind-news{overflow-x:auto;}",
+      "  #rift-industry .ind-news-track{animation:none;}",
+      "}",
       "#rift-industry .ind-contracts{padding:12px;margin:-4px 0 14px;border-radius:12px;",
       "  border:1px solid rgba(255,255,255,.07);background:rgba(0,0,0,.18);}",
       "#rift-industry .ind-offer{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 10px;",
@@ -11986,6 +11995,16 @@
       "  #rift-industry .ind-sec{flex-direction:column;align-items:stretch;}",
       "  #rift-industry .ind-sec-side{text-align:left;}",
       "  .ind-settle-grid{grid-template-columns:1fr;}",
+      "  #rift-industry .ind-market-sec{padding:9px 10px;}",
+      "  #rift-industry .ind-market-sec .ind-chart-head{flex-wrap:wrap;row-gap:2px;}",
+      "  #rift-industry .ind-market-row{grid-template-columns:18px minmax(0,1fr) auto auto;",
+      "    grid-template-areas:'rank name name value' 'rank price cap value';gap:2px 8px;}",
+      "  #rift-industry .ind-market-row>:nth-child(1){grid-area:rank;align-self:start;}",
+      "  #rift-industry .ind-market-row>:nth-child(2){grid-area:name;white-space:normal;overflow:visible;",
+      "    text-overflow:clip;padding-right:6px;}",
+      "  #rift-industry .ind-market-row>:nth-child(3){grid-area:price;text-align:left;}",
+      "  #rift-industry .ind-market-row>:nth-child(4){grid-area:cap;text-align:left;}",
+      "  #rift-industry .ind-market-row>:nth-child(5){grid-area:value;}",
       "}"
     ].join("\n");
     document.head.appendChild(s);
@@ -12606,7 +12625,12 @@
       out += '<div class="ind-news-item"><strong>' + esc(news[i].headline) + "</strong>" +
         "<span>" + newsEffect(news[i]) + "</span></div>";
     }
-    return out;
+    // The list is laid down twice so the marquee can wrap at -50% without a
+    // jump. The second copy is only there for the loop, so readers skip it.
+    return '<div class="ind-news-track">' +
+      '<div class="ind-news-group">' + out + "</div>" +
+      '<div class="ind-news-group" aria-hidden="true">' + out + "</div>" +
+      "</div>";
   }
 
   /* ------------------------------------------------------------ paint */
