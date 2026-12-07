@@ -123,3 +123,45 @@ untracked working files (raw Commons downloads, cut-outs and iteration
 screenshots, about 470 MB) were deleted: the pictures the game actually ships
 live in `assets/items/`, and the curated screenshots above live in `docs/img/`.
 The raw material was only Commons photography, not project data.
+
+## Item photographs
+
+The 135 items that already had a product shot keep theirs. The 37 below had none
+and fell back to an emoji; each now draws a photograph from `assets/items/`, cut
+to 256 square, given the same 12% cream wash and faded into the paper at its
+edges. The other 12 are CC0 or public domain and need no credit.
+
+| file | item | licence | credit |
+| --- | --- | --- | --- |
+| `knife.png` | Switchblade | CC BY-SA 2.0 | Joe Haupt from USA, Wikimedia Commons |
+| `pistol.png` | Glock 17 | CC BY 2.0 | Askild Antonsen, Wikimedia Commons |
+| `smg.png` | MP5 | CC BY-SA 4.0 | Domenjod, Wikimedia Commons |
+| `chainsaw.png` | Chainsaw | CC BY-SA 3.0 | Flominator, Wikimedia Commons |
+| `vest.png` | Kevlar Vest | CC BY-SA 3.0 | Nockson, Wikimedia Commons |
+| `riot.png` | Riot Gear | CC BY-SA 2.0 | Tony Webster, Wikimedia Commons |
+| `sfak.png` | Small First Aid Kit | CC BY-SA 3.0 | Owain Davies, Wikimedia Commons |
+| `fak.png` | First Aid Kit | CC BY-SA 4.0 | KingaNBM, Wikimedia Commons |
+| `morphine.png` | Morphine | CC BY-SA 4.0 | DanielTahar, Wikimedia Commons |
+| `blood.png` | Blood Bag | CC BY-SA 4.0 | Ian Furst / Doc James, Wikimedia Commons |
+| `beer.png` | Beer | CC BY 2.0 | Nenad Stojkovic, Wikimedia Commons |
+| `weed.png` | Cannabis | CC BY-SA 4.0 | Plantlady223, Wikimedia Commons |
+| `speed.png` | Amphetamine | CC BY-SA 4.0 | DMTrott, Wikimedia Commons |
+| `edrink.png` | Energy Drink | CC BY-SA 4.0 | Junyu-K, Wikimedia Commons |
+| `smoke-grenade.png` | Smoke Grenade | CC BY-SA 4.0 | KingaNBM, Wikimedia Commons |
+| `fhc.png` | Feathery Hotel Coupon | CC BY-SA 4.0 | The Trustees of the British Museum, Wikimedia Commons |
+| `uk_plush.png` | Union Jack Plushie | CC BY-SA 4.0 | Jacek Halicki, Wikimedia Commons |
+| `uk_watch.png` | Pocket Watch | CC BY-SA 4.0 | LGLou, Wikimedia Commons |
+| `mx_bracelet.png` | Silver Bracelet | CC BY-SA 4.0 | Earthsphere, Wikimedia Commons |
+| `jp_neon.png` | Neon Sign | CC BY 2.0 | Felix Burton, Wikimedia Commons |
+| `za_diamond.png` | Rough Diamond | CC BY-SA 3.0 | Robert M. Lavinsky, Wikimedia Commons |
+| `mx_sombrero.png` | Charro Sombrero | CC BY-SA 4.0 | لا روسا, Wikimedia Commons |
+| `jp_lacquer.png` | Lacquer Box | CC BY-SA 4.0 | Khalili Collections, Wikimedia Commons |
+| `za_beads.png` | Trade Beads | CC BY 4.0 | Auckland Museum, Wikimedia Commons |
+| `za_wine.png` | Pinotage Crate | CC BY-SA 2.0 | Anna and Michal, Brussels, Wikimedia Commons |
+| `ch_watch.png` | Chronograph | CC BY-SA 2.0 | Shane Lin, Wikimedia Commons |
+
+Two notes on the set. `za_wine` was planned from a Museums Victoria record, but
+that host answers 403 to this machine for both the page and the image, so the
+row is filled from a Commons photograph of the same wine and licence family; the
+credit above is the one that applies. `za_beads` carried no author on its row, so
+the Auckland Museum attribution was read off the Commons record.

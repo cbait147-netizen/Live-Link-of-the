@@ -9,3 +9,4 @@ dist/
 artifacts/city-shard-*.json
 artifacts/city-shard-*.log
 .wrangler/
+.venv/

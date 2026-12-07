@@ -2,6 +2,18 @@
 
 ## 2026-12-07
 What I changed:
+- Issue #16, the 37 items with no artwork. Each now has a real photograph in `assets/items/`, cut to 256 square, fitted whole, given the 12% cream wash and faded into the paper at its edges so there is no hard border. Fetched from Commons through each row's page, with `tools/item-art.py` so the set can be rebuilt.
+- `artifacts/items/patch-art-37.js` points the 37 icon map entries at their files. The icon component, the `thumb-art` rule and the smoke grenade's entry were already there; the script is idempotent (36 changed on the first run, 0 on the second) and leaves the 135 existing product shots alone.
+- Credits for the 26 rows that need one are in `docs/theme.md`, read from the Commons records. `za_wine` could not be fetched from Museums Victoria (403 on the page and on the image from this machine), so that row uses a Commons Pinotage photograph with the same licence family and its own credit.
+Files touched:
+- assets/items/*.png (37)
+- assets/index-CIV6y_VA.js
+- docs/theme.md
+- tools/item-art.py
+- artifacts/items/patch-art-37.js
+
+## 2026-12-07
+What I changed:
 - Issue #15, the page turn. The old code re-added `.rf-turn` to the new screen after React had committed it, which is the blink the issue measured. The outgoing screen is now copied on `pointerdown`, before the swap, pinned in a `1100px` perspective stage and swung from 0 to -97 degrees over 720ms, while the new screen, already painted underneath, rises from `opacity .55` and `+16px`. Re-measured with real clicks: the copy is in place on the same frame as the swap, no frame shows the new screen at full opacity before the swing starts, and the copy is gone at 780ms.
 - Screens now arrive settled. `.rf-enter` holds transitions and animations off through the mount and the first data write (the app re-mounts the screen once more when its data lands), and `.rf-settled` then keeps the meter fills from replaying on later re-renders.
 - The turn only runs for a real press (`event.isTrusted`) on a screen link, so the bottom tabs never turn (issue #11) and the test harness, which clicks programmatically, never sees a copy of the screen in the document. `npm test` passes, 19 suites.
