@@ -103,8 +103,18 @@ const click = (el) => el && el.dispatchEvent(new w.MouseEvent("click", { bubbles
     earlyRows[0] && earlyRows[0].textContent.replace(/\s+/g, " ").slice(-60));
   click(earlyFound);
   await wait(250);
+  // Cash spent here has to reach the app's own wallet, header chip and Home hero
+  // at once. Those read the app state, which only refetches on a tab switch or
+  // its 12-second poll, so the Industry runner has to nudge it like every other
+  // shim page. Without that the panel repaints and the wallet lags up to 12s.
+  let nudges = 0;
+  const onNudge = () => { nudges += 1; };
+  w.addEventListener("visibilitychange", onNudge);
   click(doc.querySelector('[data-modal-act="found"]'));
   await wait(500);
+  w.removeEventListener("visibilitychange", onNudge);
+  expect("founding nudges the app so the wallet repaints without waiting for the poll",
+    nudges >= 1, nudges + " visibilitychange event(s)");
   expect("and founding from that row opens the cart with its $200 float",
     co().length === 1 && co()[0].sector === "cart" && co()[0].cash === 200,
     co()[0] && co()[0].name + " with " + money(co()[0].cash));

@@ -12037,6 +12037,10 @@
       if (res && res.error) setNote(res.error, true);
       else setNote("", false);
       paint();
+      // The panel repaints from the response, but the wallet, the header chip and
+      // the Home hero read the app's own state: nudge it so cash lands now
+      // instead of on the app's next 12-second poll.
+      try { window.dispatchEvent(new Event("visibilitychange")); } catch (e) {}
     }).catch(function () { setNote("That did not work.", true); });
   }
 

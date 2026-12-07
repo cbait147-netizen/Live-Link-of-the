@@ -2,6 +2,22 @@
 
 ## 2026-12-07
 What I changed:
+- Issue #6, the cash counter lagging after Industry actions: the Industry page's own `run(action, extra)` now ends with `window.dispatchEvent(new Event("visibilitychange"))` after `paint()`, the same nudge every other shim page sends. Founding, put-in, draw-down, refit and advertising now land on the wallet, the header chip and the Home hero at once instead of on the app's 12-second `/api/me` poll.
+- Why it was broke: the panel repaints from the action's response, but the wallet, chip and hero read the app's own state, and only that dispatch makes the app refetch. The Industry runner was the only page missing it.
+- test/industry.js is 124 checks: founding from the SECTORS row now has to fire at least one `visibilitychange` before the wallet can catch up.
+Files touched:
+- shim.js
+- test/industry.js
+- AGENT_NOTES.md
+Not done yet:
+- Nothing open after #6.
+Known bugs or risks:
+- The lag was measured per action in the browser, so the 100ms sample is the resolution: a real sub-100ms difference cannot be seen this way.
+What I need from the user:
+- Nothing.
+
+## 2026-12-07
+What I changed:
 - Issue #4, the cart is inside a new player's pocket: founding cost went $20,000 to $2,000, and the plant went 1,200 units at $4 on $3 with $100 of site to 400 units at $4 on $3 with $110 of site, one hand at $200. Net a day is $90, so the payback is 22 days and the ladder still climbs 22, 23, ... 44. Float is $200.
 - Why it was broke: a fresh save has $2,500, so a $20,000 row only ever showed "Needs $20k". A $2,000 row is foundable with the starting cash, straight from the SECTORS row.
 - Issue #5, the panel scrolling sideways: the CSS clipped `#rift-industry .ind-news`, but the ticker's box was mounted as `<div id="rift-ind-news">` with no class, so the rule matched nothing and the 1,400px track widened the panel. The box now carries `class="ind-news"`, and that rule also has `max-width:100%` and `min-width:0`.
