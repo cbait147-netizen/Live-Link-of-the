@@ -4028,10 +4028,11 @@
      per unit, less the wage bill and the fixed overhead. The payback column is
      founding cost over that figure. */
   var INDUSTRY_SECTORS = [
-    // The one rung a level 1 player stands on: $20,000 in, $900 a day at the
-    // defaults, and the fastest payback on the ladder at 22 days.
-    { id: "cart", name: "Food Cart", co: "Marlow Coffee", group: "retail", level: 1, cost: 20000,
-      units: 1200, price: 4, input: 3, staff: 1, wage: 200, overhead: 100,
+    // The one rung a level 1 player stands on: $2,000 in, $90 a day at the
+    // defaults, and the fastest payback on the ladder at 22 days. The price is
+    // inside a fresh save's $2,500, so the row is foundable on day one.
+    { id: "cart", name: "Food Cart", co: "Marlow Coffee", group: "retail", level: 1, cost: 2000,
+      units: 400, price: 4, input: 3, staff: 1, wage: 200, overhead: 110,
       blurb: "A cart on the dock road, a griddle and a queue at lunch." },
     { id: "retail", name: "Corner Shop", co: "Marlow Provisions", group: "retail", level: 3, cost: 250000,
       units: 4400, price: 12, input: 9, staff: 4, wage: 400, overhead: 600,
@@ -11948,7 +11949,7 @@
       "#rift-ind-home .rift-ind-home-name{font-weight:600;font-size:14px;}",
       "#rift-ind-home .rift-ind-home-line{font-size:11.5px;color:#a9a29a;}",
       "#rift-ind-home:focus-visible{outline:2px solid #ff8a4d;outline-offset:2px;}",
-      "#rift-industry .ind-news{margin:0 0 12px;padding:8px 10px;overflow:hidden;",
+      "#rift-industry .ind-news{margin:0 0 12px;padding:8px 10px;overflow:hidden;max-width:100%;min-width:0;",
       "  border-radius:10px;border:1px solid rgba(255,180,90,.25);background:rgba(255,180,90,.07);}",
       "#rift-industry .ind-news-track{display:flex;width:max-content;animation:ind-news-scroll 34s linear infinite;}",
       "#rift-industry .ind-news:hover .ind-news-track,#rift-industry .ind-news:focus-within .ind-news-track{animation-play-state:paused;}",
@@ -12693,7 +12694,7 @@
         '<span class="eyebrow">Settlement</span><strong id="rift-ind-clock"></strong></div></header>' +
       '<div class="panel-body">' +
         '<div class="rift-msg" id="rift-ind-msg"></div>' +
-        '<div id="rift-ind-news"></div>' +
+        '<div class="ind-news" id="rift-ind-news"></div>' +
         '<div id="rift-ind-sum"></div>' +
         '<div class="rift-tabs" id="rift-ind-tabs"></div>' +
         '<div id="rift-ind-body" data-mark=""></div>' +

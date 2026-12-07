@@ -1060,11 +1060,11 @@ run you past zero.
 ## Industry
 
 The **Industry** tab is eleven sectors, and each one is a company you found, run
-and can sell. The first rung is a food cart at $20,000 that any level can run, so
-a level 1 player has something to found; above it the founding costs climb with
-the complexity of the trade, from a corner shop at $250,000 to a launch yard at
-$60,000,000, and so does the level the city wants behind you: 3 for a shop, 27
-for the pad. The cart is not a simplified path: it settles on the same day, takes
+and can sell. The first rung is a food cart at $2,000 that any level can run, so
+a level 1 player with the $2,500 a fresh save starts on can found it on day one;
+above it the founding costs climb with the complexity of the trade, from a
+corner shop at $250,000 to a launch yard at $60,000,000, and so does the level
+the city wants behind you: 3 for a shop, 27 for the pad. The cart is not a simplified path: it settles on the same day, takes
 the same buyer orders and reads the same retail news as the shop above it.
 
 Every company settles once a game day, out of its own account:
@@ -1079,7 +1079,7 @@ Every company settles once a game day, out of its own account:
   of price above the market rate, so a dearer price sells less. The sector index
   is its own shares on the tape: a sector that is up sells more.
 - **Net** is sales, less materials at `input` a unit, the wage bill and the
-  site's fixed overhead. That is $900 a day at the food cart's defaults, $11,000
+  site's fixed overhead. That is $90 a day at the food cart's defaults, $11,000
   at the corner shop's and $1,350,000 at the launch yard's, and the founding
   price takes 22 to 44 days to come back, longer as the plant gets dearer.
 

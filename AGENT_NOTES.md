@@ -2,6 +2,24 @@
 
 ## 2026-12-07
 What I changed:
+- Issue #4, the cart is inside a new player's pocket: founding cost went $20,000 to $2,000, and the plant went 1,200 units at $4 on $3 with $100 of site to 400 units at $4 on $3 with $110 of site, one hand at $200. Net a day is $90, so the payback is 22 days and the ladder still climbs 22, 23, ... 44. Float is $200.
+- Why it was broke: a fresh save has $2,500, so a $20,000 row only ever showed "Needs $20k". A $2,000 row is foundable with the starting cash, straight from the SECTORS row.
+- Issue #5, the panel scrolling sideways: the CSS clipped `#rift-industry .ind-news`, but the ticker's box was mounted as `<div id="rift-ind-news">` with no class, so the rule matched nothing and the 1,400px track widened the panel. The box now carries `class="ind-news"`, and that rule also has `max-width:100%` and `min-width:0`.
+- test/industry.js grew to 123 checks: a fresh save founds the cart from the SECTORS row with $2,500 and gets the $200 float, the $2,000 price and $90 day are asserted on the ladder, and the ticker's box must carry the class the clipping rule targets.
+Files touched:
+- shim.js
+- README.md
+- test/industry.js
+- AGENT_NOTES.md
+Not done yet:
+- Nothing open after #4 and #5.
+Known bugs or risks:
+- jsdom has no layout, so the scrollLeft check is done in the browser at 390x844 and 1280x720, not in the test file.
+What I need from the user:
+- Nothing.
+
+## 2026-12-07
+What I changed:
 - Issue #3, starter company: added a food cart as the first rung of the ladder, `cart`, level 1, $20,000, 1,200 units at $4 on $3 of materials, one hand and $100 of site. It clears $900 a day at its defaults, so the payback ladder still climbs: 22 days for the cart, 23 for the shop, 44 for the pad.
 - The cart runs the normal systems: the same daily settlement, buyer offers and contracts, retail news and sector index, the same crew, refit, advertising and sale, and the one-company cap at level 1 still holds it.
 - SECTORS lists it first with a Level 1 tag and a Found button, and the empty state names it ("any level can run it"). Three rivals (Pike & Sons, Corner Kettle, Dock Bites) keep its MARKET board full, so the book is 11 sectors and 33 firms.
@@ -14,7 +32,7 @@ Files touched:
 Not done yet:
 - Nothing open on the Industry plan after #3.
 Known bugs or risks:
-- The cart costs $20,000 and a fresh save has $10,000, so the row reads "Needs $20,000" until it is earned. The gate is cash, not level.
+- Superseded by the #4 entry above: the cart costs $2,000 and a fresh save has $2,500, so the row is foundable on day one.
 - The SECTORS row on desktop widths was not looked at after the eleventh row.
 What I need from the user:
 - Nothing.

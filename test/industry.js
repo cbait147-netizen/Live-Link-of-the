@@ -67,8 +67,8 @@ const click = (el) => el && el.dispatchEvent(new w.MouseEvent("click", { bubbles
   expect("every sector wants a bigger name than the last",
     sectors.every((s, i) => i === 0 || s.level > sectors[i - 1].level),
     sectors.map((s) => s.level).join(", "));
-  expect("a level 1 player has a food cart to found at $20,000",
-    sectors[0].id === "cart" && sectors[0].cost === 20000 && sectors[0].level === 1,
+  expect("a level 1 player has a food cart to found at $2,000",
+    sectors[0].id === "cart" && sectors[0].cost === 2000 && sectors[0].level === 1,
     sectors[0].name + " " + money(sectors[0].cost) + " at level " + sectors[0].level);
   expect("the ten trades still start with a corner shop at $250,000 on level 3",
     sectors[1].id === "retail" && sectors[1].cost === 250000 && sectors[1].level === 3,
@@ -81,12 +81,41 @@ const click = (el) => el && el.dispatchEvent(new w.MouseEvent("click", { bubbles
   // The plan's figures: net a day climbs from $11,000 to $1,350,000 and the
   // payback gets longer as the trade gets dearer.
   const defaults = sectors.map((s) => s.units * (s.price - s.input) - s.staff * s.wage - s.overhead);
-  expect("the food cart clears about $800 a day at its defaults", near(defaults[0], 900, 100), money(defaults[0]));
+  expect("the food cart clears about $90 a day at its defaults", near(defaults[0], 90, 20), money(defaults[0]));
   expect("the corner shop clears $11,000 a day at its defaults", defaults[1] === 11000, money(defaults[1]));
   expect("the launch yard clears $1,350,000 a day at its defaults", defaults[10] === 1350000, money(defaults[10]));
   expect("a dearer plant takes longer to pay itself back",
     sectors.every((s, i) => i === 0 || Math.round(s.cost / defaults[i]) >= Math.round(sectors[i - 1].cost / defaults[i - 1])),
     sectors.map((s, i) => Math.round(s.cost / defaults[i])).join(", "));
+
+  // A fresh save starts on $2,500 and the cart now costs $2,000, so the first
+  // row a new player opens in SECTORS must be a working Found button.
+  expect("a fresh save starts with $2,500", cash() === 2500, money(cash()));
+  navigateTo("Industry");
+  await wait(400);
+  const earlyTab = Array.from(doc.querySelectorAll("#rift-ind-tabs [data-tab]")).find((b) => b.getAttribute("data-tab") === "sectors");
+  click(earlyTab);
+  await wait(250);
+  const earlyRows = Array.from(doc.querySelectorAll("#rift-industry .ind-sec"));
+  const earlyFound = earlyRows[0] && earlyRows[0].querySelector('[data-act="industryFound"]');
+  expect("the cart row gives a $2,500 player a Found button, not a price lock",
+    !!earlyFound && !/Needs \$/.test(earlyRows[0].textContent),
+    earlyRows[0] && earlyRows[0].textContent.replace(/\s+/g, " ").slice(-60));
+  click(earlyFound);
+  await wait(250);
+  click(doc.querySelector('[data-modal-act="found"]'));
+  await wait(500);
+  expect("and founding from that row opens the cart with its $200 float",
+    co().length === 1 && co()[0].sector === "cart" && co()[0].cash === 200,
+    co()[0] && co()[0].name + " with " + money(co()[0].cash));
+  const earlySale = await act("industrySell", { id: co()[0].id });
+  expect("the first cart sells again so the rest of the run starts clean",
+    !earlySale.error && co().length === 0, earlySale.error);
+  // Leave the page on its default tab for the rest of the run.
+  click(Array.from(doc.querySelectorAll("#rift-ind-tabs [data-tab]")).find((b) => b.getAttribute("data-tab") === "mine"));
+  await wait(200);
+  navigateTo("Home");
+  await wait(250);
 
   // ------------------------------------------------------------- founding
   await act("grantCash");
@@ -98,11 +127,11 @@ const click = (el) => el && el.dispatchEvent(new w.MouseEvent("click", { bubbles
   const cart = co()[0];
   expect("a level 1 player can found the food cart", !r.error && !!cart && cart.sector === "cart" && cart.level === 1,
     r.error || (cart && cart.name + " at level " + cart.level));
-  expect("the cart takes $20,000 and opens with a day's float",
-    cash() === cashAtLevel1 - 20000 && !!cart && cart.cash === 2000,
+  expect("the cart takes $2,000 and opens with a day's float",
+    cash() === cashAtLevel1 - 2000 && !!cart && cart.cash === 200,
     money(cashAtLevel1 - cash()) + " spent, " + money(cart && cart.cash) + " in the account");
   const cartDay = A().day(cart);
-  expect("the cart clears about $800 a day on the same settlement maths", near(cartDay.net, 900, 350),
+  expect("the cart clears about $90 a day on the same settlement maths", near(cartDay.net, 90, 40),
     money(cartDay.net) + " on " + Math.round(cartDay.units) + " units");
   expect("it takes orders from the same buyer desk", cart.offers.length >= 1 && cart.offers.length <= 3,
     cart.offers.length + " offers");
@@ -334,6 +363,13 @@ const click = (el) => el && el.dispatchEvent(new w.MouseEvent("click", { bubbles
     sheet.length + " chars of css");
   expect("reduced motion stops the marquee instead of moving it",
     /prefers-reduced-motion:reduce[\s\S]*\.ind-news-track\{animation:none;\}/.test(sheet));
+  const newsBox = doc.getElementById("rift-ind-news");
+  expect("the ticker's own box carries the class the clipping rule targets",
+    !!newsBox && newsBox.classList.contains("ind-news") &&
+      /#rift-industry \.ind-news\{[^}]*overflow:hidden/.test(sheet),
+    newsBox ? "class \"" + newsBox.className + "\"" : "no box");
+  expect("the clipping box is never wider than the panel",
+    !!newsBox && /#rift-industry \.ind-news\{[^}]*max-width:100%/.test(sheet));
   const chart = doc.querySelector("#rift-industry .ind-chart-card");
   const bars = chart ? chart.querySelectorAll(".ind-bar") : [];
   const chartDays = Math.min(c.days, 14);
@@ -371,7 +407,7 @@ const click = (el) => el && el.dispatchEvent(new w.MouseEvent("click", { bubbles
   expect("the sectors tab lists the cart and all ten trades", rows.length === 11, rows.length + " rows");
   expect("the first row is the cart, open at level 1, with its price, take and payback",
     /Food Cart/.test(rows[0].textContent) && /Level 1/.test(rows[0].textContent) &&
-      /Found for \$20,000/.test(rows[0].textContent) && /\$900 a day/.test(rows[0].textContent) &&
+      /Found for \$2,000/.test(rows[0].textContent) && /\$90 a day/.test(rows[0].textContent) &&
       /pays back in 22 days/.test(rows[0].textContent),
     rows[0].textContent.replace(/\s+/g, " ").slice(0, 140));
   expect("the cart is foundable from the tab at level 1", !!rows[0].querySelector('[data-act="industryFound"]'),
