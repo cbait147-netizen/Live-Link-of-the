@@ -1003,7 +1003,16 @@
      thing the exchange creates is that dividend. */
   var STOCK_STEP_MS = 1 * 1000;   // one price step every second of real time
   var STOCK_SYNC_MS = 5 * 1000;   // how often the Exchange tab pulls a fresh tick
-  var STOCK_CATCHUP = 4 * HOUR / STOCK_STEP_MS;   // a long absence replays at most four hours
+  // A week away is caught up and no further: the Exchange promises that coming
+  // back after seven days finds the book where the market left it, so seven
+  // days of steps are replayed. A short absence is walked on the spot; a long
+  // one is walked in slices, a few milliseconds at a time, so the page keeps
+  // painting and taking taps while it catches up instead of freezing on a
+  // phone. Nothing is ever walked twice: a request that lands mid-catch-up
+  // waits on the same run.
+  var STOCK_CATCHUP = 7 * DAY / STOCK_STEP_MS;
+  var STOCK_CATCHUP_SYNC = 2 * HOUR / STOCK_STEP_MS;   // up to two hours walks at once
+  var STOCK_CATCHUP_SLICE = 12;                        // milliseconds of tape per batch
   var STOCK_HISTORY = 90;         // steps kept for the chart
   // The drifts and volatilities below were tuned for a ten-minute window. Each
   // step scales that drift down to its own length, takes a matching slice of
@@ -1021,6 +1030,20 @@
   var STOCK_JUMP_RATE = 1 / (90 * 60);   // a gap per listing every ninety minutes on average
   var STOCK_JUMP_MIN = 0.04;             // the smallest gap, this way ...
   var STOCK_JUMP_MAX = 0.12;             // ... or that way, drawn fresh every time
+
+  // A market downturn wave. It is drawn from the save's own seed, so the same
+  // save sees the same slides however it is walked: one arrives every six to
+  // ten days, runs two to three days, and gives up fifteen to twenty-five
+  // percent of the book. It is the market and nothing else - the tide pulls
+  // every listing down a path and the holdings follow the tape - so no dollar
+  // is ever taken off the account to pay for it.
+  var STOCK_BEAR_MIN_GAP = 6 * DAY / STOCK_STEP_MS;
+  var STOCK_BEAR_MAX_GAP = 10 * DAY / STOCK_STEP_MS;
+  var STOCK_BEAR_MIN_RUN = 2 * DAY / STOCK_STEP_MS;
+  var STOCK_BEAR_MAX_RUN = 3 * DAY / STOCK_STEP_MS;
+  var STOCK_BEAR_MIN_DROP = 0.15;
+  var STOCK_BEAR_MAX_DROP = 0.25;
+  var STOCK_BEAR_PULL = 0.05;            // how hard the tide holds the book to its path
 
   // The four phases a listing cycles through, and the drift each one gives a
   // house of a given risk grade. A boom lifts everything; a dip hurts the wild
@@ -1103,12 +1126,71 @@
     }
     // A slow read of the same factors: the tide the desk checks before it swims.
     x.tide = (x.tide || 0) * 0.95 + x.mkt * 0.05;
+    // A downturn wave leans the whole tide one way while it runs.
+    if (x.bear) x.tide = Math.min(x.tide, -0.0004);
     x.themeTide = x.themeTide || {};
     for (g in seen) {
       if (!Object.prototype.hasOwnProperty.call(seen, g)) continue;
       x.themeTide[g] = (x.themeTide[g] || 0) * 0.95 + x.themes[g] * 0.05;
     }
     return x;
+  }
+
+  // A seeded draw for the wave schedule. The same seed draws the same gap, the
+  // same length and the same depth every time; Math.random is never used, so a
+  // wave cannot depend on how many other draws the tape happened to make.
+  function stockBearDraw(seed, n) {
+    var h = (seed + Math.imul(n + 1, 0x9e3779b1)) >>> 0;
+    h ^= h >>> 15; h = Math.imul(h, 0x2c1b3c6d) >>> 0;
+    h ^= h >>> 12; h = Math.imul(h, 0x297a2d39) >>> 0;
+    h ^= h >>> 15;
+    return (h >>> 0) / 4294967296;
+  }
+  function stockBearGap(x, i) {
+    return Math.round(STOCK_BEAR_MIN_GAP + stockBearDraw(x.bearSeed, i * 4) * (STOCK_BEAR_MAX_GAP - STOCK_BEAR_MIN_GAP));
+  }
+  function stockBearRun(x, i) {
+    return Math.round(STOCK_BEAR_MIN_RUN + stockBearDraw(x.bearSeed, i * 4 + 1) * (STOCK_BEAR_MAX_RUN - STOCK_BEAR_MIN_RUN));
+  }
+  function stockBearDrop(x, i) {
+    return Math.round((STOCK_BEAR_MIN_DROP + stockBearDraw(x.bearSeed, i * 4 + 2) *
+      (STOCK_BEAR_MAX_DROP - STOCK_BEAR_MIN_DROP)) * 1000) / 1000;
+  }
+  // The seed belongs to the save: the day the book opened and who owns it, hashed
+  // once and kept, so a reload or a catch-up cannot reshuffle the schedule.
+  function stockBearSeedOf(s, x) {
+    var str = String((s.player && s.player.name) || "") + "|" + String(x.at || 0);
+    var h = 0x811c9dc5, i;
+    for (i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
+    h ^= h >>> 13;
+    return (h >>> 0) || 0x2f6e2b1;
+  }
+
+  // Start, end or clear a wave on its own schedule, once per walked step.
+  function stockBearStep(x, at) {
+    var i, d, row;
+    if (!x.bear) {
+      if ((x.steps || 0) < (x.bearNext || 0)) return;
+      var idx = x.bearIdx || 0;
+      x.bear = {
+        idx: idx, start: x.steps, until: x.steps + stockBearRun(x, idx),
+        drop: stockBearDrop(x, idx), from: {},
+        headline: "Market downturn: the book has turned and the sellers are in charge."
+      };
+      for (i = 0; i < STOCKS.length; i++) {
+        d = STOCKS[i]; row = x.rows[d.id];
+        if (!row) continue;
+        x.bear.from[d.id] = row.p;
+        row.headline = d.name + " is sliding with the whole market, and there are no buyers left.";
+        row.newsAt = at; row.newsDir = -1;
+      }
+      return;
+    }
+    if ((x.steps || 0) >= x.bear.until) {
+      x.bearIdx = (x.bear.idx || 0) + 1;
+      x.bearNext = x.bear.until + stockBearGap(x, x.bearIdx);
+      x.bear = null;
+    }
   }
 
   function exchangeOf(s) {
@@ -1122,6 +1204,12 @@
     if (!x.shorts) x.shorts = {};
     if (!x.bot) x.bot = { on: false, step: 0, trades: 0, used: {}, last: null };
     if (!x.history) x.history = [];
+    // How many steps this book has walked, so a wave's schedule is measured in
+    // the tape's own time rather than in how long the page was open.
+    if (typeof x.steps !== "number") x.steps = 0;
+    // The downturn schedule belongs to the save, drawn once and kept.
+    if (!x.bearSeed) x.bearSeed = stockBearSeedOf(s, x);
+    if (!(x.bearNext > 0)) x.bearNext = stockBearGap(x, 0);
     // What every fill the book has taken since it opened adds up to. The record
     // below is capped at 240 rows, so once a session runs past that the sum can
     // no longer be rebuilt from it: the running total lives beside the fills in
@@ -1180,7 +1268,7 @@
   // One price step. The phase sets the drift, the risk grade sets how hard the
   // drift bites and how often news lands, being far above or below the listing
   // price pulls the stock back, and the company's own volatility sets the noise.
-  function stockStep(row, d, at, mkt, theme) {
+  function stockStep(row, d, at, mkt, theme, bear, stepNow) {
     var m = row.p / d.price;
     var risk = STOCK_RISK[d.risk] || STOCK_RISK.high;
     if (!(row.left > 0)) {
@@ -1244,6 +1332,15 @@
     var shared = beta * (mkt || 0) + (theme || 0);
     var price = row.p * (1 + drift + noise + shock + shared);
     if (!(price > 0)) price = d.price;
+    // The downturn wave is the market's own tide: while it runs, the whole book
+    // is pulled down a path that gives up the wave's share, so a holding loses
+    // value because the tape fell, never because the account was charged.
+    if (bear && bear.until > (stepNow || 0) && bear.from && bear.from[d.id] > 0) {
+      var waveRun = Math.max(1, bear.until - bear.start);
+      var waveAt = clamp(((stepNow || 0) - bear.start) / waveRun, 0, 1);
+      var wavePath = bear.from[d.id] * (1 - bear.drop * waveAt);
+      price = price + (wavePath - price) * STOCK_BEAR_PULL;
+    }
     price = Math.round(clamp(price, d.min, d.max) * 100) / 100;
     row.prev = row.p;
     row.p = price;
@@ -1294,29 +1391,89 @@
     return out;
   }
 
+  // One walked step of the tape: the factors move, a downturn wave may start or
+  // end on its own schedule, every listing steps, the order book works and the
+  // auto-desk takes its pass.
+  function stockWalkStep(s, x, at) {
+    x.steps = (x.steps || 0) + 1;
+    stockFactors(x);
+    stockBearStep(x, at);
+    for (var i = 0; i < STOCKS.length; i++) {
+      stockStep(x.rows[STOCKS[i].id], STOCKS[i], at, x.mkt, x.themes[STOCKS[i].group], x.bear, x.steps);
+    }
+    stockOrdersRun(s, x, at);
+    stockBotRun(s, x, at);
+    stockMarkShorts(s);
+  }
+
+  function stockWalk(s, x, steps) {
+    for (var k = 0; k < steps; k++) {
+      x.at += STOCK_STEP_MS;
+      stockWalkStep(s, x, x.at);
+    }
+  }
+
+  // A week away is walked a slice at a time, never in one blocking loop: a slice
+  // takes a few milliseconds of tape, saves what it has walked, and hands the
+  // page back so it keeps painting and taking taps on a phone. A request that
+  // lands mid-catch-up waits on the same run rather than walking the tape twice.
+  function exchangeCatchUp(s, x) {
+    if (x.catchJob) return x.catchJob;
+    x.catchJob = new Promise(function (resolve) {
+      function slice() {
+        var began = (window.performance && window.performance.now) ? window.performance.now() : Date.now();
+        var walked = 0;
+        while (x.catchLeft > 0) {
+          x.at += STOCK_STEP_MS;
+          stockWalkStep(s, x, x.at);
+          x.catchLeft--;
+          walked++;
+          if ((x.steps % 6000) === 0) save(s);
+          if (walked >= 4000) break;
+          var t = (window.performance && window.performance.now) ? window.performance.now() : Date.now();
+          if (t - began >= STOCK_CATCHUP_SLICE) break;
+        }
+        if (x.catchLeft > 0) { setTimeout(slice, 0); return; }
+        x.catchJob = null;
+        x.catchTotal = 0;
+        save(s);
+        resolve();
+      }
+      setTimeout(slice, 0);
+    });
+    return x.catchJob;
+  }
+
   // Prices only move as time does. A player who has been away a week is caught
-  // up a step at a time, capped, and then the day's dividends are paid on
-  // whatever shares are still held.
+  // up a step at a time, capped at that week, and then the day's dividends are
+  // paid on whatever shares are still held.
   function exchangeTick(s, now) {
     var x = exchangeOf(s);
     now = now || Date.now();
+    if (x.catchJob) {
+      return x.catchJob.then(function () { return exchangeAfter(s, x, now); });
+    }
     var steps = Math.floor((now - x.at) / STOCK_STEP_MS);
     if (steps > STOCK_CATCHUP) {
       steps = STOCK_CATCHUP;
       x.at = now - STOCK_CATCHUP * STOCK_STEP_MS;
     }
-    for (var k = 0; k < steps; k++) {
-      x.at += STOCK_STEP_MS;
-      stockFactors(x);
-      for (var i = 0; i < STOCKS.length; i++) {
-        stockStep(x.rows[STOCKS[i].id], STOCKS[i], x.at, x.mkt, x.themes[STOCKS[i].group]);
-      }
-      stockOrdersRun(s, x, x.at);
-      stockBotRun(s, x, x.at);
-      stockMarkShorts(s);
+    if (!(steps > 0)) return exchangeAfter(s, x, now);
+    if (steps <= STOCK_CATCHUP_SYNC) {
+      stockWalk(s, x, steps);
+      x.at = Math.max(x.at, now - STOCK_STEP_MS);
+      return exchangeAfter(s, x, now);
     }
-    if (steps > 0) x.at = Math.max(x.at, now - STOCK_STEP_MS);
+    x.catchTotal = steps;
+    x.catchLeft = steps;
+    return exchangeCatchUp(s, x).then(function () {
+      x.at = Math.max(x.at, now - STOCK_STEP_MS);
+      return exchangeAfter(s, x, now);
+    });
+  }
 
+  // The day's dividends, once the tape has caught up.
+  function exchangeAfter(s, x, now) {
     var days = Math.floor((now - x.divAt) / DAY);
     if (days <= 0) return;
     x.divAt += days * DAY;
@@ -1522,12 +1679,12 @@
     for (id in x.shares) {
       var h = x.shares[id];
       if (!h || !(h.qty > 0) || !x.rows[id]) continue;
-      heat += h.qty * stockBotRisk(x.rows[id], x.rows[id].hist);
+      heat += h.qty * (h.risk0 > 0 ? h.risk0 : stockBotRisk(x.rows[id], x.rows[id].hist));
     }
     for (id in x.shorts) {
       var sh = x.shorts[id];
       if (!sh || !(sh.qty > 0) || !x.rows[id]) continue;
-      heat += sh.qty * stockBotRisk(x.rows[id], x.rows[id].hist);
+      heat += sh.qty * (sh.risk0 > 0 ? sh.risk0 : stockBotRisk(x.rows[id], x.rows[id].hist));
     }
     return Math.round(heat * 100) / 100;
   }
@@ -1871,7 +2028,7 @@
             b.strats[opened.kind] = (b.strats[opened.kind] || 0) + 1;
             // The entry was planned before it filled: its stop, its tape and the
             // room left for one add travel with the order and land here.
-            if (o.plan) stockBotPlan(opened, row, row.hist, o.plan.qty, o.plan.budget, opened.kind, o.type.indexOf("buy") === 0 ? "long" : "short");
+            if (o.plan) stockBotPlan(opened, row, row.hist, o.plan.qty, o.plan.budget, opened.kind, o.type.indexOf("buy") === 0 ? "long" : "short", o.plan.dist);
           }
           b.last = { text: (o.type.indexOf("buy") === 0 ? "Bought " : "Sold ") + done.qty + " " + d.ticker +
             " at " + fmt(fill) + " · " + note, at: now };
@@ -2167,18 +2324,25 @@
     var left = Math.max(0, pos.plan.budget - used);
     var byRisk = Math.floor(left / perShare);
     var room = equity * stockBotHeatCap(x) - stockBotHeat(x);
+    // The add is sized against the shared stop and nothing else: it is the rest
+    // of the trade's own budget, which is what makes the loss at that stop the
+    // appetite the button sold. Pricing the slot again here would stop the
+    // position short of it.
     var byHeat = room > 0 ? Math.floor(room / perShare) : 0;
-    var slice = Math.floor((equity * stockBotSize(x)) / (row.p * (1 + stockFeeRate(d, "bot"))));
-    var bySize = Math.max(0, slice - pos.qty);
-    return Math.max(0, Math.min(byRisk, byHeat, bySize, pos.qty, STOCK_MAX_ORDER));
+    return Math.max(0, Math.min(byRisk, byHeat, pos.qty, STOCK_MAX_ORDER));
   }
 
   // The plan a fresh trade carries: the size it was allowed, the cash it may
   // risk at the stop, the stop it was opened with, and the price its one add
   // waits at. Everything about averaging down is decided here, before the
   // trade has gone against anything.
-  function stockBotPlan(pos, row, hist, planned, budget, kind, side) {
-    var stop = stockBotStopPrice(row.p, hist, side, kind);
+  function stockBotPlan(pos, row, hist, planned, budget, kind, side, dist) {
+    // The stop is the distance the budget was sized against: the ATR one, or the
+    // wider one the notional cap forced, never the other way round. A stop the
+    // trade was not sized against would make the button's percentage a guess.
+    var stop = dist > 0
+      ? Math.round((side === "long" ? row.p - dist : row.p + dist) * 100) / 100
+      : stockBotStopPrice(row.p, hist, side, kind);
     var dist = Math.abs(row.p - stop) * STOCK_BOT.addAt;
     pos.stop0 = stop;
     pos.risk0 = Math.round(Math.abs(row.p - stop) * 100) / 100;
@@ -2394,24 +2558,41 @@
       // the bracket will use, so a wild name takes fewer shares than a quiet
       // one. Size is then trimmed by what the book may still carry, by the
       // concentration in this theme and by a losing run.
+      // Honest sizing: the money at risk at the stop is the appetite printed on
+      // the button, whole. Nothing trims the budget, so a quiet name does not
+      // get a bigger stake than a wild one and a losing run does not quietly
+      // halve it. The stop is the ATR one, widened only when the notional a
+      // slot may carry is what binds: the trade never spends more than the whole
+      // of the book, so no leverage is needed, and the loss at the stop is still
+      // exactly what the button says. A trade the budget cannot carry at its
+      // stop - one share of a dear listing on a thin wallet, or a book already
+      // at its heat cap - is not taken at all rather than taken smaller.
       var risk = stockBotRisk(row, hist);
-      var volScale = clamp(0.0025 / Math.max(0.0008, stockAtrPct(hist, 40)), 0.7, 1.15);
-      var carryTilt = sig.side === "long" && ctx.divIn <= STOCK_BOT.carryMs && (ctx.yieldRank[d.id] || 99) <= 2 ? 1.08 : 1;
-      var streakScale = (b.streak || 0) >= STOCK_BOT.lossStreak ? STOCK_BOT.throttle : 1;
-      var inGroup = stockBotGroupOpen(x, d.group);
-      var corrScale = inGroup > 0 ? 1 / Math.sqrt(1 + STOCK_BOT.groupRho * inGroup) : 1;
-      var riskBudget = equity * stockBotRiskPct(x) * volScale * carryTilt * streakScale * corrScale;
+      var riskBudget = equity * stockBotRiskPct(x);
       var room = equity * stockBotHeatCap(x) - stockBotHeat(x);
-      var qty = Math.floor(Math.min(riskBudget, Math.max(0, room)) / risk);
-      // The tenth of equity is what a slot may spend, not a reason to skip a
-      // name: an expensive listing whose one share costs more than the slice is
-      // still a trade the risk budget can carry, and a modest account that
-      // cannot afford the slice would otherwise never fill its ten. One share
-      // is the floor, and the risk budget still has the last word on whether
-      // the desk may take it at all.
-      var notionalCap = Math.max(1, Math.floor((equity * stockBotSize(x)) / (row.p * (1 + stockFeeRate(d, "bot")))));
-      qty = Math.min(qty, notionalCap, STOCK_MAX_ORDER);
+      if (!(riskBudget > 0) || riskBudget > room) continue;
+      // Size comes from the risk first, then from what a slot may carry: an
+      // expensive share whose own stop fits the budget is still worth taking
+      // when the slot cannot buy more than one, which is how a thin wallet still
+      // fills its slots. The stop is then priced at the budget over the shares,
+      // so the loss at that stop is the appetite however the cap landed.
+      var slot = equity * stockBotSize(x);
+      var riskQty = Math.floor(riskBudget / risk);
+      var slotQty = Math.floor(slot / (row.p * (1 + stockFeeRate(d, "bot"))));
+      var qty = Math.min(riskQty, slotQty);
+      if (qty < 1 && riskQty >= 1) qty = 1;
+      qty = Math.min(qty, STOCK_MAX_ORDER);
       if (!(qty > 0)) continue;
+      var riskDist = riskBudget / qty;
+      // The order cap can leave the budget with too few shares to carry it, and
+      // a stop priced out of that would sit under the floor: that is no stop at
+      // all, so the name is left for one the cap can carry honestly.
+      if (!(riskDist > 0) || riskDist > row.p * 0.4) continue;
+      // Only settled cash buys shares: a size the wallet cannot pay for is no
+      // trade, because paying for part of it would risk less than the button
+      // promises and paying for it on credit is a leverage the desk does not do.
+      var affordable = Math.floor(stockCashOnHand(s) / (row.p * (1 + stockFeeRate(d, "bot"))));
+      if (affordable < qty) continue;
       // The trade is planned at the size the budget allows and entered in part:
       // the rest is the one planned add, taken under the same stop if the name
       // goes against the entry without breaking it. This is the only form of
@@ -2425,7 +2606,7 @@
         var pos = sig.side === "long" ? x.shares[d.id] : x.shorts[d.id];
         if (pos) {
           pos.kind = sig.kind; pos.at = now;
-          stockBotPlan(pos, row, hist, planned, riskBudget, sig.kind, sig.side);
+          stockBotPlan(pos, row, hist, planned, riskBudget, sig.kind, sig.side, riskDist);
         }
         b.strats = b.strats || {};
         b.strats[sig.kind] = (b.strats[sig.kind] || 0) + 1;
@@ -2438,7 +2619,7 @@
         stock: d.id, type: sig.side === "long" ? "buy_stop" : "sell_stop", qty: qty,
         price: Math.round(row.p * (1 + (sig.side === "long" ? STOCK_BOT.breakPct : -STOCK_BOT.breakPct)) * 100) / 100,
         short: sig.side === "short", group: group, by: "bot", kind: sig.kind,
-        plan: { qty: planned, budget: riskBudget }
+        plan: { qty: planned, budget: riskBudget, dist: riskDist }
       });
     }
   }
@@ -2454,7 +2635,12 @@
       var row = x.rows[id];
       positions.push({ id: id, ticker: d.ticker, group: d.group, side: "long", qty: h.qty,
         entry: Math.round((h.cost / h.qty) * 100) / 100, price: row.p, tp: h.tp || 0,
-        pl: stockLongPl(d, row, h) });
+        stop: h.stop0 || 0,
+        // What the position really loses if the bracket's stop is hit: the cost
+        // it carries against the stop, so an add taken at a better price counts
+        // what it actually risks rather than the first entry's distance.
+        riskAtStop: h.stop0 > 0 ? Math.round((h.cost - h.qty * h.stop0) * 100) / 100 : 0,
+        budget: h.plan ? h.plan.budget : 0, pl: stockLongPl(d, row, h) });
     }
     for (id in x.shorts) {
       var sh = x.shorts[id], sd = stockDef(id);
@@ -2462,7 +2648,9 @@
       var srow = x.rows[id], spl = stockShortPl(sd, srow, sh);
       shortPl += spl;
       positions.push({ id: id, ticker: sd.ticker, group: sd.group, side: "short", qty: sh.qty,
-        entry: sh.entry, price: srow.p, tp: sh.tp || 0, pl: spl });
+        entry: sh.entry, price: srow.p, tp: sh.tp || 0, stop: sh.stop0 || 0,
+        riskAtStop: sh.stop0 > 0 ? Math.round((sh.qty * sh.stop0 - stockShortBasis(sd, sh)) * 100) / 100 : 0,
+        budget: sh.plan ? sh.plan.budget : 0, pl: spl });
     }
     for (i = 0; i < x.orders.length; i++) orders.push(stockOrderPublic(x.orders[i]));
     return {
@@ -4680,7 +4868,14 @@
     if (!s.lastTick) s.lastTick = now;
     var dt = clamp(now - s.lastTick, 0, 12 * HOUR);
     s.lastTick = now;
-    exchangeTick(s, now);
+    // The tape may have a week to catch up, in slices: the rest of the clock
+    // runs once it has, so a panel never reads a price from before the week.
+    var walked = exchangeTick(s, now);
+    if (walked && walked.then) return walked.then(function () { return tickRest(s, dt, now); });
+    return tickRest(s, dt, now);
+  }
+
+  function tickRest(s, dt, now) {
     driftMarket(s, dt);
     restockShops(s, now);
     restockDests(s, now);
@@ -7826,19 +8021,27 @@
     var fn = ACTIONS[action.action];
     if (!fn) return Promise.resolve(respond(400, { error: "Unknown action." }));
 
+    var result, ticked;
     try {
-      var result = fn(s, action) || {};
-      tick(s);
-      save(s);
-      syncPrices(s);
-      syncShops(s);
-      return Promise.resolve(respond(200, { state: clientState(s), result: result }));
+      result = fn(s, action) || {};
+      ticked = tick(s);
     } catch (err) {
       save(s);
       if (err instanceof Fail) return Promise.resolve(respond(400, { error: err.message }));
       if (window.console) console.error("[shim] action failed", action.action, err);
       return Promise.resolve(respond(400, { error: "That did not work." }));
     }
+    // A long absence is caught up in slices, so the answer to the action waits
+    // for the tape rather than handing back prices from before the catch-up.
+    return Promise.resolve(ticked).then(function () {
+      save(s);
+      syncPrices(s);
+      syncShops(s);
+      return respond(200, { state: clientState(s), result: result });
+    }, function () {
+      save(s);
+      return respond(400, { error: "That did not work." });
+    });
   };
 
   // There is no account to sign out of locally; keep the form from navigating
@@ -7978,6 +8181,21 @@
       shorted: function (id) { var h = exchangeOf(state).shorts[id]; return h ? h.qty : 0; },
       orders: function () { return exchangeOf(state).orders.map(stockOrderPublic); },
       bot: function () { return stockBotInfo(state); },
+      // The market itself: whether a downturn wave is running, how deep it is
+      // meant to go and how far it has gone. Drawn from the save's own seed.
+      market: function () {
+        var x = exchangeOf(state), b = x.bear;
+        if (!b) {
+          return { bear: false, nextIn: Math.max(0, Math.round(((x.bearNext || 0) - (x.steps || 0)) * STOCK_STEP_MS)) };
+        }
+        var dayMs = Math.round((b.until - b.start) / (DAY / STOCK_STEP_MS));
+        return {
+          bear: true, seed: x.bearSeed,
+          day: Math.max(1, Math.min(dayMs, Math.floor((x.steps - b.start) / (DAY / STOCK_STEP_MS)) + 1)),
+          days: dayMs, drop: b.drop, headline: b.headline || "",
+          progress: clamp((x.steps - b.start) / Math.max(1, b.until - b.start), 0, 1)
+        };
+      },
       history: function () { return exchangeOf(state).history.slice(); },
       // The session's whole realised figure, from every fill it has taken and
       // not only the ones the capped record still lists.
@@ -9173,9 +9391,8 @@
       '<div class="rift-bot-off">' +
       '<div class="rift-bot-line">Risk ' + pct(b.riskPerTrade, 1) + " of equity a trade at the stop \u00b7 heat " +
         pct(b.heat / Math.max(1, b.equity), 1) + " of " + pct(b.heatCap, 0) + " \u00b7 " +
-        b.positions.length + "/" + b.maxPositions + " slots \u00b7 " + b.groupMax + " a theme" +
-        (b.streak >= b.lossStreak ? " \u00b7 size halved after " + b.streak + " straight losses" : "") + "</div>" +
-      '<div class="rift-bot-line">Take-profit ' + pct(b.targetPct, 0) + (take ? " \u00b7 " + take : "") + "</div>" +
+        b.positions.length + "/" + b.maxPositions + " slots \u00b7 " + b.groupMax + " a theme</div>" +
+      '<div class="rift-bot-line">Take-profit ' + pct(b.targetPct, 0) + (take ? " \u00b7 " + take : "") + " \u00b7 every trade risks exactly the appetite above at its own stop</div>" +
       '<div class="rift-bot-line">Cash ' + money(b.cash) + " \u00b7 equity " + money(b.equity) +
         (b.shortPl ? " \u00b7 shorts " + (b.shortPl >= 0 ? "+" : "\u2212") + money(Math.abs(b.shortPl)) + " live" : "") + "</div>" +
       '<div class="rift-bot-sec">What it has traded</div>' +
@@ -9204,6 +9421,20 @@
         pct(lvl, 0) + "</button>";
     }
     return '<div class="rift-risk-row"><span class="rift-risk-label">Risk a trade</span>' + html + "</div>";
+  }
+
+  // The market's own news line: a downturn wave, or the quiet between them.
+  function marketLine() {
+    var mk = xapi() && xapi().market ? xapi().market() : null;
+    if (!mk) return "";
+    if (mk.bear) {
+      return '<div class="row-meta rift-market-news"><span class="tag is-bad">Market downturn</span> ' +
+        esc(mk.headline) + " Day " + mk.day + " of " + mk.days + ", the book is " +
+        pct(mk.progress * mk.drop, 1) + " down since the slide began.</div>";
+    }
+    return '<div class="row-meta rift-market-news"><span class="tag">Market</span> ' +
+      "No downturn running. The whole book moves on its own phases and tide, and a slide comes every six to ten days." +
+      "</div>";
   }
 
   function exchangeTab(s) {
@@ -9238,6 +9469,7 @@
           money(Math.round(value)) + " in shares" +
           (shortPl ? " \u00b7 " + (shortPl >= 0 ? "+" : "\u2212") + money(Math.abs(Math.round(shortPl))) + " on the shorts, already in the cash" : "") +
           " \u00b7 " + rising + " of " + list.length + " up on the last step.</div>" +
+        marketLine() +
         '<div class="rift-pl-row">' +
           '<div class="rift-pl ' + plCls + '">Open P/L <strong>' + plSign + cents(Math.abs(pl)) + "</strong>" +
             '<span class="rift-pl-note" title="Every open position is priced at the commission its own close would pay: half the listing rate on a trade the desk opened, the full listing rate on one bought by hand">' +
@@ -9259,7 +9491,7 @@
       pct(loFee, 1) + " and " + pct(hiFee, 1) + " on the way in and again on the way out, so a round trip needs the price " +
       "to move in your favour by about twice the commission before it pays. Dividends are paid in cash once a game day, " +
       "a fixed amount per share, whatever the price is doing. The market only moves while time does. Come back after " +
-      "a week and it catches up a step at a time, never all at once.</p>";
+      "a week and it catches up a step at a time, over a few seconds, never all at once.</p>";
     return html;
   }
 

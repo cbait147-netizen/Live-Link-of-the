@@ -1432,6 +1432,141 @@ const act = async (action, extra) => {
     }
   }
 
+  // ----------------------------- the risk buttons are honest at the stop
+  // The panel sells 5%, 10% and 25% of equity risked a trade. The position size
+  // used to cap the stake before the risk budget did, so the 25% copy really
+  // lost about 12% at its stop. Each setting must cost the printed slice, which
+  // is bought with a wider stop rather than leverage.
+  await act("stockBot", { on: 0 });
+  await freeDesk();
+  const runTape = () => {
+    for (const l of ex().list()) {
+      const row = xr[l.id], base = l.base, n = row.hist.length;
+      row.p = base; row.prev = base;
+      row.hist = row.hist.map((_, i) => Math.round(base * (0.8 + 0.2 * (i / Math.max(1, n - 1))) * 100) / 100);
+      row.phase = "boom"; row.left = 600; row.newsAt = 0; row.newsDir = 0;
+    }
+    risingTide();
+  };
+  const fillAt = async (risk) => {
+    await freeDesk();
+    await act("stockBot", { on: 1, risk });
+    runTape();
+    await advance(30);
+    const tries = ex().bot().orders.filter((q) => q.by === "bot" && q.type === "buy_stop").slice(0, 6);
+    for (const o of tries) {
+      xr[o.stock].p = Math.round(o.price * 1.01 * 100) / 100;
+      xr[o.stock].phase = "boom"; xr[o.stock].left = 600;
+      await advance(1);
+      const pos = ex().bot().positions.find((q) => q.id === o.stock && q.side === "long" && q.budget > 0);
+      if (pos) return { pos, ticker: o.ticker };
+    }
+    return null;
+  };
+  // The money the open shares lose between the entry and the bracket's stop,
+  // as a share of the appetite the trade was planned with.
+  const appetite = (p) => (p && p.budget > 0 && p.entry > p.stop
+    ? (p.qty * (p.entry - p.stop)) / p.budget : 0);
+  const fiveAt = await fillAt(0.05);
+  const fiveEq = fiveAt ? ex().bot().equity : 0;
+  ok("a five percent trade is planned against five percent of equity",
+    !!fiveAt && Math.abs(fiveAt.pos.budget - fiveEq * 0.05) / (fiveEq * 0.05) < 0.06,
+    fiveAt ? fiveAt.ticker + " budget " + money(fiveAt.pos.budget) + " against " + money(fiveEq) + " equity" : "no entry");
+  ok("a five percent trade risks five percent of equity at its own stop",
+    !!fiveAt && appetite(fiveAt.pos) > 0.78 && appetite(fiveAt.pos) < 1.2,
+    fiveAt ? fiveAt.ticker + " loses " + money(fiveAt.pos.qty * (fiveAt.pos.entry - fiveAt.pos.stop)) +
+      " at its stop, planned against " + money(fiveAt.pos.budget) : "no entry");
+  const quarterAt = await fillAt(0.25);
+  const quarterEq = quarterAt ? ex().bot().equity : 0;
+  const quarterAppetite = quarterAt ? appetite(quarterAt.pos) : 0;
+  ok("a twenty-five percent trade is planned against a quarter of equity",
+    !!quarterAt && Math.abs(quarterAt.pos.budget - quarterEq * 0.25) / (quarterEq * 0.25) < 0.06, quarterAt ?
+      quarterAt.ticker + " budget " + money(quarterAt.pos.budget) + " against " + money(quarterEq) + " equity" : "no entry");
+  ok("a twenty-five percent trade risks a quarter at its stop, not the old twelfth",
+    !!quarterAt && quarterAppetite > 0.78 && quarterAppetite < 1.2,
+    quarterAt ? quarterAt.ticker + " loses " + money(quarterAt.pos.qty * (quarterAt.pos.entry - quarterAt.pos.stop)) +
+      " at its stop, planned against " + money(quarterAt.pos.budget) : "no entry");
+  ok("the bigger appetite takes a wider stop rather than a smaller stake",
+    !!fiveAt && !!quarterAt && quarterAt.pos.stop > 0 && fiveAt.pos.stop > 0 &&
+      (quarterAt.pos.entry - quarterAt.pos.stop) / quarterAt.pos.entry > 0.20 &&
+      (fiveAt.pos.entry - fiveAt.pos.stop) / fiveAt.pos.entry < 0.15,
+    fiveAt && quarterAt ?
+      "5% stop " + Math.round((1 - fiveAt.pos.stop / fiveAt.pos.entry) * 100) + "% of the entry, " +
+      "25% stop " + Math.round((1 - quarterAt.pos.stop / quarterAt.pos.entry) * 100) + "%" : "no entry");
+  ok("the desk card says each trade risks exactly the appetite at its own stop",
+    (doc.querySelector("#rift-bank-list").textContent || "").includes("exactly the appetite above at its own stop"),
+    (doc.querySelector("#rift-bank-list .rift-bot-line") || {}).textContent);
+
+  // ----------------------------------- a downturn wave comes from the market
+  // Forced on its schedule here: the same save draws the same gap, length and
+  // depth from its own seed, and the tape supplies the fall so no dollar is
+  // ever taken off the account.
+  await act("stockBot", { on: 0 });
+  await freeDesk();
+  const xs = w.__rift.state.exchange;
+  ok("the save carries its own downturn seed", typeof xs.bearSeed === "number" && xs.bearSeed > 0,
+    String(xs.bearSeed));
+  ok("the first wave is six to ten days out on that seed",
+    Math.abs(xs.bearNext) >= 6 * 24 * 3600 && Math.abs(xs.bearNext) <= 10 * 24 * 3600,
+    Math.round(xs.bearNext / 86400) + " days of steps");
+  xs.bearNext = (xs.steps || 0) + 2;
+  const priceBefore = ex().price("applex"), cashBefore = cash();
+  await advance(2);
+  const bearWave = xs.bear;
+  ok("a wave starts on its own schedule and names the slide in the news line",
+    !!bearWave && bearWave.drop >= 0.15 && bearWave.drop <= 0.25 && /downturn/i.test(ex().market().headline || ""),
+    bearWave ? "drop " + Math.round(bearWave.drop * 100) + "%, runs " + (bearWave.until - bearWave.start) + " steps" : "no wave");
+  ok("its length is two to three days",
+    !!bearWave && (bearWave.until - bearWave.start) >= 2 * 86400 && (bearWave.until - bearWave.start) <= 3 * 86400,
+    bearWave ? ((bearWave.until - bearWave.start) / 86400).toFixed(2) + " days" : "no wave");
+  const sameDrop = bearWave && bearWave.drop, sameRun = bearWave && (bearWave.until - bearWave.start), waveIdx = bearWave && bearWave.idx;
+  clock += 12 * 3600 * 1000;      // twelve hours into the slide
+  await act("refresh");
+  const bankNav = Array.from(doc.querySelectorAll(".sb-nav .nav-item"))
+    .find((b) => /^Bank$/i.test((b.textContent || "").trim()));
+  if (bankNav) { bankNav.dispatchEvent(new w.MouseEvent("click", { bubbles: true })); await wait(300); }
+  const exTabNow = doc.querySelector('#rift-bank-tabs [data-tab="exchange"]');
+  if (exTabNow) { exTabNow.click(); await wait(250); }
+  ok("the wave costs the account nothing: the cash is untouched while prices fall",
+    Math.abs(cash() - cashBefore) < 1,
+    money(cashBefore) + " -> " + money(cash()));
+  ok("the price falls with the wave instead of the account being charged",
+    ex().price("applex") < priceBefore * 0.98,
+    money(priceBefore) + " -> " + money(ex().price("applex")) + " after twelve hours");
+  ok("the Exchange news line names the wave and how far it has gone",
+    /Market downturn/.test(doc.querySelector("#rift-bank-list").textContent || "") &&
+      /down since the slide began/.test(doc.querySelector("#rift-bank-list").textContent || ""),
+    ((doc.querySelector("#rift-bank-list .rift-market-news") || {}).textContent || "no line").replace(/\s+/g, " ").slice(0, 120));
+  xs.bear = null; xs.bearIdx = waveIdx; xs.bearNext = (xs.steps || 0) + 1;
+  await advance(1);
+  ok("the same save draws the same wave again from its seed",
+    !!xs.bear && xs.bear.drop === sameDrop && (xs.bear.until - xs.bear.start) === sameRun,
+    xs.bear ? xs.bear.drop + " over " + (xs.bear.until - xs.bear.start) : "no wave");
+
+  // ---------------------------- a week away is caught up a slice at a time
+  xs.bear = null;
+  await act("stockBot", { on: 0 });
+  await freeDesk();
+  const stepsBefore = xs.steps || 0;
+  const cashWeek = cash();
+  clock += (7 * 24 + 10) * 3600 * 1000;      // seven days and ten hours away
+  const caught = act("refresh");
+  await wait(0);
+  const firstSlice = { left: xs.catchLeft, total: xs.catchTotal };
+  let yields = 0;
+  while (xs.catchJob && yields < 2000) { await wait(5); yields++; }
+  await caught;
+  ok("a week away is caught up as seven days of steps, not four hours",
+    (xs.steps || 0) - stepsBefore === 7 * 86400,
+    ((xs.steps || 0) - stepsBefore) + " steps walked");
+  ok("the catch-up runs in slices instead of one blocking loop",
+    firstSlice.total === 7 * 86400 && firstSlice.left > 0 && firstSlice.left < firstSlice.total && yields > 0,
+    "first slice left " + firstSlice.left + " of " + firstSlice.total + " after " + yields + " yields");
+  ok("the catch-up finishes with the desk flat and no trade left half done",
+    ex().bot().positions.length === 0 && ex().bot().orders.length === 0,
+    ex().bot().positions.length + " open and " + ex().bot().orders.length + " working, cash " +
+      money(cashWeek) + " -> " + money(cash()));
+
   console.log(out.join("\n"));
   const fails = out.filter((l) => l.startsWith("FAIL")).length;
   console.log("\n" + (out.length - fails) + "/" + out.length + " desk checks passed");

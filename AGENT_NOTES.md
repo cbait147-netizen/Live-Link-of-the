@@ -2,6 +2,25 @@
 
 ## 2026-12-07
 What I changed:
+- Issue #7, the risk buttons are honest: a trade's budget is exactly 5/10/25% of equity, and the stop is priced at that budget over the shares, so a stop-out costs the printed slice. Nothing trims the budget any more (volatility, correlation and losing-streak scaling are gone from sizing), and the 25% copy widens its stop to a quarter of the price instead of using leverage: no borrowed money, no margin inside the wallet. A size the wallet cannot pay for, or one the 100,000-share order cap leaves too small to carry the budget at a real stop, is skipped rather than taken smaller. The planned add stays inside the same budget, so a full position loses exactly its appetite. Measured over 10 simulated days from $1M, 3 seeds each: 1% ×61,457 mean return / 16.9% worst drawdown / 1.2% at risk at the stop; 5% ×32,811 / 25.1% / 6.1%; 10% ×24,042 / 48.4% / 12.1%; 25% ×11,821 / 90.8% / 27.2% (the few extra tenths are the entry commission). Ordinary days are still profitable: the shipped 1% desk on 12 seeds of two hours went 50.4% (old sizing) to 48.7%, inside seed noise.
+- Issue #7, the market's own downturn: a wave starts every 6-10 days on a seed the save carries, runs 2-3 days, and pulls every listing 15-25% down a path through the tape's tide. No dollar is taken off the account; the Exchange news line and every headline name the slide while it runs, and the same save draws the same waves.
+- Issue #7, seven-day catch-up: the cap went from 4 hours to 7 days, walked in 12ms slices with the save written as it goes, so the page keeps painting and taking taps. Anything that asks for a tick mid-catch-up waits on the same run, so the tape is never walked twice.
+- test/exchange-bot.js is 205 desk checks: 5% and 25% budgets against equity, the risk at the stop, the wider 25% stop, the seeded wave (schedule, length, no deduction, news line, same draw), and a 7-day catch-up that has to arrive in slices. Full suite passes.
+Files touched:
+- shim.js
+- README.md
+- test/exchange-bot.js
+- AGENT_NOTES.md
+Not done yet:
+- Nothing open after #7.
+Known bugs or risks:
+- The 10-day figures compound hard, so the multiples are huge by construction; the drawdown at 25% reaches 90.8% on one seed, which is the appetite working as printed.
+- The first-bite ladder no longer has a clean peak after the sizing change; the README now says so instead of claiming a rule.
+What I need from the user:
+- Nothing.
+
+## 2026-12-07
+What I changed:
 - Issue #6, the cash counter lagging after Industry actions: the Industry page's own `run(action, extra)` now ends with `window.dispatchEvent(new Event("visibilitychange"))` after `paint()`, the same nudge every other shim page sends. Founding, put-in, draw-down, refit and advertising now land on the wallet, the header chip and the Home hero at once instead of on the app's 12-second `/api/me` poll.
 - Why it was broke: the panel repaints from the action's response, but the wallet, chip and hero read the app's own state, and only that dispatch makes the app refetch. The Industry runner was the only page missing it.
 - test/industry.js is 124 checks: founding from the SECTORS row now has to fire at least one `visibilitychange` before the wallet can catch up.

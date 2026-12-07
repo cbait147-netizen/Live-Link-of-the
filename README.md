@@ -861,11 +861,14 @@ than the fee, is left alone. Under the P/L row sit three more buttons —
 **Risk 5%**, **Risk 10%** and **Risk 25%** — which run the same desk at a higher
 appetite: the plain switch is the one percent it was built on, and each of these
 starts it at five, ten or twenty-five percent of equity risked a trade. Nothing
-else changes — the eleven rules, the stops, the brackets and the heat rule stay
-as they are — while the budget a trade gets, the heat cap (ten slots at the new
-percent, never past the whole book) and the notional a slot may spend all scale
-with it. So a five-percent copy carries five times the position of the one-percent
-desk for the same stop, and at twenty-five it may spend the whole wallet; the
+else changes — the eleven rules, the brackets and the heat rule stay as they are
+— while the budget a trade gets, the heat cap (ten slots at the new percent,
+never past the whole book) and the notional a slot may spend all scale with it.
+A five-percent copy carries five times the position of the one-percent desk for
+the same stop, and at twenty-five the slot is the whole wallet, so the stop is
+the distance that puts a quarter of equity at stake across it: the copy trades
+with a wider stop rather than with borrowed money, and if the wallet cannot pay
+for the size the appetite needs, it does not take the trade. The
 running appetite is the one drawn lit, and tapping the plain switch again brings
 the desk back to one percent. The take-profit runs the other way to the
 appetite, because the same move is worth five times as much to a copy risking
@@ -909,19 +912,35 @@ the four tech houses move together, the three AI houses move together, and the
 whole book leans one way for a stretch before it leans the other. A ship that
 sails against that tide pays the commission twice.
 
-The auto-desk now sizes from its stop instead of a round number. A trade risks
-1% of equity at the stop the bracket will use, so a wild name takes fewer
-shares than a quiet one for the same money at stake; a slot whose tenth of
-equity cannot buy one share of a dear listing takes one share anyway, so a
-modest account can still fill all ten without spending more risk than the budget
-allows; the book may hold at most
-10% of equity of open risk between them (ten positions at a percent each, the heat cap); one theme
-may hold three positions and each one after the first is sized down by 1/√(1 + 0.6n)
-for the correlation; a name that has just been closed is left alone for ten
-minutes while the book is full and two minutes while a slot is spare, so the
-desk can still fill all ten; and three straight
-losses halve the size until a winner resets it. It also refuses any trade that
-would be against the market and theme tide. The commission follows the trade, not
+The book has downturns of its own, and they are its own: a wave starts every six
+to ten days, runs two to three days, and gives up fifteen to twenty-five percent
+of everything quoted. It is drawn from the save's own seed, so the same save
+sees the same slides, the same lengths and the same depths however it is walked
+or caught up; the wave pulls the whole book down its path through the market's
+tide, so a holding loses value because the tape fell, never because the account
+was charged, and the Exchange's news line and every listing's headline name the
+slide while it runs. A player who comes back after a week finds the tape where
+the market left it: seven days of steps are replayed, a few milliseconds at a
+time and saved as they go, so the page keeps painting and taking taps on a phone
+instead of freezing while a week is caught up.
+
+The auto-desk sizes from its stop, and the money at risk at that stop is exactly
+the appetite the buttons sell: one percent on the plain switch, five, ten or
+twenty-five on the copies, and nothing quietly trims it. A wild name takes fewer
+shares than a quiet one for the same money at stake; a share whose own stop fits
+the budget is still taken when a slot cannot buy more than one, so a modest
+account can fill its slots; and when the notional a slot may carry is what binds
+first (the twenty-five percent copy, or a tight-stop name at ten), the stop is
+widened to the appetite over the shares rather than the stake being cut, because
+a wider stop is bought with the book's own cash and needs no leverage. A trade
+the budget cannot carry at a stop wide enough to be a stop is left alone rather
+than taken smaller: the percentage on the button is a promise, not a ceiling.
+The book may hold at most 10% of equity of open risk between them at one percent
+(ten positions at a percent each, the heat cap, which scales with the appetite);
+one theme may hold three positions; and a name that has just been closed is left
+alone for ten minutes while the book is full and two minutes while a slot is
+spare, so the desk can still fill all ten. It also refuses any trade that would
+be against the market and theme tide. The commission follows the trade, not
 the position: every leg the auto-desk works itself pays half that listing's own
 rate, rounded to the cent, so a name it opens and closes costs the listing's
 single rate instead of the double a by-hand order pays on the same shares, and
@@ -930,30 +949,30 @@ pays the full rate even on a name the desk opened: close one by hand, or add to
 it yourself, and that side is charged like any other by-hand order. The desk card shows the budget, the
 heat in use and the slots left, and the sweep in `sim/botsweep.js` scores it on
 a seeded tape: twelve seeds of two hours on the shipped config — ten positions, a
-tenth of equity a position, 1% a side, an 80% first bite — averaged 77.4% return
-(median 78.8%, worst seed 43.2%) at a 2.4% median drawdown and a 6.8% worst one.
+tenth of equity a position, 1% a side, an 80% first bite — averaged 48.7% return
+(median 38.0%, worst seed 32.1%) at a 3.3% median drawdown and an 8.1% worst one.
 Every config on a seed walks the identical tape — the sweep freezes the clock
 before the reset, so a rerun reports the same numbers — and the same desk entering
-once at full size scored a median 100.8% and a 4.6% worst drawdown on those
-seeds: the second bite costs about a fifth of the return, buys the median
-drawdown (2.4% against 3.0%) and gives back the tail (6.8% against 4.6%).
+once at full size scored 57.0% (median 54.9%, worst seed 40.3%) at a 3.3% median
+and 8.9% worst drawdown on those seeds. Because every trade now risks exactly the
+percent on the button, those drawdowns are the appetite coming true rather than a
+slice of it being quietly held back.
 
-The first bite is picked by a drawdown budget, not by taste, because the ladder
-has no peak in it: on those twelve seeds every step up bought return and paid for
-it in drawdown, and return per point of worst-seed drawdown rose the whole way —
-0.6 a median 55.1% at a 5.7% worst drawdown (9.7), 0.7 66.2% at 6.2% (10.7), 0.75
-72.5% at 6.5% (11.2), 0.8 78.8% at 6.8% (11.7), 0.85 85.4% at 7.0% (12.2). So the
-rule is the largest first bite whose worst seed stays under a seven percent
-drawdown, three points inside the ten percent of equity the book may carry as
-open risk: that is 80%. 75% gives away six points of median return to save a
-quarter point of drawdown, and 85% is over the line by two hundredths, so
-if that step is wanted it is the budget that should move, not the rule. That is a simulator reading on a generous, seeded tape,
-not a promise; every knob above is a field on the auto-desk's config, so
-`--configs` can re-price them and the same seeds will re-score the result.
+The rungs, re-scored on the same seeds after that change (median return, worst-seed
+drawdown): 0.6 31.8% and 6.3%, 0.7 36.9% and 6.2%, 0.75 35.4% and 8.0%, 0.8 38.0%
+and 8.1%, 0.85 42.8% and 8.2%. The ladder no longer has the clean peak the older,
+quieter sizing showed — the spread between rungs now sits inside the seed noise,
+and entering once at full size pays more than any second bite — so 80% stays as
+what the desk ships with rather than as a figure the drawdown budget picks out.
+Moving it is a balance decision, and `--configs` re-scores it on the same tape
+before it is made. That is a simulator reading on a generous, seeded tape, not a
+promise; every knob above is a field on the auto-desk's config.
 Every close — a button, a by-hand sale, a working order or the desk — is written to
 the history with who did it.
 
-The desk keeps a lesson book. Every close is filed under the rule that made the
+The desk keeps a lesson book (the figures in this paragraph were measured on the
+older sizing, before a trade risked its whole appetite, so read them as the shape
+of the finding and not as current numbers). Every close is filed under the rule that made the
 trade and the tape it was made on — calm, normal or wild, read off the ATR — and
 the losses are what it learns from: three losses in a row on the same rule and tape
 with no win since put that book to bed for fifteen minutes, so no entry comes
