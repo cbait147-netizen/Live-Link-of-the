@@ -12144,9 +12144,37 @@
     }
   }
 
+  // The Properties page closes with a sentence that names the old 200: it is
+  // the app's own copy, printed from a figure the app still holds, so the line
+  // is rewritten in place to the cap the clamp uses.
+  var PROSE = /(Your happiness ceiling is now )([\d,]+)/;
+  function prose(want) {
+    if (want == null || typeof document.createTreeWalker !== "function") return;
+    var walk = document.createTreeWalker(document.body, 4, null), n, seen = 0;
+    while ((n = walk.nextNode())) {
+      var t = n.nodeValue || "";
+      if (t.indexOf("Your happiness ceiling is now") === -1) continue;
+      var m = t.match(PROSE);
+      if (m) {
+        if (m[2] !== want) n.nodeValue = t.replace(PROSE, "$1" + want);
+      } else if (/now\s*$/.test(t)) {
+        // The sentence is three React children: the words, the figure, the rest.
+        // So the figure sits in the next text node, and it is the one to write.
+        var next = n.nextSibling;
+        while (next && next.nodeType !== 3) next = next.nextSibling;
+        if (next && /^[\d,]+(\.)?$/.test(String(next.nodeValue || "").trim())) {
+          var keep = String(next.nodeValue).match(/([\.\s]*)$/)[1];
+          next.nodeValue = want + keep;
+        }
+      }
+      if (++seen > 3) return;
+    }
+  }
+
   function paint() {
     var v = cap();
     var want = v == null ? null : v.toLocaleString("en-US");
+    prose(want);
     var stats = document.querySelectorAll(".band-stats > div"), i;
     for (i = 0; i < stats.length; i++) {
       var label = stats[i].querySelector(".muted.small, .muted"), strong = stats[i].querySelector("strong");

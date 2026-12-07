@@ -259,6 +259,18 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   expect("the agent page drops the hourly rent line", !/Rent is charged by the hour/.test(doc.body.textContent) &&
     /rent happens between players/.test(doc.body.textContent), "agent copy updated");
 
+  // The page's closing paragraph used to name the old 200 while every other
+  // figure on it read 10,000. It now reads from the same ceiling.
+  const proseLine = $$("#rift-prop-list *").concat($$(".content *"))
+    .map((e) => (e.children.length === 0 ? e.textContent : ""))
+    .find((t) => /Your happiness ceiling is now/.test(t));
+  const liveCap = Math.round(w.__rift.upgrades.ceiling()).toLocaleString("en-US");
+  expect("the closing paragraph names the same cap as the header",
+    !!proseLine && proseLine.indexOf("now " + liveCap + ".") !== -1,
+    (proseLine || "no line found") + " (cap " + liveCap + ")");
+  expect("no copy still claims the old ceiling of 200",
+    liveCap === "200" || !/ceiling is now 200\./.test(doc.body.textContent));
+
   // Deeds are not one-per-type: money is the only limit. The trailer row is
   // still buyable while you live in a trailer, and buying again adds a deed.
   await act("grantCash");

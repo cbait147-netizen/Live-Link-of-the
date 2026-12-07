@@ -2,6 +2,14 @@
 
 ## 2026-12-07
 What I changed:
+- Issue #13, the Properties closing paragraph: the line "Your happiness ceiling is now 200" is printed by the app from its own old figure, and it read 200 next to a header of 10,000. The one-cap module now rewrites that sentence in place, on the figure node React keeps separate (the sentence is three children: words, number, rest), so it names `happyCeiling(s)` like every other cap on the page. `test/property-ui.js` grew two checks (53 now): the paragraph matches the header's cap, and no copy still says 200.
+- Not done, and left open on purpose: #14 (441 low-contrast text runs across 12 screens) and #15 (the page turn flickers, fires on every tab and re-animates children). Both were filed after the reskin shipped and both need the live audit and the motion rework they describe, not a guess from the source.
+Files touched:
+- shim.js
+- test/property-ui.js
+
+## 2026-12-07
+What I changed:
 - Issue #12, the auto-desk on the tape clock: `stockHistoryPush` now stamps the close with the tape (`x.at`), not with `Date.now()`, and the name's cool-off gate compares tape to tape. `stockBotLearn` takes the tape too, so a cold rule's 15 minutes run on the clock the gate reads, and `botPanel` counts the cold window down on that same clock (the tape reaches the card as `bot.tapeAt`, so the render never has to call the exchange getter). Nothing else in any gate changed.
 - `__rift.exchange.walk(steps)` steps the tape exactly the way the clock does, so a suite can walk a week without waiting a week.
 - `test/desk-clock.js` (8 checks, about 45 s, not in `npm test`): a seven-day walk keeps trading to the end (last close 0.03 tape hours before it), no stamp sits outside the walked tape, cold rules are stamped inside the walk, and no name is pinned inside the first day (0 of 24, against 24 of 24 before). `test/exchange.js` also takes `SHIM=` now, which is how the before/after pair was run.
