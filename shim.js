@@ -4009,10 +4009,13 @@
   }
 
   /* ----------------------------------------------------------------- industry
-     Ten sectors, each one a company you can found once you have the level and
-     the cash. Founding costs climb with the complexity of the trade, and so do
-     the daily takings, but the payback gets longer as you go up: a corner shop
-     returns its price in about three weeks, a launch yard takes six.
+     Eleven sectors: a food cart a level 1 player can start today, and the ten
+     trades above it, each one a company you can found once you have the level
+     and the cash. Founding costs climb with the complexity of the trade, and
+     so do the daily takings, but the payback gets longer as you go up: a cart
+     returns its price in about three weeks, a corner shop just after it, and a
+     launch yard takes six. The cart is not a side door: it opens on the same
+     clock, settles through the same day and is offered the same buyer orders.
 
      The day is the unit here, not the hour. Every company settles once per
      game day, out of its own working capital, and only while it is running.
@@ -4025,6 +4028,11 @@
      per unit, less the wage bill and the fixed overhead. The payback column is
      founding cost over that figure. */
   var INDUSTRY_SECTORS = [
+    // The one rung a level 1 player stands on: $20,000 in, $900 a day at the
+    // defaults, and the fastest payback on the ladder at 22 days.
+    { id: "cart", name: "Food Cart", co: "Marlow Coffee", group: "retail", level: 1, cost: 20000,
+      units: 1200, price: 4, input: 3, staff: 1, wage: 200, overhead: 100,
+      blurb: "A cart on the dock road, a griddle and a queue at lunch." },
     { id: "retail", name: "Corner Shop", co: "Marlow Provisions", group: "retail", level: 3, cost: 250000,
       units: 4400, price: 12, input: 9, staff: 4, wage: 400, overhead: 600,
       blurb: "A till, a chiller and a queue at seven in the morning." },
@@ -4116,6 +4124,7 @@
   // they are the rest of the market: they follow the news, cut under a dear
   // price, add capacity when demand runs hot, and can lose their shirt.
   var INDUSTRY_RIVALS = {
+    cart: ["Pike & Sons", "Corner Kettle", "Dock Bites"],
     retail: ["Hale & Sons", "Brightway Co-op", "Kessler Mart"],
     courier: ["Northgate Haulage", "Redline Carriers", "Cobalt Freight"],
     snack: ["Crunch Foods", "Golden Shelf", "Palm & Peak"],
@@ -11781,8 +11790,8 @@
   else boot();
 })();
 /* === Industry ===
-   Ten sectors, from a corner shop to a launch yard, each one a company you can
-   found once you have the level and the money.
+   Eleven sectors, from a food cart on the dock road to a launch yard, each one
+   a company you can found once you have the level and the money.
 
    The page owns one DOM tree for the whole session. The header and its
    countdown are built once and only their text is written; the body is redrawn
@@ -12381,7 +12390,9 @@
     if (!list.length) {
       var first = api().list[0];
       return '<div class="ind-empty">You do not run a company yet. Open the Sectors tab and found one. ' +
-        "The first is " + esc(first.name) + " at " + short(first.cost) + ", and it wants level " + first.level + ".</div>";
+        "The first is " + esc(first.name) + " at " + short(first.cost) +
+        (first.level > 1 ? ", and it wants level " + first.level + "." : ", and any level can run it.") +
+        "</div>";
     }
     var out = "";
     for (var i = 0; i < list.length; i++) out += companyCard(s, list[i]) + chartCard(s, list[i]) + contractsCard(s, list[i]);

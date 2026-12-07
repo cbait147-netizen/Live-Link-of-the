@@ -1,5 +1,5 @@
-/* Industry: ten sectors you can found a company in, each one settling once a
-   game day out of its own working capital. The numbers here are asserted
+/* Industry: a food cart a level 1 player can found, and ten sectors above it,
+   each one settling once a game day out of its own working capital. The numbers here are asserted
    against the shim's own maths, not a snapshot, so a change to a margin, a wage
    bill or a founding price shows up as a difference. */
 const fs = require("fs");
@@ -60,26 +60,30 @@ const click = (el) => el && el.dispatchEvent(new w.MouseEvent("click", { bubbles
 
   // ------------------------------------------------------------- the ladder
   const sectors = A().list;
-  expect("ten sectors are on the ladder", sectors.length === 10, sectors.length + " sectors");
+  expect("the starter cart and ten trades are on the ladder", sectors.length === 11, sectors.length + " sectors");
   expect("every founding price is dearer than the last",
     sectors.every((s, i) => i === 0 || s.cost > sectors[i - 1].cost),
     sectors.map((s) => s.cost).join(", "));
   expect("every sector wants a bigger name than the last",
     sectors.every((s, i) => i === 0 || s.level > sectors[i - 1].level),
     sectors.map((s) => s.level).join(", "));
-  expect("the first sector is a corner shop at $250,000 on level 3",
-    sectors[0].id === "retail" && sectors[0].cost === 250000 && sectors[0].level === 3,
-    sectors[0].name);
-  expect("the last is a launch yard at $60,000,000 on level 27",
-    sectors[9].id === "launch" && sectors[9].cost === 60000000 && sectors[9].level === 27,
-    sectors[9].name);
+  expect("a level 1 player has a food cart to found at $20,000",
+    sectors[0].id === "cart" && sectors[0].cost === 20000 && sectors[0].level === 1,
+    sectors[0].name + " " + money(sectors[0].cost) + " at level " + sectors[0].level);
+  expect("the ten trades still start with a corner shop at $250,000 on level 3",
+    sectors[1].id === "retail" && sectors[1].cost === 250000 && sectors[1].level === 3,
+    sectors[1].name);
+  expect("and end with a launch yard at $60,000,000 on level 27",
+    sectors[10].id === "launch" && sectors[10].cost === 60000000 && sectors[10].level === 27,
+    sectors[10].name);
   expect("no save starts with a company", co().length === 0, co().length + " companies");
 
   // The plan's figures: net a day climbs from $11,000 to $1,350,000 and the
   // payback gets longer as the trade gets dearer.
   const defaults = sectors.map((s) => s.units * (s.price - s.input) - s.staff * s.wage - s.overhead);
-  expect("the corner shop clears $11,000 a day at its defaults", defaults[0] === 11000, money(defaults[0]));
-  expect("the launch yard clears $1,350,000 a day at its defaults", defaults[9] === 1350000, money(defaults[9]));
+  expect("the food cart clears about $800 a day at its defaults", near(defaults[0], 900, 100), money(defaults[0]));
+  expect("the corner shop clears $11,000 a day at its defaults", defaults[1] === 11000, money(defaults[1]));
+  expect("the launch yard clears $1,350,000 a day at its defaults", defaults[10] === 1350000, money(defaults[10]));
   expect("a dearer plant takes longer to pay itself back",
     sectors.every((s, i) => i === 0 || Math.round(s.cost / defaults[i]) >= Math.round(sectors[i - 1].cost / defaults[i - 1])),
     sectors.map((s, i) => Math.round(s.cost / defaults[i])).join(", "));
@@ -87,7 +91,29 @@ const click = (el) => el && el.dispatchEvent(new w.MouseEvent("click", { bubbles
   // ------------------------------------------------------------- founding
   await act("grantCash");
 
-  let r = await act("industryFound", { sector: "retail" });
+  // A level 1 player: the cart is the one thing open, and it runs on the same
+  // clock, the same buyer desk and the same settlement as everything above it.
+  const cashAtLevel1 = cash();
+  let r = await act("industryFound", { sector: "cart", name: "Vex Cart" });
+  const cart = co()[0];
+  expect("a level 1 player can found the food cart", !r.error && !!cart && cart.sector === "cart" && cart.level === 1,
+    r.error || (cart && cart.name + " at level " + cart.level));
+  expect("the cart takes $20,000 and opens with a day's float",
+    cash() === cashAtLevel1 - 20000 && !!cart && cart.cash === 2000,
+    money(cashAtLevel1 - cash()) + " spent, " + money(cart && cart.cash) + " in the account");
+  const cartDay = A().day(cart);
+  expect("the cart clears about $800 a day on the same settlement maths", near(cartDay.net, 900, 350),
+    money(cartDay.net) + " on " + Math.round(cartDay.units) + " units");
+  expect("it takes orders from the same buyer desk", cart.offers.length >= 1 && cart.offers.length <= 3,
+    cart.offers.length + " offers");
+  cart.lastDay -= DAY;
+  A().settle();
+  expect("and it banks a day on the same clock", cart.days === 1 && cart.history.length === 1,
+    cart.days + " days, " + cart.history.length + " on the ledger");
+  r = await act("industrySell", { id: cart.id });
+  expect("the cart sells through the agent like any company", !r.error && co().length === 0, r.error);
+
+  r = await act("industryFound", { sector: "retail" });
   expect("a company needs the sector's level", !!r.error && /needs level 3/.test(r.error) && co().length === 0, r.error);
   await act("grantLevel");
   await act("grantLevel");
@@ -335,21 +361,28 @@ const click = (el) => el && el.dispatchEvent(new w.MouseEvent("click", { bubbles
   expect("the page mounts into the route the app renders", !!doc.getElementById("rift-industry") && !!doc.getElementById("rift-industry-page"));
   const body = () => doc.getElementById("rift-ind-body");
   expect("it opens on an empty state that says what to do",
-    /do not run a company yet/.test(body().textContent) && /Sectors/.test(body().textContent),
-    body().textContent.trim().slice(0, 90));
+    /do not run a company yet/.test(body().textContent) && /Sectors/.test(body().textContent) && /Food Cart/.test(body().textContent),
+    body().textContent.trim().slice(0, 120));
 
   const sectorsTab = Array.from(doc.querySelectorAll("#rift-ind-tabs [data-tab]")).find((b) => b.getAttribute("data-tab") === "sectors");
   sectorsTab.dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
   await wait(300);
   const rows = Array.from(doc.querySelectorAll("#rift-industry .ind-sec"));
-  expect("the sectors tab lists all ten", rows.length === 10, rows.length + " rows");
-  expect("a row quotes the founding price, the day's take and the payback",
-    /Found for \$250,000/.test(rows[0].textContent) && /\$11,000 a day/.test(rows[0].textContent) && /pays back in 23 days/.test(rows[0].textContent),
-    rows[0].textContent.replace(/\s+/g, " ").slice(0, 120));
-  expect("a sector above your level is locked with the reason",
-    /Needs level 7/.test(rows[2].textContent), rows[2].textContent.replace(/\s+/g, " ").slice(0, 90));
+  expect("the sectors tab lists the cart and all ten trades", rows.length === 11, rows.length + " rows");
+  expect("the first row is the cart, open at level 1, with its price, take and payback",
+    /Food Cart/.test(rows[0].textContent) && /Level 1/.test(rows[0].textContent) &&
+      /Found for \$20,000/.test(rows[0].textContent) && /\$900 a day/.test(rows[0].textContent) &&
+      /pays back in 22 days/.test(rows[0].textContent),
+    rows[0].textContent.replace(/\s+/g, " ").slice(0, 140));
+  expect("the cart is foundable from the tab at level 1", !!rows[0].querySelector('[data-act="industryFound"]'),
+    rows[0].textContent.replace(/\s+/g, " ").slice(-40));
+  expect("the corner shop still quotes its price, take and payback",
+    /Found for \$250,000/.test(rows[1].textContent) && /\$11,000 a day/.test(rows[1].textContent) && /pays back in 23 days/.test(rows[1].textContent),
+    rows[1].textContent.replace(/\s+/g, " ").slice(0, 120));
+  expect("a sector above your level is still locked with the reason",
+    /Needs level 7/.test(rows[3].textContent), rows[3].textContent.replace(/\s+/g, " ").slice(0, 90));
 
-  const foundBtn = rows[0].querySelector('[data-act="industryFound"]');
+  const foundBtn = rows[1].querySelector('[data-act="industryFound"]');
   expect("the corner shop offers a Found button", !!foundBtn && /Found/.test(foundBtn.textContent));
   click(foundBtn);
   await wait(250);
@@ -426,14 +459,14 @@ const click = (el) => el && el.dispatchEvent(new w.MouseEvent("click", { bubbles
   if (marketBtn) click(marketBtn);
   await wait(300);
   const boards = Array.from(doc.querySelectorAll("#rift-ind-body .ind-market-sec"));
-  expect("the market tab boards every sector", boards.length === 10, boards.length + " boards");
+  expect("the market tab boards every sector", boards.length === 11, boards.length + " boards");
   expect("every board holds the three rival firms",
     boards.every((b) => b.querySelectorAll(".ind-market-row").length >= 3),
     boards.map((b) => b.querySelectorAll(".ind-market-row").length).join(","));
   expect("the player's company is on its own sector board",
     /Vex Provisions/.test(doc.getElementById("rift-ind-body").textContent),
     (doc.getElementById("rift-ind-body").textContent.match(/Vex Provisions[^$]{0,40}/) || [""])[0]);
-  expect("three rivals a sector are on the books", A().rivals().length === 30, A().rivals().length + " firms");
+  expect("three rivals a sector are on the books", A().rivals().length === 33, A().rivals().length + " firms");
   const mobileCss = sheet.slice(sheet.indexOf("@media(max-width:520px)"));
   expect("narrow screens give the firm name a full line of its own",
     /\.ind-market-row\{grid-template-columns:18px minmax\(0,1fr\) auto auto;/.test(mobileCss) &&

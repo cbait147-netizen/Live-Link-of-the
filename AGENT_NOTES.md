@@ -2,6 +2,25 @@
 
 ## 2026-12-07
 What I changed:
+- Issue #3, starter company: added a food cart as the first rung of the ladder, `cart`, level 1, $20,000, 1,200 units at $4 on $3 of materials, one hand and $100 of site. It clears $900 a day at its defaults, so the payback ladder still climbs: 22 days for the cart, 23 for the shop, 44 for the pad.
+- The cart runs the normal systems: the same daily settlement, buyer offers and contracts, retail news and sector index, the same crew, refit, advertising and sale, and the one-company cap at level 1 still holds it.
+- SECTORS lists it first with a Level 1 tag and a Found button, and the empty state names it ("any level can run it"). Three rivals (Pike & Sons, Corner Kettle, Dock Bites) keep its MARKET board full, so the book is 11 sectors and 33 firms.
+- test/industry.js founds the cart at level 1 and checks the price, the float, the $900 day, the offers, one settled day and the sale, then runs the shop and the pad as before. Counts went 10 to 11 sectors and 30 to 33 firms.
+Files touched:
+- shim.js
+- test/industry.js
+- README.md
+- AGENT_NOTES.md
+Not done yet:
+- Nothing open on the Industry plan after #3.
+Known bugs or risks:
+- The cart costs $20,000 and a fresh save has $10,000, so the row reads "Needs $20,000" until it is earned. The gate is cash, not level.
+- The SECTORS row on desktop widths was not looked at after the eleventh row.
+What I need from the user:
+- Nothing.
+
+## 2026-12-07
+What I changed:
 - Issue #2, MARKET readability: below 520px the ranking row is no longer one squeezed line. It is a four column grid with areas `rank name name value` / `rank price cap value`, so the firm name gets a full line and wraps instead of ellipsizing, with price and capacity on the second line and book value on the right. Board padding drops to 9px and the board head may wrap.
 - Issue #2, news: `newsTicker` now emits a `.ind-news-track` holding two `.ind-news-group` copies of the headlines, so the block is a real marquee that scrolls at -50% and wraps without a jump. The box clips, the animation pauses on hover and focus, the second copy is `aria-hidden`, and `prefers-reduced-motion` turns the animation off and lets the box scroll by hand.
 Files touched:
