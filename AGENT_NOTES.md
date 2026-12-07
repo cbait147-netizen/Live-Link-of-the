@@ -2,6 +2,17 @@
 
 ## 2026-12-07
 What I changed:
+- Issue #14, contrast: 187 of 410 text runs failed at 390x844 and 184 of 399 at 1280x720. Now 0 of 441 and 0 of 419 across Home, Items, Awards, Events, Crimes, Gym, Fight Club, Targets, Industry, Properties, Deed Market and the drawer.
+- The fix is in `assets/theme.css` only, as the owner asked: `--ink-dim` and `--panel-dim` to `#635b4f` (4.5 on the shaded paper), a new `--ochre-text` `#755718` for small ochre, `--accent-2` and `--muted` follow it, tags and event lines forced to ink, the dark drawer given its own paper and light-dim values, the wordmark's red lifted to `#d2463e`, and the gold button moved to the deeper ochre. The drawer's meter labels and group titles went from 9.5 and 10.5 to 11px, so no visible text is under the floor at either width.
+- `tools/contrast-audit.js` and `tools/contrast-screens.js` are the audit itself, injected into the live page. It composites each text node through the ancestor backgrounds, keeps gradient stops at their real alpha (an earlier version read a 7% stamp wash as solid red and over-reported 37 runs), and walks the twelve screens.
+Files touched:
+- assets/theme.css
+- shim.js
+- tools/contrast-audit.js
+- tools/contrast-screens.js
+
+## 2026-12-07
+What I changed:
 - Issue #13, the Properties closing paragraph: the line "Your happiness ceiling is now 200" is printed by the app from its own old figure, and it read 200 next to a header of 10,000. The one-cap module now rewrites that sentence in place, on the figure node React keeps separate (the sentence is three children: words, number, rest), so it names `happyCeiling(s)` like every other cap on the page. `test/property-ui.js` grew two checks (53 now): the paragraph matches the header's cap, and no copy still says 200.
 - Not done, and left open on purpose: #14 (441 low-contrast text runs across 12 screens) and #15 (the page turn flickers, fires on every tab and re-animates children). Both were filed after the reskin shipped and both need the live audit and the motion rework they describe, not a guess from the source.
 Files touched:

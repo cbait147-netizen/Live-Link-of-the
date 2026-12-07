@@ -1335,3 +1335,87 @@ textarea.input {
     animation: none !important;
   }
 }
+
+
+/* Issue #14, the last two runs the guard cannot settle on its own.
+
+   The gold button painted paper on ochre at 4.37:1, so it takes the deeper
+   ochre the issue asks for, and keeps paper. The meter labels and figures in
+   the top strip were 9.5px and 10.5px, under the 11px floor issue #11 set for
+   text a player must read, so they grow to 11px. The colours move in the
+   paper-text guard; nothing here touches the paper, the type or the layout. */
+.btn.btn-gold,
+.btn-gold { background: #80621f; }
+.meter-label,
+.meter-value,
+.meter-max,
+.mob-vitals .meter-label,
+.mob-vitals .meter-value { font-size: 11px; line-height: 1.3; }
+
+/* Issue #14: the text the token layer never reached.
+
+   Only text colours move. The paper tones, the desk, the type and the layout
+   stay exactly as they were. Dim ink goes dark enough to clear 4.5:1 on the
+   shaded paper, small ochre gets its own darker value while the large figures
+   keep the light one, and the tags, event lines and meter extras the app still
+   paints in its old neon palette come back to ink. */
+:root {
+  --ink-dim: #635b4f;
+  --panel-dim: #635b4f;
+  --ochre-text: #755718;
+  --accent-2: var(--ochre-text);
+  --muted: #5d5546;
+}
+
+/* The wordmark's second word sat on the desk at 2.63:1 in stamp red, under the
+   3:1 a 24px line needs. It keeps the red, a shade lighter. */
+.brand-text span { color: #d2463e; }
+
+/* Tags and event lines inherited the neon palette; they take ink. */
+#root .tag,
+#root .tag-good,
+#root .tag-bad,
+#root .tag-default,
+#root .event-row,
+#root .event-text { color: var(--ink); }
+
+/* The dim extras the app keeps in its own colours. */
+#root .meter-max,
+#root .stat-note { color: var(--ink-dim); }
+
+/* The drawer is the one dark surface in the skin: its meters and its small
+   print take paper, not ink. */
+#root .sidebar .meter-value,
+#root .sidebar .meter-val,
+#root .sb-meters .meter-value,
+#root .sb-meters .meter-val { color: var(--paper); }
+#root .sidebar .meter-label,
+#root .sidebar .meter-max,
+#root .sidebar .eyebrow,
+#root .sidebar .nav-title,
+#root .sb-meters .meter-label,
+#root .sb-meters .meter-max { color: #c4b9a2; }
+#root .sidebar .small.muted,
+#root .sidebar .ghost-link { color: #cfc4ad; }
+
+/* The topbar and the player card sit on the desk and on paper, so their small
+   print takes the light and the dark value rather than the dim ink. */
+#root .topbar .eyebrow { color: #c4b9a2; }
+#root .sb-player,
+#root .sb-player .sb-row,
+#root .sb-player .sb-sub,
+#root .sb-player .sb-sub span { color: var(--ink); }
+
+/* The drawer's compact meters keep their own rule in the app sheet, so the
+   11px floor is repeated for the chain that wins there. */
+#root .sb-meters .meter-value,
+#root .sb-meters .meter-val,
+#root .meter-compact .meter-value,
+#root .meter-compact .meter-val { font-size: 11px; line-height: 1.3; }
+
+/* The drawer's group labels and compact meter labels were the last two runs
+   under the 11px floor. */
+#root .sb-meters .meter-label,
+#root .meter-compact .meter-label { font-size: 11px; line-height: 1.3; }
+#root .sb-nav .nav-title,
+#root .sidebar .nav-title { font-size: 11px; }
