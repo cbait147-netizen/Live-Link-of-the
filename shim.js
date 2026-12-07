@@ -13465,6 +13465,9 @@
     wrap.className = "rf-surv";
     wrap.innerHTML = '<img src="/assets/precinct/street.jpg" alt="Surveillance frame">' +
       '<i aria-hidden="true"></i><span>FRAME 04 · EAST TERMINAL</span>';
+    // Issue #20: the frame is the background of the whole box, not a picture in
+    // its corner, so the panel carries a class the theme hangs the layers on.
+    card.classList.add("rf-photo-panel");
     card.style.position = "relative";
     card.appendChild(wrap);
   }

@@ -2,6 +2,14 @@
 
 ## 2026-12-07
 What I changed:
+- Issue #20, the frame photograph on the Fight Club. It was a 118px strip in the panel's bottom-left corner; it is now the background layer of the whole box, edge to edge, `object-fit: cover` so nothing tiles or letterboxes, with the caption still a caption in its own chip at the bottom-left.
+- The scrim is paper, not black, as a vertical gradient: opaque at the head, 0.84 at the foot. That is what keeps the sheet at 247,238,219 behind the smallest muted line, so the muted line there reads 5.80:1 where it read 5.54:1 before. Down the list, where the photograph is at its strongest, the sheet is 231,223,206 and the names read 13.47:1 against 14.64:1 before: a small drop, still far above AA, and the price of a visible photograph.
+- `test/precinct.js` asserted the red ellipse over the face, which #20 removes; it now asserts the layer rules and the paper scrim, 30 checks.
+Files touched:
+- shim.js, assets/theme.css, test/precinct.js
+
+## 2026-12-07
+What I changed:
 - Issue #18, the three contrast runs #14 left. The Mercenary Exchange counter strip takes dim ink for its labels, 5.31:1, and full ink for its figures, 14.17:1, so a zero reads as a number and not as a dead control. The strip's sheet is injected after the theme file, so those rules carry two ids.
 - The Hall of Fame rank column went from 4.35:1 to 5.00:1 by taking a deeper shade of the same purple, and the Travel Agency gate number from 1.56:1 to 4.96:1 by dropping the 50% wash and keeping the orange.
 - Measured on the deployed page at 390x844 and 1280x720: no failing run on Mercenary, Industry, Hall of Fame or Travel at either width.
