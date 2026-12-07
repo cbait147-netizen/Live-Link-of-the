@@ -1067,15 +1067,53 @@ body.rf-busted {
   100% { filter: grayscale(1) contrast(1.15); }
 }
 
-/* A page turn on the left edge, on a change of screen only. */
-.content.rf-turn {
-  animation: rf-turn 320ms ease-out both;
-  transform-origin: left center;
+/* The page turn: the screen being left is copied, pinned over the new one and
+   swung away on its left edge, and the new screen rises into the space it
+   uncovers. The class lands before the swap, so nothing blinks. */
+.rf-turn-stage {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  pointer-events: none;
+  perspective: 1100px;
+  perspective-origin: left center;
 }
 
-@keyframes rf-turn {
-  from { transform: perspective(1400px) rotateY(-7deg); opacity: 0.35; }
-  to { transform: perspective(1400px) rotateY(0); opacity: 1; }
+.rf-turn-leaf {
+  position: absolute;
+  margin: 0;
+  overflow: hidden;
+  background: var(--paper);
+  transform-origin: left center;
+  backface-visibility: hidden;
+  will-change: transform;
+  box-shadow: 14px 0 28px #0a09085c;
+}
+
+/* The copy is in place before the swap; the swing starts on the click. */
+.rf-turn-leaf.is-on {
+  animation: rf-leaf-out 720ms cubic-bezier(0.42, 0.03, 0.22, 1) both;
+}
+
+@keyframes rf-leaf-out {
+  from { transform: rotateY(0deg); }
+  to { transform: rotateY(-97deg); }
+}
+
+.content.rf-content-in {
+  animation: rf-rise 560ms 90ms cubic-bezier(0.16, 0.84, 0.28, 1) both;
+}
+
+@keyframes rf-rise {
+  from { opacity: 0.55; transform: translateY(16px) scale(0.994); }
+  to { opacity: 1; transform: none; }
+}
+
+/* A screen already visited arrives settled: its bars and its figures are where
+   they belong, so no child animation replays on the way in. */
+.content.rf-enter * {
+  animation: none !important;
+  transition: none !important;
 }
 
 /* ------------------------------------------------------------------- rtl ready */
@@ -1107,8 +1145,18 @@ body.rf-busted {
   transform-origin: right center;
 }
 
-[dir="rtl"] .content.rf-turn {
+[dir="rtl"] .rf-turn-stage {
+  perspective-origin: right center;
+}
+
+[dir="rtl"] .rf-turn-leaf {
   transform-origin: right center;
+  animation-name: rf-leaf-out-rtl;
+}
+
+@keyframes rf-leaf-out-rtl {
+  from { transform: rotateY(0deg); }
+  to { transform: rotateY(97deg); }
 }
 
 [dir="rtl"] .btn {
@@ -1419,3 +1467,10 @@ textarea.input {
 #root .meter-compact .meter-label { font-size: 11px; line-height: 1.3; }
 #root .sb-nav .nav-title,
 #root .sidebar .nav-title { font-size: 11px; }
+
+/* Once a screen has settled it stays settled: a later re-render of the same
+   screen writes the meter widths again, and without this the bars would drain
+   and refill on that write. */
+.content.rf-settled .meter-fill,
+.content.rf-settled .meter-bar > i,
+.content.rf-settled .bar-fill { transition: none !important; }

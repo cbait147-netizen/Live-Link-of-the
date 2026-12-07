@@ -2,6 +2,15 @@
 
 ## 2026-12-07
 What I changed:
+- Issue #15, the page turn. The old code re-added `.rf-turn` to the new screen after React had committed it, which is the blink the issue measured. The outgoing screen is now copied on `pointerdown`, before the swap, pinned in a `1100px` perspective stage and swung from 0 to -97 degrees over 720ms, while the new screen, already painted underneath, rises from `opacity .55` and `+16px`. Re-measured with real clicks: the copy is in place on the same frame as the swap, no frame shows the new screen at full opacity before the swing starts, and the copy is gone at 780ms.
+- Screens now arrive settled. `.rf-enter` holds transitions and animations off through the mount and the first data write (the app re-mounts the screen once more when its data lands), and `.rf-settled` then keeps the meter fills from replaying on later re-renders.
+- The turn only runs for a real press (`event.isTrusted`) on a screen link, so the bottom tabs never turn (issue #11) and the test harness, which clicks programmatically, never sees a copy of the screen in the document. `npm test` passes, 19 suites.
+Files touched:
+- shim.js
+- assets/theme.css
+
+## 2026-12-07
+What I changed:
 - Issue #14, contrast: 187 of 410 text runs failed at 390x844 and 184 of 399 at 1280x720. Now 0 of 441 and 0 of 419 across Home, Items, Awards, Events, Crimes, Gym, Fight Club, Targets, Industry, Properties, Deed Market and the drawer.
 - The fix is in `assets/theme.css` only, as the owner asked: `--ink-dim` and `--panel-dim` to `#635b4f` (4.5 on the shaded paper), a new `--ochre-text` `#755718` for small ochre, `--accent-2` and `--muted` follow it, tags and event lines forced to ink, the dark drawer given its own paper and light-dim values, the wordmark's red lifted to `#d2463e`, and the gold button moved to the deeper ochre. The drawer's meter labels and group titles went from 9.5 and 10.5 to 11px, so no visible text is under the floor at either width.
 - `tools/contrast-audit.js` and `tools/contrast-screens.js` are the audit itself, injected into the live page. It composites each text node through the ancestor backgrounds, keeps gradient stops at their real alpha (an earlier version read a 7% stamp wash as solid red and over-reported 37 runs), and walks the twelve screens.

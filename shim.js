@@ -13426,20 +13426,133 @@
     lastJail = until;
   }
 
-  function turn() {
-    var now = route();
-    if (!now || now === lastRoute) return;
-    lastRoute = now;
-    var c = document.querySelector(".content");
-    if (!c) return;
-    c.classList.remove("rf-turn");
-    void c.offsetWidth;
-    c.classList.add("rf-turn");
-    setTimeout(function () { c.classList.remove("rf-turn"); }, 340);
+  var TURN_MS = 720;
+  var turning = false;
+  var pending = null;
+
+  function screen() { return document.querySelector(".content"); }
+
+  // The page turn. The screen being left is copied on pointerdown, before React
+  // swaps it, and pinned over the page. On the click the copy swings away on its
+  // left edge while the new screen, already painted underneath, rises as it is
+  // uncovered. Nothing animates after the swap, which is what made the old turn
+  // blink: it re-added a class to the new screen after it had already drawn.
+  function copyOf(c) {
+    if (!c) return null;
+    var r = c.getBoundingClientRect();
+    var stage = document.createElement("div");
+    stage.className = "rf-turn-stage";
+    var copy = c.cloneNode(true);
+    copy.removeAttribute("id");
+    copy.className = String(c.className || "").replace(/\s*rf-(turn|content-in|enter)\b/g, "") + " rf-turn-leaf";
+    copy.style.left = r.left + "px";
+    copy.style.top = r.top + "px";
+    copy.style.width = r.width + "px";
+    copy.style.height = r.height + "px";
+    stage.appendChild(copy);
+    document.body.appendChild(stage);
+    return stage;
   }
 
+  function dropPending() {
+    if (pending && pending.parentNode) pending.parentNode.removeChild(pending);
+    pending = null;
+  }
+
+  // A screen you arrive at is settled: its bars and its figures are already
+  // where they belong, so nothing replays on the way in. The app mounts the
+  // screen again when its first data lands, anywhere in the first seconds, and
+  // re-renders the same node rather than replacing it, so the window simply
+  // covers the whole entry and keeps the class on whatever node is current.
+  var settling = false;
+  function settle() {
+    if (settling) return;
+    settling = true;
+    var until = Date.now() + 3200;
+    var timer = setInterval(function () {
+      var c = screen();
+      if (!c || Date.now() > until) {
+        clearInterval(timer);
+        settling = false;
+        var now = screen();
+        if (now) {
+          now.classList.remove("rf-enter");
+          // A screen you have arrived at stays settled: later re-renders of the
+          // same screen must not replay its bars either.
+          now.classList.add("rf-settled");
+        }
+        return;
+      }
+      if (!c.classList.contains("rf-enter")) c.classList.add("rf-enter");
+    }, 50);
+  }
+
+  function run(stage, from) {
+    var leaf = stage.querySelector(".rf-turn-leaf");
+    if (!leaf) { dropPending(); return; }
+    turning = true;
+    var started = Date.now();
+    var firstChild = from.firstElementChild;
+    requestAnimationFrame(function () { leaf.classList.add("is-on"); });
+    function watch() {
+      var next = screen();
+      var swapped = next && (next !== from || next.firstElementChild !== firstChild);
+      if (swapped) {
+        settle();
+        next.classList.add("rf-content-in");
+        setTimeout(function () { next.classList.remove("rf-content-in"); }, 700);
+        setTimeout(function () {
+          if (stage.parentNode) stage.parentNode.removeChild(stage);
+          turning = false;
+        }, Math.max(80, TURN_MS - (Date.now() - started) + 40));
+        return;
+      }
+      if (Date.now() - started > 400) {
+        if (stage.parentNode) stage.parentNode.removeChild(stage);
+        turning = false;
+        return;
+      }
+      requestAnimationFrame(watch);
+    }
+    requestAnimationFrame(watch);
+  }
+
+  // The copy is made before the click reaches the app, so it is the page being
+  // left. A click that never comes (a drag, a scroll) drops it again.
+  document.addEventListener("pointerdown", function (e) {
+    var t = e.target;
+    // Only a real press turns the page. A scripted click (the test harness)
+    // must not leave a copy of the screen in the document.
+    if (!e.isTrusted) return;
+    if (!t || !t.closest || turning) return;
+    if (t.closest(".mnav, .mnav-item, .tab, .tabs")) return;
+    if (!t.closest(".sb-nav .nav-item, .nav-item")) return;
+    dropPending();
+    pending = copyOf(screen());
+    setTimeout(function () { if (!turning) dropPending(); }, 700);
+  }, true);
+
+  // Only a screen link turns the page. The bottom tabs are not a change of page
+  // (issue #11), so they never turn.
+  document.addEventListener("click", function (e) {
+    var t = e.target;
+    if (!e.isTrusted) return;
+    if (!t || !t.closest) return;
+    if (t.closest(".mnav, .mnav-item, .tab, .tabs")) { dropPending(); return; }
+    if (!t.closest(".sb-nav .nav-item, .nav-item")) return;
+    var from = screen();
+    var stage = pending || copyOf(from);
+    pending = null;
+    if (!stage || !from) { dropPending(); return; }
+    run(stage, from);
+  }, true);
+
   function paint() {
-    turn();
+    var now = route();
+    if (now && now !== lastRoute) {
+      lastRoute = now;
+      if (!turning) settle();
+    }
     var r = route();
     if (r === "Home") decorateHome();
     // The fight club is the screen that lists the city's marks: the mobile
