@@ -102,6 +102,19 @@ async function walk(risk, seed) {
     return n ? sum / n : 0;
   };
   for (let k = 1; k <= STEPS; k++) {
+    // The day turns on the step, not after it: the day's opening equity is what
+    // the book was worth on the last step before midnight, which is the same
+    // figure the brake opens the day on. Reading it after the first step made
+    // the first move of the day part of the day and could show a day closing
+    // over 1.2x that never did (issue #27).
+    const nextDay = dayOf(x.at + 1000);
+    if (nextDay !== day) {
+      const before = equity();
+      days.push({ day: days.length + 1, open, close: before, mult: before / open });
+      // `peak` is not reset here: the worst drawdown is the whole run's
+      // peak-to-trough, not each day's, so a book that bleeds all week shows it.
+      day = nextDay; open = before;
+    }
     w.__rift.exchange.walk(1);
     const eq = equity();
     if (eq > peak) peak = eq;
@@ -109,11 +122,8 @@ async function walk(risk, seed) {
     if (dd > worst) { worst = dd; peakAt = x.at; }
     if (eq < minEquity) minEquity = eq;
     if (eq > maxEquity) maxEquity = eq;
-    const d = dayOf(x.at);
-    if (d === day) {
-      const ratio = eq / open;
-      if (ratio > maxIntraday) maxIntraday = ratio;
-    }
+    const ratio = eq / open;
+    if (ratio > maxIntraday) maxIntraday = ratio;
     // The wave is a fall in the book's prices, not in the player's equity: the
     // index of every listing is what the tape took 19-22% off.
     const book = bookIndex();
@@ -123,10 +133,6 @@ async function walk(risk, seed) {
       const dip = bearPeak > 0 ? (bearPeak - book) / bearPeak : 0;
       if (dip > bearDepth) bearDepth = dip;
       if (book < bearLow) bearLow = book;
-    }
-    if (d !== day) {
-      days.push({ day: days.length + 1, open, close: eq, mult: eq / open });
-      day = d; open = eq; peak = eq;
     }
   }
   // The walk ends exactly on a day boundary, so the last full day was already

@@ -1488,7 +1488,15 @@
     // percent of the mark, so the exposure is the term that holds the first
     // day; the measured gain is the term that holds a save already walking.
     var expo = stockBotExposure(x) / day.open * STOCK_BOT.stepBook;
-    var reserve = day.open * clamp(Math.max(3 * (b.stepGain || 0), expo), 0.015, 0.08);
+    var reserve = day.open * clamp(Math.max(4 * (b.stepGain || 0), expo), 0.02, 0.04);
+    // A day has a floor as well as a cap. Without one a quarter-of-the-book
+    // appetite can be carried through a slide until the wallet itself goes
+    // negative, which is not a drawdown but a debt the game has no way to pay;
+    // at this line the book goes flat and the desk stands down.
+    if (eq <= day.open * STOCK_BOT.dayLoss) {
+      stockBotFlatten(s, x, day, now, eq, "the day's loss limit");
+      return;
+    }
     if (eq < day.open * STOCK_BOT.dayCap - reserve) return;
     stockBotFlatten(s, x, day, now, eq, "the day is made");
   }
@@ -1501,9 +1509,12 @@
       stockStep(x.rows[STOCKS[i].id], STOCKS[i], at, x.mkt, x.themes[STOCKS[i].group], x.bear, x.steps);
     }
     stockOrdersRun(s, x, at);
+    // The shorts' mark moves the wallet, so it has to land before the desk's
+    // pass and before the day's brake: a step that gains on a short is a step
+    // the cap has to see, not one that arrives after it has checked (issue #27).
+    stockMarkShorts(s);
     stockBotRun(s, x, at);
     stockBotDayBrake(s, x, at);
-    stockMarkShorts(s);
   }
 
   function stockWalk(s, x, steps) {
@@ -1662,11 +1673,22 @@
     // is no slip allowance (issue #27): the guard trips on the mark at 1.2x and
     // the exposure guard below keeps the mark from reaching it on a step.
     dayCap: 1.2, dayLimit: 1.2,
+    // The day's floor: the share of the opening equity the book may still be
+    // holding when it is carried through a loss. At this line it goes flat.
+    dayLoss: 0.6,
     // The share of the book's own notional that one step of tape is assumed to
-    // move when the brake reserves room for it: three quarters of a percent,
-    // about the largest a quiet name steps by with volatility clustering and a
-    // fat tail.
-    stepBook: 0.0075,
+    // move when the brake reserves room for it. One and a quarter percent is
+    // several times a quiet step, so the term only binds on a book that carries
+    // more than the equity.
+    stepBook: 0.02,
+    // How much of the book's own equity the desk may hold as notional at once.
+    // Not a trading rule but the cap that makes a daily mark cap hold: a book
+    // of N times equity moves N times as far on the same step of tape.
+    notionalCap: 1.5,
+    // No new position goes on while the day has less than this much room left.
+    // Four percent of the open is about two steps at the brake's own reserve,
+    // so the desk is not opening a trade it would thin again immediately.
+    entryRoom: 0.04,
     // Risk controls. Size comes from the stop, not from a round number: a
     // trade carries a fixed slice of equity of risk, so a wild name takes a
     // smaller position than a quiet one for the same money at stake. The heat
@@ -2580,7 +2602,15 @@
     var cash = s.player.cash, equity = s.player.cash + exchangeValue(s);
     // A day whose cap has been taken is over: nothing new goes on the book
     // until the next day opens, so the day cannot compound past its limit.
-    if (stockBotDay(s, x, b).hit) return;
+    var dayNow = stockBotDay(s, x, b);
+    if (dayNow.hit) return;
+    // Issue #27: no new risk while the day's line is close. A position opened a
+    // percent under the cap would only be there to be carried over it by the
+    // next step, and the brake has already reserved the room that step needs.
+    if (dayNow.open > 0) {
+      var roomNow = dayNow.open * STOCK_BOT.dayCap - equity;
+      if (roomNow < dayNow.open * STOCK_BOT.entryRoom) return;
+    }
     var open = stockBotOpen(x);
     var ctx = stockBotContext(s, x, now);
 
@@ -2741,6 +2771,14 @@
       var qty = Math.min(riskQty, slotQty);
       if (qty < 1 && riskQty >= 1) qty = 1;
       qty = Math.min(qty, STOCK_MAX_ORDER);
+      // Issue #27: the book carries at most its own equity and a half. A step of
+      // tape multiplies what is held, so a book several times the equity can
+      // move the mark past the day's line between two checks; with this cap no
+      // single step can, and the brake's reserve is small enough to keep the
+      // desk trading. A trade that does not fit is left, not shrunk.
+      var notionalRoom = equity * STOCK_BOT.notionalCap - stockBotExposure(x);
+      if (!(notionalRoom > 0)) continue;
+      if (qty * row.p > notionalRoom) qty = Math.floor(notionalRoom / (row.p * (1 + stockFeeRate(d, "bot"))));
       if (!(qty > 0)) continue;
       var riskDist = riskBudget / qty;
       // The order cap can leave the budget with too few shares to carry it, and
