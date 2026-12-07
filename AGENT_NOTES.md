@@ -2,6 +2,19 @@
 
 ## 2026-12-07
 What I changed:
+- Connected GitHub to the workspace and used it to close the loop on issue #1: posted the Phase 3 summary (crew, XP and merits, badges, tests, build, deploy, browser check) and closed it as completed.
+Files touched:
+- AGENT_NOTES.md
+Not done yet:
+- Issue #2 is open: the MARKET name column is about 48px at 390px so firm names ellipsize, and the news block has `animation: none` so it never scrolls.
+- Issue #3 is open: Phase 4 asks for a level 1 starter company (a cart or kiosk, about $20,000, about $800 a day) using the normal settlement, contract and news systems.
+Known bugs or risks:
+- Wide/desktop Industry layout still not viewed in a browser; the last check ran at 320px.
+What I need from the user:
+- Which open issue to take first, #2 or #3.
+
+## 2026-12-07
+What I changed:
 - Added `AGENTS.md` at the repo root with the open-issues-first rule as its first line: check GitHub open issues before any work, do the open one, comment and close it, otherwise carry on with the request.
 Files touched:
 - AGENTS.md
