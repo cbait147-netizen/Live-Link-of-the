@@ -13542,8 +13542,35 @@
     copy.style.width = r.width + "px";
     copy.style.height = r.height + "px";
     stage.appendChild(copy);
-    document.body.appendChild(stage);
+    // The stage lives in the app, not on the body, so the drawer keeps its own
+    // stacking level above it (issue #19). A body-level stage outranks every
+    // z-index inside the app and painted over the open menu.
+    (document.querySelector(".app") || document.body).appendChild(stage);
     return stage;
+  }
+
+  // The drawer's close control (issue #19). The app's own toggle only ever sets
+  // the drawer open, so once it was opened from the bottom bar the only way out
+  // was a screen link. This button sits over the drawer's top corner, closes it
+  // the way the scrim does, and never navigates.
+  function drawerClose() {
+    var btn = document.getElementById("rf-drawer-close");
+    var drawer = document.querySelector(".sidebar");
+    var open = !!(drawer && drawer.classList.contains("open"));
+    if (!btn) {
+      btn = document.createElement("button");
+      btn.id = "rf-drawer-close";
+      btn.type = "button";
+      btn.setAttribute("aria-label", "Close menu");
+      btn.innerHTML = '<span aria-hidden="true">\u00d7</span>';
+      btn.addEventListener("click", function () {
+        var scrim = document.querySelector(".scrim");
+        if (scrim) scrim.click();
+      });
+      document.body.appendChild(btn);
+    }
+    if (open) btn.classList.add("is-on");
+    else btn.classList.remove("is-on");
   }
 
   function dropPending() {
@@ -13640,6 +13667,7 @@
   }, true);
 
   function paint() {
+    drawerClose();
     var now = route();
     if (now && now !== lastRoute) {
       lastRoute = now;

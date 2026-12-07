@@ -2,6 +2,21 @@
 
 ## 2026-12-07
 What I changed:
+- Issue #18, the three contrast runs #14 left. The Mercenary Exchange counter strip takes dim ink for its labels, 5.31:1, and full ink for its figures, 14.17:1, so a zero reads as a number and not as a dead control. The strip's sheet is injected after the theme file, so those rules carry two ids.
+- The Hall of Fame rank column went from 4.35:1 to 5.00:1 by taking a deeper shade of the same purple, and the Travel Agency gate number from 1.56:1 to 4.96:1 by dropping the 50% wash and keeping the orange.
+- Measured on the deployed page at 390x844 and 1280x720: no failing run on Mercenary, Industry, Hall of Fame or Travel at either width.
+Files touched:
+- assets/theme.css
+
+## 2026-12-07
+What I changed:
+- Issue #19, the drawer. It could be opened from the bottom bar and then only a screen link could close it: the topbar button only ever set it open, and tapping the scrim did close it, which the reporter had no reason to find. A close control now sits over the drawer's top corner on narrow screens, closing it the way the scrim does, 44px and never navigating.
+- The page-turn stage was a child of body, so its z-index 60 outranked every level inside the app, the open drawer's 40 included: a turn painted the old page over the menu. The stage now lives inside the app at 20, under the drawer (40), the topbar (30) and the bottom bar (45), and above the screen layer it uncovers.
+Files touched:
+- shim.js, assets/theme.css
+
+## 2026-12-07
+What I changed:
 - Issue #17, the auto-desk's balance. The desk now goes flat and stands down for the rest of a tape day the moment the book reaches 1.9x that day's opening equity (`stockBotDayBrake`, checked every step, not only on the desk's 30-step pass, and it pulls every working entry before it closes the book). No simulated day can end above 2x.
 - Win rate is counted per round trip now (`stockBotRoundTrip`): one position from the opening fill to its last share, every slice and both commissions in the number. Counting each partial exit as a trade read 74% on the old build because the slice the desk banks early is nearly always green.
 - The exit geometry: one slice at +35% of the position, a 22% target, the trailing stop unchanged. Banks and stops are the same in every appetite, only the size changes.
