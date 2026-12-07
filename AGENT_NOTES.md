@@ -2,6 +2,19 @@
 
 ## 2026-12-07
 What I changed:
+- Issue #11, the Precinct File skin: `assets/theme.css` is rewritten around one token set (desk #0a0908, paper #ece4d3, ink #1a1714, stamp #a3201c, ledger #2c4a37, ochre #8a6a22) and maps every name the app already reads (`--bg`, `--panel`, `--line`, `--accent`, `--primary-bg`, `--meter-track`, `--radius`, the `--tabs-*` and `--vitals-*` sets), so the minified sheet is repainted without being edited. The three palettes stay pure token swaps and the default is labelled Record.
+- Type is self hosted: Archivo 800 for form labels, Courier Prime 400/700 for entries, latin subset, `--font-form` and `--font-entry`. Every readable label is 11px or larger and every tap target has a 44px floor, measured on the live page (0 elements below 11px, 0 targets under 44px on Home, Bank, Crimes).
+- The file itself is a decoration layer at the end of `shim.js`: mugshot plate, SUBJECT OF RECORD, ACTIVE stamp, four boxed fields drawn from the app's own chips, a CASH ON FILE ledger line that counts up, the filed-by footer, a faint 1800 city map behind the vitals card, a surveillance frame with a CSS red ellipse on the marks screen, an arrest that flashes, shakes and slams BUSTED, and a page turn on a change of screen but not on a tab switch. Every insert is guarded by a marker so a repaint never doubles it.
+- Images are real photographs, credited in `docs/theme.md`: Polismuseet mugshot (public domain), Seattle Jackson Street 1950 (CC BY 2.0), Plan of the City of Cologne 1800 (public domain). Weight measured live at 390x844 is 119 KB for the skin (theme.css 8, three fonts 71, mugshot 16, map 24) against the 150 KB budget.
+- The shim pages were carrying their own dark literals: Industry, Bank and Properties now read the tokens (122 colour swaps in the industry sheet, 55 in the bank), the cash panel, the input wells and the profit line follow the palette, and inputs are paper fields. `test/bank.js` reads the ledger token instead of a hex.
+- Tests: `test/precinct.js` 29 (plate, kicker, stamp, four fields, ledger count-up, filed footer, map, surveillance frame, BUSTED, tokens, type floor, tap floor, RTL rules, weight), `test/theme.js` 13 and `test/theme-guard.js` 18 now read the tokens and count palette blocks, not mention of one. `npm test` passes, 19 suites.
+Files touched:
+- assets/theme.css, assets/fonts/*.woff2, assets/precinct/*.jpg
+- shim.js, index.html, package.json, docs/theme.md
+- test/precinct.js, test/theme.js, test/theme-guard.js, test/bank.js
+
+## 2026-12-07
+What I changed:
 - Issue #8, one happiness cap: the clamp, the header, the Vitals strip, the Home/Properties band and the Fit out tab all read `happyCeiling(s)`, which is 10,000 plus 1,000 a recovery suite. `maxHappy` was the property's `happy` figure (200 on The Street) and is now the same ceiling, so the clinic also fills to 10,000 instead of 200. The band's "Happiness cap" label was printing that property figure; a small DOM pass now writes the real ceiling into it, and a property listing's "Happiness 200" row is hidden and replaced by "Comfort 200 · happiness cap 10,000". Comfort is now a real number: it slows the happiness decay instead of pretending to cap it. The rent rows in the shim dropped their "happiness cap" clause.
 - Issue #9, no cell in the first session: `crimeJail(s, crime)` returns 0 below level 2, and the failure branch only rolls the arrest when it is above 0. The crime card's own "Jail risk 2h" span is hidden and replaced by "No jail risk below level 2" while the player is green; from level 2 the app's figure stands. `crimeOdds()` publishes the same minutes, so the row and the roll cannot disagree.
 - Issue #10, the first company day: a company now opens on a short founding day, `lastDay = now - 24h + 30s`, so it settles within 30 seconds of founding and every day after it is on the 24 hour clock. Buyer offers are dated from the founding moment, not the wound-back clock.

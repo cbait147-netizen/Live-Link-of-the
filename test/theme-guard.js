@@ -22,7 +22,8 @@ const TOKENS = [
 const missing = TOKENS.filter((token) => !new RegExp(token.replace(/-/g, "\\-") + ":").test(theme));
 ok("theme.css is the single palette", missing.length === 0, missing.join(", ") || "all tokens present");
 
-const palettes = (theme.match(/html\[data-theme="/g) || []).length;
+// A palette is a block, not every rule that happens to mention one.
+const palettes = (theme.match(/^html\[data-theme="[a-z]+"\]\s*\{/gm) || []).length;
 ok("four palettes share the same tokens", palettes === 3, palettes + 1 + " palettes");
 
 ok("index.html loads the theme sheet", /assets\/theme\.css/.test(html));
@@ -46,9 +47,19 @@ const bareTabs = [...shim.matchAll(/#rift-[a-z]+ \\.rift-tabs \\.btn[^{]*\\{/g)]
 ok("no tab row leaves the surface to the browser", bareTabs.length === 0, bareTabs.length + " bare rows");
 
 ok("the active tab keeps the accent", /\.rift-tabs \.btn\.is-on/.test(theme) && /--tabs-on-bg/.test(theme));
+ok("the skin is the default palette", /--paper:\s*#ece4d3/.test(theme) && /--stamp:\s*#a3201c/.test(theme), "precinct file");
 ok("keyboard focus stays visible", /:focus-visible/.test(theme), "focus ring");
 ok("motion respects reduced motion", /prefers-reduced-motion/.test(theme), "reduced motion");
 ok("the switcher offers every palette", (shim.match(/data-theme-pick/g) || []).length >= 4 && /\["heist", "neon", "mint", "arcade"\]/.test(shim), "four picks");
+
+// The paper skin: self-hosted fonts, the grain as an inline SVG rather than a
+// file, a mirrored stamp for right-to-left, and a 44px floor on every tap.
+ok("the skin ships its own fonts", (theme.match(/@font-face/g) || []).length >= 3 &&
+  /archive-latin\.woff2|archivo-latin\.woff2/.test(theme) && /courier-prime-400\.woff2/.test(theme), "three faces");
+ok("the paper grain is an inline feTurbulence, not an image", /feTurbulence/.test(theme) &&
+  /data:image\/svg\+xml/.test(theme) && !/url\(\/assets\/[a-z-]*grain/.test(theme), "svg grain");
+ok("the tap floor is 44px", /min-height:\s*44px/.test(theme), "44px");
+ok("the stamp and the plate mirror for rtl", /\[dir="rtl"\] \.rf-stamp/.test(theme) && /\[dir="rtl"\] \.rf-plate/.test(theme), "two direction rules");
 ok("the switcher remembers the choice", /localStorage/.test(shim), "stored");
 
 console.log(out.join("\n"));

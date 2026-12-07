@@ -1,60 +1,110 @@
-/* Rift City themes: the surfaces this sheet paints read a token, and one
-   token set drives all four skins. The app's own minified sheet keeps the
-   literal values it shipped with; this file is loaded after it and wins.
-   Sunset Heist is the default; the other three swap the same names. */
+/* Rift City themes. Every surface reads a token, and one token set drives the
+   whole skin. The app's minified sheet keeps the values it shipped with; this
+   file is loaded after it and wins.
+
+   The default is THE PRECINCT FILE: the city keeps a paper file on you, bone
+   forms pinned on a dark desk, typed entries and a red stamp. The other three
+   palettes are pure token swaps over the same paper structure.
+
+   Fonts are self-hosted and already subset to latin by the Google Fonts
+   pipeline: Archivo (600 to 800 through the variable file) for form labels and
+   headings, Courier Prime for every filled entry. */
+
+@font-face {
+  font-family: "Archivo";
+  src: url(/assets/fonts/archivo-latin.woff2) format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Courier Prime";
+  src: url(/assets/fonts/courier-prime-400.woff2) format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Courier Prime";
+  src: url(/assets/fonts/courier-prime-700.woff2) format("woff2");
+  font-weight: 700;
+  font-display: swap;
+}
 
 :root {
   color-scheme: dark;
-  --bg: #0b0713;
-  --bg-2: #0f0b1b;
-  --panel: #15122a;
-  --panel-2: #1a1732;
-  --panel-3: #1f1b3a;
-  --line: #2b2547;
-  --line-soft: #1e1a35;
-  --text: #efecf4;
-  --muted: #9d95b3;
-  --accent: #ff6b2c;
-  --accent-2: #ffb347;
-  --accent-3: #ec4899;
-  --good: #46d17f;
-  --bad: #ff5f5f;
-  --gold: #f2c14e;
-  --radius: 12px;
 
-  --tint-1: #ec489933;
-  --tint-2: #ff6b2c29;
-  --tint-3: #6d28d92e;
-  --body-bg: radial-gradient(900px 520px at 82% -8%, var(--tint-1), transparent 62%),
-    radial-gradient(760px 480px at 0% 100%, var(--tint-2), transparent 66%),
-    radial-gradient(700px 420px at 15% -12%, var(--tint-3), transparent 65%),
-    linear-gradient(180deg, #120a22, var(--bg));
-  --topbar-bg: linear-gradient(90deg, #1b0f2ee6, #241038d9 55%, #2a0f2ae6);
-  --topbar-edge: #ff6b2c33;
-  --topbar-shadow: 0 1px 0 #ec48991f;
-  --vitals-bg: linear-gradient(180deg, #1c1032f2, #150c26f5);
-  --vitals-edge: #ff6b2c2e;
-  --sidebar-bg: linear-gradient(180deg, #140c25, #0d0719);
-  --panel-grad: linear-gradient(180deg, #1c1737eb, #130f28f0);
-  --hero-bg: radial-gradient(700px 240px at 0% 0%, #ff6b2c2e, transparent 70%),
-    radial-gradient(520px 260px at 100% 110%, #ec489929, transparent 70%),
-    linear-gradient(135deg, #1d1435, #120c24);
-  --hero-edge: #ec489938;
-  --nav-active: linear-gradient(90deg, #ff6b2c2e, #ec48991a);
-  --mnav-active: #ff8a5c;
-  --primary-bg: linear-gradient(135deg, #ff8a4d, #f2541c 58%, #e0457e);
-  --primary-ink: #200a12;
-  --primary-shadow: 0 8px 20px -12px #ff6b2c, 0 0 0 1px #ff6b2c26 inset;
-  --meter-track: #1c1733;
-  --meter-glow: #ffffff59;
+  /* the palette */
+  --desk: #0a0908;
+  --paper: #ece4d3;
+  --paper-2: #e3d9c4;
+  --paper-3: #d8ccb2;
+  --ink: #1a1714;
+  --ink-dim: #7a7062;
+  --stamp: #a3201c;
+  --ledger: #2c4a37;
+  --ochre: #8a6a22;
 
-  --tabs-bg: #160e1f;
-  --tabs-ink: #a293b4;
-  --tabs-hover: #ffffff;
-  --tabs-hover-edge: #3c2e4d;
-  --tabs-on-bg: linear-gradient(180deg, rgba(255, 107, 44, 0.9), rgba(214, 78, 22, 0.9));
-  --tabs-on-edge: #ff8a4d;
-  --tabs-on-ink: #ffffff;
+  /* the names the app and the other themes already use */
+  --bg: var(--desk);
+  --bg-2: #0f0d0b;
+  --panel: var(--paper);
+  --panel-2: var(--paper-2);
+  --panel-3: var(--paper-3);
+  --line: var(--ink);
+  --line-soft: #cdc1a8;
+  --text: var(--paper);
+  --muted: #6b6355;
+  --accent: var(--stamp);
+  --accent-2: var(--ochre);
+  --accent-3: var(--ledger);
+  --good: var(--ledger);
+  --bad: var(--stamp);
+  --gold: var(--ochre);
+  --radius: 2px;
+
+  --tint-1: #a3201c14;
+  --tint-2: #8a6a2214;
+  --tint-3: #2c4a3714;
+  --body-bg: radial-gradient(760px 420px at 80% -10%, #a3201c0f, transparent 62%),
+    radial-gradient(620px 380px at 4% 104%, #2c4a370f, transparent 66%),
+    linear-gradient(180deg, #100e0c, var(--desk));
+  --topbar-bg: var(--desk);
+  --topbar-edge: #2a251f;
+  --topbar-shadow: 0 2px 0 #00000059;
+  --vitals-bg: var(--paper-2);
+  --vitals-edge: var(--ink);
+  --sidebar-bg: var(--desk);
+  --panel-grad: linear-gradient(180deg, #f1e9d8, var(--paper));
+  --panel-ink: var(--ink);
+  --panel-dim: var(--ink-dim);
+  --hero-bg: linear-gradient(180deg, #f3ebda, var(--paper-2));
+  --hero-edge: var(--ink);
+  --nav-active: linear-gradient(90deg, #a3201c1f, #a3201c00);
+  --mnav-active: var(--stamp);
+  --primary-bg: var(--stamp);
+  --primary-ink: #f7eedb;
+  --primary-shadow: 2px 2px 0 var(--ink);
+  --meter-track: var(--line-soft);
+  --meter-glow: transparent;
+
+  --tabs-bg: var(--paper-2);
+  --tabs-ink: var(--ink);
+  --tabs-hover: var(--stamp);
+  --tabs-hover-edge: var(--ink);
+  --tabs-on-bg: var(--stamp);
+  --tabs-on-edge: var(--ink);
+  --tabs-on-ink: #f7eedb;
+
+  --panel-head-bg: linear-gradient(100deg, #a3201c12 0%, #a3201c08 42%, #a3201c00 88%);
+  --panel-head-ink: var(--ink);
+  --panel-head-shadow: inset 3px 0 0 var(--stamp), inset 0 -1px 0 #a3201c38;
+  --train-card-bg: linear-gradient(180deg, #a3201c0f, #a3201c00);
+  --train-card-edge: #a3201c45;
+
+  --font-form: "Archivo", "Barlow Condensed", system-ui, sans-serif;
+  --font-entry: "Courier Prime", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)' opacity='0.5'/%3E%3C/svg%3E");
 
   --motion: 140ms;
 }
@@ -90,6 +140,8 @@ html[data-theme="neon"] {
   --vitals-edge: #22d3ee2e;
   --sidebar-bg: linear-gradient(180deg, #071320, #050b14);
   --panel-grad: linear-gradient(180deg, #0c1a29eb, #08121ef0);
+  --panel-ink: var(--text);
+  --panel-dim: var(--muted);
   --hero-bg: radial-gradient(700px 240px at 0% 0%, #22d3ee2e, transparent 70%),
     radial-gradient(520px 260px at 100% 110%, #a855f729, transparent 70%),
     linear-gradient(135deg, #0a1b2b, #061019);
@@ -109,6 +161,12 @@ html[data-theme="neon"] {
   --tabs-on-bg: linear-gradient(180deg, rgba(34, 211, 238, 0.85), rgba(8, 145, 178, 0.9));
   --tabs-on-edge: #67e8f9;
   --tabs-on-ink: #03151a;
+
+  --panel-head-bg: linear-gradient(100deg, #22d3ee33 0%, #a855f71a 46%, transparent 88%);
+  --panel-head-ink: #67e8f9;
+  --panel-head-shadow: inset 3px 0 0 var(--accent), inset 0 -1px 0 #22d3ee45;
+  --train-card-bg: linear-gradient(180deg, #22d3ee1a, #22d3ee05);
+  --train-card-edge: #22d3ee40;
 }
 
 html[data-theme="mint"] {
@@ -142,6 +200,8 @@ html[data-theme="mint"] {
   --vitals-edge: #2dd4a72e;
   --sidebar-bg: linear-gradient(180deg, #081a14, #06120f);
   --panel-grad: linear-gradient(180deg, #0e2a20eb, #091b15f0);
+  --panel-ink: var(--text);
+  --panel-dim: var(--muted);
   --hero-bg: radial-gradient(700px 240px at 0% 0%, #2dd4a72e, transparent 70%),
     radial-gradient(520px 260px at 100% 110%, #f2c14e29, transparent 70%),
     linear-gradient(135deg, #0c261c, #071610);
@@ -161,6 +221,12 @@ html[data-theme="mint"] {
   --tabs-on-bg: linear-gradient(180deg, rgba(52, 211, 153, 0.85), rgba(15, 159, 116, 0.9));
   --tabs-on-edge: #a7f3d0;
   --tabs-on-ink: #04150f;
+
+  --panel-head-bg: linear-gradient(100deg, #2dd4a733 0%, #10b9811a 46%, transparent 88%);
+  --panel-head-ink: #a7f3d0;
+  --panel-head-shadow: inset 3px 0 0 var(--accent), inset 0 -1px 0 #2dd4a745;
+  --train-card-bg: linear-gradient(180deg, #2dd4a71a, #2dd4a705);
+  --train-card-edge: #2dd4a740;
 }
 
 html[data-theme="arcade"] {
@@ -194,6 +260,8 @@ html[data-theme="arcade"] {
   --vitals-edge: #ff4d6d2e;
   --sidebar-bg: linear-gradient(180deg, #1a0d25, #100715);
   --panel-grad: linear-gradient(180deg, #241432eb, #180d21f0);
+  --panel-ink: var(--text);
+  --panel-dim: var(--muted);
   --hero-bg: radial-gradient(700px 240px at 0% 0%, #ff4d6d2e, transparent 70%),
     radial-gradient(520px 260px at 100% 110%, #ffd16629, transparent 70%),
     linear-gradient(135deg, #261434, #150b1c);
@@ -213,77 +281,337 @@ html[data-theme="arcade"] {
   --tabs-on-bg: linear-gradient(180deg, rgba(255, 77, 109, 0.88), rgba(200, 30, 66, 0.92));
   --tabs-on-edge: #ffd166;
   --tabs-on-ink: #1a0510;
+
+  --panel-head-bg: linear-gradient(100deg, #ff4d6d33 0%, #7c3aed1a 46%, transparent 88%);
+  --panel-head-ink: #ffd166;
+  --panel-head-shadow: inset 3px 0 0 var(--accent), inset 0 -1px 0 #ff4d6d45;
+  --train-card-bg: linear-gradient(180deg, #ff4d6d1a, #ff4d6d05);
+  --train-card-edge: #ff4d6d40;
 }
+
+/* ------------------------------------------------------------------ the desk */
 
 body {
   background: var(--bg);
+  font-family: var(--font-entry);
+  color: var(--text);
 }
 
 body:before {
   background: var(--body-bg);
 }
 
+/* The paper grain is an inline SVG, not a file: feTurbulence at nine percent,
+   over everything, and deaf to the pointer. */
+body:after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  background-image: var(--grain);
+  background-size: 140px 140px;
+  opacity: 0.09;
+  mix-blend-mode: soft-light;
+}
+
 .topbar {
   background: var(--topbar-bg);
-  border-bottom: 1px solid var(--topbar-edge);
+  border-bottom: 2px solid var(--topbar-edge);
   box-shadow: var(--topbar-shadow);
 }
 
 .mob-vitals {
   background: var(--vitals-bg);
-  border-bottom: 1px solid var(--vitals-edge);
+  border-bottom: 2px solid var(--vitals-edge);
 }
 
 .sidebar {
   background: var(--sidebar-bg);
 }
 
+.content {
+  background: transparent;
+}
+
+/* --------------------------------------------------------------- the sheets */
+
+.hero,
+.band,
+.cell,
 .panel {
-  background: var(--panel-grad);
-  border-color: var(--line);
+  background: var(--panel-grad) !important;
+  border: 2px solid var(--line) !important;
+  border-radius: var(--radius) !important;
+  color: var(--panel-ink);
+  box-shadow: 3px 3px 0 #00000066;
 }
 
 .hero {
-  background: var(--hero-bg);
+  background: var(--hero-bg) !important;
+  transform: rotate(-0.55deg);
+  transform-origin: 50% 0;
 }
 
 .hero:after {
   border-color: var(--hero-edge);
 }
 
-.nav-item.active {
-  background: var(--nav-active);
+.train-card {
+  background: var(--train-card-bg) !important;
+  border: 2px solid var(--train-card-edge) !important;
+  border-radius: var(--radius) !important;
+  box-shadow: inset 3px 0 0 var(--accent);
 }
 
-.mnav-item.active {
-  color: var(--mnav-active);
-  background: var(--nav-active);
+.panel-head {
+  border-bottom: 1px dashed var(--line-soft) !important;
+}
+
+.row {
+  background: transparent;
+  border-bottom: 1px dotted var(--line-soft);
+  border-radius: 0;
+  color: var(--panel-ink);
+}
+
+.row-title,
+.panel-title,
+.cell h1,
+.band-title {
+  color: var(--panel-ink);
+}
+
+.row-meta,
+.row-sub,
+.panel-sub,
+.note,
+.small.muted {
+  color: var(--panel-dim);
+}
+
+.tag {
+  font-family: var(--font-form);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.16em;
+  font-size: 11px;
+  border: 1.5px solid currentColor;
+  border-radius: 0;
+  background: transparent;
+  padding: 2px 6px;
+}
+
+/* ------------------------------------------------------------------ the type */
+
+h1,
+h2,
+h3,
+.panel-title,
+.band-title,
+.eyebrow,
+.btn,
+.tag,
+.tab,
+.nav-item,
+.mnav-item,
+.meter-label,
+.panel-head .panel-right,
+.sb-theme button,
+.sb-nav .nav-group {
+  font-family: var(--font-form);
+}
+
+.eyebrow,
+.meter-label,
+.panel-sub,
+.row-meta,
+.band-stats .muted {
+  text-transform: uppercase;
+  letter-spacing: 0.16em;
+  font-weight: 600;
+  font-size: 11px;
+  color: var(--ink-dim);
+}
+
+/* The figures beside a printed meter are the entry, so they are ink. The app's
+   own meter rules are a longer selector chain than a single class, so these
+   carry the root id to win without an important. */
+.meter-value,
+.meter-val,
+.band-stats .val,
+.stat-value,
+#root .meter-value,
+#root .meter-val {
+  color: var(--ink);
+}
+
+#root .meter-label,
+#root .meter-value,
+#root .panel-sub,
+#root .row-meta {
+  color: var(--ink-dim);
+}
+
+#root .meter-value {
+  color: var(--ink);
+}
+
+.hero-name,
+.hero .hero-name {
+  font-family: var(--font-form);
+  font-weight: 800;
+  font-size: 27px;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+
+/* Labels sit above their values so a right-to-left switch only has to mirror
+   the plate and the stamp. */
+.hero .chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.hero .chips .tag {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 72px;
+  padding: 5px 8px;
+  border: 1.5px solid var(--ink);
+  color: var(--ink);
+  background: #f7f0e0;
+  letter-spacing: 0.04em;
+  text-transform: none;
+  font-family: var(--font-entry);
+  font-size: 12.5px;
+}
+
+.hero .chips .tag:nth-child(1):before { content: "LEVEL"; }
+.hero .chips .tag:nth-child(2):before { content: "STATUS"; }
+.hero .chips .tag:nth-child(3):before { content: "OCCUPATION"; }
+.hero .chips .tag:nth-child(4):before { content: "DISTRICT"; }
+
+.hero .chips .tag:before {
+  font-family: var(--font-form);
+  font-weight: 700;
+  font-size: 0.68rem;
+  letter-spacing: 0.22em;
+  color: var(--ink-dim);
+}
+
+/* ---------------------------------------------------------------- the buttons */
+
+.btn {
+  font-family: var(--font-form);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  font-size: 11px;
+  line-height: 1;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 0;
+  border: 2px solid var(--line);
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: none;
+  transform: rotate(0.25deg);
+}
+
+.btn-sm {
+  font-size: 11px;
+  padding: 0 10px;
+  letter-spacing: 0.1em;
 }
 
 .btn-primary {
   background: var(--primary-bg);
   color: var(--primary-ink);
+  border-color: var(--ink);
   box-shadow: var(--primary-shadow);
+  transform: rotate(-0.3deg);
+  text-shadow: 0 1px 0 #00000059;
 }
 
+.btn-dark {
+  background: var(--paper-2);
+  color: var(--ink);
+  border-color: var(--ink);
+}
+
+.btn-ghost {
+  background: transparent;
+  color: var(--panel-ink);
+}
+
+.btn-gold {
+  background: var(--ochre);
+  color: #f7eedb;
+  border-color: var(--ink);
+}
+
+.btn:disabled {
+  opacity: 0.55;
+}
+
+.btn:active {
+  transform: rotate(0) translate(1px, 1px);
+  box-shadow: none;
+}
+
+/* ---------------------------------------------------------------- the meters */
+
 .meter-track {
-  background: var(--meter-track);
+  height: 6px;
+  border-radius: 0;
+  background: repeating-linear-gradient(90deg, var(--meter-track) 0 3px, transparent 3px 6px);
 }
 
 .meter-fill {
-  box-shadow: 0 0 10px -2px var(--meter-glow);
+  border-radius: 0;
+  box-shadow: none;
+  transform-origin: left center;
+  animation: rf-fill 420ms ease-out both;
 }
 
-/* Every shim page's tab row is a row of buttons, so each row names its own
-   surface instead of falling back to the browser's grey button. */
+.meter-fill.tone-energy { background: #1a1714; }
+.meter-fill.tone-nerve { background: var(--stamp); }
+.meter-fill.tone-happy { background: var(--ochre); }
+.meter-fill.tone-life { background: #5a1412; }
+.meter-fill.tone-xp { background: #1a1714; }
+
+.meter-value {
+  font-family: var(--font-entry);
+  font-weight: 700;
+}
+
+@keyframes rf-fill {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+
+/* The old skins keep their own colours on the bars. */
+html[data-theme="neon"] .meter-fill,
+html[data-theme="mint"] .meter-fill,
+html[data-theme="arcade"] .meter-fill {
+  transform-origin: left center;
+}
+
+/* -------------------------------------------------------------- the tab rows */
+
 #rift-armory .rift-tabs .btn,
 #rift-bank .rift-tabs .btn,
 #rift-prop .rift-tabs .btn,
 #rift-industry .rift-tabs .btn {
   background: var(--tabs-bg);
-  border: 1px solid var(--line-soft);
+  border: 2px solid var(--line-soft);
   color: var(--tabs-ink);
-  border-radius: 99px;
+  border-radius: 0;
+  transform: none;
+  box-shadow: none;
 }
 
 #rift-armory .rift-tabs .btn:hover,
@@ -303,7 +631,84 @@ body:before {
   color: var(--tabs-on-ink);
 }
 
-/* The theme switcher sits in the sidebar foot, one pill per palette. */
+/* ------------------------------------------------------------- the money line */
+
+.chip-money {
+  font-family: var(--font-entry);
+  font-weight: 700;
+  font-size: 16px;
+  letter-spacing: 0.01em;
+  color: var(--text);
+  border-bottom: 3px double var(--line-soft);
+  padding-bottom: 1px;
+}
+
+.merit-pill {
+  font-family: var(--font-entry);
+  font-weight: 700;
+}
+
+.band-stats strong {
+  font-family: var(--font-entry);
+  font-weight: 700;
+  color: var(--panel-ink);
+}
+
+/* ------------------------------------------------------------ the folder tabs */
+
+.mobile-nav {
+  background: var(--desk);
+  border-top: 2px solid var(--line-soft);
+}
+
+.mnav-item {
+  font-family: var(--font-form);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  font-size: 11px;
+  min-height: 44px;
+  margin-top: 6px;
+  border: 2px solid var(--line);
+  border-bottom: none;
+  border-radius: 3px 3px 0 0;
+  background: var(--paper-2);
+  color: var(--ink-dim);
+}
+
+.mnav-item.active {
+  margin-top: -4px;
+  min-height: 52px;
+  color: var(--stamp);
+  border-top: 3px solid var(--stamp);
+  background: var(--paper);
+}
+
+html[data-theme="neon"] .mnav-item,
+html[data-theme="mint"] .mnav-item,
+html[data-theme="arcade"] .mnav-item {
+  background: var(--panel-2);
+  color: var(--muted);
+}
+
+html[data-theme="neon"] .mnav-item.active,
+html[data-theme="mint"] .mnav-item.active,
+html[data-theme="arcade"] .mnav-item.active {
+  color: var(--mnav-active);
+  border-top-color: var(--mnav-active);
+  background: var(--nav-active);
+}
+
+.nav-item.active {
+  background: var(--nav-active);
+}
+
+.mnav-item.active {
+  color: var(--mnav-active);
+}
+
+/* ------------------------------------------------------------------- the nav */
+
 .sb-theme {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -314,34 +719,48 @@ body:before {
 .sb-theme-label {
   display: block;
   margin-top: 10px;
-  font-size: 9.5px;
+  font-size: 11px;
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--muted);
 }
 
 .sb-theme button {
-  border: 1px solid var(--line-soft);
-  background: var(--tabs-bg);
-  color: var(--tabs-ink);
-  border-radius: 99px;
+  border: 2px solid var(--line-soft);
+  background: var(--paper-2);
+  color: var(--ink);
+  border-radius: 0;
+  min-height: 44px;
   padding: 4px 2px;
-  font-family: "Barlow Condensed", sans-serif;
-  font-size: 10px;
+  font-family: var(--font-form);
+  font-size: 11px;
   letter-spacing: 0.06em;
   text-transform: uppercase;
   cursor: pointer;
-  transition: color var(--motion) ease, border-color var(--motion) ease, background var(--motion) ease;
 }
 
 .sb-theme button:hover {
-  color: var(--tabs-hover);
-  border-color: var(--tabs-hover-edge);
+  color: var(--stamp);
+  border-color: var(--ink);
 }
 
 .sb-theme button.is-on {
+  background: var(--stamp);
+  border-color: var(--ink);
+  color: #f7eedb;
+}
+
+html[data-theme="neon"] .sb-theme button,
+html[data-theme="mint"] .sb-theme button,
+html[data-theme="arcade"] .sb-theme button {
+  background: var(--tabs-bg);
+  color: var(--tabs-ink);
+}
+
+html[data-theme="neon"] .sb-theme button.is-on,
+html[data-theme="mint"] .sb-theme button.is-on,
+html[data-theme="arcade"] .sb-theme button.is-on {
   background: var(--tabs-on-bg);
-  border-color: var(--tabs-on-edge);
   color: var(--tabs-on-ink);
 }
 
@@ -358,21 +777,554 @@ body:before {
   outline-offset: 2px;
 }
 
-/* Type and motion: the theme tightens headings and keeps state changes quick. */
-.panel-title,
-.hero-title {
-  letter-spacing: -0.005em;
+/* ------------------------------------------------------------- the decoration */
+
+/* The mugshot plate: a photograph pinned to the sheet. */
+.rf-plate {
+  float: left;
+  width: 74px;
+  margin: 0 12px 8px 0;
+  padding: 4px;
+  background: #f7f0e0;
+  border: 1.5px solid var(--ink);
+  box-shadow: 2px 2px 0 #1a171459;
 }
 
-.panel-sub {
+.rf-plate img {
+  display: block;
+  width: 100%;
+  height: 92px;
+  object-fit: cover;
+  filter: grayscale(1) contrast(1.15);
+}
+
+.rf-plate span {
+  display: block;
+  margin-top: 3px;
+  font-family: var(--font-form);
+  font-size: 11px;
+  letter-spacing: 0.05em;
+  text-align: center;
+  white-space: nowrap;
+  color: var(--ink-dim);
+}
+
+.rf-kicker {
+  display: block;
+  font-family: var(--font-form);
+  font-weight: 800;
+  font-size: 11px;
+  letter-spacing: 0.26em;
+  text-transform: uppercase;
+  color: var(--stamp);
+}
+
+/* The ACTIVE stamp lands on the top right corner of the sheet. */
+.rf-stamp {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  padding: 3px 9px;
+  font-family: var(--font-form);
+  font-weight: 800;
+  font-size: 12px;
+  letter-spacing: 0.22em;
+  color: var(--stamp);
+  border: 2.5px solid var(--stamp);
+  transform: rotate(-9deg);
+  opacity: 0.82;
+  mix-blend-mode: multiply;
+  animation: rf-slam 420ms cubic-bezier(0.2, 1.5, 0.5, 1) both;
+  animation-delay: 180ms;
+}
+
+.rf-stamp:after {
+  content: "";
+  position: absolute;
+  inset: -8px;
+  border: 2px solid var(--stamp);
+  border-radius: 50%;
+  opacity: 0;
+  animation: rf-ring 520ms ease-out 220ms both;
+}
+
+@keyframes rf-slam {
+  from { transform: rotate(-9deg) scale(2.1); opacity: 0; }
+  to { transform: rotate(-9deg) scale(1); opacity: 0.82; }
+}
+
+@keyframes rf-ring {
+  from { transform: scale(0.6); opacity: 0.5; }
+  to { transform: scale(1.9); opacity: 0; }
+}
+
+.rf-ledger {
+  margin: 10px 0 2px;
+  padding: 8px 0 6px;
+  border-top: 3px double var(--ink);
+  border-bottom: 3px double var(--ink);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+}
+
+.rf-ledger b {
+  font-family: var(--font-form);
+  font-weight: 700;
+  font-size: 11px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--ink-dim);
+}
+
+.rf-ledger .rf-cash {
+  font-family: var(--font-entry);
+  font-weight: 700;
+  font-size: 30px;
+  line-height: 1;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.rf-ledger .rf-net {
+  margin-left: auto;
+  font-family: var(--font-entry);
+  font-weight: 700;
+  font-size: 12.5px;
+  color: var(--ledger);
+  font-variant-numeric: tabular-nums;
+}
+
+.rf-ledger:after {
+  content: "";
+  flex: 1 1 100%;
+  height: 2px;
+  background: var(--stamp);
+  opacity: 0.25;
+  animation: rf-bleed 700ms ease-out 240ms both;
+  transform-origin: left center;
+}
+
+@keyframes rf-bleed {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+
+.rf-filed {
+  flex: 1 1 100%;
+  margin-top: 4px;
+  font-family: var(--font-entry);
+  font-size: 11px;
+  color: var(--ink-dim);
+}
+
+/* A faint old city map behind the vitals card. */
+.rf-map {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: url(/assets/precinct/map.jpg) center / cover no-repeat;
+  opacity: 0.13;
+  pointer-events: none;
+  mix-blend-mode: multiply;
+}
+
+.rf-cell {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.rf-cell > *:not(.rf-map) {
+  position: relative;
+}
+
+/* The surveillance frame on the Targets card: a street photograph with a thin
+   red ellipse drawn over the face in CSS. */
+.rf-surv {
+  position: relative;
+  width: 118px;
+  margin: 10px 0 0;
+  border: 1.5px solid var(--panel-ink);
+  background: #0f0d0b;
+}
+
+.rf-surv img {
+  display: block;
+  width: 100%;
+  height: 96px;
+  object-fit: cover;
+  filter: grayscale(1) contrast(1.1);
+  opacity: 0.9;
+}
+
+.rf-surv i {
+  position: absolute;
+  top: 16px;
+  left: 50%;
+  width: 44px;
+  height: 54px;
+  margin-left: -22px;
+  border: 1.5px solid var(--stamp);
+  border-radius: 50%;
+  transform: rotate(-6deg);
+}
+
+.rf-surv span {
+  display: block;
+  padding: 3px 5px;
+  font-family: var(--font-form);
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  color: var(--paper-3);
+}
+
+/* ------------------------------------------------------------ the sheets land */
+
+@keyframes rf-land {
+  from { transform: translateY(8px); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
+
+.stack > * {
+  animation: rf-land 260ms ease both;
+}
+
+.stack > :nth-child(1) { animation-delay: 0ms; }
+.stack > :nth-child(2) { animation-delay: 60ms; }
+.stack > :nth-child(3) { animation-delay: 120ms; }
+.stack > :nth-child(4) { animation-delay: 180ms; }
+.stack > :nth-child(5) { animation-delay: 240ms; }
+.stack > :nth-child(6) { animation-delay: 300ms; }
+
+/* --------------------------------------------------------- the arrest treatment */
+
+body.rf-busted {
+  animation: rf-shake 320ms ease-in-out;
+}
+
+@keyframes rf-shake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-3px); }
+  40% { transform: translateX(3px); }
+  60% { transform: translateX(-2px); }
+  80% { transform: translateX(2px); }
+}
+
+#rf-flash {
+  position: fixed;
+  inset: 0;
+  z-index: 9;
+  pointer-events: none;
+  background: var(--stamp);
+  opacity: 0;
+}
+
+#rf-flash.on {
+  animation: rf-flash 620ms ease-out;
+}
+
+@keyframes rf-flash {
+  0% { opacity: 0.6; }
+  100% { opacity: 0; }
+}
+
+#rf-busted {
+  position: fixed;
+  top: 38%;
+  left: 50%;
+  z-index: 10;
+  pointer-events: none;
+  transform: translate(-50%, -50%) rotate(-8deg);
+  padding: 8px 18px;
+  font-family: var(--font-form);
+  font-weight: 800;
+  font-size: clamp(26px, 9vw, 54px);
+  letter-spacing: 0.14em;
+  color: var(--stamp);
+  border: 4px solid var(--stamp);
+  opacity: 0;
+}
+
+#rf-busted.on {
+  animation: rf-busted 1500ms ease-out both;
+}
+
+@keyframes rf-busted {
+  0% { opacity: 0; transform: translate(-50%, -50%) rotate(-8deg) scale(2.2); }
+  14% { opacity: 0.95; transform: translate(-50%, -50%) rotate(-8deg) scale(1); }
+  78% { opacity: 0.95; }
+  100% { opacity: 0; }
+}
+
+.rf-mug-red img {
+  animation: rf-wash 1500ms ease-out both;
+}
+
+@keyframes rf-wash {
+  0% { filter: grayscale(1) contrast(1.15) sepia(1) hue-rotate(-40deg) saturate(4); }
+  100% { filter: grayscale(1) contrast(1.15); }
+}
+
+/* A page turn on the left edge, on a change of screen only. */
+.content.rf-turn {
+  animation: rf-turn 320ms ease-out both;
+  transform-origin: left center;
+}
+
+@keyframes rf-turn {
+  from { transform: perspective(1400px) rotateY(-7deg); opacity: 0.35; }
+  to { transform: perspective(1400px) rotateY(0); opacity: 1; }
+}
+
+/* ------------------------------------------------------------------- rtl ready */
+
+[dir="rtl"] .rf-plate {
+  float: right;
+  margin: 0 0 8px 12px;
+}
+
+[dir="rtl"] .rf-stamp {
+  right: auto;
+  left: 10px;
+  transform: rotate(9deg);
+}
+
+[dir="rtl"] .rf-stamp:after {
+  animation-name: rf-ring;
+}
+
+[dir="rtl"] .hero {
+  transform: rotate(0.55deg);
+}
+
+[dir="rtl"] .meter-fill {
+  transform-origin: right center;
+}
+
+[dir="rtl"] .rf-ledger:after {
+  transform-origin: right center;
+}
+
+[dir="rtl"] .content.rf-turn {
+  transform-origin: right center;
+}
+
+[dir="rtl"] .btn {
+  transform: rotate(-0.25deg);
+}
+
+[dir="rtl"] .btn-primary {
+  transform: rotate(0.3deg);
+}
+
+/* A sheet that carries a stamp or a photograph has to be a plate to pin them
+   to, and the vitals card keeps the map behind its own content. */
+.hero {
+  position: relative;
+}
+
+/* On a wide screen the sheet is a grid: the photograph owns the left column and
+   the file's entries sit beside it, filling the sheet instead of floating in the
+   right half. */
+@media (min-width: 601px) {
+  .hero {
+    display: grid;
+    grid-template-columns: 96px minmax(0, 1fr) 280px;
+    align-items: start;
+    column-gap: 22px;
+  }
+
+  .hero .rf-plate {
+    grid-column: 1;
+    grid-row: 1;
+    float: none;
+    width: 96px;
+    height: auto;
+    margin: 2px 0 0;
+  }
+
+  .hero .rf-plate img {
+    height: 118px;
+  }
+
+  .hero .rf-plate span {
+    letter-spacing: 0.02em;
+  }
+
+  .hero .hero-main {
+    grid-column: 2;
+    grid-row: 1;
+    width: auto;
+    max-width: none;
+  }
+
+  .hero .hero-side {
+    grid-column: 3;
+    grid-row: 1;
+  }
+
+  /* The right column belongs to the cash rail, so the stamp lands on the
+     corner of the entries column. */
+  .hero .rf-stamp {
+    top: 14px;
+    right: 320px;
+  }
+}
+
+/* The sidebar keeps a small paper card for the player, so its name is ink. */
+.sb-name {
+  color: var(--ink);
+}
+
+.stat-name {
+  color: var(--ink-dim);
+}
+
+/* Entries are written in Courier on a blank line of the form, never a dark
+   well: the same field serves the bank, the market and the asking prices. */
+.input,
+input.input,
+select.input,
+textarea.input {
+  background: #fffdf6;
+  color: var(--ink);
+  border: 1.5px solid var(--ink);
+  border-radius: 0;
+  font-family: var(--font-entry);
   font-size: 13px;
+  min-height: 44px;
 }
 
-.btn,
-.tab,
-.ghost-link {
-  transition: background var(--motion) ease, border-color var(--motion) ease,
-    color var(--motion) ease, transform var(--motion) ease, filter var(--motion) ease;
+.input::placeholder {
+  color: var(--ink-dim);
+  opacity: 0.75;
+}
+
+.input:focus {
+  outline: 2px solid var(--stamp);
+  outline-offset: 1px;
+}
+
+.sb-theme {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.sb-theme button {
+  padding: 0 7px;
+  letter-spacing: 0.04em;
+}
+
+/* The vitals strip is a printed slip between the desk and the sheet, so its
+   labels are ink, not paper. */
+.mob-vitals,
+.vitals {
+  color: var(--ink);
+}
+
+.mob-vitals .muted,
+.vitals .muted,
+.mob-vitals .meter-label,
+.vitals .meter-label {
+  color: var(--ink-dim);
+}
+
+.mob-vitals .meter-value,
+.vitals .meter-value,
+.mob-vitals .val,
+.vitals .val {
+  color: var(--ink);
+}
+
+/* On a phone the sheet has to end within the screen: the photograph turns
+   into a file tab across the top, the fields pair up, and the three actions
+   sit two-and-one instead of a stack of three. */
+@media (max-width: 600px) {
+  .hero {
+    padding: 10px 12px 8px;
+  }
+
+  .hero .rf-plate {
+    float: none;
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    width: max-content;
+    max-width: 100%;
+    margin: 0 0 10px;
+    padding: 4px;
+  }
+
+  .hero .rf-plate img {
+    width: 54px;
+    height: 60px;
+    flex: 0 0 54px;
+  }
+
+  .hero .rf-plate span {
+    margin: 0;
+    text-align: left;
+    white-space: normal;
+  }
+
+  .hero .rf-stamp {
+    top: 8px;
+    right: 8px;
+    font-size: 11px;
+    padding: 2px 7px;
+  }
+
+  .hero .hero-name {
+    font-size: 25px;
+    line-height: 1.05;
+  }
+
+  .hero .chips {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+    margin-top: 8px;
+  }
+
+  .hero .chips .tag {
+    min-width: 0;
+    padding: 4px 7px;
+    font-size: 12px;
+  }
+
+  .hero-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 7px;
+    margin-top: 10px;
+  }
+
+  .hero-actions .btn {
+    width: 100%;
+    padding: 0 6px;
+    font-size: 11px;
+    letter-spacing: 0.08em;
+  }
+
+  /* The third action takes the full width rather than leaving a hole. */
+  .hero-actions .btn:nth-child(3n) {
+    grid-column: 1 / -1;
+  }
+
+  .rf-ledger {
+    margin-top: 6px;
+  }
+
+  .rf-ledger .rf-cash {
+    font-size: 25px;
+  }
+
+  .rf-ledger .rf-net {
+    font-size: 11px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

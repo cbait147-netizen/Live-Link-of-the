@@ -8,15 +8,16 @@ for the parts the theme does not repaint.
 
 ## Tokens
 
-| token | sunset | meaning |
+| token | precinct file | meaning |
 | --- | --- | --- |
-| `--bg` | `#0b0713` | page floor |
-| `--bg-2` | `#0f0b1b` | raised floor |
-| `--panel`, `--panel-2`, `--panel-3` | `#15122a`, `#1a1732`, `#1f1b3a` | cards and boxes |
-| `--line`, `--line-soft` | `#2b2547`, `#1e1a35` | borders |
-| `--text`, `--muted` | `#efecf4`, `#9d95b3` | copy and quiet copy |
-| `--accent`, `--accent-2`, `--accent-3` | `#ff6b2c`, `#ffb347`, `#ec4899` | the sunset axis |
-| `--good`, `--bad`, `--gold` | `#46d17f`, `#ff5f5f`, `#f2c14e` | state colours |
+| `--bg` | `#0a0908` | the desk the sheets lie on |
+| `--bg-2` | `#0f0d0b` | a raised edge of the desk |
+| `--panel`, `--panel-2`, `--panel-3` | `#ece4d3`, `#e3d9c4`, `#d8ccb2` | sheets, shaded sheets, boxed fields |
+| `--line`, `--line-soft` | `#1a1714`, `#cdc1a8` | ink rules and the paper's own fold |
+| `--text`, `--muted` | `#ece4d3`, `#6b6355` | copy on the desk, quiet copy on paper |
+| `--accent`, `--accent-2`, `--accent-3` | `#a3201c`, `#8a6a22`, `#2c4a37` | stamp red, ochre, ledger green |
+| `--good`, `--bad`, `--gold` | `#2c4a37`, `#a3201c`, `#8a6a22` | state colours |
+| `--paper`, `--ink`, `--stamp`, `--ledger`, `--ochre` | the same values, named for what they are | the skin's own names |
 | `--tabs-bg`, `--tabs-ink` | `#160e1f`, `#a293b4` | an unselected tab |
 | `--tabs-on-bg`, `--tabs-on-edge`, `--tabs-on-ink` | the accent gradient | the selected tab |
 | `--motion` | `140ms` | state change |
@@ -29,7 +30,7 @@ the glow as well as the flat colour.
 
 | skin | where | axis |
 | --- | --- | --- |
-| Sunset Heist | default, no `data-theme` | orange, amber, pink |
+| Precinct File | default, no `data-theme` (label `Record`) | paper, ink, stamp red |
 | Neon Rift | `data-theme="neon"` | cyan, violet |
 | Mint Money | `data-theme="mint"` | mint, gold |
 | Arcade Punch | `data-theme="arcade"` | crimson, gold, violet |
@@ -37,6 +38,45 @@ the glow as well as the flat colour.
 The switcher sits in the sidebar foot (`.sb-theme`) and writes the choice to
 `localStorage["rift.theme"]` and to `<html data-theme>`. `?theme=neon` also
 works, which is how a link can open a skin. `heist` removes the attribute.
+
+## The Precinct File
+
+The default skin, and the only one that is more than a token swap: the three
+palettes above still override nothing but tokens, while the precinct file also
+puts things on the sheet.
+
+- Type. `assets/fonts/` holds Archivo 800 (labels, 34,928 B) and Courier Prime
+  400 and 700 (entries, 18,640 and 19,348 B), all woff2, latin subset, self
+  hosted so the page makes no request to Google. `--font-form` and
+  `--font-entry` name them.
+- The file. The decoration lives at the end of `shim.js` in an IIFE: it inserts
+  the mugshot plate, the `SUBJECT OF RECORD` kicker, the `ACTIVE` stamp, the
+  ledger line and the faint map behind the vitals card, and it does all of that
+  by reading the app's own state so every figure stays the app's figure. Every
+  insert is guarded by a marker attribute, so a repaint never doubles it.
+- Motion. `rf-land`, `rf-fill`, `rf-slam`, `rf-ring`, `rf-bleed`, `rf-busted`
+  and `rf-turn` are transform, opacity and colour only, and the whole set is
+  turned off under `prefers-reduced-motion`. The page turn is on a change of
+  screen, not on a tab switch inside a screen.
+- Images, all compressed and each credited where it came from:
+  `assets/precinct/mugshot.jpg` (16,601 B) Swedish police photograph of John
+  Filip Nordlund, public domain, Polismuseet via Wikimedia Commons;
+  `assets/precinct/street.jpg` (17,180 B) Jackson Street, Seattle, 1950, Seattle
+  Municipal Archives, CC BY 2.0; `assets/precinct/map.jpg` (24,280 B) Plan of the
+  City of Cologne, 1800, John Stockdale, public domain. All three were fetched
+  through `Special:FilePath?width=N`, which is the only resize endpoint Commons
+  serves to a plain request.
+- Weight, measured on the live page at 390x844: the whole skin on Home is
+  119 KB of compressed transfer (theme.css 8 KB, three fonts 71 KB, mugshot
+  16 KB, map 24 KB), against the 150 KB budget. The full page including the
+  app's own CSS is 127 KB of CSS and images; the app's JavaScript is separate
+  and unchanged at 454 KB.
+- Tap targets are 44px, and no text a player has to read is under 11px. Small
+  type below that is texture only: the grain, the plate's border, the stamp's
+  ring.
+- Direction. Labels sit above their values, so a right-to-left switch mirrors
+  the plate and the stamp through one `[dir="rtl"]` rule each instead of a
+  second copy of the sheet.
 
 ## Tab rows
 
@@ -55,8 +95,11 @@ Adding a fifth shim page means adding its id to both the sheet and the guard.
 
 ## Checks
 
-- `npm test` runs `test/theme.js` (the title band and icons) and
-  `test/theme-guard.js` (the palette, the tab rows, the focus ring, motion).
+- `npm test` runs `test/theme.js` (the title band and icons),
+  `test/theme-guard.js` (the palette, the tab rows, the focus ring, motion) and
+  `test/precinct.js` (the plate, the fields, the stamp, the ledger, the map, the
+  surveillance frame, the arrest treatment, the type floor, the 44px taps, the
+  RTL rules and the shipped weight).
 - `npm run shots` walks every skin, six pages and both widths and writes the
   pictures to `artifacts/shots/`. It needs Playwright, which is not a project
   dependency: `npm i -D playwright && npx playwright install chromium`.

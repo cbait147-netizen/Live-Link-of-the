@@ -560,9 +560,9 @@ const cash = () => st().player.cash;
   ok("the invest tab is where the plans and holdings live",
     /Bond/.test(investOnly) && /Break early/.test(investOnly), investOnly.replace(/\s+/g, " ").slice(0, 80));
 
-  // the profit line is green
+  // the profit line is green, read from the skin's ledger token
   const css = doc.getElementById("rift-bank-style").textContent;
-  ok("the profit line is green", /\.rift-profit\{[^}]*#7ee39a/.test(css),
+  ok("the profit line is green", /\.rift-profit\{[^}]*var\(--ledger\)/.test(css),
     (css.match(/\.rift-profit\{[^}]*\}/) || [""])[0]);
 
   // payment due timer

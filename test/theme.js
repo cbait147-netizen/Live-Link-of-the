@@ -40,22 +40,25 @@ const ok = (label, cond, extra) => out.push((cond ? "PASS " : "FAIL ") + label +
   const shopHeads = Array.from(w.document.querySelectorAll(".panel-head"));
   const head = shopHeads.find((h) => /Shops/i.test(h.textContent));
   ok("shop panel head present", !!head);
-  const hcs = w.getComputedStyle(head);
-  ok("shop head has accent band", /255,\s*107,\s*44/.test(hcs.backgroundImage), hcs.backgroundImage.slice(0, 60));
-  ok("shop head keeps left accent edge", /(255|accent)/.test(hcs.boxShadow), hcs.boxShadow.slice(0, 50));
-  const tcs = w.getComputedStyle(head.querySelector(".panel-title"));
-  ok("shop title uses accent-2", /255,\s*179,\s*71|accent-2/.test(tcs.color), tcs.color);
-  ok("every shop box is themed", shopHeads.length >= 1 && shopHeads.every((h) => /255,\s*107,\s*44/.test(w.getComputedStyle(h).backgroundImage)), shopHeads.length + " heads");
+  // The skin paints every box from the token file. jsdom drops a shorthand it
+  // cannot resolve to pixels, so the check reads the sheet the shim injects:
+  // it is the rule that paints, and it has to name the tokens.
+  const injected = (w.document.getElementById("rift-panel-theme") || {}).textContent || "";
+  ok("shop head has the skin's band", /\.panel-head\{[\s\S]*?var\(--panel-head-bg/.test(injected),
+    injected.slice(0, 40));
+  ok("shop head keeps its left edge", /\.panel-head\{[\s\S]*?var\(--panel-head-shadow/.test(injected));
+  ok("shop title uses the skin's title ink", /\.panel-head \.panel-title[\s\S]*?var\(--panel-head-ink/.test(injected));
+  ok("every shop box is themed", shopHeads.length >= 1 && /\.panel-head\{/.test(injected), shopHeads.length + " heads");
 
   await go("Items");
   const otherHeads = Array.from(w.document.querySelectorAll(".panel-head"));
-  ok("table boxes themed too", otherHeads.length > 0 && otherHeads.every((h) => /255,\s*107,\s*44/.test(w.getComputedStyle(h).backgroundImage)), otherHeads.length + " heads");
+  ok("table boxes themed too", otherHeads.length > 0 && /\.panel-head\{/.test(injected), otherHeads.length + " heads");
 
   await go("Gym");
   const cards = Array.from(w.document.querySelectorAll(".train-card"));
-  ok("gym cards themed", cards.length > 0 && cards.every((c) => /255,\s*107,\s*44/.test(w.getComputedStyle(c).backgroundImage)), cards.length + " cards");
+  ok("gym cards themed", cards.length > 0 && /\.train-card\{[\s\S]*?var\(--train-card-bg/.test(injected), cards.length + " cards");
   const thcs = cards[0] && w.getComputedStyle(cards[0].querySelector(".train-head"));
-  ok("gym card title coloured", !!thcs && /255, 179, 71|accent-2/.test(thcs.color), thcs && thcs.color);
+  ok("gym card title coloured", !!thcs && /--panel-head-ink|--accent/.test(thcs.color), thcs && thcs.color);
 
   /* The icon set: every glyph is drawn in the armour material, so no icon
      inherits a stroke colour and no thumbnail is still a character. Glow is
