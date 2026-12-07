@@ -116,7 +116,7 @@ const click = (el) => el && el.dispatchEvent(new w.MouseEvent("click", { bubbles
   expect("founding nudges the app so the wallet repaints without waiting for the poll",
     nudges >= 1, nudges + " visibilitychange event(s)");
   expect("and founding from that row opens the cart with its $200 float",
-    co().length === 1 && co()[0].sector === "cart" && co()[0].cash === 200,
+    co().length === 1 && co()[0].sector === "cart" && co()[0].cash === 200 && co()[0].days === 0,
     co()[0] && co()[0].name + " with " + money(co()[0].cash));
   const earlySale = await act("industrySell", { id: co()[0].id });
   expect("the first cart sells again so the rest of the run starts clean",
@@ -140,6 +140,15 @@ const click = (el) => el && el.dispatchEvent(new w.MouseEvent("click", { bubbles
   expect("the cart takes $2,000 and opens with a day's float",
     cash() === cashAtLevel1 - 2000 && !!cart && cart.cash === 200,
     money(cashAtLevel1 - cash()) + " spent, " + money(cart && cart.cash) + " in the account");
+  // The first day used to wait a full 24 real hours, so a cart that cost 80% of
+  // a new player's money showed +$0 until tomorrow. The founding day is wound
+  // short, and every day after it is on the normal clock.
+  const firstDue = cart.lastDay + DAY - Date.now();
+  expect("the founding day falls due within a minute",
+    firstDue > 0 && firstDue <= 60000,
+    Math.round(firstDue / 1000) + " seconds after founding");
+  expect("the page counts that first day down, not a whole day",
+    A().nextDay(cart) > 0 && A().nextDay(cart) <= 60000, A().nextDay(cart) + " ms on the clock");
   const cartDay = A().day(cart);
   expect("the cart clears about $90 a day on the same settlement maths", near(cartDay.net, 90, 40),
     money(cartDay.net) + " on " + Math.round(cartDay.units) + " units");
@@ -448,8 +457,10 @@ const click = (el) => el && el.dispatchEvent(new w.MouseEvent("click", { bubbles
   navigateTo("Home");
   await wait(1300);
   const homeHook = doc.getElementById("rift-ind-home");
+  // The founding day is the short one, so a fresh company reads in minutes
+  // until it settles; every day after it is counted in hours.
   expect("home carries the countdown once a company exists",
-    !!homeHook && /Vex Provisions/.test(homeHook.textContent) && /Next day in \d+h/.test(homeHook.textContent),
+    !!homeHook && /Vex Provisions/.test(homeHook.textContent) && /Next day in \d+(h|m)/.test(homeHook.textContent),
     homeHook && homeHook.textContent.replace(/\s+/g, " "));
   const homeNews = doc.getElementById("rift-ind-news-home");
   expect("home carries one headline from the city's news",

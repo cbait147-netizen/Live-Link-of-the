@@ -34,7 +34,7 @@ const cash = () => st().player.cash;
 const deeds = () => st().deeds;
 const resale = (id) => Math.round(st().propertyMarket[id].p);
 const spare = () => deeds().find((d) => d.id !== p().homeDeed);
-const maxHappyValue = () => (st().propertyCatalog.find((c) => c.id === p().property) || {}).happy || 0;
+
 
 (async () => {
   w.eval(fs.readFileSync(path.join(root, "shim.js"), "utf8"));
@@ -108,9 +108,24 @@ const maxHappyValue = () => (st().propertyCatalog.find((c) => c.id === p().prope
   await act("refresh");
   ok("happiness is held to the bought ceiling", p().happiness <= 12001 && p().happiness > 10000,
     p().happiness + " happiness vs ceiling 12,000");
-  // Everything else is untouched: the property's own regen ceiling still rules.
-  ok("the regen ceiling is still the property's", Math.round(maxHappyValue()) === 1300,
-    String(Math.round(maxHappyValue())));
+  // The property's own figure is comfort, never a ceiling. It buys a slower
+  // decay of mood: the same minute costs less on a comfortable address.
+  ok("the only ceiling is the suite's", Math.round(w.__rift.upgrades.ceiling()) === 12000,
+    String(w.__rift.upgrades.ceiling()));
+  p().happiness = 1000;
+  p().ownedProperty = "street";
+  st().lastTick = Date.now() - 60000;
+  await act("refresh");
+  const onStreet = p().happiness;
+  p().happiness = 1000;
+  p().ownedProperty = "penthouse";
+  st().lastTick = Date.now() - 60000;
+  await act("refresh");
+  const inPenthouse = p().happiness;
+  ok("a comfortable home holds the mood bar longer", inPenthouse > onStreet && onStreet > 990,
+    inPenthouse + " left in the penthouse, " + onStreet + " on the street");
+  p().ownedProperty = "trailer";
+  st().lastTick = Date.now();
 
   // The ladder is finite: twenty levels, and the ceiling stops at 30,000.
   p().upgrades.suite = 19;

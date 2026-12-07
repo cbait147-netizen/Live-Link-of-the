@@ -2,6 +2,26 @@
 
 ## 2026-12-07
 What I changed:
+- Issue #8, one happiness cap: the clamp, the header, the Vitals strip, the Home/Properties band and the Fit out tab all read `happyCeiling(s)`, which is 10,000 plus 1,000 a recovery suite. `maxHappy` was the property's `happy` figure (200 on The Street) and is now the same ceiling, so the clinic also fills to 10,000 instead of 200. The band's "Happiness cap" label was printing that property figure; a small DOM pass now writes the real ceiling into it, and a property listing's "Happiness 200" row is hidden and replaced by "Comfort 200 · happiness cap 10,000". Comfort is now a real number: it slows the happiness decay instead of pretending to cap it. The rent rows in the shim dropped their "happiness cap" clause.
+- Issue #9, no cell in the first session: `crimeJail(s, crime)` returns 0 below level 2, and the failure branch only rolls the arrest when it is above 0. The crime card's own "Jail risk 2h" span is hidden and replaced by "No jail risk below level 2" while the player is green; from level 2 the app's figure stands. `crimeOdds()` publishes the same minutes, so the row and the roll cannot disagree.
+- Issue #10, the first company day: a company now opens on a short founding day, `lastDay = now - 24h + 30s`, so it settles within 30 seconds of founding and every day after it is on the 24 hour clock. Buyer offers are dated from the founding moment, not the wound-back clock.
+- Tests: `test/crimes.js` 16 (40 level-1 attempts with no cell, 40 at level 5 with arrests, the honest label), `test/property-ui.js` 51 (Properties band cap = header cap, the header follows a suite to 11,000, a listing sells comfort), `test/housing.js` 36 (the suite is the only ceiling, comfort holds the mood bar longer), `test/industry.js` 126 (founding day due within a minute, the next day 24 hours out). `npm test` passes, 18 suites.
+Files touched:
+- shim.js
+- test/crimes.js
+- test/property-ui.js
+- test/housing.js
+- test/industry.js
+- AGENT_NOTES.md
+Not done yet:
+- Nothing open on #8, #9 or #10.
+Known bugs or risks:
+- `test/exchange-bot.js` (205 checks) is not in `npm test`; it was not rerun for these three, which do not touch the exchange.
+What I need from the user:
+- Nothing.
+
+## 2026-12-07
+What I changed:
 - Issue #7, the risk buttons are honest: a trade's budget is exactly 5/10/25% of equity, and the stop is priced at that budget over the shares, so a stop-out costs the printed slice. Nothing trims the budget any more (volatility, correlation and losing-streak scaling are gone from sizing), and the 25% copy widens its stop to a quarter of the price instead of using leverage: no borrowed money, no margin inside the wallet. A size the wallet cannot pay for, or one the 100,000-share order cap leaves too small to carry the budget at a real stop, is skipped rather than taken smaller. The planned add stays inside the same budget, so a full position loses exactly its appetite. Measured over 10 simulated days from $1M, 3 seeds each: 1% ×61,457 mean return / 16.9% worst drawdown / 1.2% at risk at the stop; 5% ×32,811 / 25.1% / 6.1%; 10% ×24,042 / 48.4% / 12.1%; 25% ×11,821 / 90.8% / 27.2% (the few extra tenths are the entry commission). Ordinary days are still profitable: the shipped 1% desk on 12 seeds of two hours went 50.4% (old sizing) to 48.7%, inside seed noise.
 - Issue #7, the market's own downturn: a wave starts every 6-10 days on a seed the save carries, runs 2-3 days, and pulls every listing 15-25% down a path through the tape's tide. No dollar is taken off the account; the Exchange news line and every headline name the slide while it runs, and the same save draws the same waves.
 - Issue #7, seven-day catch-up: the cap went from 4 hours to 7 days, walked in 12ms slices with the save written as it goes, so the page keeps painting and taking taps. Anything that asks for a tick mid-catch-up waits on the same run, so the tape is never walked twice.

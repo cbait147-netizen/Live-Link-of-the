@@ -63,7 +63,12 @@ const seen = (s) => s.style.display !== "none" && !s.closest("[style*='display: 
   ok("each crime still shows its payout", rows.every((r) => shown(r).some((t) => /^\$[\d,]+ – \$[\d,]+$/.test(t))),
     shown(rows[0]).join(" · "));
   ok("each crime still shows experience and jail risk",
-    rows.every((r) => shown(r).some((t) => /^\+\d+ XP$/.test(t)) && shown(r).some((t) => /^Jail risk /.test(t))),
+    rows.every((r) => shown(r).some((t) => /^\+\d+ XP$/.test(t)) && shown(r).some((t) => /^(Jail risk |No jail risk)/.test(t))),
+    shown(rows[0]).join(" · "));
+  // Level 1: the city does not hold you, and the row has to say so rather than
+  // print a sentence that cannot happen.
+  ok("a level 1 row says the cell is shut",
+    rows.every((r) => shown(r).some((t) => t === "No jail risk below level 2")),
     shown(rows[0]).join(" · "));
 
   const visibleText = Array.from(doc.querySelectorAll(".content *"))
@@ -71,6 +76,40 @@ const seen = (s) => s.style.display !== "none" && !s.closest("[style*='display: 
     .map((e) => e.textContent).join(" ");
   ok("no success figure is readable anywhere on the page", !/\d% success/.test(visibleText), "swept the page");
   ok("the doing-time panel is untouched", /How the city punishes bad luck/.test(visibleText));
+
+  // ------------------------------------------------------- the first session
+  // A failed job at level 1 used to end in a cell a quarter of the time: half
+  // of every failure arrested, for two hours and a $1,140 bail. Walk forty
+  // attempts and count the cells.
+  const p = w.__rift.state.player;
+  ok("the card carries no jail figure at level 1", p.level === 1 && w.__rift.crimeOdds().shoplift.jail === 0,
+    "level " + p.level + ", " + w.__rift.crimeOdds().shoplift.jail + " minutes");
+  let jailed = 0, failures = 0;
+  for (let i = 0; i < 40; i++) {
+    p.nerve = 100;
+    p.level = 1;
+    p.xp = 0;
+    const r = await act("crime", { id: "shoplift" });
+    if (!r.result) break;
+    if (!r.result.success) failures++;
+    if (r.result.jailedMs > 0 || p.jailUntil > 0) jailed++;
+  }
+  ok("forty jobs at level 1 never end in a cell",
+    jailed === 0 && failures > 5, failures + " failed jobs, " + jailed + " arrests");
+
+  // From level 2 the cell is back, and the card prints the sentence again.
+  for (let i = 0; i < 4; i++) await act("grantLevel");
+  ok("the card prints the sentence again from level 2",
+    w.__rift.crimeOdds().shoplift.jail === 120, w.__rift.crimeOdds().shoplift.jail + " minutes");
+  let caught = 0;
+  for (let i = 0; i < 40; i++) {
+    p.nerve = 100;
+    const r = await act("crime", { id: "shoplift" });
+    if (!r.result) break;
+    if (r.result.jailedMs > 0) caught++;
+    p.jailUntil = 0;
+  }
+  ok("and a failed job can still put you inside", caught > 0, caught + " of 40 attempts jailed");
 
   // A crime still runs, and the list stays clean afterwards.
   const before = w.__rift.state.player.stats.crimes;

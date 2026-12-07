@@ -59,12 +59,24 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
     !!happyMeter && /\/10000$/.test(happyMeter.querySelector(".meter-value").textContent.replace(/,/g, "")),
     happyMeter ? happyMeter.textContent : "no happiness meter");
 
+  // One cap everywhere: the properties band used to print the property's own
+  // comfort figure (200 for The Street) under the label "Happiness cap" while
+  // the header measured the same bar against 10,000.
+  const capStat = () => $$(".band-stats > div").find((d) =>
+    /^Happiness cap$/.test(((d.querySelector(".muted.small") || {}).textContent || "").trim()));
+  const capText = () => (capStat() && capStat().querySelector("strong").textContent.trim()) || "missing";
+  const freshHappy = () => $$(".meter").find((m) => /^Happy/.test((m.querySelector(".meter-label") || {}).textContent || ""));
+  const meterMax = () => ((freshHappy().querySelector(".meter-value") || {}).textContent || "").split("/")[1];
+
   const navItem = (label) => Array.from(doc.querySelectorAll(".sb-nav .nav-item")).find((b) => b.textContent.trim() === label);
   expect("the side slider has a Properties tab", !!navItem("Properties"));
   click(navItem("Properties"));
   await wait(400);
   expect("Properties holds a Deed market panel", /Deed market/.test($("#rift-prop-page").textContent),
     ($("#rift-prop-page").textContent || "").replace(/\s+/g, " ").slice(0, 70));
+  expect("Properties names the same happiness cap as the header",
+    capText().replace(/,/g, "") === "10000" && meterMax() === "10000",
+    capText() + " in the band, " + meterMax() + " in the header");
   expect("the market itself is not on the Properties page", !$("#rift-prop-page #rift-prop"));
   const opener = $("#rift-deed-link [data-open-market]");
   expect("the panel carries a button into the market", !!opener && /deed market/i.test(opener.textContent),
@@ -109,6 +121,9 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
     maxedRow ? maxedRow.textContent.replace(/\s+/g, " ").slice(-80) : "missing");
   st().player.upgrades.suite = 1;
   await act("refresh");
+  // A suite lifts the one cap, and the header follows it.
+  expect("a fitted suite lifts the frame the header measures against",
+    meterMax() === "11000", meterMax() + " in the header");
   click($('#rift-prop-tabs [data-tab="mine"]'));
   await wait(80);
 
@@ -233,8 +248,14 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   expect("the street is not for sale: no price and no Buy button",
     !!streetRow && !/Buy/.test(streetRow.textContent) && !Array.from(streetRow.querySelectorAll("button")).length,
     streetRow ? streetRow.textContent.replace(/\s+/g, " ").slice(0, 90) : "no row");
-  expect("the street caps happiness at 200", st().propertyCatalog.find((p) => p.id === "street").happy === 200,
-    String((st().propertyCatalog.find((p) => p.id === "street") || {}).happy));
+  // A listing's own figure is comfort, not a second cap: the row says so and
+  // names the one ceiling beside it.
+  const streetSpans = Array.from(streetRow.querySelectorAll(".row-meta > span"));
+  const comfortLine = streetSpans.find((s) => /^Comfort 200 \u00b7 happiness cap [\d,]+$/.test(s.textContent.trim()));
+  const oldCapLine = streetSpans.find((s) => /^Happiness 200$/.test(s.textContent.trim()));
+  expect("a listing sells comfort and names the one happiness cap",
+    !!comfortLine && !!oldCapLine && oldCapLine.style.display === "none",
+    comfortLine ? comfortLine.textContent : streetRow.textContent.replace(/\s+/g, " ").slice(0, 100));
   expect("the agent page drops the hourly rent line", !/Rent is charged by the hour/.test(doc.body.textContent) &&
     /rent happens between players/.test(doc.body.textContent), "agent copy updated");
 

@@ -2949,7 +2949,15 @@
   function maxLife(s) {
     return Math.round((lifeBase(s.player.level, battleTotal(s)) + meritSpent(s, "life") * 15) * (1 + bonus(s, "life")));
   }
-  function maxHappy(s) { return property(s).happy; }
+  /* One happiness ceiling for the whole game. It is the stack cap the recovery
+     suites lift, never the property's own comfort figure: the two used to
+     disagree, so a fresh player read 499/10,000 in the header and a cap of
+     200 on Home at the same moment. */
+  function maxHappy(s) { return happyCeiling(s); }
+  /* What the property's own figure buys: comfort, which slows the decay of
+     mood. It is not a ceiling and no screen calls it one. */
+  function comfort(s) { return Math.max(0, property(s).happy || 0); }
+  function comfortScale(s) { return 1 + comfort(s) / 10000; }
 
   /* ---------------------------------------------------------------- upgrades
      The late-game sink. Happiness is the multiplier on every training session,
@@ -2978,9 +2986,10 @@
     return upgradeLevel(s, id) >= upgradeMax(s, id);
   }
   // How much happiness a player may hold: the drug-stacking cap, not the
-  // property's regen ceiling.
+  // property's regen ceiling. Every screen reads this one number.
+  var HAPPY_CAP = 10000;
   function happyCeiling(s) {
-    return 10000 + upgradeLevel(s, "suite") * UPGRADES.suite.step;
+    return HAPPY_CAP + upgradeLevel(s, "suite") * UPGRADES.suite.step;
   }
   // Whether a drug or booster would still move a meter. When energy is at the
   // 1,500 stack cap and happiness is at its ceiling, a pill that only feeds
@@ -3027,6 +3036,14 @@
   // click, and capped at four sessions of base gain so a huge stat cannot turn
   // the percentage into a runaway.
   function statMomentum(value, cap) { return Math.min(Math.floor(value * 0.02), cap); }
+  /* The minutes a failed job costs, or 0 when the city will not hold a player
+     this green. Level 1 used to lose a quarter of every attempt to a two-hour
+     cell and a $1,140 bail, so a first session was mostly the county jail. The
+     crime card and the roll both read this figure. */
+  function crimeJail(s, crime) {
+    if (!crime || s.player.level < 2) return 0;
+    return Math.max(0, crime.jail * (1 - bonus(s, "jail")));
+  }
   function crimeChance(s, crime) {
     /* Every job has its own ceiling: the easy ones can be worked up to 65%,
        and a hard one never gets easier than its risk allows. */
@@ -4212,6 +4229,7 @@
      and the price you set decides how much of it sells. The sector's own
      shares are the demand gauge, so a hot sector sells more. */
   var INDUSTRY_DAY = 24 * HOUR;
+  var INDUSTRY_FIRST_DAY = 30 * 1000;   // the founding day, before the daily cycle starts
   /* Net per day at the defaults is the fourth column: units times the margin
      per unit, less the wage bill and the fixed overhead. The payback column is
      founding cost over that figure. */
@@ -4894,8 +4912,10 @@
     if (!(p.hospitalUntil > now) && p.life < maxLife(s)) {
       p.life = Math.min(maxLife(s), p.life + dt / 25000);
     }
+    // A better address holds mood longer: comfort slows the decay, and the
+    // one ceiling above is what the bar is measured against.
     if (!(p.hospitalUntil > now)) {
-      p.happiness = Math.max(0, p.happiness - dt / 90000);
+      p.happiness = Math.max(0, p.happiness - (dt / 90000) / comfortScale(s));
     }
     // A ceiling that has just been raised - by a level, by merits, or by this
     // rule change - keeps the share of the bar you were standing on instead of
@@ -4904,9 +4924,9 @@
     if (p.lifeCap && cap > p.lifeCap && p.life > 0) p.life = Math.min(cap, (p.life * cap) / p.lifeCap);
     p.lifeCap = cap;
     p.life = Math.min(p.life, cap);
-    // Drugs stack above the property's ceiling, up to the happiness ceiling
-    // bought with recovery suites (10,000 to begin with) and 1,500 energy,
-    // which is the whole point of a jump before a long session.
+    // Drugs stack above the property's ceiling, up to the one happiness
+    // ceiling the game has (10,000 to begin with, 1,000 a suite), and 1,500
+    // energy, which is the whole point of a jump before a long session.
     p.happiness = Math.min(p.happiness, happyCeiling(s));
     p.energy = Math.min(p.energy, 1500);
     p.nerve = Math.min(p.nerve, 100);
@@ -6234,13 +6254,19 @@
         level: 1, staff: sec.staff, price: 100, marketing: 0,
         // Enough in the company account to pay a few days before the first sale lands.
         cash: Math.round(sec.cost * 0.1), invested: 0,
-        status: "running", foundedAt: Date.now(), lastDay: Date.now(),
+        // The first day is a short one. A cart costs most of a new player's
+        // money and a game day is 24 real hours, so waiting for the first
+        // settlement read as a purchase that did nothing. The clock is wound
+        // back so the first day falls due 30 seconds after founding; from
+        // then on it is the normal daily cycle.
+        status: "running", foundedAt: Date.now(), lastDay: Date.now() - INDUSTRY_DAY + INDUSTRY_FIRST_DAY,
         days: 0, total: { revenue: 0, cost: 0, net: 0 }, history: [], contracts: [],
         crew: industryCrewFor(ind, sec), badges: [], unitsSold: 0, contractsDone: 0, overtime: false
       };
-      c.offers = industryMakeOffers(s, c, c.lastDay);
+      c.offers = industryMakeOffers(s, c, Date.now());
       ind.companies.push(c);
       logEvent(s, "good", "You founded " + c.name + ", a " + sec.name + ".");
+      logEvent(s, "info", c.name + " settles its first day in under a minute, then every 24 hours.");
       industryLog(s, c.name + " opened with " + fmt(c.cash) + " in the company account.");
       return { id: c.id };
     },
@@ -6612,8 +6638,8 @@
         return { success: true, crime: crime, cash: cash, xp: xp, jailedMs: 0, item: drop };
       }
       var jailedMs = 0;
-      if (Math.random() < 0.5) {
-        var minutes = crime.jail * (1 - bonus(s, "jail"));
+      if (crimeJail(s, crime) > 0 && Math.random() < 0.5) {
+        var minutes = crimeJail(s, crime);
         jailedMs = Math.max(MIN, Math.round(minutes * MIN));
         s.player.jailUntil = Date.now() + jailedMs;
         s.player.jailSince = Date.now();
@@ -7412,8 +7438,8 @@
       if (!abroad(s) || s.player.travel.dest !== "switzerland") fail("The clinic is in Switzerland.");
       if (s.player.cash < REHAB_COST) fail("The clinic wants " + fmt(REHAB_COST) + " up front.");
       s.player.cash -= REHAB_COST;
-      s.player.happiness = maxHappy(s);
-      logEvent(s, "good", "The clinic restored your happiness to " + Math.round(maxHappy(s)) + ".");
+      s.player.happiness = happyCeiling(s);
+      logEvent(s, "good", "The clinic restored your happiness to " + Math.round(happyCeiling(s)).toLocaleString("en-US") + ".");
       return {};
     },
 
@@ -8138,7 +8164,7 @@
       max: function (id) { return upgradeMax(state, id); },
       maxed: function (id) { return upgradeMaxed(state, id); },
       ceiling: function () { return happyCeiling(state); },
-      base: 10000
+      base: HAPPY_CAP
     },
     exchange: {
       fee: STOCK_FEE,
@@ -8313,7 +8339,7 @@
     crimeOdds: function () {
       var out = {};
       for (var i = 0; i < CRIMES.length; i++) {
-        out[CRIMES[i].id] = { chance: crimeChance(state, CRIMES[i]), cap: CRIMES[i].cap, bust: CRIMES[i].bust, req: CRIMES[i].req };
+        out[CRIMES[i].id] = { chance: crimeChance(state, CRIMES[i]), cap: CRIMES[i].cap, bust: CRIMES[i].bust, req: CRIMES[i].req, jail: Math.round(crimeJail(state, CRIMES[i])) };
       }
       return out;
     },
@@ -8639,7 +8665,7 @@
         '<div class="row-main">' +
           '<div class="row-title">' + esc(info.name) + (l.mine ? ' <span class="tag">Yours</span>' : "") + "</div>" +
           '<div class="row-meta">Landlord ' + esc(l.landlord) + " · " + money(l.weekly) + "/wk · market rent " +
-            money(fairWeekly(l.propId)) + "/wk · happiness cap " + (info.happy || 0).toLocaleString("en-US") + "</div>" +
+            money(fairWeekly(l.propId)) + "/wk</div>" +
         "</div>" +
         '<div class="row-side">' + side + "</div>" +
       "</div>";
@@ -11981,12 +12007,19 @@
    stats. The roll is unchanged. The shim does not show the number any
    more, so a crime reads as payout, experience and jail risk. The figure is
    hidden rather than removed: it is still the app's own node, so React can keep
-   updating it without ever looking for a child that has gone missing. */
+   updating it without ever looking for a child that has gone missing.
+
+   The jail line is held to the same rule. Below level 2 the city does not hold
+   a player at all, so the row says that instead of printing a sentence that
+   cannot happen. From level 2 the app's own figure stands. */
 (function () {
   "use strict";
 
   var ODDS = /^\d+(?:[.,]\d+)?% success$/;
+  var JAIL = /^Jail risk\s+\d+(?:\.\d+)?h$/;
   var MARK = "data-rift-odds";
+  var SAFE = "data-rift-jail";
+  var NOTE = "rift-jail-none";
 
   function hide(el) {
     if (el.getAttribute(MARK) === "1") return;
@@ -11998,14 +12031,115 @@
     el.removeAttribute(MARK);
     el.style.display = "";
   }
+  function level() {
+    var r = window.__rift;
+    var s = r && r.state;
+    return s && s.player ? s.player.level : 2;
+  }
+  // The app's own span keeps its place in the tree; ours sits beside it.
+  function shut(el) {
+    if (el.getAttribute(SAFE) !== "1") {
+      el.setAttribute(SAFE, "1");
+      el.style.display = "none";
+      var note = document.createElement("span");
+      note.className = NOTE;
+      note.textContent = "No jail risk below level 2";
+      if (el.parentNode) el.parentNode.insertBefore(note, el.nextSibling);
+    }
+    var next = el.nextSibling;
+    while (next && next.nodeType === 1 && next.className === NOTE) {
+      if (next.style.display === "none") next.style.display = "";
+      next = next.nextSibling;
+    }
+  }
+  function reopen(el) {
+    if (el.getAttribute(SAFE) !== "1") return;
+    el.removeAttribute(SAFE);
+    el.style.display = "";
+    var next = el.nextSibling;
+    while (next && next.nodeType === 1 && next.className === NOTE) {
+      var after = next.nextSibling;
+      next.parentNode.removeChild(next);
+      next = after;
+    }
+  }
 
   function paint() {
-    var spans = document.querySelectorAll(".row-meta > span"), i, el;
+    var spans = document.querySelectorAll(".row-meta > span"), i, el, t, green = level() < 2;
     for (i = 0; i < spans.length; i++) {
       el = spans[i];
-      if (ODDS.test(String(el.textContent || "").trim())) hide(el);
-      else show(el);
+      t = String(el.textContent || "").trim();
+      if (ODDS.test(t)) { hide(el); continue; }
+      if (JAIL.test(t)) { if (green) shut(el); else reopen(el); continue; }
+      show(el);
     }
+  }
+
+  function boot() {
+    paint();
+    if (typeof MutationObserver === "undefined") return;
+    var queued = false;
+    new MutationObserver(function () {
+      if (queued) return;
+      queued = true;
+      setTimeout(function () { queued = false; paint(); }, 30);
+    }).observe(document.body, { childList: true, subtree: true, characterData: true });
+  }
+
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
+  else boot();
+})();
+/* === One happiness cap ===
+   The engine holds one maximum: 10,000, lifted 1,000 at a time by a recovery
+   suite. The Home band printed the property's own comfort figure under the
+   label "Happiness cap", so a fresh player read 499/10,000 in the header and a
+   cap of 200 on the same screen. The label stays; the figure becomes the one
+   the clamp uses, on every screen that names it. */
+(function () {
+  "use strict";
+
+  function cap() {
+    var r = window.__rift;
+    if (r && r.upgrades && typeof r.upgrades.ceiling === "function") return Math.round(r.upgrades.ceiling());
+    var s = r && r.state;
+    if (s && s.player) {
+      var suites = (s.player.upgrades && s.player.upgrades.suite) || 0;
+      return 10000 + suites * 1000;
+    }
+    return null;
+  }
+
+  // A property listing prints its own figure as "Happiness 200", which reads
+  // as a second cap. It is comfort, so the row says so. The app's span keeps
+  // its place in the tree and ours sits beside it.
+  var LISTING = /^Happiness\s+[\d,]+$/;
+  function rows() {
+    var top = cap(), ceiling = (top == null ? 10000 : top).toLocaleString("en-US");
+    var spans = document.querySelectorAll(".row-meta > span"), i, el, t;
+    for (i = 0; i < spans.length; i++) {
+      el = spans[i];
+      t = String(el.textContent || "").trim();
+      if (!LISTING.test(t) || el.getAttribute("data-rift-comfort") === "1") continue;
+      el.setAttribute("data-rift-comfort", "1");
+      el.style.display = "none";
+      var note = document.createElement("span");
+      note.className = "rift-comfort";
+      note.textContent = "Comfort " + t.replace(/^Happiness\s+/, "") + " · happiness cap " + ceiling;
+      if (el.parentNode) el.parentNode.insertBefore(note, el.nextSibling);
+    }
+  }
+
+  function paint() {
+    var v = cap();
+    var want = v == null ? null : v.toLocaleString("en-US");
+    var stats = document.querySelectorAll(".band-stats > div"), i;
+    for (i = 0; i < stats.length; i++) {
+      var label = stats[i].querySelector(".muted.small, .muted"), strong = stats[i].querySelector("strong");
+      if (!label || !strong || want == null) continue;
+      if (String(label.textContent || "").trim() !== "Happiness cap") continue;
+      if (strong.textContent !== want) strong.textContent = want;
+    }
+    rows();
   }
 
   function boot() {
