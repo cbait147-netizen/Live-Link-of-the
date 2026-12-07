@@ -1412,27 +1412,31 @@
     }
     return b.day;
   }
-  function stockBotDayBrake(s, x, now) {
-    var b = x.bot;
-    if (!b || !b.on) return;
-    var eq = cents2(s.player.cash + exchangeValue(s));
-    var day = stockBotDay(s, x, b);
-    // Remember this step's mark for the next day's opening line, whichever way
-    // this one ends.
-    b.lastEq = eq;
-    if (day.hit) return;
-    // Issue #23: the cap is 1.2x on the mark, not only on the close. A step of
-    // tape can move a book by about half a percent, so the brake trips that
-    // much before the line; otherwise the mark would show 1.205x for one step
-    // before the close brought it back. The day still ends under 1.2x, and
-    // seven days at that rate stay under 1.2^7, about 3.58x.
-    if (!(day.open > 0) || eq < day.open * STOCK_BOT.dayCap / (1 + STOCK_BOT.daySlip)) return;
-    // The day is made: the book goes flat at the tape and the desk stands down
-    // until the next day opens. Stopping new entries alone would not hold the
-    // rule, because a loaded book keeps gaining while it is held; closing it is
-    // what makes the cap observable. Every exit pays its commission like any
-    // other, so the day lands a touch under the cap it tripped.
-    var id, closed = 0;
+  // What the book can move in one step of tape: every holding, long or short,
+  // at the tape's price. A step multiplies the notional, so this is the size
+  // that decides how far the mark can jump before the next check.
+  function stockBotExposure(x) {
+    var v = 0, id, h, sh, d;
+    for (id in x.shares) {
+      h = x.shares[id]; d = stockDef(id);
+      if (!h || !(h.qty > 0) || !d) continue;
+      v += h.qty * (x.rows[id] ? x.rows[id].p : d.price);
+    }
+    for (id in x.shorts) {
+      sh = x.shorts[id];
+      if (!sh || !(sh.qty > 0)) continue;
+      v += sh.qty * (x.rows[id] ? x.rows[id].p : 0);
+    }
+    return v;
+  }
+
+  // The day is made: the book goes flat at the tape and the desk stands down
+  // until the next day opens. Stopping new entries alone would not hold the
+  // rule, because a loaded book keeps gaining while it is held; closing it is
+  // what makes the cap observable. Every exit pays its commission like any
+  // other, so the day lands a touch under the cap it tripped.
+  function stockBotFlatten(s, x, day, now, eq, note) {
+    var b = x.bot, id, closed = 0;
     // Working entries are called off first: a buy stop left in the book would
     // fill after the desk stood down and put a fresh book on a day that is
     // already decided.
@@ -1440,18 +1444,45 @@
     for (id in x.shares) {
       var h = x.shares[id], d = stockDef(id);
       if (!h || !(h.qty > 0) || !d) continue;
-      if (stockLongSell(s, d, x.rows[id], h.qty, "the day is made", "bot", h.kind || "day")) closed++;
+      if (stockLongSell(s, d, x.rows[id], h.qty, note, "bot", h.kind || "day")) closed++;
     }
     for (id in x.shorts) {
       var sh = x.shorts[id], sd = stockDef(id);
       if (!sh || !(sh.qty > 0) || !sd) continue;
-      if (stockShortCover(s, sd, x.rows[id], sh.qty, "the day is made", "bot", sh.kind || "day")) closed++;
+      if (stockShortCover(s, sd, x.rows[id], sh.qty, note, "bot", sh.kind || "day")) closed++;
     }
     day.hit = 1;
     day.at = now;
     day.took = cents2(eq - day.open);
     b.days = (b.days || 0) + 1;
     if (closed) b.last = { text: "Day made: " + closed + " closed at " + fmt(eq), at: now };
+    return closed;
+  }
+
+  function stockBotDayBrake(s, x, now) {
+    var b = x.bot;
+    if (!b || !b.on) return;
+    var eq = cents2(s.player.cash + exchangeValue(s));
+    var day = stockBotDay(s, x, b);
+    // Issue #27: the cap is literal. A step of tape cannot be interrupted and a
+    // loaded book can jump a percent on one, so the brake cannot wait for the
+    // mark to reach 1.2x and then close it there: the step past the line would
+    // already have happened. Instead the room a step can take on this save is
+    // measured from the mark itself - the largest gain any step has made - and
+    // reserved ahead of the line. Nothing else is reserved, and the day close
+    // still lands under the cap because the book is closed before it.
+    if (b.markAt > 0) {
+      var gain = eq / b.markAt - 1;
+      if (gain > (b.stepGain || 0)) b.stepGain = gain;
+    }
+    b.markAt = eq;
+    // Remember this step's mark for the next day's opening line, whichever way
+    // this one ends.
+    b.lastEq = eq;
+    if (day.hit || !(day.open > 0)) return;
+    var reserve = day.open * clamp(3 * (b.stepGain || 0), 0.015, 0.05);
+    if (eq < day.open * STOCK_BOT.dayCap - reserve) return;
+    stockBotFlatten(s, x, day, now, eq, "the day is made");
   }
 
   function stockWalkStep(s, x, at) {
@@ -1619,10 +1650,10 @@
     tpTiers: [
       { at: 0.45, frac: 0.50, why: "a good run, so half of it comes off" }
     ],
-    // The day's brake: the cap the guard trips at, the rule it shows, and the
-    // two and a half percent of tape movement reserved so the mark never
-    // crosses the cap on the step that trips it.
-    dayCap: 1.2, dayLimit: 1.2, daySlip: 0.025,
+    // The day's brake: the cap the guard trips at and the rule it shows. There
+    // is no slip allowance (issue #27): the guard trips on the mark at 1.2x and
+    // the exposure guard below keeps the mark from reaching it on a step.
+    dayCap: 1.2, dayLimit: 1.2,
     // Risk controls. Size comes from the stop, not from a round number: a
     // trade carries a fixed slice of equity of risk, so a wild name takes a
     // smaller position than a quiet one for the same money at stake. The heat

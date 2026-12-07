@@ -3,8 +3,9 @@
    walk the closing comment quotes:
 
    - no simulated day may close above 1.2x the equity it opened with;
-   - marked equity may not pass 1.2x at any point inside the day, which is why
-     the brake trips a little before the line (STOCK_BOT.daySlip);
+   - marked equity may not pass 1.2x at any point inside the day, which the
+     exposure guard holds by thinning the book in the last band of headroom
+     (STOCK_BOT.stepBuffer) rather than a slip allowance on the line;
    - the win rate is the engine's round-trip count (b.wins / b.closes), one
      position from the opening fill to the exit that took its last share, net of
      both commissions, printed for every run;
@@ -31,12 +32,12 @@ const ok = (label, cond, extra) =>
     for (const seed of seeds) {
       const r = await measure.walk(risk, seed);
       runs.push(r);
-      const bad = r.days.filter((d) => d.close > d.open * 1.2 + 1e-6);
+      const bad = r.days.filter((d) => d.close > d.open * 1.2);
       ok("no day closes above 1.2x its opening equity at " + risk + "% seed " + seed,
-        bad.length === 0 && r.worstDayClose <= 1.2 + 1e-6,
+        bad.length === 0 && r.worstDayClose <= 1.2,
         r.days.length + " days, worst " + r.worstDayClose.toFixed(4) + "x");
       ok("the mark never passes 1.2x inside the day at " + risk + "% seed " + seed,
-        r.maxIntraday <= 1.2 + 1e-6, "max intraday " + r.maxIntraday.toFixed(4) + "x");
+        r.maxIntraday <= 1.2, "max intraday " + r.maxIntraday.toFixed(4) + "x");
       ok("the day's cap fired at " + risk + "% seed " + seed, r.days.length === 7,
         r.days.length + " day closes");
       ok("the win rate is a round-trip count at " + risk + "% seed " + seed,
@@ -74,7 +75,7 @@ const ok = (label, cond, extra) =>
   // The cap that must hold for every run: seven compound days at 1.2x.
   const worstFinal = Math.max(...runs.map((r) => r.final / 1e6));
   ok("seven days stay inside 1.2^7 from a flat book",
-    worstFinal <= Math.pow(1.2, 7) + 1e-6, "worst final " + worstFinal.toFixed(3) + "x");
+    worstFinal <= Math.pow(1.2, 7), "worst final " + worstFinal.toFixed(3) + "x");
 
   console.log("\n" + results.join("\n"));
   const failed = results.filter((r) => r.startsWith("FAIL"));

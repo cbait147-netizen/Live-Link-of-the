@@ -149,9 +149,14 @@ async function walk(risk, seed) {
   };
 }
 
-/* The catch-up as the page runs it: 4,000-step slices, setTimeout(0) between
-   them, wall clock from the first slice to the last and the largest gap
-   between two consecutive slices. */
+/* The catch-up exactly as the page runs it (exchangeCatchUp in shim.js): a
+   slice hands the page back at STOCK_CATCHUP_SLICE (12ms) or at 4,000 steps,
+   whichever comes first, and the state is saved every 6,000 steps. Wall clock
+   is from the first slice to the last, the largest gap between two slices.
+   jsdom costs about ten times what a browser charges for the same walk, so the
+   figures the issue quotes are taken from the deployed build in a browser; this
+   is the same schedule, run where the suite can run it. */
+const SLICE_MS = 12;
 async function catchUp(risk, seed) {
   const w = await boot(seed);
   flatten(w);
@@ -159,14 +164,18 @@ async function catchUp(risk, seed) {
   const x = X();
   x.bot.risk = risk / 100;
   const started = Date.now();
-  let left = STEPS, largestGap = 0, last = started;
+  let left = STEPS, largestGap = 0, last = started, walkedTotal = 0;
   await new Promise((resolve) => {
     function slice() {
       const now = Date.now();
       if (now - last > largestGap) largestGap = now - last;
       last = now;
       let walked = 0;
-      while (left > 0 && walked < 4000) { w.__rift.exchange.walk(1); left--; walked++; }
+      while (left > 0) {
+        w.__rift.exchange.walk(1); left--; walked++; walkedTotal++;
+        if ((walkedTotal % 6000) === 0) w.localStorage.setItem("riftcity.save.v2", JSON.stringify(w.__rift.state));
+        if (walked >= 4000 || Date.now() - now >= SLICE_MS) break;
+      }
       if (left > 0) { setTimeout(slice, 0); return; }
       resolve();
     }
