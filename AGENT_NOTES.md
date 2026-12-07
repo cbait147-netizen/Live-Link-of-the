@@ -2,6 +2,19 @@
 
 ## 2026-12-07
 What I changed:
+- Issue #17, the auto-desk's balance. The desk now goes flat and stands down for the rest of a tape day the moment the book reaches 1.9x that day's opening equity (`stockBotDayBrake`, checked every step, not only on the desk's 30-step pass, and it pulls every working entry before it closes the book). No simulated day can end above 2x.
+- Win rate is counted per round trip now (`stockBotRoundTrip`): one position from the opening fill to its last share, every slice and both commissions in the number. Counting each partial exit as a trade read 74% on the old build because the slice the desk banks early is nearly always green.
+- The exit geometry: one slice at +35% of the position, a 22% target, the trailing stop unchanged. Banks and stops are the same in every appetite, only the size changes.
+- `sim/desk-balance.js` is the measurement and `test/desk-balance.js` (11 checks, ~2 min, not in `npm test`) guards the cap, the win band and that heat scales. `npm test` passes, 19 suites.
+- Seven days, $1M flat, seeds 1/2/7, medians: 5% win 57.1%, DD 22.0%, x148.7; 10% win 51.4%, DD 39.5%, x144.8; 25% win 61.1%, DD 84.3%, x147.9. No day over 2x in any of the nine runs. Drawdown orders and returns do not fall, but the win-rate band of 55-60 is only met at 5%: 10% lands ~3.6 points low and 25% ~1.1 high, on 66 to 286 round trips a run.
+- Catch-up on the page: 4.8-6.4s at 390x844 and 4.8s at 1280x720, faster than the 9.4-10.2s of #12, and the same nine-run family of numbers comes out of the browser (148-153M after a week at each setting).
+- Two measurement bugs worth remembering: the desk stores its appetite as a fraction (0.05), so writing 5 silently ran the one-percent desk, and the page's own interval keeps advancing the tape during a jsdom walk, so runs were irreproducible until `Date.now` was frozen before boot.
+Files touched:
+- shim.js
+- sim/desk-balance.js, test/desk-balance.js
+
+## 2026-12-07
+What I changed:
 - Issue #16, the 37 items with no artwork. Each now has a real photograph in `assets/items/`, cut to 256 square, fitted whole, given the 12% cream wash and faded into the paper at its edges so there is no hard border. Fetched from Commons through each row's page, with `tools/item-art.py` so the set can be rebuilt.
 - `artifacts/items/patch-art-37.js` points the 37 icon map entries at their files. The icon component, the `thumb-art` rule and the smoke grenade's entry were already there; the script is idempotent (36 changed on the first run, 0 on the second) and leaves the 135 existing product shots alone.
 - Credits for the 26 rows that need one are in `docs/theme.md`, read from the Commons records. `za_wine` could not be fetched from Museums Victoria (403 on the page and on the image from this machine), so that row uses a Commons Pinotage photograph with the same licence family and its own credit.

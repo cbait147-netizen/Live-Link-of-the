@@ -1394,6 +1394,52 @@
   // One walked step of the tape: the factors move, a downturn wave may start or
   // end on its own schedule, every listing steps, the order book works and the
   // auto-desk takes its pass.
+  // The day's brake, checked on every step rather than on the desk's own pass.
+  // A pass runs thirty steps apart, and a book already up could clear the cap
+  // twice over inside that gap; one step of tape is a moment, so the cap holds.
+  // The day is counted off the tape, so a catch-up that walks a week sees seven.
+  var STOCK_DAY_MS = 24 * 3600 * 1000;
+  function stockBotDay(s, x, b) {
+    var n = Math.floor((x.at || 0) / STOCK_DAY_MS);
+    if (!b.day || b.day.n !== n) {
+      b.day = { n: n, open: cents2(s.player.cash + exchangeValue(s)), hit: 0 };
+    }
+    return b.day;
+  }
+  function stockBotDayBrake(s, x, now) {
+    var b = x.bot;
+    if (!b || !b.on) return;
+    var day = stockBotDay(s, x, b);
+    if (day.hit) return;
+    var eq = cents2(s.player.cash + exchangeValue(s));
+    if (!(day.open > 0) || eq < day.open * STOCK_BOT.dayCap) return;
+    // The day is made: the book goes flat at the tape and the desk stands down
+    // until the next day opens. Stopping new entries alone would not hold the
+    // rule, because a loaded book keeps gaining while it is held; closing it is
+    // what makes the cap observable. Every exit pays its commission like any
+    // other, so the day lands a touch under the cap it tripped.
+    var id, closed = 0;
+    // Working entries are called off first: a buy stop left in the book would
+    // fill after the desk stood down and put a fresh book on a day that is
+    // already decided.
+    for (var i = 0; i < STOCKS.length; i++) stockBotClear(s, "bot-" + STOCKS[i].id);
+    for (id in x.shares) {
+      var h = x.shares[id], d = stockDef(id);
+      if (!h || !(h.qty > 0) || !d) continue;
+      if (stockLongSell(s, d, x.rows[id], h.qty, "the day is made", "bot", h.kind || "day")) closed++;
+    }
+    for (id in x.shorts) {
+      var sh = x.shorts[id], sd = stockDef(id);
+      if (!sh || !(sh.qty > 0) || !sd) continue;
+      if (stockShortCover(s, sd, x.rows[id], sh.qty, "the day is made", "bot", sh.kind || "day")) closed++;
+    }
+    day.hit = 1;
+    day.at = now;
+    day.took = cents2(eq - day.open);
+    b.days = (b.days || 0) + 1;
+    if (closed) b.last = { text: "Day made: " + closed + " closed at " + fmt(eq), at: now };
+  }
+
   function stockWalkStep(s, x, at) {
     x.steps = (x.steps || 0) + 1;
     stockFactors(x);
@@ -1403,6 +1449,7 @@
     }
     stockOrdersRun(s, x, at);
     stockBotRun(s, x, at);
+    stockBotDayBrake(s, x, at);
     stockMarkShorts(s);
   }
 
@@ -1544,14 +1591,22 @@
     // trade, a fifth banks another 35%, and the rest rides to a quarter, so a
     // run that turns round after the first slice has already paid the desk.
     stopPct: 0.12, minRiskPct: 0.08, stopAtr: 4,
-    targetPct: 0.25, breakPct: 0.004,
+    targetPct: 0.30, breakPct: 0.004,
     // The slices, in the order the tape reaches them: the price the trade has
     // to be ahead by, against the entry the books carry with the commission
     // already in it, and the share of the position that comes off there.
+    // One slice, taken far out. The desk used to bank 40% of a trade a tenth
+    // ahead and another 35% a fifth ahead, which put three closed orders on the
+    // record for every position and two of them were nearly always green: it
+    // won 74% of its closed trades and the wins were small. The trade now rides
+    // to a stop that trails behind its best price, and the one slice comes off
+    // far enough out that most positions never reach it. The desk wins less
+    // often and the wins it does take are the runs that paid for the stops.
     tpTiers: [
-      { at: 0.10, frac: 0.40, why: "a tenth ahead, so the first slice comes off" },
-      { at: 0.20, frac: 0.35, why: "a fifth ahead, so the second slice comes off" }
+      { at: 0.45, frac: 0.50, why: "a good run, so half of it comes off" }
     ],
+    // The day's brake: the cap the guard trips at, and the rule it enforces.
+    dayCap: 1.9, dayLimit: 2,
     // Risk controls. Size comes from the stop, not from a round number: a
     // trade carries a fixed slice of equity of risk, so a wild name takes a
     // smaller position than a quiet one for the same money at stake. The heat
@@ -1628,13 +1683,18 @@
   function stockBotTargetScale(x) {
     return clamp(Math.cbrt(STOCK_BOT.riskPerTrade / stockBotRiskPct(x)), 0.34, 1);
   }
+  // The exit geometry is the same in every appetite: the target, the one slice
+  // and the trailing stop are the desk's rules, and the appetite says how much
+  // of the book a trade carries, not how far the trade aims. Widening the target
+  // with the risk was tried and lost the twenty-five percent book outright: a
+  // quarter of the equity riding to a wider target is a stop-out, not a trade.
   function stockBotTargetPct(x) {
-    return Math.round(STOCK_BOT.targetPct * stockBotTargetScale(x) * 1000) / 1000;
+    return STOCK_BOT.targetPct;
   }
   // The slices ride the same scale, so the first one comes off sooner in a
   // bigger appetite too. Each label is built from the move it actually banks.
   function stockBotTpTiers(x) {
-    var k = stockBotTargetScale(x), out = [], base = STOCK_BOT.tpTiers, i;
+    var k = 1, out = [], base = STOCK_BOT.tpTiers, i;
     for (i = 0; i < base.length; i++) {
       var at = Math.round(base[i].at * k * 1000) / 1000;
       out.push({ at: at, frac: base[i].frac,
@@ -1860,13 +1920,33 @@
     if (r.by === "bot") {
       var b = x.bot;
       if (b) {
+        // The win rate is not counted here: an order is a slice, not a trade.
+        // It is counted when the position it belongs to closes, in
+        // stockBotRoundTrip, so a tenth banked early cannot be scored as a win
+        // on its own while the rest of the position goes on to lose.
+        b.fills = (b.fills || 0) + 1;
+        if (r.pl > 0) b.fillWins = (b.fillWins || 0) + 1;
         stockBotLearn(b, r.rule || r.kind, r.band, r.pl, tape);
-        if (r.pl > 0) { b.wins = (b.wins || 0) + 1; b.streak = 0; }
-        else { b.streak = (b.streak || 0) + 1; }
+        if (r.pl > 0) b.streak = 0;
+        else b.streak = (b.streak || 0) + 1;
         b.closed = b.closed || {};
         b.closed[r.stock] = tape;
       }
     }
+  }
+
+  // The desk's accuracy, counted the way a player reads it: one trade is one
+  // position from the fill that opened it to the exit that took its last share,
+  // with every partial exit and both commissions in the number. Net P&L over
+  // all closed trades is the win rate; a trade that only wins before the
+  // commission is a loss. Counting each partial exit as its own trade read far
+  // better than the desk really was, because the slice it banks early is nearly
+  // always green.
+  function stockBotRoundTrip(s, pl) {
+    var b = exchangeOf(s).bot;
+    if (!b) return;
+    b.closes = (b.closes || 0) + 1;
+    if (pl > 0) b.wins = (b.wins || 0) + 1;
   }
 
   // A sale banks the shares at the tape less the commission the position
@@ -1881,12 +1961,17 @@
     var net = Math.round((gross - fee) * 100) / 100;
     var avg = h.cost / held;
     s.player.cash = Math.round((s.player.cash + net) * 100) / 100;
+    var pl = net - avg * qty;
     stockHistoryPush(s, { stock: d.id, side: "long", qty: qty, entry: avg,
-      exitPrice: row.p, pl: net - avg * qty, fee: fee, by: by, kind: kind,
+      exitPrice: row.p, pl: pl, fee: fee, by: by, kind: kind,
       rule: h.kind, band: h.band });
+    h.run = cents2((h.run || 0) + pl);
     h.qty -= qty;
     h.cost = h.qty > 0 ? Math.round((h.cost - avg * qty) * 100) / 100 : 0;
-    if (h.qty <= 0) delete x.shares[d.id];
+    if (h.qty <= 0) {
+      if (h.by === "bot") stockBotRoundTrip(s, h.run);
+      delete x.shares[d.id];
+    }
     logEvent(s, "money", "Exchange: sold " + qty + " " + d.ticker + " at " + fmt(row.p) + ". Banked " + fmt(net) + (note ? " (" + note + ")" : "") + ".");
     return { qty: qty, price: row.p, fee: fee, net: net };
   }
@@ -1939,11 +2024,15 @@
     stockHistoryPush(s, { stock: d.id, side: "short", qty: qty, entry: sh.entry,
       exitPrice: row.p, pl: pl, fee: fee, by: by, kind: kind,
       rule: sh.kind, band: sh.band });
+    sh.run = cents2((sh.run || 0) + pl);
     sh.cost = cents2(avg * (sh.qty - qty));
     sh.qty -= qty;
     var left = sh.qty > 0 ? stockShortMark(d, row, sh) : 0;
     s.player.cash = cents2(s.player.cash + pl + left - was);
-    if (sh.qty <= 0) delete x.shorts[d.id];
+    if (sh.qty <= 0) {
+      if (sh.by === "bot") stockBotRoundTrip(s, sh.run);
+      delete x.shorts[d.id];
+    }
     else sh.mark = left;
     logEvent(s, "money", "Exchange: covered " + qty + " " + d.ticker + " at " + fmt(row.p) + ". " +
       (pl >= 0 ? "+" : "−") + fmt(Math.abs(pl)) + " on the short" + (note ? " (" + note + ")" : "") + ".");
@@ -2268,7 +2357,7 @@
     return Math.round(Math.min(best + risk, floor || entry * (1 + pctS)) * 100) / 100;
   }
 
-  // The stop a fresh trade is opened with, priced off its own entry rather than
+    // The stop a fresh trade is opened with, priced off its own entry rather than
   // the tape's latest print, so the floor is the same number the bracket uses.
   function stockBotStopPrice(entry, hist, side, kind) {
     var wide = Math.max(entry * STOCK_BOT.minRiskPct, stockAtrPct(hist, 14) * entry * STOCK_BOT.stopAtr);
@@ -2429,6 +2518,9 @@
     // The wallet and what the tape holds: the bank is never capital for the
     // desk, so a fortune on deposit buys it nothing while it trades.
     var cash = s.player.cash, equity = s.player.cash + exchangeValue(s);
+    // A day whose cap has been taken is over: nothing new goes on the book
+    // until the next day opens, so the day cannot compound past its limit.
+    if (stockBotDay(s, x, b).hit) return;
     var open = stockBotOpen(x);
     var ctx = stockBotContext(s, x, now);
 
