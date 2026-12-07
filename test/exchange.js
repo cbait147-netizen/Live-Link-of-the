@@ -45,7 +45,7 @@ const DESK = ["APLX", "MCRS", "GOGL", "AMZNX", "METO", "TSLO", "NVDO", "TSMX", "
   // then covers exactly the time asked for, never the load's own.
   let clock = 1790000000000;
   w.Date.now = () => clock;
-  w.eval(fs.readFileSync(path.join(root, "shim.js"), "utf8"));
+  w.eval(fs.readFileSync(path.join(root, process.env.SHIM || "shim.js"), "utf8"));
   const doc = w.document;
   const st = () => w.__rift.state;
   const cash = () => st().player.cash;

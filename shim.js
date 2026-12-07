@@ -1838,12 +1838,16 @@
   // order actually made after the commission.
   function stockHistoryPush(s, r) {
     var x = exchangeOf(s), d = stockDef(r.stock);
+    // The tape clock, not the wall clock: the entry gate holds a name for a cool
+    // period measured against the tape, so a close stamped with wall time would
+    // block that name for the rest of a catch-up walk.
+    var tape = x.at || Date.now();
     x.history.unshift({
       id: uid("fill"), stock: r.stock, ticker: d ? d.ticker : "", name: d ? d.name : "",
       side: r.side === "short" ? "short" : "long", qty: r.qty,
       entry: cents2(r.entry), exit: cents2(r.exitPrice), pl: cents2(r.pl),
       fee: cents2(r.fee || 0), by: r.by === "bot" ? "bot" : "player",
-      kind: r.kind || "manual", at: Date.now()
+      kind: r.kind || "manual", at: tape
     });
     // The running total is the one figure the record cannot lose: it has every
     // closed order in it, including the ones the cap below pushes out, so the
@@ -1856,11 +1860,11 @@
     if (r.by === "bot") {
       var b = x.bot;
       if (b) {
-        stockBotLearn(b, r.rule || r.kind, r.band, r.pl);
+        stockBotLearn(b, r.rule || r.kind, r.band, r.pl, tape);
         if (r.pl > 0) { b.wins = (b.wins || 0) + 1; b.streak = 0; }
         else { b.streak = (b.streak || 0) + 1; }
         b.closed = b.closed || {};
-        b.closed[r.stock] = Date.now();
+        b.closed[r.stock] = tape;
       }
     }
   }
@@ -2291,13 +2295,16 @@
   // squeeze and a relative-strength pick are momentum entries, so the run
   // ending is their exit too.
   var BOT_TREND = { trend: 1, breakout: 1, momentum: 1, swing: 1, gap: 1, squeeze: 1, rs: 1 };
-  function stockBotLearn(b, kind, band, pl) {
+  function stockBotLearn(b, kind, band, pl, tape) {
     if (!b || !kind || !BOT_RULES[kind]) return;
     band = band || "normal";
     b.lessons = b.lessons || {};
     var key = kind + "|" + band;
     var l = b.lessons[key] || (b.lessons[key] = { kind: kind, band: band, wins: 0, losses: 0, cold: 0, last: 0 });
-    l.last = Date.now();
+    // The rule's own clock runs on the tape it traded, the same clock the entry
+    // gate reads. A wall-clock stamp here would leave a rule sitting out for the
+    // rest of a week's catch-up, which walks a whole week in a few seconds.
+    l.last = tape || Date.now();
     if (pl >= 0) { l.wins++; l.losses = 0; l.cold = 0; }
     else {
       l.losses++;
@@ -2305,9 +2312,9 @@
     }
   }
 
-  function stockBotLessonCold(b, kind, band) {
+  function stockBotLessonCold(b, kind, band, tape) {
     var l = b && b.lessons && b.lessons[kind + "|" + (band || "normal")];
-    return !!(l && l.cold && Date.now() < l.cold);
+    return !!(l && l.cold && (tape || Date.now()) < l.cold);
   }
 
   // What the desk may add: only what is left of the trade's own risk budget at
@@ -2548,7 +2555,7 @@
       // What the desk has learned from its own losses: a rule that has just lost
       // twice in this kind of tape sits it out until it has had time to be wrong
       // again for another reason.
-      if (stockBotLessonCold(b, sig.kind, band)) continue;
+      if (stockBotLessonCold(b, sig.kind, band, now)) continue;
       // Never against the tide: a name being bought into a falling market or
       // shorted into a rising one is the trade that pays the commission twice.
       var tide = ctx.tide[d.id] || 0;
@@ -2666,6 +2673,9 @@
       // the shares at the tape. The two were the same number before, which made
       // the card look like it counted the same money twice.
       cash: stockCashOnHand(s), equity: Math.round(s.player.cash + exchangeValue(s)),
+      // The tape the lessons were stamped on, so the card's countdown reads the
+      // same clock the entry gate does.
+      tapeAt: x.at || 0,
       shortPl: shortPl, positions: positions, orders: orders
     };
   }
@@ -8179,6 +8189,9 @@
       // The Exchange panel draws its "on you" figure with it, so the two
       // screens answer the same question with the same number.
       totalCash: function () { return stockTotalCash(state); },
+      // The tape, stepped exactly the way the clock steps it, so a suite can
+      // walk a week without waiting a week of real time.
+      walk: function (steps) { stockWalk(state, exchangeOf(state), steps); },
       phases: STOCK_PHASES,
       riskGrades: STOCK_RISK,
       list: function () {
@@ -9368,7 +9381,7 @@
   // The auto-desk's own card: what it is holding, what it has working and how
   // the last pass went. Painted with everything else, so the button beside the
   // P/L counter always answers the same question.
-  function botPanel(b) {
+  function botPanel(b, tapeNow) {
     if (!b) return "";
     var i, rows = "", orders = "";
     for (i = 0; i < b.positions.length && i < 10; i++) {
@@ -9390,7 +9403,9 @@
     if (!mix) mix = "none yet";
     // What the lesson book is holding against the desk right now, and nothing
     // more: the rule, the tape it lost in, and how long it is sitting out.
-    var now = Date.now(), learned = [], lk = Object.keys(b.lessons || {});
+    // The same clock the cold rules were stamped with, so a rule that is
+    // sitting out reads its remaining time on the tape and not against the wall.
+    var now = tapeNow || (b && b.tapeAt) || Date.now(), learned = [], lk = Object.keys(b.lessons || {});
     for (i = 0; i < lk.length; i++) {
       var les = b.lessons[lk[i]];
       if (les && les.cold && now < les.cold) {

@@ -2,6 +2,18 @@
 
 ## 2026-12-07
 What I changed:
+- Issue #12, the auto-desk on the tape clock: `stockHistoryPush` now stamps the close with the tape (`x.at`), not with `Date.now()`, and the name's cool-off gate compares tape to tape. `stockBotLearn` takes the tape too, so a cold rule's 15 minutes run on the clock the gate reads, and `botPanel` counts the cold window down on that same clock (the tape reaches the card as `bot.tapeAt`, so the render never has to call the exchange getter). Nothing else in any gate changed.
+- `__rift.exchange.walk(steps)` steps the tape exactly the way the clock does, so a suite can walk a week without waiting a week.
+- `test/desk-clock.js` (8 checks, about 45 s, not in `npm test`): a seven-day walk keeps trading to the end (last close 0.03 tape hours before it), no stamp sits outside the walked tape, cold rules are stamped inside the walk, and no name is pinned inside the first day (0 of 24, against 24 of 24 before). `test/exchange.js` also takes `SHIM=` now, which is how the before/after pair was run.
+- Before and after on the same harness (7-day catch-up, 5% risk, seed 7, $1M): the wall-clock build closes 52 trades and returns +20.44%; the tape-clock build closes 240 (the record's cap) and its last close is in the walk's last minutes.
+- Ten days, three seeds, $1M, one sampling every 100 game minutes (median of the three): 5% return 6,340,821% / worst drawdown 3.2%; 10% 5,799,066% / 3.22%; 25% 7,413,155% / 3.2%. These come from `__rift.exchange.walk` with the tape reset flat, not from `sim/botsweep.js`, and the compounding over 864,000 steps makes them incomparable with the earlier botsweep table (32,811% at 5%); they say the desk now trades the whole window, not that the market is these numbers.
+- `npm test` passes, 19 suites; the property suite failed once in a full run and passed three times alone and again in the next full run, so it is flaky on timing and not touched by this change.
+Files touched:
+- shim.js
+- test/desk-clock.js, test/exchange.js
+
+## 2026-12-07
+What I changed:
 - Issue #11, the Precinct File skin: `assets/theme.css` is rewritten around one token set (desk #0a0908, paper #ece4d3, ink #1a1714, stamp #a3201c, ledger #2c4a37, ochre #8a6a22) and maps every name the app already reads (`--bg`, `--panel`, `--line`, `--accent`, `--primary-bg`, `--meter-track`, `--radius`, the `--tabs-*` and `--vitals-*` sets), so the minified sheet is repainted without being edited. The three palettes stay pure token swaps and the default is labelled Record.
 - Type is self hosted: Archivo 800 for form labels, Courier Prime 400/700 for entries, latin subset, `--font-form` and `--font-entry`. Every readable label is 11px or larger and every tap target has a 44px floor, measured on the live page (0 elements below 11px, 0 targets under 44px on Home, Bank, Crimes).
 - The file itself is a decoration layer at the end of `shim.js`: mugshot plate, SUBJECT OF RECORD, ACTIVE stamp, four boxed fields drawn from the app's own chips, a CASH ON FILE ledger line that counts up, the filed-by footer, a faint 1800 city map behind the vitals card, a surveillance frame with a CSS red ellipse on the marks screen, an arrest that flashes, shakes and slams BUSTED, and a page turn on a change of screen but not on a tab switch. Every insert is guarded by a marker so a repaint never doubles it.
