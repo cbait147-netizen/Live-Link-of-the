@@ -11353,10 +11353,19 @@
       // Six kit slots in one dotted row, the piece's picture faded behind a
       // label and a name small enough to read and small enough not to shout.
       ".rf-backdrop .rf-armour{display:none;}",
+      // Issue #37: the cell has a height of its own. Without one it took
+      // whatever the card row gave it, 22px at 390 and 146px at 1280x900. The
+      // prototype's cell is 33px, 36px from 900 up, and the strip pays back 9px
+      // of the taller cell by dropping its own vertical padding.
       ".rf-backdrop .rf-armour-set.rf-kit{grid-template-columns:repeat(6,minmax(0,1fr));gap:2px;",
-      "  padding:4px 6px 5px;border-top:1px dotted #d5c9b0;}",
-      ".rf-backdrop .rf-kit > .rf-kslot{min-height:0;padding:0;border:0;border-radius:0;",
-      "  background:none;}",
+      "  grid-auto-rows:33px;align-content:start;",
+      "  padding:0 6px;border-top:1px dotted #d5c9b0;}",
+      ".rf-backdrop .rf-kit > .rf-kslot{height:33px;min-height:0;padding:0;border:0;",
+      "  border-radius:0;background:none;}",
+      "@media (min-width:900px){",
+      "  .rf-backdrop .rf-armour-set.rf-kit{grid-auto-rows:36px;}",
+      "  .rf-backdrop .rf-kit > .rf-kslot{height:36px;}",
+      "}",
       ".rf-backdrop .rf-kit > .rf-kslot.is-empty{border:0;background:none;}",
       ".rf-backdrop .rf-klabel{position:relative;z-index:1;font-family:'Archivo',sans-serif;",
       "  font-weight:800;font-size:5.4px;line-height:1;letter-spacing:.14em;color:#7a7062;}",

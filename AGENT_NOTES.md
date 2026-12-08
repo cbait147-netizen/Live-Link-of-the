@@ -1,6 +1,13 @@
 # Agent notes
 
 ## 2026-12-08
+Issue #37, the kit cell height (local build `359de45b`, not deployed). The cell had no height of its own, so the grid gave it whatever the card row had: 22.1px at both widths and 146.3px at 1280x900.
+- `.rf-kit > .rf-kslot` is `height:33px`, `36px` from `@media (min-width:900px)`, and the strip sets `grid-auto-rows` to the same two numbers plus `align-content:start`, so a taller card row can no longer stretch a cell. `.rf-kit` padding went `4px 6px 5px` -> `0 6px`, the 9px #29's plan gave back, so the taller cell still fits.
+- Measured on the rebuilt page in a live fight, red armoury set worn, computed boxes: 390x844 cell 54.2x33, art 34.7x33, svg 34.7x38.9 (118%), kit bottom 6.5px above the card's; 1280x720 cell 60.3x36, art 38.6x36, svg 38.6x42.5, kit 5.5px above the card's; 1280x900 cell 60x36 (was 60.2x146.3) and art 38.4x36 (was 38.5x172.6). Six names read in full at every width, empty slots stay `-` with `.rf-kart` `display:none`.
+- Still stretched at 1280x900: the strip box itself (382x158.3) because `matchHalves()` pins its height and the body row absorbs the free space, and the card is 564.5 tall there. That is the 1280 card scale #35 owns, not the cell.
+- Checks: fight 233/233 (one new assertion on the two heights). No deploy, so production is still `111483cb` and #37 stays open under #36's rule until it is measured there.
+
+## 2026-12-08
 Issue #36, the closing rule, applied: every open issue measured on the deployed production page (`shim.min.js?v=111483cb`, commit `da6a78d`; all six hashes match the repo's `dist`), 390x844 and 1280x720, computed styles in a live fight. Report posted on #36.
 - Closed #29, #30, #33: kit art 34.7x22.1 in a 54.2x22.1 cell with the svg at 118%, six names in full, empty slots `-` with no art, the shop Exo-Frame drawing `/assets/items/exo.png`; lanes 83/51/50 exactly the worn pieces' numbers with box + log + swing the same weapon, full red armour 70 against the Exo-Frame's 60, a shop-only lane still `Switchblade` 5/0; crit ring, specks and number `#a3201c`, the 11-step jolt on crit and win, 0 transforms under reduced motion.
 - #31 stays open: the CRITICAL stamp is still absolutely positioned inside `.rf-figbox`, so at 390 its box is x -1.4 to 68.6 (left edge clipped) and its right edge is 38px from the figure box, not 35px from the card's 370; its bottom is 72px above the kit. Row pacing is still four rows in 0.3s (item d left undecided by the owner). Everything else in #31 passes: borders 1.5px, 62x5 right-aligned track, no Battle stats/Energy lines, two ACTION controls, the WON strip at the foot, the crit row.

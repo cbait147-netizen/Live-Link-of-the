@@ -422,6 +422,12 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
     (fightCss.match(/\.rf-armour-set\.rf-kit\{[^}]*\}/) || ["missing"])[0] +
       " | media:" + /max-width:1023px/.test(fightCss) + " kit3:" +
       /rf-kit\{[^}]*repeat\(3/.test(fightCss) + " len:" + fightCss.length);
+  // Issue #37: the cell carries its own height, 33px and 36px from 900 up, so
+  // it cannot take the height of whatever card row happens to be taller.
+  expect("the kit cell has the prototype's 33px height, 36px from 900 up",
+    /\.rf-kit > \.rf-kslot\{height:33px/.test(fightCss) &&
+      /@media \(min-width:900px\)\{[\s\S]*?rf-kslot\{height:36px/.test(fightCss),
+    (fightCss.match(/\.rf-kit > \.rf-kslot\{[^}]*\}/) || ["missing"])[0]);
   expect("one slot per piece, dressed head to feet",
     $$(".rf-side.is-me .rf-armour-set .rf-klabel").map(text).join("|") ===
       "HEAD|SUIT|CHEST|HANDS|LEGS|FEET",
