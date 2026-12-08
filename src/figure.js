@@ -7,13 +7,14 @@
    mesh itself, and carries the same CC0. The record is in docs/theme.md,
    section NOTICE.
 
-   One front-on body, drawn once in SVG, with the seven zones a swing can find
-   anchored to the anatomy rather than to a box: head, chest, stomach, left and
-   right arm, left and right leg. The page inlines this file so the fight screen
-   and the group room draw the same body instead of two copies of it.
+   One front-on body: the approved prototype's body render, drawn in this
+   file's own 200x400 space, with the seven zones a swing can find anchored to
+   the anatomy rather than to a box: head, chest, stomach, left and right arm,
+   left and right leg. The page inlines this file so the fight screen and the
+   group room draw the same body instead of two copies of it.
 
-   The glow that marks a hit is clipped to the body's own outline, so it never
-   spills out as a rectangle over the paper around the fighter.
+   The glow that marks a hit is clipped and masked to the same render, so it
+   never spills out as a rectangle over the paper around the fighter.
 
    API: create, flash, mark, zoneAt, anchor, resize, destroy.
 
@@ -25,18 +26,12 @@
   var W = 200;
   var H = 400;
 
-  // The outline, as parts. The same parts make the silhouette and the clip.
-  var PARTS = {
-    head: { tag: "ellipse", cx: 100, cy: 44, rx: 25, ry: 29 },
-    neck: { tag: "rect", x: 90, y: 68, w: 20, h: 16, r: 4 },
-    torso: { tag: "path", d: "M62 84 Q100 74 138 84 L134 150 Q132 176 126 196 L74 196 Q68 176 66 150 Z" },
-    chest: { tag: "path", d: "M66 86 Q100 78 134 86 L132 146 L68 146 Z" },
-    stomach: { tag: "path", d: "M68 148 L132 148 L126 194 L74 194 Z" },
-    "arm-left": { tag: "path", d: "M64 86 Q48 92 44 120 L36 196 Q34 212 46 214 Q56 216 58 200 L68 128 Z" },
-    "arm-right": { tag: "path", d: "M136 86 Q152 92 156 120 L164 196 Q166 212 154 214 Q144 216 142 200 L132 128 Z" },
-    "leg-left": { tag: "path", d: "M76 194 L98 194 L96 330 Q95 366 86 368 Q76 370 76 336 Z" },
-    "leg-right": { tag: "path", d: "M102 194 L124 194 L124 336 Q124 370 114 368 Q105 366 104 330 Z" }
-  };
+  // The body itself: the prototype's own render, carried into this file's
+  // 200x400 space. The prototype draws it in a 0.38 4 119.24 200 viewBox at
+  // x 7.38, y 4, w 105.24, h 200, so the figure is 88% of the box's width and
+  // the box's full height; these are those numbers, scaled up to 200x400.
+  var BODY = '<image class="rff-figure" href="/assets/precinct/body.webp" ' +
+    'x="11.7" y="0" width="176.5" height="400" preserveAspectRatio="none"/>';
 
   // Where a hit lands inside each zone, and how hard it reads on the body.
   var ZONES = {
@@ -52,47 +47,32 @@
   var ORDER = ["head", "chest", "stomach", "armL", "armR", "legL", "legR"];
   var seq = 0;
 
-  function shape(part, attrs) {
-    var p = PARTS[part];
-    if (!p) return "";
-    // data-part lets the stylesheet take the outline off the zones that sit
-    // inside the torso, so the body reads as one silhouette and not as a set of
-    // boxes stacked on it.
-    var mark = ' data-part="' + part + '"';
-    if (p.tag === "ellipse") {
-      return '<ellipse cx="' + p.cx + '" cy="' + p.cy + '" rx="' + p.rx + '" ry="' + p.ry + '"' + mark + " " + (attrs || "") + "/>";
-    }
-    if (p.tag === "rect") {
-      return '<rect x="' + p.x + '" y="' + p.y + '" width="' + p.w + '" height="' + p.h + '" rx="' + (p.r || 0) + '"' + mark + " " + (attrs || "") + "/>";
-    }
-    return '<path d="' + p.d + '"' + mark + " " + (attrs || "") + "/>";
-  }
-
-  function bodyParts(attrs) {
-    var out = "", k;
-    for (k in PARTS) if (Object.prototype.hasOwnProperty.call(PARTS, k)) out += shape(k, attrs);
-    return out;
-  }
-
   function create(host, opts) {
     if (!host) return null;
     opts = opts || {};
     destroy(host);
     var id = "rff" + ++seq;
     var svg =
-      '<svg class="rff" viewBox="0 0 ' + W + " " + H + '" preserveAspectRatio="xMidYMid meet" ' +
+      '<svg class="rff" viewBox="0 0 ' + W + " " + H + '" preserveAspectRatio="none" ' +
       'role="img" aria-label="' + (opts.label || "Fighter") + '">' +
       "<defs>" +
-      '<clipPath id="' + id + '-clip">' + bodyParts("") + "</clipPath>" +
+      // Browsers do not accept an <image> inside a <clipPath>, so the glow is
+      // bounded by the render's own box and then masked by the render's alpha,
+      // which is the shape that matters: the wash lands on the flesh and nowhere
+      // else, never as a rectangle over the paper beside the fighter.
+      '<clipPath id="' + id + '-clip" clipPathUnits="userSpaceOnUse">' +
+      '<rect x="11.7" y="0" width="176.5" height="400"/></clipPath>' +
+      '<mask id="' + id + '-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="200" height="400" ' +
+      'style="mask-type:alpha">' + BODY + "</mask>" +
       '<radialGradient id="' + id + '-glow">' +
       '<stop offset="0" stop-color="currentColor" stop-opacity="0.95"/>' +
       '<stop offset="55%" stop-color="currentColor" stop-opacity="0.45"/>' +
       '<stop offset="100%" stop-color="currentColor" stop-opacity="0"/>' +
       "</radialGradient>" +
       "</defs>" +
-      '<g class="rff-body">' + bodyParts("") + "</g>" +
+      '<g class="rff-body">' + BODY + "</g>" +
       // The wash that marks a hit, clipped to the flesh.
-      '<g class="rff-glow" clip-path="url(#' + id + '-clip)"></g>' +
+      '<g class="rff-glow" clip-path="url(#' + id + '-clip)" mask="url(#' + id + '-mask)"></g>' +
       '<g class="rff-marks"></g>' +
       "</svg>";
     host.innerHTML = svg;

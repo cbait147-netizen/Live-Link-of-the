@@ -194,6 +194,6 @@ line was an error.
 - Licence: CC0 1.0 public domain (https://creativecommons.org/publicdomain/zero/1.0/)
 - Credit line: "Human body mesh: Blender Studio, Human Base Meshes (CC0 1.0 public domain)"
 
-The two-body fighter in `src/figure.js` is a redraw of that mesh, drawn as SVG in
-code rather than shipping the STL. The redraw carries the same CC0 1.0 public
-domain dedication.
+The body render is shipped as `assets/precinct/body.webp`, drawn by
+`src/figure.js` in its 200x400 SVG space rather than shipping the STL. The
+render carries the same CC0 1.0 public domain dedication.

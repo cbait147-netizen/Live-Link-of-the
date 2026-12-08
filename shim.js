@@ -11021,11 +11021,9 @@
       "  min-height:196px;}",
       ".rf-backdrop .rf-fig{flex:1 1 auto;display:block;min-height:0;padding:4px 2px 16px;}",
       ".rf-backdrop .rf-fig svg{display:block;width:100%;height:100%;}",
-      ".rf-backdrop .rff-body{fill:#242a35;stroke:#59616f;stroke-width:1.2;",
-      "  vector-effect:non-scaling-stroke;}",
-      ".rf-backdrop .rff-body [data-part=\"chest\"],.rf-backdrop .rff-body [data-part=\"stomach\"]{",
-      "  stroke:none;}",
-      ".rf-backdrop .rf-side.is-them .rff-body{fill:#2c2327;stroke:#6b5a5c;}",
+      // Issue #28: the figure is the prototype's body render now, not a
+      // silhouette, so the outline fills that used to paint it have nothing
+      // left to paint and are gone.
       ".rf-backdrop .rff-glow{color:#ff8a6a;}",
       ".rf-backdrop .rf-side.is-me .rff-glow{color:#8dffc0;}",
       ".rf-backdrop .rff-hit{animation:rff-fade .2s ease-out forwards;}",
@@ -11204,6 +11202,7 @@
       // keep their own look no matter what order the blocks land in.
       "body.rf-club-open{height:100dvh;overflow:hidden;",
       "  background:linear-gradient(180deg,#100e0c,#0a0908);}",
+      "html:has(body.rf-club-open){overflow:hidden;}",
       ".rf-backdrop{background:linear-gradient(180deg,#100e0c,#0a0908);color:#1a1714;}",
       ".rf-backdrop::before{background:radial-gradient(760px 420px at 80% -10%,rgba(163,32,28,.06),transparent 62%),",
       "  radial-gradient(620px 380px at 4% 104%,rgba(44,74,55,.06),transparent 66%);opacity:1;}",
@@ -11222,7 +11221,7 @@
       ".rf-backdrop .rf-side::after{content:'';position:absolute;top:0;right:0;bottom:0;left:0;",
       "  z-index:2;pointer-events:none;background-image:var(--grain);opacity:.05;",
       "  mix-blend-mode:multiply;}",
-      ".rf-backdrop .rf-namebar{background:none;}",
+      ".rf-backdrop .rf-namebar,.rf-backdrop .rf-side.is-them .rf-namebar{background:none;}",
       ".rf-backdrop .rf-namebar strong{font-family:'Archivo',system-ui,sans-serif;font-weight:800;",
       "  font-size:11px;line-height:1;letter-spacing:.08em;text-transform:uppercase;color:#1a1714;}",
       ".rf-backdrop .rf-namebar em{font-family:'Courier Prime',monospace;font-weight:700;",
@@ -11241,9 +11240,11 @@
       ".rf-backdrop .rf-body .rf-vitals span{color:#7a7062;}",
       ".rf-backdrop .rf-track{width:64px;height:7px;border-radius:0;background:#cdc1a8;",
       "  border:1px solid #b7a98c;box-shadow:none;overflow:hidden;}",
-      ".rf-backdrop .rf-fill{border-radius:0;background:#2c4a37;}",
+      ".rf-backdrop .rf-fill,.rf-backdrop .rf-side.is-them .rf-fill{border-radius:0;",
+      "  background:#2c4a37;}",
       ".rf-backdrop .rf-chip{display:none;}",
-      ".rf-backdrop .rf-vitals.is-low .rf-fill{background:#a3201c;}",
+      ".rf-backdrop .rf-vitals.is-low .rf-fill,",
+      ".rf-backdrop .rf-side.is-them .rf-vitals.is-low .rf-fill{background:#a3201c;}",
       ".rf-backdrop .rf-vitals.is-low b{color:#a3201c;}",
       // The bar carries the mark, the round and the clock, and nothing else.
       // The opponent's name leaves the bar but stays in the accessibility tree,
@@ -11273,6 +11274,7 @@
       ".rf-backdrop .rf-body .rf-board{grid-template-columns:84px minmax(0,1fr);gap:6px;padding:8px;}",
       ".rf-backdrop .rf-board > .rf-figbox{aspect-ratio:84/200;min-height:0;",
       "  border:1px solid #d3c5a9;border-radius:0;background:linear-gradient(180deg,#f3ebdb,#e7dcc8);}",
+      ".rf-backdrop .rf-fig{min-height:0;padding:0;}",
       ".rf-backdrop .rf-figcap{display:none;}",
       ".rf-backdrop .rf-gear{gap:0;}",
       ".rf-backdrop .rf-gear > .rf-gearbox.rf-wrow{background:rgba(0,0,0,.024);border:0;",
@@ -11347,8 +11349,7 @@
       ".rf-backdrop .rf-log .rf-rows li.is-crit .rf-tagword{font-family:'Archivo',sans-serif;",
       "  font-weight:800;font-size:7.5px;line-height:1;letter-spacing:.14em;color:#f7eedb;",
       "  background:#a3201c;padding:2px 3px;margin-left:4px;border-radius:0;}",
-      ".rf-backdrop .rf-log .rf-rows li.is-miss .rf-tagword{background:#8d8474;color:#f7eedb;",
-      "  border-radius:0;font-weight:700;}",
+
       ".rf-backdrop .rf-log .rf-rows time{font-family:'Courier Prime',monospace;font-weight:400;",
       "  font-size:9px;letter-spacing:.02em;color:#7a7062;padding-left:8px;",
       "  border-left:1px solid #d5c9b0;align-self:stretch;text-align:right;}",
@@ -11356,17 +11357,21 @@
       "  color:#7a7062;}",
       // The call box is a bare sheet too: the button is ink on paper, not a
       // coloured slab. The hint and the turn line keep the paper's type.
-      ".rf-backdrop .rf-call{background:linear-gradient(180deg,#f1e9d8,#ece4d3);",
-      "  border:1.5px solid #1a1714;border-radius:0;box-shadow:3px 3px 0 rgba(0,0,0,.5);",
-      "  padding:6px 8px;gap:6px;}",
-      ".rf-backdrop .rf-call .btn{background:none;border:1.5px solid #1a1714;border-radius:0;",
-      "  color:#1a1714;box-shadow:3px 3px 0 rgba(0,0,0,.5);font-family:'Archivo',sans-serif;",
+      ".rf-backdrop .rf-call{background:none;border:0;border-radius:0;box-shadow:none;",
+      "  padding:0;gap:6px;}",
+      // The card has no sheet of its own on the approved screen, so the control
+      // is the sheet: ink on cream, hard shadow, square corners.
+      ".rf-backdrop .rf-call .btn{background:linear-gradient(180deg,#f1e9d8,#ece4d3);",
+      "  border:1.5px solid #1a1714;border-radius:0;color:#1a1714;",
+      "  box-shadow:3px 3px 0 rgba(0,0,0,.5);font-family:'Archivo',sans-serif;",
       "  font-weight:800;letter-spacing:.12em;text-transform:uppercase;}",
       ".rf-backdrop .rf-call .btn:disabled{opacity:.45;}",
-      ".rf-backdrop .rf-call .rf-throw{background:none;border:1.5px solid #7a7062;color:#7a7062;",
-      "  box-shadow:none;}",
-      ".rf-backdrop .rf-turn{margin:0;font-family:'Courier Prime',monospace;font-size:9px;",
-      "  letter-spacing:.04em;color:#7a7062;}",
+      ".rf-backdrop .rf-call .rf-throw{background:linear-gradient(180deg,#f1e9d8,#ece4d3);",
+      "  border:1.5px solid #7a7062;color:#7a7062;box-shadow:none;}",
+      // Issue #28: the approved sheet ends the log with the entry rows. The line
+      // stays in the DOM, where the tests and the screen reader read it, but it
+      // is not printed on the paper.
+      ".rf-backdrop .rf-turn{display:none;}",
       ".rf-backdrop .rf-hint{display:none;}",
       ".rf-backdrop .rf-reason{background:rgba(163,32,28,.07);border:1px solid rgba(163,32,28,.5);",
       "  border-radius:0;color:#7a2020;font-family:'Courier Prime',monospace;}",
@@ -11376,7 +11381,7 @@
       // The CRITICAL stamp is an ink stamp at the foot of the figure, angled,
       // on a translucent paper wash. #26's readable 12px stays; it is not
       // scaled down, so the word still reads on a phone.
-      ".rf-backdrop .rff-stamp{position:absolute;top:auto;left:auto;right:5px;bottom:38px;",
+      ".rf-backdrop .rff-stamp{position:absolute;top:auto;left:auto;right:7px;bottom:46px;",
       "  z-index:3;display:inline-block;padding:2px 3px 3px;text-align:center;",
       "  font-family:'Archivo',sans-serif;font-weight:800;font-size:11px;line-height:1;",
       "  letter-spacing:.1em;color:#a3201c;background:rgba(236,228,211,.7);",
@@ -11403,6 +11408,10 @@
       "    height:38px;padding:0 8px;gap:8px;}",
       "  .rf-backdrop .rf-body .rf-board{grid-template-columns:84px minmax(0,1fr);",
       "    padding:6px;gap:6px;}",
+      // Issue #28: a stacked pair on a phone is two sheets of their own height
+      // on a desk that scrolls, not two halves of one screen, so the second
+      // sheet and its six-slot strip cannot be clipped by the first.
+      "  .rf-backdrop .rf-duel{grid-auto-rows:min-content;align-content:start;}",
       "  .rf-backdrop .rf-board > .rf-figbox{min-height:0;}",
       "  .rf-backdrop .rf-armour-set.rf-kit{grid-template-columns:repeat(6,minmax(0,1fr));}",
       "}",
@@ -11860,10 +11869,12 @@
     if (cls.length) li.className = cls.join(" ");
     var line = document.createElement("span");
     line.textContent = text;
-    if (crit || miss) {
+    // Issue #28: a crit wears its tag in paper on red. A miss is the dim row
+    // and the grey crosshair with no word on it, which is the approved sheet.
+    if (crit) {
       var tag = document.createElement("i");
       tag.className = "rf-tagword";
-      tag.textContent = crit ? "CRIT" : "MISS";
+      tag.textContent = "CRIT";
       line.appendChild(tag);
     }
     var time = document.createElement("time");
