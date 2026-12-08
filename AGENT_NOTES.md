@@ -4,7 +4,9 @@
 Issue #42, the three items left from #40. Build `819a8b5e`.
 - Item 5, the market draws are seeded. They used `Math.random` in `stockFactors`, `stockCycle` and `stockStep`, so one seed and one appetite filled a different book on every load: 55, 52 and 64 trades with the tape clock landing on the same value each time. Every draw now comes from `stockRnd(x)` over `stockBearDraw`, the same hash the wave schedule uses. `x.marketSeed` is built from the tape's own start (`x.at`), so pinning `at` pins the book, and `x.draw` is kept in the save so a catch-up that resumes after a reload keeps drawing where it stopped. 26 `Math.random` calls are left in `shim.js` and none of them is in the market path.
 - `test/desk-repro.js` now pins the tape (`TAPE`, the day boundary of `1796095200000`) because the market seed comes from it: the same save on two wall-clock days fills one book only if it opens one tape. Day-long run: 29 trades, 41.18% win, $743,923, the same numbers under `SEED=7` and `SEED=4242`, so the book no longer depends on `Math.random` at all.
-- Item 3, the 481 fight card: the card follows the screen height, so the number is a screen question, not a CSS one. Measured in this same note below.
+- Item 3, the 481 fight card: the card follows the screen height, so the number is a screen question, not a CSS one. Measured on the published build in a live fight: 625x390.5 at 1280x720, 625x480.5 at 1280x810, 370x311 at 390x844 with the log at y=710 and 33px kit slots. 481 belongs to a 1280x810 screen; nothing in the CSS changed.
+- Item 6, the return, measured on the published build over five tapes (one week each, $1M, flat book, auto-desk): 5% median 1.3705x (1.1402-1.5450, 70-106 closes), 10% median 1.1434x (1.0486-1.2071, 47-60 closes), 25% median 1.2801x (1.1726-1.3919, 22-41 closes).
+- Item 5 on the page: two fresh loads, `at=1796095200000`, risk 10%, one week. Both filled 63 trades, 55 closes, 50.91% win and $1,143,385, landed on `1796700000000`, and made 81,055,412 draws.
 - Checks: market 106/106, exchange 72/72, harness 54/54, fight 233/233, desk-repro 7/7 at 86400 steps.
 
 ## 2026-12-08
