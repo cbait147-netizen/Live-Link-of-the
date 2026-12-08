@@ -1,6 +1,13 @@
 # Agent notes
 
 ## 2026-12-08
+Issue #42, the three items left from #40. Build `819a8b5e`.
+- Item 5, the market draws are seeded. They used `Math.random` in `stockFactors`, `stockCycle` and `stockStep`, so one seed and one appetite filled a different book on every load: 55, 52 and 64 trades with the tape clock landing on the same value each time. Every draw now comes from `stockRnd(x)` over `stockBearDraw`, the same hash the wave schedule uses. `x.marketSeed` is built from the tape's own start (`x.at`), so pinning `at` pins the book, and `x.draw` is kept in the save so a catch-up that resumes after a reload keeps drawing where it stopped. 26 `Math.random` calls are left in `shim.js` and none of them is in the market path.
+- `test/desk-repro.js` now pins the tape (`TAPE`, the day boundary of `1796095200000`) because the market seed comes from it: the same save on two wall-clock days fills one book only if it opens one tape. Day-long run: 29 trades, 41.18% win, $743,923, the same numbers under `SEED=7` and `SEED=4242`, so the book no longer depends on `Math.random` at all.
+- Item 3, the 481 fight card: the card follows the screen height, so the number is a screen question, not a CSS one. Measured in this same note below.
+- Checks: market 106/106, exchange 72/72, harness 54/54, fight 233/233, desk-repro 7/7 at 86400 steps.
+
+## 2026-12-08
 The live link answered "The city is unreachable right now. The server did not answer." on a phone. Build `ab5153b4`.
 - Reproduced: a save the loader cannot read (tested with `{"player":{"inventory":"not-an-array"}}`) makes `getState()` throw, both at boot and inside the `/api/me` hook. The hook then answers with a rejected promise, the React shell paints that as a dead server, `window.__rift` is never defined, and Retry asks the same broken question. On the deployed build the body read `/ RIFTCITY The city is unreachable right now. The server did not answer. RETRY` with `window.__rift` undefined.
 - Fix: `getState()` catches an unreadable save, drops `riftcity.save.v2` and opens a new city; the `/api/me` branch catches as well and answers 200 with that fresh state; the boot call is guarded so the rest of the script still installs. Same broken save after the fix: `__rift` an object, `/api/me` 200, name empty, $2,500, save rewritten.

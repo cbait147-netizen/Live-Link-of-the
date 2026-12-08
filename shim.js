@@ -1122,13 +1122,13 @@
   function stockFactors(x) {
     // A near random walk, not an oscillation: market beta drifts for a while,
     // so the whole book leans one way for a stretch and then the other.
-    x.mkt = clamp((x.mkt || 0) * 0.996 + (Math.random() - 0.5) * 2 * 0.0001, -0.0008, 0.0008);
+    x.mkt = clamp((x.mkt || 0) * 0.996 + (stockRnd(x) - 0.5) * 2 * 0.0001, -0.0008, 0.0008);
     x.themes = x.themes || {};
     var seen = {}, i, g;
     for (i = 0; i < STOCKS.length; i++) seen[STOCKS[i].group] = 1;
     for (g in seen) {
       if (!Object.prototype.hasOwnProperty.call(seen, g)) continue;
-      x.themes[g] = clamp((x.themes[g] || 0) * 0.994 + (Math.random() - 0.5) * 2 * 0.00012, -0.001, 0.001);
+      x.themes[g] = clamp((x.themes[g] || 0) * 0.994 + (stockRnd(x) - 0.5) * 2 * 0.00012, -0.001, 0.001);
     }
     // A slow read of the same factors: the tide the desk checks before it swims.
     x.tide = (x.tide || 0) * 0.95 + x.mkt * 0.05;
@@ -1151,6 +1151,16 @@
     h ^= h >>> 12; h = Math.imul(h, 0x297a2d39) >>> 0;
     h ^= h >>> 15;
     return (h >>> 0) / 4294967296;
+  }
+  // Issue #42: every draw the market makes comes from this one stream, built on
+  // the same hash the wave schedule uses. It used to come from Math.random, so
+  // one seed and one appetite filled a different book on every load: 55 trades
+  // on one, 64 on the next, with the tape clock landing on the same value both
+  // times. The count is saved with the tape, so a catch-up that resumes after a
+  // reload carries on drawing where it stopped.
+  function stockRnd(x) {
+    x.draw = (x.draw || 0) + 1;
+    return stockBearDraw(x.marketSeed, x.draw);
   }
   function stockBearGap(x, i) {
     return Math.round(STOCK_BEAR_MIN_GAP + stockBearDraw(x.bearSeed, i * 4) * (STOCK_BEAR_MAX_GAP - STOCK_BEAR_MIN_GAP));
@@ -1229,6 +1239,14 @@
     if (typeof x.steps !== "number") x.steps = 0;
     // The downturn schedule belongs to the save, drawn once and kept.
     if (!x.bearSeed) x.bearSeed = stockBearSeedOf(s, x);
+    // The market's own draws belong to the tape's start, so pinning `at` pins the
+    // book, and two loads of one save draw the same prices. Built from both
+    // halves of the millisecond stamp so two tapes a 32-bit wrap apart cannot
+    // share a stream, and never 0, which would draw a flat zero every time.
+    if (!(x.marketSeed > 0)) {
+      var tape = x.at || 0;
+      x.marketSeed = ((((tape / 4294967296) | 0) ^ (tape >>> 0)) >>> 0) || 1;
+    }
     if (!(x.bearNext > 0)) x.bearNext = stockBearGap(x, 0);
     // What every fill the book has taken since it opened adds up to. The record
     // below is capped at 240 rows, so once a session runs past that the sum can
@@ -1275,9 +1293,9 @@
   // When a phase runs out the desk picks the next one. A price under the
   // listing price makes a turn upward more likely, a price well over it makes
   // a top more likely, and the wilder grades turn faster.
-  function stockCycle(row, d, m) {
-    var roll = Math.random();
-    var left = Math.round((10 + Math.floor(Math.random() * 12)) * STOCK_PHASE_K);
+  function stockCycle(row, d, m, x) {
+    var roll = stockRnd(x);
+    var left = Math.round((10 + Math.floor(stockRnd(x) * 12)) * STOCK_PHASE_K);
     var lift = m < 0.78 ? 0.16 : m > 1.28 ? -0.16 : 0;
     if (row.phase === "accumulation") return { phase: roll < 0.55 + lift ? "boom" : "dip", left: left };
     if (row.phase === "boom") return { phase: roll < 0.55 + lift ? "correction" : roll < 0.88 ? "dip" : "accumulation", left: left };
@@ -1288,11 +1306,11 @@
   // One price step. The phase sets the drift, the risk grade sets how hard the
   // drift bites and how often news lands, being far above or below the listing
   // price pulls the stock back, and the company's own volatility sets the noise.
-  function stockStep(row, d, at, mkt, theme, bear, stepNow) {
+  function stockStep(row, d, at, mkt, theme, bear, stepNow, x) {
     var m = row.p / d.price;
     var risk = STOCK_RISK[d.risk] || STOCK_RISK.high;
     if (!(row.left > 0)) {
-      var next = stockCycle(row, d, m);
+      var next = stockCycle(row, d, m, x);
       row.phase = next.phase;
       row.left = next.left;
     }
@@ -1303,36 +1321,36 @@
     if (m > 1.95) drift -= 0.022 * STOCK_DRIFT_K;
     if (m < 0.45) drift += 0.02 * STOCK_DRIFT_K;
 
-    var shock = 0, roll = Math.random(), news = risk.news * STOCK_DRIFT_K;
+    var shock = 0, roll = stockRnd(x), news = risk.news * STOCK_DRIFT_K;
     if (m > 1.3 && roll < news) {
-      shock = -(0.09 + Math.random() * 0.16);
+      shock = -(0.09 + stockRnd(x) * 0.16);
       row.phase = "dip"; row.left = Math.round(8 * STOCK_PHASE_K);
-      row.headline = d.name + ": " + STOCK_CRASHES[Math.floor(Math.random() * STOCK_CRASHES.length)] + ".";
+      row.headline = d.name + ": " + STOCK_CRASHES[Math.floor(stockRnd(x) * STOCK_CRASHES.length)] + ".";
       row.newsAt = at || Date.now(); row.newsDir = -1;
     } else if (m < 0.7 && roll < news * 1.25) {
-      shock = 0.09 + Math.random() * 0.15;
+      shock = 0.09 + stockRnd(x) * 0.15;
       row.phase = "boom"; row.left = Math.round(8 * STOCK_PHASE_K);
-      row.headline = d.name + ": " + STOCK_SURGES[Math.floor(Math.random() * STOCK_SURGES.length)] + ".";
+      row.headline = d.name + ": " + STOCK_SURGES[Math.floor(stockRnd(x) * STOCK_SURGES.length)] + ".";
       row.newsAt = at || Date.now(); row.newsDir = 1;
     } else if (roll < 0.014 * STOCK_DRIFT_K) {
-      shock = 0.08 + Math.random() * 0.12;
+      shock = 0.08 + stockRnd(x) * 0.12;
       row.phase = "boom"; row.left = Math.round(8 * STOCK_PHASE_K);
-      row.headline = d.name + ": " + STOCK_SURGES[Math.floor(Math.random() * STOCK_SURGES.length)] + ".";
+      row.headline = d.name + ": " + STOCK_SURGES[Math.floor(stockRnd(x) * STOCK_SURGES.length)] + ".";
       row.newsAt = at || Date.now(); row.newsDir = 1;
     } else if (roll > 1 - 0.014 * STOCK_DRIFT_K) {
-      shock = -(0.1 + Math.random() * 0.16);
+      shock = -(0.1 + stockRnd(x) * 0.16);
       row.phase = "dip"; row.left = Math.round(8 * STOCK_PHASE_K);
-      row.headline = d.name + ": " + STOCK_CRASHES[Math.floor(Math.random() * STOCK_CRASHES.length)] + ".";
+      row.headline = d.name + ": " + STOCK_CRASHES[Math.floor(stockRnd(x) * STOCK_CRASHES.length)] + ".";
       row.newsAt = at || Date.now(); row.newsDir = -1;
     }
 
     // A gap can land at any moment the extreme-news draws above missed: no
     // phase, price or clock decides it, and both ways and every size are drawn
     // fresh, so the tape can lurch out of a quiet stretch with no warning.
-    if (!shock && Math.random() < STOCK_JUMP_RATE) {
-      var up = Math.random() < 0.5;
-      shock = (up ? 1 : -1) * (STOCK_JUMP_MIN + Math.random() * (STOCK_JUMP_MAX - STOCK_JUMP_MIN));
-      row.headline = d.name + ": " + (up ? STOCK_SURGES : STOCK_CRASHES)[Math.floor(Math.random() * 4)] + ".";
+    if (!shock && stockRnd(x) < STOCK_JUMP_RATE) {
+      var up = stockRnd(x) < 0.5;
+      shock = (up ? 1 : -1) * (STOCK_JUMP_MIN + stockRnd(x) * (STOCK_JUMP_MAX - STOCK_JUMP_MIN));
+      row.headline = d.name + ": " + (up ? STOCK_SURGES : STOCK_CRASHES)[Math.floor(stockRnd(x) * 4)] + ".";
       row.newsAt = at || Date.now(); row.newsDir = up ? 1 : -1;
       // A gap is kept apart from a headline: it is not a story the desk can fade
       // but a hole in the tape, and it is tradeable in its own direction.
@@ -1340,14 +1358,14 @@
     }
     if (shock) row.jumps = (row.jumps || 0) + 1;
 
-    var noise = (Math.random() - 0.5) * 2 * d.vol * STOCK_NOISE_K;
+    var noise = (stockRnd(x) - 0.5) * 2 * d.vol * STOCK_NOISE_K;
     // Volatility clusters, as it does on a real tape: a busy stretch keeps the
     // next steps busy and a quiet one keeps them quiet. The state is an AR(1)
     // around one, so the market calms down again rather than staying wild.
-    row.vs = clamp(1 + (row.vs == null ? 0 : row.vs - 1) * 0.9 + (Math.random() - 0.5) * 0.28, 0.45, 2.6);
+    row.vs = clamp(1 + (row.vs == null ? 0 : row.vs - 1) * 0.9 + (stockRnd(x) - 0.5) * 0.28, 0.45, 2.6);
     noise *= row.vs;
     // Fat tails: now and then a step is far bigger than the noise alone allows.
-    if (Math.random() < 0.03) noise *= 2.5;
+    if (stockRnd(x) < 0.03) noise *= 2.5;
     var beta = STOCK_BETA[d.risk] || 1;
     var shared = beta * (mkt || 0) + (theme || 0);
     var price = row.p * (1 + drift + noise + shock + shared);
@@ -1543,7 +1561,7 @@
     stockFactors(x);
     stockBearStep(x, at);
     for (var i = 0; i < STOCKS.length; i++) {
-      stockStep(x.rows[STOCKS[i].id], STOCKS[i], at, x.mkt, x.themes[STOCKS[i].group], x.bear, x.steps);
+      stockStep(x.rows[STOCKS[i].id], STOCKS[i], at, x.mkt, x.themes[STOCKS[i].group], x.bear, x.steps, x);
     }
     stockOrdersRun(s, x, at);
     // The shorts' mark moves the wallet, so it has to land before the desk's

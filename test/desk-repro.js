@@ -6,6 +6,9 @@
    wall clock, walks the same week of tape, and asks for the same book to the
    dollar.
 
+   Issue #42 pins the tape too: the market's draws come from the tape's start, so
+   the same save on two wall-clock days only fills one book if it opens one tape.
+
    Usage: DESK_STEPS=604800 node test/desk-repro.js */
 const fs = require("fs");
 const path = require("path");
@@ -76,6 +79,16 @@ async function book(clock) {
   x.bot.closes = 0;
   x.history.length = 0;
   x.orders.length = 0;
+
+  // Issue #42: the market's own draws now come from the tape's start, not from
+  // Math.random, so both runs have to open the same tape for the comparison to
+  // mean anything. Each run is on a different wall-clock day, which is the
+  // point: the day changes, the tape and its book do not.
+  const TAPE = +(process.env.TAPE || Math.floor(1796095200000 / DAY) * DAY);
+  x.at = TAPE;
+  x.divAt = TAPE;
+  delete x.marketSeed;
+  x.draw = 0;
 
   const tapeFrom = x.at;
   w.__rift.exchange.walk(STEPS);
