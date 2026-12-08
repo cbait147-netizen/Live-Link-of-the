@@ -11524,7 +11524,11 @@
       // Issue #31: the approved end state is a strip at the foot of the page -
       // WON! in red, the figures on one line, FIGHT AGAIN - with the log still
       // readable above it, not a card over the whole screen.
-      ".rf-backdrop .rf-result{position:static;z-index:auto;display:block;padding:0;background:none;}",
+      // Issue #43: at 390 the strip landed at y932 to y989 in an 844 screen and
+      // the page's scroller is the backdrop, so the foot of it sat out of reach.
+      // Held to the foot of the scrollport it is on screen with no scroll at all:
+      // measured 787 to 844 at 390x844, with the log still readable above it.
+      ".rf-backdrop .rf-result{position:sticky;bottom:0;z-index:4;display:block;padding:0;background:none;}",
       ".rf-backdrop .rf-outcome{width:auto;max-width:none;margin:0;padding:5px 8px;",
       "  border:1.5px solid #1a1714;border-radius:0;background:linear-gradient(180deg,#f1e9d8,#ece4d3);",
       "  box-shadow:3px 3px 0 rgba(0,0,0,.5);text-align:left;display:flex;align-items:center;gap:8px;}",
@@ -12077,7 +12081,9 @@
     // must not depend on the phase the last round happened to leave behind.
     if (what === "close" && el(".rf-result", backdrop)) close();
     else if (what === "flee" || what === "close") { if (phase === "live") fleeNow(); else close(); }
-    else if (what === "fight") fight();
+    // Issue #43: the same button starts the fight and, once the fight is live,
+    // swings - so a press on it always moves the fight on.
+    else if (what === "fight") { if (phase === "live") swingNow(); else fight(); }
   }
 
   function say(message) {
@@ -12149,6 +12155,18 @@
     });
   }
 
+  /* Issue #43: one press, one swing. The button swings the first lane that can
+     swing, in the order the card carries them, and says so if none can. */
+  function swingNow() {
+    if (groupHolds()) return;
+    if (running || phase !== "live" || !live) return;
+    var lanes = live.lanes || [], i;
+    for (i = 0; i < lanes.length; i++) {
+      if (lanes[i].ready && lanes[i].lane !== "temp") { choose(lanes[i].lane); return; }
+    }
+    say("No weapon is ready to swing. Flee or wait out the smoke.");
+  }
+
   var coverUntil = 0, coverTimer = null;
   function groupHolds() {
     return !!(window.__riftGroup && window.__riftGroup.active && window.__riftGroup.active());
@@ -12217,6 +12235,11 @@
     setPhase("ATTACKING");
     // Issue #31: the two controls keep their own jobs now. The primary stops
     // being a fight once the fight is running, and the Flee beside it wakes up.
+    // Issue #43: the start button kept the label fight() put on it, so it read
+    // "Stepping up..." for the whole fight and that read as a stuck control.
+    // It is the fight's own control now: markLanes writes the label, and the
+    // click is routed by the phase - ready starts the fight, live swings the
+    // first ready lane.
     var btn = el('.rf-call [data-rf="fight"]', shell);
     if (btn) btn.disabled = true;
     var out = el('.rf-call [data-rf="flee"]', shell);
@@ -12282,6 +12305,18 @@
     for (i = 0; i < lanes.length; i++) if (lanes[i].ready) ready[lanes[i].lane] = true;
     var toss = el('.rf-call [data-rf="throw"]', shell);
     if (toss) toss.hidden = !(phase === "live" && ready.temp);
+    // Issue #43: the button at the head of the panel says what it will do. It
+    // swings the first ready lane while the fight is live and it is your turn,
+    // and it says "Stepping up..." only while a request is in the air.
+    var main = el('.rf-call [data-rf="fight"]', shell);
+    if (main && phase === "live") {
+      var swingLane = null, j;
+      for (j = 0; j < lanes.length; j++) {
+        if (lanes[j].ready && lanes[j].lane !== "temp") { swingLane = lanes[j].lane; break; }
+      }
+      main.disabled = !(!running && swingLane);
+      main.textContent = (!running && swingLane) ? "Solo attack" : "Stepping up\u2026";
+    }
     var boxes = shell.querySelectorAll(".rf-side.is-me .rf-gear > .rf-gearbox");
     for (i = 0; i < boxes.length; i++) {
       var box = boxes[i], lane = box.getAttribute("data-lane");
@@ -12509,14 +12544,16 @@
   function applyView(view) {
     if (groupHolds()) { running = false; return; }
     if (!view) { running = false; return; }
+    // Issue #43: running is cleared before the view lands, so the button that
+    // markLanes writes is live on the turn it belongs to, not one turn late.
     if (!view.lines || !view.lines.length) {
-      settleView(view);
       running = false;
+      settleView(view);
       return;
     }
     playLines(view.lines, view.trace, view, function () {
-      settleView(view);
       running = false;
+      settleView(view);
     });
   }
 
