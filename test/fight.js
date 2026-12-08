@@ -363,10 +363,11 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
     /Singularity Cutter/.test(text(mine[1])), text(mine[1]));
   expect("the melee lane names the equipped blade",
     /Katana/.test(text(mine[2])), text(mine[2]));
-  expect("the row wearing the swinging shop weapon is still marked",
-    $$(".rf-side.is-me .rf-gear > .rf-gearbox.is-hand").length === 1 &&
-      /Katana/.test(text($(".rf-side.is-me .rf-gearbox.is-hand"))),
-    text($(".rf-side.is-me .rf-gearbox.is-hand")));
+  // Issue #30: one weapon per lane. All three lanes wear an armory piece, so no
+  // shop weapon contributes there and no row claims to be the one in the hand.
+  expect("no row claims the hand when a worn piece takes every lane",
+    $$(".rf-side.is-me .rf-gear > .rf-gearbox.is-hand").length === 0,
+    $$(".rf-side.is-me .rf-gear > .rf-gearbox.is-hand").length + " hand rows");
   expect("the fourth box is empty until a grenade is used",
     !mine[3].classList.contains("is-gear") && /Empty/.test(text(mine[3])), text(mine[3]));
   // The temp slot waits for the temp weapon section: with nothing used from the
@@ -488,9 +489,12 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   expect("no weapon name is clipped by its row",
     $$(".rf-side.is-me .rf-gear .rf-wname").every((n) => n.scrollWidth <= n.clientWidth + 1),
     $$(".rf-side.is-me .rf-gear .rf-wname").map((n) => text(n) + " " + n.scrollWidth + "/" + n.clientWidth).join(", "));
-  expect("the equipped row is the bold one with the red bar",
-    rows.filter((b) => b.classList.contains("is-hand")).length === 1 &&
-      /\.rf-gearbox\.rf-wrow\.is-hand\{[^}]*box-shadow:inset 4px 0 0 #d14a33/.test(fightCss),
+  // Issue #30: the piece replaces the shop weapon in its lane, so a card whose
+  // three lanes all wear a piece has no hand row - and the rule that marks the
+  // one lane a shop-only loadout holds is still shipped.
+  expect("the red bar rule is still shipped for a shop-only lane",
+    /\.rf-gearbox\.rf-wrow\.is-hand\{[^}]*box-shadow:inset 4px 0 0 #d14a33/.test(fightCss) &&
+      rows.filter((b) => b.classList.contains("is-hand")).length === 0,
     rows.filter((b) => b.classList.contains("is-hand")).length + " equipped");
   expect("no row prints a damage or accuracy number",
     rows.every((b) => !/\b(ARM|DMG|ACC)\b\s*\d/.test(text(b))),

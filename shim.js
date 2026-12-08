@@ -750,18 +750,24 @@
     { id: "blue", name: "Blue", armor: 38, acc: 550, dmg: 38, coins: 30, color: "#4a9dff" },
     { id: "purple", name: "Purple", armor: 46, acc: 750, dmg: 44, coins: 50, color: "#a86bff" },
     { id: "yellow", name: "Yellow", armor: 52, acc: 1000, dmg: 50, coins: 75, color: "#ffc447" },
-    { id: "red", name: "Red", armor: 60, acc: 1300, dmg: 56, coins: 110, color: "#ff5a4d" }
+    // Issue #30: the red tier has to beat the best ordinary piece in the same
+    // slot, and the best ordinary armour is the single Exo-Frame at 60. A full
+    // red set is 70, which is 16.7% above it; the yellow tier's 52 stays put.
+    { id: "red", name: "Red", armor: 70, acc: 1300, dmg: 56, coins: 110, color: "#ff5a4d" }
   ];
 
   /* Weapons trade strength against speed by kind, never above their tier: a
      red blade is the best thing in its lane, not a replacement for the shop's
      AK-47. Armory pieces trade defence against dexterity the same way. */
+  // Issue #30: the red tier's damage is per lane, because one GEAR_TIERS.dmg
+  // cannot put the blade 15% above the Chainsaw's 72 and the rifle 15% above
+  // the AK-47's 44 at the same time. The other tiers keep the share formula.
   var GEAR_KINDS = [
-    { id: "melee", name: "Melee", share: 0.6,
+    { id: "melee", name: "Melee", share: 0.6, redDmg: 83,
       names: ["Katana", "Katana", "Katana", "Katana", "Katana"] },
-    { id: "long", name: "Long Range", share: 0.4,
+    { id: "long", name: "Long Range", share: 0.4, redDmg: 51,
       names: ["Sawn-Off .22", "Marksman Carbine", "Longslide .50", "Railpiercer", "Helios Beam Rifle"] },
-    { id: "short", name: "Short Range", share: 0.5,
+    { id: "short", name: "Short Range", share: 0.5, redDmg: 50,
       names: ["Bone Shiv", "Stun Baton", "Auto-9 Machine Pistol", "Ripcore Shotgun", "Singularity Cutter"] }
   ];
   /* Armour comes in six slots and one piece of each fits at a time: the coat
@@ -800,7 +806,7 @@
           // and short range sits in the middle. A new kind or a new tier is
           // given its numbers here, never a percentage of the trained stats.
           accuracy: Math.round(tier.acc * (1.4 - kind.share) / 5) * 5,
-          damage: Math.round(tier.dmg * (0.4 + kind.share)),
+          damage: (tier.id === "red" && kind.redDmg) ? kind.redDmg : Math.round(tier.dmg * (0.4 + kind.share)),
           blurb: "Tier " + tier.name + " " + kind.name.toLowerCase() + " piece."
         };
       }
@@ -1495,7 +1501,9 @@
     // nowhere near the line and the pass over the positions is skipped. That
     // keeps the per-step cost of the brake down to the one mark it already
     // took, which is what the catch-up walk pays for.
-    if (room < day.open * 0.12) {
+    // Issue #32: the same measurement is taken near the floor as near the cap,
+    // because a loaded book falls by the same step on the way down.
+    if (room < day.open * 0.12 || eq < day.open * 0.78) {
       var expo = stockBotExposure(x) / day.open * STOCK_BOT.stepBook;
       reserve = day.open * clamp(Math.max(byStep, expo), 0.03, 0.1);
     }
@@ -1503,7 +1511,12 @@
     // appetite can be carried through a slide until the wallet itself goes
     // negative, which is not a drawdown but a debt the game has no way to pay;
     // at this line the book goes flat and the desk stands down.
-    if (eq <= day.open * STOCK_BOT.dayLoss) {
+    // Issue #32: the floor takes the same head start the cap does. Measured on
+    // the deployed build, days still closed at 0.50x-0.59x against a 0.6x floor,
+    // because the check ran on the mark after a step that had already jumped
+    // past the line. Reserving the room a step can take trips it before the
+    // line instead of after it.
+    if (eq <= day.open * STOCK_BOT.dayLoss + reserve) {
       stockBotFlatten(s, x, day, now, eq, "the day's loss limit");
       return;
     }
@@ -1764,6 +1777,15 @@
   // copy carries five times the position against the same stop, so the money at
   // stake at the bracket really is five times as much and not a label.
   function stockBotSize(x) { return Math.min(1, STOCK_BOT.size * stockBotRiskPct(x) / STOCK_BOT.riskPerTrade); }
+  // Issue #32: the book's notional cap scales with the appetite too. Left fixed
+  // at 1.5x, it bound the ten- and twenty-five-percent copies to the same book
+  // as the five-percent one, so all their extra risk bought was bigger stops:
+  // return fell as risk rose. It still caps - four times equity at most - so the
+  // desk cannot build a book the day's brake cannot measure.
+  function stockBotNotionalCap(x) {
+    return clamp(STOCK_BOT.notionalCap * stockBotRiskPct(x) / STOCK_BOT_RISK[0],
+      STOCK_BOT.notionalCap, 4);
+  }
   // The take-profit runs the other way to the appetite, on purpose. A copy that
   // risks a quarter of the book on a trade has five times the money riding on
   // the same move, so it banks a smaller move and banks it sooner: a stall at
@@ -2786,7 +2808,7 @@
       // move the mark past the day's line between two checks; with this cap no
       // single step can, and the brake's reserve is small enough to keep the
       // desk trading. A trade that does not fit is left, not shrunk.
-      var notionalRoom = equity * STOCK_BOT.notionalCap - stockBotExposure(x);
+      var notionalRoom = equity * stockBotNotionalCap(x) - stockBotExposure(x);
       if (!(notionalRoom > 0)) continue;
       if (qty * row.p > notionalRoom) qty = Math.floor(notionalRoom / (row.p * (1 + stockFeeRate(d, "bot"))));
       if (!(qty > 0)) continue;
@@ -3354,6 +3376,14 @@
     var fn = window.__rift && window.__rift.gearArt;
     return fn ? fn(key) : "";
   }
+  /* Issue #29/#30: the ordinary shop's own picture for an item, which is what
+     the shelf and the marketplace cards draw. A shop piece has no armory key,
+     so gearArtOf() returns nothing for it and the strip used to fall back to a
+     generic glyph. */
+  function itemArtOf(id) {
+    if (!id) return "";
+    return '<img src="/assets/items/' + String(id).replace(/[^a-z0-9_-]/gi, "") + '.png" alt="">';
+  }
 
   /* The armory piece worn in a lane, if any. The three lanes are worn together,
      which is why the slot is read off the piece's kind rather than a single
@@ -3378,31 +3408,47 @@
     return { id: p.equipped.weapon, item: it };
   }
 
-  /* One box per lane: the equipped armory piece with its own picture and its
-     stat bonus, else the equipped shop weapon, else nothing at all. `extra`
-     names the shop weapon when a lane is wearing both. */
-  function laneBox(s, lane) {
-    var p = s.player, gear = laneGear(s, lane), shop = shopLane(p, lane);
+  /* Issue #30: one weapon per lane. A worn armory piece takes the lane and the
+     shop weapon contributes nothing there; with no piece worn, the shop weapon
+     is the lane's weapon; with neither the lane is empty. The box, its art, its
+     ACC/DMG and the log all read this one answer, which is why they can no
+     longer disagree about what is in the lane. */
+  function laneWeapon(s, lane) {
+    var gear = laneGear(s, lane);
     if (gear) {
-      var g = gear.gear, tier = gearTier(g.tier);
       return {
-        slot: lane, label: SLOT_LABEL[lane], icon: SLOT_ICON[lane], kind: "gear",
-        name: g.name, note: "ACC " + (g.accuracy || 0) + " \u00b7 DMG " + (g.damage || 0),
-        tier: tier.name, color: tier.color, rank: gearRank(g.tier),
-        art: gearArtOf(gear.piece.key), filled: true,
-        hand: !!shop, extra: shop ? "swings the " + shop.item.name : ""
+        source: "gear", name: gear.gear.name, damage: gear.gear.damage || 0,
+        accuracy: gear.gear.accuracy || 0, art: gearArtOf(gear.piece.key),
+        tier: gearTier(gear.gear.tier)
       };
     }
+    var shop = shopLane(s.player, lane);
     if (shop) {
       return {
-        slot: lane, label: SLOT_LABEL[lane], icon: SLOT_ICON[lane], kind: "shop",
-        name: shop.item.name, note: "ACC " + itemAccuracy(shop.item) + " \u00b7 DMG " + itemDamage(shop.item),
-        art: "", filled: true, hand: true, extra: ""
+        source: "shop", name: shop.item.name, damage: itemDamage(shop.item),
+        accuracy: itemAccuracy(shop.item), art: itemArtOf(shop.id), tier: null
+      };
+    }
+    return null;
+  }
+
+  /* One box per lane, drawn from laneWeapon(): the piece or the shop weapon,
+     its own picture, its own ACC and DMG, or nothing at all. */
+  function laneBox(s, lane) {
+    var w = laneWeapon(s, lane);
+    if (!w) {
+      return {
+        slot: lane, label: SLOT_LABEL[lane], icon: SLOT_ICON[lane], kind: "",
+        name: "Empty", note: "not equipped", art: "", filled: false, hand: false, extra: ""
       };
     }
     return {
-      slot: lane, label: SLOT_LABEL[lane], icon: SLOT_ICON[lane], kind: "",
-      name: "Empty", note: "not equipped", art: "", filled: false, hand: false, extra: ""
+      slot: lane, label: SLOT_LABEL[lane], icon: SLOT_ICON[lane],
+      kind: w.source === "gear" ? "gear" : "shop",
+      name: w.name, note: "ACC " + w.accuracy + " \u00b7 DMG " + w.damage,
+      tier: w.tier ? w.tier.name : "", color: w.tier ? w.tier.color : "",
+      rank: w.tier ? gearRank(w.tier.id) : 0,
+      art: w.art, filled: true, hand: w.source === "shop", extra: ""
     };
   }
 
@@ -3463,9 +3509,13 @@
         name: "Empty", note: "", art: "", filled: false, hand: false, extra: ""
       };
     }
+    // Issue #29: a shop suit draws its own picture in the strip, exactly as a
+    // commissioned coat draws its own, instead of falling back to a generic
+    // glyph. A shop armour item is worn in the game's one armour slot, so the
+    // suit slot is the only one it can reach; the other five hold armory pieces.
     return {
       slot: "coat", label: ARMOUR_LABEL.coat, icon: "armory", kind: "shop", compact: true,
-      name: it.name, note: "ARM " + itemArmor(it), art: "", filled: true,
+      name: it.name, note: "ARM " + itemArmor(it), art: itemArtOf(id), filled: true,
       hand: false, extra: ""
     };
   }
@@ -3501,6 +3551,7 @@
 
     var gb = gearBonus(s);
     var mine = ITEMS[p.equipped.weapon] || null;
+    var handWeapon = mine && mine.cat === "weapon" ? laneWeapon(s, WEAPON_CLASS[mine.id] || "") : null;
     var worn = ITEMS[p.equipped.armor] || null;
     var theirs = ITEMS[rival.weapon] || null;
     var theirSuit = ITEMS[rival.armor] || null;
@@ -3576,10 +3627,10 @@
         energy: Math.max(0, Math.round(p.energy)), maxEnergy: maxEnergy(s),
         power: me.strength + me.defense + me.speed + me.dexterity,
         weapon: mine ? mine.name : "Bare hands",
-        // The lane the shop weapon sits in also carries the armory piece worn
-        // there, so its damage is the pair added up, not the gun alone.
-        damage: (mine ? itemDamage(mine) : 0) +
-          (mine && mine.cat === "weapon" ? laneGearBonus(s, WEAPON_CLASS[mine.id] || "").damage : 0),
+        // Issue #30: the card's damage is the lane's one weapon, read from the
+        // same answer the box and the swing use - not the gun and the piece
+        // added together.
+        damage: handWeapon ? handWeapon.damage : (mine ? itemDamage(mine) : 0),
         armour: worn ? worn.name : "",
         armourValue: itemArmor(worn),
         stats: me,
@@ -6056,27 +6107,21 @@
       hospitalMs: stay, item: null, lines: lines };
   }
 
-  /* What the player can swing, lane by lane. The armory piece worn in a lane
-     lends that lane its own strength and speed; the lane holding the shop weapon
-     swings its damage. The temp lane holds whatever the Items page loaded. */
+  /* What the player can swing, lane by lane, from the same laneWeapon() the
+     boxes are drawn from: one weapon per lane, and it supplies the whole swing -
+     its own damage and its own accuracy, with no base from the shop weapon it
+     replaced. The temp lane holds whatever the Items page loaded. */
   function fightLanes(s) {
-    var p = s.player, gb = gearBonus(s), hand = ITEMS[p.equipped.weapon] || null;
-    var handLane = hand && hand.cat === "weapon" ? WEAPON_CLASS[hand.id] || "" : "";
-    var out = [], i;
+    var p = s.player, gb = gearBonus(s), out = [], i;
     for (i = 0; i < SLOT_ORDER.length; i++) {
-      var lane = SLOT_ORDER[i], found = laneGear(s, lane), holds = !!hand && lane === handLane;
-      var strength = p.battle.strength * (1 + gb.strength);
-      var speed = p.battle.speed * (1 + gb.speed);
-      var name = holds ? hand.name : found ? found.gear.name : "Empty";
-      // The armory piece in the lane adds its own damage to whatever is swung
-      // there, and its accuracy to that lane's hit roll only.
-      var perk = laneGearBonus(s, lane);
+      var lane = SLOT_ORDER[i], w = laneWeapon(s, lane);
       out.push({
-        lane: lane, label: SLOT_LABEL[lane], name: name,
-        damage: (holds ? itemDamage(hand) : 0) + perk.damage,
-        accuracy: perk.accuracy + (holds ? itemAccuracy(hand) : 0),
-        strength: strength, speed: speed,
-        ready: !!(found || holds), throw: false
+        lane: lane, label: SLOT_LABEL[lane], name: w ? w.name : "Empty",
+        damage: w ? w.damage : 0,
+        accuracy: w ? w.accuracy : 0,
+        strength: p.battle.strength * (1 + gb.strength),
+        speed: p.battle.speed * (1 + gb.speed),
+        ready: !!w, throw: false
       });
     }
     out.push({
@@ -11041,7 +11086,13 @@
       ".rf-backdrop .rff-dmg{fill:#fff;font-family:'Barlow Condensed',sans-serif;",
       "  font-weight:800;font-size:15px;text-anchor:middle;paint-order:stroke;",
       "  stroke:#0a0b0e;stroke-width:2.6px;animation:rff-fade .2s ease-out forwards;}",
-      ".rf-backdrop .rff-mark.is-crit .rff-dmg{font-size:23px;color:#ffe4b5;",
+      // Issue #33: the approved crit is red on cream. The ring and the specks
+      // were #ffd9a0 on the #ece4d3 sheet, 1.06:1, so they were painted and
+      // could not be seen; and `color` never painted an SVG <text> - `fill`
+      // does - so the red damage number was white on every crit.
+      ".rf-backdrop .rff-mark.is-crit .rff-ring{stroke:#a3201c;}",
+      ".rf-backdrop .rff-mark.is-crit .rff-dot{fill:#a3201c;}",
+      ".rf-backdrop .rff-mark.is-crit .rff-dmg{font-size:23px;fill:#a3201c;",
       "  animation:rff-fade .26s ease-out forwards;}",
       // Issue #26: the stamp is page type pinned to the top of the figure box.
       // Inside the viewBox it scaled down to 6px and stopped reading as a stamp.
@@ -11235,10 +11286,12 @@
       ".rf-backdrop .rf-side.is-them .rf-bstats{color:#7a7062;}",
       ".rf-backdrop .rf-vitals b{font-family:'Courier Prime',monospace;font-weight:700;",
       "  font-size:10px;line-height:1;color:#1a1714;letter-spacing:.02em;font-variant-numeric:tabular-nums;}",
-      ".rf-backdrop .rf-namebar .rf-vitals{align-items:flex-start;}",
+      // Issue #31: the prototype puts the track on the right, under the HP
+      // readout, not on the left under the name.
+      ".rf-backdrop .rf-namebar .rf-vitals{align-items:flex-end;}",
       // The energy line under the board is ink on paper like everything else.
       ".rf-backdrop .rf-body .rf-vitals span{color:#7a7062;}",
-      ".rf-backdrop .rf-track{width:64px;height:7px;border-radius:0;background:#cdc1a8;",
+      ".rf-backdrop .rf-track{width:62px;height:5px;border-radius:0;background:#cdc1a8;",
       "  border:1px solid #b7a98c;box-shadow:none;overflow:hidden;}",
       ".rf-backdrop .rf-fill,.rf-backdrop .rf-side.is-them .rf-fill{border-radius:0;",
       "  background:#2c4a37;}",
@@ -11305,13 +11358,19 @@
       ".rf-backdrop .rf-kit > .rf-kslot{min-height:0;padding:0;border:0;border-radius:0;",
       "  background:none;}",
       ".rf-backdrop .rf-kit > .rf-kslot.is-empty{border:0;background:none;}",
-      ".rf-backdrop .rf-klabel{font-family:'Archivo',sans-serif;font-weight:800;font-size:5.4px;",
-      "  line-height:1;letter-spacing:.14em;color:#7a7062;}",
+      ".rf-backdrop .rf-klabel{position:relative;z-index:1;font-family:'Archivo',sans-serif;",
+      "  font-weight:800;font-size:5.4px;line-height:1;letter-spacing:.14em;color:#7a7062;}",
       ".rf-backdrop .rf-kname{font-family:'Courier Prime',monospace;font-weight:400;font-size:6.8px;",
-      "  line-height:1.08;color:#1a1714;-webkit-line-clamp:1;}",
+      "  line-height:1.08;color:#1a1714;}",
       ".rf-backdrop .rf-kslot.is-empty .rf-kname{color:#a9a08e;}",
-      ".rf-backdrop .rf-kart{top:0;right:0;left:0;bottom:10px;opacity:.28;}",
-      ".rf-backdrop .rf-kart svg,.rf-backdrop .rf-kart img{width:auto;height:100%;max-height:none;}",
+      // Issue #29: the picture gets the cell, not the ten pixels the name was
+      // reserving. The prototype draws it on the right 64% of the cell at 30%
+      // opacity, at 118% of the cell's height so it crops at the edges; the
+      // label and the name sit above it. Empty slots draw no picture at all.
+      ".rf-backdrop .rf-kart{top:0;right:0;left:auto;bottom:auto;height:100%;width:64%;",
+      "  opacity:.3;display:flex;align-items:center;justify-content:flex-end;}",
+      ".rf-backdrop .rf-kart svg,.rf-backdrop .rf-kart img{height:118%;width:auto;max-height:none;}",
+      ".rf-backdrop .rf-kslot.is-empty .rf-kart{display:none;}",
       // The action log is a fixed sheet of paper; only its rows scroll.
       ".rf-backdrop .rf-log{position:relative;background:linear-gradient(180deg,#f1e9d8,#ece4d3);",
       "  border:1.5px solid #1a1714;border-radius:0;box-shadow:3px 3px 0 rgba(0,0,0,.5);",
@@ -11368,6 +11427,34 @@
       ".rf-backdrop .rf-call .btn:disabled{opacity:.45;}",
       ".rf-backdrop .rf-call .rf-throw{background:linear-gradient(180deg,#f1e9d8,#ece4d3);",
       "  border:1.5px solid #7a7062;color:#7a7062;box-shadow:none;}",
+      // Issue #31: the ACTION panel carries two controls side by side, the way
+      // the prototype draws it, instead of one full-width button.
+      ".rf-backdrop .rf-costline{margin:0;font-family:'Courier Prime',monospace;font-size:9px;",
+      "  letter-spacing:.04em;color:#7a7062;}",
+      ".rf-backdrop .rf-costline b{font-weight:700;color:#1a1714;}",
+      ".rf-backdrop .rf-call-row{display:flex;align-items:stretch;gap:6px;}",
+      ".rf-backdrop .rf-call-row .btn{width:auto;}",
+      ".rf-backdrop .rf-call-row .btn-primary{flex:1 1 auto;}",
+      ".rf-backdrop .rf-call-row .rf-flee{flex:0 0 auto;padding-left:10px;padding-right:10px;}",
+      ".rf-backdrop .rf-call-row .rf-flee:disabled{opacity:.45;}",
+      // Issue #31: the approved end state is a strip at the foot of the page -
+      // WON! in red, the figures on one line, FIGHT AGAIN - with the log still
+      // readable above it, not a card over the whole screen.
+      ".rf-backdrop .rf-result{position:static;z-index:auto;display:block;padding:0;background:none;}",
+      ".rf-backdrop .rf-outcome{width:auto;max-width:none;margin:0;padding:5px 8px;",
+      "  border:1.5px solid #1a1714;border-radius:0;background:linear-gradient(180deg,#f1e9d8,#ece4d3);",
+      "  box-shadow:3px 3px 0 rgba(0,0,0,.5);text-align:left;display:flex;align-items:center;gap:8px;}",
+      ".rf-backdrop .rf-outcome.is-bad{border-color:#1a1714;}",
+      ".rf-backdrop .rf-outcome strong{display:inline-block;margin:0;font-family:'Archivo',sans-serif;",
+      "  font-weight:800;font-size:10px;letter-spacing:.14em;color:#a3201c;}",
+      ".rf-backdrop .rf-outcome.is-bad strong{color:#7a7062;}",
+      ".rf-backdrop .rf-strip-line{font-family:'Courier Prime',monospace;font-weight:400;font-size:10px;",
+      "  color:#1a1714;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}",
+      ".rf-backdrop .rf-strip-acts{display:flex;gap:6px;margin-left:auto;flex:0 0 auto;}",
+      ".rf-backdrop .rf-strip-acts .btn{width:auto;padding:3px 7px;border:1.5px solid #1a1714;",
+      "  border-radius:0;background:none;box-shadow:none;color:#1a1714;font-family:'Archivo',sans-serif;",
+      "  font-weight:800;font-size:9px;letter-spacing:.1em;text-transform:uppercase;}",
+      ".rf-backdrop .rf-strip-acts .rf-again{background:#a3201c;border-color:#a3201c;color:#f7eedb;}",
       // Issue #28: the approved sheet ends the log with the entry rows. The line
       // stays in the DOM, where the tests and the screen reader read it, but it
       // is not printed on the paper.
@@ -11381,7 +11468,9 @@
       // The CRITICAL stamp is an ink stamp at the foot of the figure, angled,
       // on a translucent paper wash. #26's readable 12px stays; it is not
       // scaled down, so the word still reads on a phone.
-      ".rf-backdrop .rff-stamp{position:absolute;top:auto;left:auto;right:7px;bottom:46px;",
+      // Issue #31: the stamp clears the six-slot strip and sits about 35px in
+      // from the card's right edge, where the prototype has it.
+      ".rf-backdrop .rff-stamp{position:absolute;top:auto;left:auto;right:35px;bottom:32px;",
       "  z-index:3;display:inline-block;padding:2px 3px 3px;text-align:center;",
       "  font-family:'Archivo',sans-serif;font-weight:800;font-size:11px;line-height:1;",
       "  letter-spacing:.1em;color:#a3201c;background:rgba(236,228,211,.7);",
@@ -11540,10 +11629,11 @@
   function card(side, kind) {
     var banner = preview.blockSide === kind && preview.reason
       ? '<div class="rf-banner">' + esc(preview.reason) + "</div>" : "";
-    var second = kind === "me"
-      ? '<div class="rf-vitals"><span>Energy</span><b>' + num(side.energy) + " / " + num(side.maxEnergy) + "</b></div>"
-      : '<div class="rf-vitals is-spacer" aria-hidden="true">&#160;</div>';
-    var battle = side.stats.strength + side.stats.defense + side.stats.speed + side.stats.dexterity;
+    // Issue #31: the approved card carries neither of these lines. `Battle
+    // stats 40` under the name row and `Energy 100 / 100` under the lanes were
+    // 32px of header the prototype does not have, and that 32px per card is
+    // what pushed the kit strip and the CRITICAL stamp behind the ACTION panel
+    // on a phone.
     return '<article class="rf-side is-' + kind + '">' +
       // The half's own header: who, how strong, and how much life is left under
       // it - the same three things the reference puts on its top line.
@@ -11557,7 +11647,6 @@
             width(side.hp / Math.max(1, side.maxHp)) + '"></i><i class="rf-fill" style="width:' +
             width(side.hp / Math.max(1, side.maxHp)) + '"></i></span>' +
         "</div>" +
-        '<span class="rf-bstats">Battle stats <b>' + num(battle) + "</b></span>" +
       "</div>" + '<div class="rf-alert">' + banner + "</div>" +
       '<div class="rf-body">' +
         // Issue #21: the body on the left, the four weapon rows beside it from
@@ -11570,7 +11659,6 @@
           "</div>" +
           '<div class="rf-gear">' + side.slots.map(function (b) { return gearBox(b, kind); }).join("") + "</div>" +
         "</div>" +
-        second +
         // The suit count and the strip: six real slots, each with the piece's
         // own picture faded behind its name.
         '<div class="rf-armour" title="Armour pieces worn"><span>Gear</span><em>' +
@@ -11698,6 +11786,33 @@
     if (clockTimer) { clearInterval(clockTimer); clockTimer = null; }
   }
 
+  /* Issue #33: a crit jolts the cards. Measured on the approved prototype frame
+     by frame at 25fps, both cards and the VS divider move as one block by +2,
+     -1, 0, +1, -2, +2, -2, +2, -1, +1, 0 pixels over eleven 40ms frames - 0.44s
+     - while the header strip and the log panel do not move at all. The same
+     curve lands at the WON moment, so the block is what is translated, and the
+     sheet's own reduced-motion rule is honoured. */
+  var JOLT = [2, -1, 0, 1, -2, 2, -2, 2, -1, 1, 0];
+  var joltTimer = 0;
+  function jolt() {
+    if (!shell) return;
+    if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    var block = el(".rf-duel", shell);
+    if (!block) return;
+    if (joltTimer) { clearInterval(joltTimer); joltTimer = 0; }
+    var i = 0;
+    block.style.transform = "";
+    joltTimer = setInterval(function () {
+      if (!block.isConnected || i >= JOLT.length) {
+        clearInterval(joltTimer); joltTimer = 0;
+        block.style.transform = "";
+        return;
+      }
+      block.style.transform = "translateY(" + JOLT[i] + "px)";
+      i++;
+    }, 40);
+  }
+
   // One logged swing on the body: the glow, the cross, the damage, and a ring
   // when it was a critical. A miss lights nothing, it only takes its own row.
   function hitOn(line) {
@@ -11708,6 +11823,7 @@
     var fig = figs[side];
     if (!fig) return;
     fig.flash(zoneOf(line) || "chest", { dmg: m ? Number(m[1]) : null, crit: crit });
+    if (crit) jolt();
   }
 
   function open(id) {
@@ -11756,8 +11872,19 @@
           '<ol class="rf-rows"><li class="rf-empty">Nothing thrown yet. Press Solo attack.</li></ol>' +
         "</section>" +
         '<section class="rf-call">' +
-          '<button class="btn btn-primary btn-lg btn-full" type="button" data-rf="fight"' +
-            (preview.ready ? "" : " disabled") + ">Solo attack</button>" +
+          '<div class="rf-call-row">' +
+            '<button class="btn btn-primary btn-lg btn-full" type="button" data-rf="fight"' +
+              (preview.ready ? "" : " disabled") + ">Solo attack</button>" +
+            // Issue #31: the second control the prototype puts beside it. It is
+            // live only while the fight is; before that, backing out is the
+            // back arrow's job.
+            '<button class="btn rf-flee" type="button" data-rf="flee" disabled>Flee</button>' +
+          "</div>" +
+          // Issue #31: the card stopped printing the energy line the prototype
+          // does not carry, so what a swing costs and what is left sits here,
+          // on the panel that spends it.
+          '<p class="rf-costline">Energy <b>' + num(preview.me.energy) + " / " + num(preview.me.maxEnergy) +
+            "</b> <span>\u00b7 " + preview.cost + " a swing</span></p>" +
           // The temp row is not tappable (issue #21), so the throw lives here.
           '<button class="btn rf-throw" type="button" data-rf="throw" hidden>Throw ' +
             esc((preview.me.slots.filter(function (s) { return s.slot === "temp"; })[0] || {}).name || "temp item") +
@@ -11804,6 +11931,7 @@
       try { window.__riftGroup.withdraw(); } catch (e) {}
     }
     if (timer) { clearTimeout(timer); timer = null; }
+    if (joltTimer) { clearInterval(joltTimer); joltTimer = 0; }
     document.removeEventListener("keydown", onKey, true);
     window.removeEventListener("resize", matchHalves);
     if (backdrop && backdrop.parentNode) backdrop.parentNode.removeChild(backdrop);
@@ -11985,12 +12113,12 @@
     if (!view) { running = false; return; }
     phase = "live";
     setPhase("ATTACKING");
-    var btn = el(".rf-call .btn", shell);
-    if (btn) {
-      btn.disabled = false;
-      btn.textContent = "Flee";
-      btn.setAttribute("data-rf", "flee");
-    }
+    // Issue #31: the two controls keep their own jobs now. The primary stops
+    // being a fight once the fight is running, and the Flee beside it wakes up.
+    var btn = el('.rf-call [data-rf="fight"]', shell);
+    if (btn) btn.disabled = true;
+    var out = el('.rf-call [data-rf="flee"]', shell);
+    if (out) out.disabled = false;
     var hint = el(".rf-hint", shell);
     if (hint) {
       hint.textContent = "Your turn: click a weapon box to swing it, and the target answers every swing. " +
@@ -12291,34 +12419,39 @@
       btn.textContent = "Close";
       btn.setAttribute("data-rf", "close");
     }
+    var out = el('.rf-call [data-rf="flee"]', shell);
+    if (out) out.disabled = true;
     if (!result) return;
     var call = el(".rf-call", shell);
-    var facts = [["Energy", "-" + preview.cost]];
-    if (result.cash) facts.push(["Mugged", money(result.cash)]);
-    if (result.mugged) facts.push(["Dropped", money(result.mugged)]);
-    if (result.xp) facts.push(["XP", "+" + num(result.xp)]);
-    if (result.respect) facts.push(["REP", "+" + num(result.respect)]);
-    if (result.item) facts.push(["Loot", fightApi().itemName(result.item)]);
-    if (result.hospitalMs) facts.push(["Hospital", window.__rift.when(result.hospitalMs)]);
+    // Issue #31: the strip prints one line, the way the prototype's does -
+    // `196 | REP +3` - instead of a label/value list.
+    var line = [];
+    if (result.cash) line.push(money(result.cash));
+    if (result.mugged) line.push("-" + money(result.mugged));
+    if (result.respect) line.push("REP +" + num(result.respect));
+    if (result.xp) line.push("XP +" + num(result.xp));
+    if (result.item) line.push(fightApi().itemName(result.item));
+    if (result.hospitalMs) line.push(window.__rift.when(result.hospitalMs));
+    line.push("Energy -" + preview.cost);
     // One card at a time: a second settle of a fight that is already over
     // repaints the card it has instead of stacking another on top of it.
     dismissResult();
-    var shellPage = el(".rf-shell", backdrop) || backdrop;
+    var shellPage = el(".rf-foot", backdrop) || el(".rf-shell", backdrop) || backdrop;
     var wrap = document.createElement("div");
     wrap.className = "rf-result";
     var box = document.createElement("div");
     box.className = "rf-outcome" + (result.win || result.fled || result.escaped ? "" : " is-bad");
-    // Issue #21: the banner says WON in the banner's own voice, and the fight
-    // can be run again from it without walking back to the street.
-    box.innerHTML = "<strong class=\"rf-verdict\">" + (result.win ? "WON" : result.fled ? "ESCAPED" :
-      result.escaped ? "GOT AWAY" : "LOST") + "</strong><dl>" +
-      facts.map(function (f) {
-        return "<dt>" + esc(f[0]) + "</dt><dd>" + esc(f[1]) + "</dd>";
-      }).join("") + "</dl>" +
-      '<div class="rf-outcome-acts">' +
-        '<button class="btn btn-primary btn-lg btn-full" type="button" data-rf="close">Continue</button>' +
-        '<button class="btn btn-lg btn-full rf-again" type="button" data-rf="again">Fight again</button>' +
-      "</div>";
+    // Issue #31: the verdict, the figures and FIGHT AGAIN on one line at the
+    // foot of the page, with the log still readable above it. Close stays beside
+    // Fight again so the strip always has its own way out.
+    box.innerHTML = '<strong class="rf-verdict">' +
+      (result.win ? "WON!" : result.fled ? "ESCAPED" : result.escaped ? "GOT AWAY" : "LOST") +
+      "</strong>" +
+      '<span class="rf-strip-line">' + esc(line.join(" | ")) + "</span>" +
+      '<span class="rf-strip-acts">' +
+        '<button class="btn rf-again" type="button" data-rf="again">Fight again</button>' +
+        '<button class="btn" type="button" data-rf="close">Close</button>' +
+      "</span>";
     wrap.appendChild(box);
     // The card owns its own exit. Dismissal used to hang on the single
     // delegated handler on the backdrop, which reads the fight's transient
@@ -12343,6 +12476,8 @@
       close();
     }, true);
     shellPage.appendChild(wrap);
+    // Issue #33: the same eleven-frame jolt lands at the WON moment.
+    jolt();
     // What the fight was worth, on the bars at the foot of each half.
     var won = el('.rf-side.is-me [data-rf="won"]', shell);
     if (won) won.textContent = money(result.cash || 0);
