@@ -443,8 +443,10 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   expect("no slot prints a damage or armour number",
     boxes.every((b) => !/\b(ARM|DMG|ACC)\b\s*\d/.test(text(b))), text(boxes[0]));
   const bare = boxes.filter((b) => b.classList.contains("is-empty"));
-  expect("the bare slots say so instead of guessing",
-    bare.length === 3 && bare.every((b) => /Empty/.test(text(b))),
+  // Issue #28: the approved sheet draws an empty slot as its label and a dash,
+  // not the word "Empty".
+  expect("the bare slots are a dash, as the approved sheet draws them",
+    bare.length === 3 && bare.every((b) => /\b-\s*$/.test(text(b).trim())),
     bare.map((b) => text(b)).join(" / "));
   expect("an empty slot is drawn as a bare outline, not a filled one",
     /\.rf-kslot\.is-empty\{[^}]*border-style:dashed/.test(fightCss),
@@ -519,9 +521,12 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
     (sheet.match(/{/g) || []).length + " open, " + (sheet.match(/}/g) || []).length + " close");
   expect("and the chip bar is clipped by its own track, not the page",
     /\.rf-track\{[^}]*position:relative/.test(sheet), (sheet.match(/\.rf-track\{[^}]*\}/) || ["missing"])[0]);
-  expect("the gear strip is the six-slot grid, three across on a phone",
-    /\.rf-armour-set\.rf-kit\{grid-template-columns:repeat\(3,minmax\(0,1fr\)\);?\}/.test(sheet),
-    (sheet.match(/\.rf-armour-set\.rf-kit\{[^}]*\}/g) || ["missing"])[0]);
+  // Issue #28: six slots across at every width, as the approved sheet has them.
+  expect("the gear strip is the six-slot grid at both widths",
+    /\.rf-armour-set\.rf-kit\{grid-template-columns:repeat\(6,minmax\(0,1fr\)\);?\}/.test(sheet) &&
+      /\.rf-armour-set\.rf-kit\{grid-template-columns:repeat\(6,minmax\(0,1fr\)\);?\}/.test(
+        (sheet.match(/@media \(max-width:1023px\)\{[\s\S]*$/) || [""])[0]),
+    (sheet.match(/\.rf-armour-set\.rf-kit\{[^}]*\}/g) || ["missing"]).join(" | "));
   expect("the action box sits directly under the duel",
     !!$(".rf-shell > .rf-duel") && !!$(".rf-shell > .rf-foot") &&
       $(".rf-shell > .rf-duel").nextElementSibling === $(".rf-shell > .rf-foot"),
