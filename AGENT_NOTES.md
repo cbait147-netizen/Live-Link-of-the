@@ -1,6 +1,14 @@
 # Agent notes
 
 ## 2026-12-08
+The live link answered "The city is unreachable right now. The server did not answer." on a phone. Build `ab5153b4`.
+- Reproduced: a save the loader cannot read (tested with `{"player":{"inventory":"not-an-array"}}`) makes `getState()` throw, both at boot and inside the `/api/me` hook. The hook then answers with a rejected promise, the React shell paints that as a dead server, `window.__rift` is never defined, and Retry asks the same broken question. On the deployed build the body read `/ RIFTCITY The city is unreachable right now. The server did not answer. RETRY` with `window.__rift` undefined.
+- Fix: `getState()` catches an unreadable save, drops `riftcity.save.v2` and opens a new city; the `/api/me` branch catches as well and answers 200 with that fresh state; the boot call is guarded so the rest of the script still installs. Same broken save after the fix: `__rift` an object, `/api/me` 200, name empty, $2,500, save rewritten.
+- Workaround that works on the deployed build before this one: `?reset=1` clears the save and opens the name screen. Verified on the live page.
+- A clean page loads and plays at 390x844 and 1280x720 in Chromium, with and without site storage, so the deployment was never the fault: `/api/me` answers JSON from the shim, not from the worker (`site-worker.mjs` only routes `/api/room/*`).
+- Checks: harness 54/54, page 13/13, exchange 72/72, `npm run build` clean (`shim.min.js?v=ab5153b4`).
+
+## 2026-12-08
 Issues #40 and #41, plus the close of #39. Build `23fb00b5`.
 - #40 item 1, the card height on 1280: the cards sat at their content height in a taller grid row. `@media (max-height:860px) and (min-width:900px)` had `.rf-duel{align-content:start}`, so the one implicit row took 318px and left 84px of the row empty under it. The row is now `grid-auto-rows:minmax(min-content,1fr)`, so it fills the duel and still never shrinks below its content. Measured 1280x720: cards 625x390.5 at x10 and x645, 10px of duel padding below them (was 625x318 with 84.5px empty), log 1272x196 at y448.5, action row 1272x63.5 at y648.5. 390x844 unchanged: cards 370x311 stacked, kit cells 33, log y710 below the target card at y700.
 - The prototype's 481 cannot be reached with the action row in the column: 38 head + 481 + 196 log + 63.5 FIGHT/FLEE row is 778.5 in a 720 viewport. Even with every padding zero the ceiling is 422.5. 481 is only possible if the action row is drawn over the log, which is what the prototype does; not done here.

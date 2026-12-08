@@ -5945,7 +5945,20 @@
   }
 
   function getState() {
-    if (!state) state = upgradeState(load() || newGame());
+    if (!state) {
+      try {
+        state = upgradeState(load() || newGame());
+      } catch (err) {
+        // One unreadable save must not take the city down for good. Without
+        // this the game answered /api/me with a throw, the page painted that as
+        // "The server did not answer", and its Retry asked the same question
+        // again: a save from an older build locked the player out for good.
+        if (window.console) console.error("[shim] dropping an unreadable save", err);
+        state = null;
+        try { localStorage.removeItem(SAVE_KEY); } catch (e2) {}
+        state = newGame();
+      }
+    }
     tick(state);
     return state;
   }
@@ -8313,19 +8326,32 @@
       return nativeFetch ? nativeFetch(input, init) : Promise.reject(new Error("no fetch"));
     }
 
-    var s = getState();
-
     if (url.indexOf("/api/me") !== -1) {
       // Shelves refill while the page is open and watching them. Prices do
       // not: they only move on a tick, so a countdown can tick down on the
       // shop screen without the market drifting just because you looked.
-      restockShops(s);
-      restockDests(s);
-      save(s);
-      syncPrices(s);
-      syncShops(s);
-      return Promise.resolve(respond(200, { state: clientState(s), user: { name: s.player.name || "Player", id: "local" } }));
+      //
+      // Never answer with a throw: the page draws a rejected /api/me as a dead
+      // server, and the Retry button only asks again. A fresh city is a better
+      // answer than a locked door.
+      try {
+        var me = getState();
+        restockShops(me);
+        restockDests(me);
+        save(me);
+        syncPrices(me);
+        syncShops(me);
+        return Promise.resolve(respond(200, { state: clientState(me), user: { name: me.player.name || "Player", id: "local" } }));
+      } catch (err) {
+        if (window.console) console.error("[shim] /api/me could not read the save, opening a new city", err);
+        state = null;
+        try { localStorage.removeItem(SAVE_KEY); } catch (e2) {}
+        var fresh = getState();
+        return Promise.resolve(respond(200, { state: clientState(fresh), user: { name: fresh.player.name || "Player", id: "local" } }));
+      }
     }
+
+    var s = getState();
 
     var action = null;
     try {
@@ -8379,8 +8405,14 @@
     }
   } catch (e) {}
 
-  getState();
-  save(state);
+  // The hook above and every screen below install on the way through this file;
+  // a throw here would leave the page with neither, so it is logged and passed.
+  try {
+    getState();
+    save(state);
+  } catch (err) {
+    if (window.console) console.error("[shim] boot", err);
+  }
 
   // Small hook used by the test harness; the UI never reads it.
   window.__rift = {
