@@ -23,6 +23,9 @@ w.matchMedia = w.matchMedia || function () { return { matches: false, addListene
 w.Math.random = LCG(0x1f2e);
 let clock = 1790000000000;
 w.Date.now = () => clock;
+// Issue #39: a logged strike is a second apart on the page. The suite plays the
+// same rows compressed and waits on them, so cadence never decides a check.
+w.__riftRowMs = 40;
 w.eval(fs.readFileSync(path.join(root, "src", "figure.js"), "utf8"));
 w.eval(fs.readFileSync(path.join(root, "shim.js"), "utf8"));
 w.eval(fs.readFileSync(path.join(root, "assets/index-CIV6y_VA.js"), "utf8"));

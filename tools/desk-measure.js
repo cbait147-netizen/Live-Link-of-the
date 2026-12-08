@@ -50,6 +50,13 @@ async function boot(seed) {
   w.scrollTo = () => {};
   w.matchMedia = w.matchMedia || (() => ({ matches: false, addListener() {}, removeListener() {} }));
   w.Math.random = seeded(seed);
+  // Issue #39: the clock is frozen before the page boots, the way
+  // sim/desk-balance.js freezes it. The page keeps an interval that walks the
+  // tape by however much real time passed, so a fifty-second walk used to hand
+  // the seed an unpredictable number of extra steps: one seed, one appetite, two
+  // different books. Frozen, the same seed walks the same tape to the dollar.
+  let clock = 1800000000000;
+  w.Date.now = () => clock;
   w.eval(read("shim.js"));
   w.eval(read("assets/index-CIV6y_VA.js"));
   await new Promise((r) => setTimeout(r, 300));

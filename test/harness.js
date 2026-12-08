@@ -23,6 +23,8 @@ w.Response = w.Response || Response;
 w.fetch = () => Promise.reject(new Error("network disabled in harness"));
 w.scrollTo = () => {};
 w.matchMedia = w.matchMedia || (() => ({ matches: false, addListener() {}, removeListener() {} }));
+// The fight log plays a row a second on the page; the walk compresses it.
+w.__riftRowMs = 40;
 
 function run(file) {
   const code = fs.readFileSync(path.join(root, file), "utf8");

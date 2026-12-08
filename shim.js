@@ -1199,13 +1199,20 @@
     }
   }
 
+  // Issue #39: the book's clock is built on the tape's own step grid, not on the
+  // millisecond the first row happened to be created. A tape that starts at a
+  // step boundary reads the same prices for the same number of steps, so two
+  // runs of one seed over one week stamp the same times and fill the same book.
+  function stockTapeNow() {
+    return Math.floor(Date.now() / STOCK_STEP_MS) * STOCK_STEP_MS;
+  }
   function exchangeOf(s) {
     var x = s.exchange;
-    if (!x) x = s.exchange = { at: Date.now(), divAt: Date.now(), rows: {}, shares: {} };
+    if (!x) x = s.exchange = { at: stockTapeNow(), divAt: stockTapeNow(), rows: {}, shares: {} };
     if (!x.rows) x.rows = {};
     if (!x.shares) x.shares = {};
-    if (!x.at) x.at = Date.now();
-    if (!x.divAt) x.divAt = Date.now();
+    if (!x.at) x.at = stockTapeNow();
+    if (!x.divAt) x.divAt = stockTapeNow();
     if (!x.orders) x.orders = [];
     if (!x.shorts) x.shorts = {};
     if (!x.bot) x.bot = { on: false, step: 0, trades: 0, used: {}, last: null };
@@ -2170,7 +2177,10 @@
       id: uid("ord"), stock: o.stock, type: o.type, qty: Math.floor(o.qty),
       price: Math.round(o.price * 100) / 100, cover: !!o.cover, short: !!o.short,
       by: o.by || "player", group: o.group || "", kind: o.kind || (o.by === "bot" ? "trend" : "order"),
-      plan: o.plan || null, at: Date.now()
+      // Issue #39: an order is stamped by the tape it was placed on, the way a
+      // close already is, so an order's time never disagrees with the fills it
+      // made in a catch-up walk.
+      plan: o.plan || null, at: x.at || stockTapeNow()
     };
     x.orders.push(order);
     if (order.by === "bot" && x.bot) {
@@ -11477,9 +11487,11 @@
       // The CRITICAL stamp is an ink stamp at the foot of the figure, angled,
       // on a translucent paper wash. #26's readable 12px stays; it is not
       // scaled down, so the word still reads on a phone.
-      // Issue #31: the stamp clears the six-slot strip and sits about 35px in
-      // from the card's right edge, where the prototype has it.
-      ".rf-backdrop .rff-stamp{position:absolute;top:auto;left:auto;right:35px;bottom:32px;",
+      // Issue #31/#39: the stamp sits on the log's top-right corner, 7px in from
+      // the figure box's right edge. It used to be 35px in, which put its left
+      // edge at -26px inside an 84px box with overflow:hidden, so the first 26px
+      // were clipped and it read "TICAL". 7px leaves it 2px inside the box.
+      ".rf-backdrop .rff-stamp{position:absolute;top:auto;left:auto;right:7px;bottom:46px;",
       "  z-index:3;display:inline-block;padding:2px 3px 3px;text-align:center;",
       "  font-family:'Archivo',sans-serif;font-weight:800;font-size:11px;line-height:1;",
       "  letter-spacing:.1em;color:#a3201c;background:rgba(236,228,211,.7);",
@@ -11488,6 +11500,10 @@
       "@keyframes rf-slam-club{from{transform:rotate(-7deg) scale(2.1);opacity:0;}",
       "  to{transform:rotate(-7deg) scale(1);opacity:1;}}",
       "@media (min-width:900px){",
+      // Issue #39: on a desk the two cards fill the row and the log spans the
+      // page. The 820px cap kept the phone card centred in a wide window (395px
+      // at 1280x720, a 6.8% growth from 390) where the prototype has 617px.
+      "  .rf-backdrop .rf-shell{max-width:none;}",
       "  .rf-backdrop .rf-duel{grid-template-columns:minmax(0,1fr) minmax(0,1fr);}",
       "  .rf-backdrop .rf-vsbar{display:none;}",
       "}",
@@ -11509,6 +11525,18 @@
       // Issue #28: a stacked pair on a phone is two sheets of their own height
       // on a desk that scrolls, not two halves of one screen, so the second
       // sheet and its six-slot strip cannot be clipped by the first.
+      // Issue #39: the page itself is the scroller on a phone. The shell used to
+      // be a 100dvh column whose duel scrolled inside a 229px window, which put
+      // the log over the target card's kit strip (log y617, strip y658 to y692):
+      // the strip was behind the paper and needed a scroll to be seen at all.
+      // Laid out in flow, the log starts below the target card.
+      "  .rf-backdrop .rf-shell{height:auto;min-height:100dvh;}",
+      "  .rf-backdrop .rf-shell .rf-duel{flex:0 0 auto;overflow:visible;}",
+      // The page is the scroller, so the strip it reserves for a classic
+      // scrollbar would take ten pixels off the card (370 -> 360). A phone's own
+      // scrolling leaves no strip at all, so the sheet keeps the width it had.
+      "  .rf-backdrop{scrollbar-width:none;}",
+      "  .rf-backdrop::-webkit-scrollbar{display:none;}",
       "  .rf-backdrop .rf-duel{grid-auto-rows:min-content;align-content:start;}",
       "  .rf-backdrop .rf-board > .rf-figbox{min-height:0;}",
       "  .rf-backdrop .rf-armour-set.rf-kit{grid-template-columns:repeat(6,minmax(0,1fr));}",
@@ -12238,6 +12266,17 @@
     if (box.classList) box.classList.toggle("is-low", capped / Math.max(1, max) <= 0.34);
   }
 
+  // Issue #39: the prototype lands a strike about every 1.1s (nine of them, from
+  // 1200ms to 10300ms), so a row is a second of reading and not a tenth of one.
+  // The harness plays the same rows compressed through window.__riftRowMs: it
+  // waits on the rows arriving, never on the clock, so the speed it plays at
+  // cannot change what it checks. The shipped value is the prototype's.
+  var ROW_MS = 1100;
+  function rowGap() {
+    var fast = Number(window.__riftRowMs);
+    return fast > 0 ? fast : ROW_MS;
+  }
+
   function playLines(lines, trace, view, done) {
     var list = el(".rf-rows", shell), i = 0;
     if (!list) { done(); return; }
@@ -12252,7 +12291,7 @@
       }
       row(list, line, ((Date.now() - startedAt) / 1000).toFixed(1) + "s", /^You /.test(line) ? "you" : "them");
       hitOn(line);
-      timer = setTimeout(step, 90);
+      timer = setTimeout(step, rowGap());
     })();
   }
 
