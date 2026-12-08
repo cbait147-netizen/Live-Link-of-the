@@ -1018,7 +1018,7 @@
   // waits on the same run.
   var STOCK_CATCHUP = 7 * DAY / STOCK_STEP_MS;
   var STOCK_CATCHUP_SYNC = 2 * HOUR / STOCK_STEP_MS;   // up to two hours walks at once
-  var STOCK_CATCHUP_SLICE = 12;                        // milliseconds of tape per batch
+  var STOCK_CATCHUP_SLICE_STEPS = 10000;               // steps per batch: a fixed rate, not a race against a stopwatch
   var STOCK_HISTORY = 90;         // steps kept for the chart
   // The drifts and volatilities below were tuned for a ten-minute window. Each
   // step scales that drift down to its own length, takes a matching slice of
@@ -1203,8 +1203,11 @@
   // millisecond the first row happened to be created. A tape that starts at a
   // step boundary reads the same prices for the same number of steps, so two
   // runs of one seed over one week stamp the same times and fill the same book.
+  // Issue #40: it also starts at the beginning of a tape day. A book that opened
+  // at 14:07 landed its dividends on a different step in every run, and that
+  // alone moved the desk's equity and every trade sized off it.
   function stockTapeNow() {
-    return Math.floor(Date.now() / STOCK_STEP_MS) * STOCK_STEP_MS;
+    return Math.floor(Date.now() / DAY) * DAY;
   }
   function exchangeOf(s) {
     var x = s.exchange;
@@ -1213,6 +1216,10 @@
     if (!x.shares) x.shares = {};
     if (!x.at) x.at = stockTapeNow();
     if (!x.divAt) x.divAt = stockTapeNow();
+    // When the save was last looked at on the wall clock. This is the only
+    // wall-clock question the tape asks (issue #40); everything the book does is
+    // stamped on `x.at`.
+    if (!(x.seen > 0)) x.seen = Date.now();
     if (!x.orders) x.orders = [];
     if (!x.shorts) x.shorts = {};
     if (!x.bot) x.bot = { on: false, step: 0, trades: 0, used: {}, last: null };
@@ -1555,14 +1562,15 @@
   }
 
   // A week away is walked a slice at a time, never in one blocking loop: a slice
-  // takes a few milliseconds of tape, saves what it has walked, and hands the
-  // page back so it keeps painting and taking taps on a phone. A request that
-  // lands mid-catch-up waits on the same run rather than walking the tape twice.
+  // walks a fixed ten thousand steps, saves what it has walked, and hands the
+  // page back so it keeps painting and taking taps on a phone. Issue #40: the
+  // slice used to stop at a stopwatch, so the same seven days took four seconds
+  // on one run and ninety-five on the next. A request that lands mid-catch-up
+  // waits on the same run rather than walking the tape twice.
   function exchangeCatchUp(s, x) {
     if (x.catchJob) return x.catchJob;
     x.catchJob = new Promise(function (resolve) {
       function slice() {
-        var began = (window.performance && window.performance.now) ? window.performance.now() : Date.now();
         var walked = 0;
         while (x.catchLeft > 0) {
           x.at += STOCK_STEP_MS;
@@ -1570,9 +1578,7 @@
           x.catchLeft--;
           walked++;
           if ((x.steps % 6000) === 0) save(s);
-          if (walked >= 4000) break;
-          var t = (window.performance && window.performance.now) ? window.performance.now() : Date.now();
-          if (t - began >= STOCK_CATCHUP_SLICE) break;
+          if (walked >= STOCK_CATCHUP_SLICE_STEPS) break;
         }
         if (x.catchLeft > 0) { setTimeout(slice, 0); return; }
         x.catchJob = null;
@@ -1588,34 +1594,38 @@
   // Prices only move as time does. A player who has been away a week is caught
   // up a step at a time, capped at that week, and then the day's dividends are
   // paid on whatever shares are still held.
+  //
+  // Issue #40: how long the player was gone is a wall-clock question asked once,
+  // against `x.seen`, the last moment the save was looked at. The tape's own
+  // position (`x.at`) is only ever moved by steps walked. It used to be read off
+  // `x.at` itself, so pinning the tape to a date was impossible: the first tick
+  // walked it straight back to now, and two runs of one seed could not be
+  // compared because their tapes started on two different days.
   function exchangeTick(s, now) {
     var x = exchangeOf(s);
     now = now || Date.now();
     if (x.catchJob) {
-      return x.catchJob.then(function () { return exchangeAfter(s, x, now); });
+      return x.catchJob.then(function () { return exchangeAfter(s, x); });
     }
-    var steps = Math.floor((now - x.at) / STOCK_STEP_MS);
-    if (steps > STOCK_CATCHUP) {
-      steps = STOCK_CATCHUP;
-      x.at = now - STOCK_CATCHUP * STOCK_STEP_MS;
-    }
-    if (!(steps > 0)) return exchangeAfter(s, x, now);
+    if (x.seen > now) x.seen = now;
+    var steps = Math.floor((now - x.seen) / STOCK_STEP_MS);
+    x.seen = now;
+    if (steps > STOCK_CATCHUP) steps = STOCK_CATCHUP;
+    if (!(steps > 0)) return exchangeAfter(s, x);
     if (steps <= STOCK_CATCHUP_SYNC) {
       stockWalk(s, x, steps);
-      x.at = Math.max(x.at, now - STOCK_STEP_MS);
-      return exchangeAfter(s, x, now);
+      return exchangeAfter(s, x);
     }
     x.catchTotal = steps;
     x.catchLeft = steps;
-    return exchangeCatchUp(s, x).then(function () {
-      x.at = Math.max(x.at, now - STOCK_STEP_MS);
-      return exchangeAfter(s, x, now);
-    });
+    return exchangeCatchUp(s, x).then(function () { return exchangeAfter(s, x); });
   }
 
-  // The day's dividends, once the tape has caught up.
-  function exchangeAfter(s, x, now) {
-    var days = Math.floor((now - x.divAt) / DAY);
+  // The day's dividends, once the tape has caught up. They fall on the tape's
+  // own day boundaries (issue #40), not on the wall clock's, so a week of steps
+  // pays the same seven days whenever it is walked.
+  function exchangeAfter(s, x) {
+    var days = Math.floor((x.at - x.divAt) / DAY);
     if (days <= 0) return;
     x.divAt += days * DAY;
     if (days > 30) days = 30;
@@ -2346,7 +2356,7 @@
       worst: roc.slice(-2).map(function (r) { return r.id; }),
       mktRoc: mktRoc,
       yieldRank: yieldRank,
-      divIn: (x.divAt + DAY) - now,
+      divIn: (x.divAt + DAY) - x.at,
       pair: null,
       pairZ: 0,
       tide: {}
@@ -11003,7 +11013,12 @@
       "@media (max-height:860px) and (min-width:900px){",
       "  .rf-backdrop{overflow:hidden;}",
       "  .rf-shell{height:100%;display:flex;flex-direction:column;min-height:0;}",
-      "  .rf-duel{flex:1 1 auto;min-height:0;overflow:auto;align-content:start;",
+      // Issue #40: on a short desk the cards sat at their content height, 318px
+      // at 1280x720, with the rest of the row left empty. The row now fills what
+      // the shell gives it and never shrinks below its own content, so the pair
+      // reads at the prototype's height and a shorter window still scrolls.
+      "  .rf-duel{flex:1 1 auto;min-height:0;overflow:auto;",
+      "    grid-auto-rows:minmax(min-content,1fr);",
       "    box-shadow:inset 0 -16px 16px -12px rgba(11,13,18,.95);}",
       "  .rf-side{overflow:visible;}",
       "  .rf-namebar{position:sticky;top:0;z-index:3;}",
