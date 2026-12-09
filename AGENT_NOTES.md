@@ -1,6 +1,14 @@
 # Agent notes
 
 ## 2026-12-09
+Issue #45 reopened, the two items the owner left on the build. Build `1626f704`.
+- 1280 fight layout: the cards are the prototype's size now. Measured on the published build at 1280x720: cards 619x481 at x14 and x647, gutter 14, extents x14 to x1266, log 1252 wide at x14, action row 1252 wide at y642.5 top, backdrop `scrollHeight` 720 with no scroll. Cards are a 481px floor from 900 up, a 14px gutter and 14px of page margin; the log gives back the room (88px on a screen 860 or shorter, 146/196 above). At 390 nothing moved: cards 370x311 at y48 and y389, log 378 at y710.
+- Stamps: the approved six, each on a real action. BUSTED stays as it was (jail). HOSPITALIZED fires on the hospital event, LEVEL UP on a level event, PAID on a successful crime, PROFIT on an exchange sale or cover whose history row has `pl > 0` and on an industry day with `net > 0`, WON on a fight win with the strip's verdict hidden while the stamp is up. The green words use `--ledger` with the arrest stamp's position, type and motion; HOSPITALIZED and LEVEL UP take 0.06em.
+- Measured at 390x844 on the published build: HOSPITALIZED 346x106, PROFIT 217x88, PAID 157x79, LEVEL UP 244x92, WON 155x79, green `rgb(44, 74, 55)`, 4px border, 35.1px type. Real events: a lost fight slammed HOSPITALIZED at y267.7; a won fight queued LEVEL UP then WON; a successful shoplifting slammed PAID. WON on the strip is centred on the verdict and held 16px inside the screen (measured x6.3 to 173.9, y755.8 to 841.3), verdict hidden then restored.
+- The stamp sheet is its own style element (`#rf-slam-css`), because a stamp on Crimes or Bank lands before any fight has installed the fight stylesheet.
+- Checks: fight 233/233, precinct 30/30, theme-guard 18/18, `npm run build` clean (`shim.min.js?v=1626f704`). Left open for the owner to test on the published build.
+
+## 2026-12-09
 Issue #45, the owner's call on the end of a fight. Build `0561685f`.
 - FIGHT AGAIN is gone from the result strip. The strip now carries one button, `Close`, whose only job is to shut the fight screen and leave the player on the page they found the target on. The `[data-rf="again"]` button, its handler, the `.rf-strip-note` under the strip that #44 added with it, and the `.rf-again` / `.rf-strip-note` rules went with it. A second fight is started from the target's ATTACK row again.
 - Measured on the published build at 390x844, after a GOT AWAY result: the strip holds exactly one button, `close:Close`, with no `[data-rf="again"]` and no note; the strip sits 787 to 844 at `scrollTop` 0, in the screen. The press removed `.rf-backdrop` and the page under it was Fight Club with its 4 ATTACK rows.

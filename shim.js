@@ -4458,8 +4458,13 @@
   function giveItem(s, id, qty) { addItem(s.player.inventory, id, qty || 1); }
 
   function logEvent(s, kind, text) {
-    s.events.unshift({ id: uid("e"), kind: kind, text: text, at: Date.now() });
+    var ev = { id: uid("e"), kind: kind, text: text, at: Date.now() };
+    s.events.unshift(ev);
     if (s.events.length > 120) s.events.length = 120;
+    // Issue #34: the stamps are driven by the events the game actually wrote,
+    // so a stamp can only land on something that happened. The subscriber is
+    // optional and never breaks a real action.
+    if (window.__riftEvent) { try { window.__riftEvent(ev); } catch (e) {} }
   }
   function addNews(s, headline, body) {
     s.news.unshift({ id: uid("n"), headline: headline, body: body, at: Date.now() });
@@ -11578,9 +11583,20 @@
       // Issue #39: on a desk the two cards fill the row and the log spans the
       // page. The 820px cap kept the phone card centred in a wide window (395px
       // at 1280x720, a 6.8% growth from 390) where the prototype has 617px.
+      // Issue #45: the desk card is the prototype's size, 481 tall with a 14px
+      // gutter and 14px of page margin, and the log runs the same width. The
+      // phone layout below 900 is untouched.
       "  .rf-backdrop .rf-shell{max-width:none;}",
-      "  .rf-backdrop .rf-duel{grid-template-columns:minmax(0,1fr) minmax(0,1fr);}",
+      "  .rf-backdrop .rf-duel{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;",
+      "    padding:14px;grid-auto-rows:minmax(481px,auto);align-content:start;}",
+      "  .rf-backdrop .rf-shell .rf-duel{min-height:509px;}",
+      "  .rf-backdrop .rf-shell .rf-foot{padding:0 14px 14px;}",
       "  .rf-backdrop .rf-vsbar{display:none;}",
+      "}",
+      // A taller desk has room to grow the pair past the 481 floor, the way it
+      // did before, so the cards still fill the page instead of leaving a gap.
+      "@media (min-height:861px) and (min-width:900px){",
+      "  .rf-backdrop .rf-duel{align-content:stretch;}",
       "}",
       "@media (min-width:1280px){",
       "  .rf-backdrop .rf-log{height:196px;}",
@@ -11619,7 +11635,10 @@
       "@media (max-height:860px) and (min-width:900px){",
       "  .rf-backdrop .rf-body .rf-board{grid-template-columns:84px minmax(0,1fr);}",
       "  .rf-backdrop .rf-board > .rf-figbox{min-height:0;}",
-      "}"
+      // Issue #45: the 481 card and the action row must share one 720 screen,
+      // so the log gives back the height the card takes.
+      "  .rf-backdrop .rf-log{height:88px;}",
+      "}",
     ].join("\n");
     document.head.appendChild(s);
   }
@@ -12623,6 +12642,15 @@
       close();
     }, true);
     shellPage.appendChild(wrap);
+    // Issue #34: a won fight slams WON into the verdict's own slot, because a
+    // stamp at the screen's centre would paint under the result or stack a
+    // second WON on top of the first.
+    if (result.win) {
+      var shown = box.querySelector(".rf-verdict");
+      if (shown && window.__rift && window.__rift.slamWord) {
+        window.__rift.slamWord("WON", "win", shown);
+      }
+    }
     // Issue #44: the call panel is dead once the strip is up, and it is what
     // pushed the energy line against the strip at the foot of a phone.
     if (shell) shell.classList.add("is-over");
@@ -14521,13 +14549,15 @@
     card.appendChild(wrap);
   }
 
-  function flash() {
+  function flash(color) {
     var el = document.getElementById("rf-flash");
     if (!el) {
       el = document.createElement("div");
       el.id = "rf-flash";
       document.body.appendChild(el);
     }
+    // Issue #34: a green stamp flashes green, and the arrest keeps the red.
+    el.style.background = color || "";
     el.classList.remove("on");
     void el.offsetWidth;
     el.classList.add("on");
@@ -14568,6 +14598,108 @@
     var until = p.jailUntil || 0;
     if (until > Date.now() && until > lastJail) busted();
     lastJail = until;
+  }
+
+  // ---- Issue #34: one stamp per real action -------------------------------
+  // The same treatment as the arrest stamp, with the ledger green for a win.
+  // The game's own events drive four of them; the industry settlement writes
+  // no event, so its day book is read instead. A queue keeps two stamps from
+  // landing on top of each other when one action pays twice.
+  var SLAM_QUEUE = [], slamming = false;
+  // The stamps land on any screen, not only in a fight, so their sheet is its
+  // own: the fight stylesheet is not installed until a fight opens.
+  function slamCss() {
+    if (document.getElementById("rf-slam-css")) return;
+    var s = document.createElement("style");
+    s.id = "rf-slam-css";
+    s.textContent = [
+      ".rf-slam{position:fixed;top:38%;left:50%;z-index:10;pointer-events:none;",
+      "  white-space:nowrap;transform:translate(-50%,-50%) rotate(-8deg);padding:8px 18px;",
+      "  font-family:var(--font-form);font-weight:800;line-height:1;",
+      "  font-size:clamp(26px,9vw,54px);letter-spacing:.14em;color:var(--ledger);",
+      "  border:4px solid var(--ledger);opacity:0;}",
+      ".rf-slam.is-long{letter-spacing:.06em;}",
+      ".rf-slam.is-anchored{top:0;left:0;z-index:11;}",
+      ".rf-slam.on{animation:rf-busted 1500ms ease-out both;}",
+      "body.rf-slam-shake{animation:rf-shake 320ms ease-in-out;}"
+    ].join("\n");
+    document.head.appendChild(s);
+  }
+  function slamWord(word, tone, anchor) {
+    slamCss();
+    SLAM_QUEUE.push({ word: word, tone: tone || "win", anchor: anchor || null });
+    if (!slamming) nextSlam();
+  }
+  function nextSlam() {
+    var job = SLAM_QUEUE.shift();
+    if (!job || !document.body) { slamming = false; return; }
+    slamming = true;
+    var box = document.querySelector(".rf-backdrop") || document.body;
+    var el = document.createElement("div");
+    el.className = "rf-slam" + (/HOSPITALIZED|LEVEL UP/.test(job.word) ? " is-long" : "");
+    el.setAttribute("aria-hidden", "true");
+    el.textContent = job.word;
+    if (job.anchor) el.classList.add("is-anchored");
+    box.appendChild(el);
+    if (job.anchor) {
+      // Centred on the verdict, then held inside the screen: on a phone the
+      // verdict sits at the strip's left edge and a 155px stamp there is half
+      // off the screen.
+      var r = job.anchor.getBoundingClientRect();
+      var cw = el.offsetWidth, ch = el.offsetHeight;
+      var cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+      cx = Math.min(Math.max(cx, cw / 2 + 16), window.innerWidth - cw / 2 - 16);
+      cy = Math.min(Math.max(cy, ch / 2 + 16), window.innerHeight - ch / 2 - 16);
+      el.style.left = cx + "px";
+      el.style.top = cy + "px";
+      job.anchor.style.visibility = "hidden";
+    }
+    flash(job.tone === "loss" ? "#a3201c" : "var(--ledger)");
+    var body = document.body;
+    body.classList.remove("rf-slam-shake");
+    void body.offsetWidth;
+    body.classList.add("rf-slam-shake");
+    void el.offsetWidth;
+    el.classList.add("on");
+    setTimeout(function () {
+      if (job.anchor) job.anchor.style.visibility = "";
+      if (el.parentNode) el.parentNode.removeChild(el);
+      body.classList.remove("rf-slam-shake");
+      setTimeout(nextSlam, 120);
+    }, 1600);
+  }
+
+  // The events the game writes. The text is the game's own, so a stamp can only
+  // land on an action that really happened.
+  function onRiftEvent(ev) {
+    var t = (ev && ev.text) || "";
+    if (/^You reached level \d+\./.test(t) || /^Level \d+ granted\./.test(t)) {
+      slamWord("LEVEL UP");
+      return;
+    }
+    if (/ Hospital for /.test(t)) { slamWord("HOSPITALIZED"); return; }
+    if (/ paid \$[\d,]+ and \d+ XP\. Bust \+/.test(t)) { slamWord("PAID"); return; }
+    if (/^Exchange: (sold|covered) /.test(t)) {
+      var s = st(), x = s && s.exchange, h = x && x.history && x.history[0];
+      if (h && h.pl > 0) slamWord("PROFIT");
+    }
+  }
+  window.__riftEvent = onRiftEvent;
+  if (window.__rift) window.__rift.slamWord = slamWord;
+
+  var seenDays = {};
+  function watchIndustry() {
+    var s = st(), ind = s && s.industry, list = (ind && ind.companies) || [], i;
+    for (i = 0; i < list.length; i++) {
+      var c = list[i], h = c.history && c.history[0];
+      if (!c.id || !h) continue;
+      // The first sight of a company only records its day book; a stamp lands
+      // on the next day it settles with money in.
+      if (!(c.id in seenDays)) { seenDays[c.id] = h.at; continue; }
+      if (seenDays[c.id] === h.at) continue;
+      seenDays[c.id] = h.at;
+      if (h.net > 0) slamWord("PROFIT");
+    }
   }
 
   var TURN_MS = 720;
@@ -14736,7 +14868,7 @@
   function start() {
     paint();
     watchJail();
-    setInterval(function () { paint(); watchJail(); }, 1200);
+    setInterval(function () { paint(); watchJail(); watchIndustry(); }, 1200);
     if (window.MutationObserver) {
       var queued = false;
       new window.MutationObserver(function () {
