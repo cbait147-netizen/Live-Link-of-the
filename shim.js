@@ -11264,8 +11264,6 @@
       ".rf-outcome.is-bad .rf-verdict{color:#ff8d78;}",
       ".rf-backdrop .rf-outcome-acts{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px;}",
       ".rf-backdrop .rf-outcome-acts .btn{width:100%;}",
-      ".rf-backdrop .rf-again{background:#171a21;color:#e8b26a;border:1px solid #3a3f4b;font-weight:700;",
-      "  letter-spacing:.06em;}",
       "@media (max-width:1023px){",
       "  .rf-backdrop .rf-duel{grid-template-columns:minmax(0,1fr);gap:0;}",
       "  .rf-backdrop .rf-vsbar{width:100%;padding:6px 0;}",
@@ -11546,15 +11544,11 @@
       ".rf-backdrop .rf-strip-acts .btn{width:auto;padding:3px 7px;border:1.5px solid #1a1714;",
       "  border-radius:0;background:none;box-shadow:none;color:#1a1714;font-family:'Archivo',sans-serif;",
       "  font-weight:800;font-size:9px;letter-spacing:.1em;text-transform:uppercase;}",
-      ".rf-backdrop .rf-strip-acts .rf-again{background:#a3201c;border-color:#a3201c;color:#f7eedb;}",
       // Issue #44: once the strip is up the fight is over, so the call panel
       // under it is a dead control that only squeezed the energy line against
-      // the strip at the foot of a phone. The strip carries Close and Fight
-      // again, so the panel goes.
+      // the strip at the foot of a phone. The strip carries Close, so the panel
+      // goes.
       ".rf-backdrop .rf-shell.is-over .rf-call{display:none;}",
-      ".rf-backdrop .rf-strip-note{margin:4px 0 0;padding:3px 8px;border:1.5px solid #a3201c;",
-      "  background:rgba(163,32,28,.07);color:#e8b4b0;font-family:'Courier Prime',monospace;",
-      "  font-size:10px;letter-spacing:.02em;}",
       // Issue #28: the approved sheet ends the log with the entry rows. The line
       // stays in the DOM, where the tests and the screen reader read it, but it
       // is not printed on the paper.
@@ -12603,25 +12597,18 @@
     wrap.className = "rf-result";
     var box = document.createElement("div");
     box.className = "rf-outcome" + (result.win || result.fled || result.escaped ? "" : " is-bad");
-    // Issue #31: the verdict, the figures and FIGHT AGAIN on one line at the
-    // foot of the page, with the log still readable above it. Close stays beside
-    // Fight again so the strip always has its own way out.
+    // Issue #45: the strip carries one button, Close. The owner cut FIGHT
+    // AGAIN: a second fight is started from the target row again, so the only
+    // way out of a finished fight is the one that shuts the screen and leaves
+    // the player on the page they found the target on.
     box.innerHTML = '<strong class="rf-verdict">' +
       (result.win ? "WON!" : result.fled ? "ESCAPED" : result.escaped ? "GOT AWAY" : "LOST") +
       "</strong>" +
       '<span class="rf-strip-line">' + esc(line.join(" | ")) + "</span>" +
       '<span class="rf-strip-acts">' +
-        '<button class="btn rf-again" type="button" data-rf="again">Fight again</button>' +
         '<button class="btn" type="button" data-rf="close">Close</button>' +
       "</span>";
     wrap.appendChild(box);
-    // Issue #44: FIGHT AGAIN used to reopen the screen whatever the state said,
-    // so a player in hospital got a fresh fight whose button was already dead.
-    // This line is where the strip says why instead.
-    var note = document.createElement("p");
-    note.className = "rf-strip-note";
-    note.hidden = true;
-    wrap.appendChild(note);
     // The card owns its own exit. Dismissal used to hang on the single
     // delegated handler on the backdrop, which reads the fight's transient
     // phase first: a click that landed while the phase still read "live" sent
@@ -12629,22 +12616,6 @@
     // put with every button behind it unreachable. Now the button removes the
     // card and the screen itself, whatever the phase says.
     wrap.addEventListener("click", function (e) {
-      var again = e.target && e.target.closest ? e.target.closest('[data-rf="again"]') : null;
-      if (again) {
-        e.preventDefault();
-        e.stopPropagation();
-        var next = openedId, api = fightApi(), p = next && api && api.preview ? api.preview(next) : null;
-        // Issue #44: a fight that cannot start is not opened. The strip keeps
-        // the result and prints the reason the next one cannot begin.
-        if (!p || !p.ready) {
-          note.textContent = (p && p.reason) || "You cannot fight again yet.";
-          note.hidden = false;
-          return;
-        }
-        close();
-        open(next);
-        return;
-      }
       var b = e.target && e.target.closest ? e.target.closest('[data-rf="close"]') : null;
       if (!b) return;
       e.preventDefault();

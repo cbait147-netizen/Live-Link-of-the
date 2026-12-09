@@ -221,9 +221,12 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   // A target who runs leaves no win and no loss behind, which is an outcome too.
   expect("the outcome is reported", !!$(".rf-outcome") && /WON|LOST|GOT AWAY|ESCAPED/.test(text($(".rf-outcome"))),
     text($(".rf-outcome")).slice(0, 60));
-  expect("and the card offers another fight against the same target",
-    !!$('.rf-outcome [data-rf="again"]') && /Fight again/.test(text($('.rf-outcome [data-rf="again"]'))),
-    text($('.rf-outcome [data-rf="again"]') || w.document.createElement("div")));
+  // Issue #45: FIGHT AGAIN is gone; the strip carries one button, Close.
+  expect("and the strip carries one button, Close, and no Fight again",
+    !$('.rf-outcome [data-rf="again"]') &&
+      $$('.rf-outcome button').length === 1 &&
+      text($('.rf-outcome [data-rf="close"]')) === "Close",
+    $$('.rf-outcome button').map((b) => text(b)).join(" | "));
   expect("the button becomes Close", text($('.rf-shell [data-rf="close"][class*="btn"]')) === "Close",
     text($('.rf-shell [data-rf="close"][class*="btn"]')) + " / " + $$(".rf-shell [data-rf]").map((b) => b.getAttribute("data-rf") + ":" + text(b)).join(" | "));
   expect("no lane stays clickable once the fight is over",
