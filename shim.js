@@ -5934,6 +5934,7 @@
     // Daily payday: saves from before it have no wage pool or payday timer.
     if (typeof s.player.wagesOwed !== "number") s.player.wagesOwed = 0;
     if (typeof s.player.payAt !== "number") s.player.payAt = 0;
+    if (typeof s.player.shiftAt !== "number") s.player.shiftAt = 0;
     seedWard(s, 2);
     restockDests(s);
     if (!s.deeds) s.deeds = [];
@@ -6564,6 +6565,7 @@
     industryFound: function (s, a) {
       var blocked = busy(s);
       if (blocked) fail(blocked);
+      if (s.player.job) fail("You have a job. Quit it before you found a company.");
       var sec = industrySector(a.sector);
       if (!sec) fail("No such sector.");
       if (s.player.level < sec.level) fail(sec.name + " needs level " + sec.level + ". You are level " + s.player.level + ".");
@@ -6951,8 +6953,9 @@
         s.player.xp += xp;
         s.player.stats.crimeWins += 1;
         var bust = bustEarn(s, crime);
-        logEvent(s, "money", crime.name + " paid " + fmt(cash + cut) + " and " + xp + " XP. Bust +" + bust.pay +
-          (bust.up ? ". Skill up, " : ". ") + bustProgress(s) + ".");
+        // Issue #46: the event stops at what the job paid and the XP it gave.
+        // The bust points still climb; the skill screen is where they show.
+        logEvent(s, "money", crime.name + " paid " + fmt(cash + cut) + " and " + xp + " XP.");
         if (cut > 0) logEvent(s, "money", "The fence took " + fmt(cut) + " off the top.");
         var drop = null;
         if (Math.random() < 0.18) {
@@ -7343,12 +7346,20 @@
       if (b) fail(b);
       if (!s.player.job) fail("You do not have a job.");
       if (s.player.jobPoints < 1) fail("No job points left. They come back over time.");
+      // Issue #46: a job and a company are mutually exclusive, and a shift is a
+      // day's work - one a game day, paid at the payday the first one set.
+      if (industryOf(s).companies.length) fail("You run a company. Sell it before you take a shift.");
+      var shiftLeft = (s.player.shiftAt || 0) + 24 * HOUR - Date.now();
+      if (s.player.shiftAt && shiftLeft > 0) {
+        fail("One shift a day. The next one starts in " + Math.ceil(shiftLeft / HOUR) + "h.");
+      }
       var def = null;
       for (var i = 0; i < JOBS.length; i++) if (JOBS[i].id === s.player.job.id) def = JOBS[i];
       if (!def) fail("Unknown job.");
       var rank = def.ranks[s.player.job.rank] || def.ranks[0];
       var pay = Math.round(rank.pay * JOB_PAY_SCALE * (1 + bonus(s, "work")));
       // Wages are banked and paid out once a day, not handed over per shift.
+      s.player.shiftAt = Date.now();
       s.player.wagesOwed = (s.player.wagesOwed || 0) + pay;
       if (!s.player.payAt) s.player.payAt = Date.now() + 24 * HOUR;
       s.player.jobPoints -= 1;
@@ -7380,6 +7391,7 @@
       var def = null;
       for (var i = 0; i < JOBS.length; i++) if (JOBS[i].id === a.id) def = JOBS[i];
       if (!def) fail("Unknown job.");
+      if (industryOf(s).companies.length) fail("You run a company. Sell it before you take a job.");
       if (s.player.level < def.req) fail("You need level " + def.req + ".");
       if (s.player.jobCooldownUntil > Date.now()) {
         var hours = Math.ceil((s.player.jobCooldownUntil - Date.now()) / HOUR);
@@ -8206,11 +8218,12 @@
     bankWithdraw: function (s, a) {
       bankMoveGate(s);
       var b = bankOf(s);
-      var amount = a.all ? Math.floor(b.balance) : Math.floor(a.amount || 0);
+      // Issue #46: WITHDRAW ALL takes the cents too, so nothing is left behind.
+      var amount = a.all ? b.balance : Math.floor(a.amount || 0);
       if (!(amount > 0)) fail(a.all ? "There is nothing in the account to take out." : "Enter an amount to withdraw.");
       if (b.balance < amount) fail("Your current account holds " + fmt(b.balance) + ".");
-      b.balance = Math.round((b.balance - amount) * 100) / 100;
-      s.player.cash += amount;
+      b.balance = a.all ? 0 : Math.round((b.balance - amount) * 100) / 100;
+      s.player.cash = Math.round((s.player.cash + amount) * 100) / 100;
       bankTx(s, "out", a.all ? "Withdraw all" : "Cash withdrawal", -amount);
       logEvent(s, "money", "Withdrew " + fmt(amount) + " from Rift City Mutual.");
       return { cash: s.player.cash };
@@ -8456,6 +8469,35 @@
     // sells for cash, the shares at the tape, the bank and its deposits at
     // their full maturity payout, less what is still owed.
     netWorth: function () { return netWorth(state); },
+    // Issue #46: the Job Centre prints the wage the engine really pays, and the
+    // row knows when the next shift is due.
+    jobPay: function () {
+      var p = state && state.player, def = null, i;
+      if (!p || !p.job) return 0;
+      for (i = 0; i < JOBS.length; i++) if (JOBS[i].id === p.job.id) def = JOBS[i];
+      if (!def) return 0;
+      var rank = def.ranks[p.job.rank] || def.ranks[0];
+      return Math.round(rank.pay * JOB_PAY_SCALE * (1 + bonus(state, "work")));
+    },
+    shiftInMs: function () {
+      var p = state && state.player;
+      return p && p.shiftAt ? Math.max(0, p.shiftAt + 24 * HOUR - Date.now()) : 0;
+    },
+    // The market cards carry their own Buy button, so the pass needs the item
+    // behind a card's printed name and the one call the dialog makes.
+    itemIndex: function () {
+      var out = {}, id;
+      for (id in ITEMS) if (ITEMS[id]) out[String(ITEMS[id].name).toLowerCase()] = id;
+      return out;
+    },
+    buyItem: function (id, shop) {
+      var body = { action: "buy", id: id, qty: 1, source: "shop" };
+      if (shop) body.shop = shop;
+      return window.fetch("/api/action", {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify(body)
+      }).then(function (r) { return r.json(); });
+    },
     hospitalMs: function (taken) { return hospitalMs(taken); },
     industry: {
       list: INDUSTRY_SECTORS,
@@ -12558,8 +12600,21 @@
   }
 
   /* The bars land on the totals the round ended with, whatever the log skipped. */
+  // Issue #46: the call panel printed the energy the fight opened with, so the
+  // line disagreed with the header after the first swing. It is painted from
+  // the player's own figure every time the view lands.
+  function paintEnergy() {
+    var b = el(".rf-costline b", shell);
+    if (!b) return;
+    var r = window.__rift, s = r && r.state;
+    if (!s || !s.player) return;
+    var max = preview && preview.me ? preview.me.maxEnergy : 0;
+    b.textContent = num(Math.max(0, Math.round(s.player.energy))) + " / " + num(max);
+  }
+
   function settleView(view) {
     live = view;
+    paintEnergy();
     life("me", view.hp, view.maxHp);
     life("them", view.theirHp, view.theirMaxHp);
     paintTally(view);
@@ -12811,6 +12866,9 @@
     var list = document.getElementById("rift-ward-list");
     if (!list) return;
     var rows = patients(), html = "", cd = cooldown(), i, mine = myStay();
+    // Issue #46: a player in a bed cannot work the ward, so their own stay
+    // shuts every Revive button instead of letting the press bounce.
+    var locked = mine > 0;
     var box = panel();
     if (box) box.style.display = rows.length || mine ? "" : "none";
     if (mine) {
@@ -12828,9 +12886,11 @@
         ' <span class="small muted">Level ' + esc(rows[i].level) + '</span></div>' +
         '<div class="row-meta"><span>Out in ' + esc(span(rows[i].left)) + '</span></div>' +
         '</div><div class="row-side">' +
-        (cd > 0
-          ? '<button class="btn btn-primary btn-sm" type="button" disabled>Cooling ' + esc(clock(cd)) + '</button>'
-          : '<button class="btn btn-primary btn-sm" type="button" data-revive="' + esc(rows[i].id) + '">Revive</button>') +
+        (locked
+          ? '<button class="btn btn-primary btn-sm" type="button" disabled title="You are in hospital.">Revive</button>'
+          : cd > 0
+            ? '<button class="btn btn-primary btn-sm" type="button" disabled>Cooling ' + esc(clock(cd)) + '</button>'
+            : '<button class="btn btn-primary btn-sm" type="button" data-revive="' + esc(rows[i].id) + '">Revive</button>') +
         '</div></div>';
     }
     list.innerHTML = html;
@@ -13326,7 +13386,9 @@
       el.style.display = "none";
       var note = document.createElement("span");
       note.className = "rift-comfort";
-      note.textContent = "Comfort " + t.replace(/^Happiness\s+/, "") + " · happiness cap " + ceiling;
+      // Issue #46: each listing shows its own comfort and nothing else; the
+      // one cap is printed once, on the band above the list.
+      note.textContent = "Comfort " + t.replace(/^Happiness\s+/, "");
       if (el.parentNode) el.parentNode.insertBefore(note, el.nextSibling);
     }
   }
@@ -13547,7 +13609,7 @@
       "#rift-ind-home:focus-visible{outline:2px solid var(--stamp);outline-offset:2px;}",
       "#rift-industry .ind-news{margin:0 0 12px;padding:8px 10px;overflow:hidden;max-width:100%;min-width:0;",
       "  border-radius:0;border:1px solid rgba(138,106,34,.35);background:rgba(138,106,34,.08);}",
-      "#rift-industry .ind-news-track{display:flex;width:max-content;animation:ind-news-scroll 34s linear infinite;}",
+      "#rift-industry .ind-news-track{display:flex;flex-wrap:wrap;gap:4px 18px;width:100%;}",
       "#rift-industry .ind-news:hover .ind-news-track,#rift-industry .ind-news:focus-within .ind-news-track{animation-play-state:paused;}",
       "#rift-industry .ind-news-group{display:flex;align-items:baseline;}",
       "#rift-industry .ind-news-item{display:flex;justify-content:space-between;gap:10px;font-size:12px;",
@@ -13710,9 +13772,45 @@
     }).then(function (r) { return r.json(); }).then(function () { paint(); }).catch(function () {});
   }
 
+  /* Issue #46: the settlement card used to open over whatever screen the player
+     was on and lock it. It now waits for the Industry page; anywhere else, or
+     under a fight or another dialog, it is a small notice instead. */
+  function busyScreen() {
+    return !!document.querySelector(".rf-backdrop, .modal-scrim, #rift-revive-fail, .ind-modal");
+  }
+
+  function settlementNotice(waiting) {
+    var id = "rift-ind-toast", old = document.getElementById(id);
+    var first = waiting[0].report;
+    var line = (waiting.length > 1 ? waiting.length + " settlements are in" : "Day " + first.day + " settled") +
+      " · net " + signed(first.net);
+    if (old) {
+      var t = old.querySelector(".rift-toast-line");
+      if (t && t.textContent !== line) t.textContent = line;
+      return;
+    }
+    var box = document.createElement("div");
+    box.id = id;
+    box.className = "rift-toast";
+    box.innerHTML = '<span class="rift-toast-line">' + esc(line) + "</span>" +
+      '<button type="button" class="btn btn-sm btn-gold" data-ind-go>Settle up</button>' +
+      '<button type="button" class="btn btn-sm btn-ghost" data-ind-x aria-label="Dismiss">\u00d7</button>';
+    box.addEventListener("click", function (e) {
+      var t = e.target;
+      if (!t || !t.closest) return;
+      if (t.closest("[data-ind-x]")) { box.remove(); return; }
+      if (t.closest("[data-ind-go]")) { box.remove(); go("industry"); }
+    });
+    document.body.appendChild(box);
+  }
+
   function showSettlement() {
     var waiting = unseenReports();
     if (!waiting.length || document.querySelector(".ind-modal")) return;
+    // The card is a full-screen dialog. It only takes the screen when the
+    // player is on the Industry page it belongs to; everywhere else, or under a
+    // fight or another dialog, the same report is a notice that waits.
+    if (busyScreen() || !panel || !panel.isConnected) { settlementNotice(waiting); return; }
     var A = api(), parts = [], title = "";
     for (var i = 0; i < waiting.length; i++) {
       var c = waiting[i], rep = c.report;
@@ -13733,6 +13831,8 @@
       "</div>");
     }
     if (waiting.length > 1) title = "Settlements are in";
+    var notice = document.getElementById("rift-ind-toast");
+    if (notice) notice.remove();
     openModal(
       '<span class="eyebrow">Settlement</span>' +
       '<h3 class="ind-modal-title">' + esc(title) + "</h3>" +
@@ -14237,11 +14337,11 @@
       out += '<div class="ind-news-item"><strong>' + esc(news[i].headline) + "</strong>" +
         "<span>" + newsEffect(news[i]) + "</span></div>";
     }
-    // The list is laid down twice so the marquee can wrap at -50% without a
-    // jump. The second copy is only there for the loop, so readers skip it.
+    // Issue #46: the block laid the list down twice so a marquee could wrap,
+    // and the two copies read as every story printed twice. It is one list
+    // now: each headline shows once, and the box wraps it.
     return '<div class="ind-news-track">' +
       '<div class="ind-news-group">' + out + "</div>" +
-      '<div class="ind-news-group" aria-hidden="true">' + out + "</div>" +
       "</div>";
   }
 
@@ -14910,4 +15010,199 @@
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
   else start();
+})();
+
+/* === Issue #46: the small screens ===
+   Five of the check's items are the app's own copy rather than the engine:
+   the wage the Job Centre prints, the other courses' Study buttons, a Buy
+   button on the counter cards, and the sidebar that sits off the phone screen
+   but stays in the tab order. Each one is a DOM pass over the app's tree, all
+   in one observer, so none of them edits the bundle. */
+(function () {
+  "use strict";
+
+  function api() { return window.__rift; }
+  function state() { var r = api(); return (r && r.state) || null; }
+  function txt(el) { return String((el && el.textContent) || "").trim(); }
+
+  // The toast the market and the settlement notice share.
+  function toast(message, bad) {
+    var box = document.getElementById("rift-46-toast");
+    if (!box) {
+      box = document.createElement("div");
+      box.id = "rift-46-toast";
+      box.className = "rift-46-toast";
+      document.body.appendChild(box);
+    }
+    box.textContent = message;
+    box.className = "rift-46-toast is-up" + (bad ? " is-bad" : "");
+    clearTimeout(box._t);
+    box._t = setTimeout(function () { box.className = "rift-46-toast"; }, 3500);
+  }
+
+  /* 1. Job Centre. The panel prints the rank's base wage; the engine pays 60%
+     of it. The figure becomes the one a shift really banks, and the shift
+     button says when the next one is due. */
+  function job() {
+    var r = api(), s = state();
+    if (!r || !s || !s.player || !s.player.job) return;
+    var pay = r.jobPay ? r.jobPay() : 0;
+    var box = document.querySelector(".job-pay strong");
+    if (box && pay > 0) {
+      var want = "$" + pay.toLocaleString("en-US");
+      if (txt(box) !== want) box.textContent = want;
+    }
+    var left = r.shiftInMs ? r.shiftInMs() : 0;
+    var buttons = document.querySelectorAll(".row-actions .btn, .row-actions button"), i, btn = null;
+    for (i = 0; i < buttons.length; i++) if (/^Work a shift$/i.test(txt(buttons[i]))) btn = buttons[i];
+    if (!btn) return;
+    if (left > 0) {
+      if (btn.getAttribute("data-rift-shift") !== "1") {
+        btn.setAttribute("data-rift-shift", "1");
+        btn.disabled = true;
+        btn.title = "One shift a day. The next one is in " + Math.ceil(left / 3600000) + "h.";
+      }
+    } else if (btn.getAttribute("data-rift-shift") === "1") {
+      btn.removeAttribute("data-rift-shift");
+      btn.disabled = false;
+      btn.removeAttribute("title");
+    }
+  }
+
+  /* 2. Education. While one course runs, every other Study button is shut. */
+  function study() {
+    var s = state();
+    if (!s || !s.player || !s.player.education) return;
+    var buttons = document.querySelectorAll(".row-side .btn, .row-side button"), i, b;
+    for (i = 0; i < buttons.length; i++) {
+      b = buttons[i];
+      if (txt(b) !== "Study") continue;
+      if (!b.disabled) { b.disabled = true; b.title = "Finish the course you are on first."; }
+    }
+  }
+
+  /* 3. Shop counters. Each item box carries a Buy control of its own; one press
+     buys one and leaves the detail window closed. */
+  var styles = function () {
+    if (document.getElementById("rift-46-style")) return;
+    var st = document.createElement("style");
+    st.id = "rift-46-style";
+    st.textContent = [
+      ".rift-card-buy{display:inline-flex;align-items:center;justify-content:center;gap:4px;",
+      "  margin-top:6px;padding:6px 8px;min-height:32px;border:1px solid var(--accent-2);",
+      "  border-radius:6px;color:var(--accent-2);font:700 11px/1 'Barlow Condensed',sans-serif;",
+      "  letter-spacing:.1em;text-transform:uppercase;background:rgba(255,179,71,.08);}",
+      ".rift-card-buy:hover,.rift-card-buy:focus-visible{background:rgba(255,179,71,.2);}",
+      ".rift-46-toast{position:fixed;left:50%;bottom:18px;transform:translate(-50%,24px);",
+      "  z-index:70;opacity:0;pointer-events:none;max-width:min(92vw,420px);padding:10px 14px;",
+      "  border-radius:8px;background:#1b1226;color:#f1e9d8;border:1px solid #443655;",
+      "  box-shadow:0 12px 30px -18px #000;font-size:13px;transition:opacity .18s,transform .18s;}",
+      ".rift-46-toast.is-up{opacity:1;transform:translate(-50%,0);}",
+      ".rift-46-toast.is-bad{border-color:#ff5f5f;color:#ffd7d7;}",
+      ".rift-toast{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:65;",
+      "  display:flex;align-items:center;gap:10px;max-width:min(94vw,460px);padding:10px 12px;",
+      "  border-radius:8px;background:#1b1226;color:#f1e9d8;border:1px solid #443655;",
+      "  box-shadow:0 12px 30px -18px #000;font-size:13px;}",
+      ".rift-toast-line{flex:1 1 auto;min-width:0;}",
+      "[inert]{pointer-events:none;}"
+    ].join("\n");
+    document.head.appendChild(st);
+  };
+
+  function buyButtons() {
+    var cards = document.querySelectorAll(".shop-card"), i, card, name, b;
+    for (i = 0; i < cards.length; i++) {
+      card = cards[i];
+      if (card.classList.contains("shop-counter")) continue;
+      if (card.querySelector(".rift-card-buy")) continue;
+      name = card.querySelector(".shop-card-name");
+      if (!name) continue;
+      b = document.createElement("span");
+      b.className = "rift-card-buy";
+      b.setAttribute("role", "button");
+      b.setAttribute("tabindex", "0");
+      b.textContent = "Buy";
+      card.appendChild(b);
+    }
+  }
+
+  function buyFrom(control) {
+    var card = control.closest(".shop-card");
+    var name = txt(card && card.querySelector(".shop-card-name"));
+    var r = api();
+    if (!r || !r.itemIndex || !name) return;
+    var index = r.itemIndex(), id = index[name.toLowerCase()];
+    if (!id) { toast("That item is not in the catalogue.", true); return; }
+    var title = document.querySelector(".content .panel-title");
+    var shop = title ? txt(title) : "";
+    control.textContent = "Buying...";
+    r.buyItem(id, shop).then(function (res) {
+      control.textContent = "Buy";
+      if (!res || res.error) { toast((res && res.error) || "That purchase did not go through.", true); return; }
+      toast("Bought " + name + " for $" + ((res.result && res.result.cost) || 0).toLocaleString("en-US") + ".");
+      // The purchase has already landed; a failed state refetch must not turn
+      // the success message into an error.
+      try {
+        var again = r.reload();
+        if (again && again.catch) again.catch(function () {});
+      } catch (e) {}
+      try { window.dispatchEvent(new Event("visibilitychange")); } catch (e) {}
+    }).catch(function () { control.textContent = "Buy"; toast("That purchase did not go through.", true); });
+  }
+
+  /* 4. The sidebar on a phone is parked off the screen. It is inert while it is
+     out there, so its buttons leave the tab and screen-reader trees; a drawer
+     that brings it back in view clears the flag. */
+  function sidebar() {
+    var sb = document.querySelector(".sidebar");
+    if (!sb) return;
+    var r = sb.getBoundingClientRect();
+    var off = r.width > 0 && (r.right <= 1 || r.left >= window.innerWidth - 1);
+    if (off && !sb.hasAttribute("inert")) sb.setAttribute("inert", "");
+    else if (!off && sb.hasAttribute("inert")) sb.removeAttribute("inert");
+  }
+
+  function paint() {
+    styles();
+    job();
+    study();
+    buyButtons();
+    sidebar();
+  }
+
+  function boot() {
+    paint();
+    document.addEventListener("click", function (e) {
+      // A drawer slides the sidebar in; the flag has to come off before the
+      // next press, not on the next timer tick.
+      sidebar();
+      setTimeout(sidebar, 120);
+      setTimeout(sidebar, 400);
+      var b = e.target && e.target.closest ? e.target.closest(".rift-card-buy") : null;
+      if (!b) return;
+      e.preventDefault();
+      e.stopPropagation();
+      buyFrom(b);
+    }, true);
+    document.addEventListener("keydown", function (e) {
+      var b = e.target && e.target.closest ? e.target.closest(".rift-card-buy") : null;
+      if (!b || (e.key !== "Enter" && e.key !== " ")) return;
+      e.preventDefault();
+      e.stopPropagation();
+      buyFrom(b);
+    }, true);
+    window.addEventListener("resize", sidebar);
+    setInterval(paint, 900);
+    if (window.MutationObserver && document.body) {
+      var queued = false;
+      new window.MutationObserver(function () {
+        if (queued) return;
+        queued = true;
+        setTimeout(function () { queued = false; paint(); }, 50);
+      }).observe(document.body, { childList: true, subtree: true });
+    }
+  }
+
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
+  else boot();
 })();

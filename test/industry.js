@@ -211,7 +211,9 @@ const click = (el) => el && el.dispatchEvent(new w.MouseEvent("click", { bubbles
 
   // ------------------------------------------------------------- the settlement card
   // Three days settled in one go, so the first card counts them up rather
-  // than opening three of them.
+  // than opening three of them. Issue #46: the card only takes the screen on
+  // the Industry page, so the test stands there first.
+  navigateTo("Industry");
   await wait(1300);
   const settleCard = doc.querySelector(".ind-modal");
   expect("a settled day opens a settlement card", !!settleCard && /Days 1 to 3 settled/.test(settleCard.textContent),
@@ -369,19 +371,16 @@ const click = (el) => el && el.dispatchEvent(new w.MouseEvent("click", { bubbles
   const newsGroups = newsTrack ? newsTrack.querySelectorAll(".ind-news-group") : [];
   const newsCount = ((st().industry && st().industry.news) || []).length;
   const trackedItems = newsTrack ? newsTrack.querySelectorAll(".ind-news-item").length : 0;
-  expect("the news block scrolls as a track with a second copy to wrap into",
-    !!newsTrack && newsGroups.length === 2 && trackedItems === newsCount * 2,
+  // Issue #46: each headline is printed once. The second marquee copy read as
+  // every story printed twice, so the block is one list that wraps.
+  expect("the news block prints each headline once",
+    !!newsTrack && newsGroups.length === 1 && trackedItems === newsCount,
     newsGroups.length + " groups, " + trackedItems + " items for " + newsCount + " headlines");
-  expect("the second copy is hidden from screen readers",
-    newsGroups.length === 2 && newsGroups[1].getAttribute("aria-hidden") === "true",
-    newsGroups[1] && newsGroups[1].getAttribute("aria-hidden"));
   const sheet = (doc.getElementById("rift-industry-style") || {}).textContent || "";
-  expect("the track is animated and pauses under the pointer or focus",
-    /\.ind-news-track\{[^}]*animation:ind-news-scroll/.test(sheet) &&
-      /\.ind-news:hover \.ind-news-track/.test(sheet) && /@keyframes ind-news-scroll/.test(sheet),
+  expect("the track no longer runs as a marquee",
+    /\.ind-news-track\{[^}]*flex-wrap:wrap/.test(sheet) &&
+      !/\.ind-news-track\{[^}]*animation:ind-news-scroll/.test(sheet),
     sheet.length + " chars of css");
-  expect("reduced motion stops the marquee instead of moving it",
-    /prefers-reduced-motion:reduce[\s\S]*\.ind-news-track\{animation:none;\}/.test(sheet));
   const newsBox = doc.getElementById("rift-ind-news");
   expect("the ticker's own box carries the class the clipping rule targets",
     !!newsBox && newsBox.classList.contains("ind-news") &&

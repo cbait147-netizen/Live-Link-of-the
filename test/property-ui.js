@@ -248,13 +248,14 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   expect("the street is not for sale: no price and no Buy button",
     !!streetRow && !/Buy/.test(streetRow.textContent) && !Array.from(streetRow.querySelectorAll("button")).length,
     streetRow ? streetRow.textContent.replace(/\s+/g, " ").slice(0, 90) : "no row");
-  // A listing's own figure is comfort, not a second cap: the row says so and
-  // names the one ceiling beside it.
+  // Issue #46: a listing's own figure is comfort and nothing else; the one
+  // cap is printed once, on the band above the list.
   const streetSpans = Array.from(streetRow.querySelectorAll(".row-meta > span"));
-  const comfortLine = streetSpans.find((s) => /^Comfort 200 \u00b7 happiness cap [\d,]+$/.test(s.textContent.trim()));
+  const comfortLine = streetSpans.find((s) => /^Comfort 200$/.test(s.textContent.trim()));
   const oldCapLine = streetSpans.find((s) => /^Happiness 200$/.test(s.textContent.trim()));
-  expect("a listing sells comfort and names the one happiness cap",
-    !!comfortLine && !!oldCapLine && oldCapLine.style.display === "none",
+  expect("a listing sells comfort and does not repeat the cap",
+    !!comfortLine && !!oldCapLine && oldCapLine.style.display === "none" &&
+      !streetSpans.some((s) => /happiness cap/i.test(s.textContent)),
     comfortLine ? comfortLine.textContent : streetRow.textContent.replace(/\s+/g, " ").slice(0, 100));
   expect("the agent page drops the hourly rent line", !/Rent is charged by the hour/.test(doc.body.textContent) &&
     /rent happens between players/.test(doc.body.textContent), "agent copy updated");

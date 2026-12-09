@@ -709,13 +709,16 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   await act("rename", { name: "Test Subject" });
   for (let i = 0; i < 16; i++) await act("grantLevel");
   p().jobCooldownUntil = 0;
+  p().shiftAt = 0;
   await act("takeJob", { id: "grocery" });
   const payCashBefore = p().cash;
   const owedFirst = p().wagesOwed;
   r = await act("work");
-  expect("a shift banks its wage, not cash", !r.error && p().cash === payCashBefore && p().wagesOwed === owedFirst + r.result.pay, "cash " + p().cash + ", owed " + p().wagesOwed);
+  const firstPay = r.result && r.result.pay;
+  expect("a shift banks its wage, not cash", !r.error && p().cash === payCashBefore && p().wagesOwed === owedFirst + firstPay, "cash " + p().cash + ", owed " + p().wagesOwed);
   r = await act("work");
-  expect("a second shift adds to the wage pool", !r.error && p().cash === payCashBefore && p().wagesOwed > r.result.pay, "owed " + p().wagesOwed);
+  expect("one shift a day: the second press is refused", !!r.error && /One shift a day/.test(r.error), r.error || "no error");
+  expect("and the pool holds the one shift", p().wagesOwed === owedFirst + firstPay, "owed " + p().wagesOwed);
   const payOwedBefore = p().wagesOwed;
   // The city withholds a share of every payday: a tenth, plus a point for every
   // three levels, capped at a quarter.
