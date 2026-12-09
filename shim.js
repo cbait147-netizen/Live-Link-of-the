@@ -11637,7 +11637,20 @@
       "  .rf-backdrop .rf-board > .rf-figbox{min-height:0;}",
       // Issue #45: the 481 card and the action row must share one 720 screen,
       // so the log gives back the height the card takes.
-      "  .rf-backdrop .rf-log{height:88px;}",
+      // Issue #45 (second round): the owner wants four log lines back, about
+      // 130px. The card stays 481, so the space comes from around the log: the
+      // action panel puts the energy line beside its two buttons, and the page
+      // margin above and below the pair comes in from 14 to 6.
+      "  .rf-backdrop .rf-log{height:130px;}",
+      "  .rf-backdrop .rf-duel{padding:6px 14px;}",
+      "  .rf-backdrop .rf-shell .rf-duel{min-height:493px;}",
+      "  .rf-backdrop .rf-shell .rf-foot{padding:0 14px 8px;}",
+      "  .rf-backdrop .rf-call{flex-direction:row;align-items:center;gap:8px;}",
+      "  .rf-backdrop .rf-costline{order:-1;margin-right:auto;}",
+      // The result strip carries a 44px tap target, which is a phone's size.
+      // On a desk the smaller button keeps the taller log and the strip on the
+      // same 720 screen without a scroll.
+      "  .rf-backdrop .rf-strip-acts .btn{min-height:30px;}",
       "}",
     ].join("\n");
     document.head.appendChild(s);
@@ -12642,18 +12655,23 @@
       close();
     }, true);
     shellPage.appendChild(wrap);
+    // Issue #44: the call panel is dead once the strip is up, and it is what
+    // pushed the energy line against the strip at the foot of a phone.
+    // Issue #45: it goes before the WON stamp is placed, because hiding it
+    // lifts the strip by its own height and the stamp would land on top of it.
+    if (shell) shell.classList.add("is-over");
     // Issue #34: a won fight slams WON into the verdict's own slot, because a
     // stamp at the screen's centre would paint under the result or stack a
     // second WON on top of the first.
     if (result.win) {
       var shown = box.querySelector(".rf-verdict");
       if (shown && window.__rift && window.__rift.slamWord) {
-        window.__rift.slamWord("WON", "win", shown);
+        // Issue #45: the stamp sat over the result strip and covered its
+        // figures. It lands centred above the strip now, clear of its top
+        // edge, and the strip's own WON! stays hidden under it.
+        window.__rift.slamWord("WON", "win", shown, "above");
       }
     }
-    // Issue #44: the call panel is dead once the strip is up, and it is what
-    // pushed the energy line against the strip at the foot of a phone.
-    if (shell) shell.classList.add("is-over");
     // Issue #33: the same eleven-frame jolt lands at the WON moment.
     jolt();
     // What the fight was worth, on the bars at the foot of each half.
@@ -14625,9 +14643,9 @@
     ].join("\n");
     document.head.appendChild(s);
   }
-  function slamWord(word, tone, anchor) {
+  function slamWord(word, tone, anchor, place) {
     slamCss();
-    SLAM_QUEUE.push({ word: word, tone: tone || "win", anchor: anchor || null });
+    SLAM_QUEUE.push({ word: word, tone: tone || "win", anchor: anchor || null, place: place || "center" });
     if (!slamming) nextSlam();
   }
   function nextSlam() {
@@ -14644,10 +14662,21 @@
     if (job.anchor) {
       // Centred on the verdict, then held inside the screen: on a phone the
       // verdict sits at the strip's left edge and a 155px stamp there is half
-      // off the screen.
+      // off the screen. A stamp placed above its anchor sits over the log
+      // instead of the figures in the result strip under it.
       var r = job.anchor.getBoundingClientRect();
       var cw = el.offsetWidth, ch = el.offsetHeight;
       var cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+      if (job.place === "above") {
+        // The anchor is the verdict inside the result strip, so the strip has
+        // to give the line the stamp clears: centred on the strip and its
+        // bottom 26px above the strip's top edge. The stamp is turned 8deg, so
+        // its box hangs below the middle line by about 14px.
+        var host = job.anchor.closest ? job.anchor.closest(".rf-outcome") : null;
+        var hr = (host || job.anchor).getBoundingClientRect();
+        cx = hr.left + hr.width / 2;
+        cy = hr.top - 26 - ch / 2;
+      }
       cx = Math.min(Math.max(cx, cw / 2 + 16), window.innerWidth - cw / 2 - 16);
       cy = Math.min(Math.max(cy, ch / 2 + 16), window.innerHeight - ch / 2 - 16);
       el.style.left = cx + "px";
