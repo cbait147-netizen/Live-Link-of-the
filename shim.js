@@ -13772,9 +13772,9 @@
     }).then(function (r) { return r.json(); }).then(function () { paint(); }).catch(function () {});
   }
 
-  /* Issue #46: the settlement card used to open over whatever screen the player
-     was on and lock it. It now waits for the Industry page; anywhere else, or
-     under a fight or another dialog, it is a small notice instead. */
+  /* Issue #46: the settlement card opens over the page the player stands on and
+     never sends them to Industry. Closing it leaves them on that same page.
+     Under a fight or another dialog it waits as a small notice instead. */
   function busyScreen() {
     return !!document.querySelector(".rf-backdrop, .modal-scrim, #rift-revive-fail, .ind-modal");
   }
@@ -13799,7 +13799,7 @@
       var t = e.target;
       if (!t || !t.closest) return;
       if (t.closest("[data-ind-x]")) { box.remove(); return; }
-      if (t.closest("[data-ind-go]")) { box.remove(); go("industry"); }
+      if (t.closest("[data-ind-go]")) { box.remove(); showSettlement(); }
     });
     document.body.appendChild(box);
   }
@@ -13807,10 +13807,10 @@
   function showSettlement() {
     var waiting = unseenReports();
     if (!waiting.length || document.querySelector(".ind-modal")) return;
-    // The card is a full-screen dialog. It only takes the screen when the
-    // player is on the Industry page it belongs to; everywhere else, or under a
-    // fight or another dialog, the same report is a notice that waits.
-    if (busyScreen() || !panel || !panel.isConnected) { settlementNotice(waiting); return; }
+    // The card is a dialog over the current page. It never changes the page:
+    // closing it leaves the player where they stood. Under a fight or another
+    // dialog the same report is a notice that waits.
+    if (busyScreen()) { settlementNotice(waiting); return; }
     var A = api(), parts = [], title = "";
     for (var i = 0; i < waiting.length; i++) {
       var c = waiting[i], rep = c.report;

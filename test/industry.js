@@ -211,11 +211,14 @@ const click = (el) => el && el.dispatchEvent(new w.MouseEvent("click", { bubbles
 
   // ------------------------------------------------------------- the settlement card
   // Three days settled in one go, so the first card counts them up rather
-  // than opening three of them. Issue #46: the card only takes the screen on
-  // the Industry page, so the test stands there first.
-  navigateTo("Industry");
+  // than opening three of them. Issue #46: the card opens over the page the
+  // player is on and never sends them to Industry, so the test stands on Home.
+  navigateTo("Home");
   await wait(1300);
   const settleCard = doc.querySelector(".ind-modal");
+  expect("the settlement card opens over the page the player is on, not Industry",
+    !!settleCard && !doc.querySelector("#rift-industry"),
+    settleCard ? "card over Home" : "no card");
   expect("a settled day opens a settlement card", !!settleCard && /Days 1 to 3 settled/.test(settleCard.textContent),
     settleCard && settleCard.textContent.replace(/\s+/g, " ").slice(0, 90));
   expect("the card gives money in, money out and the net",
@@ -227,6 +230,9 @@ const click = (el) => el && el.dispatchEvent(new w.MouseEvent("click", { bubbles
   await wait(500);
   expect("dismissing it marks the day read", c.report.seen === true && !doc.querySelector(".ind-modal"),
     c.report ? "seen " + c.report.seen : "no report");
+  expect("and closing it leaves the player on the same page",
+    !doc.querySelector("#rift-industry"),
+    "still on Home");
 
   // ------------------------------------------------------------- the city's news
   st().industry.news = [];

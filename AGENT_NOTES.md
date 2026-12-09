@@ -1,19 +1,19 @@
 # Agent notes
 
 ## 2026-12-09
-Issue #46, the eleven items from the 9 December check and the owner's three rules. Build `4a69fb71`.
+Issue #46, the eleven items from the 9 December check and the owner's three rules. Build `43318004`.
 - Job and company are exclusive: `work()` refuses while a company runs, `takeJob` refuses while one exists, `industryFound` refuses while a job is held. A shift is a day's work: `shiftAt` holds the press, a second press the same day is refused, and `payAt` is set once. The panel prints what the engine pays - the DOM pass writes `jobPay()` ($132, was $220) and shuts Work a shift with the next shift in the hour count.
 - WITHDRAW ALL takes the cents: the account reads exactly 0 and the cents go to the wallet. Measured on the published build: deposit $100,002,500 then withdraw all -> balance 0, cash $100,002,500.62.
 - One happiness cap: each listing prints `Comfort N` only, with no second cap; the band names `Happiness cap 10,000` once.
 - Industry news prints each headline once: the second marquee copy is gone and the list wraps. Measured with two stories: 2 items, 1 group.
-- The settlement card is a notice away from Industry: on Home and under a fight it is a bottom toast (`Day 2 settled · net +$180`, Settle up, ×) and no `.ind-modal`; on the Industry page the card opens and takes the old toast away. Measured both.
+- The settlement card opens over the page the player stands on and never sends them to Industry (owner's call, 9 December 8:43pm): the card takes the screen wherever they are, Settle up leaves them on that same page, and under a fight or another dialog it is still a bottom notice. Measured on the published build at 390x844: the card opened on Home (`industryPanel` false), Settle up marked the day seen and Home stayed. `test/industry.js` now stands on Home first and checks both.
 - Sidebar on a phone: parked off-screen (x -306 at 390) it gets `inert`, 18 items and 0 focusable; the More drawer clears the flag on the same press, so the 8 items are reachable again.
 - Fight energy line reads the player's own figure: after one swing the line is `90 / 100` and the state 90.01 (was 100 / 100).
 - Revive: a player in a bed sees the ward rows with Revive disabled (2 of 2 disabled at 1h); once out of hospital both are enabled.
 - Events: a successful crime logs `Shoplifting paid $341 and 8 XP.` with no `level 0 · 5/10 points` tail. The bust points still climb; the skill screen shows them.
 - Market cards carry a BUY control of their own (4 on the Drugs counter), buying one at the shelf price with a toast (`Bought Beer for $19.`) and no dialog.
 - Education: while one course runs, all 26 Study buttons read disabled (0 enabled).
-- Checks: harness 54, education 43, actions 161, crimes 16, page 13, theme 13, market 106, deeds 39, property-ui 53, economy 24, housing 36, bank 143, exchange 72, mercenary 72, fight 233, room 27, group 19, industry 124, theme-guard 18, precinct 30. `npm run build` clean (`shim.min.js?v=4a69fb71`).
+- Checks: harness 54, education 43, actions 161, crimes 16, page 13, theme 13, market 106, deeds 39, property-ui 53, economy 24, housing 36, bank 143, exchange 72, mercenary 72, fight 233, room 27, group 19, industry 126, theme-guard 18, precinct 30. `npm run build` clean (`shim.min.js?v=43318004`).
 - Shots: `artifacts/i46-market-390.png`, `artifacts/i46-market-cards-390.png`. Left open for the owner to test on the published build.
 
 ## 2026-12-09
