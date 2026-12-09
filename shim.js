@@ -11515,7 +11515,11 @@
       // the prototype draws it, instead of one full-width button.
       ".rf-backdrop .rf-costline{margin:0;font-family:'Courier Prime',monospace;font-size:9px;",
       "  letter-spacing:.04em;color:#7a7062;}",
-      ".rf-backdrop .rf-costline b{font-weight:700;color:#1a1714;}",
+      // Issue #44: the panel is bare on the dark backdrop, so the ink the
+      // figures were written in (#1a1714) was black on black and the line read
+      // "Energy ... 10 a swing". Paper for the figures, the dim grey for the
+      // rest of the line.
+      ".rf-backdrop .rf-costline b{font-weight:700;color:#f1e9d8;}",
       ".rf-backdrop .rf-call-row{display:flex;align-items:stretch;gap:6px;}",
       ".rf-backdrop .rf-call-row .btn{width:auto;}",
       ".rf-backdrop .rf-call-row .btn-primary{flex:1 1 auto;}",
@@ -11543,6 +11547,14 @@
       "  border-radius:0;background:none;box-shadow:none;color:#1a1714;font-family:'Archivo',sans-serif;",
       "  font-weight:800;font-size:9px;letter-spacing:.1em;text-transform:uppercase;}",
       ".rf-backdrop .rf-strip-acts .rf-again{background:#a3201c;border-color:#a3201c;color:#f7eedb;}",
+      // Issue #44: once the strip is up the fight is over, so the call panel
+      // under it is a dead control that only squeezed the energy line against
+      // the strip at the foot of a phone. The strip carries Close and Fight
+      // again, so the panel goes.
+      ".rf-backdrop .rf-shell.is-over .rf-call{display:none;}",
+      ".rf-backdrop .rf-strip-note{margin:4px 0 0;padding:3px 8px;border:1.5px solid #a3201c;",
+      "  background:rgba(163,32,28,.07);color:#e8b4b0;font-family:'Courier Prime',monospace;",
+      "  font-size:10px;letter-spacing:.02em;}",
       // Issue #28: the approved sheet ends the log with the entry rows. The line
       // stays in the DOM, where the tests and the screen reader read it, but it
       // is not printed on the paper.
@@ -12603,6 +12615,13 @@
         '<button class="btn" type="button" data-rf="close">Close</button>' +
       "</span>";
     wrap.appendChild(box);
+    // Issue #44: FIGHT AGAIN used to reopen the screen whatever the state said,
+    // so a player in hospital got a fresh fight whose button was already dead.
+    // This line is where the strip says why instead.
+    var note = document.createElement("p");
+    note.className = "rf-strip-note";
+    note.hidden = true;
+    wrap.appendChild(note);
     // The card owns its own exit. Dismissal used to hang on the single
     // delegated handler on the backdrop, which reads the fight's transient
     // phase first: a click that landed while the phase still read "live" sent
@@ -12614,9 +12633,16 @@
       if (again) {
         e.preventDefault();
         e.stopPropagation();
-        var next = openedId;
+        var next = openedId, api = fightApi(), p = next && api && api.preview ? api.preview(next) : null;
+        // Issue #44: a fight that cannot start is not opened. The strip keeps
+        // the result and prints the reason the next one cannot begin.
+        if (!p || !p.ready) {
+          note.textContent = (p && p.reason) || "You cannot fight again yet.";
+          note.hidden = false;
+          return;
+        }
         close();
-        if (next) open(next);
+        open(next);
         return;
       }
       var b = e.target && e.target.closest ? e.target.closest('[data-rf="close"]') : null;
@@ -12626,6 +12652,9 @@
       close();
     }, true);
     shellPage.appendChild(wrap);
+    // Issue #44: the call panel is dead once the strip is up, and it is what
+    // pushed the energy line against the strip at the foot of a phone.
+    if (shell) shell.classList.add("is-over");
     // Issue #33: the same eleven-frame jolt lands at the WON moment.
     jolt();
     // What the fight was worth, on the bars at the foot of each half.
