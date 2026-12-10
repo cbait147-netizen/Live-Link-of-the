@@ -7796,8 +7796,14 @@
 
   // The hook above and every screen below install on the way through this file.
   // util.js loads before this file, so the warm-up runs here without waiting.
-  getState();
-  save(state);
+  // A save the loader cannot read must not stop the screens below from
+  // installing: log the error and carry on.
+  try {
+    getState();
+    save(state);
+  } catch (err) {
+    if (window.console) console.error("[shim] warm-up could not read the save", err);
+  }
 
   // Small hook used by the test harness; the UI never reads it.
   window.__rift = {
