@@ -7674,18 +7674,31 @@
     }
     if (!action || !action.action) return Promise.resolve(respond(400, { error: "Bad request." }));
 
+    /* A name this file still owns runs here. A name it does not own is handed
+       to the registry, so every action a module registers answers through the
+       same door: one tick, one save, one price sync, one reply shape. */
     var fn = ACTIONS[action.action];
-    if (!fn) return Promise.resolve(respond(400, { error: "Unknown action." }));
+    var viaRegistry = !fn && RC.actions.has(action.action);
+    if (!fn && !viaRegistry) return Promise.resolve(respond(400, { error: "Unknown action." }));
 
-    var result, ticked;
+    var result, ticked, refusal = null;
     try {
-      result = fn(s, action) || {};
+      if (viaRegistry) {
+        result = RC.actions.apply(s, Object.assign({ a: action.action }, action));
+        if (result && result.ok === false) refusal = result.message || result.why || "That did not work.";
+      } else {
+        result = fn(s, action) || {};
+      }
       ticked = tick(s);
     } catch (err) {
       save(s);
       if (err instanceof Fail) return Promise.resolve(respond(400, { error: err.message }));
       if (window.console) console.error("[shim] action failed", action.action, err);
       return Promise.resolve(respond(400, { error: "That did not work." }));
+    }
+    if (refusal) {
+      save(s);
+      return Promise.resolve(respond(400, { error: refusal }));
     }
     // A long absence is caught up in slices, so the answer to the action waits
     // for the tape rather than handing back prices from before the catch-up.

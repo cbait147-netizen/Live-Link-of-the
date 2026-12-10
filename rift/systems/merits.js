@@ -117,6 +117,11 @@
     return total;
   }
 
+  /* The app bundle's merit screen still posts "spendMerit" with the id it
+     shows. The alias reaches the same table, so one name is not a second
+     rule. */
+  RC.actions.register("spendMerit", function (s, body) { return buy(s, body.id); });
+
   RC.actions.register("buyMeritUpgrade", function (s, body) { return buy(s, body.merit); });
 
   RC.merits = {
