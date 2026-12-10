@@ -24,35 +24,6 @@
      Exact tables from the app (crimes, items, shops, gyms, jobs, courses,
      properties, factions, destinations, merits, awards, missions). */
 
-  /* Torn's seventeen jobs, in Torn's order. Every `nerve` is the wiki's own
-     figure, and the cash ranges and jail stays are its published table (the
-     jail figure is the short end of the range; selling copied media has a cell
-     but no published length, so it takes the shortest stay on the board).
-     `req`, `cap`, `base`, `xp` and `bust` are this build's ladder: the wiki has
-     no such columns. Three jobs pay in goods rather than cash in Torn, so the
-     cash figure they already paid here is kept - shoplifting, stolen cars and
-     larceny, which takes the old burglary payout.
-     Source: https://wiki.torn.com/wiki/Crimes_1.0 */
-  var CRIMES = [
-    { id: "searchcash", name: "Search for cash", nerve: 2, cap: 75, req: 1, base: 60, cash: [1, 15], xp: 4, jail: 0, bust: 3, desc: "Bus stops, phone boxes, a jacket on a hook." },
-    { id: "copymedia", name: "Sell copied media", nerve: 3, cap: 70, req: 1, base: 55, cash: [5, 20], xp: 5, jail: 60, bust: 3, desc: "Burn the film, sell the discs at the market." },
-    { id: "shoplift", name: "Shoplifting", nerve: 4, cap: 65, req: 1, base: 50, cash: [260, 780], xp: 8, jail: 49, bust: 5, desc: "Sweets and cigarettes from the corner store." },
-    { id: "pickpocket", name: "Pickpocketing", nerve: 5, cap: 60, req: 1, base: 45, cash: [22, 175], xp: 12, jail: 60, bust: 6, desc: "Lift a wallet from a distracted commuter." },
-    { id: "larceny", name: "Larceny", nerve: 6, cap: 57, req: 2, base: 42, cash: [3000, 8200], xp: 16, jail: 150, bust: 7, desc: "Back window, glass cutter, empty house." },
-    { id: "armed", name: "Armed Robberies", nerve: 7, cap: 51, req: 8, base: 36, cash: [200, 1500], xp: 32, jail: 200, bust: 9, desc: "Liquor store, shotgun, no witnesses." },
-    { id: "smuggle", name: "Transport drugs", nerve: 8, cap: 47, req: 11, base: 32, cash: [100, 900], xp: 36, jail: 140, bust: 10, desc: "Move product through the docks." },
-    { id: "virus", name: "Plant a computer virus", nerve: 9, cap: 45, req: 9, base: 30, cash: [100, 5000], xp: 40, jail: 165, bust: 10, desc: "A keylogger on a till that never sleeps." },
-    { id: "assassinate", name: "Assassination", nerve: 10, cap: 43, req: 14, base: 28, cash: [843, 5000], xp: 52, jail: 300, bust: 11, desc: "A name, a photograph, a quiet hour." },
-    { id: "arson", name: "Arson", nerve: 11, cap: 41, req: 5, base: 26, cash: [3000, 45000], xp: 44, jail: 96, bust: 11, desc: "Petrol, a rag, a building with one way out." },
-    { id: "cartheft", name: "Grand Theft Auto", nerve: 12, cap: 53, req: 2, base: 38, cash: [1500, 4400], xp: 20, jail: 300, bust: 8, desc: "A car, a brick, and forty seconds." },
-    { id: "pawnshop", name: "Pawn Shop", nerve: 13, cap: 39, req: 12, base: 24, cash: [45000, 59762], xp: 58, jail: 350, bust: 12, desc: "The back room of a shop that asks no questions." },
-    { id: "counterfeit", name: "Counterfeiting", nerve: 14, cap: 37, req: 15, base: 22, cash: [25000, 75000], xp: 66, jail: 360, bust: 13, desc: "Print money that looks almost right." },
-    { id: "kidnap", name: "Kidnapping", nerve: 15, cap: 35, req: 20, base: 20, cash: [30577, 100000], xp: 80, jail: 441, bust: 14, desc: "Somebody rich is somebody missed." },
-    { id: "arms", name: "Arms Trafficking", nerve: 16, cap: 33, req: 22, base: 18, cash: [75000, 125000], xp: 92, jail: 480, bust: 14, desc: "Crates that never see a customs sheet." },
-    { id: "bombing", name: "Bombings", nerve: 17, cap: 31, req: 24, base: 16, cash: [130000, 155000], xp: 104, jail: 540, bust: 15, desc: "A device, a doorway, a message." },
-    { id: "hacking", name: "Hacking", nerve: 18, cap: 27, req: 26, base: 14, cash: [90000, 450000], xp: 120, jail: 309, bust: 15, desc: "The bank's own wires, moved from a back bedroom." }
-  ];
-
   var ITEMS = {
     knife: { id: "knife", name: "Switchblade", cat: "weapon", price: 350, damage: 5, desc: "Small, quiet, always in your pocket." },
     bat: { id: "bat", name: "Baseball Bat", cat: "weapon", price: 700, desc: "Aluminium. Dented in the right places." },
@@ -3353,22 +3324,6 @@
   // click, and capped at four sessions of base gain so a huge stat cannot turn
   // the percentage into a runaway.
   function statMomentum(value, cap) { return Math.min(Math.floor(value * 0.02), cap); }
-  /* The minutes a failed job costs, or 0 when the city will not hold a player
-     this green. Level 1 used to lose a quarter of every attempt to a two-hour
-     cell and a $1,140 bail, so a first session was mostly the county jail. The
-     crime card and the roll both read this figure. */
-  function crimeJail(s, crime) {
-    if (!crime || s.player.level < 2) return 0;
-    return Math.max(0, crime.jail * (1 - bonus(s, "jail")));
-  }
-  function crimeChance(s, crime) {
-    /* Every job has its own ceiling: the easy ones can be worked up to 75%,
-       and a hard one never gets easier than its risk allows. Crime skill is
-       worth up to twenty points at a hundred, which is the only number the
-       skill screen prints. */
-    var skill = Math.floor(skillsOf(s).crime) || 0;
-    return Math.round(clamp(crime.base + (s.player.level - crime.req) * 1.4 + bonus(s, "crime") * 100 + (skill / 100) * 20, 10, crime.cap));
-  }
   function attackChance(s, rival) {
     return Math.round(clamp(44 + (s.player.level - rival.level) * 5, 20, 90));
   }
@@ -6194,63 +6149,6 @@
       return { stat: stat, gain: gain, sessions: sessions, perSession: perSession, momentum: momentum, happinessSpent: Math.round(spend) };
     },
 
-    crime: function (s, a) {
-      var b = busy(s);
-      if (b) fail(b);
-      var crime = null;
-      for (var i = 0; i < CRIMES.length; i++) if (CRIMES[i].id === a.id) crime = CRIMES[i];
-      if (!crime) fail("Unknown crime.");
-      if (s.player.level < crime.req) fail("You need level " + crime.req + " for that.");
-      if (s.player.nerve < crime.nerve) fail("Not enough nerve.");
-      s.player.nerve -= crime.nerve;
-      s.player.stats.crimes += 1;
-      missionAdd(s, "crimes", 1);
-      var chance = crimeChance(s, crime);
-      var roll = Math.random() * 100;
-      var success = roll < chance;
-      if (success) {
-        var cash = Math.round(rnd(crime.cash[0], crime.cash[1]) * (1 + bonus(s, "cash")));
-        var xp = Math.round(crime.xp * (1 + bonus(s, "xp")));
-        // The fence who moves the takings takes his share before you see a
-        // cent - but nobody fences a handful of cigarettes, so the small jobs
-        // still pay what they always paid.
-        var cut = cash >= FENCE_FLOOR ? Math.round(cash * FENCE_CUT) : 0;
-        cash -= cut;
-        s.player.cash += cash;
-        s.player.xp += xp;
-        s.player.stats.crimeWins += 1;
-        s.player.crimeXp = (s.player.crimeXp || 0) + xp;
-        var bust = bustEarn(s, crime);
-        // Issue #46: the event stops at what the job paid and the XP it gave.
-        // The bust points still climb; the skill screen is where they show.
-        logEvent(s, "money", crime.name + " paid " + fmt(cash + cut) + " and " + xp + " XP.");
-        if (cut > 0) logEvent(s, "money", "The fence took " + fmt(cut) + " off the top.");
-        var drop = null;
-        if (Math.random() < 0.18) {
-          var pool = ["beer", "weed", "sfak", "bat", "knife", "edrink"];
-          drop = pick(pool);
-          giveItem(s, drop, 1);
-          logEvent(s, "good", "You picked up a " + ITEMS[drop].name + " along the way.");
-        }
-        checkLevel(s);
-        checkAwards(s);
-        return { success: true, crime: crime, cash: cash, xp: xp, jailedMs: 0, item: drop };
-      }
-      var jailedMs = 0;
-      if (crimeJail(s, crime) > 0 && Math.random() < 0.5) {
-        var minutes = crimeJail(s, crime);
-        jailedMs = Math.max(MIN, Math.round(minutes * MIN));
-        s.player.jailUntil = Date.now() + jailedMs;
-        s.player.jailSince = Date.now();
-        s.player.stats.jailed += 1;
-        logEvent(s, "bad", crime.name + " went wrong. Arrested for " + Math.round(minutes) + " minutes.");
-        checkAwards(s);
-      } else {
-        logEvent(s, "bad", crime.name + " failed, but you got away clean.");
-      }
-      return { success: false, crime: crime, cash: 0, xp: 0, jailedMs: jailedMs };
-    },
-
     /* The attack screen's live fight: open it, then play it a round at a time. */
     fightStart: function (s, a) { return fightBegin(s, a.targetId); },
     fightTurn: function (s, a) { return fightTakeTurn(s, a.lane); },
@@ -7965,12 +7863,22 @@
     /* What each job would pay and how likely it is to land right now. */
     // The Crimes page prints one number per row and pays one bail price, so it
     // asks here instead of keeping a second copy of either rule.
-    crimeChance: function (crime) { return crimeChance(state, crime); },
+    // M13: systems/crimes.js owns the odds. The screen hands its own row, so
+    // the key asks the module and keeps no second copy of the rule.
+    crimeChance: function (crime) {
+      return Math.round(RC.crimes.successChance(state, crime) * 100);
+    },
     bailCost: function () { return bailCost(state, Date.now()); },
     crimeOdds: function () {
       var out = {};
-      for (var i = 0; i < CRIMES.length; i++) {
-        out[CRIMES[i].id] = { chance: crimeChance(state, CRIMES[i]), cap: CRIMES[i].cap, bust: CRIMES[i].bust, req: CRIMES[i].req, jail: Math.round(crimeJail(state, CRIMES[i])) };
+      for (var i = 0; i < RC.crimes.CRIMES.length; i++) {
+        var c = RC.crimes.CRIMES[i];
+        out[c.id] = {
+          chance: Math.round(RC.crimes.successChance(state, c) * 100),
+          crit: Math.round(RC.crimes.critFailChance(state) * 100),
+          category: c.category,
+          subcrimes: (c.subcrimes || []).length
+        };
       }
       return out;
     },

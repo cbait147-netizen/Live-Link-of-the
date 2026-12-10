@@ -439,81 +439,24 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
     w.__rift.revive.total(30) + " points, last level " + w.__rift.revive.cost(30));
   p().skills.revive = 0;
 
-  // Bust skill: a crime that lands pays points by risk, a crime that goes wrong
-  // costs nothing, and the level stops at thirty.
+  // M13: crimes.js owns the odds. The bridge reports one row per module crime,
+  // and every row is a percentage inside the module's own 10 to 90 band.
   const realRandom = w.Math.random;
-  const bust = () => w.__rift.skills.bust.level();
-  const bustPts = () => w.__rift.skills.bust.points();
-  p().jailUntil = 0;
-  p().hospitalUntil = 0;
-  p().bustUntil = 0;
-  p().nerve = 400;
-  p().skills.bust = 10;
-  w.Math.random = () => 0;
-  r = await act("crime", { id: "shoplift" });
-  expect("a crime that lands pays its bust points",
-    !r.error && r.result.success && bustPts() === 15 && bust() === 1, r.error || ("bust " + bustPts() + " points, level " + bust()));
-  expect("and it pays more than the old job did", !r.error && r.result.cash >= 260, "cash " + (r.result && r.result.cash));
-  w.Math.random = () => 0.999;
-  p().jailUntil = 0;
-  r = await act("crime", { id: "shoplift" });
-  expect("a crime that goes wrong costs the bust skill nothing",
-    !r.error && r.result.success === false && bustPts() === 15 && bust() === 1, r.error || ("bust " + bustPts() + " points, level " + bust()));
-  p().jailUntil = 0;
-  p().skills.bust = 1050;
-  p().nerve = 400;
-  w.Math.random = () => 0;
-  r = await act("crime", { id: "shoplift" });
-  expect("the bust skill stops at thirty levels",
-    !r.error && bust() === 30 && bustPts() === 1050, "bust " + bustPts() + " points, level " + bust());
-  // Crime odds trade away the top of the range for a 65% ceiling, and the easy
-  // jobs pay the fewest points for that safety.
   p().level = 40;
   const odds = w.__rift.crimeOdds();
-  const chances = Object.keys(odds).map((id) => odds[id].chance);
-  expect("every job tops out at its own ceiling, and none above seventy-five",
-    Math.max.apply(null, chances) === 75 &&
-    Object.keys(odds).every((id) => odds[id].chance === odds[id].cap && odds[id].cap <= 75),
-    chances.join(", "));
-  expect("and the hard jobs keep their low ceiling even at level forty",
-    odds.hacking.chance === 27 && odds.bombing.chance === 31 && odds.shoplift.chance === 65,
-    JSON.stringify({ hacking: odds.hacking.chance, bombing: odds.bombing.chance, shoplift: odds.shoplift.chance }));
-  expect("and the riskier jobs are worth more bust points",
-    odds.shoplift.bust === 5 && odds.hacking.bust === 15 &&
-    Object.keys(odds).every((id) => odds[id].bust >= 3 && odds[id].bust <= 15),
-    JSON.stringify(odds));
+  const crimeIds = w.RC.crimes.CRIMES.map((c) => c.id);
+  expect("the odds bridge speaks for every module crime",
+    Object.keys(odds).length === crimeIds.length && crimeIds.every((id) => odds[id] && typeof odds[id].chance === "number"),
+    Object.keys(odds).length + " rows");
+  expect("each odds row is a percentage inside the module's ten to ninety band",
+    crimeIds.every((id) => odds[id].chance >= 10 && odds[id].chance <= 90),
+    crimeIds.map((id) => odds[id].chance).join(", "));
   w.Math.random = realRandom;
-
-  // The fence's share has to leave a working criminal the bulk of a big score.
-  // The small jobs were never worth fencing and still pay what they always did.
-  p().jailUntil = 0;
-  p().hospitalUntil = 0;
-  p().bustUntil = 0;
-  p().nerve = 400;
-  const fenceLevel = p().level;
-  p().level = 12;
-  w.Math.random = () => 0;
-  const fenceTake = () => {
-    const e = (st().events || []).find((x) => /^The fence took \$/.test(x.text));
-    return e ? Number(e.text.replace(/[^\d]/g, "")) : 0;
-  };
-  r = await act("crime", { id: "armed" });
-  const armedCut = fenceTake();
-  const armedTake = (r.result && r.result.cash || 0) + armedCut;
-  expect("a big score keeps nine tenths after the fence",
-    armedTake > 0 && armedCut <= Math.ceil(armedTake * 0.1),
-    "kept " + (r.result && r.result.cash) + " of " + armedTake + ", fence " + armedCut);
-  const fenceEvents = () => (st().events || []).filter((x) => /^The fence took \$/.test(x.text)).length;
-  const fencesBefore = fenceEvents();
-  r = await act("crime", { id: "shoplift" });
-  expect("and a small job is still not worth fencing",
-    !r.error && r.result.cash === 273 && fenceEvents() === fencesBefore,
-    r.error || ("cash " + (r.result && r.result.cash) + ", " + fenceEvents() + " fence events"));
-  w.Math.random = realRandom;
-  p().level = fenceLevel;
 
   // The jail gate: three quarters of an hour of sentence per level, nothing in
   // the bank and a long sentence is out of reach.
+  const bust = () => w.__rift.skills.bust.level();
+  const bustPts = () => w.__rift.skills.bust.points();
   p().jailUntil = 0;
   p().bustUntil = 0;
   p().skills.bust = 0;
@@ -965,8 +908,6 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   expect("a prisoner can still train", !r.error && p().stats.trains === trainBefore + 1, r.error);
   r = await act("train", { stat: "dexterity" });
   expect("but not dexterity in a cell", !!r.error && /No room to move/.test(r.error), r.error);
-  r = await act("crime", { id: "shoplift" });
-  expect("and the street is still shut", !!r.error, r.error);
   p().jailUntil = 0;
 
   p().hospitalUntil = Date.now() + 600 * 60000;
@@ -1005,11 +946,11 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
     String(w.__rift.revive.chance(patient)));
   p().revivesOn = {};
 
-  p().skills.crime = 100;
-  const withSkill = w.__rift.crimeChance({ base: 10, req: p().level, cap: 75 });
-  p().skills.crime = 0;
-  const without = w.__rift.crimeChance({ base: 10, req: p().level, cap: 75 });
-  expect("a hundred crime skill is twenty points of odds", withSkill - without === 20,
+  p().crimeSkill = 100;
+  const withSkill = w.__rift.crimeChance({ enhancer: null });
+  p().crimeSkill = 0;
+  const without = w.__rift.crimeChance({ enhancer: null });
+  expect("a hundred crime skill is thirty-five points of odds", withSkill - without === 35,
     without + " -> " + withSkill);
 
   /* M9: RC.shops owns the counters, their shelves and the shelf view, and the
