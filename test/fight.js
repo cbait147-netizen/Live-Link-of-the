@@ -1067,6 +1067,12 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   // Their side of the table is the mirror of yours: the half that would be yours
   // when you throw it is theirs when they throw it, and the half that lands on
   // the other hand lands on you - in your own box, and in your own dice.
+  // A previous block may have left the player in a bed; the smoke test needs
+  // them on their feet so the rival gets a reply to throw into.
+  st().player.hospitalUntil = 0;
+  st().player.jailUntil = 0;
+  st().player.energy = 100;
+  st().player.life = 5000;
   const oddly = await ready();
   oddly.temp = "smoke";
   // A trickster opens with the item, so the throw lands on their first turn

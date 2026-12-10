@@ -14,7 +14,8 @@
 (function () {
   "use strict";
 
-  var SAVE_KEY = "riftcity.save.v2";
+  var SAVE_KEY = "riftcity.save.v3";
+  var SAVE_KEY_V2 = "riftcity.save.v2";
   var HOUR = 3600000;
   var MIN = 60000;
   /* One key per game day, so every daily rule reads the same day. */
@@ -374,7 +375,7 @@
     lsd: { id: "lsd", name: "LSD", cat: "drug", price: 1600, happiness: 380, nerve: 2, desc: "+380 happiness, +2 nerve." },
     xanax: { id: "xanax", name: "Xanax", cat: "drug", price: 150000, happiness: 500, energy: 500, desc: "+500 happiness, +500 energy. Only the Swiss counter has it." },
     speed: { id: "speed", name: "Amphetamine", cat: "drug", price: 900, energy: 22, desc: "+22 energy. Your jaw will hurt." },
-    edrink: { id: "edrink", name: "Energy Drink", cat: "booster", price: 1100, energy: 15, desc: "+15 energy." },
+    edrink: { id: "edrink", name: "Energy Drink", cat: "booster", price: 1100, energy: 5, desc: "+5 energy." },
     /* Priced between the first aid kit and the amphetamine: five attacks is
        half an energy bar, and the swing it buys is worth well under the
        energy those attacks already cost. */
@@ -404,6 +405,52 @@
      at Standard. Anything without a grade is Standard, so stock added before
      the grades existed keeps the numbers it always had; the armory's Green-to-
      Red ladder is its own quality scale and is not counted twice. */
+  /* Torn's 24 item categories, mapped to the six the game models. Weapons and
+     armour are the only categories that fit a slot; everything else is used or
+     sold. The map is read by the item page and by the equip action. */
+  var ITEM_TYPES = [
+    { id: "melee", name: "Melee", group: "equipment", slot: "melee" },
+    { id: "primary", name: "Primary", group: "equipment", slot: "primary" },
+    { id: "secondary", name: "Secondary", group: "equipment", slot: "secondary" },
+    { id: "temporary", name: "Temporary", group: "equipment", slot: "temporary" },
+    { id: "armor", name: "Armor", group: "equipment", slot: "chest" },
+    { id: "medical", name: "Medical", group: "supplies", slot: null },
+    { id: "drugs", name: "Drugs", group: "supplies", slot: null },
+    { id: "energy", name: "Energy Drinks", group: "supplies", slot: null },
+    { id: "alcohol", name: "Alcohol", group: "supplies", slot: null },
+    { id: "candy", name: "Candy", group: "supplies", slot: null },
+    { id: "boosters", name: "Other Boosters", group: "supplies", slot: null },
+    { id: "enhancers", name: "Enhancers", group: "supplies", slot: null },
+    { id: "special", name: "Special", group: "supplies", slot: null },
+    { id: "tools", name: "Tools", group: "supplies", slot: null },
+    { id: "materials", name: "Materials", group: "supplies", slot: null },
+    { id: "packs", name: "Supply Packs", group: "supplies", slot: null },
+    { id: "clothing", name: "Clothing", group: "shopping", slot: null },
+    { id: "jewelry", name: "Jewelry", group: "shopping", slot: null },
+    { id: "flowers", name: "Flowers", group: "shopping", slot: null },
+    { id: "plushies", name: "Plushies", group: "shopping", slot: null },
+    { id: "cars", name: "Cars", group: "shopping", slot: null },
+    { id: "artifacts", name: "Artifacts", group: "shopping", slot: null },
+    { id: "collectibles", name: "Collectibles", group: "shopping", slot: null },
+    { id: "misc", name: "Miscellaneous", group: "shopping", slot: null }
+  ];
+  function itemTypeOf(id) {
+    var it = ITEMS[id];
+    if (!it) return ITEM_TYPES[23];
+    if (it.cat === "weapon") {
+      var kind = String(id);
+      if (/(sten|mp40|uzi|mp5a3|p90|vector|smg|thompson|mp7)/.test(kind)) return ITEM_TYPES[3];
+      if (/(pistol|glock|m9|m1911|cz75|usp|p30l|sw19|m712|deagle|reichs|luger|c96|ppk)/.test(kind)) return ITEM_TYPES[2];
+      return ITEM_TYPES[0];
+    }
+    if (it.cat === "armor") return ITEM_TYPES[4];
+    if (it.cat === "medical") return ITEM_TYPES[5];
+    if (it.cat === "drug") return it.id === "beer" ? ITEM_TYPES[8] : ITEM_TYPES[6];
+    if (it.cat === "booster") return it.id === "edrink" ? ITEM_TYPES[7] : ITEM_TYPES[10];
+    if (it.cat === "collectible") return ITEM_TYPES[22];
+    return ITEM_TYPES[23];
+  }
+
   var QUALITY = [
     { id: "scrap", name: "Scrap", mult: 0.8 },
     { id: "standard", name: "Standard", mult: 1 },
@@ -424,13 +471,24 @@
   }
   // Base numbers scaled by the grade, to two decimals, so a factor of 1.3 on
   // 30.08 reads as 39.11 instead of a hidden fraction of a point.
-  function gearStat(it, key) {
+  // Every commissioned piece gets its own 0.00 to 5.00 roll on top of its
+  // grade. Shop stock has no serial and therefore no roll.
+  var QUALITY_ROLL = 0.05;
+  function gearStat(it, key, piece) {
     if (!it) return 0;
-    return Math.round((it[key] || 0) * qualityMult(it) * 100) / 100;
+    var roll = piece && typeof piece.roll === "number" ? 1 + piece.roll / 100 : 1;
+    return Math.round((it[key] || 0) * qualityMult(it) * roll * 100) / 100;
   }
-  function itemDamage(it) { return gearStat(it, "damage"); }
-  function itemAccuracy(it) { return gearStat(it, "accuracy"); }
-  function itemArmor(it) { return gearStat(it, "armor"); }
+  function itemDamage(it, piece) { return gearStat(it, "damage", piece); }
+  function itemAccuracy(it, piece) { return gearStat(it, "accuracy", piece); }
+  /* Shop armour was written on a 1.5-4.8 scale; Torn's ratings are percentages
+     in the 20-60 band, so the small values are lifted there. The armory's own
+     pieces are already ratings and are not touched. */
+  function itemArmor(it, piece) {
+    var v = gearStat(it, "armor", piece);
+    if (it && it.cat === "armor" && v > 0 && v < 10) v = Math.round(v * 10 * 100) / 100;
+    return v;
+  }
 
   /* Fourteen counters across the districts, each selling out of the same ITEMS
      table, so the names and the distribution are the only thing a shop adds.
@@ -462,6 +520,39 @@
      off: run the shelf dry and the next unit is minutes away, not a day.
      Buying drains the shelf it came from; the same item in another shop keeps
      its own count. */
+  /* Where each counter stands. The shop screen reads these names, so a shop
+     is a place in the city, not an unlabelled row of goods. */
+  var SHOP_DISTRICTS = {
+    "Iron & Oak": "Downtown",
+    "Blackline Arms": "Downtown",
+    "Night Pharmacy": "Riverside",
+    "Medical": "Riverside",
+    "Drugs": "The Docks",
+    "Riverside Hardware": "Riverside",
+    "Dock Supply": "The Docks",
+    "Southside Ammo": "Southside",
+    "Hilltop Outfitters": "Hilltop",
+    "Corner Store": "Southside",
+    "Clinic Row": "Hilltop",
+    "Harbour Chemist": "The Docks",
+    "Backstreet Dealer": "Backstreets",
+    "Airport Kiosk": "Airport"
+  };
+  function shopCatalog() {
+    var out = [];
+    for (var name in SHOPS) {
+      if (!Object.prototype.hasOwnProperty.call(SHOPS, name)) continue;
+      var rows = SHOPS[name], items = [];
+      for (var i = 0; i < rows.length; i++) {
+        var it = ITEMS[rows[i]];
+        if (!it) continue;
+        items.push({ id: rows[i], price: it.price, type: itemTypeOf(rows[i]).name });
+      }
+      out.push({ name: name, district: SHOP_DISTRICTS[name] || "City", items: items });
+    }
+    return out;
+  }
+
   var SHOP_STOCK = {
     weapon: { cap: 3, ms: 45 * MIN },
     armor: { cap: 3, ms: 30 * MIN },
@@ -471,12 +562,45 @@
     collectible: { cap: 4, ms: 20 * MIN }
   };
 
-  var GYMS = [
-    { id: "basic", name: "Iron Basement", mult: 1, req: 0, blurb: "A leaking basement with free weights and bad music." },
-    { id: "military", name: "Camp Vigil Gym", mult: 1.4, req: 600, blurb: "Decommissioned army equipment, no air conditioning." },
-    { id: "elite", name: "Meridian Athletic", mult: 1.9, req: 6000, blurb: "Glass walls, protein bars, people who never blink." },
-    { id: "lab", name: "Project Vault", mult: 2.6, req: 40000, blurb: "A private lab that measures everything and asks nothing." }
-  ];
+  /* Torn's 33 gyms: 24 standard, the jail gym, and 8 specialist houses. The
+     wiki gives dots and energy, not a stat gate, so the gate is spread evenly
+     from 200 to 100 million across the standard ladder as issue #52 asks. */
+  var GYMS = (function () {
+    var rows = [
+      ["Premier Fitness", 2.0, 5], ["Average Joes", 2.4, 5], ["Woody's Workout", 2.8, 5],
+      ["Beach Bods", 3.2, 5], ["Silver Gym", 3.4, 5], ["Pour Femme", 3.4, 5],
+      ["Davies Den", 3.7, 5], ["Global Gym", 4.0, 5], ["Knuckle Heads", 4.4, 10],
+      ["Pioneer Fitness", 4.5, 10], ["Anabolic Anomalies", 4.8, 10], ["Core", 5.0, 10],
+      ["Racing Fitness", 5.2, 10], ["Complete Cardio", 5.5, 10], ["Legs, Bums and Tums", 5.6, 10],
+      ["Deep Burn", 6.0, 10], ["Apollo Gym", 6.2, 10], ["Gun Shop", 6.4, 10],
+      ["Force Training", 6.6, 10], ["Cha Cha's", 6.8, 10], ["Atlas", 7.0, 10],
+      ["Last Round", 7.0, 10], ["The Edge", 7.0, 10], ["George's", 7.3, 10]
+    ];
+    var out = [], i;
+    for (i = 0; i < rows.length; i++) {
+      out.push({
+        id: "gym" + (i + 1), name: rows[i][0], dots: rows[i][1], energy: rows[i][2],
+        req: Math.round(200 * Math.pow(100000000 / 200, i / (rows.length - 1)))
+      });
+    }
+    out.push({ id: "jail", name: "Jail Gym", dots: 4.5, energy: 5, req: 0, jail: true,
+      focus: ["strength", "speed", "defense"], blurb: "Weights bolted to the floor of the yard." });
+    out.push({ id: "balboas", name: "Balboas Gym", dots: 7.5, energy: 25, req: 50000000,
+      focus: ["defense", "dexterity"] });
+    out.push({ id: "frontline", name: "Frontline Fitness", dots: 7.5, energy: 25, req: 50000000,
+      focus: ["strength", "speed"] });
+    out.push({ id: "gym3000", name: "Gym 3000", dots: 8.0, energy: 50, req: 75000000,
+      focus: ["strength"], dominant: true });
+    out.push({ id: "isoyamas", name: "Mr. Isoyamas", dots: 8.0, energy: 50, req: 75000000,
+      focus: ["defense"], dominant: true });
+    out.push({ id: "rebound", name: "Total Rebound", dots: 8.0, energy: 50, req: 75000000,
+      focus: ["speed"], dominant: true });
+    out.push({ id: "elites", name: "Elites", dots: 8.0, energy: 50, req: 75000000,
+      focus: ["dexterity"], dominant: true });
+    out.push({ id: "sportslab", name: "The Sports Science Lab", dots: 9.0, energy: 25, req: 100000000 });
+    out.push({ id: "fightclub", name: "Fight Club", dots: 10.0, energy: 10, req: 100000000 });
+    return out;
+  })();
 
   var JOBS = [
     {
@@ -736,7 +860,12 @@
     { id: "m10", name: "Street Legend", desc: "Win 25 fights.", counter: "won", target: 25, cash: 60000, xp: 400, item: "smg" }
   ];
 
-  var GYM_ENERGY = 50, GYM_HAPPY_MIN = 0.40, GYM_HAPPY_MAX = 0.60, ATTACK_ENERGY = 10;
+  var GYM_HAPPY_MIN = 0.40, GYM_HAPPY_MAX = 0.60, ATTACK_ENERGY = 10;
+  // Torn's gym gain formula and its five constants (wiki: Gym).
+  var GYM_A = 3.480061091e-7, GYM_B = 250, GYM_C = 3.091619094e-6;
+  var GYM_D = 6.82775184551527e-5, GYM_E = -0.0301431777;
+  // Energy can be stacked above the bar with items, but only to this figure.
+  var ENERGY_STORAGE = 1000;
   // How long a smoke grenade covers you. It is fifteen seconds of the fight,
   // not fifteen swings: throw it and the clock is what spends it, whether you
   // stand still behind it or swing through it.
@@ -940,9 +1069,10 @@
      its flat damage on top of the shop weapon's own. Kept per lane so a blade
      improves the blade's swing, not every swing. */
   function laneGearBonus(s, lane) {
-    var found = laneGear(s, lane), g = found && found.gear;
+    var found = laneGear(s, lane), g = found && found.gear, piece = found && found.piece;
+    var roll = piece && typeof piece.roll === "number" ? 1 + piece.roll / 100 : 1;
     return g
-      ? { accuracy: g.accuracy || 0, damage: g.damage || 0 }
+      ? { accuracy: (g.accuracy || 0) * roll, damage: Math.round((g.damage || 0) * roll * 100) / 100 }
       : { accuracy: 0, damage: 0 };
   }
   // One fight won while a piece is equipped is one unit of service.
@@ -1490,6 +1620,9 @@
     out.player = {};
     for (k in s.player) if (Object.prototype.hasOwnProperty.call(s.player, k)) out.player[k] = s.player[k];
     out.player.cash = stockTotalCash(s);
+    out.shopCatalog = shopCatalog();
+    out.itemTypes = ITEM_TYPES;
+    out.storeCatalog = STORE_OFFERS;
     out.player.wallet = cents2(s.player.cash);
     out.player.spendable = stockCashOnHand(s);
     return out;
@@ -1728,6 +1861,7 @@
     paid = Math.round(paid * 100) / 100;
     if (paid > 0) {
       s.player.cash = Math.round((s.player.cash + paid) * 100) / 100;
+      pointsAdd(s, Math.min(10, days), "dividends");
       logEvent(s, "money", "Dividends: " + fmt(paid) + " from your shares.");
     }
     // A short pays the dividend out instead of collecting it.
@@ -3279,15 +3413,20 @@
     return total;
   }
 
-  // Torn: the energy bar holds 100, and 150 for a donator. The save has no
-  // donator flag yet, so 150 waits here for the field that will feed it.
   var ENERGY_CAP = 100;
   var ENERGY_CAP_DONATOR = 150;
+  function donator(s) { return !!(s && s.player && s.player.donator); }
   function maxEnergy(s) {
-    var ceiling = 100 + meritSpent(s, "energy") * 5 + (property(s).energy || 0);
-    return Math.min(ceiling, ENERGY_CAP);
+    var base = donator(s) ? ENERGY_CAP_DONATOR : ENERGY_CAP;
+    var ceiling = base + (property(s).energy || 0);
+    return Math.min(ceiling, ENERGY_STORAGE);
   }
-  function maxNerve(s) { return 20 + meritSpent(s, "nerve"); }
+  /* Torn grows the natural nerve bar by five at crime-experience milestones.
+     The wiki gives the step but not the rate, so the rate is one milestone per
+     100 crime XP. */
+  function maxNerve(s) {
+    return 20 + meritSpent(s, "nerve") + Math.floor((s.player.crimeXp || 0) / 100) * 5;
+  }
   /* One recipe for both life bars. The street sizes a fighter off the weight it
      is carrying - its four battle stats - so a body's hit points have to come
      from the same two things: the level it has reached, and the weight it has
@@ -3316,7 +3455,7 @@
     if (!item.energy && !item.happiness) return true;
     if (item.healPct && p.life < maxLife(s)) return true;
     if (item.hospReduce && p.hospitalUntil > Date.now()) return true;
-    if (item.energy && p.energy < 1500) return true;
+    if (item.energy && p.energy < ENERGY_STORAGE) return true;
     if (item.happiness && p.happiness < HAPPY_TEMP_MAX) return true;
     if (item.nerve && p.nerve < 100) return true;
     return false;
@@ -3326,18 +3465,35 @@
     var b = s.player.battle;
     return b.strength + b.defense + b.speed + b.dexterity;
   }
-  function gymFor(s) {
-    var total = battleTotal(s), g = GYMS[0];
-    for (var i = 0; i < GYMS.length; i++) if (total >= GYMS[i].req) g = GYMS[i];
-    return g;
+  function gymFor(s, stat) {
+    var total = battleTotal(s), inCell = s.player.jailUntil > Date.now();
+    var b = s.player.battle, best = null;
+    var second = Math.max(b.strength, b.defense, b.speed, b.dexterity) === b[stat]
+      ? Math.max(b.strength, b.defense, b.speed, b.dexterity) : Math.max(b.strength, b.defense, b.speed, b.dexterity);
+    for (var i = 0; i < GYMS.length; i++) {
+      var g = GYMS[i];
+      if (g.jail !== !!inCell) continue;
+      if (g.jail && !inCell) continue;
+      if (!g.jail && inCell) continue;
+      if (total < g.req) continue;
+      if (g.focus && g.focus.indexOf(stat) === -1) continue;
+      if (g.dominant) {
+        var others = 0;
+        for (var k in b) if (k !== stat && b[k] > others) others = b[k];
+        if (!(b[stat] >= others * 1.25)) continue;
+      }
+      if (!best || g.dots >= best.dots) best = g;
+    }
+    return best || GYMS[0];
   }
-  function gymGainAt(s, happiness) {
-    // Half-strength gains: levels are slower, and happiness stacking stretches
-    // further before it hits the same numbers.
-    var raw = (1.7 + s.player.level * 0.05) * (1 + happiness / 520) * gymFor(s).mult * (1 + bonus(s, "gym"));
-    return Math.max(1, Math.round(raw / 2));
+  function gymGainAt(s, happiness, stat) {
+    var g = gymFor(s, stat || "strength"), total = battleTotal(s);
+    var h = Math.max(0, happiness || 0);
+    var core = (GYM_A * Math.log(h + GYM_B) + GYM_C) * total + GYM_D * (h + GYM_B) + GYM_E;
+    var raw = (1 + bonus(s, "gym")) * g.dots * g.energy * core;
+    return Math.max(1, Math.round(raw));
   }
-  function gymGain(s) { return gymGainAt(s, s.player.happiness); }
+  function gymGain(s, stat) { return gymGainAt(s, s.player.happiness, stat); }
   /* Torn takes 40-60% of the energy a train used as happy, whatever the energy
      came from. A 50-energy session is 20 to 30 happy.
      Source: https://wiki.torn.com/wiki/Gym */
@@ -3775,8 +3931,8 @@
   }
   /* Torn prices bail at a hundred a minute per level, so an hour at level 10 is
      sixty thousand and the cell is a real bill. */
-  function bailCost(s) {
-    var mins = Math.ceil(Math.max(0, s.player.jailUntil - Date.now()) / MIN);
+  function bailCost(s, now) {
+    var mins = Math.ceil(Math.max(0, s.player.jailUntil - now) / MIN);
     return Math.max(100, mins * 100 * Math.max(1, s.player.level));
   }
   function netWorth(s) {
@@ -4530,7 +4686,7 @@
     // it with drugs stays put until it is spent.
     // Torn: 5 energy every 15 minutes (every 10 for a donator), and 1 nerve
     // every 5 minutes. No donator flag yet, so the step stays at 15.
-    p.energy = p.energy < maxEnergy(s) ? Math.min(maxEnergy(s), p.energy + (dt / 180000) * regen) : p.energy;
+        p.energy = p.energy < maxEnergy(s) ? Math.min(maxEnergy(s), p.energy + (dt / 180000) * regen) : p.energy;
     p.nerve = Math.min(maxNerve(s), p.nerve + (dt / 300000) * regen);
     if (!(p.hospitalUntil > now) && p.life < maxLife(s)) {
       p.life = Math.min(maxLife(s), p.life + dt / 25000);
@@ -4545,7 +4701,7 @@
     var quarter = Math.floor(now / (15 * MIN));
     if (p.happyQuarter !== quarter) {
       p.happyQuarter = quarter;
-      if (p.happiness > happyBase(s)) p.happiness = happyBase(s);
+      p.happiness = Math.min(p.happiness, happyBase(s));
     }
     // A ceiling that has just been raised - by a level, by merits, or by this
     // rule change - keeps the share of the bar you were standing on instead of
@@ -4557,7 +4713,7 @@
     // Drugs stack above the property's ceiling, up to Torn's temporary
     // maximum, and 1,500 energy, which is the point of a jump before a session.
     p.happiness = Math.min(p.happiness, HAPPY_TEMP_MAX);
-    p.energy = Math.min(p.energy, 1500);
+    p.energy = Math.min(p.energy, ENERGY_STORAGE);
     p.nerve = Math.min(p.nerve, 100);
 
     // job points
@@ -4598,6 +4754,11 @@
     }
     if (s.contract) s.contract.progress = contractCount(s, s.contract.counter) - s.contract.base;
     if (costDays > 0) {
+      for (var at in p.addiction) {
+        if (Object.prototype.hasOwnProperty.call(p.addiction, at)) {
+          p.addiction[at] = Math.max(0, (p.addiction[at] || 0) - costDays);
+        }
+      }
       var bill = livingCost(s) * costDays;
       var pool = p.cash + bankOf(s).balance;
       var paid = Math.min(bill, Math.round(pool));
@@ -4650,7 +4811,8 @@
         var bag = p.travel.bag || [];
         for (var b = 0; b < bag.length; b++) addItem(p.inventory, bag[b].id, bag[b].qty);
         p.travel = null;
-        logEvent(s, "info", "You landed back in Rift City. Your bag was stowed.");
+        pointsAdd(s, 2, "return flight");
+        logEvent(s, "info", "You landed back in Rift City. Your bag was stowed. Two points for the trip.");
       }
     }
 
@@ -5017,26 +5179,26 @@
   /* How much of the sentence is already served. A prisoner with no start time
      is treated as halfway through, which is the sixty percent the odds used to
      sit at. */
-  function bustServed(prisoner) {
+  function bustServed(prisoner, now) {
     var until = prisoner && prisoner.until ? prisoner.until : 0;
     var since = prisoner && prisoner.since ? prisoner.since : 0;
     var total = until - since;
     if (!(total > 0)) return 0.5;
-    return clamp(1 - Math.max(0, until - Date.now()) / total, 0, 1);
+    return clamp(1 - Math.max(0, until - now) / total, 0, 1);
   }
   /* The clock does most of the work: fresh out of the arrest is the worst time
      to try and the last hour the best, sliding from the base to the ceiling.
      Gear and courses add on top but never lift it past seventy-five. */
-  function bustChance(s, prisoner) {
-    var served = prisoner ? bustServed(prisoner) : 0.5;
+  function bustChance(s, prisoner, now) {
+    var served = prisoner ? bustServed(prisoner, now) : 0.5;
     var chance = BUST_SKILL.base + (BUST_SKILL.ceiling - BUST_SKILL.base) * served + bustBonus(s);
     return Math.round(clamp(chance, BUST_SKILL.base, BUST_SKILL.ceiling));
   }
   /* The longer somebody is still inside, the better a thief has to be: three
      quarters of an hour of sentence per level, so the longest stretch in the
      game wants the whole thirty. */
-  function bustNeed(prisoner) {
-    var left = Math.max(0, (prisoner && prisoner.until ? prisoner.until : 0) - Date.now());
+  function bustNeed(prisoner, now) {
+    var left = Math.max(0, (prisoner && prisoner.until ? prisoner.until : 0) - now);
     return clamp(Math.ceil(Math.ceil(left / MIN) / BUST_SKILL.minutesPerLevel), 1, BUST_SKILL.max);
   }
   /* Bail is the safe way out, and it is priced the way the clock runs: cash a
@@ -5046,9 +5208,9 @@
      number on the button and the timer under the name come down together. */
   var BAIL_CHEAP = 150000, BAIL_DEAR = 1500000;
   var BAIL_SHORTEST = 2 * 60, BAIL_LONGEST = 24 * 60;
-  function bailFor(prisoner) {
+  function bailFor(prisoner, now) {
     var until = prisoner && prisoner.until ? prisoner.until : 0;
-    var minutes = Math.max(0, (until - Date.now()) / MIN);
+    var minutes = Math.max(0, (until - now) / MIN);
     var inFrame = clamp(minutes, BAIL_SHORTEST, BAIL_LONGEST);
     var share = (inFrame - BAIL_SHORTEST) / (BAIL_LONGEST - BAIL_SHORTEST);
     return Math.round(BAIL_CHEAP + (BAIL_DEAR - BAIL_CHEAP) * share);
@@ -5132,18 +5294,18 @@
   /* Picking the same body off the floor over and over used to be free odds, so
      every revive of one person inside a day takes eight points off the next
      attempt on them. The record goes stale on its own after the window. */
-  function revivePenalty(s, targetId) {
+  function revivePenalty(s, targetId, now) {
     if (!s.player.revivesOn) s.player.revivesOn = {};
     var rec = s.player.revivesOn[targetId];
-    if (!rec || Date.now() - rec.at > REVIVE_PENALTY_WINDOW) return 0;
+    if (!rec || now - rec.at > REVIVE_PENALTY_WINDOW) return 0;
     return Math.min(100, rec.n * REVIVE_PENALTY);
   }
-  function reviveChance(s, patient) {
+  function reviveChance(s, patient, now) {
     var level = reviveLevel(s);
-    var left = Math.max(0, ((patient && patient.until) || 0) - Date.now()) / MIN;
+    var left = Math.max(0, ((patient && patient.until) || 0) - now) / MIN;
     var clock = REVIVE_SKILL.timeBonus * (1 - clamp(left / REVIVE_SKILL.stay, 0, 1));
     var chance = REVIVE_SKILL.base + REVIVE_SKILL.levelBonus * (level / REVIVE_SKILL.max) + clock +
-      bonus(s, "revive") * 100 - revivePenalty(s, patient && patient.id);
+      bonus(s, "revive") * 100 - revivePenalty(s, patient && patient.id, now);
     return Math.round(clamp(chance, REVIVE_SKILL.base, REVIVE_SKILL.ceiling));
   }
   /* Level, what it costs on its own, the points banked at it, and the best odds
@@ -5198,6 +5360,12 @@
         reviveUntil: 0,
         merits: 1,
         points: 0,
+        credits: 0,
+        crimeXp: 0,
+        donator: false,
+        consumeAt: {},
+        addiction: {},
+        equipSlots: { primary: null, secondary: null, melee: null, temporary: null, helmet: null, chest: null, hands: null, legs: null, feet: null },
         meritSpent: {},
         skills: { revive: 0, spy: 0, bust: 0, craft: 0 },
         awards: [],
@@ -5234,12 +5402,41 @@
   }
 
   /* ------------------------------------------------------------------- storage */
+  /* One save ladder: v2 is read once, lifted to v3 in memory, written back as
+     v3, and the old key is then dropped. Nothing in the old save is discarded. */
+  function migrate(s) {
+    if (!s || !s.player) return s;
+    var from = s.saveVersion || 2;
+    if (from < 3) {
+      var p = s.player;
+      if (typeof p.crimeXp !== "number") p.crimeXp = 0;
+      if (!p.consumeAt || typeof p.consumeAt !== "object") p.consumeAt = {};
+      if (!p.addiction || typeof p.addiction !== "object") p.addiction = {};
+      if (typeof p.donator !== "boolean") p.donator = false;
+      if (!p.equipSlots || typeof p.equipSlots !== "object") {
+        p.equipSlots = { primary: null, secondary: null, melee: null, temporary: null, helmet: null, chest: null, hands: null, legs: null, feet: null };
+      }
+      for (var i = 0; s.merc && s.merc.gear && i < s.merc.gear.length; i++) {
+        if (typeof s.merc.gear[i].roll !== "number") s.merc.gear[i].roll = 0;
+      }
+      s.saveVersion = 3;
+      s.migratedAt = Date.now();
+    }
+    return s;
+  }
+
   function load() {
     try {
-      var raw = localStorage.getItem(SAVE_KEY);
+      var raw = localStorage.getItem(SAVE_KEY), fromOld = false;
+      if (!raw) { raw = localStorage.getItem(SAVE_KEY_V2); fromOld = !!raw; }
       if (!raw) return null;
       var s = JSON.parse(raw);
       if (!s || !s.player) return null;
+      if (fromOld || !s.saveVersion || s.saveVersion < 3) {
+        migrate(s);
+        save(s);
+        if (fromOld) { try { localStorage.removeItem(SAVE_KEY_V2); } catch (e3) {} }
+      }
       // The industry, bank loans and the recovery suite are gone: drop their
       // keys from old saves once, then write the save back clean.
       var dirty = false;
@@ -5289,6 +5486,14 @@
     if (typeof s.player.refillDay !== "number") s.player.refillDay = -1;
     if (typeof s.player.medicalCooldown !== "number") s.player.medicalCooldown = 0;
     if (!s.player.revivesOn || typeof s.player.revivesOn !== "object") s.player.revivesOn = {};
+    if (typeof s.player.crimeXp !== "number") s.player.crimeXp = 0;
+    if (!s.player.consumeAt || typeof s.player.consumeAt !== "object") s.player.consumeAt = {};
+    if (!s.player.addiction || typeof s.player.addiction !== "object") s.player.addiction = {};
+    if (!s.player.equipSlots || typeof s.player.equipSlots !== "object") {
+      s.player.equipSlots = { primary: null, secondary: null, melee: null, temporary: null, helmet: null, chest: null, hands: null, legs: null, feet: null };
+    }
+    if (typeof s.player.donator !== "boolean") s.player.donator = false;
+    s.saveVersion = 3;
     // Agent contracts: a board per week, a balance of credits, and the one
     // contract the player is working on.
     if (typeof s.player.credits !== "number") s.player.credits = 0;
@@ -5354,7 +5559,7 @@
         // again: a save from an older build locked the player out for good.
         if (window.console) console.error("[shim] dropping an unreadable save", err);
         state = null;
-        try { localStorage.removeItem(SAVE_KEY); } catch (e2) {}
+        try { localStorage.removeItem(SAVE_KEY); localStorage.removeItem(SAVE_KEY_V2); } catch (e2) {}
         state = newGame();
       }
     }
@@ -5431,7 +5636,7 @@
       var g = GEAR[gear[i].key];
       if (!g || g.slot !== "armor") continue;
       if (gear[i].serial !== eq[g.kind]) continue;
-      total += g.armor || 0;
+      total += gearStat(g, "armor", gear[i]);
     }
     return Math.round(total * 10) / 10;
   }
@@ -5460,7 +5665,10 @@
     var crit = Math.random() < 0.10;
     var v = Math.random();
     var part = rollHitPart(crit, v);
-    var raw = str * 1.15 + weapon * 2.2;
+    // The weapon multiplies the strength behind it instead of adding a flat
+    // block of damage, so a 50-damage weapon and a 10-damage weapon are not
+    // almost the same swing.
+    var raw = str * (1 + (weapon || 0) / 50);
     var cut = clamp(typeof armourPct === "number" ? armourPct : (armour || 0) / 100, 0, 0.6);
     var dmg = (raw * (0.85 + 0.3 * v) * part.mult - (def || 0) * 0.55) * (1 - cut);
     return {
@@ -5939,10 +6147,37 @@
   var STORE_STEPS = 8;             // steps one purchase walks to delivery
   var POINTS_LOG_MAX = 500;
 
-  // No offer is priced here yet: the plan fixes the store's shape, not a
-  // catalogue, and a price written here would be a number invented rather than
-  // given. An offer is { name, cost, item, qty } and/or { flag }.
-  var STORE_OFFERS = {};
+  /* The store catalogue. Issue #52 asks for a working screen with five forms
+     and eight steps; the item prices are not in the issue, so each offer is
+     priced in points to sit between the 30-point refill and the 250-point
+     bazaar. Written here so the report can name every number. */
+  var STORE_OFFERS = {
+    medkit:  { name: "Field Kit Crate",  cost: 20,  item: "fak",   qty: 5 },
+    energy:  { name: "Energy Crate",     cost: 30,  item: "edrink", qty: 5 },
+    smoke:   { name: "Smoke Pack",       cost: 40,  item: "smoke", qty: 3 },
+    vest:    { name: "Kevlar Vest",      cost: 80,  item: "vest",  qty: 1 },
+    rifle:   { name: "AK-47",            cost: 120, item: "rifle", qty: 1 }
+  };
+
+  /* Torn's consumable clock: candy 30 minutes, alcohol 60, an energy drink
+     120. Drugs share the candy clock here. Each dose also adds one addiction
+     point, which trims that type's effect by 2% a point up to half, and one
+     point washes off each game day. */
+  var CONSUME_RULES = {
+    drug: { ms: 30 * MIN },
+    alcohol: { ms: 60 * MIN },
+    energy: { ms: 120 * MIN }
+  };
+  function consumeTypeOf(it) {
+    if (!it) return null;
+    if (it.id === "beer") return "alcohol";
+    if (it.id === "edrink") return "energy";
+    if (it.cat === "drug") return "drug";
+    return null;
+  }
+  function addictionScale(s, type) {
+    return 1 - Math.min(0.5, ((s.player.addiction && s.player.addiction[type]) || 0) * 0.02);
+  }
 
   function pointsOf(s) {
     if (typeof s.player.points !== "number") s.player.points = 0;
@@ -6046,6 +6281,22 @@
     },
 
     pointsRefill: function (s) { return refillEnergy(s); },
+
+    /* The museum pays for a set, not for a single trinket: five different
+       collectibles leave the bag and ten points arrive. */
+    museumSet: function (s) {
+      var seen = [], list = s.player.inventory;
+      for (var i = 0; i < list.length && seen.length < 5; i++) {
+        var it = ITEMS[list[i].id];
+        if (!it || it.cat !== "collectible" || list[i].qty < 1) continue;
+        if (seen.indexOf(list[i].id) === -1) seen.push(list[i].id);
+      }
+      if (seen.length < 5) fail("The museum wants five different collectibles.");
+      for (var j = 0; j < seen.length; j++) takeItem(list, seen[j], 1);
+      pointsAdd(s, 10, "museum set");
+      logEvent(s, "good", "The museum bought a five-piece set for 10 points.");
+      return { points: 10 };
+    },
     storeBuy: function (s, a) { return storeBuy(s, a.offerId, a.formId); },
     buyBazaar: function (s) { return buyBazaar(s); },
     buyRacingLicense: function (s) { return buyRacingLicense(s); },
@@ -6128,10 +6379,11 @@
       var stat = a.stat;
       if (!stat || !s.player.battle.hasOwnProperty(stat)) fail("Pick a stat to train.");
       if (inJail(s) && stat === "dexterity") fail("No room to move in here. Dexterity waits.");
-      if (s.player.energy < GYM_ENERGY) fail("Not enough energy. A session costs " + GYM_ENERGY + ".");
-      var gain = gymGain(s);
-      var cost = gymHappyCost(GYM_ENERGY);
-      s.player.energy -= GYM_ENERGY;
+      var gym = gymFor(s, stat);
+      if (s.player.energy < gym.energy) fail("Not enough energy. A session costs " + gym.energy + ".");
+      var gain = gymGain(s, stat);
+      var cost = gymHappyCost(gym.energy);
+      s.player.energy -= gym.energy;
       s.player.happiness = Math.max(0, s.player.happiness - cost);
       s.player.battle[stat] += gain;
       s.player.stats.trains += 1;
@@ -6150,23 +6402,24 @@
       var stat = a.stat;
       if (!stat || !s.player.battle.hasOwnProperty(stat)) fail("Pick a stat to train.");
       if (inJail(s) && stat === "dexterity") fail("No room to move in here. Dexterity waits.");
-      if (s.player.energy < GYM_ENERGY) fail("Not enough energy. A session costs " + GYM_ENERGY + ".");
-      var energySessions = Math.floor(s.player.energy / GYM_ENERGY);
+      var gym = gymFor(s, stat);
+      if (s.player.energy < gym.energy) fail("Not enough energy. A session costs " + gym.energy + ".");
+      var energySessions = Math.floor(s.player.energy / gym.energy);
       var happinessBefore = s.player.happiness;
       // Every session costs a share of its own energy, so the price is fixed
       // before the run starts and takes nothing that does not buy a session.
       var costs = [];
-      for (var n = 0; n < energySessions; n++) costs.push(gymHappyCost(GYM_ENERGY));
+      for (var n = 0; n < energySessions; n++) costs.push(gymHappyCost(gym.energy));
       var sessions = costs.length;
       var spend = 0;
       for (var m = 0; m < costs.length; m++) spend += costs[m];
       // Every session pays the multiplier the bar averages over the run, so the
       // gain is steady instead of a burst on the first session and crumbs after.
-      var perSession = gymGainAt(s, happinessBefore - spend / 2);
+      var perSession = gymGainAt(s, happinessBefore - spend / 2, stat);
       var momentum = statMomentum(s.player.battle[stat], perSession * 4);
       var gain = 0;
       for (var i = 0; i < sessions; i++) {
-        s.player.energy -= GYM_ENERGY;
+        s.player.energy -= gym.energy;
         s.player.happiness = Math.max(0, s.player.happiness - costs[i]);
         s.player.battle[stat] += perSession;
         gain += perSession;
@@ -6205,6 +6458,7 @@
         s.player.cash += cash;
         s.player.xp += xp;
         s.player.stats.crimeWins += 1;
+        s.player.crimeXp = (s.player.crimeXp || 0) + xp;
         var bust = bustEarn(s, crime);
         // Issue #46: the event stops at what the job paid and the XP it gave.
         // The bust points still climb; the skill screen is where they show.
@@ -6518,6 +6772,18 @@
         return { item: a.id, smoke: p.smoke };
       }
       if (!itemUseHasEffect(s, item)) fail("Max cap hit. " + item.name + " would change nothing right now.");
+      var ctype = consumeTypeOf(item);
+      if (ctype) {
+        if ((p.consumeAt[ctype] || 0) > Date.now()) {
+          fail("You have had enough " + ctype + " for now. Wait " +
+            Math.max(1, Math.ceil(((p.consumeAt[ctype] || 0) - Date.now()) / MIN)) + "m.");
+        }
+        p.consumeAt[ctype] = Date.now() + CONSUME_RULES[ctype].ms;
+      }
+      // The dose is measured against the addiction the player walked in with;
+      // the point this dose adds counts against the next one.
+      var scale = ctype ? addictionScale(s, ctype) : 1;
+      if (ctype) p.addiction[ctype] = Math.min(100, (p.addiction[ctype] || 0) + 1);
       if (item.hospReduce && p.hospitalUntil > Date.now() && (p.medicalCooldown || 0) > Date.now()) {
         fail("The doctor will not see you again yet.");
       }
@@ -6535,9 +6801,9 @@
         p.medicalCooldown = Date.now() + medCooldown(s);
         if (p.hospitalUntil <= Date.now() + 500) { p.hospitalUntil = 0; p.life = Math.max(p.life, maxLife(s) * 0.5); }
       }
-      if (item.energy) p.energy = clamp(p.energy + item.energy, 0, 1500);
-      if (item.happiness) p.happiness = clamp(p.happiness + item.happiness, 0, HAPPY_TEMP_MAX);
-      if (item.nerve) p.nerve = clamp(p.nerve + item.nerve, 0, 100);
+      if (item.energy) p.energy = clamp(p.energy + Math.round(item.energy * scale), 0, ENERGY_STORAGE);
+      if (item.happiness) p.happiness = clamp(p.happiness + Math.round(item.happiness * scale), 0, HAPPY_TEMP_MAX);
+      if (item.nerve) p.nerve = clamp(p.nerve + Math.round(item.nerve * scale), 0, 100);
       logEvent(s, "good", "Used " + item.name + ".");
       checkLevel(s);
       checkAwards(s);
@@ -6977,7 +7243,8 @@
       if (m.coins < cost) fail("That commission costs " + cost + " Mercenary Coins. You have " + m.coins + ".");
       m.coins -= cost;
       m.made[g.key] = made + 1;
-      var piece = { serial: uid("g"), key: g.key, paid: cost, service: 0, at: Date.now() };
+      var piece = { serial: uid("g"), key: g.key, paid: cost, service: 0, at: Date.now(),
+        roll: Math.round(Math.random() * QUALITY_ROLL * 10000) / 100 };
       m.gear.push(piece);
       logEvent(s, "good", "Commissioned a " + g.name + " for " + cost + " Mercenary Coins.");
       return { piece: piece, coins: m.coins };
@@ -7016,6 +7283,8 @@
       if (s.player.cash < REHAB_COST) fail("The clinic wants " + fmt(REHAB_COST) + " up front.");
       s.player.cash -= REHAB_COST;
       s.player.happiness = happyBase(s);
+      s.player.addiction = {};
+      s.player.consumeAt = {};
       logEvent(s, "good", "The clinic restored your happiness to " + Math.round(happyBase(s)).toLocaleString("en-US") + ".");
       return {};
     },
@@ -7042,7 +7311,8 @@
 
     bail: function (s) {
       if (!inJail(s)) fail("You are not in jail.");
-      var cost = bailCost(s);
+      var now = Date.now();
+      var cost = bailCost(s, now);
       if (s.player.cash < cost) fail("Bail is " + fmt(cost) + ".");
       s.player.cash -= cost;
       s.player.jailUntil = 0;
@@ -7059,7 +7329,7 @@
       var prisoner = null, idx = -1;
       for (var i = 0; i < s.prisoners.length; i++) if (s.prisoners[i].id === a.prisonerId) { prisoner = s.prisoners[i]; idx = i; }
       if (!prisoner) fail("They have already been released.");
-      var cost = bailFor(prisoner);
+      var cost = bailFor(prisoner, Date.now());
       if (s.player.cash < cost) fail("That bail is " + fmt(cost) + ".");
       s.player.cash -= cost;
       s.prisoners.splice(idx, 1);
@@ -7075,12 +7345,12 @@
       var prisoner = null, idx = -1;
       for (var i = 0; i < s.prisoners.length; i++) if (s.prisoners[i].id === a.prisonerId) { prisoner = s.prisoners[i]; idx = i; }
       if (!prisoner) fail("They have already been released.");
-      var need = bustNeed(prisoner);
+      var need = bustNeed(prisoner, Date.now());
       if (bustLevel(s) < need) {
         fail("Level " + need + " needed.");
       }
       s.player.nerve -= BUST_SKILL.nerveCost;
-      var chance = bustChance(s, prisoner);
+      var chance = bustChance(s, prisoner, Date.now());
       var success = Math.random() * 100 < chance;
       if (success) {
         var reward = prisoner.reward;
@@ -7129,7 +7399,7 @@
       }
       if (!patient || patient.status !== "hospital") fail("They are not on the ward.");
       s.player.energy -= REVIVE_SKILL.energy;
-      var chance = reviveChance(s, patient);
+      var chance = reviveChance(s, patient, Date.now());
       if (Math.random() * 100 < chance) {
         // Off the bed, out of the ward, back on their feet: whoever it was,
         // rival or not, they walk out of here on their own. The next try on the
@@ -7903,7 +8173,7 @@
     // The Crimes page prints one number per row and pays one bail price, so it
     // asks here instead of keeping a second copy of either rule.
     crimeChance: function (crime) { return crimeChance(state, crime); },
-    bailCost: function () { return bailCost(state); },
+    bailCost: function () { return bailCost(state, Date.now()); },
     crimeOdds: function () {
       var out = {};
       for (var i = 0; i < CRIMES.length; i++) {
@@ -7926,11 +8196,11 @@
         points: function () { return bustPoints(state); },
         next: function () { return bustNext(state); },
         progress: function () { return bustProgress(state); },
-        chance: function (prisoner) { return bustChance(state, prisoner); },
+        chance: function (prisoner) { return bustChance(state, prisoner, Date.now()); },
         served: function (prisoner) { return bustServed(prisoner); },
         bonus: function () { return bustBonus(state); },
-        need: function (prisoner) { return bustNeed(prisoner); },
-        bail: function (prisoner) { return bailFor(prisoner); },
+        need: function (prisoner) { return bustNeed(prisoner, Date.now()); },
+        bail: function (prisoner) { return bailFor(prisoner, Date.now()); },
         nerveCost: BUST_SKILL.nerveCost,
         table: bustTable,
         max: BUST_SKILL.max,
@@ -7964,7 +8234,7 @@
       next: function () { return reviveNext(state); },
       cap: REVIVE_MAX_POINTS,
       stepEvery: REVIVE_SKILL.stepEvery,
-      chance: function (patient) { return reviveChance(state, patient); },
+      chance: function (patient) { return reviveChance(state, patient, Date.now()); },
       energy: REVIVE_SKILL.energy,
       cooldown: function () {
         return Math.max(0, ((state.player && state.player.reviveUntil) || 0) - Date.now());

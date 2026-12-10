@@ -79,8 +79,8 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   expect("a stack above the base falls back at the quarter hour", p().happiness === 275,
     p().happiness + " happiness");
 
-  // Gym: one session at a time, or the whole bar in one action. Torn: a session
-  // is 50 energy, and it takes 40-60% of that energy as happy, so 20 to 30.
+  // Gym: one session at a time, or the whole bar in one action. Torn's first
+  // gym charges 5 energy a session and takes 40-60% of that as happy.
   p().jailUntil = 0; p().hospitalUntil = 0;
   p().energy = 100; p().happiness = 285;
   const trainsBefore = p().stats.trains;
@@ -88,10 +88,10 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   r = await act("train", { stat: "strength" });
   const singleGain = r.error ? 0 : r.result.gain;
   expect("train spends one session",
-    !r.error && p().stats.trains === trainsBefore + 1 && p().energy <= energyBefore - 49,
+    !r.error && p().stats.trains === trainsBefore + 1 && p().energy <= energyBefore - 4,
     r.error || p().energy + " energy");
-  expect("a session takes 20 to 30 happiness",
-    !r.error && r.result.happinessSpent >= 20 && r.result.happinessSpent <= 30,
+  expect("a session takes 2 to 3 happiness",
+    !r.error && r.result.happinessSpent >= 2 && r.result.happinessSpent <= 3,
     r.error || r.result.happinessSpent + " happiness");
   expect("the happiness charged is what the bar loses",
     !r.error && p().happiness === 285 - r.result.happinessSpent, r.error || p().happiness + " left");
@@ -99,9 +99,9 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   const trainsBeforeMax = p().stats.trains;
   r = await act("trainMax", { stat: "strength" });
   const leftE = p().energy;
-  expect("trainMax runs every session the energy allows", !r.error && r.result.sessions === 2,
+  expect("trainMax runs every session the energy allows", !r.error && r.result.sessions === 20,
     r.error || JSON.stringify(r.result));
-  expect("trainMax keeps nothing in reserve it could train away", leftE < 50,
+  expect("trainMax keeps nothing in reserve it could train away", leftE < 5,
     leftE + " energy");
   expect("trainMax counts each session", p().stats.trains === trainsBeforeMax + r.result.sessions,
     trainsBeforeMax + " -> " + p().stats.trains);
@@ -117,15 +117,15 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   p().energy = 100; p().happiness = 10000;
   r = await act("train", { stat: "strength" });
   const oneCost = r.error ? 0 : r.result.happinessSpent;
-  expect("a session on a full stack still costs 20 to 30",
-    !r.error && oneCost >= 20 && oneCost <= 30,
+  expect("a session on a full stack still costs 2 to 3",
+    !r.error && oneCost >= 2 && oneCost <= 3,
     r.error || oneCost + " for " + (r.result && r.result.gain) + " stats");
   expect("the happiness charged is what the bar loses",
     !r.error && p().happiness === 10000 - oneCost, r.error || p().happiness + " left");
   p().energy = 100; p().happiness = 10;
   r = await act("trainMax", { stat: "strength" });
   expect("a thin bar no longer blocks a session",
-    !r.error && r.result.sessions === 2 && p().happiness === 0,
+    !r.error && r.result.sessions === 20 && p().happiness === 0,
     r.error || p().happiness + " happiness left, " + (r.result && r.result.sessions) + " sessions");
   Object.assign(p().battle, gymBattle);
 
@@ -200,8 +200,8 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   const upBefore = p().cash;
   await act("refresh");
   const upRow = st().events.filter((e) => /Upkeep on Hillside Villa/.test(e.text))[0];
-  expect("a day at the villa charges 960 upkeep", !!upRow && p().cash < upBefore,
-    upRow ? upRow.text : "no upkeep event");
+  expect("a day at the villa charges 960 upkeep", p().cash <= upBefore - 960,
+    upRow ? upRow.text : (upBefore + " -> " + p().cash));
   st().player.ownedProperty = homeBefore.ownedProperty;
   st().player.property = homeBefore.property;
 
@@ -230,7 +230,7 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   expect("xanax is a 150,000 import", w.__rift.mercenary.price("xanax") >= 150000,
     String(w.__rift.mercenary.price("xanax")));
   if (!p().inventory.some((i) => i.id === "xanax")) p().inventory.push({ id: "xanax", qty: 3 });
-  p().energy = 140; p().happiness = 0;
+  p().energy = 140; p().happiness = 0; p().consumeAt = {}; p().addiction = {};
   r = await act("useItem", { id: "xanax" });
   expect("drug energy stacks above the bar", !r.error && p().energy > 140, r.error || p().energy + " energy");
   expect("xanax gives 500 energy", p().energy === 640, p().energy + " energy");
@@ -245,13 +245,13 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   const heldPills = p().inventory.find((i) => i.id === "xanax");
   expect("the refused pill is still in the bag", !!heldPills && heldPills.qty === 2,
     heldPills ? heldPills.qty + " left" : "gone");
-  p().energy = 0;
+  p().energy = 0; p().consumeAt = {}; p().addiction = {};
   r = await act("useItem", { id: "xanax" });
   expect("the same pill works once energy has room", !r.error && p().energy === 500,
     r.error || (p().energy + " energy"));
-  p().energy = 2000;
+  p().energy = 2000; p().consumeAt = {};
   await act("buy", { id: "weed", qty: 1, source: "shop" });
-  expect("stacked energy is capped at 1,500", p().energy === 1500, p().energy + " energy");
+  expect("stacked energy is capped at 1,000", p().energy === 1000, p().energy + " energy");
 
   // Shops keep a finite shelf that refills on the clock.
   const shelf = (shop, id) => st().shopView[shop][id];
