@@ -56,7 +56,7 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   // overflow even with nothing wrong.
   const happyMeter = $$(".meter").find((m) => /^Happy/.test((m.querySelector(".meter-label") || {}).textContent || ""));
   expect("the happiness bar is measured against the stack ceiling",
-    !!happyMeter && /\/10000$/.test(happyMeter.querySelector(".meter-value").textContent.replace(/,/g, "")),
+    !!happyMeter && /\/100$/.test(happyMeter.querySelector(".meter-value").textContent.replace(/,/g, "")),
     happyMeter ? happyMeter.textContent : "no happiness meter");
 
   // One cap everywhere: the properties band used to print the property's own
@@ -75,7 +75,7 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   expect("Properties holds a Deed market panel", /Deed market/.test($("#rift-prop-page").textContent),
     ($("#rift-prop-page").textContent || "").replace(/\s+/g, " ").slice(0, 70));
   expect("Properties names the same happiness cap as the header",
-    capText().replace(/,/g, "") === "10000" && meterMax() === "10000",
+    capText().replace(/,/g, "") === "100" && meterMax() === "100",
     capText() + " in the band, " + meterMax() + " in the header");
   expect("the market itself is not on the Properties page", !$("#rift-prop-page #rift-prop"));
   const opener = $("#rift-deed-link [data-open-market]");
@@ -219,8 +219,8 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   // Issue #46: a listing's own figure is comfort and nothing else; the one
   // cap is printed once, on the band above the list.
   const streetSpans = Array.from(streetRow.querySelectorAll(".row-meta > span"));
-  const comfortLine = streetSpans.find((s) => /^Comfort 200$/.test(s.textContent.trim()));
-  const oldCapLine = streetSpans.find((s) => /^Happiness 200$/.test(s.textContent.trim()));
+  const comfortLine = streetSpans.find((s) => /^Comfort 100$/.test(s.textContent.trim()));
+  const oldCapLine = streetSpans.find((s) => /^Happiness 100$/.test(s.textContent.trim()));
   expect("a listing sells comfort and does not repeat the cap",
     !!comfortLine && !!oldCapLine && oldCapLine.style.display === "none" &&
       !streetSpans.some((s) => /happiness cap/i.test(s.textContent)),
@@ -233,7 +233,7 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   const proseLine = $$("#rift-prop-list *").concat($$(".content *"))
     .map((e) => (e.children.length === 0 ? e.textContent : ""))
     .find((t) => /Your happiness ceiling is now/.test(t));
-  const liveCap = (10000).toLocaleString("en-US");
+  const liveCap = Math.round(w.__rift.happiness.base()).toLocaleString("en-US");
   expect("the closing paragraph names the same cap as the header",
     !!proseLine && proseLine.indexOf("now " + liveCap + ".") !== -1,
     (proseLine || "no line found") + " (cap " + liveCap + ")");
@@ -272,7 +272,7 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   click(navItem("Items"));
   await wait(300);
   st().player.energy = 1500;
-  st().player.happiness = 10000;
+  st().player.happiness = 99999;
   w.dispatchEvent(new w.Event("visibilitychange"));
   await wait(600);
   const pillRow = () => $$(".row").find((r) => /Xanax/.test(r.textContent));

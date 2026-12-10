@@ -87,11 +87,13 @@ const spare = () => deeds().find((d) => d.id !== p().homeDeed);
   // The cap is the drug-stacking ceiling.
   // The cap is the drug-stacking ceiling, so a stack now survives above 10,000.
   p().happiness = 90000;
+  p().happyQuarter = Math.floor(Date.now() / (15 * 60000)) - 1;
   st().lastTick = Date.now() - 60000;
   await act("refresh");
-  ok("happiness is held to the cap", p().happiness <= 10001, p().happiness + " happiness vs cap 10,000");
-  // The property's own figure is comfort, never a ceiling. It buys a slower
-  // decay of mood: the same minute costs less on a comfortable address.
+  ok("a stack above the base falls back to it at the quarter hour", p().happiness <= 276,
+    p().happiness + " happiness vs the semi's 275");
+  // The property's own figure is the ceiling. A comfortable address lets the
+  // bar climb where a cheap one holds it.
   p().happiness = 1000;
   p().ownedProperty = "street";
   st().lastTick = Date.now() - 60000;
@@ -102,7 +104,7 @@ const spare = () => deeds().find((d) => d.id !== p().homeDeed);
   st().lastTick = Date.now() - 60000;
   await act("refresh");
   const inPenthouse = p().happiness;
-  ok("a comfortable home holds the mood bar longer", inPenthouse > onStreet && onStreet > 990,
+  ok("a comfortable home lets the bar climb", inPenthouse > onStreet && onStreet >= 1000,
     inPenthouse + " left in the penthouse, " + onStreet + " on the street");
   p().ownedProperty = "trailer";
   st().lastTick = Date.now();

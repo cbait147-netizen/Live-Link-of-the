@@ -459,3 +459,24 @@ Not done yet:
 - The #50 phase code (0 to 12) is not started: it rebuilds energy, happiness, gym, crimes, merits, property, factions, travel, casino, racing, the stock ticker and events.
 What I need from the user:
 - Say go for phase 0/1, so each phase can be verified on the published build before the next one starts.
+
+## 2026-12-10 01:05 UTC
+What I changed:
+- Issue #50 phase 0: added dayKey(ts), one key per game day, for the daily rules that follow.
+- Phase 1 (Torn numbers): energy refills 5 every 15 minutes and nerve 1 every 5 minutes; energy cap 100 (150 sits in ENERGY_CAP_DONATOR with no donator field yet).
+- Happiness no longer decays. It fills 5 every 15 minutes to the property figure, and anything above it drops back at each quarter hour. HAPPY_TEMP_MAX is 99,999.
+- Property happy is now the base ceiling with Torn's numbers: 100 / 165 / 188 / 275 / 800 / 1,150 / 3,475 / 5,025.
+- Gym: no happiness barrier, and a session costs 40-60% of its 50 energy (20-30 happy) instead of a flat 140.
+- __rift.happiness exposes base and tempMax; the app meters and the properties band read it.
+Files touched:
+- shim.js, assets/index-CIV6y_VA.js, test/actions.js, test/housing.js, test/property-ui.js, AGENT_NOTES.md
+Checks:
+- npm test: 19 suites green (actions 157 now, includes four new clock checks).
+- Published build: meters read /100, the Gym says 50 energy and 20 to 30 happiness, Train works at full mood, a session took 26 happy, and 15 minutes gave 5 energy, 5 happy and 3 nerve.
+Not done yet:
+- Phases 2 to 12 of #50.
+Known bugs or risks:
+- No donator flag in the save, so the 150 cap and the 720-a-day regen are not reachable.
+- Energy merits and property energy no longer lift the bar past 100, because Torn's cap is 100.
+What I need from the user:
+- Say go for phase 2.

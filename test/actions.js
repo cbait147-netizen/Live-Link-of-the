@@ -59,7 +59,28 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   r = await act("buyProperty", { id: "semi" });
   expect("buyProperty", !r.error && p().ownedProperty === "semi", r.error);
 
-  // Gym: one session at a time, or the whole bar in one action.
+  // Phase 1: Torn's clock. 5 energy every 15 minutes, 1 nerve every 5, and the
+  // happy bar fills to the property figure instead of decaying.
+  p().energy = 0; p().happiness = 0;
+  st().lastTick = Date.now() - 15 * 60000;
+  await act("refresh");
+  expect("energy refills 5 every 15 minutes", p().energy >= 4.9 && p().energy <= 5.2,
+    p().energy + " energy");
+  expect("the happy bar fills toward the property figure", p().happiness >= 4.5 && p().happiness <= 5.2,
+    p().happiness + " happiness on a 275 base");
+  p().nerve = 0;
+  st().lastTick = Date.now() - 5 * 60000;
+  await act("refresh");
+  expect("nerve refills 1 every 5 minutes", p().nerve >= 0.99 && p().nerve <= 1.05,
+    p().nerve + " nerve");
+  p().happiness = 400;
+  p().happyQuarter = Math.floor(Date.now() / (15 * 60000)) - 1;
+  await act("refresh");
+  expect("a stack above the base falls back at the quarter hour", p().happiness === 275,
+    p().happiness + " happiness");
+
+  // Gym: one session at a time, or the whole bar in one action. Torn: a session
+  // is 50 energy, and it takes 40-60% of that energy as happy, so 20 to 30.
   p().jailUntil = 0; p().hospitalUntil = 0;
   p().energy = 100; p().happiness = 285;
   const trainsBefore = p().stats.trains;
@@ -69,16 +90,19 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   expect("train spends one session",
     !r.error && p().stats.trains === trainsBefore + 1 && p().energy <= energyBefore - 49,
     r.error || p().energy + " energy");
-  // Two sessions is what 100 energy and 285 happiness afford; the tick caps
-  // energy at the player's maximum, so do not ask for more than that.
+  expect("a session takes 20 to 30 happiness",
+    !r.error && r.result.happinessSpent >= 20 && r.result.happinessSpent <= 30,
+    r.error || r.result.happinessSpent + " happiness");
+  expect("the happiness charged is what the bar loses",
+    !r.error && p().happiness === 285 - r.result.happinessSpent, r.error || p().happiness + " left");
   p().energy = 100; p().happiness = 285;
   const trainsBeforeMax = p().stats.trains;
   r = await act("trainMax", { stat: "strength" });
-  const leftE = p().energy, leftH = p().happiness;
-  expect("trainMax runs every session the bar allows", !r.error && r.result.sessions >= 2,
+  const leftE = p().energy;
+  expect("trainMax runs every session the energy allows", !r.error && r.result.sessions === 2,
     r.error || JSON.stringify(r.result));
-  expect("trainMax keeps nothing in reserve it could train away", leftE < 50 && leftH < 140,
-    leftE + " energy, " + leftH + " happiness");
+  expect("trainMax keeps nothing in reserve it could train away", leftE < 50,
+    leftE + " energy");
   expect("trainMax counts each session", p().stats.trains === trainsBeforeMax + r.result.sessions,
     trainsBeforeMax + " -> " + p().stats.trains);
   expect("trainMax adds the gains of every session", r.result.gain > 0 && p().battle.strength > 0,
@@ -86,75 +110,24 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   r = await act("trainMax", { stat: "strength" });
   expect("trainMax refuses when no session is affordable", !!r.error, r.error);
 
-  p().energy = 100; p().happiness = 500;
-  r = await act("train", { stat: "speed" });
-  expect("a single session still costs 140 happiness",
-    !r.error && p().happiness > 359 && p().happiness <= 360,
-    r.error || p().happiness + " happiness left");
-  // When happiness is the shorter bar the run empties it, right down to the
-  // sliver that is too small for another session.
-  p().energy = 150; p().happiness = 420;
-  r = await act("trainMax", { stat: "defense" });
-  expect("trainMax empties the bar when happiness is the limit",
-    !r.error && r.result.sessions === 3 && p().happiness === 0,
-    r.error || p().happiness + " happiness left, " + (r.result && r.result.sessions) + " sessions");
-  expect("trainMax reports the happiness it spent",
-    !r.error && r.result.happinessSpent === 420,
-    r.error || JSON.stringify(r.result));
-  // Energy is the shorter bar here. The run must not burn happiness it cannot
-  // turn into sessions: doing that made max training far worse per stat than
-  // clicking the same energy.
-  p().energy = 150; p().happiness = 1400;
-  r = await act("trainMax", { stat: "defense" });
-  expect("trainMax keeps happiness the energy cannot spend",
-    !r.error && r.result.sessions === 3 && r.result.happinessSpent === 420 && p().happiness >= 979,
-    r.error || p().happiness + " left, spent " + (r.result && r.result.happinessSpent));
-  expect("a Max Train costs no more happiness than the sessions it runs",
-    !r.error && r.result.happinessSpent === 140 * r.result.sessions,
-    r.error || JSON.stringify(r.result));
-  expect("a Max Train pays the same per session, with no opening burst",
-    !r.error && r.result.gain === r.result.perSession * r.result.sessions + r.result.momentum &&
-      r.result.perSession >= 1,
-    r.error || JSON.stringify(r.result));
-  expect("a Max Train on a stacked bar pays more than flat sessions",
-    !r.error && r.result.gain > singleGain * r.result.sessions,
-    r.error || r.result.gain + " gain over " + (r.result.sessions || 0) + " sessions, flat would be ~" +
-      singleGain * (r.result.sessions || 0));
-
-  // The price of a session is a flat rate against the gain it buys: four
-  // happiness a stat, with the old flat 140 as the floor. Every stack and every
-  // level pays the same rate, so a bigger bar buys a bigger session rather than
-  // a discount. The battle stats here put the player in the top gym, which is
-  // where the rate costs more than the floor.
+  // The price follows the energy, not the bar: a full stack pays the same 20-30
+  // that a thin one does, and the gain it buys is bigger.
   const gymBattle = Object.assign({}, p().battle);
   Object.assign(p().battle, { strength: 12000, defense: 12000, speed: 12000, dexterity: 12000 });
   p().energy = 100; p().happiness = 10000;
   r = await act("train", { stat: "strength" });
   const oneCost = r.error ? 0 : r.result.happinessSpent;
-  expect("a session charges four happiness a point of gain",
-    !r.error && oneCost >= 140 && oneCost === Math.round(r.result.gain * 4),
+  expect("a session on a full stack still costs 20 to 30",
+    !r.error && oneCost >= 20 && oneCost <= 30,
     r.error || oneCost + " for " + (r.result && r.result.gain) + " stats");
   expect("the happiness charged is what the bar loses",
     !r.error && p().happiness === 10000 - oneCost, r.error || p().happiness + " left");
-  p().energy = 100; p().happiness = 10000;
+  p().energy = 100; p().happiness = 10;
   r = await act("trainMax", { stat: "strength" });
-  expect("a Max Train prices each session off the bar it meets",
-    !r.error && r.result.sessions === 2 && p().happiness === 10000 - r.result.happinessSpent &&
-      Math.abs(r.result.happinessSpent - r.result.perSession * 4 * r.result.sessions) <= r.result.happinessSpent * 0.1,
-    r.error || JSON.stringify(r.result));
-  expect("a stacked bar pays the same rate a thin one does",
-    !r.error && oneCost / r.result.perSession >= 3.5 && oneCost / r.result.perSession <= 4.5,
-    r.error || (oneCost / r.result.perSession).toFixed(2) + " happiness a stat");
+  expect("a thin bar no longer blocks a session",
+    !r.error && r.result.sessions === 2 && p().happiness === 0,
+    r.error || p().happiness + " happiness left, " + (r.result && r.result.sessions) + " sessions");
   Object.assign(p().battle, gymBattle);
-  p().energy = 50; p().happiness = 2000;
-  r = await act("train", { stat: "speed" });
-  expect("the flat 140 is the floor for a thin stack",
-    !r.error && p().happiness === 1860, r.error || p().happiness + " happiness left");
-  p().energy = 500; p().happiness = 200;
-  r = await act("trainMax", { stat: "speed" });
-  expect("a Max Train stops when the next session is not affordable",
-    !r.error && r.result.sessions === 1 && p().happiness === 60,
-    r.error || p().happiness + " left, " + (r.result && r.result.sessions) + " sessions");
 
   // Momentum: 2% of the stat, paid once by Max Train (never per click) and
   // capped at four sessions of base gain.
@@ -225,7 +198,7 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   // A consumable that cannot move any meter is refused, never eaten.
   p().inventory.push({ id: "xanax", qty: 2 });
   p().energy = 1500;
-  p().happiness = 10000;
+  p().happiness = 99999;
   r = await act("useItem", { id: "xanax" });
   expect("a pill is refused at both caps", !!r.error && /^Max cap hit/.test(r.error), r.error || "no error");
   const heldPills = p().inventory.find((i) => i.id === "xanax");

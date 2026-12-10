@@ -17,6 +17,8 @@
   var SAVE_KEY = "riftcity.save.v2";
   var HOUR = 3600000;
   var MIN = 60000;
+  /* One key per game day, so every daily rule reads the same day. */
+  function dayKey(ts) { return Math.floor((ts || Date.now()) / (24 * 60 * MIN)); }
   var DAY = 24 * HOUR;
 
   /* ---------------------------------------------------------------- content
@@ -570,14 +572,14 @@
   var PROPERTIES = [
     // The agent sells outright and never rents: rent only exists between
     // players (see the deed market page).
-    { id: "street", name: "The Street", buy: 0, happy: 200, blurb: "A doorway and a newspaper blanket." },
-    { id: "trailer", name: "Trailer Park", buy: 24000, happy: 1300, blurb: "Thin walls, loud neighbours, real roof." },
-    { id: "apartment", name: "Riverside Apartment", buy: 180000, happy: 2200, blurb: "Fourth floor, no lift, good locks." },
-    { id: "semi", name: "Semi-Detached", buy: 620000, happy: 3200, energy: 5, blurb: "A garden you will never use." },
-    { id: "villa", name: "Hillside Villa", buy: 2400000, happy: 4500, energy: 10, blurb: "Gates, cameras, and a pool nobody swims in." },
-    { id: "penthouse", name: "Glass Penthouse", buy: 9000000, happy: 6000, energy: 15, blurb: "The whole city below you, lit up and small." },
-    { id: "castle", name: "Old Fortress", buy: 26000000, happy: 8000, energy: 20, life: 40, blurb: "Stone walls, cold halls, excellent privacy." },
-    { id: "island", name: "Private Island", buy: 90000000, happy: 10000, energy: 30, life: 80, travel: 0.3, blurb: "Airstrip, pilot, and nobody asking questions." }
+    { id: "street", name: "The Street", buy: 0, happy: 100, blurb: "A doorway and a newspaper blanket." },
+    { id: "trailer", name: "Trailer Park", buy: 24000, happy: 165, blurb: "Thin walls, loud neighbours, real roof." },
+    { id: "apartment", name: "Riverside Apartment", buy: 180000, happy: 188, blurb: "Fourth floor, no lift, good locks." },
+    { id: "semi", name: "Semi-Detached", buy: 620000, happy: 275, energy: 5, blurb: "A garden you will never use." },
+    { id: "villa", name: "Hillside Villa", buy: 2400000, happy: 800, energy: 10, blurb: "Gates, cameras, and a pool nobody swims in." },
+    { id: "penthouse", name: "Glass Penthouse", buy: 9000000, happy: 1150, energy: 15, blurb: "The whole city below you, lit up and small." },
+    { id: "castle", name: "Old Fortress", buy: 26000000, happy: 3475, energy: 20, life: 40, blurb: "Stone walls, cold halls, excellent privacy." },
+    { id: "island", name: "Private Island", buy: 90000000, happy: 5025, energy: 30, life: 80, travel: 0.3, blurb: "Airstrip, pilot, and nobody asking questions." }
   ];
 
   var FACTIONS = [
@@ -670,7 +672,7 @@
     { id: "m10", name: "Street Legend", desc: "Win 25 fights.", counter: "won", target: 25, cash: 60000, xp: 400, item: "smg" }
   ];
 
-  var GYM_ENERGY = 50, GYM_HAPPY = 140, GYM_HAPPY_PER_STAT = 4, ATTACK_ENERGY = 10;
+  var GYM_ENERGY = 50, GYM_HAPPY_MIN = 0.40, GYM_HAPPY_MAX = 0.60, ATTACK_ENERGY = 10;
   // How long a smoke grenade covers you. It is fifteen seconds of the fight,
   // not fifteen swings: throw it and the clock is what spends it, whether you
   // stand still behind it or swing through it.
@@ -3207,7 +3209,14 @@
     return total;
   }
 
-  function maxEnergy(s) { return Math.round(100 + meritSpent(s, "energy") * 5 + (property(s).energy || 0)); }
+  // Torn: the energy bar holds 100, and 150 for a donator. The save has no
+  // donator flag yet, so 150 waits here for the field that will feed it.
+  var ENERGY_CAP = 100;
+  var ENERGY_CAP_DONATOR = 150;
+  function maxEnergy(s) {
+    var ceiling = 100 + meritSpent(s, "energy") * 5 + (property(s).energy || 0);
+    return Math.min(ceiling, ENERGY_CAP);
+  }
   function maxNerve(s) { return 20 + meritSpent(s, "nerve"); }
   /* One recipe for both life bars. The street sizes a fighter off the weight it
      is carrying - its four battle stats - so a body's hit points have to come
@@ -3219,20 +3228,16 @@
   function maxLife(s) {
     return Math.round((lifeBase(s.player.level, battleTotal(s)) + meritSpent(s, "life") * 15) * (1 + bonus(s, "life")));
   }
-  /* One happiness ceiling for the whole game. It is the stack cap the recovery
-     suites lift, never the property's own comfort figure: the two used to
-     disagree, so a fresh player read 499/10,000 in the header and a cap of
-     200 on Home at the same moment. */
-  function maxHappy(s) { return happyCeiling(s); }
-  /* What the property's own figure buys: comfort, which slows the decay of
-     mood. It is not a ceiling and no screen calls it one. */
+  /* Torn's happy bar fills to the property's own figure and no further, so the
+     property is the ceiling. Source: https://wiki.torn.com/wiki/Happy */
   function comfort(s) { return Math.max(0, property(s).happy || 0); }
+  function happyBase(s) { return comfort(s); }
   function comfortScale(s) { return 1 + comfort(s) / 10000; }
-
-  // How much happiness a player may hold: the drug-stacking cap, not the
-  // property's regen ceiling. Every screen reads this one number.
-  var HAPPY_CAP = 10000;
-  function happyCeiling(s) { return HAPPY_CAP; }
+  function maxHappy(s) { return happyBase(s); }
+  // One name for every caller that reads the ceiling.
+  function happyCeiling(s) { return happyBase(s); }
+  /* Torn's temporary maximum: happy may sit above the base, never above this. */
+  var HAPPY_TEMP_MAX = 99999;
   // Whether a drug or booster would still move a meter. When energy is at the
   // 1,500 stack cap and happiness is at its ceiling, a pill that only feeds
   // those two would be eaten for nothing.
@@ -3242,7 +3247,7 @@
     if (item.healPct && p.life < maxLife(s)) return true;
     if (item.hospReduce && p.hospitalUntil > Date.now()) return true;
     if (item.energy && p.energy < 1500) return true;
-    if (item.happiness && p.happiness < happyCeiling(s)) return true;
+    if (item.happiness && p.happiness < HAPPY_TEMP_MAX) return true;
     if (item.nerve && p.nerve < 100) return true;
     return false;
   }
@@ -3263,15 +3268,11 @@
     return Math.max(1, Math.round(raw / 2));
   }
   function gymGain(s) { return gymGainAt(s, s.player.happiness); }
-  // What one session costs in happiness: a flat price per point of gain, never
-  // less than the old flat 140. Charging a share of the stack looked fair but
-  // priced the same session at about 8 happiness a stat on a full tank and
-  // dozens on a thin one, so stacking mood made training cheaper instead of
-  // bigger. Charging for the gain gives every level and every stack one
-  // exchange rate (about $4 of Cannabis a stat at $1 a point): a full bar buys
-  // a bigger session, not a discount, and a beginner still pays the old 140.
-  function gymHappyCost(s, gain) {
-    return Math.max(GYM_HAPPY, Math.round(gain * GYM_HAPPY_PER_STAT));
+  /* Torn takes 40-60% of the energy a train used as happy, whatever the energy
+     came from. A 50-energy session is 20 to 30 happy.
+     Source: https://wiki.torn.com/wiki/Gym */
+  function gymHappyCost(energy) {
+    return Math.max(1, Math.round(energy * (GYM_HAPPY_MIN + Math.random() * (GYM_HAPPY_MAX - GYM_HAPPY_MIN))));
   }
   // Momentum: a Max Train pays 2% of the stat as it stood before the run, so a
   // bigger stat keeps training worthwhile. It is paid once per run, never per
@@ -4397,15 +4398,24 @@
     var regen = 1 + bonus(s, "regen");
     // Regen only tops the bar up to the property's ceiling: energy stacked past
     // it with drugs stays put until it is spent.
-    p.energy = p.energy < maxEnergy(s) ? Math.min(maxEnergy(s), p.energy + (dt / 45000) * regen) : p.energy;
-    p.nerve = Math.min(maxNerve(s), p.nerve + (dt / 180000) * regen);
+    // Torn: 5 energy every 15 minutes (every 10 for a donator), and 1 nerve
+    // every 5 minutes. No donator flag yet, so the step stays at 15.
+    p.energy = p.energy < maxEnergy(s) ? Math.min(maxEnergy(s), p.energy + (dt / 180000) * regen) : p.energy;
+    p.nerve = Math.min(maxNerve(s), p.nerve + (dt / 300000) * regen);
     if (!(p.hospitalUntil > now) && p.life < maxLife(s)) {
       p.life = Math.min(maxLife(s), p.life + dt / 25000);
     }
-    // A better address holds mood longer: comfort slows the decay, and the
-    // one ceiling above is what the bar is measured against.
-    if (!(p.hospitalUntil > now)) {
-      p.happiness = Math.max(0, p.happiness - (dt / 90000) / comfortScale(s));
+    // Torn's happy bar fills, it does not rot: 5 happy every 15 minutes up to
+    // the property's ceiling.
+    if (!(p.hospitalUntil > now) && p.happiness < happyBase(s)) {
+      p.happiness = Math.min(happyBase(s), p.happiness + (dt / (15 * MIN)) * 5);
+    }
+    // Anything above the ceiling is temporary: it drops back to the base every
+    // quarter-hour on the clock, at xx:00, xx:15, xx:30 and xx:45.
+    var quarter = Math.floor(now / (15 * MIN));
+    if (p.happyQuarter !== quarter) {
+      p.happyQuarter = quarter;
+      if (p.happiness > happyBase(s)) p.happiness = happyBase(s);
     }
     // A ceiling that has just been raised - by a level, by merits, or by this
     // rule change - keeps the share of the bar you were standing on instead of
@@ -4414,10 +4424,9 @@
     if (p.lifeCap && cap > p.lifeCap && p.life > 0) p.life = Math.min(cap, (p.life * cap) / p.lifeCap);
     p.lifeCap = cap;
     p.life = Math.min(p.life, cap);
-    // Drugs stack above the property's ceiling, up to the one happiness
-    // ceiling the game has (10,000 to begin with, 1,000 a suite), and 1,500
-    // energy, which is the whole point of a jump before a long session.
-    p.happiness = Math.min(p.happiness, happyCeiling(s));
+    // Drugs stack above the property's ceiling, up to Torn's temporary
+    // maximum, and 1,500 energy, which is the point of a jump before a session.
+    p.happiness = Math.min(p.happiness, HAPPY_TEMP_MAX);
     p.energy = Math.min(p.energy, 1500);
     p.nerve = Math.min(p.nerve, 100);
 
@@ -5835,9 +5844,8 @@
       var stat = a.stat;
       if (!stat || !s.player.battle.hasOwnProperty(stat)) fail("Pick a stat to train.");
       if (s.player.energy < GYM_ENERGY) fail("Not enough energy. A session costs " + GYM_ENERGY + ".");
-      if (s.player.happiness < GYM_HAPPY) fail("You are too miserable to train. Happiness is needed.");
       var gain = gymGain(s);
-      var cost = gymHappyCost(s, gain);
+      var cost = gymHappyCost(GYM_ENERGY);
       s.player.energy -= GYM_ENERGY;
       s.player.happiness = Math.max(0, s.player.happiness - cost);
       s.player.battle[stat] += gain;
@@ -5857,20 +5865,15 @@
       var stat = a.stat;
       if (!stat || !s.player.battle.hasOwnProperty(stat)) fail("Pick a stat to train.");
       if (s.player.energy < GYM_ENERGY) fail("Not enough energy. A session costs " + GYM_ENERGY + ".");
-      if (s.player.happiness < GYM_HAPPY) fail("You are too miserable to train. Happiness is needed.");
       var energySessions = Math.floor(s.player.energy / GYM_ENERGY);
       var happinessBefore = s.player.happiness;
-      // Walk the bar down session by session, because the next session's price
-      // follows the stack the last one left behind.
-      var costs = [], left = happinessBefore;
-      while (costs.length < energySessions && left >= GYM_HAPPY) {
-        var c = gymHappyCost(s, gymGainAt(s, left));
-        costs.push(c);
-        left -= c;
-      }
+      // Every session costs a share of its own energy, so the price is fixed
+      // before the run starts and takes nothing that does not buy a session.
+      var costs = [];
+      for (var n = 0; n < energySessions; n++) costs.push(gymHappyCost(GYM_ENERGY));
       var sessions = costs.length;
-      if (sessions < 1) fail("You need " + GYM_ENERGY + " energy and " + GYM_HAPPY + " happiness for a session.");
-      var spend = happinessBefore - left;
+      var spend = 0;
+      for (var m = 0; m < costs.length; m++) spend += costs[m];
       // Every session pays the multiplier the bar averages over the run, so the
       // gain is steady instead of a burst on the first session and crumbs after.
       var perSession = gymGainAt(s, happinessBefore - spend / 2);
@@ -6240,7 +6243,7 @@
         if (p.hospitalUntil <= Date.now() + 500) { p.hospitalUntil = 0; p.life = Math.max(p.life, maxLife(s) * 0.5); }
       }
       if (item.energy) p.energy = clamp(p.energy + item.energy, 0, 1500);
-      if (item.happiness) p.happiness = clamp(p.happiness + item.happiness, 0, happyCeiling(s));
+      if (item.happiness) p.happiness = clamp(p.happiness + item.happiness, 0, HAPPY_TEMP_MAX);
       if (item.nerve) p.nerve = clamp(p.nerve + item.nerve, 0, 100);
       logEvent(s, "good", "Used " + item.name + ".");
       checkLevel(s);
@@ -6719,8 +6722,8 @@
       if (!abroad(s) || s.player.travel.dest !== "switzerland") fail("The clinic is in Switzerland.");
       if (s.player.cash < REHAB_COST) fail("The clinic wants " + fmt(REHAB_COST) + " up front.");
       s.player.cash -= REHAB_COST;
-      s.player.happiness = happyCeiling(s);
-      logEvent(s, "good", "The clinic restored your happiness to " + Math.round(happyCeiling(s)).toLocaleString("en-US") + ".");
+      s.player.happiness = happyBase(s);
+      logEvent(s, "good", "The clinic restored your happiness to " + Math.round(happyBase(s)).toLocaleString("en-US") + ".");
       return {};
     },
 
@@ -7455,6 +7458,10 @@
       botCfg: STOCK_BOT,
       margin: STOCK_MARGIN,
       orderTypes: ["buy_limit", "buy_stop", "sell_limit", "sell_stop"]
+    },
+    happiness: {
+      base: function () { return happyBase(state); },
+      tempMax: HAPPY_TEMP_MAX
     },
     bank: {
       plans: BANK_PLANS,
@@ -12077,8 +12084,8 @@
   "use strict";
 
   function cap() {
-    var r = window.__rift, s = r && r.state;
-    if (s && s.player) return 10000;
+    var r = window.__rift;
+    if (r && r.happiness && typeof r.happiness.base === "function") return Math.round(r.happiness.base());
     return null;
   }
 
