@@ -14,8 +14,8 @@
 (function () {
   "use strict";
 
-  var SAVE_KEY = "riftcity.save.v3";
-  var SAVE_KEY_V2 = "riftcity.save.v2";
+  // M2: core/save.js owns the key names and the ladder; this file borrows them.
+  var SAVE_KEY = RC.save.SAVE_KEY, SAVE_KEY_V2 = RC.save.SAVE_KEY_V2;
   var HOUR = 3600000;
   var MIN = 60000;
   /* One key per game day, so every daily rule reads the same day. */
@@ -5425,38 +5425,9 @@
     return s;
   }
 
-  function load() {
-    try {
-      var raw = localStorage.getItem(SAVE_KEY), fromOld = false;
-      if (!raw) { raw = localStorage.getItem(SAVE_KEY_V2); fromOld = !!raw; }
-      if (!raw) return null;
-      var s = JSON.parse(raw);
-      if (!s || !s.player) return null;
-      if (fromOld || !s.saveVersion || s.saveVersion < 3) {
-        migrate(s);
-        save(s);
-        if (fromOld) { try { localStorage.removeItem(SAVE_KEY_V2); } catch (e3) {} }
-      }
-      // The industry, bank loans and the recovery suite are gone: drop their
-      // keys from old saves once, then write the save back clean.
-      var dirty = false;
-      if (s.industry) { delete s.industry; dirty = true; }
-      if (s.bank) {
-        if (s.bank.score !== undefined) { delete s.bank.score; dirty = true; }
-        if (s.bank.loans) { delete s.bank.loans; dirty = true; }
-        if (s.bank.contacts) { delete s.bank.contacts; dirty = true; }
-      }
-      if (s.player.upgrades) { delete s.player.upgrades; dirty = true; }
-      if (dirty) save(s);
-      return s;
-    } catch (e) {
-      return null;
-    }
-  }
-
-  function save(s) {
-    try { localStorage.setItem(SAVE_KEY, JSON.stringify(s)); } catch (e) {}
-  }
+  // M2: core/save.js owns the read, the migration ladder and the write.
+  function load() { return RC.save.load(); }
+  function save(s) { RC.save.save(s); }
 
   var state = null;
 
@@ -8254,7 +8225,7 @@
       priceUsd: POINT_PRICE_USD
     },
     reload: function () { state = null; return getState(); },
-    reset: function () { try { localStorage.removeItem(SAVE_KEY); } catch (e) {} state = null; return getState(); }
+    reset: function () { RC.save.reset(); state = null; return getState(); }
   };
 
   // The badge and the Study button read this by name.
