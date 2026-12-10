@@ -21,6 +21,7 @@
   var SAVE_KEY = "riftcity.save.v3";
   var SAVE_KEY_V2 = "riftcity.save.v2";
   var SAVE_KEY_BACKUP = "riftcity.save.v2.backup";
+  var SAVE_KEY_PAGE = "riftcity.page";
   var SAVE_VERSION = 3;
 
   var state = null;
@@ -193,8 +194,29 @@
   }
 
   /* ------------------------------------------------------------------ storage */
+  /* A reset is a wipe, not a migration. Every key the ladder, the backup and
+     the last screen have ever written leave together, so an older save cannot
+     come back through the v2 fallback in load(). */
+  function clearStorage() {
+    var keys = [SAVE_KEY, SAVE_KEY_V2, SAVE_KEY_BACKUP, SAVE_KEY_PAGE];
+    for (var i = 0; i < keys.length; i++) {
+      try { global.localStorage.removeItem(keys[i]); } catch (e) {}
+    }
+  }
+
+  /* ?reset=1 on the URL asks for that wipe before the first read, which is the
+     only point where the old save could still be picked up. */
+  function resetAsked() {
+    try {
+      return /[?&]reset=1/.test((global.location && global.location.search) || "");
+    } catch (e) {
+      return false;
+    }
+  }
+
   function load() {
     try {
+      if (resetAsked()) { clearStorage(); return null; }
       var raw = global.localStorage.getItem(SAVE_KEY), fromOld = false;
       if (!raw) { raw = global.localStorage.getItem(SAVE_KEY_V2); fromOld = !!raw; }
       if (!raw) return null;
@@ -222,7 +244,7 @@
   }
 
   function reset() {
-    try { global.localStorage.removeItem(SAVE_KEY); } catch (e) {}
+    clearStorage();
     state = newGame();
     save(state);
     return state;
@@ -235,6 +257,7 @@
   RC.save = {
     SAVE_KEY: SAVE_KEY,
     SAVE_KEY_V2: SAVE_KEY_V2,
+    SAVE_KEY_PAGE: SAVE_KEY_PAGE,
     SAVE_VERSION: SAVE_VERSION,
     onInit: onInit,
     onMigrate: onMigrate,
