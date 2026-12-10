@@ -20,6 +20,7 @@
 
   var SAVE_KEY = "riftcity.save.v3";
   var SAVE_KEY_V2 = "riftcity.save.v2";
+  var SAVE_KEY_BACKUP = "riftcity.save.v2.backup";
   var SAVE_VERSION = 3;
 
   var state = null;
@@ -199,6 +200,11 @@
       if (!raw) return null;
       var s = JSON.parse(raw);
       if (!s || !s.player) return null;
+      // Keep the v2 text before the ladder rewrites it. The key is written once
+      // and never removed, so a bad migration still has the original to read.
+      if (fromOld) {
+        try { if (!global.localStorage.getItem(SAVE_KEY_BACKUP)) global.localStorage.setItem(SAVE_KEY_BACKUP, raw); } catch (e) {}
+      }
       if (fromOld || !s.saveVersion || s.saveVersion < SAVE_VERSION) {
         migrate(s);
         save(s);

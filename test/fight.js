@@ -1075,6 +1075,8 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   st().player.life = 5000;
   const oddly = await ready();
   oddly.temp = "smoke";
+  // A full bar that a single katana blow cannot empty, so the reply happens.
+  oddly.hp = 90000;
   // A trickster opens with the item, so the throw lands on their first turn
   // instead of waiting for the health bar to make the decision for them.
   oddly.style = "tricky";
@@ -1097,12 +1099,17 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   const startTheirs = $('.rf-shell [data-rf="fight"]');
   if (startTheirs && !startTheirs.disabled) {
     const real2 = w.Math.random;
+    // The flee roll comes before the throw and reads the target's speed, so a
+    // slow target keeps 0.25 above its odds and the turn goes to the throw.
+    const saveRivalSpeed = oddly.stats.speed;
+    oddly.stats.speed = 1;
     w.Math.random = () => 0.25;
     click(startTheirs);
     await wait(600);
     const myLane = $('.rf-side.is-me .rf-gear > .rf-gearbox.is-live:not([data-lane="temp"])');
     if (myLane) { click(myLane); await wait(900); }
     w.Math.random = real2;
+    oddly.stats.speed = saveRivalSpeed;
     expect("they throw it on their first reply instead of swinging",
       /pulls a Smoke Grenade/.test(text($(".rf-rows"))), text($(".rf-rows")).slice(-90));
     expect("their box is empty once the item is thrown", /Empty/.test(text(theirBox())) &&
