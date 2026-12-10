@@ -908,23 +908,6 @@
     groupDebuffPerExtra: 0.50
   };
 
-  /* Torn's body table, read the way a fight reads it: where the swing lands is
-     what it is worth. A head, throat or heart is three and a half times a plain
-     hit; chest, stomach and groin twice; the extremities less than a clean body
-     shot. The weights are the odds, so there is no second crit roll to disagree
-     with the line the log prints. */
-  var HIT_PARTS = [
-    { part: "head", mult: 1.75, weight: 3, label: "the head" },
-    { part: "throat", mult: 1.75, weight: 2, label: "the throat" },
-    { part: "heart", mult: 1.75, weight: 1, label: "the heart" },
-    { part: "chest", mult: 1, weight: 9, label: "the chest" },
-    { part: "stomach", mult: 1, weight: 8, label: "the stomach" },
-    { part: "groin", mult: 1, weight: 6, label: "the groin" },
-    { part: "arm", mult: 0.5, weight: 10, label: "an arm" },
-    { part: "leg", mult: 0.5, weight: 10, label: "a leg" },
-    { part: "hand", mult: 0.35, weight: 6, label: "a hand" },
-    { part: "foot", mult: 0.35, weight: 5, label: "a foot" }
-  ];
   var TRAVEL_COST = 1200, TRAVEL_CAP = 15, TRAVEL_LEVEL = 15, REHAB_COST = 8000;
   var JOB_POINT_MAX = 20;
 
@@ -5520,29 +5503,16 @@
 
   var fightLive = null;
 
-  /* `acc` is the weapon's own accuracy rating, a flat number read on the same
-     scale as a fighter's speed: it is added to the attacker's side of the
-     speed-and-dexterity roll. It is the only thing armory gear changes about
-     whether a swing lands, and the result is capped with everything else. */
+  /* M8: systems/combat.js owns the body table and the three rolls a fight
+     makes - does it land, where does it land, and how much does it hurt. The
+     functions here keep their names and their arguments so every screen and
+     every test reads the same edge, and the rules themselves live in the
+     module. */
   function fightHitChance(spd, dex, acc) {
-    var mine = spd + (acc || 0);
-    return clamp(0.55 + ((mine - dex) / Math.max(1, mine + dex)) * 0.4, 0.2, 0.94);
+    return RC.combat.hitChance(spd, dex, acc);
   }
-
-  /* Which part a swing finds. The roll that used to answer "critical or not"
-     still answers it, and the roll that used to set the damage spread now also
-     picks the body part, so the same dice produce the same shape of fight they
-     always did: 10% critical, a clean body shot most of the time, limbs less,
-     and a hand or a foot as the graze. */
   function rollHitPart(crit, v) {
-    if (crit) return v < 0.5 ? HIT_PARTS[0] : v < 0.8 ? HIT_PARTS[1] : HIT_PARTS[2];
-    if (v < 0.37) return HIT_PARTS[3];       // chest
-    if (v < 0.58) return HIT_PARTS[4];       // stomach
-    if (v < 0.65) return HIT_PARTS[5];       // groin
-    if (v < 0.78) return HIT_PARTS[6];       // arm
-    if (v < 0.90) return HIT_PARTS[7];       // leg
-    if (v < 0.95) return HIT_PARTS[8];       // hand
-    return HIT_PARTS[9];                     // foot
+    return RC.combat.rollHitPart(crit, v);
   }
 
   /* The armour rating of the armory pieces being worn, added up. One point is
@@ -5578,25 +5548,11 @@
      defender's armour takes its percentage off the result. `armour` is kept as a
      fallback rating for callers that only know the item's number. */
   function fightDamage(str, weapon, def, armour, armourPct) {
-    // Exactly two draws, in the old order: the first is the critical, the second
-    // is the damage spread - and now the part it landed on as well.
-    var crit = Math.random() < 0.10;
-    var v = Math.random();
-    var part = rollHitPart(crit, v);
-    // The weapon multiplies the strength behind it instead of adding a flat
-    // block of damage, so a 50-damage weapon and a 10-damage weapon are not
-    // almost the same swing.
-    var raw = str * (1 + (weapon || 0) / 50);
-    var cut = clamp(typeof armourPct === "number" ? armourPct : (armour || 0) / 100, 0, 0.6);
-    var dmg = (raw * (0.85 + 0.3 * v) * part.mult - (def || 0) * 0.55) * (1 - cut);
-    return {
-      dmg: Math.max(1, Math.round(dmg)),
-      crit: part.mult >= 1.5,
-      part: part.part,
-      label: part.label,
-      mult: part.mult,
-      cut: Math.round(cut * 100)
-    };
+    return RC.combat.swing({
+      strength: str, weaponDamage: weapon, defence: def,
+      armourPct: typeof armourPct === "number" ? armourPct : null,
+      armourRating: armour || 0
+    });
   }
 
   /* Every fight ends the same way, whichever mode ran it: the winner takes what
@@ -8046,7 +8002,7 @@
       maxTurns: RIFT_COMBAT.maxTurns,
       coverMs: SMOKE_MS,
       tempBuff: function () { return TEMP_BUFFS.smoke; },
-      hitParts: function () { return HIT_PARTS.slice(); },
+      hitParts: function () { return RC.combat.HIT_PARTS.slice(); },
       armour: function () { return Math.round(armourShare(state, "me") * 100); },
       preview: function (id) { return fightPreview(state, id); },
       // The group screen needs its own body and its own weapon boxes before it

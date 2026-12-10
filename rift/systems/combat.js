@@ -13,6 +13,8 @@
  *     instead of adding a flat block on top of it. Two weapons 40 damage apart
  *     are not almost the same hit.
  *     https://wiki.torn.com/wiki/Weapon
+ *   - The figure a weapon lands with is the one this build already used: the
+ *     strength times (1 + damage / 50).
  *   - An armour rating is a straight percentage off the incoming damage:
  *     D(armour) = D(no armour) * (1 - rating/100). A 60.00 rating takes 60
  *     percent off. https://wiki.torn.com/wiki/Armor
@@ -74,11 +76,11 @@
     return HIT_PARTS[9];
   }
 
-  /* Ours: a weapon's damage against the 10 the city treats as bare hands, so a
-     50-damage weapon hits about five times as hard as a 10-damage one. Fists
-     are half a swing, never nothing. */
+  /* Ours: a weapon multiplies the strength behind it instead of adding a flat
+     block of damage, so a 50-damage weapon and a 10-damage weapon are not
+     almost the same swing. The build reads 50 damage as twice the hands. */
   function weaponFactor(damage) {
-    return Math.max(0.5, (damage || 0) / 10);
+    return 1 + (damage || 0) / 50;
   }
 
   /* Torn reads the rating as a percentage, so this is a straight divide by a
@@ -131,6 +133,8 @@
       crit: crit,
       part: part.part,
       label: part.label,
+      mult: part.mult,
+      cut: Math.round(cut * 100),
       armourCut: Math.round(cut * 1000) / 10,
       raw: Math.round(raw)
     };
