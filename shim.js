@@ -560,45 +560,8 @@
     collectible: { cap: 4, ms: 20 * MIN }
   };
 
-  /* Torn's 33 gyms: 24 standard, the jail gym, and 8 specialist houses. The
-     wiki gives dots and energy, not a stat gate, so the gate is spread evenly
-     from 200 to 100 million across the standard ladder as issue #52 asks. */
-  var GYMS = (function () {
-    var rows = [
-      ["Premier Fitness", 2.0, 5], ["Average Joes", 2.4, 5], ["Woody's Workout", 2.8, 5],
-      ["Beach Bods", 3.2, 5], ["Silver Gym", 3.4, 5], ["Pour Femme", 3.4, 5],
-      ["Davies Den", 3.7, 5], ["Global Gym", 4.0, 5], ["Knuckle Heads", 4.4, 10],
-      ["Pioneer Fitness", 4.5, 10], ["Anabolic Anomalies", 4.8, 10], ["Core", 5.0, 10],
-      ["Racing Fitness", 5.2, 10], ["Complete Cardio", 5.5, 10], ["Legs, Bums and Tums", 5.6, 10],
-      ["Deep Burn", 6.0, 10], ["Apollo Gym", 6.2, 10], ["Gun Shop", 6.4, 10],
-      ["Force Training", 6.6, 10], ["Cha Cha's", 6.8, 10], ["Atlas", 7.0, 10],
-      ["Last Round", 7.0, 10], ["The Edge", 7.0, 10], ["George's", 7.3, 10]
-    ];
-    var out = [], i;
-    for (i = 0; i < rows.length; i++) {
-      out.push({
-        id: "gym" + (i + 1), name: rows[i][0], dots: rows[i][1], energy: rows[i][2],
-        req: Math.round(200 * Math.pow(100000000 / 200, i / (rows.length - 1)))
-      });
-    }
-    out.push({ id: "jail", name: "Jail Gym", dots: 4.5, energy: 5, req: 0, jail: true,
-      focus: ["strength", "speed", "defense"], blurb: "Weights bolted to the floor of the yard." });
-    out.push({ id: "balboas", name: "Balboas Gym", dots: 7.5, energy: 25, req: 50000000,
-      focus: ["defense", "dexterity"] });
-    out.push({ id: "frontline", name: "Frontline Fitness", dots: 7.5, energy: 25, req: 50000000,
-      focus: ["strength", "speed"] });
-    out.push({ id: "gym3000", name: "Gym 3000", dots: 8.0, energy: 50, req: 75000000,
-      focus: ["strength"], dominant: true });
-    out.push({ id: "isoyamas", name: "Mr. Isoyamas", dots: 8.0, energy: 50, req: 75000000,
-      focus: ["defense"], dominant: true });
-    out.push({ id: "rebound", name: "Total Rebound", dots: 8.0, energy: 50, req: 75000000,
-      focus: ["speed"], dominant: true });
-    out.push({ id: "elites", name: "Elites", dots: 8.0, energy: 50, req: 75000000,
-      focus: ["dexterity"], dominant: true });
-    out.push({ id: "sportslab", name: "The Sports Science Lab", dots: 9.0, energy: 25, req: 100000000 });
-    out.push({ id: "fightclub", name: "Fight Club", dots: 10.0, energy: 10, req: 100000000 });
-    return out;
-  })();
+  /* M5: systems/gym.js owns the 33 rows and their gates; the shim is done
+     holding a second copy of them. */
 
   var JOBS = [
     {
@@ -864,10 +827,8 @@
     { id: "m10", name: "Street Legend", desc: "Win 25 fights.", counter: "won", target: 25, cash: 60000, xp: 400, item: "smg" }
   ];
 
-  var GYM_HAPPY_MIN = 0.40, GYM_HAPPY_MAX = 0.60, ATTACK_ENERGY = 10;
-  // Torn's gym gain formula and its five constants (wiki: Gym).
-  var GYM_A = 3.480061091e-7, GYM_B = 250, GYM_C = 3.091619094e-6;
-  var GYM_D = 6.82775184551527e-5, GYM_E = -0.0301431777;
+  // M5: systems/gym.js owns the gain formula; the attack cost stays here.
+  var ATTACK_ENERGY = 10;
   // M3: core/clock.js owns the stack ceiling.
   // How long a smoke grenade covers you. It is fifteen seconds of the fight,
   // not fifteen swings: throw it and the clock is what spends it, whether you
@@ -3452,41 +3413,9 @@
     var b = s.player.battle;
     return b.strength + b.defense + b.speed + b.dexterity;
   }
-  function gymFor(s, stat) {
-    var total = battleTotal(s), inCell = s.player.jailUntil > Date.now();
-    var b = s.player.battle, best = null;
-    var second = Math.max(b.strength, b.defense, b.speed, b.dexterity) === b[stat]
-      ? Math.max(b.strength, b.defense, b.speed, b.dexterity) : Math.max(b.strength, b.defense, b.speed, b.dexterity);
-    for (var i = 0; i < GYMS.length; i++) {
-      var g = GYMS[i];
-      if (g.jail !== !!inCell) continue;
-      if (g.jail && !inCell) continue;
-      if (!g.jail && inCell) continue;
-      if (total < g.req) continue;
-      if (g.focus && g.focus.indexOf(stat) === -1) continue;
-      if (g.dominant) {
-        var others = 0;
-        for (var k in b) if (k !== stat && b[k] > others) others = b[k];
-        if (!(b[stat] >= others * 1.25)) continue;
-      }
-      if (!best || g.dots >= best.dots) best = g;
-    }
-    return best || GYMS[0];
-  }
-  function gymGainAt(s, happiness, stat) {
-    var g = gymFor(s, stat || "strength"), total = battleTotal(s);
-    var h = Math.max(0, happiness || 0);
-    var core = (GYM_A * Math.log(h + GYM_B) + GYM_C) * total + GYM_D * (h + GYM_B) + GYM_E;
-    var raw = (1 + bonus(s, "gym")) * g.dots * g.energy * core;
-    return Math.max(1, Math.round(raw));
-  }
-  function gymGain(s, stat) { return gymGainAt(s, s.player.happiness, stat); }
-  /* Torn takes 40-60% of the energy a train used as happy, whatever the energy
-     came from. A 50-energy session is 20 to 30 happy.
-     Source: https://wiki.torn.com/wiki/Gym */
-  function gymHappyCost(energy) {
-    return Math.max(1, Math.round(energy * (GYM_HAPPY_MIN + Math.random() * (GYM_HAPPY_MAX - GYM_HAPPY_MIN))));
-  }
+  // M5: systems/gym.js owns the table, the gate and the gain.
+  var gymFor = RC.gym.gymFor, gymGainAt = RC.gym.gymGainAt,
+      gymGain = RC.gym.gymGain, gymHappyCost = RC.gym.gymHappyCost;
   // Momentum: a Max Train pays 2% of the stat as it stood before the run, so a
   // bigger stat keeps training worthwhile. It is paid once per run, never per
   // click, and capped at four sessions of base gain so a huge stat cannot turn
