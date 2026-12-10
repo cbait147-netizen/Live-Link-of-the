@@ -117,17 +117,24 @@
     if (now == null) now = Date.now();
     if (dt == null) dt = 0;
     runPhases(restPhases, s, dt, now, 0, null);
+    return regen(s, dt, now);
+  }
 
+  /* The bars themselves: the step, the ceiling, the quarter-hour happy cut and
+     the hard caps. tickRest runs the rest phases first, then this. */
+  function regen(s, dt, now) {
+    if (now == null) now = Date.now();
+    if (dt == null) dt = 0;
     var p = s.player;
-    var regen = 1 + util.bonus(s, "regen");
+    var boost = 1 + util.bonus(s, "regen");
 
     /* Energy: regen tops the bar up to its ceiling and stops. Energy stacked
        above the ceiling with a drink stays where it is until it is spent. */
     var stepMs = donator(s) ? ENERGY_STEP_MS_DONATOR : ENERGY_STEP_MS;
-    if (p.energy < maxEnergy(s)) p.energy = Math.min(maxEnergy(s), p.energy + (dt / stepMs) * regen);
+    if (p.energy < maxEnergy(s)) p.energy = Math.min(maxEnergy(s), p.energy + (dt / stepMs) * boost);
 
     /* Nerve tops up to the natural bar and never above. */
-    p.nerve = Math.min(maxNerve(s), p.nerve + (dt / NERVE_STEP_MS) * regen);
+    p.nerve = Math.min(maxNerve(s), p.nerve + (dt / NERVE_STEP_MS) * boost);
 
     /* Life only heals outside hospital, and slowly. */
     var cap = util.maxLife(s);
@@ -179,6 +186,7 @@
     dayKey: dayKey,
     tick: tick,
     tickRest: tickRest,
+    regen: regen,
     onTick: onTick,
     onTickRest: onTickRest
   };

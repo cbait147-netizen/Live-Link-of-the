@@ -16,11 +16,9 @@
 
   // M2: core/save.js owns the key names and the ladder; this file borrows them.
   var SAVE_KEY = RC.save.SAVE_KEY, SAVE_KEY_V2 = RC.save.SAVE_KEY_V2;
-  var HOUR = 3600000;
-  var MIN = 60000;
-  /* One key per game day, so every daily rule reads the same day. */
-  function dayKey(ts) { return Math.floor((ts || Date.now()) / (24 * 60 * MIN)); }
-  var DAY = 24 * HOUR;
+  // M3: core/util.js owns the durations, core/clock.js the day key.
+  var HOUR = RC.util.HOUR, MIN = RC.util.MIN, DAY = RC.util.DAY;
+  var dayKey = RC.clock.dayKey;
 
   /* ---------------------------------------------------------------- content
      Exact tables from the app (crimes, items, shops, gyms, jobs, courses,
@@ -747,6 +745,12 @@
     { id: "island", name: "Private Island", buy: 90000000, happy: 5025, energy: 30, life: 80, travel: 0.3, blurb: "Airstrip, pilot, and nobody asking questions." }
   ];
 
+  // M3: core/clock.js reads the happy ceiling from the registry. Until M15
+  // moves the agent's table, the shim hands its own rows up.
+  RC.registry.provide("properties", PROPERTIES.map(function (p) {
+    return { id: p.id, happy: p.happy, energy: p.energy || 0 };
+  }));
+
   var FACTIONS = [
     { id: "crew", name: "The Wrecking Crew", req: 1, blurb: "Street level muscle with a very short fuse.", perks: { gym: 0.03, crime: 0.02 } },
     { id: "syndicate", name: "Silent Syndicate", req: 3, blurb: "Quiet men, quiet money, quiet disappearances.", perks: { crime: 0.06, cash: 0.05 } },
@@ -864,8 +868,7 @@
   // Torn's gym gain formula and its five constants (wiki: Gym).
   var GYM_A = 3.480061091e-7, GYM_B = 250, GYM_C = 3.091619094e-6;
   var GYM_D = 6.82775184551527e-5, GYM_E = -0.0301431777;
-  // Energy can be stacked above the bar with items, but only to this figure.
-  var ENERGY_STORAGE = 1000;
+  // M3: core/clock.js owns the stack ceiling.
   // How long a smoke grenade covers you. It is fifteen seconds of the fight,
   // not fifteen swings: throw it and the clock is what spends it, whether you
   // stand still behind it or swing through it.
@@ -3413,20 +3416,9 @@
     return total;
   }
 
-  var ENERGY_CAP = 100;
-  var ENERGY_CAP_DONATOR = 150;
-  function donator(s) { return !!(s && s.player && s.player.donator); }
-  function maxEnergy(s) {
-    var base = donator(s) ? ENERGY_CAP_DONATOR : ENERGY_CAP;
-    var ceiling = base + (property(s).energy || 0);
-    return Math.min(ceiling, ENERGY_STORAGE);
-  }
-  /* Torn grows the natural nerve bar by five at crime-experience milestones.
-     The wiki gives the step but not the rate, so the rate is one milestone per
-     100 crime XP. */
-  function maxNerve(s) {
-    return 20 + meritSpent(s, "nerve") + Math.floor((s.player.crimeXp || 0) / 100) * 5;
-  }
+  // M3: core/clock.js owns the energy and nerve ceilings.
+  var ENERGY_CAP = RC.clock.ENERGY_CAP, ENERGY_CAP_DONATOR = RC.clock.ENERGY_CAP_DONATOR;
+  var donator = RC.clock.donator, maxEnergy = RC.clock.maxEnergy, maxNerve = RC.clock.maxNerve;
   /* One recipe for both life bars. The street sizes a fighter off the weight it
      is carrying - its four battle stats - so a body's hit points have to come
      from the same two things: the level it has reached, and the weight it has
@@ -3437,16 +3429,11 @@
   function maxLife(s) {
     return Math.round((lifeBase(s.player.level, battleTotal(s)) + meritSpent(s, "life") * 15) * (1 + bonus(s, "life")));
   }
-  /* Torn's happy bar fills to the property's own figure and no further, so the
-     property is the ceiling. Source: https://wiki.torn.com/wiki/Happy */
-  function comfort(s) { return Math.max(0, property(s).happy || 0); }
-  function happyBase(s) { return comfort(s); }
-  function comfortScale(s) { return 1 + comfort(s) / 10000; }
-  function maxHappy(s) { return happyBase(s); }
-  // One name for every caller that reads the ceiling.
-  function happyCeiling(s) { return happyBase(s); }
-  /* Torn's temporary maximum: happy may sit above the base, never above this. */
-  var HAPPY_TEMP_MAX = 99999;
+  // M3: core/clock.js owns the happy ceiling.
+  var comfort = RC.clock.comfort, happyBase = RC.clock.happyBase,
+      comfortScale = RC.clock.comfortScale, maxHappy = RC.clock.maxHappy,
+      HAPPY_TEMP_MAX = RC.clock.HAPPY_TEMP_MAX;
+  function happyCeiling(s) { return RC.clock.happyBase(s); }
   // Whether a drug or booster would still move a meter. When energy is at the
   // 1,500 stack cap and happiness is at its ceiling, a pill that only feeds
   // those two would be eaten for nothing.
@@ -3455,7 +3442,7 @@
     if (!item.energy && !item.happiness) return true;
     if (item.healPct && p.life < maxLife(s)) return true;
     if (item.hospReduce && p.hospitalUntil > Date.now()) return true;
-    if (item.energy && p.energy < ENERGY_STORAGE) return true;
+    if (item.energy && p.energy < RC.clock.ENERGY_STORAGE) return true;
     if (item.happiness && p.happiness < HAPPY_TEMP_MAX) return true;
     if (item.nerve && p.nerve < 100) return true;
     return false;
@@ -4679,42 +4666,9 @@
     processListings(s);
     processPropertyHoldings(s);
     processBank(s);
+    // M3: core/clock.js runs the rest phases and the bars.
+    RC.clock.regen(s, dt, now);
     var p = s.player;
-
-    var regen = 1 + bonus(s, "regen");
-    // Regen only tops the bar up to the property's ceiling: energy stacked past
-    // it with drugs stays put until it is spent.
-    // Torn: 5 energy every 15 minutes (every 10 for a donator), and 1 nerve
-    // every 5 minutes. No donator flag yet, so the step stays at 15.
-        p.energy = p.energy < maxEnergy(s) ? Math.min(maxEnergy(s), p.energy + (dt / 180000) * regen) : p.energy;
-    p.nerve = Math.min(maxNerve(s), p.nerve + (dt / 300000) * regen);
-    if (!(p.hospitalUntil > now) && p.life < maxLife(s)) {
-      p.life = Math.min(maxLife(s), p.life + dt / 25000);
-    }
-    // Torn's happy bar fills, it does not rot: 5 happy every 15 minutes up to
-    // the property's ceiling.
-    if (!(p.hospitalUntil > now) && p.happiness < happyBase(s)) {
-      p.happiness = Math.min(happyBase(s), p.happiness + (dt / (15 * MIN)) * 5);
-    }
-    // Anything above the ceiling is temporary: it drops back to the base every
-    // quarter-hour on the clock, at xx:00, xx:15, xx:30 and xx:45.
-    var quarter = Math.floor(now / (15 * MIN));
-    if (p.happyQuarter !== quarter) {
-      p.happyQuarter = quarter;
-      p.happiness = Math.min(p.happiness, happyBase(s));
-    }
-    // A ceiling that has just been raised - by a level, by merits, or by this
-    // rule change - keeps the share of the bar you were standing on instead of
-    // leaving a full-health player on an empty-looking strip.
-    var cap = maxLife(s);
-    if (p.lifeCap && cap > p.lifeCap && p.life > 0) p.life = Math.min(cap, (p.life * cap) / p.lifeCap);
-    p.lifeCap = cap;
-    p.life = Math.min(p.life, cap);
-    // Drugs stack above the property's ceiling, up to Torn's temporary
-    // maximum, and 1,500 energy, which is the point of a jump before a session.
-    p.happiness = Math.min(p.happiness, HAPPY_TEMP_MAX);
-    p.energy = Math.min(p.energy, ENERGY_STORAGE);
-    p.nerve = Math.min(p.nerve, 100);
 
     // job points
     p.jobAcc = (p.jobAcc || 0) + dt;
@@ -6772,7 +6726,7 @@
         p.medicalCooldown = Date.now() + medCooldown(s);
         if (p.hospitalUntil <= Date.now() + 500) { p.hospitalUntil = 0; p.life = Math.max(p.life, maxLife(s) * 0.5); }
       }
-      if (item.energy) p.energy = clamp(p.energy + Math.round(item.energy * scale), 0, ENERGY_STORAGE);
+      if (item.energy) p.energy = clamp(p.energy + Math.round(item.energy * scale), 0, RC.clock.ENERGY_STORAGE);
       if (item.happiness) p.happiness = clamp(p.happiness + Math.round(item.happiness * scale), 0, HAPPY_TEMP_MAX);
       if (item.nerve) p.nerve = clamp(p.nerve + Math.round(item.nerve * scale), 0, 100);
       logEvent(s, "good", "Used " + item.name + ".");
@@ -8035,8 +7989,8 @@
       orderTypes: ["buy_limit", "buy_stop", "sell_limit", "sell_stop"]
     },
     happiness: {
-      base: function () { return happyBase(state); },
-      tempMax: HAPPY_TEMP_MAX
+      base: function () { return RC.clock.happyBase(state); },
+      tempMax: RC.clock.HAPPY_TEMP_MAX
     },
     bank: {
       plans: BANK_PLANS,
