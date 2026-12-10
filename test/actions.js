@@ -186,20 +186,20 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   r = await act("leaveFaction");
   expect("leaveFaction", !r.error && !p().faction, r.error);
 
-  // Merits
+  // Merits (M11: the table and the ladder are systems/merits.js's)
   p().merits = 10;
-  p().meritSpent.energy = 0;
+  p().meritSpent.brawn = 0;
   const meritsBefore = p().merits;
-  r = await act("spendMerit", { id: "energy" });
-  expect("spendMerit", !r.error && p().merits === meritsBefore - 1 && p().meritSpent.energy === 1, r.error);
-  r = await act("spendMerit", { id: "energy" });
+  r = await act("buyMeritUpgrade", { id: "brawn" });
+  expect("buyMeritUpgrade", !r.error && p().merits === meritsBefore - 1 && p().meritSpent.brawn === 1, r.error);
+  r = await act("buyMeritUpgrade", { id: "brawn" });
   expect("the second rank of the same merit costs two",
-    !r.error && p().merits === meritsBefore - 3 && p().meritSpent.energy === 2, r.error || p().merits);
+    !r.error && p().merits === meritsBefore - 3 && p().meritSpent.brawn === 2, r.error || p().merits);
   p().merits = 2;
-  p().meritSpent.energy = 2;
-  r = await act("spendMerit", { id: "energy" });
+  p().meritSpent.brawn = 2;
+  r = await act("buyMeritUpgrade", { id: "brawn" });
   expect("a rank the balance cannot cover is refused",
-    !!r.error && /costs 3 merits/.test(r.error) && p().merits === 2, r.error);
+    !!r.error && /3 merits/.test(r.error) && p().merits === 2, r.error);
 
   // Agents and their weekly contract board
   const board = st().missionOffers;

@@ -178,25 +178,27 @@ const expect = (label, ok, extra) => results.push((ok ? "PASS " : "FAIL ") + lab
   p().energy = 100;
 
   // ---- reduction stacking ------------------------------------------------
-  p().meritSpent.edu = 8;
+  // M11: Education Length pays 2% a level and stops at ten levels, so eight
+  // merits take 16% off and a full ladder takes 20%.
+  p().meritSpent.eduLength = 8;
   await act("refresh");
-  expect("eight fast-learner merits take 40% off", Math.abs(edu().reduction() - 0.4) < 1e-9,
+  expect("eight Education Length merits take 16% off", Math.abs(edu().reduction() - 0.16) < 1e-9,
     Math.round(edu().reduction() * 100) + "%");
   p().eduPerk = 0.1;
   await act("refresh");
   expect("the Principal's 10% adds to the merits, the way Torn stacks it",
-    Math.abs(edu().reduction() - 0.5) < 1e-9, Math.round(edu().reduction() * 100) + "%");
-  expect("a 175-day course at 50% off runs 87.5 days",
-    Math.abs(175 * 60000 * (1 - edu().reduction()) - 87.5 * 60000) < 1, "175 -> " + (175 * (1 - edu().reduction())) + " days");
+    Math.abs(edu().reduction() - 0.26) < 1e-9, Math.round(edu().reduction() * 100) + "%");
+  expect("a 175-day course at 26% off runs 129.5 days",
+    Math.abs(175 * 60000 * (1 - edu().reduction()) - 129.5 * 60000) < 1, "175 -> " + (175 * (1 - edu().reduction())) + " days");
   expect("the UI progress bar reads the same number the server applied",
     Math.abs((w.__rift.state.player.eduCut || 0) - edu().reduction()) < 0.0002,
     w.__rift.state.player.eduCut + " vs " + edu().reduction());
   p().eduPerk = 5;
-  p().meritSpent.edu = 100;
+  p().meritSpent.eduLength = 100;
   await act("refresh");
   expect("no absurd stack can push the cut past the per-source caps",
-    Math.abs(edu().reduction() - 0.5) < 1e-9, Math.round(edu().reduction() * 100) + "%");
-  p().meritSpent.edu = 8;
+    Math.abs(edu().reduction() - 0.3) < 1e-9, Math.round(edu().reduction() * 100) + "%");
+  p().meritSpent.eduLength = 8;
 
   // ---- the button --------------------------------------------------------
   p().eduPerk = 0;

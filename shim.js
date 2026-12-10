@@ -777,21 +777,6 @@
     xanax: { cap: 100, every: 24 * 60, daily: true }
   };
 
-  /* Torn charges more for each level of the same merit: the first costs one,
-     the second two, and so on. Ten levels of one merit cost 55. */
-  function meritCost(level) { return Math.max(1, Math.round(level)); }
-
-  var MERITS = [
-    { id: "gym", name: "Gym Gains", desc: "+4% gains from every training session.", max: 10 },
-    { id: "crime", name: "Crime Success", desc: "+2% success chance on every crime.", max: 10 },
-    { id: "edu", name: "Fast Learner", desc: "-5% education time per level.", max: 8 },
-    { id: "energy", name: "Max Energy", desc: "+5 maximum energy per level.", max: 10 },
-    { id: "nerve", name: "Max Nerve", desc: "+1 maximum nerve per level.", max: 10 },
-    { id: "life", name: "Vitality", desc: "+15 maximum life per level.", max: 10 },
-    { id: "regen", name: "Metabolism", desc: "+10% energy and nerve regeneration.", max: 5 },
-    { id: "work", name: "Work Ethic", desc: "+10% salary and work stats.", max: 5 }
-  ];
-
   var AWARDS = [
     { id: "blooded", name: "First Blood", desc: "Win your first fight." },
     { id: "thief", name: "Sticky Fingers", desc: "Commit 10 successful crimes." },
@@ -3277,7 +3262,6 @@
   function npcName() { return pick(FIRST) + " " + pick(LAST); }
 
   /* ------------------------------------------------------------- derived math */
-  function meritSpent(s, id) { return s.player.meritSpent[id] || 0; }
 
   function property(s) {
     var id = s.player.ownedProperty || s.player.property;
@@ -3291,9 +3275,11 @@
      becoming free. */
   function eduCut(s) {
     // Torn adds the sources up instead of multiplying them, then caps the
-    // total at 60% so the last course can never become free.
+    // total at 60% so the last course can never become free. M11: the merit's
+    // share per level and its ceiling come from systems/merits.js.
     var cut = 0;
-    cut += clamp(meritSpent(s, "edu") * 0.05, 0, 0.4);
+    var m = RC.merits.meritById("eduLength");
+    cut += clamp(RC.merits.levelOf(s, m.id) * m.per, 0, m.per * RC.merits.MAX_LEVEL);
     for (var i = 0; i < FACTIONS.length; i++) {
       if (FACTIONS[i].id === s.player.faction && FACTIONS[i].perks.edu) cut += FACTIONS[i].perks.edu;
     }
@@ -3307,9 +3293,9 @@
 
   function bonus(s, key) {
     if (key === "edu") return eduCut(s);
-    var total = 0;
-    var n = { gym: 0.04, crime: 0.02, regen: 0.1, work: 0.1 };
-    if (n[key] != null) total += meritSpent(s, key) * n[key];
+    // M11: the merit slice is systems/merits.js's, through the util registry;
+    // faction and course perks are still added here, the way they always were.
+    var total = RC.util.bonus(s, key);
     var f = null;
     for (var i = 0; i < FACTIONS.length; i++) if (FACTIONS[i].id === s.player.faction) f = FACTIONS[i];
     if (f && f.perks[key]) total += f.perks[key];
@@ -3332,7 +3318,9 @@
      middle of the game was lost on arrival. */
   function lifeBase(level, total) { return 100 + level * 12 + total * 0.5; }
   function maxLife(s) {
-    return Math.round((lifeBase(s.player.level, battleTotal(s)) + meritSpent(s, "life") * 15) * (1 + bonus(s, "life")));
+    // M11: Life Points pays a share of the base, not a flat number of hit
+    // points, and the share is the merits module's.
+    return Math.round(lifeBase(s.player.level, battleTotal(s)) * (1 + bonus(s, "life")));
   }
   // M3: core/clock.js owns the happy ceiling.
   var comfort = RC.clock.comfort, happyBase = RC.clock.happyBase,
@@ -7270,19 +7258,17 @@
       return {};
     },
 
-    spendMerit: function (s, a) {
-      var merit = null;
-      for (var i = 0; i < MERITS.length; i++) if (MERITS[i].id === a.id) merit = MERITS[i];
-      if (!merit) fail("Unknown merit.");
-      var spent = meritSpent(s, merit.id);
-      if (spent >= merit.max) fail("That merit is maxed.");
-      var cost = meritCost(spent + 1);
-      if (s.player.merits < cost) fail("That level costs " + cost + " merits.");
-      s.player.merits -= cost;
-      s.player.meritSpent[merit.id] = spent + 1;
-      logEvent(s, "good", "Merit spent: " + merit.name + " " + (spent + 1) + "/" + merit.max + ".");
-      checkAwards(s);
-      return {};
+    /* M11: systems/merits.js owns the twenty-seven upgrades and the price
+       ladder. This key only forwards the module's own action. */
+    buyMeritUpgrade: function (s, a) {
+      try {
+        return RC.merits.buy(s, a.id || a.merit);
+      } catch (err) {
+        // The module refuses with its own Fail type; this door only knows the
+        // shim's, so rethrow in the shape the API already prints.
+        if (err instanceof RC.util.Fail) fail(err.message);
+        throw err;
+      }
     }
     ,
     /* ---- The Rift Exchange ---- */
