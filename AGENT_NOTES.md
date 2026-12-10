@@ -441,3 +441,21 @@ Known bugs or risks:
 - `/api/room/create` still returns 500 on production because no D1 binding is attached.
 What I need from the user:
 - Say go for Phase 3, or attach the D1 database named DB to production if player-vs-player rooms matter first.
+
+## 2026-12-10 00:45 UTC
+What I changed:
+- Issue #49 removal list, group 1: deleted the whole industry system (constants, 32 functions, 14 actions, the page module, the watcher and its timer, the Home card and ticker, the nav icon, the API block) and the job/company gate.
+- Group 2: deleted bank loans and the credit score (7 constants, 6 functions, the processBank loan section, 2 actions, the Loans tab, the owed/score lines in the summary and the API).
+- Group 3: deleted the recovery suite (UPGRADES, 4 upgrade functions, buyUpgrade, the Fit out tab, the duplicated ceiling copy, the upgrades API and the saved field). comfort and comfortScale are untouched.
+- load() now drops s.industry, s.bank.score, s.bank.loans, s.bank.contacts and s.player.upgrades once, then writes the save back.
+- The app bundle lost the Industry nav item, its title and its route; the five places that read __rift.upgrades.ceiling() now use 10000.
+- Tests updated: test/industry.js removed, bank/housing/property-ui/theme-guard/actions follow the removed systems.
+Files touched:
+- shim.js, assets/index-CIV6y_VA.js, package.json, test/actions.js, test/bank.js, test/housing.js, test/property-ui.js, test/theme-guard.js, AGENT_NOTES.md
+Checks:
+- npm test: 19 suites green (harness 54, education 43, actions 161, crimes 16, page 13, theme 13, market 106, deeds 39, property-ui 46, economy 24, housing 25, bank 106, exchange 72, mercenary 72, fight 233, room 27, group 19, theme-guard 18, precinct 30). desk-balance/desk-repro were not run.
+- Published build 2026-12-10: no Industry tab, Bank has 5 tabs with no Loans or credit score, deed market has 3 tabs, no console errors, and an old save with industry/loans/upgrades opens with those keys gone.
+Not done yet:
+- The #50 phase code (0 to 12) is not started: it rebuilds energy, happiness, gym, crimes, merits, property, factions, travel, casino, racing, the stock ticker and events.
+What I need from the user:
+- Say go for phase 0/1, so each phase can be verified on the published build before the next one starts.

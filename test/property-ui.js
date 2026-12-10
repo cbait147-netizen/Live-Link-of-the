@@ -86,7 +86,7 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   expect("the button opens the deed market page", !!$("#rift-deed-page #rift-prop"));
   expect("the page title says Deed market", /Deed market/.test(($(".topbar h2") || {}).textContent || ""),
     (($(".topbar h2") || {}).textContent || "").trim());
-  expect("it has four tabs", $$("#rift-prop-tabs [data-tab]").length === 4, $$("#rift-prop-tabs [data-tab]").length + " tabs");
+  expect("it has three tabs", $$("#rift-prop-tabs [data-tab]").length === 3, $$("#rift-prop-tabs [data-tab]").length + " tabs");
   expect("the market is no longer under Properties", !$("#rift-prop-page #rift-prop"));
 
   // Buy a home through the app's own estate page.
@@ -95,38 +95,6 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   await act("refresh");
   click($('#rift-prop-tabs [data-tab="mine"]'));
   await wait(60);
-  // ------------------------------------------------------------- fit out
-  click($('#rift-prop-tabs [data-tab="fit"]'));
-  await wait(80);
-  const fitRow = $$("#rift-prop-list .row").find((r) => /Recovery suite/.test(r.textContent));
-  expect("the Fit out tab offers the recovery suite", !!fitRow && /Level 0/.test(fitRow.textContent),
-    fitRow ? fitRow.textContent.replace(/\s+/g, " ").slice(0, 80) : "missing");
-  expect("it prices the upgrade", !!button("Fit out", fitRow) && /\$500k|\$500,000/.test(fitRow.textContent),
-    fitRow ? fitRow.textContent.replace(/\s+/g, " ").slice(-60) : "missing");
-  const fitCash = st().player.cash;
-  click(button("Fit out", fitRow));
-  await wait(420);
-  expect("buying it raises the level", st().player.upgrades.suite === 1, String(st().player.upgrades.suite));
-  expect("and charges the player", st().player.cash === fitCash - 500000,
-    (fitCash - st().player.cash) + " charged");
-  // A maxed ladder says so instead of offering a dead button.
-  st().player.upgrades.suite = 20;
-  await act("refresh");
-  click($('#rift-prop-tabs [data-tab="fit"]'));
-  await wait(80);
-  const maxedRow = $$("#rift-prop-list .row").find((r) => /Recovery suite/.test(r.textContent));
-  expect("a maxed suite shows level 20 of 20", !!maxedRow && /Level 20 \/ 20/.test(maxedRow.textContent),
-    maxedRow ? maxedRow.textContent.replace(/\s+/g, " ").slice(0, 80) : "missing");
-  expect("and offers no further level", !!maxedRow && /Fully fitted/.test(maxedRow.textContent) && !button("Fit out", maxedRow),
-    maxedRow ? maxedRow.textContent.replace(/\s+/g, " ").slice(-80) : "missing");
-  st().player.upgrades.suite = 1;
-  await act("refresh");
-  // A suite lifts the one cap, and the header follows it.
-  expect("a fitted suite lifts the frame the header measures against",
-    meterMax() === "11000", meterMax() + " in the header");
-  click($('#rift-prop-tabs [data-tab="mine"]'));
-  await wait(80);
-
   const mineRow = $$("#rift-prop-list .row").find((r) => /Trailer Park/.test(r.textContent));
   expect("the deed appears in the portfolio", !!mineRow, mineRow ? "listed" : "missing");
   expect("the row compares agent price with resale", /Agent sells/.test(mineRow.textContent) && /resale now/.test(mineRow.textContent),
@@ -265,7 +233,7 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   const proseLine = $$("#rift-prop-list *").concat($$(".content *"))
     .map((e) => (e.children.length === 0 ? e.textContent : ""))
     .find((t) => /Your happiness ceiling is now/.test(t));
-  const liveCap = Math.round(w.__rift.upgrades.ceiling()).toLocaleString("en-US");
+  const liveCap = (10000).toLocaleString("en-US");
   expect("the closing paragraph names the same cap as the header",
     !!proseLine && proseLine.indexOf("now " + liveCap + ".") !== -1,
     (proseLine || "no line found") + " (cap " + liveCap + ")");
@@ -304,7 +272,7 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   click(navItem("Items"));
   await wait(300);
   st().player.energy = 1500;
-  st().player.happiness = w.__rift.upgrades.ceiling();
+  st().player.happiness = 10000;
   w.dispatchEvent(new w.Event("visibilitychange"));
   await wait(600);
   const pillRow = () => $$(".row").find((r) => /Xanax/.test(r.textContent));

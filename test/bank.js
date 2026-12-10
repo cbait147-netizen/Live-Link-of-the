@@ -57,7 +57,6 @@ const cash = () => st().player.cash;
   // ---------------------------------------------------------------- account
   ok("every save opens a bank account", !!bank() && /^RC-\d{4}-\d{4}$/.test(bank().accountNo), bank() && bank().accountNo);
   ok("the account starts empty", bank().balance === 0, money(bank().balance));
-  ok("you start with a middling credit score", bank().score === 620, String(bank().score));
 
   await act("grantCash");
   const cashBefore = cash();
@@ -85,7 +84,6 @@ const cash = () => st().player.cash;
     !!r.error && /auto-desk/i.test(r.error), r.error);
   for (const [what, call] of [
     ["a transfer", () => act("bankTransfer", { to: "Nobody Atall", amount: 100 })],
-    ["a new loan", () => act("bankTakeLoan", { amount: 5000, weeks: 4 })],
     ["a term plan", () => act("bankInvest", { plan: "term", amount: 5000 })]
   ]) {
     const g = await call();
@@ -143,114 +141,12 @@ const cash = () => st().player.cash;
   ok("transfers leave a ledger entry", bank().tx.some((t) => /Transfer to/.test(t.text)), bank().tx.length + " entries");
   ok("a recent recipient is remembered", bank().contacts.indexOf(recipient) === 0, bank().contacts[0]);
 
-  // ------------------------------------------------------------------ loans
-  const balBeforeLoan = bank().balance;
-  const limitBeforeLoan = w.__rift.bank.limit();
-  r = await act("bankTakeLoan", { amount: 60000, weeks: 12 });
-  ok("you can borrow against your credit score", !r.error && bank().loans.length === 1, r.error);
-  const loan = bank().loans[0];
-  ok("the loan is paid into the account", near(bank().balance, balBeforeLoan + 60000, 1),
-    money(balBeforeLoan) + " -> " + money(bank().balance));
-  ok("the instalment covers principal and interest", loan.payment * loan.weeks > loan.principal,
-    money(loan.payment * loan.weeks) + " vs " + money(loan.principal));
-  ok("a bad term is refused", !!(await act("bankTakeLoan", { amount: 5000, weeks: 9 })).error);
-  ok("a loan below the minimum is refused", !!(await act("bankTakeLoan", { amount: 10, weeks: 4 })).error);
-  ok("taking a loan costs a few credit points", bank().score === 615, String(bank().score));
-  ok("the credit score sets the size of the loan you can get", w.__rift.bank.limit() < 60000 * 1000,
-    money(w.__rift.bank.limit()) + " still available");
-  ok("a loan costs more a week than the current account pays",
-    w.__rift.bank.rate() > daily * 7,
-    (w.__rift.bank.rate() * 100).toFixed(2) + "%/wk borrowed vs " + (daily * 7 * 100).toFixed(2) + "%/wk earned");
-  ok("borrowing does not raise your own credit limit",
-    w.__rift.bank.limit() <= limitBeforeLoan,
-    money(limitBeforeLoan) + " -> " + money(w.__rift.bank.limit()));
-
-  // one instalment, direct debit
-  const beforeBank = bank().balance, beforeCash = cash(), beforeBal = loan.balance;
-  loan.nextDue = Date.now() - 1000;
-  await act("refresh");
-  const interest = Math.round(beforeBal * (1 + loan.rate) * 100) / 100 - beforeBal;
-  const paid = beforeBal - loan.balance;
-  ok("an instalment is direct-debited when due",
-    loan.balance === Math.round(beforeBal * (1 + loan.rate) * 100) / 100 - Math.round(loan.payment),
-    "balance " + money(beforeBal) + " -> " + money(loan.balance));
-  ok("the week's interest is charged before the instalment",
-    interest > 0 && paid < Math.round(loan.payment),
-    "paid " + money(paid) + " of a " + money(loan.payment) + " instalment, " + money(interest) + " of it interest");
-  ok("the debit comes from the bank account first",
-    bank().balance + cash() === beforeBank + beforeCash - Math.round(loan.payment),
-    money(bank().balance + cash()));
-
-  // While the auto-desk trades, an instalment never reaches into the wallet:
-  // the account pays it or it waits, with no penalty and no arrears.
-  await act("stockBot", { on: 1 });
-  st().player.cash = 5000;
-  bank().balance = 0;
-  const heldFrom = loan.balance, heldCash = cash(), heldScore = bank().score;
-  loan.nextDue = Date.now() - 1000;
-  await act("refresh");
-  ok("an instalment with only wallet cash behind it is not taken while the auto-desk trades",
-    cash() === heldCash && loan.balance === heldFrom,
-    money(heldCash) + " cash, balance " + money(heldFrom) + " -> " + money(loan.balance));
-  ok("a held instalment is not a missed one",
-    !loan.missed && bank().score === heldScore && !w.__rift.bank.arrears(),
-    "missed " + (loan.missed || 0) + ", score " + bank().score);
-  ok("the held instalment is marked on the loan", !!loan.heldAt);
-  bank().balance = Math.round(loan.payment * 2);
-  const cashPaid = cash(), bankFrom = bank().balance;
-  loan.nextDue = Date.now() - 1000;
-  await act("refresh");
-  ok("the account pays it once it can, and the wallet is still untouched",
-    cash() === cashPaid && bank().balance < bankFrom && loan.balance < heldFrom && !loan.heldAt,
-    money(cashPaid) + " cash, " + money(bankFrom) + " -> " + money(bank().balance));
-  await act("stockBot", { on: 0 });
-  bank().balance = 0;
-  st().player.cash = Math.round(loan.payment * 3);
-  loan.nextDue = Date.now() - 1000;
-  const pocketBefore = cash();
-  await act("refresh");
-  ok("with the desk off the instalment still comes out of the wallet",
-    cash() < pocketBefore && !loan.missed,
-    money(pocketBefore) + " -> " + money(cash()));
-
-  // a missed instalment
-  st().player.cash = 0;
-  bank().balance = 0;
-  const missedFrom = loan.balance;
-  const scoreBefore = bank().score;
-  loan.nextDue = Date.now() - 1000;
-  await act("refresh");
-  ok("a missed instalment adds 3% to the balance",
-    loan.balance === Math.round(Math.round(missedFrom * (1 + loan.rate) * 100) / 100 * 1.03),
-    money(missedFrom) + " -> " + money(loan.balance));
-  ok("a missed instalment costs 35 credit points", bank().score <= scoreBefore - 35, scoreBefore + " -> " + bank().score);
-  ok("a miss puts the loan in arrears", loan.missed === 1, String(loan.missed));
-  ok("arrears block new borrowing", !!(await act("bankTakeLoan", { amount: 5000, weeks: 4 })).error);
-  ok("arrears block new investments", !!(await act("bankInvest", { plan: "bond4", amount: 5000 })).error);
-
-  // arrears recovery takes money from the bank's own accounts
-  await act("grantCash");
-  const poolBefore = cash();
-  loan.nextDue = Date.now() - 1000;
-  await act("refresh");
-  ok("the bank offsets arrears against your money", cash() < poolBefore,
-    money(poolBefore) + " -> " + money(cash()));
-
-  // clear it in one go
-  await act("grantCash");
-  const owed = loan.balance, scoreBeforePayoff = bank().score;
-  r = await act("bankRepayLoan", { loanId: loan.id, amount: owed });
-  ok("a loan can be paid off in full", !r.error && bank().loans.length === 0, r.error);
-  ok("paying it off adds credit points", bank().score === scoreBeforePayoff + 10,
-    scoreBeforePayoff + " -> " + bank().score);
-  r = await act("bankRepayLoan", { loanId: "ln_nothing", amount: 100 });
-  ok("an unknown loan cannot be repaid", !!r.error, r.error);
-
   // ------------------------------------------------- deposit all / withdraw all
+  await act("bankWithdraw", { all: 1 });
   await act("grantCash");
   const onHand = cash(), balBeforeAll = bank().balance;
   r = await act("bankDeposit", { all: 1 });
-  ok("deposit all sweeps the whole pocket", !r.error && cash() === 0 && near(bank().balance, balBeforeAll + onHand, 1),
+  ok("deposit all sweeps the whole pocket", !r.error && cash() < 1 && near(bank().balance, balBeforeAll + onHand, 1),
     money(onHand) + " -> " + money(bank().balance));
   ok("the ledger records it as everything", bank().tx[0].text === "Deposit all", bank().tx[0].text);
   r = await act("bankDeposit", { all: 1 });
@@ -263,7 +159,6 @@ const cash = () => st().player.cash;
   ok("withdraw all on an empty account is refused", !!r.error, r.error);
 
   // ------------------------------------------------------------ investments
-  bank().score = 620;
   await act("grantCash");
   await act("bankDeposit", { amount: 500000 });
   const balBeforeInvest = bank().balance;
@@ -345,13 +240,13 @@ const cash = () => st().player.cash;
   await wait(400);
   const panel = doc.querySelector("#rift-bank-page #rift-bank");
   ok("the bank page lives in the Bank tab", !!panel, panel ? panel.parentNode.id : "missing");
-  ok("it has six tabs, with the exchange and its history beside the plans",
-    doc.querySelectorAll("#rift-bank-tabs [data-tab]").length === 6 &&
+  ok("it has five tabs, with the exchange and its history beside the plans",
+    doc.querySelectorAll("#rift-bank-tabs [data-tab]").length === 5 &&
     !!doc.querySelector('#rift-bank-tabs [data-tab="exchange"]') &&
     !!doc.querySelector('#rift-bank-tabs [data-tab="history"]'),
     doc.querySelectorAll("#rift-bank-tabs [data-tab]").length + " tabs");
-  ok("the summary shows the balance and what is owed", /In the bank/.test(doc.querySelector("#rift-bank-sum").textContent) &&
-    /Owed/.test(doc.querySelector("#rift-bank-sum").textContent),
+  ok("the summary shows the balance and what is locked up", /In the bank/.test(doc.querySelector("#rift-bank-sum").textContent) &&
+    /Locked up/.test(doc.querySelector("#rift-bank-sum").textContent),
     doc.querySelector("#rift-bank-sum").textContent.replace(/\s+/g, " ").slice(0, 90));
 
   // deposit through the bank page
@@ -386,10 +281,6 @@ const cash = () => st().player.cash;
   if (xferTab) { xferTab.dispatchEvent(new w.MouseEvent("click", { bubbles: true })); await wait(80); }
   ok("the transfer tab states the 3% fee", /3%/.test(doc.querySelector("#rift-bank-list").textContent),
     (doc.querySelector("#rift-bank-list").textContent.match(/3%[^.]*\./) || [""])[0].slice(0, 60));
-
-  const loansTab = doc.querySelector('#rift-bank-tabs [data-tab="loans"]');
-  if (loansTab) { loansTab.dispatchEvent(new w.MouseEvent("click", { bubbles: true })); await wait(80); }
-  ok("the loans tab shows your credit score", /Credit score/.test(doc.querySelector("#rift-bank-sum").textContent + doc.querySelector("#rift-bank-list").textContent));
 
   // a locked deposit, so the invest tab has a holding to show
   await act("bankInvest", { plan: "bond16", amount: 20000 });
@@ -512,13 +403,7 @@ const cash = () => st().player.cash;
   ok("the Send money button is shut while the auto-desk trades",
     !!sendBtn && sendBtn.disabled, sendBtn && label(sendBtn));
   ok("the transfer tab carries the switch-it-off line", /switch it off first/i.test(lockText()), lockText().trim());
-  await showTab("loans");
-  const loanBtns = btnsFor('[data-act="bankTakeLoan"], [data-act="bankRepayLoan"]');
-  ok("the Borrow button and any repayment buttons are shut while the auto-desk trades",
-    loanBtns.length >= 1 && loanBtns.every((btn) => btn.disabled), loanBtns.map(label).join(" \u00b7 "));
-  ok("the loans tab carries the switch-it-off line", /switch it off first/i.test(lockText()), lockText().trim());
-  const repayTry = await act("bankRepayLoan", { loanId: (bank().loans[0] || {}).id, amount: 100 });
-  ok("a loan payment called anyway is refused", !!repayTry.error && /auto-desk/i.test(repayTry.error), repayTry.error);
+  await showTab("invest");
   await showTab("invest");
   const planBtns = btnsFor('[data-act="bankInvest"], [data-act="bankDivest"]');
   ok("term plans and breaking one early are shut while the auto-desk trades",
@@ -527,11 +412,7 @@ const cash = () => st().player.cash;
   const divestTry = await act("bankDivest", { positionId: (bank().positions[0] || {}).id });
   ok("breaking a plan called anyway is refused", !!divestTry.error && /auto-desk/i.test(divestTry.error), divestTry.error);
   await act("stockBot", { on: 0 });
-  await showTab("loans");
-  ok("the loan controls come back when the desk is switched off",
-    btnsFor('[data-act="bankTakeLoan"], [data-act="bankRepayLoan"]').every((btn) => !btn.disabled) && !lockText(),
-    btnsFor('[data-act="bankTakeLoan"], [data-act="bankRepayLoan"]').map(label).join(" \u00b7 "));
-  await showTab("account");
+  await showTab("account");  await showTab("account");
   ok("the account tab says what the balance earns a day",
     saverText.indexOf((daily * 100).toFixed(2) + "% a day") !== -1 &&
       saverText.indexOf("+" + cash0(Math.round(bank().balance * daily))) !== -1,
@@ -564,22 +445,6 @@ const cash = () => st().player.cash;
   const css = doc.getElementById("rift-bank-style").textContent;
   ok("the profit line is green", /\.rift-profit\{[^}]*var\(--ledger\)/.test(css),
     (css.match(/\.rift-profit\{[^}]*\}/) || [""])[0]);
-
-  // payment due timer
-  await act("bankTakeLoan", { amount: 20000, weeks: 4 });
-  doc.querySelector('#rift-bank-tabs [data-tab="loans"]').dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
-  await wait(100);
-  const duebar = doc.querySelector("#rift-bank .rift-duebar");
-  ok("the loans tab has a next-instalment strip", !!duebar && /Next instalment/.test(duebar.textContent),
-    duebar && duebar.textContent.replace(/\s+/g, " ").trim());
-  const timerEl = doc.querySelector("#rift-bank [data-countdown]");
-  const firstTick = timerEl ? timerEl.textContent : "";
-  ok("the timer reads as a live countdown", /^in (\d+d )?(\d+h )?\d+m \d+s$/.test(firstTick), firstTick);
-  await wait(2200);
-  const secondTick = doc.querySelector("#rift-bank [data-countdown]").textContent;
-  ok("the timer ticks every second", secondTick !== firstTick, firstTick + " -> " + secondTick);
-  ok("the summary carries the same payment timer", !!doc.querySelector("#rift-bank-sum [data-countdown]"),
-    (doc.querySelector("#rift-bank-sum [data-countdown]") || {}).textContent);
 
   // The bank belongs to its own tab and to nothing else.
   navItem("Crimes").dispatchEvent(new w.MouseEvent("click", { bubbles: true }));

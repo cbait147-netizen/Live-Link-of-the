@@ -225,7 +225,7 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   // A consumable that cannot move any meter is refused, never eaten.
   p().inventory.push({ id: "xanax", qty: 2 });
   p().energy = 1500;
-  p().happiness = w.__rift.upgrades.ceiling();
+  p().happiness = 10000;
   r = await act("useItem", { id: "xanax" });
   expect("a pill is refused at both caps", !!r.error && /^Max cap hit/.test(r.error), r.error || "no error");
   const heldPills = p().inventory.find((i) => i.id === "xanax");

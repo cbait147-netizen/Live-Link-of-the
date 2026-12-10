@@ -31,13 +31,13 @@ ok("index.html carries no hand bumped version", !/\?v=pvp\d+/.test(html));
 ok("the build stamps content hashes", /createHash\("md5"\)/.test(read("scripts/build.mjs")));
 ok("the build is on npm run build", pkg.scripts.build === "node scripts/build.mjs");
 
-const tabRows = ["armory", "bank", "prop", "industry"];
+const tabRows = ["armory", "bank", "prop"];
 const unstyled = tabRows.filter((id) => {
   const inTheme = new RegExp("#rift-" + id + " \\.rift-tabs \\.btn[^{]*\\{[^}]*background:").test(theme);
   const inShim = new RegExp("#rift-" + id + " \\.rift-tabs \\.btn\\{[^}]*background:").test(shim);
   return !inTheme && !inShim;
 });
-ok("every tab row paints its own surface", unstyled.length === 0, unstyled.join(", ") || "four rows");
+ok("every tab row paints its own surface", unstyled.length === 0, unstyled.join(", ") || "three rows");
 
 const bareTabs = [...shim.matchAll(/#rift-[a-z]+ \\.rift-tabs \\.btn[^{]*\\{/g)].filter((m) => {
   const id = m[0].match(/#rift-([a-z]+)/)[1];
