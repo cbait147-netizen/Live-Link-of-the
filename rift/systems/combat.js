@@ -4,7 +4,7 @@
  * it hurt, and how long does the other side spend in hospital.
  *
  * Owns:  HIT_PARTS, hitChance, rollHitPart, weaponFactor, armourShare,
- *        armourRating, swing, strike, hospitalFor.
+ *        armourRating, swing, strike, hospitalMs, hospitalFor.
  * Needs: RC.util, RC.gear.
  * Exposes: RC.combat.
  *
@@ -158,9 +158,19 @@
     });
   }
 
-  /* Hospital time for a hit that took `damage` off a fighter. */
+  /* Hospital time for a hit that took `damage` off a fighter, and for a
+     beating that took a whole bar. Ours, not Torn's: the curve is logarithmic
+     on purpose, because the order of magnitude of the beating is what matters -
+     two hundred points is an hour's rest and twenty thousand is the full ten.
+     Torn publishes no formula, so the timing is this city's model. */
+  var HOSPITAL_FLOOR = 60 * util.MIN, HOSPITAL_CEIL = 10 * 60 * util.MIN, HOSPITAL_STEP = 140;
+  function hospitalMs(taken) {
+    var top = Math.log(1 + 40000 / HOSPITAL_STEP);
+    var part = Math.log(1 + Math.max(0, taken || 0) / HOSPITAL_STEP) / top;
+    return Math.round(HOSPITAL_FLOOR + (HOSPITAL_CEIL - HOSPITAL_FLOOR) * util.clamp(part, 0, 1));
+  }
   function hospitalFor(damage) {
-    return util.hospitalMs(damage);
+    return hospitalMs(damage);
   }
 
   RC.combat = {
@@ -175,6 +185,10 @@
     armourRating: armourRating,
     swing: swing,
     strike: strike,
+    HOSPITAL_FLOOR: HOSPITAL_FLOOR,
+    HOSPITAL_CEIL: HOSPITAL_CEIL,
+    HOSPITAL_STEP: HOSPITAL_STEP,
+    hospitalMs: hospitalMs,
     hospitalFor: hospitalFor
   };
 })(typeof window !== "undefined" ? window : globalThis);

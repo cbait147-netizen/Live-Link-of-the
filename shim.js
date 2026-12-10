@@ -4763,23 +4763,15 @@
 
   function fmt(n) { return "$" + Math.round(n).toLocaleString("en-US"); }
 
-  /* Time in a bed is read off the damage that landed, never off a constant. A
-     bar grows with level, so the hours are taken on a log scale: two hundred
-     points is an hour's rest, a beating of twenty thousand is the full ten.
-     The curve is logarithmic on purpose - it is the order of magnitude of the
-     beating that matters, so a level 3 and a level 30 end up on the same 1h..10h
-     band instead of the toughest getting a rounding error of a stay. */
-  var HOSPITAL_FLOOR = 60 * MIN, HOSPITAL_CEIL = 10 * 60 * MIN, HOSPITAL_STEP = 140;
+  /* M8: systems/combat.js owns the hospital curve - two hundred points is an
+     hour's rest and twenty thousand is the full ten. The name stays here so
+     every screen and every test reads the same edge. */
   /* A doctor will stitch you up once and then wants no more of you for a while,
      so a stack of kits cannot cut a ten hour stay to nothing in one screen.
      M6: systems/items.js owns the clock - 10, 15, 20 and 30 minutes a kit and a
      6 hour ceiling, Torn's own figures. */
   var MED_COOLDOWN_MAX = RC.items.MED_COOLDOWN_MAX * MIN;
-  function hospitalMs(taken) {
-    var top = Math.log(1 + 40000 / HOSPITAL_STEP);
-    var part = Math.log(1 + Math.max(0, taken || 0) / HOSPITAL_STEP) / top;
-    return Math.round(HOSPITAL_FLOOR + (HOSPITAL_CEIL - HOSPITAL_FLOOR) * clamp(part, 0, 1));
-  }
+  function hospitalMs(taken) { return RC.combat.hospitalMs(taken); }
   function hospitalText(ms) {
     var mins = Math.max(1, Math.round((ms || 0) / MIN));
     var hours = Math.floor(mins / 60), rest = mins % 60;
