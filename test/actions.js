@@ -798,6 +798,70 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
     !!emptyBox && emptyBox.style.display === "none" && !host.textContent.trim(),
     emptyBox ? "display " + emptyBox.style.display : "no panel");
 
+  // Phase 4: points are one currency with a ledger, and every sink charges once.
+  const ptsApi = w.__rift.points;
+  p().jailUntil = 0; p().hospitalUntil = 0; p().travel = null;
+  p().points = 0;
+  p().pointsLog = [];
+  const beforeLevel = p().level, beforePts = p().points;
+  p().xp = 1e9;
+  await act("refresh");
+  const gainedPts = p().points - beforePts;
+  const duePts = Math.floor(p().level / 5) - Math.floor(beforeLevel / 5);
+  expect("levels pay a point every fifth level, through the module",
+    gainedPts === duePts && gainedPts > 0, gainedPts + " points for " + duePts + " fifths");
+  expect("and every point lands in the ledger",
+    ptsApi.log().some((x) => x.dir === "in" && /^level /.test(x.why)) &&
+    ptsApi.log().every((x) => (x.dir === "in" || x.dir === "out") && typeof x.n === "number"),
+    JSON.stringify(ptsApi.log().slice(0, 2)));
+
+  p().points = 40;
+  p().energy = 0;
+  p().refillDay = -1;
+  r = await act("pointsRefill");
+  expect("the energy refill costs 30 points and fills the bar",
+    !r.error && p().points === 10 && p().energy > 0,
+    r.error || (p().points + " points, " + p().energy + " energy"));
+  r = await act("pointsRefill");
+  expect("a second refill the same day is refused, with one charge logged",
+    !!r.error && p().points === 10 &&
+    ptsApi.log().filter((x) => x.dir === "out" && x.why === "energy refill").length === 1,
+    r.error || "points " + p().points);
+
+  p().points = 300; p().bazaar = false;
+  r = await act("buyBazaar");
+  expect("the bazaar costs 250 points",
+    !r.error && p().points === 50 && p().bazaar === true, r.error || "points " + p().points);
+  r = await act("buyBazaar");
+  expect("and cannot be bought twice", !!r.error, r.error);
+
+  p().points = 60; p().racingLicense = false;
+  r = await act("buyRacingLicense");
+  expect("the racing licence costs 50 points",
+    !r.error && p().points === 10 && p().racingLicense === true, r.error || "points " + p().points);
+  p().points = 0; p().racingLicense = false;
+  r = await act("buyRacingLicense");
+  expect("a sink refuses a balance it cannot cover",
+    !!r.error && p().points === 0, r.error);
+
+  // The store's catalogue is empty until content lands, so the suite prices one
+  // offer of its own to walk the delivery key.
+  const offers = ptsApi.store.offers;
+  offers.__test = { name: "Test Box", cost: 10, item: "beer", qty: 1 };
+  p().points = 25;
+  p().deliveryKey = null;
+  const beerQty = () => p().inventory.reduce((n, x) => n + (x.id === "beer" ? x.qty : 0), 0);
+  const beer0 = beerQty();
+  r = await act("storeBuy", { offerId: "__test", formId: 2 });
+  const twice = await act("storeBuy", { offerId: "__test", formId: 2 });
+  expect("the store charges once and delivers once",
+    !r.error && !!twice.error && p().points === 15 && beerQty() === beer0 + 1 &&
+    ptsApi.log().filter((x) => x.why === "store __test").length === 1,
+    r.error || twice.error || ("points " + p().points + ", beer " + (beerQty() - beer0)));
+  r = await act("storeBuy", { offerId: "nope", formId: 0 });
+  expect("an unknown offer is refused", !!r.error, r.error);
+  delete offers.__test;
+
   console.log(results.join("\n"));
   const failed = results.filter((x) => x.startsWith("FAIL"));
   console.log("\n" + (results.length - failed.length) + "/" + results.length + " actions passed");

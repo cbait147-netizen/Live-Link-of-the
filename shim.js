@@ -4360,7 +4360,7 @@
       s.player.level += 1;
       s.player.merits += 1;
       levelled++;
-      if (s.player.level % 5 === 0) s.player.points += 1;
+      if (s.player.level % 5 === 0) pointsAdd(s, 1, "level " + s.player.level);
     }
     if (levelled) {
       s.player.life = Math.min(maxLife(s), s.player.life + levelled * 12);
@@ -5148,6 +5148,12 @@
     bankOf(s);
     mercOf(s);
     skillsOf(s);
+    // Points and their ledger: a save from before the module has a balance but
+    // no history, and a delivery key it has never used.
+    if (typeof s.player.points !== "number") s.player.points = 0;
+    if (!s.pointsLog) s.pointsLog = [];
+    if (s.deliveryKey === undefined) s.deliveryKey = null;
+    if (typeof s.player.refillDay !== "number") s.player.refillDay = -1;
     // Revive used to sell a level for two points. A save that had climbed that
     // way keeps the level it earned and starts climbing the dearer ladder from
     // there, so nobody's work is taken back.
@@ -5763,6 +5769,105 @@
     return view;
   }
 
+  /* ------------------------------------------------------------------ points
+     One currency, registered sources and registered sinks, and a ledger for
+     every move. Pricing a point in dollars is closed by decision
+     (POINT_PRICE_USD = null), so no point can be bought with cash until that
+     number is set. Every line that pays a point goes through pointsAdd and
+     every line that charges one goes through pointsSpend; nothing else touches
+     the balance. */
+  var POINT_PRICE_USD = null;      // closed by decision
+  var POINT_MARKET_CAP = 100000;   // the highest ask for one point on the market
+  var REFILL_COST = 30;            // a full energy bar
+  var REFILL_PER_DAY = 1;
+  var BAZAAR_COST = 250;
+  var RACING_LICENSE = 50;
+  var STORE_FORMS = 5;             // product forms an offer can be shaped as
+  var STORE_STEPS = 8;             // steps one purchase walks to delivery
+  var POINTS_LOG_MAX = 500;
+
+  // No offer is priced here yet: the plan fixes the store's shape, not a
+  // catalogue, and a price written here would be a number invented rather than
+  // given. An offer is { name, cost, item, qty } and/or { flag }.
+  var STORE_OFFERS = {};
+
+  function pointsOf(s) {
+    if (typeof s.player.points !== "number") s.player.points = 0;
+    return s.player.points;
+  }
+  function pointsLogOf(s) {
+    if (!s.pointsLog) s.pointsLog = [];
+    return s.pointsLog;
+  }
+  function pointsAdd(s, n, source) {
+    n = Math.max(0, Math.round(n || 0));
+    if (!(n > 0)) return 0;
+    s.player.points = pointsOf(s) + n;
+    var log = pointsLogOf(s);
+    log.push({ at: Date.now(), n: n, dir: "in", why: source || "unknown" });
+    if (log.length > POINTS_LOG_MAX) log.splice(0, log.length - POINTS_LOG_MAX);
+    return n;
+  }
+  function pointsSpend(s, n, sink) {
+    n = Math.max(0, Math.round(n || 0));
+    if (!(n > 0)) return false;
+    if (pointsOf(s) < n) return false;
+    s.player.points = pointsOf(s) - n;
+    var log = pointsLogOf(s);
+    log.push({ at: Date.now(), n: -n, dir: "out", why: sink || "unknown" });
+    if (log.length > POINTS_LOG_MAX) log.splice(0, log.length - POINTS_LOG_MAX);
+    return true;
+  }
+
+  /* One purchase, delivered once. The delivery key is the offer and the form,
+     not the clock: two taps on the same order land on the same key, so the
+     second one is refused instead of charging again. */
+  function storeDeliver(s, offer, form) {
+    if (offer.item && ITEMS[offer.item]) giveItem(s, offer.item, offer.qty || 1);
+    if (offer.flag) s.player[offer.flag] = true;
+    return { form: form, steps: STORE_STEPS };
+  }
+  function storeBuy(s, offerId, formId) {
+    var offer = STORE_OFFERS[offerId];
+    if (!offer) return fail("Unknown offer.");
+    var form = Math.round(Number(formId));
+    if (!(form >= 0 && form < STORE_FORMS)) return fail("Pick a product form.");
+    if (offer.pointsUsd !== null && offer.pointsUsd !== undefined && POINT_PRICE_USD === null) {
+      return fail("Points are not for sale yet.");
+    }
+    var key = "store:" + offerId + ":" + form;
+    if (s.deliveryKey === key) return fail("That order is already delivered.");
+    if (!pointsSpend(s, offer.cost, "store " + offerId)) return fail("Not enough points.");
+    s.deliveryKey = key;
+    storeDeliver(s, offer, form);
+    logEvent(s, "good", "Store: " + offer.name + " delivered.");
+    return { key: key };
+  }
+
+  function refillEnergy(s) {
+    var today = dayKey();
+    if (s.player.refillDay === today) return fail("You already refilled today.");
+    if (!pointsSpend(s, REFILL_COST, "energy refill")) return fail("Not enough points.");
+    s.player.refillDay = today;
+    s.player.energy = maxEnergy(s);
+    logEvent(s, "good", "Energy refilled for " + REFILL_COST + " points.");
+    return { energy: s.player.energy };
+  }
+  function buyBazaar(s) {
+    if (s.player.bazaar) return fail("You already own a bazaar.");
+    if (!pointsSpend(s, BAZAAR_COST, "bazaar")) return fail("Not enough points.");
+    s.player.bazaar = true;
+    logEvent(s, "good", "Bazaar opened for " + BAZAAR_COST + " points.");
+    return { bazaar: true };
+  }
+  function buyRacingLicense(s) {
+    if (s.player.racingLicense) return fail("You already hold a racing licence.");
+    if (!pointsSpend(s, RACING_LICENSE, "racing licence")) return fail("Not enough points.");
+    s.player.racingLicense = true;
+    logEvent(s, "good", "Racing licence bought for " + RACING_LICENSE + " points.");
+    return { racingLicense: true };
+  }
+
   /* ------------------------------------------------------------------ actions */
   var ACTIONS = {
     rename: function (s, a) {
@@ -5786,6 +5891,11 @@
       logEvent(s, "money", "+$100,000,000 arrived from nowhere in particular.");
       return {};
     },
+
+    pointsRefill: function (s) { return refillEnergy(s); },
+    storeBuy: function (s, a) { return storeBuy(s, a.offerId, a.formId); },
+    buyBazaar: function (s) { return buyBazaar(s); },
+    buyRacingLicense: function (s) { return buyRacingLicense(s); },
 
     /* The header's End course button: the course on the calendar is done now.
        The tick that follows every action is what completes it, so the reward,
@@ -7649,6 +7759,22 @@
         return Math.max(0, ((state.player && state.player.reviveUntil) || 0) - Date.now());
       },
       table: reviveTable
+    },
+    /* Points are earned and spent through one module, so a screen reads the
+       balance, the ledger and the costs here instead of touching the save. */
+    points: {
+      of: function () { return pointsOf(state); },
+      log: function () { return pointsLogOf(state).slice(-50); },
+      add: function (n, why) { var got = pointsAdd(state, n, why); save(state); return got; },
+      spend: function (n, why) { var ok = pointsSpend(state, n, why); if (ok) save(state); return ok; },
+      store: { forms: STORE_FORMS, steps: STORE_STEPS, offers: STORE_OFFERS },
+      refill: function () { return refillEnergy(state); },
+      bazaar: function () { return buyBazaar(state); },
+      license: function () { return buyRacingLicense(state); },
+      cost: { refill: REFILL_COST, bazaar: BAZAAR_COST, license: RACING_LICENSE },
+      perDay: REFILL_PER_DAY,
+      marketCap: POINT_MARKET_CAP,
+      priceUsd: POINT_PRICE_USD
     },
     reload: function () { state = null; return getState(); },
     reset: function () { try { localStorage.removeItem(SAVE_KEY); } catch (e) {} state = null; return getState(); }
