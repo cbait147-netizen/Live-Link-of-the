@@ -5406,14 +5406,17 @@
     if (!state) {
       try {
         state = upgradeState(load() || newGame());
+        // A save that reads but cannot be ticked is just as unreadable: the
+        // warm-up and /api/me would both fail on it and the city would never
+        // open. The file is left where it is, so the next save writes over it
+        // and the v2 backup is never touched.
+        tick(state);
       } catch (err) {
         // One unreadable save must not take the city down for good. Without
         // this the game answered /api/me with a throw, the page painted that as
         // "The server did not answer", and its Retry asked the same question
         // again: a save from an older build locked the player out for good.
-        if (window.console) console.error("[shim] dropping an unreadable save", err);
-        state = null;
-        try { localStorage.removeItem(SAVE_KEY); localStorage.removeItem(SAVE_KEY_V2); } catch (e2) {}
+        if (window.console) console.error("[shim] could not read the save, opening a new city", err);
         state = newGame();
       }
     }
@@ -7797,12 +7800,13 @@
   // The hook above and every screen below install on the way through this file.
   // util.js loads before this file, so the warm-up runs here without waiting.
   // A save the loader cannot read must not stop the screens below from
-  // installing: log the error and carry on.
+  // installing: log the error and carry on, with no timer and no retry.
   try {
     getState();
     save(state);
   } catch (err) {
     if (window.console) console.error("[shim] warm-up could not read the save", err);
+    state = null;
   }
 
   // Small hook used by the test harness; the UI never reads it.
