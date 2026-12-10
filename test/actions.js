@@ -996,6 +996,52 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   expect("a hundred crime skill is twenty points of odds", withSkill - without === 20,
     without + " -> " + withSkill);
 
+  /* M9: RC.shops owns the counters, their shelves and the shelf view, and the
+     bridge still answers for them. */
+  const shops = w.RC.shops;
+  expect("shops.js holds the fourteen counters", shops.SHOPS.length === 14,
+    String(shops.SHOPS.length));
+  expect("every counter has a district and an item list",
+    shops.SHOPS.every((x) => !!x.district && Array.isArray(x.items) && x.items.length > 0));
+  expect("a bare buy finds the counter that carries the item",
+    shops.shopOf("beer").name === "Drugs" && shops.shopOf("smg").name === "Blackline Arms",
+    (shops.shopOf("beer") || {}).name + "/" + (shops.shopOf("smg") || {}).name);
+  const beerCfg = shops.stockFor("drug");
+  expect("the drug shelf holds ten and refills one in ten minutes",
+    beerCfg.cap === 10 && beerCfg.ms === 10 * 60000, beerCfg.cap + "/" + beerCfg.ms);
+  st().shopStock = { Drugs: { beer: 0 } };
+  st().shopAt = Date.now() - 25 * 60000;
+  await act("refresh");
+  expect("the shelf builds stock back while the clock runs",
+    st().shopView.Drugs.beer.have >= 2 && st().shopView.Drugs.beer.have <= 3,
+    String(st().shopView.Drugs.beer.have));
+  expect("the view prints the cap and the wait for the next unit",
+    st().shopView.Drugs.beer.cap === 10 && st().shopView.Drugs.beer.nextMs >= 0 && st().shopView.Drugs.beer.nextMs <= 600000,
+    JSON.stringify(st().shopView.Drugs.beer));
+  st().shopStock = { Drugs: { beer: 10 } };
+  await act("refresh");
+  expect("a full shelf waits for nothing", st().shopView.Drugs.beer.nextMs === 0);
+  const beerCat = shops.catalogFor(shops.shopByName("Drugs"), shops.source);
+  expect("a counter's catalog reads this city's item table",
+    beerCat.some((x) => x.id === "beer" && x.name && x.type === "drug" && x.price > 0),
+    beerCat.map((x) => x.id).join(","));
+  expect("the market takes five percent and the pawn pays half",
+    shops.MARKET_FEE === 0.05 && shops.PAWN_FLOOR === 0.5);
+  expect("the bazaar costs 250 points and caps a buy at 10,000",
+    shops.BAZAAR_COST === 250 && shops.BAZAAR_LIMIT === 10000);
+  expect("the bridge still names an item and starts a buy",
+    typeof w.__rift.itemIndex === "function" && w.__rift.itemIndex().beer === "beer" &&
+    typeof w.__rift.buyItem === "function");
+  /* The price engine stays with the shim by the owner's call: a buy still moves
+     the price map and still costs the market price, not only the shelf. */
+  st().shopStock = { Drugs: { beer: 10 } };
+  st().market = undefined; st().prices = {};
+  const purseBefore = p().cash;
+  const bought = await act("buy", { id: "beer", qty: 5, source: "shop", shop: "Drugs" });
+  expect("a buy charges the market price and moves the map",
+    !bought.error && purseBefore - p().cash === bought.result.cost && st().prices.beer > 1,
+    bought.error || ((purseBefore - p().cash) + " paid, x" + st().prices.beer));
+
   console.log(results.join("\n"));
   const failed = results.filter((x) => x.startsWith("FAIL"));
   console.log("\n" + (results.length - failed.length) + "/" + results.length + " actions passed");

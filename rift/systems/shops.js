@@ -158,7 +158,11 @@
     return 100;
   }
 
+  /* The family an item belongs to. This city's table comes first, because the
+     shim's ids are the ones a save holds; the Torn catalogs are the fallback. */
   function typeOf(itemId) {
+    var own = RC.shops.source && RC.shops.source[itemId];
+    if (own) return own.cat || own.type;
     var it = RC.items.itemById(itemId);
     if (it) return it.type;
     var w = RC.gear.weaponById(itemId);
@@ -167,43 +171,66 @@
   }
 
   /* --------------------------------------------------------------- shelves */
-  function shelfFor(s, shopId, itemId, now) {
-    s.shelves = s.shelves || {};
-    var shop = s.shelves[shopId] || (s.shelves[shopId] = {});
-    var t = typeOf(itemId);
-    var rule = SHOP_STOCK[t] || SHOP_STOCK.weapon;
-    var row = shop[itemId];
-    if (!row) {
-      row = shop[itemId] = { n: rule.cap, at: now || Date.now() };
-      return row;
-    }
-    /* Stock builds up continuously, one unit per refill time, up to the cap. */
-    var stamp = now || Date.now();
-    if (row.n < rule.cap) {
-      var made = Math.floor((stamp - (row.at || stamp)) / rule.ms);
-      if (made > 0) {
-        row.n = Math.min(rule.cap, row.n + made);
-        row.at = stamp;
-      }
-    } else {
-      row.at = stamp;
-    }
+  /* A shelf is a rate, not a wall: it holds a fraction of a unit between
+     refills, and the save keeps that fraction as a number. One map per save,
+     keyed by the counter's display name, so a counter that shares an item with
+     another keeps its own count. */
+  function shelf(s, shop, itemId) {
+    if (!s.shopStock) s.shopStock = {};
+    if (!s.shopStock[shop]) s.shopStock[shop] = {};
+    var row = s.shopStock[shop];
+    if (typeof row[itemId] !== "number") row[itemId] = stockFor(typeOf(itemId)).cap;
     return row;
   }
 
+  function have(s, shop, itemId) {
+    return Math.floor(shelf(s, shop, itemId)[itemId] + 1e-9);
+  }
+
+  function nextMs(s, shop, itemId) {
+    var cfg = stockFor(typeOf(itemId)), cur = shelf(s, shop, itemId)[itemId];
+    var whole = Math.floor(cur + 1e-9);
+    if (whole >= cfg.cap) return 0;
+    return Math.max(0, Math.round((1 - (cur - whole)) * cfg.ms));
+  }
+
+  function take(s, shop, itemId, qty) {
+    var row = shelf(s, shop, itemId);
+    row[itemId] = Math.max(0, row[itemId] - qty);
+    return row[itemId];
+  }
+
+  /* Stock builds up continuously while the clock runs, so a shop is a rate
+     limit on buying rather than a wall you bounce off. */
   function restock(s, now) {
-    var stamp = now || Date.now(), shop, key, id;
-    for (key in SHOPS) {
-      if (!Object.prototype.hasOwnProperty.call(SHOPS, key)) continue;
-      shop = SHOPS[key];
-      var cat = catalogFor(shop, RC.shops.source), i;
-      for (i = 0; i < cat.length; i++) {
-        id = cat[i].id;
-        if (s.shelves && s.shelves[shop.id] && s.shelves[shop.id][id]) {
-          shelfFor(s, shop.id, id, stamp);
-        }
+    now = now || Date.now();
+    if (!s.shopAt) s.shopAt = now;
+    var dt = util.clamp(now - s.shopAt, 0, 12 * util.HOUR);
+    s.shopAt = now;
+    if (!(dt > 0)) return;
+    for (var i = 0; i < SHOPS.length; i++) {
+      var shop = SHOPS[i];
+      for (var j = 0; j < shop.items.length; j++) {
+        var id = shop.items[j], cfg = stockFor(typeOf(id)), row = shelf(s, shop.name, id);
+        if (row[id] < cfg.cap) row[id] = Math.min(cfg.cap, row[id] + dt / cfg.ms);
       }
     }
+  }
+
+  /* The view the screen paints: whole units and the wait for the next one. */
+  function view(s) {
+    var out = {}, i, j, shop, row, id, cfg;
+    for (i = 0; i < SHOPS.length; i++) {
+      shop = SHOPS[i];
+      row = out[shop.name] = {};
+      for (j = 0; j < shop.items.length; j++) {
+        id = shop.items[j];
+        cfg = stockFor(typeOf(id));
+        row[id] = { have: have(s, shop.name, id), cap: cfg.cap, nextMs: nextMs(s, shop.name, id) };
+      }
+    }
+    s.shopView = out;
+    return out;
   }
 
   /* ------------------------------------------------------------------- buy */
@@ -215,14 +242,14 @@
     var cat = catalogFor(shop, RC.shops.source), found = null, i;
     for (i = 0; i < cat.length; i++) if (cat[i].id === itemId) found = cat[i];
     if (!found) throw new util.Fail("That shop does not carry that.");
-    var row = shelfFor(s, shopId, itemId);
-    if (row.n < qty) throw new util.Fail("The shelf has " + row.n + " of those.");
+    var stocked = have(s, shop.name, itemId);
+    if (stocked < qty) throw new util.Fail("The shelf has " + stocked + " of those.");
     var total = found.price * qty;
     if (s.player.cash < total) throw new util.Fail("Not enough cash.");
     s.player.cash -= total;
-    row.n -= qty;
+    var left = take(s, shop.name, itemId, qty);
     RC.items.invAdd(s, itemId, qty);
-    return { ok: true, item: itemId, qty: qty, total: total, left: row.n };
+    return { ok: true, item: itemId, qty: qty, total: total, left: left };
   }
 
   /* ------------------------------------------------------------------ pawn
@@ -311,8 +338,12 @@
     catalogFor: catalogFor,
     priceOf: priceOf,
     typeOf: typeOf,
-    shelfFor: shelfFor,
+    shelf: shelf,
+    have: have,
+    nextMs: nextMs,
+    take: take,
     restock: restock,
+    view: view,
     buy: buy,
     sellToPawn: sellToPawn,
     listOnMarket: listOnMarket,

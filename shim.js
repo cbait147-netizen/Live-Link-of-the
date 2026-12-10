@@ -3187,68 +3187,17 @@
      own listing only: an NPC listing was never going to become your cash. */
   var MARKET_FEE = RC.shops.MARKET_FEE;
 
-  function shopStockCfg(id) {
-    var it = ITEMS[id];
-    return RC.shops.stockFor((it && it.cat) || "drug");
-  }
-
   // Which shop's shelf an item comes off when the caller does not say.
   function shopOfItem(id) {
     var shop = RC.shops.shopOf(id);
     return shop ? shop.name : null;
   }
 
-  function shopShelf(s, shop, id) {
-    if (!s.shopStock) s.shopStock = {};
-    if (!s.shopStock[shop]) s.shopStock[shop] = {};
-    var shelf = s.shopStock[shop];
-    if (typeof shelf[id] !== "number") shelf[id] = shopStockCfg(id).cap;
-    return shelf;
-  }
-
-  // Whole units on the shelf, and how long until the next one arrives.
-  function shopHave(s, shop, id) {
-    return Math.floor(shopShelf(s, shop, id)[id] + 1e-9);
-  }
-
-  function shopNextMs(s, shop, id) {
-    var cfg = shopStockCfg(id), cur = shopShelf(s, shop, id)[id];
-    var have = Math.floor(cur + 1e-9);
-    if (have >= cfg.cap) return 0;
-    return Math.max(0, Math.round((1 - (cur - have)) * cfg.ms));
-  }
-
-  function restockShops(s, now) {
-    now = now || Date.now();
-    if (!s.shopAt) s.shopAt = now;
-    var dt = clamp(now - s.shopAt, 0, 12 * HOUR);
-    s.shopAt = now;
-    if (!(dt > 0)) return;
-    for (var shop in SHOPS) {
-      if (!Object.prototype.hasOwnProperty.call(SHOPS, shop)) continue;
-      var rows = SHOPS[shop];
-      for (var i = 0; i < rows.length; i++) {
-        var id = rows[i], cfg = shopStockCfg(id), shelf = shopShelf(s, shop, id);
-        if (shelf[id] < cfg.cap) shelf[id] = Math.min(cfg.cap, shelf[id] + dt / cfg.ms);
-      }
-    }
-  }
-
-  // The UI renders straight from this map, so the shelf the player reads and
-  // the shelf the buy action enforces can never disagree.
-  function syncShops(s) {
-    var out = {};
-    for (var shop in SHOPS) {
-      if (!Object.prototype.hasOwnProperty.call(SHOPS, shop)) continue;
-      var rows = SHOPS[shop], row = out[shop] = {};
-      for (var i = 0; i < rows.length; i++) {
-        var id = rows[i], cfg = shopStockCfg(id);
-        row[id] = { have: shopHave(s, shop, id), cap: cfg.cap, nextMs: shopNextMs(s, shop, id) };
-      }
-    }
-    s.shopView = out;
-    return out;
-  }
+  /* M9: systems/shops.js owns the shelf, its caps, its refill and the view the
+     screen paints. The shim keeps the name a bare buy needs. */
+  var shopShelf = RC.shops.shelf, shopHave = RC.shops.have, shopNextMs = RC.shops.nextMs;
+  function restockShops(s, now) { RC.shops.restock(s, now); }
+  function syncShops(s) { return RC.shops.view(s); }
 
   function syncPrices(s) {
     if (!s.market) return {};
