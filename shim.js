@@ -364,16 +364,19 @@
     vest: { id: "vest", name: "Kevlar Vest", cat: "armor", price: 8500, armor: 18, desc: "Stops most of the small stuff." },
     riot: { id: "riot", name: "Riot Gear", cat: "armor", price: 35000, armor: 34, desc: "Borrowed from a very unlucky cop." },
     exo: { id: "exo", name: "Exo-Frame", cat: "armor", price: 110000, armor: 60, desc: "Military surplus with the serials filed off." },
-    sfak: { id: "sfak", name: "Small First Aid Kit", cat: "medical", price: 260, healPct: 5, hospReduce: 20, desc: "Heals 5% life, cuts 20m of hospital time." },
-    fak: { id: "fak", name: "First Aid Kit", cat: "medical", price: 620, healPct: 10, hospReduce: 40, desc: "Heals 10% life, cuts 40m of hospital time." },
-    morphine: { id: "morphine", name: "Morphine", cat: "medical", price: 1250, healPct: 15, hospReduce: 70, desc: "Heals 15% life, cuts 70m of hospital time." },
-    blood: { id: "blood", name: "Blood Bag", cat: "medical", price: 980, healPct: 30, hospReduce: 120, desc: "Heals 30% life, cuts 2h of hospital time." },
-    beer: { id: "beer", name: "Beer", cat: "drug", price: 18, nerve: 1, desc: "+1 nerve. Cheap courage." },
-    weed: { id: "weed", name: "Cannabis", cat: "drug", price: 400, happiness: 240, desc: "+240 happiness." },
-    lsd: { id: "lsd", name: "LSD", cat: "drug", price: 1600, happiness: 380, nerve: 2, desc: "+380 happiness, +2 nerve." },
-    xanax: { id: "xanax", name: "Xanax", cat: "drug", price: 150000, happiness: 500, energy: 500, desc: "+500 happiness, +500 energy. Only the Swiss counter has it." },
-    speed: { id: "speed", name: "Amphetamine", cat: "drug", price: 900, energy: 22, desc: "+22 energy. Your jaw will hurt." },
-    edrink: { id: "edrink", name: "Energy Drink", cat: "booster", price: 1100, energy: 5, desc: "+5 energy." },
+    /* The numbers on the consumables below live in systems/items.js (M6), so a
+       dose is read from one place. Only the save id, the shelf price and the
+       line the screen prints stay here. */
+    sfak: { id: "sfak", name: "Small First Aid Kit", cat: "medical", price: 260, desc: "Heals 5% life, cuts 20m of hospital time." },
+    fak: { id: "fak", name: "First Aid Kit", cat: "medical", price: 620, desc: "Heals 10% life, cuts 40m of hospital time." },
+    morphine: { id: "morphine", name: "Morphine", cat: "medical", price: 1250, desc: "Heals 15% life, cuts 70m of hospital time." },
+    blood: { id: "blood", name: "Blood Bag", cat: "medical", price: 980, desc: "Heals 30% life, cuts 2h of hospital time." },
+    beer: { id: "beer", name: "Beer", cat: "drug", price: 18, desc: "+1 nerve. Cheap courage." },
+    weed: { id: "weed", name: "Cannabis", cat: "drug", price: 400, desc: "Numb, quick, and it costs you later." },
+    lsd: { id: "lsd", name: "LSD", cat: "drug", price: 1600, desc: "Hours of colour and a lung of nerve." },
+    xanax: { id: "xanax", name: "Xanax", cat: "drug", price: 150000, desc: "A full bar and a soft head. Only the Swiss counter has it." },
+    speed: { id: "speed", name: "Amphetamine", cat: "drug", price: 900, desc: "Cheap, fast, and it sends a bill." },
+    edrink: { id: "edrink", name: "Energy Drink", cat: "booster", price: 1100, desc: "+5 energy." },
     /* Priced between the first aid kit and the amphetamine: five attacks is
        half an energy bar, and the swing it buys is worth well under the
        energy those attacks already cost. */
@@ -3399,13 +3402,13 @@
   // 1,500 stack cap and happiness is at its ceiling, a pill that only feeds
   // those two would be eaten for nothing.
   function itemUseHasEffect(s, item) {
-    var p = s.player;
-    if (!item.energy && !item.happiness) return true;
-    if (item.healPct && p.life < maxLife(s)) return true;
-    if (item.hospReduce && p.hospitalUntil > Date.now()) return true;
-    if (item.energy && p.energy < RC.clock.ENERGY_STORAGE) return true;
-    if (item.happiness && p.happiness < HAPPY_TEMP_MAX) return true;
-    if (item.nerve && p.nerve < 100) return true;
+    var p = s.player, eff = itemEffect(item.id);
+    if (!eff.energy && !eff.happy && !eff.happyMax && !eff.nerve && !eff.nerveMax && !eff.lifePct) return true;
+    if (eff.lifePct && p.life < maxLife(s)) return true;
+    if (eff.minutes && p.hospitalUntil > Date.now()) return true;
+    if (eff.energy > 0 && p.energy < RC.clock.ENERGY_STORAGE) return true;
+    if ((eff.happy || eff.happyMax) && p.happiness < HAPPY_TEMP_MAX) return true;
+    if ((eff.nerve || eff.nerveMax) && p.nerve < 100) return true;
     return false;
   }
   function xpForLevel(level) { return Math.round(80 * Math.pow(level, 1.55)); }
@@ -5343,6 +5346,8 @@
     if (typeof s.player.crimeXp !== "number") s.player.crimeXp = 0;
     if (!s.player.consumeAt || typeof s.player.consumeAt !== "object") s.player.consumeAt = {};
     if (!s.player.addiction || typeof s.player.addiction !== "object") s.player.addiction = {};
+    if (!s.player.activeDrugs || typeof s.player.activeDrugs !== "object") s.player.activeDrugs = {};
+    if (typeof s.player.boosterUntil !== "number") s.player.boosterUntil = 0;
     if (!s.player.equipSlots || typeof s.player.equipSlots !== "object") {
       s.player.equipSlots = { primary: null, secondary: null, melee: null, temporary: null, helmet: null, chest: null, hands: null, legs: null, feet: null };
     }
@@ -6016,24 +6021,29 @@
     rifle:   { name: "AK-47",            cost: 120, item: "rifle", qty: 1 }
   };
 
-  /* Torn's consumable clock: candy 30 minutes, alcohol 60, an energy drink
-     120. Drugs share the candy clock here. Each dose also adds one addiction
-     point, which trims that type's effect by 2% a point up to half, and one
-     point washes off each game day. */
-  var CONSUME_RULES = {
-    drug: { ms: 30 * MIN },
-    alcohol: { ms: 60 * MIN },
-    energy: { ms: 120 * MIN }
+  /* M6: systems/items.js owns the consumable numbers and the rules that go
+     with them, all of them Torn's and cited in that file's header. The ids on
+     the left are this save's ids and they do not change, so a v2 or a v3 save
+     opens with the same items in the same slots. Smoke grenades and the hotel
+     coupon have no Torn row, so their own row is the whole story. */
+  var RC_ITEM = {
+    sfak: "sfak", fak: "fak", morphine: "morphine", blood: "blood",
+    beer: "bottle_of_beer", weed: "cannabis", lsd: "lsd", xanax: "xanax",
+    speed: "speed", edrink: "can_of_goose_juice"
   };
-  function consumeTypeOf(it) {
-    if (!it) return null;
-    if (it.id === "beer") return "alcohol";
-    if (it.id === "edrink") return "energy";
-    if (it.cat === "drug") return "drug";
-    return null;
-  }
-  function addictionScale(s, type) {
-    return 1 - Math.min(0.5, ((s.player.addiction && s.player.addiction[type]) || 0) * 0.02);
+  function itemEffect(id) {
+    var key = RC_ITEM[id], it = key ? RC.items.itemById(key) : null, row = ITEMS[id] || {};
+    if (!it) {
+      return { type: row.cat, energy: row.energy || 0, happy: row.happiness || 0,
+        nerve: row.nerve || 0, lifePct: row.healPct || 0, minutes: row.hospReduce || 0 };
+    }
+    return {
+      type: it.type, drug: it.type === "drug",
+      energy: it.energy || 0, happy: it.happy || 0, happyMin: it.happyMin || 0, happyMax: it.happyMax || 0,
+      nerve: it.nerve || 0, nerveMin: it.nerveMin || 0, nerveMax: it.nerveMax || 0,
+      lifePct: it.lifePct || 0, minutes: it.minutes || 0,
+      cooldown: it.cooldown || 0, cooldownMax: it.cooldownMax || 0, addiction: it.addiction || 0
+    };
   }
 
   function pointsOf(s) {
@@ -6629,38 +6639,43 @@
         return { item: a.id, smoke: p.smoke };
       }
       if (!itemUseHasEffect(s, item)) fail("Max cap hit. " + item.name + " would change nothing right now.");
-      var ctype = consumeTypeOf(item);
-      if (ctype) {
-        if ((p.consumeAt[ctype] || 0) > Date.now()) {
-          fail("You have had enough " + ctype + " for now. Wait " +
-            Math.max(1, Math.ceil(((p.consumeAt[ctype] || 0) - Date.now()) / MIN)) + "m.");
+      var eff = itemEffect(a.id);
+      var now = Date.now();
+      /* One booster clock for drinks, alcohol and candy, one clock per drug,
+         both read from the module so the button and the roll agree. */
+      if (eff.drug) {
+        var drugUntil = (p.activeDrugs || {})[a.id] || 0;
+        if (drugUntil > now) {
+          fail("That one is still working. " + Math.max(1, Math.ceil((drugUntil - now) / MIN)) + "m left.");
         }
-        p.consumeAt[ctype] = Date.now() + CONSUME_RULES[ctype].ms;
-      }
-      // The dose is measured against the addiction the player walked in with;
-      // the point this dose adds counts against the next one.
-      var scale = ctype ? addictionScale(s, ctype) : 1;
-      if (ctype) p.addiction[ctype] = Math.min(100, (p.addiction[ctype] || 0) + 1);
-      if (item.hospReduce && p.hospitalUntil > Date.now() && (p.medicalCooldown || 0) > Date.now()) {
-        fail("The doctor will not see you again yet.");
+      } else if (RC.items.BOOSTER[eff.type] && !RC.items.boosterReady(s, now)) {
+        fail("The booster is still working. " +
+          Math.max(1, Math.ceil(RC.items.boosterLeft(s, now) / MIN)) + "m left.");
       }
 
       takeItem(p.inventory, a.id, 1);
-      if (item.healPct) {
-        p.life = Math.min(maxLife(s), p.life + (maxLife(s) * item.healPct) / 100);
+      if (eff.lifePct) {
+        p.life = Math.min(maxLife(s), p.life + (maxLife(s) * eff.lifePct) / 100);
         p.stats.meds += 1;
       }
-      if (item.hospReduce && p.hospitalUntil > Date.now()) {
-        // The kit buys half as much time again as it used to, and then the ward
-        // is closed to you for the cooldown.
-        var cut = Math.round(item.hospReduce * MIN * 1.5);
-        p.hospitalUntil = Math.max(Date.now(), p.hospitalUntil - cut);
-        p.medicalCooldown = Date.now() + medCooldown(s);
-        if (p.hospitalUntil <= Date.now() + 500) { p.hospitalUntil = 0; p.life = Math.max(p.life, maxLife(s) * 0.5); }
+      if (eff.minutes && p.hospitalUntil > now) {
+        p.hospitalUntil = Math.max(now, p.hospitalUntil - eff.minutes * MIN);
+        if (p.hospitalUntil <= now + 500) { p.hospitalUntil = 0; p.life = Math.max(p.life, maxLife(s) * 0.5); }
       }
-      if (item.energy) p.energy = clamp(p.energy + Math.round(item.energy * scale), 0, RC.clock.ENERGY_STORAGE);
-      if (item.happiness) p.happiness = clamp(p.happiness + Math.round(item.happiness * scale), 0, HAPPY_TEMP_MAX);
-      if (item.nerve) p.nerve = clamp(p.nerve + Math.round(item.nerve * scale), 0, 100);
+      if (eff.energy) p.energy = clamp(p.energy + eff.energy, 0, RC.clock.ENERGY_STORAGE);
+      var doseHappy = eff.happyMax ? eff.happyMin + Math.random() * (eff.happyMax - eff.happyMin) : eff.happy;
+      if (doseHappy) p.happiness = clamp(p.happiness + Math.round(doseHappy), 0, HAPPY_TEMP_MAX);
+      var doseNerve = eff.nerveMax ? eff.nerveMin + Math.random() * (eff.nerveMax - eff.nerveMin) : eff.nerve;
+      if (doseNerve) p.nerve = clamp(p.nerve + Math.round(doseNerve), 0, 100);
+      if (eff.drug) {
+        var lo = eff.cooldown, hi = Math.max(lo, eff.cooldownMax || lo);
+        p.drugsTaken = (p.drugsTaken || 0) + 1;
+        p.addiction[a.id] = Math.min(100, (p.addiction[a.id] || 0) + eff.addiction);
+        p.activeDrugs = p.activeDrugs || {};
+        p.activeDrugs[a.id] = now + Math.round(lo + Math.random() * (hi - lo)) * MIN;
+      } else if (RC.items.BOOSTER[eff.type]) {
+        p.boosterUntil = Math.max(now, p.boosterUntil || 0) + RC.items.BOOSTER[eff.type] * MIN;
+      }
       logEvent(s, "good", "Used " + item.name + ".");
       checkLevel(s);
       checkAwards(s);

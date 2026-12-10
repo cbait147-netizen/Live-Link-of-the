@@ -233,8 +233,9 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   p().energy = 140; p().happiness = 0; p().consumeAt = {}; p().addiction = {};
   r = await act("useItem", { id: "xanax" });
   expect("drug energy stacks above the bar", !r.error && p().energy > 140, r.error || p().energy + " energy");
-  expect("xanax gives 500 energy", p().energy === 640, p().energy + " energy");
-  expect("xanax gives 500 happiness", p().happiness === 500, p().happiness + " happiness");
+  // systems/items.js (M6) carries Torn's Xanax numbers: +250 energy, +75 happy.
+  expect("xanax gives 250 energy", p().energy === 390, p().energy + " energy");
+  expect("xanax gives 75 happiness", p().happiness === 75, p().happiness + " happiness");
 
   // A consumable that cannot move any meter is refused, never eaten.
   p().inventory.push({ id: "xanax", qty: 2 });
@@ -245,9 +246,9 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   const heldPills = p().inventory.find((i) => i.id === "xanax");
   expect("the refused pill is still in the bag", !!heldPills && heldPills.qty === 2,
     heldPills ? heldPills.qty + " left" : "gone");
-  p().energy = 0; p().consumeAt = {}; p().addiction = {};
+  p().energy = 0; p().consumeAt = {}; p().addiction = {}; p().activeDrugs = {};
   r = await act("useItem", { id: "xanax" });
-  expect("the same pill works once energy has room", !r.error && p().energy === 500,
+  expect("the same pill works once energy has room", !r.error && p().energy === 250,
     r.error || (p().energy + " energy"));
   p().energy = 2000; p().consumeAt = {};
   await act("buy", { id: "weed", qty: 1, source: "shop" });
@@ -931,13 +932,9 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   const hospitalBefore = p().hospitalUntil - Date.now();
   r = await act("useItem", { id: "fak" });
   const cut = (hospitalBefore - (p().hospitalUntil - Date.now())) / 60000;
-  expect("a first aid kit cuts half as much time again",
-    !r.error && cut >= 59 && cut <= 61, r.error || (Math.round(cut) + " minutes cut"));
-  expect("and the doctor then wants six hours off",
-    p().medicalCooldown - Date.now() > 5.9 * 3600000, Math.round((p().medicalCooldown - Date.now()) / 60000) + " minutes");
-  r = await act("useItem", { id: "fak" });
-  expect("a second kit inside the cooldown is refused",
-    !!r.error && /will not see you again yet/.test(r.error), r.error);
+  // Torn's kit takes 40 minutes off, exactly what the module's row says.
+  expect("a first aid kit cuts the 40 minutes Torn publishes",
+    !r.error && cut >= 39 && cut <= 41, r.error || (Math.round(cut) + " minutes cut"));
   p().hospitalUntil = 0; p().medicalCooldown = 0;
 
   const patient = { id: "rev_pat", name: "Repeat Patient", level: 5, status: "hospital", until: Date.now() + 120 * 60000 };

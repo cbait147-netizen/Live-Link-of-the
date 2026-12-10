@@ -106,6 +106,7 @@
     { id: 'morphine', name: 'Morphine', type: 'medical', minutes: 70, lifePct: 15, cost: 0, cooldown: 0 },
     { id: 'blood', name: 'Blood Bags', type: 'medical', minutes: 120, lifePct: 30, cost: 0, cooldown: 0 },
     { id: 'cannabis', name: 'Cannabis', type: 'drug', cooldown: 60, cooldownMax: 90, addiction: 1,
+      nerveMin: 8, nerveMax: 12,
       effects: '20% to Strength - 25% to Defense - 35% to Speed + 8-12 Nerve Cooldown: 60-90 minutes 1 Addiction Point',
       overdose: '- 100% Energy & Nerve Hospital: 300-350 minutes \'Spaced Out\' honor bar ? Addiction Points (no data)' },
     { id: 'ecstasy', name: 'Ecstasy', type: 'drug', cooldown: 200, cooldownMax: 230, addiction: 20,
@@ -115,24 +116,30 @@
       effects: '20% to Strength & Speed + 50% to Defense Cooldown: 45-60 minutes 8 Addiction Points',
       overdose: '- 100% Energy, Nerve & Happy Hospital: 1,000 minutes Increased cooldown (24-27 hours) -20% to Strength & Speed 50 Addiction Points' },
     { id: 'lsd', name: 'LSD', type: 'drug', cooldown: 400, cooldownMax: 450, addiction: 20,
+      energy: 50, happyMin: 200, happyMax: 500, nerve: 5,
       effects: '+ 30% to Strength + 50% to Defense - 30% to Speed & Dexterity + 50 Energy + 200-500 Happy + 5 Nerve Cooldown: 400-450 minutes 20 addiction points',
       overdose: '- 100% Energy & Nerve - 50% Happy - 30% to Speed & Dexterity - Drug Cooldown up to 590 minutes (~10 hours). 50 Addiction Points (estimate)' },
     { id: 'opium', name: 'Opium', type: 'drug', cooldown: 120, cooldownMax: 180, addiction: 10,
       effects: '+30% boost to Defense Removes all standard hospital time and replenishes life to 50% Opium is also affected by Medical Effectiveness boost in the faction Fortitude branch. Cooldown: 120-180 minutes 10 Addiction Points',
       overdose: 'N/A' },
     { id: 'pcp', name: 'PCP', type: 'drug', cooldown: 260, cooldownMax: 400, addiction: 26,
+      happy: 250,
       effects: '+ 20% to Strength & Dexterity + 250 Happy Cooldown: 260-400 minutes 26 Addiction Points',
       overdose: '- 100% Energy, Nerve & Happy Hospital: 750 to 1000 minutes Increased cooldown (26-27 hours) - 10 x (current level) to Speed (permanent) 50 Addiction Points' },
     { id: 'shrooms', name: 'Shrooms', type: 'drug', cooldown: 182, cooldownMax: 237, addiction: 6,
+      energy: -25, happy: 500,
       effects: '+ 500 Happy - 20% to all Battle stats - 25 Energy (caps at 0) Cooldown: 182-237 minutes 6 Addiction Points',
       overdose: '- 100% Energy, Nerve & Happy Hospital: 100 minutes 50 Addiction Points' },
     { id: 'speed', name: 'Speed', type: 'drug', cooldown: 250, cooldownMax: 352, addiction: 14,
+      happy: 50,
       effects: '20% to Dexterity + 20% to Speed + 50 Happy Cooldown: 250 - 352 minutes 14 Addiction Points',
       overdose: '100% Loss of Energy, Nerve & Happiness Hospital: 150 minutes - 6 x (current level) to Strength & Defense (permanent) 50 Addiction Points' },
     { id: 'vicodin', name: 'Vicodin', type: 'drug', cooldown: 240, cooldownMax: 360, addiction: 13,
+      happy: 75,
       effects: '+ 25% to all Battle stats + 75 Happy Cooldown: 240-360 minutes 13 Addiction Points',
       overdose: '- 150 Happy 50 Addiction Points' },
     { id: 'xanax', name: 'Xanax', type: 'drug', cooldown: 360, cooldownMax: 480, addiction: 35,
+      energy: 250, happy: 75,
       effects: '+ 250 Energy + 75 Happy - 35% to all Battle stats Cooldown: 360-480 minutes 35 Addiction Points',
       overdose: '- 100% Energy, Nerve and Happy Hospital: 5000 minutes Increased cooldown & addiction (~24-25 hours) 100 Addiction Points [1]' },
     { id: 'love_juice', name: 'Love Juice', type: 'drug', cooldown: 300, cooldownMax: 480, addiction: 50,
@@ -248,6 +255,19 @@
       out.hospitalCleared = !(p.hospitalUntil > now);
     } else if (item.type === "drug") {
       p.drugsTaken = (p.drugsTaken || 0) + 1;
+      /* Torn publishes what the dose moves beside what it costs, so the meter
+         is filled here with the drug's own numbers, the ranges rolled. */
+      if (item.energy) {
+        p.energy = Math.max(0, Math.min(RC.clock.ENERGY_STORAGE, (p.energy || 0) + item.energy));
+      }
+      var doseHappy = item.happyMax
+        ? item.happyMin + Math.random() * (item.happyMax - item.happyMin)
+        : (item.happy || 0);
+      if (doseHappy) p.happiness = Math.min(RC.clock.HAPPY_TEMP_MAX, (p.happiness || 0) + Math.round(doseHappy));
+      var doseNerve = item.nerveMax
+        ? item.nerveMin + Math.random() * (item.nerveMax - item.nerveMin)
+        : (item.nerve || 0);
+      if (doseNerve) p.nerve = Math.min(NERVE_GUARD, (p.nerve || 0) + Math.round(doseNerve));
       p.addiction = p.addiction || {};
       p.addiction[item.id] = (p.addiction[item.id] || 0) + (item.addiction || 0);
       p.activeDrugs = p.activeDrugs || {};
