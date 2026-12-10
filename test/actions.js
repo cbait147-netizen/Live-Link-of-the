@@ -274,13 +274,13 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   // done the work, so hand the character the top of the skill first.
   p().bustUntil = 0;
   p().skills.bust = 1050;
-  p().energy = 100;
+  p().nerve = 20;
   const prisoner = st().prisoners[0];
-  const bustEnergyBefore = p().energy;
+  const bustNerveBefore = p().nerve;
   r = await act("bust", { prisonerId: prisoner.id });
   expect("bust resolves", !r.error && typeof r.result.success === "boolean", r.error);
-  expect("and a bust costs twenty-five energy whether it works or not",
-    p().energy === bustEnergyBefore - 25, "energy " + p().energy);
+  expect("and a bust costs five nerve whether it works or not",
+    p().nerve === bustNerveBefore - 5, "nerve " + p().nerve);
 
   // Paying somebody else's bail: the price rides the sentence, from the two-hour
   // floor to the day-long ceiling, and the prisoner walks without a roll.
@@ -402,16 +402,16 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   p().level = 40;
   const odds = w.__rift.crimeOdds();
   const chances = Object.keys(odds).map((id) => odds[id].chance);
-  expect("every job tops out at its own ceiling, and none above sixty-five",
-    Math.max.apply(null, chances) === 65 &&
-    Object.keys(odds).every((id) => odds[id].chance === odds[id].cap && odds[id].cap <= 65),
+  expect("every job tops out at its own ceiling, and none above seventy-five",
+    Math.max.apply(null, chances) === 75 &&
+    Object.keys(odds).every((id) => odds[id].chance === odds[id].cap && odds[id].cap <= 75),
     chances.join(", "));
   expect("and the hard jobs keep their low ceiling even at level forty",
-    odds.kidnap.chance === 27 && odds.heist.chance === 31 && odds.shoplift.chance === 65,
-    JSON.stringify({ kidnap: odds.kidnap.chance, heist: odds.heist.chance, shoplift: odds.shoplift.chance }));
+    odds.hacking.chance === 27 && odds.bombing.chance === 31 && odds.shoplift.chance === 65,
+    JSON.stringify({ hacking: odds.hacking.chance, bombing: odds.bombing.chance, shoplift: odds.shoplift.chance }));
   expect("and the riskier jobs are worth more bust points",
-    odds.shoplift.bust === 5 && odds.kidnap.bust === 15 &&
-    Object.keys(odds).every((id) => odds[id].bust >= 5 && odds[id].bust <= 15),
+    odds.shoplift.bust === 5 && odds.hacking.bust === 15 &&
+    Object.keys(odds).every((id) => odds[id].bust >= 3 && odds[id].bust <= 15),
     JSON.stringify(odds));
   w.Math.random = realRandom;
 
@@ -488,7 +488,7 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   p().jailUntil = 0;
   p().hospitalUntil = 0;
   p().bustUntil = 0;
-  p().energy = 100;
+  p().nerve = 100;
   p().skills.bust = 1050;
   st().prisoners = [nearlyOut];
   w.Math.random = () => 0.999;
@@ -498,8 +498,8 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
     !r.error && r.result.success === false && p().jailUntil > Date.now() &&
     st().prisoners.some((x) => x.id === "out") && p().stats.jailed === jailedBefore + 1,
     r.error || ("jail " + Math.round((p().jailUntil - Date.now()) / 60000) + "m, prisoners " + st().prisoners.map((x) => x.name).join(", ")));
-  expect("and the fall is half of what they still owed, two hours at the least",
-    p().jailUntil - Date.now() <= 2 * 3600000 + 1000 && p().jailUntil - Date.now() > 3600000,
+  expect("and the fall is half of what they still owed, an hour at the least",
+    p().jailUntil - Date.now() <= 3600000 + 1000 && p().jailUntil - Date.now() > 1800000,
     String(Math.round((p().jailUntil - Date.now()) / 60000)) + "m");
   p().jailUntil = 0;
   w.Math.random = realRandom;
@@ -861,6 +861,60 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   r = await act("storeBuy", { offerId: "nope", formId: 0 });
   expect("an unknown offer is refused", !!r.error, r.error);
   delete offers.__test;
+
+  // Phase 5: Torn's bail, the prison gym, the doctor's cooldown and the revive
+  // penalty.
+  p().jailUntil = Date.now() + 60 * 60000;
+  p().level = 10;
+  expect("bail is a hundred a minute per level", w.__rift.bailCost() === 60000,
+    "$" + w.__rift.bailCost() + " for an hour at level 10");
+  p().jailUntil = 0;
+
+  p().jailUntil = Date.now() + 30 * 60000;
+  p().hospitalUntil = 0; p().travel = null;
+  p().energy = 100; p().happiness = 275;
+  const trainBefore = p().stats.trains;
+  r = await act("train", { stat: "strength" });
+  expect("a prisoner can still train", !r.error && p().stats.trains === trainBefore + 1, r.error);
+  r = await act("train", { stat: "dexterity" });
+  expect("but not dexterity in a cell", !!r.error && /No room to move/.test(r.error), r.error);
+  r = await act("crime", { id: "shoplift" });
+  expect("and the street is still shut", !!r.error, r.error);
+  p().jailUntil = 0;
+
+  p().hospitalUntil = Date.now() + 600 * 60000;
+  p().medicalCooldown = 0;
+  p().inventory.push({ id: "fak", qty: 2 });
+  const hospitalBefore = p().hospitalUntil - Date.now();
+  r = await act("useItem", { id: "fak" });
+  const cut = (hospitalBefore - (p().hospitalUntil - Date.now())) / 60000;
+  expect("a first aid kit cuts half as much time again",
+    !r.error && cut >= 59 && cut <= 61, r.error || (Math.round(cut) + " minutes cut"));
+  expect("and the doctor then wants six hours off",
+    p().medicalCooldown - Date.now() > 5.9 * 3600000, Math.round((p().medicalCooldown - Date.now()) / 60000) + " minutes");
+  r = await act("useItem", { id: "fak" });
+  expect("a second kit inside the cooldown is refused",
+    !!r.error && /will not see you again yet/.test(r.error), r.error);
+  p().hospitalUntil = 0; p().medicalCooldown = 0;
+
+  const patient = { id: "rev_pat", name: "Repeat Patient", level: 5, status: "hospital", until: Date.now() + 120 * 60000 };
+  p().skills.revive = 1e9;
+  const cleanChance = w.__rift.revive.chance(patient);
+  p().revivesOn = { rev_pat: { at: Date.now(), n: 3 } };
+  expect("each revive of the same body takes eight points off the odds",
+    w.__rift.revive.chance(patient) === cleanChance - 24,
+    cleanChance + " -> " + w.__rift.revive.chance(patient));
+  p().revivesOn = { rev_pat: { at: Date.now() - 25 * 3600000, n: 3 } };
+  expect("and a day of quiet clears the penalty", w.__rift.revive.chance(patient) === cleanChance,
+    String(w.__rift.revive.chance(patient)));
+  p().revivesOn = {};
+
+  p().skills.crime = 100;
+  const withSkill = w.__rift.crimeChance({ base: 10, req: p().level, cap: 75 });
+  p().skills.crime = 0;
+  const without = w.__rift.crimeChance({ base: 10, req: p().level, cap: 75 });
+  expect("a hundred crime skill is twenty points of odds", withSkill - without === 20,
+    without + " -> " + withSkill);
 
   console.log(results.join("\n"));
   const failed = results.filter((x) => x.startsWith("FAIL"));

@@ -25,17 +25,33 @@
      Exact tables from the app (crimes, items, shops, gyms, jobs, courses,
      properties, factions, destinations, merits, awards, missions). */
 
+  /* Torn's seventeen jobs, in Torn's order. Every `nerve` is the wiki's own
+     figure, and the cash ranges and jail stays are its published table (the
+     jail figure is the short end of the range; selling copied media has a cell
+     but no published length, so it takes the shortest stay on the board).
+     `req`, `cap`, `base`, `xp` and `bust` are this build's ladder: the wiki has
+     no such columns. Three jobs pay in goods rather than cash in Torn, so the
+     cash figure they already paid here is kept - shoplifting, stolen cars and
+     larceny, which takes the old burglary payout.
+     Source: https://wiki.torn.com/wiki/Crimes_1.0 */
   var CRIMES = [
-    { id: "shoplift", name: "Shoplifting", nerve: 2, cap: 65, req: 1, base: 50, cash: [260, 780], xp: 8, jail: 120, bust: 5, desc: "Sweets and cigarettes from the corner store." },
-    { id: "pickpocket", name: "Pickpocketing", nerve: 3, cap: 60, req: 1, base: 45, cash: [420, 1300], xp: 12, jail: 150, bust: 6, desc: "Lift a wallet from a distracted commuter." },
-    { id: "cartheft", name: "Grand Theft Auto", nerve: 5, cap: 55, req: 2, base: 40, cash: [1500, 4400], xp: 20, jail: 210, bust: 7, desc: "A car, a brick, and forty seconds." },
-    { id: "mugging", name: "Mugging", nerve: 6, cap: 51, req: 3, base: 36, cash: [1700, 5600], xp: 24, jail: 270, bust: 8, desc: "Corner someone in a stairwell." },
-    { id: "burglary", name: "Burglary", nerve: 7, cap: 47, req: 4, base: 32, cash: [3000, 8200], xp: 28, jail: 330, bust: 9, desc: "Back window, glass cutter, empty house." },
-    { id: "forgery", name: "Forgery", nerve: 8, cap: 43, req: 6, base: 28, cash: [4500, 11500], xp: 34, jail: 420, bust: 10, desc: "Print money that looks almost right." },
-    { id: "armed", name: "Armed Robbery", nerve: 11, cap: 39, req: 8, base: 24, cash: [9800, 24500], xp: 48, jail: 540, bust: 11, desc: "Liquor store, shotgun, no witnesses." },
-    { id: "smuggle", name: "Drug Smuggling", nerve: 14, cap: 35, req: 11, base: 20, cash: [17000, 43000], xp: 62, jail: 720, bust: 12, desc: "Move product through the docks." },
-    { id: "heist", name: "Bank Heist", nerve: 18, cap: 31, req: 15, base: 16, cash: [41000, 90000], xp: 90, jail: 960, bust: 14, desc: "Three minutes inside the vault." },
-    { id: "kidnap", name: "Kidnapping", nerve: 22, cap: 27, req: 20, base: 12, cash: [79000, 176000], xp: 120, jail: 1440, bust: 15, desc: "Somebody rich is somebody missed." }
+    { id: "searchcash", name: "Search for cash", nerve: 2, cap: 75, req: 1, base: 60, cash: [1, 15], xp: 4, jail: 0, bust: 3, desc: "Bus stops, phone boxes, a jacket on a hook." },
+    { id: "copymedia", name: "Sell copied media", nerve: 3, cap: 70, req: 1, base: 55, cash: [5, 20], xp: 5, jail: 60, bust: 3, desc: "Burn the film, sell the discs at the market." },
+    { id: "shoplift", name: "Shoplifting", nerve: 4, cap: 65, req: 1, base: 50, cash: [260, 780], xp: 8, jail: 49, bust: 5, desc: "Sweets and cigarettes from the corner store." },
+    { id: "pickpocket", name: "Pickpocketing", nerve: 5, cap: 60, req: 1, base: 45, cash: [22, 175], xp: 12, jail: 60, bust: 6, desc: "Lift a wallet from a distracted commuter." },
+    { id: "larceny", name: "Larceny", nerve: 6, cap: 57, req: 2, base: 42, cash: [3000, 8200], xp: 16, jail: 150, bust: 7, desc: "Back window, glass cutter, empty house." },
+    { id: "armed", name: "Armed Robberies", nerve: 7, cap: 51, req: 8, base: 36, cash: [200, 1500], xp: 32, jail: 200, bust: 9, desc: "Liquor store, shotgun, no witnesses." },
+    { id: "smuggle", name: "Transport drugs", nerve: 8, cap: 47, req: 11, base: 32, cash: [100, 900], xp: 36, jail: 140, bust: 10, desc: "Move product through the docks." },
+    { id: "virus", name: "Plant a computer virus", nerve: 9, cap: 45, req: 9, base: 30, cash: [100, 5000], xp: 40, jail: 165, bust: 10, desc: "A keylogger on a till that never sleeps." },
+    { id: "assassinate", name: "Assassination", nerve: 10, cap: 43, req: 14, base: 28, cash: [843, 5000], xp: 52, jail: 300, bust: 11, desc: "A name, a photograph, a quiet hour." },
+    { id: "arson", name: "Arson", nerve: 11, cap: 41, req: 5, base: 26, cash: [3000, 45000], xp: 44, jail: 96, bust: 11, desc: "Petrol, a rag, a building with one way out." },
+    { id: "cartheft", name: "Grand Theft Auto", nerve: 12, cap: 53, req: 2, base: 38, cash: [1500, 4400], xp: 20, jail: 300, bust: 8, desc: "A car, a brick, and forty seconds." },
+    { id: "pawnshop", name: "Pawn Shop", nerve: 13, cap: 39, req: 12, base: 24, cash: [45000, 59762], xp: 58, jail: 350, bust: 12, desc: "The back room of a shop that asks no questions." },
+    { id: "counterfeit", name: "Counterfeiting", nerve: 14, cap: 37, req: 15, base: 22, cash: [25000, 75000], xp: 66, jail: 360, bust: 13, desc: "Print money that looks almost right." },
+    { id: "kidnap", name: "Kidnapping", nerve: 15, cap: 35, req: 20, base: 20, cash: [30577, 100000], xp: 80, jail: 441, bust: 14, desc: "Somebody rich is somebody missed." },
+    { id: "arms", name: "Arms Trafficking", nerve: 16, cap: 33, req: 22, base: 18, cash: [75000, 125000], xp: 92, jail: 480, bust: 14, desc: "Crates that never see a customs sheet." },
+    { id: "bombing", name: "Bombings", nerve: 17, cap: 31, req: 24, base: 16, cash: [130000, 155000], xp: 104, jail: 540, bust: 15, desc: "A device, a doorway, a message." },
+    { id: "hacking", name: "Hacking", nerve: 18, cap: 27, req: 26, base: 14, cash: [90000, 450000], xp: 120, jail: 309, bust: 15, desc: "The bank's own wires, moved from a back bedroom." }
   ];
 
   var ITEMS = {
@@ -3308,9 +3324,12 @@
     return Math.max(0, crime.jail * (1 - bonus(s, "jail")));
   }
   function crimeChance(s, crime) {
-    /* Every job has its own ceiling: the easy ones can be worked up to 65%,
-       and a hard one never gets easier than its risk allows. */
-    return Math.round(clamp(crime.base + (s.player.level - crime.req) * 1.4 + bonus(s, "crime") * 100, 10, crime.cap));
+    /* Every job has its own ceiling: the easy ones can be worked up to 75%,
+       and a hard one never gets easier than its risk allows. Crime skill is
+       worth up to twenty points at a hundred, which is the only number the
+       skill screen prints. */
+    var skill = Math.floor(skillsOf(s).crime) || 0;
+    return Math.round(clamp(crime.base + (s.player.level - crime.req) * 1.4 + bonus(s, "crime") * 100 + (skill / 100) * 20, 10, crime.cap));
   }
   function attackChance(s, rival) {
     return Math.round(clamp(44 + (s.player.level - rival.level) * 5, 20, 90));
@@ -3720,9 +3739,11 @@
   function livingCost(s) {
     return LIVING_BASE + LIVING_PER_LEVEL * Math.max(1, s.player.level);
   }
+  /* Torn prices bail at a hundred a minute per level, so an hour at level 10 is
+     sixty thousand and the cell is a real bill. */
   function bailCost(s) {
     var mins = Math.ceil(Math.max(0, s.player.jailUntil - Date.now()) / MIN);
-    return Math.max(100, mins * 10 * Math.max(1, s.player.level));
+    return Math.max(100, mins * 100 * Math.max(1, s.player.level));
   }
   function netWorth(s) {
     var v = s.player.cash, inv = s.player.inventory.slice();
@@ -4567,6 +4588,10 @@
      beating that matters, so a level 3 and a level 30 end up on the same 1h..10h
      band instead of the toughest getting a rounding error of a stay. */
   var HOSPITAL_FLOOR = 60 * MIN, HOSPITAL_CEIL = 10 * 60 * MIN, HOSPITAL_STEP = 140;
+  /* A doctor will stitch you up once and then wants no more of you for a while,
+     so a stack of kits cannot cut a ten hour stay to nothing in one screen. */
+  var MED_COOLDOWN_MAX = 6 * HOUR;
+  function medCooldown(s) { return MED_COOLDOWN_MAX; }
   function hospitalMs(taken) {
     var top = Math.log(1 + 40000 / HOSPITAL_STEP);
     var part = Math.log(1 + Math.max(0, taken || 0) / HOSPITAL_STEP) / top;
@@ -4812,6 +4837,7 @@
      shelf, and no page shows them - the only way in is awardSkill. */
   var SKILLS = [
     { id: "revive", name: "Revive" },
+    { id: "crime", name: "Crime" },
     { id: "spy", name: "Spy" },
     { id: "bust", name: "Bust" },
     { id: "craft", name: "Craft" }
@@ -4854,7 +4880,7 @@
     max: 30,             // levels, and nothing goes past them
     base: 45,            // odds the moment somebody is locked up
     ceiling: 75,         // the odds on the way out, and gear never passes it
-    energy: 25,          // what an attempt costs
+    nerveCost: 5,        // what an attempt costs, in nerve (Torn)
     minutesPerLevel: 48, // a longer sentence needs a better thief
     levelCost: 10,       // points for a level in the first stretch
     stepEvery: 5         // every five levels, a level costs this much more again
@@ -5005,12 +5031,24 @@
   }
   /* Ten hours of bed is the long end of a stay and worth nothing; a patient due
      out in minutes is nearly on their feet and worth the whole time bonus. */
+  var REVIVE_PENALTY = 8;                 // points off for each revive of the same body
+  var REVIVE_PENALTY_WINDOW = 24 * HOUR;
+
+  /* Picking the same body off the floor over and over used to be free odds, so
+     every revive of one person inside a day takes eight points off the next
+     attempt on them. The record goes stale on its own after the window. */
+  function revivePenalty(s, targetId) {
+    if (!s.player.revivesOn) s.player.revivesOn = {};
+    var rec = s.player.revivesOn[targetId];
+    if (!rec || Date.now() - rec.at > REVIVE_PENALTY_WINDOW) return 0;
+    return Math.min(100, rec.n * REVIVE_PENALTY);
+  }
   function reviveChance(s, patient) {
     var level = reviveLevel(s);
     var left = Math.max(0, ((patient && patient.until) || 0) - Date.now()) / MIN;
     var clock = REVIVE_SKILL.timeBonus * (1 - clamp(left / REVIVE_SKILL.stay, 0, 1));
     var chance = REVIVE_SKILL.base + REVIVE_SKILL.levelBonus * (level / REVIVE_SKILL.max) + clock +
-      bonus(s, "revive") * 100;
+      bonus(s, "revive") * 100 - revivePenalty(s, patient && patient.id);
     return Math.round(clamp(chance, REVIVE_SKILL.base, REVIVE_SKILL.ceiling));
   }
   /* Level, what it costs on its own, the points banked at it, and the best odds
@@ -5154,6 +5192,8 @@
     if (!s.pointsLog) s.pointsLog = [];
     if (s.deliveryKey === undefined) s.deliveryKey = null;
     if (typeof s.player.refillDay !== "number") s.player.refillDay = -1;
+    if (typeof s.player.medicalCooldown !== "number") s.player.medicalCooldown = 0;
+    if (!s.player.revivesOn || typeof s.player.revivesOn !== "object") s.player.revivesOn = {};
     // Revive used to sell a level for two points. A save that had climbed that
     // way keeps the level it earned and starts climbing the dearer ladder from
     // there, so nobody's work is taken back.
@@ -5226,6 +5266,16 @@
   function busy(s) {
     var now = Date.now(), p = s.player;
     if (p.jailUntil > now) return "You are in jail.";
+    if (p.hospitalUntil > now) return "You are in hospital.";
+    if (p.travel && p.travel.phase !== "abroad") return "You are in transit.";
+    return null;
+  }
+
+  /* The gym is the one place a cell does not close: Torn lets a prisoner train,
+     so the session is gated by the hospital and a flight only. Everything else
+     still goes through busy(), which does refuse a jail. */
+  function busyGym(s) {
+    var now = Date.now(), p = s.player;
     if (p.hospitalUntil > now) return "You are in hospital.";
     if (p.travel && p.travel.phase !== "abroad") return "You are in transit.";
     return null;
@@ -5970,10 +6020,11 @@
     },
 
     train: function (s, a) {
-      var b = busy(s);
+      var b = busyGym(s);
       if (b) fail(b);
       var stat = a.stat;
       if (!stat || !s.player.battle.hasOwnProperty(stat)) fail("Pick a stat to train.");
+      if (inJail(s) && stat === "dexterity") fail("No room to move in here. Dexterity waits.");
       if (s.player.energy < GYM_ENERGY) fail("Not enough energy. A session costs " + GYM_ENERGY + ".");
       var gain = gymGain(s);
       var cost = gymHappyCost(GYM_ENERGY);
@@ -5991,10 +6042,11 @@
     // old flat price as its floor, so the rate is the same all the way up the
     // stack. Nothing is spent that does not buy a session.
     trainMax: function (s, a) {
-      var b = busy(s);
+      var b = busyGym(s);
       if (b) fail(b);
       var stat = a.stat;
       if (!stat || !s.player.battle.hasOwnProperty(stat)) fail("Pick a stat to train.");
+      if (inJail(s) && stat === "dexterity") fail("No room to move in here. Dexterity waits.");
       if (s.player.energy < GYM_ENERGY) fail("Not enough energy. A session costs " + GYM_ENERGY + ".");
       var energySessions = Math.floor(s.player.energy / GYM_ENERGY);
       var happinessBefore = s.player.happiness;
@@ -6363,6 +6415,9 @@
         return { item: a.id, smoke: p.smoke };
       }
       if (!itemUseHasEffect(s, item)) fail("Max cap hit. " + item.name + " would change nothing right now.");
+      if (item.hospReduce && p.hospitalUntil > Date.now() && (p.medicalCooldown || 0) > Date.now()) {
+        fail("The doctor will not see you again yet.");
+      }
 
       takeItem(p.inventory, a.id, 1);
       if (item.healPct) {
@@ -6370,7 +6425,11 @@
         p.stats.meds += 1;
       }
       if (item.hospReduce && p.hospitalUntil > Date.now()) {
-        p.hospitalUntil = Math.max(Date.now(), p.hospitalUntil - item.hospReduce * MIN);
+        // The kit buys half as much time again as it used to, and then the ward
+        // is closed to you for the cooldown.
+        var cut = Math.round(item.hospReduce * MIN * 1.5);
+        p.hospitalUntil = Math.max(Date.now(), p.hospitalUntil - cut);
+        p.medicalCooldown = Date.now() + medCooldown(s);
         if (p.hospitalUntil <= Date.now() + 500) { p.hospitalUntil = 0; p.life = Math.max(p.life, maxLife(s) * 0.5); }
       }
       if (item.energy) p.energy = clamp(p.energy + item.energy, 0, 1500);
@@ -6909,7 +6968,7 @@
       if (inJail(s)) fail("You cannot bust anyone from inside.");
       if (s.player.hospitalUntil > Date.now()) fail("You are in hospital.");
       if (abroad(s)) fail("You are out of the country.");
-      if (s.player.energy < BUST_SKILL.energy) fail("A bust costs " + BUST_SKILL.energy + " energy.");
+      if (s.player.nerve < BUST_SKILL.nerveCost) fail("A bust costs " + BUST_SKILL.nerveCost + " nerve.");
       var prisoner = null, idx = -1;
       for (var i = 0; i < s.prisoners.length; i++) if (s.prisoners[i].id === a.prisonerId) { prisoner = s.prisoners[i]; idx = i; }
       if (!prisoner) fail("They have already been released.");
@@ -6917,7 +6976,7 @@
       if (bustLevel(s) < need) {
         fail("Level " + need + " needed.");
       }
-      s.player.energy -= BUST_SKILL.energy;
+      s.player.nerve -= BUST_SKILL.nerveCost;
       var chance = bustChance(s, prisoner);
       var success = Math.random() * 100 < chance;
       if (success) {
@@ -6933,9 +6992,10 @@
         return { success: true, cash: reward };
       }
       /* Caught at the wall with the bolt cutters: they stay inside and you go
-         down beside them for half of what they still owe, two hours at least. */
+         down beside them for half of what they still owe, between an hour and
+         three - Torn's rule for a bungled bust. */
       var left = Math.max(0, prisoner.until - Date.now());
-      var jailedMs = clamp(Math.round(left / 2), 2 * HOUR, 24 * HOUR);
+      var jailedMs = clamp(Math.round(left / 2), 1 * HOUR, 3 * HOUR);
       s.player.jailUntil = Date.now() + jailedMs;
       s.player.jailSince = Date.now();
       s.player.bustUntil = 0;
@@ -6969,7 +7029,14 @@
       var chance = reviveChance(s, patient);
       if (Math.random() * 100 < chance) {
         // Off the bed, out of the ward, back on their feet: whoever it was,
-        // rival or not, they walk out of here on their own.
+        // rival or not, they walk out of here on their own. The next try on the
+        // same body carries the repeat penalty.
+        if (!s.player.revivesOn) s.player.revivesOn = {};
+        var prior = s.player.revivesOn[patient.id];
+        s.player.revivesOn[patient.id] = {
+          at: Date.now(),
+          n: prior && Date.now() - prior.at <= REVIVE_PENALTY_WINDOW ? prior.n + 1 : 1
+        };
         patient.status = "ok";
         patient.until = 0;
         patient.since = 0;
@@ -7693,6 +7760,10 @@
       }
     },
     /* What each job would pay and how likely it is to land right now. */
+    // The Crimes page prints one number per row and pays one bail price, so it
+    // asks here instead of keeping a second copy of either rule.
+    crimeChance: function (crime) { return crimeChance(state, crime); },
+    bailCost: function () { return bailCost(state); },
     crimeOdds: function () {
       var out = {};
       for (var i = 0; i < CRIMES.length; i++) {
@@ -7720,7 +7791,7 @@
         bonus: function () { return bustBonus(state); },
         need: function (prisoner) { return bustNeed(prisoner); },
         bail: function (prisoner) { return bailFor(prisoner); },
-        energy: BUST_SKILL.energy,
+        nerveCost: BUST_SKILL.nerveCost,
         table: bustTable,
         max: BUST_SKILL.max,
         cap: BUST_MAX_POINTS,

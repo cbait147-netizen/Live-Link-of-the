@@ -50,7 +50,7 @@ const seen = (s) => s.style.display !== "none" && !s.closest("[style*='display: 
   await wait(450);
 
   const rows = Array.from(doc.querySelectorAll(".row-meta"));
-  ok("the page lists every crime", rows.length === 10, rows.length + " rows");
+  ok("the page lists every crime", rows.length === 17, rows.length + " rows");
 
   const figures = odds();
   ok("no crime prints a success rate", figures.length > 0 && figures.every((s) => !seen(s)),
@@ -100,7 +100,7 @@ const seen = (s) => s.style.display !== "none" && !s.closest("[style*='display: 
   // From level 2 the cell is back, and the card prints the sentence again.
   for (let i = 0; i < 4; i++) await act("grantLevel");
   ok("the card prints the sentence again from level 2",
-    w.__rift.crimeOdds().shoplift.jail === 120, w.__rift.crimeOdds().shoplift.jail + " minutes");
+    w.__rift.crimeOdds().shoplift.jail === 49, w.__rift.crimeOdds().shoplift.jail + " minutes");
   let caught = 0;
   for (let i = 0; i < 40; i++) {
     p.nerve = 100;
@@ -119,7 +119,7 @@ const seen = (s) => s.style.display !== "none" && !s.closest("[style*='display: 
   ok("the crime counted", w.__rift.state.player.stats.crimes === before + 1);
   const after = odds();
   ok("the rows come back without odds after committing",
-    after.length === 10 && after.every((s) => !seen(s)), after.length + " figures");
+    after.length === 17 && after.every((s) => !seen(s)), after.length + " figures");
   ok("nothing threw", errors.length === 0, errors[0]);
 
   console.log(out.join("\n"));
