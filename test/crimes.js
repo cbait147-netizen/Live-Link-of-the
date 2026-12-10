@@ -69,6 +69,31 @@ const post = async (action, extra) => {
     r.status === 200 && r.body.result && ["success", "fail", "criticalFail"].indexOf(r.body.result.outcome) >= 0,
     r.status + " " + (r.body.error || (r.body.result && r.body.result.outcome)));
 
+  // The page sends {id}, an older caller sends {crime}. Both must reach the
+  // same crime with the same numbers.
+  s.player.jailUntil = 0;
+  const tape = () => { const real = w.Math.random; w.Math.random = () => 0.2; return () => { w.Math.random = real; }; };
+  s.player.crimeChain = 0;
+  s.player.demoralised = 0;
+  let done = tape();
+  const byCrime = await post("crime", { crime: "search_for_cash", sub: 0 });
+  done();
+  s.player.crimeChain = 0;
+  s.player.demoralised = 0;
+  done = tape();
+  const byId = await post("crime", { id: "search_for_cash", sub: 0 });
+  done();
+  expect("the page shape {id} reaches the crime and pays cash, ce and cs",
+    byId.status === 200 && byId.body.result && byId.body.result.outcome === "success" &&
+      byId.body.result.cash > 0 && byId.body.result.ce > 0 && byId.body.result.cs > 0,
+    byId.status + " " + JSON.stringify(byId.body.result || byId.body.error));
+  expect("{id} and {crime} give the same result",
+    JSON.stringify(byCrime.body.result) === JSON.stringify(byId.body.result),
+    JSON.stringify(byCrime.body.result) + " / " + JSON.stringify(byId.body.result));
+  expect("an unknown id is refused by name",
+    (await post("crime", { id: "shoplift" })).body.error === "There is no such crime.",
+    (await post("crime", { id: "shoplift" })).body.error);
+
   r = await post("crime", { crime: "shoplift", sub: 0 });
   expect("an old id is refused by name, not as an unknown action",
     r.status === 400 && /no such crime/.test(r.body.error || ""), r.body.error);

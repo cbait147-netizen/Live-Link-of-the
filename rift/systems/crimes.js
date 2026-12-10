@@ -179,8 +179,11 @@
     return { ok: true, outcome: "fail", crime: crimeId, chain: pl.crimeChain };
   }
 
+  /* The page sends the crime as id; older callers send crime or crimeId. Take
+     any of the three, in that order. */
   RC.actions.register("crime", function (s, body) {
-    return attempt(s, body.crime, body.sub);
+    var id = body.crime || body.id || body.crimeId;
+    return attempt(s, id, body.sub);
   });
 
   RC.crimes = {
