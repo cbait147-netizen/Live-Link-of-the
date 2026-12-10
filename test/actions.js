@@ -30,6 +30,33 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   await act("reset");
   await act("rename", { name: "Test Subject" });
 
+  // A /api/me read that throws keeps the save and its v2 backup on disk, and
+  // prints one line instead of wiping the slot and opening a new city.
+  const SAVE = "riftcity.save.v3", BACKUP = "riftcity.save.v2.backup";
+  w.localStorage.setItem(BACKUP, "{\"kept\":true}");
+  const savedBefore = w.localStorage.getItem(SAVE);
+  const shopAt = st().shopAt;
+  let boomed = 0;
+  Object.defineProperty(st(), "shopAt", {
+    configurable: true,
+    get: function () { if (!boomed++) throw new Error("test boom"); return shopAt; }
+  });
+  const logged = [];
+  const realError = w.console.error;
+  w.console.error = function (msg) { logged.push(String(msg)); };
+  let meText = "";
+  try { meText = await (await w.fetch("/api/me")).text(); } catch (e) { meText = "threw: " + e.message; }
+  w.console.error = realError;
+  Object.defineProperty(st(), "shopAt", { configurable: true, writable: true, value: shopAt });
+  expect("a failed /api/me keeps the save and the backup",
+    w.localStorage.getItem(SAVE) === savedBefore &&
+    w.localStorage.getItem(BACKUP) === "{\"kept\":true}" &&
+    logged.length === 1 && meText.indexOf("state") !== -1 && meText.indexOf("threw") === -1,
+    "save " + (w.localStorage.getItem(SAVE) === savedBefore) +
+    ", backup " + w.localStorage.getItem(BACKUP) + ", logged " + logged.length +
+    ", answer " + meText.slice(0, 40));
+  w.localStorage.removeItem(BACKUP);
+
   // Level the character up to unlock mid/late content.
   for (let i = 0; i < 16; i++) await act("grantLevel");
   await act("grantCash");

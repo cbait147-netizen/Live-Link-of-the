@@ -7762,11 +7762,17 @@
         syncShops(me);
         return Promise.resolve(respond(200, { state: clientState(me), user: { name: me.player.name || "Player", id: "local" } }));
       } catch (err) {
-        if (window.console) console.error("[shim] /api/me could not read the save, opening a new city", err);
-        state = null;
-        try { localStorage.removeItem(SAVE_KEY); } catch (e2) {}
-        var fresh = getState();
-        return Promise.resolve(respond(200, { state: clientState(fresh), user: { name: fresh.player.name || "Player", id: "local" } }));
+        /* A read that fails must not cost the player their city. Log one line,
+           touch no key: the save and the riftcity.save.v2.backup left by the
+           loader both stay as they are, so a reload or a Retry asks again
+           instead of finding an empty slot. */
+        if (window.console) console.error("[shim] /api/me could not read the save; the save is kept", err);
+        var kept = state, keptBody = null;
+        if (kept) { try { keptBody = clientState(kept); } catch (e3) { keptBody = null; } }
+        if (keptBody) {
+          return Promise.resolve(respond(200, { state: keptBody, user: { name: kept.player.name || "Player", id: "local" } }));
+        }
+        return Promise.resolve(respond(503, { error: "The save could not be read. Reload to try again." }));
       }
     }
 
