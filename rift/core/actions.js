@@ -41,10 +41,16 @@
   /* apply(s, body) -> { ok, ... }
      A refusal is a value, not a thrown error, so a card can print it. A thrown
      Fail is caught and turned into the same shape with its message kept. */
+  /* The screen sends a row id in `id`; a system names the same field after
+     what it accepts. This is the one place the two names meet. */
+  var ID_ALIAS = { enroll: "course", buyProperty: "property" };
+
   function apply(s, body) {
     var name = body && body.a;
     if (!name) return { ok: false, why: "no-action" };
     if (!has(name)) return { ok: false, why: "unknown-action", action: name };
+    var alias = ID_ALIAS[name];
+    if (alias && body[alias] === undefined && body.id !== undefined) body[alias] = body.id;
     if (busy(s) && !BUSY_OK[name]) return { ok: false, why: "busy", until: s.busyUntil };
 
     var out;

@@ -70,13 +70,13 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   r = await act("quitJob");
   expect("quitJob", !r.error, r.error);
 
-  // Education
-  r = await act("enroll", { id: "business" });
+  // Education: M14, the tree is the module's, so the head course is BIO1340.
+  r = await act("enroll", { id: "bio1340" });
   expect("enroll", !r.error && !!p().education, r.error);
   // Finish it instantly and let the tick complete the course.
   if (p().education) p().education.endsAt = Date.now() - 1000;
   await act("refresh");
-  expect("course completes on time", p().courses.indexOf("business") !== -1, JSON.stringify(p().courses));
+  expect("course completes on time", p().courses.indexOf("bio1340") !== -1, JSON.stringify(p().courses));
 
   // Property
   r = await act("moveIn", { id: "apartment" });
@@ -603,10 +603,12 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
     "level " + w.__rift.revive.level() + ", chance " + w.__rift.revive.chance(stay(600)));
   expect("an almost-out patient is the easiest save there is",
     w.__rift.revive.chance(stay(0)) === 70, String(w.__rift.revive.chance(stay(0))));
+  // M14: the module's course rows carry no perks, so a finished degree adds
+  // nothing to the odds any more; the skill and the clock alone set them.
   p().courses.push("bsc_med");
-  expect("the medicine degree is worth ten points of it on a full stay",
-    w.__rift.revive.chance(stay(600)) === 60, String(w.__rift.revive.chance(stay(600))));
-  expect("and the degree never pushes the roll past seventy",
+  expect("a finished degree adds no revive points any more",
+    w.__rift.revive.chance(stay(600)) === 50, String(w.__rift.revive.chance(stay(600))));
+  expect("and nothing pushes the roll past seventy",
     w.__rift.revive.chance(stay(0)) === 70, String(w.__rift.revive.chance(stay(0))));
   p().courses = p().courses.filter((c) => c !== "bsc_med");
   p().skills.revive = 1e9;

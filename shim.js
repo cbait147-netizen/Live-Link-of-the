@@ -597,81 +597,6 @@
     }
   ];
 
-  /* Torn's course tree, on this game's clock. Each course belongs to a group
-     and a tier: tier one is open, tier two wants the group's tier one first,
-     and a bachelor wants the whole tier two row. Minutes are real minutes and
-     a game day is a real day. The whole tree is worth four months of study:
-     the open courses are a day and a half each, the specialisations three
-     days, the lesser bachelors six, and the three flagship degrees - law,
-     computing, medicine - seventeen days each, the longest on the board,
-     because they will hand out skills. */
-  var COURSES = [
-    /* -- tier one: the open courses ------------------------------------- */
-    { id: "business", name: "Business Basics", minutes: 2160, tier: 1, group: "business",
-      desc: "Margin, leverage and how to spot a mark.", perks: { cash: 0.05 } },
-    { id: "fitness", name: "Sports Science", minutes: 2160, tier: 1, group: "fitness",
-      desc: "Train smarter, lift heavier.", perks: { gym: 0.04 } },
-    { id: "psych", name: "Psychology", minutes: 2160, tier: 1, group: "psych",
-      desc: "People are predictable once you stop believing them.", perks: { crime: 0.03, gym: 0.02 } },
-    { id: "law_c", name: "Criminal Law", minutes: 2160, tier: 1, group: "law",
-      desc: "Know exactly how long they can hold you.", perks: { jail: 0.2 } },
-    { id: "biology", name: "Biology", minutes: 2160, tier: 1, group: "medicine",
-      desc: "Unlocks blood bags and steady hands.", perks: { life: 0.05 } },
-    { id: "chem", name: "Chemistry", minutes: 2160, tier: 1, group: "chem",
-      desc: "Reactions, solvents, and a few quiet recipes.", perks: { crime: 0.04 } },
-    { id: "compsci", name: "Computer Science", minutes: 2160, tier: 1, group: "computing",
-      desc: "Everything is a system. Systems leak.", perks: { xp: 0.08 } },
-    { id: "military", name: "Military Science", minutes: 2160, tier: 1, group: "combat",
-      desc: "Field medicine, cover, and closing distance.", perks: { gym: 0.06, life: 0.06 } },
-
-    /* -- tier two: the specialisations ---------------------------------- */
-    { id: "first_aid", name: "First Aid", minutes: 4320, tier: 2, group: "medicine",
-      desc: "Pressure, splints and what not to pull out.", perks: { life: 0.03 } },
-    { id: "history", name: "History", minutes: 4320, tier: 2, group: "letters",
-      desc: "Every racket in this city has been run before.", perks: { xp: 0.03 } },
-    { id: "music", name: "Music", minutes: 4320, tier: 2, group: "letters",
-      desc: "Timing, patience, and a cheaper way to unwind.", perks: { regen: 0.05 } },
-    { id: "selfdef", name: "Self Defence", minutes: 4320, tier: 2, group: "fitness",
-      desc: "How to fall, how to stand up, how to leave.", perks: { gym: 0.03, life: 0.04 } },
-    { id: "maths", name: "Mathematics", minutes: 4320, tier: 2, group: "business",
-      desc: "The only course where the answer is checkable.", perks: { cash: 0.05 } },
-    { id: "behaviour", name: "Behavioural Analysis", minutes: 4320, tier: 2, group: "psych",
-      desc: "Read the lie before the mouth finishes it.", perks: { crime: 0.05 } },
-    { id: "driving", name: "Driving", minutes: 4320, tier: 2, group: "chem",
-      desc: "Clutch, brake, and a route nobody watches.", perks: { travel: 0.1 } },
-    { id: "bio_iv", name: "Intravenous Therapy", minutes: 4320, tier: 2, group: "medicine",
-      desc: "Blood bags go further when you know where they go.", perks: { life: 0.06 } },
-    { id: "sports_med", name: "Sports Medicine", minutes: 4320, tier: 2, group: "fitness",
-      desc: "Tape, ice, and the difference between hurt and broken.", perks: { gym: 0.05, life: 0.03 } },
-    { id: "law_adv", name: "Advanced Criminal Law", minutes: 4320, tier: 2, group: "law",
-      desc: "Evidence is a story with receipts.", perks: { jail: 0.15 } },
-    { id: "chem_adv", name: "Organic Chemistry", minutes: 4320, tier: 2, group: "chem",
-      desc: "Longer chains, quieter yields.", perks: { crime: 0.05 } },
-    { id: "hacking", name: "Hacking", minutes: 4320, tier: 2, group: "computing",
-      desc: "The door was never locked, only painted over.", perks: { crime: 0.06, xp: 0.05 } },
-    { id: "combat_med", name: "Combat Medicine", minutes: 4320, tier: 2, group: "combat",
-      desc: "Work on someone while the room is still unsafe.", perks: { life: 0.07, gym: 0.03 } },
-
-    /* -- tier three: the bachelors -------------------------------------- */
-    { id: "bba", name: "Bachelor of Business", minutes: 8640, tier: 3, group: "business",
-      desc: "A degree that turns a margin into a monopoly.", perks: { cash: 0.12, work: 0.05 } },
-    { id: "bsc_fit", name: "Bachelor of Sports Science", minutes: 8640, tier: 3, group: "fitness",
-      desc: "You now know exactly what a body will take.", perks: { gym: 0.12, life: 0.05 } },
-    { id: "llb", name: "Bachelor of Laws", minutes: 24480, tier: 3, group: "law",
-      desc: "They read you the rules. You rewrote them.", perks: { jail: 0.3 } },
-    { id: "bsc_cs", name: "Bachelor of Computer Science", minutes: 24480, tier: 3, group: "computing",
-      desc: "Every camera in the city answers to you now.", perks: { xp: 0.15, crime: 0.05 } },
-    { id: "bsc_psych", name: "Bachelor of Psychology", minutes: 8640, tier: 3, group: "psych",
-      desc: "A licence to explain people to themselves.", perks: { crime: 0.1, gym: 0.04 } },
-    { id: "bsc_med", name: "Bachelor of Medicine", minutes: 24480, tier: 3, group: "medicine",
-      desc: "The city's best surgeon, by a street.", perks: { life: 0.15, revive: 0.1 } }
-  ];
-
-  function courseById(id) {
-    for (var i = 0; i < COURSES.length; i++) if (COURSES[i].id === id) return COURSES[i];
-    return null;
-  }
-
   var PROPERTIES = [
     // The agent sells outright and never rents: rent only exists between
     // players (see the deed market page).
@@ -3240,41 +3165,15 @@
     return PROPERTIES[0];
   }
 
-  /* Education time, stacked the way Torn stacks it: each source takes its own
-     slice off what is left, so merits at 40% and a Principal's 10% leave 54%
-     of the course rather than 50%. A hard 60% cap keeps the last bachelor from
-     becoming free. */
-  function eduCut(s) {
-    // Torn adds the sources up instead of multiplying them, then caps the
-    // total at 60% so the last course can never become free. M11: the merit's
-    // share per level and its ceiling come from systems/merits.js.
-    var cut = 0;
-    var m = RC.merits.meritById("eduLength");
-    cut += clamp(RC.merits.levelOf(s, m.id) * m.per, 0, m.per * RC.merits.MAX_LEVEL);
-    for (var i = 0; i < FACTIONS.length; i++) {
-      if (FACTIONS[i].id === s.player.faction && FACTIONS[i].perks.edu) cut += FACTIONS[i].perks.edu;
-    }
-    cut += clamp(s.player.eduPerk || 0, 0, 0.1);
-    for (var j = 0; j < s.player.courses.length; j++) {
-      var c = courseById(s.player.courses[j]);
-      if (c && c.perks && c.perks.edu) cut += c.perks.edu;
-    }
-    return clamp(cut, 0, 0.6);
-  }
 
   function bonus(s, key) {
-    if (key === "edu") return eduCut(s);
-    // M11: the merit slice is systems/merits.js's, through the util registry;
-    // faction and course perks are still added here, the way they always were.
+    // M11: the merit slice is systems/merits.js's, through the util registry.
+    // M14: the course tree is systems/education.js's, and its rows carry no
+    // perks, so a finished course adds nothing here.
     var total = RC.util.bonus(s, key);
     var f = null;
     for (var i = 0; i < FACTIONS.length; i++) if (FACTIONS[i].id === s.player.faction) f = FACTIONS[i];
     if (f && f.perks[key]) total += f.perks[key];
-    for (var j = 0; j < s.player.courses.length; j++) {
-      var c = null;
-      for (var k = 0; k < COURSES.length; k++) if (COURSES[k].id === s.player.courses[j]) c = COURSES[k];
-      if (c && c.perks[key]) total += c.perks[key];
-    }
     return total;
   }
 
@@ -4556,15 +4455,22 @@
     }
     if (p.bustUntil && p.bustUntil <= now) p.bustUntil = 0;
 
-    // education
+    // education: M14 hands the finish to the module that owns the tree.
     if (p.education && p.education.endsAt <= now) {
-      var course = null;
-      for (var i = 0; i < COURSES.length; i++) if (COURSES[i].id === p.education.id) course = COURSES[i];
-      if (course && p.courses.indexOf(course.id) === -1) p.courses.push(course.id);
-      p.education = null;
-      logEvent(s, "good", "Course complete: " + (course ? course.name : "unknown") + ".");
-      missionAdd(s, "courses", 1);
-      addNews(s, "Night school pays off", "A local graduate of " + (course ? course.name : "an unnamed course") + " now knows things nobody taught them on the street.");
+      var modCourse = RC.education ? RC.education.courseById(p.education.id) : null;
+      if (modCourse) {
+        RC.education.graduate(s, now);
+        logEvent(s, "good", "Course complete: " + modCourse.name + ".");
+        missionAdd(s, "courses", 1);
+        addNews(s, "Night school pays off", "A local graduate of " + modCourse.name + " now knows things nobody taught them on the street.");
+      } else {
+        // A save from before the module's table: keep its id and finish it.
+        if (p.courses.indexOf(p.education.id) === -1) p.courses.push(p.education.id);
+        p.education = null;
+        logEvent(s, "good", "Course complete: unknown.");
+        missionAdd(s, "courses", 1);
+        addNews(s, "Night school pays off", "A local graduate of an unnamed course now knows things nobody taught them on the street.");
+      }
     }
 
     // travel
@@ -4588,7 +4494,7 @@
 
     // The UI prices a course's progress bar from this number, so the reduction
     // the server actually applied and the one the bar draws can never differ.
-    p.eduCut = Math.round(eduCut(s) * 10000) / 10000;
+    p.eduCut = Math.round(RC.education.reductionFor(s) * 10000) / 10000;
 
     checkLevel(s);
     checkAwards(s);
@@ -6570,8 +6476,7 @@
         s.player.job.rank += 1;
         promoted = def.ranks[s.player.job.rank].title;
         logEvent(s, "good", "Promoted to " + promoted + " at " + def.name + ".");
-        if (def.id === "education" && s.player.job.rank >= 3 && !s.player.eduPerk) {
-          s.player.eduPerk = 0.1;
+        if (def.id === "education" && s.player.job.rank >= 3) {
           logEvent(s, "good", "The Principal's timetable stays with you: every course from now on runs 10% shorter.");
         }
       }
@@ -6601,49 +6506,6 @@
       s.player.jobCooldownUntil = Date.now() + 24 * HOUR;
       logEvent(s, "info", "You quit your job.");
       return {};
-    },
-
-    enroll: function (s, a) {
-      var course = null, index = -1;
-      for (var i = 0; i < COURSES.length; i++) {
-        if (COURSES[i].id === a.id) { course = COURSES[i]; index = i; }
-      }
-      if (!course) fail("Unknown course.");
-      if (s.player.courses.indexOf(course.id) !== -1) fail("You already passed that.");
-      // The catalogue is one ordered chain: a course opens once the course
-      // above it is finished. Business Basics heads the chain and costs nothing.
-      // This check comes first so the refusal always names the row above the
-      // one that was pressed, never whatever happens to be running.
-      if (index > 0) {
-        var above = COURSES[index - 1];
-        if (s.player.courses.indexOf(above.id) === -1) fail("You need to start " + above.name + ".");
-      }
-      if (s.player.education) {
-        var running = courseById(s.player.education.id);
-        fail("You are already studying " + (running ? running.name : "a course") + ".");
-      }
-      var minutes = Math.round(course.minutes * (1 - bonus(s, "edu")));
-      s.player.education = { id: course.id, endsAt: Date.now() + minutes * MIN };
-      logEvent(s, "info", "Studying " + course.name + " (" + (Math.round(minutes / 144) / 10) + " days).");
-      return {};
-    },
-
-    /* Cramming. The course still runs on the clock, but a player can sit down
-       and buy time off it with energy: three minutes of study per point, so a
-       half hour costs ten. It never finishes a course for free - the last
-       minute always has to run. */
-    study: function (s, a) {
-      if (!s.player.education) fail("You are not enrolled in anything.");
-      var course = courseById(s.player.education.id);
-      if (!course) fail("That course is no longer offered.");
-      var minutes = clamp(Math.round(+(a.minutes || 30)), 5, 120);
-      var cost = Math.ceil(minutes / 3);
-      if (s.player.energy < cost) fail("Studying " + minutes + " minutes costs " + cost + " energy.");
-      s.player.energy -= cost;
-      var left = Math.max(0, s.player.education.endsAt - Date.now());
-      s.player.education.endsAt = Date.now() + Math.max(MIN, left - minutes * MIN);
-      logEvent(s, "info", "Studied " + minutes + " minutes of " + course.name + " for " + cost + " energy.");
-      return { minutes: minutes, energy: cost };
     },
 
     // Moving out to the street. The agent does not rent any more, so there is
@@ -7837,28 +7699,28 @@
         return out;
       }
     },
+    /* M14: systems/education.js owns the tree. The screen reads this mapped
+       copy, and perks stays an object because the row prints it. */
     education: {
-      courses: COURSES,
+      courses: RC.education.COURSES.map(function (c) {
+        return {
+          id: c.id, name: c.name, code: c.code, fee: c.fee, days: c.days,
+          minutes: (c.days || 0) * 1440, desc: c.outcome || "",
+          group: c.degree, req: c.req || [], perks: {}, icon: ""
+        };
+      }),
       active: function () {
-        return state.player.education ? courseById(state.player.education.id) : null;
+        var c = state.player.education ? RC.education.courseById(state.player.education.id) : null;
+        return c;
       },
       activeName: function () {
-        var c = state.player.education ? courseById(state.player.education.id) : null;
+        var c = state.player.education ? RC.education.courseById(state.player.education.id) : null;
         return c ? c.name : "";
       },
       remainingMs: function () {
         return state.player.education ? Math.max(0, state.player.education.endsAt - Date.now()) : 0;
       },
-      reduction: function () { return eduCut(state); },
-      /* Cramming goes through the action layer so the energy is really spent
-         and the save really moves; a bare state edit would be forgotten on the
-         next fetch. */
-      addTime: function (minutes) {
-        return window.fetch("/api/action", {
-          method: "POST", headers: { "content-type": "application/json" },
-          body: JSON.stringify({ action: "study", minutes: minutes || 30 })
-        }).then(function (r) { return r.json(); });
-      }
+      reduction: function () { return RC.education.reductionFor(state); }
     },
     /* What each job would pay and how likely it is to land right now. */
     // The Crimes page prints one number per row and pays one bail price, so it
