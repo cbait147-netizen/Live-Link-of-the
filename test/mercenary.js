@@ -42,7 +42,7 @@ const merc = () => w.__rift.mercenary;
 
 (async () => {
   try {
-  w.eval(fs.readFileSync(path.join(root, "shim.js"), "utf8"));
+  require("./load")(w);
   w.eval(fs.readFileSync(path.join(root, "assets/index-CIV6y_VA.js"), "utf8"));
   await wait(350);
 

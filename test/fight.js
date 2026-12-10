@@ -27,7 +27,7 @@ w.Date.now = () => clock;
 // same rows compressed and waits on them, so cadence never decides a check.
 w.__riftRowMs = 40;
 w.eval(fs.readFileSync(path.join(root, "src", "figure.js"), "utf8"));
-w.eval(fs.readFileSync(path.join(root, "shim.js"), "utf8"));
+require("./load")(w);
 w.eval(fs.readFileSync(path.join(root, "assets/index-CIV6y_VA.js"), "utf8"));
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));

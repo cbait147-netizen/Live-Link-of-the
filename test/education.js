@@ -25,7 +25,7 @@ const results = [];
 const expect = (label, ok, extra) => results.push((ok ? "PASS " : "FAIL ") + label + (extra ? " — " + extra : ""));
 
 (async () => {
-  run("shim.js");
+  require("./load")(w);
   run("assets/index-CIV6y_VA.js");
   await wait(300);
 

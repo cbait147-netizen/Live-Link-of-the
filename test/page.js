@@ -26,7 +26,7 @@ function load(remembered) {
   w.scrollTo = () => {};
   w.matchMedia = w.matchMedia || (() => ({ matches: false, addListener() {}, removeListener() {} }));
   if (remembered) w.localStorage.setItem("riftcity.page", remembered);
-  w.eval(shim);
+  require("./load")(w);
   w.eval(app);
   return { w, errors };
 }

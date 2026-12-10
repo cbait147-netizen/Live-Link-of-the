@@ -37,7 +37,7 @@ const act = async (action, extra) => {
 };
 
 (async () => {
-  w.eval(fs.readFileSync(path.join(root, "shim.js"), "utf8"));
+  require("./load")(w);
   const doc = w.document;
   const st = () => w.__rift.state;
   const cash = () => st().player.cash;

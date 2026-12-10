@@ -12,7 +12,7 @@ const w = dom.window;
 w.Response = w.Response || Response;
 w.fetch = () => Promise.reject(new Error("off"));
 w.scrollTo = () => {};
-w.eval(fs.readFileSync(path.join(root, "shim.js"), "utf8"));
+require("./load")(w);
 
 const KEY = "riftcity.save.v2";
 const act = async (action, extra) => {

@@ -31,7 +31,7 @@ const results = [];
 const ok = (label, cond, extra) => results.push((cond ? "PASS " : "FAIL ") + label + (extra ? " — " + extra : ""));
 
 (async () => {
-  w.eval(read("shim.js"));
+  require("./load")(w);
   w.eval(read("assets/index-CIV6y_VA.js"));
   await new Promise((r) => setTimeout(r, 300));
   const doc = w.document;

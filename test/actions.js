@@ -11,7 +11,7 @@ const dom = new JSDOM(`<!doctype html><html><body></body></html>`, {
 const w = dom.window;
 w.Response = w.Response || Response;
 w.fetch = () => Promise.reject(new Error("off"));
-w.eval(fs.readFileSync(path.join(root, "shim.js"), "utf8"));
+require("./load")(w);
 
 const act = async (action, extra) => {
   const res = await w.fetch("/api/action", {

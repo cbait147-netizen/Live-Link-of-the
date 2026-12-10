@@ -3152,11 +3152,15 @@
   var LAST = ["Marlow", "Kane", "Voss", "Reyes", "McCabe", "Lindqvist", "Doyle", "Okafor", "Prieto", "Novak", "Shaw", "Bellamy", "Ito", "Krause", "Duval", "Serrano", "Mercer", "Hale"];
   var HOF_NAMES = ["Vex Marlow", "Iris Kane", "Cato Voss", "Sable Reyes", "Milo McCabe", "Wren Doyle", "Enzo Okafor", "Nyx Prieto", "Bram Novak", "Rhea Shaw"];
 
-  /* ------------------------------------------------------------------ utils */
-  function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
-  function rnd(a, b) { return a + Math.random() * (b - a); }
-  function irnd(a, b) { return Math.floor(rnd(a, b + 1)); }
-  function pick(a) { return a[Math.floor(Math.random() * a.length)]; }
+  /* ------------------------------------------------------------------ utils
+     M1: core/util.js owns these four. The screens below keep their short
+     names, and each one hands the call on, so this file holds no second copy
+     of the rule. */
+  function u() { return window.RC.util; }
+  function clamp(v, lo, hi) { return u().clamp(v, lo, hi); }
+  function rnd(a, b) { return u().rnd(a, b); }
+  function irnd(a, b) { return u().irnd(a, b); }
+  function pick(a) { return u().pick(a); }
 
   /* ------------------------------------------------------------------ economy
      Every tradable item has its own market: `d` is how badly the city wants
@@ -7942,12 +7946,22 @@
 
   // The hook above and every screen below install on the way through this file;
   // a throw here would leave the page with neither, so it is logged and passed.
-  try {
-    getState();
-    save(state);
-  } catch (err) {
-    if (window.console) console.error("[shim] boot", err);
+  // M1: the helpers above hand their calls on to RC.util, and those modules load
+  // after this file, so the warm-up waits for them instead of running early.
+  var bootWaited = 0;
+  function boot() {
+    if (!window.RC || !window.RC.util) {
+      if (bootWaited++ < 500) setTimeout(boot, 0);
+      return;
+    }
+    try {
+      getState();
+      save(state);
+    } catch (err) {
+      if (window.console) console.error("[shim] boot", err);
+    }
   }
+  boot();
 
   // Small hook used by the test harness; the UI never reads it.
   window.__rift = {
@@ -12713,7 +12727,11 @@
 
   function cap() {
     var r = window.__rift;
-    if (r && r.happiness && typeof r.happiness.base === "function") return Math.round(r.happiness.base());
+    // M1: the first pass can arrive before the warm-up has built a city, so a
+    // read that throws leaves the ceiling unknown instead of stopping the pass.
+    try {
+      if (r && r.happiness && typeof r.happiness.base === "function") return Math.round(r.happiness.base());
+    } catch (e) {}
     return null;
   }
 

@@ -48,7 +48,7 @@ async function book(clock) {
   w.Math.random = seeded(SEED);
   w.Date.now = () => clock;
 
-  w.eval(read("shim.js"));
+  require("./load")(w);
   w.eval(read("assets/index-CIV6y_VA.js"));
   await new Promise((r) => setTimeout(r, 300));
   const doc = w.document;

@@ -14,7 +14,7 @@ w.Response = w.Response || Response;
 w.fetch = () => Promise.reject(new Error("off"));
 w.scrollTo = () => {};
 w.matchMedia = w.matchMedia || function () { return { matches: false, addListener() {}, removeListener() {} }; };
-w.eval(fs.readFileSync(path.join(root, "shim.js"), "utf8"));
+require("./load")(w);
 w.eval(fs.readFileSync(path.join(root, "assets/index-CIV6y_VA.js"), "utf8"));
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));

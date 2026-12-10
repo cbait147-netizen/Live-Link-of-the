@@ -34,7 +34,7 @@ function run(file) {
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 (async () => {
-  run("shim.js");
+  require("./load")(w);
   run("assets/index-CIV6y_VA.js");
   await wait(300);
 
