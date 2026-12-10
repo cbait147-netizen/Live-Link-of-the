@@ -955,13 +955,26 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
 
   p().hospitalUntil = Date.now() + 600 * 60000;
   p().medicalCooldown = 0;
-  p().inventory.push({ id: "fak", qty: 2 });
+  p().inventory.push({ id: "fak", qty: 4 });
   const hospitalBefore = p().hospitalUntil - Date.now();
   r = await act("useItem", { id: "fak" });
   const cut = (hospitalBefore - (p().hospitalUntil - Date.now())) / 60000;
   // Torn's kit takes 40 minutes off, exactly what the module's row says.
   expect("a first aid kit cuts the 40 minutes Torn publishes",
     !r.error && cut >= 39 && cut <= 41, r.error || (Math.round(cut) + " minutes cut"));
+  // Torn's medical clock: 15 minutes a First Aid Kit, one timer for every kit,
+  // and a 6 hour ceiling that shuts the ward until it falls back under.
+  const kitAdd = Math.round((p().medicalCooldown - Date.now()) / 60000);
+  expect("a first aid kit adds its 15 minutes to the medical cooldown",
+    !r.error && kitAdd >= 14 && kitAdd <= 15, kitAdd + " minutes on the clock");
+  p().life = 50;
+  p().hospitalUntil = Date.now() + 600 * 60000;
+  p().medicalCooldown = Date.now() + 5.9 * 3600000;
+  r = await act("useItem", { id: "fak" });
+  expect("a kit just under the 6 hour ceiling still works", !r.error, r.error);
+  r = await act("useItem", { id: "fak" });
+  expect("and the next one is refused over it",
+    !!r.error && /doctor will not see you again/.test(r.error), r.error);
   p().hospitalUntil = 0; p().medicalCooldown = 0;
 
   const patient = { id: "rev_pat", name: "Repeat Patient", level: 5, status: "hospital", until: Date.now() + 120 * 60000 };

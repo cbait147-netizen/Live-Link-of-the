@@ -4771,9 +4771,10 @@
      band instead of the toughest getting a rounding error of a stay. */
   var HOSPITAL_FLOOR = 60 * MIN, HOSPITAL_CEIL = 10 * 60 * MIN, HOSPITAL_STEP = 140;
   /* A doctor will stitch you up once and then wants no more of you for a while,
-     so a stack of kits cannot cut a ten hour stay to nothing in one screen. */
-  var MED_COOLDOWN_MAX = 6 * HOUR;
-  function medCooldown(s) { return MED_COOLDOWN_MAX; }
+     so a stack of kits cannot cut a ten hour stay to nothing in one screen.
+     M6: systems/items.js owns the clock - 10, 15, 20 and 30 minutes a kit and a
+     6 hour ceiling, Torn's own figures. */
+  var MED_COOLDOWN_MAX = RC.items.MED_COOLDOWN_MAX * MIN;
   function hospitalMs(taken) {
     var top = Math.log(1 + 40000 / HOSPITAL_STEP);
     var part = Math.log(1 + Math.max(0, taken || 0) / HOSPITAL_STEP) / top;
@@ -6054,6 +6055,7 @@
       energy: it.energy || 0, happy: it.happy || 0, happyMin: it.happyMin || 0, happyMax: it.happyMax || 0,
       nerve: it.nerve || 0, nerveMin: it.nerveMin || 0, nerveMax: it.nerveMax || 0,
       lifePct: it.lifePct || 0, minutes: it.minutes || 0,
+      medAdd: it.type === "medical" ? (it.cooldown || 0) : 0,
       cooldown: it.cooldown || 0, cooldownMax: it.cooldownMax || 0, addiction: it.addiction || 0
     };
   }
@@ -6664,6 +6666,12 @@
         fail("The booster is still working. " +
           Math.max(1, Math.ceil(RC.items.boosterLeft(s, now) / MIN)) + "m left.");
       }
+      /* Torn's medical clock: every kit feeds the one timer, and a player at or
+         over the 6 hour ceiling waits for it to fall back under. */
+      if (eff.medAdd && !RC.items.medicalReady(s, now)) {
+        fail("The doctor will not see you again yet. " +
+          hospitalText(RC.items.medicalLeft(s, now)) + " left.");
+      }
 
       takeItem(p.inventory, a.id, 1);
       if (eff.lifePct) {
@@ -6674,6 +6682,7 @@
         p.hospitalUntil = Math.max(now, p.hospitalUntil - eff.minutes * MIN);
         if (p.hospitalUntil <= now + 500) { p.hospitalUntil = 0; p.life = Math.max(p.life, maxLife(s) * 0.5); }
       }
+      if (eff.medAdd) RC.items.addMedical(s, eff.medAdd, now);
       if (eff.energy) p.energy = clamp(p.energy + eff.energy, 0, RC.clock.ENERGY_STORAGE);
       var doseHappy = eff.happyMax ? eff.happyMin + Math.random() * (eff.happyMax - eff.happyMin) : eff.happy;
       if (doseHappy) p.happiness = clamp(p.happiness + Math.round(doseHappy), 0, HAPPY_TEMP_MAX);

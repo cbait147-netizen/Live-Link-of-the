@@ -20,9 +20,16 @@
  *   - 11 drugs with their effect text, cooldown range and addiction points, and
  *     their overdose effect.
  *     https://wiki.torn.com/wiki/Drugs
- *   - 4 medical items: 20, 40, 70 and 120 minutes of hospital removed, and 5,
- *     10, 15 and 30 percent of life restored.
- *     https://wiki.torn.com/wiki/Medical_Items
+ *   - 4 medical items: 20, 40, 70 and 120 minutes of hospital removed, 5, 10,
+ *     15 and 30 percent of life restored, and 10, 15, 20 and 30 minutes added
+ *     to the one medical cooldown. That cooldown has a 6 hour ceiling: at or
+ *     over it a player waits for the timer to fall back under before the next
+ *     kit. Torn prints no 1.5x on these cuts and no dose cut for addiction;
+ *     the only medical boost it publishes is Education +20% and the faction
+ *     Fortitude branch, which are not in this city.
+ *     https://wiki.torn.com/wiki/Medical
+ *     https://wiki.torn.com/wiki/Hospital
+ *     https://wiki.torn.com/wiki/Drug
  *   - The most energy a player can hold at any moment is 1,000.
  *     https://wiki.torn.com/wiki/Energy
  *
@@ -101,10 +108,12 @@
     { id: 'pixie_sticks', name: 'Pixie Sticks', type: 'candy', happy: 150, cost: 399124, cooldown: 30 },
     { id: 'jawbreaker', name: 'Jawbreaker', type: 'candy', happy: 150, cost: 380060, cooldown: 30 },
     { id: 'birthday_cupcake', name: 'Birthday Cupcake', type: 'candy', happy: 250, cost: 5078101, cooldown: 30 },
-    { id: 'sfak', name: 'Small First Aid Kit', type: 'medical', minutes: 20, lifePct: 5, cost: 0, cooldown: 0 },
-    { id: 'fak', name: 'First Aid Kit', type: 'medical', minutes: 40, lifePct: 10, cost: 0, cooldown: 0 },
-    { id: 'morphine', name: 'Morphine', type: 'medical', minutes: 70, lifePct: 15, cost: 0, cooldown: 0 },
-    { id: 'blood', name: 'Blood Bags', type: 'medical', minutes: 120, lifePct: 30, cost: 0, cooldown: 0 },
+    /* On a medical row `cooldown` is the time the dose adds to the shared
+       medical clock, Torn's own 10, 15, 20 and 30 minutes. */
+    { id: 'sfak', name: 'Small First Aid Kit', type: 'medical', minutes: 20, lifePct: 5, cost: 0, cooldown: 10 },
+    { id: 'fak', name: 'First Aid Kit', type: 'medical', minutes: 40, lifePct: 10, cost: 0, cooldown: 15 },
+    { id: 'morphine', name: 'Morphine', type: 'medical', minutes: 70, lifePct: 15, cost: 0, cooldown: 20 },
+    { id: 'blood', name: 'Blood Bags', type: 'medical', minutes: 120, lifePct: 30, cost: 0, cooldown: 30 },
     { id: 'cannabis', name: 'Cannabis', type: 'drug', cooldown: 60, cooldownMax: 90, addiction: 1,
       nerveMin: 8, nerveMax: 12,
       effects: '20% to Strength - 25% to Defense - 35% to Speed + 8-12 Nerve Cooldown: 60-90 minutes 1 Addiction Point',
@@ -209,6 +218,27 @@
     s.player.boosterUntil = base + minutes * util.MIN;
   }
 
+  /* ---------------------------------------------------------- medical clock
+     Every kit feeds one medical timer, which Torn calls the medical cooldown.
+     Each use adds that item's own 10, 15, 20 or 30 minutes, and a player at or
+     over 6 hours cannot take another until the timer falls back under.
+     https://wiki.torn.com/wiki/Medical */
+  var MED_COOLDOWN_MAX = 360;
+
+  function medicalLeft(s, now) {
+    var left = (s.player.medicalCooldown || 0) - (now || Date.now());
+    return left > 0 ? left : 0;
+  }
+
+  function medicalReady(s, now) {
+    return medicalLeft(s, now) < MED_COOLDOWN_MAX * util.MIN;
+  }
+
+  function addMedical(s, minutes, now) {
+    var t = now || Date.now();
+    s.player.medicalCooldown = Math.max(t, s.player.medicalCooldown || 0) + minutes * util.MIN;
+  }
+
   /* ----------------------------------------------------------------- use */
   function use(s, id) {
     var item = itemById(id);
@@ -228,6 +258,10 @@
     if (item.type === "drug") {
       var until = (s.player.activeDrugs || {})[item.id] || 0;
       if (until > now) throw new util.Fail("That one is still working. " + util.countdown(until) + " left.");
+    }
+    if (item.type === "medical" && !medicalReady(s, now)) {
+      throw new util.Fail("The doctor will not see you again yet. " +
+        util.countdown(s.player.medicalCooldown) + " left.");
     }
 
     var p = s.player;
@@ -251,8 +285,10 @@
         var left = p.hospitalUntil - now - item.minutes * util.MIN;
         p.hospitalUntil = left > 0 ? now + left : 0;
       }
+      addMedical(s, item.cooldown || 0, now);
       out.heal = heal;
       out.hospitalCleared = !(p.hospitalUntil > now);
+      out.medicalCooldown = s.player.medicalCooldown;
     } else if (item.type === "drug") {
       p.drugsTaken = (p.drugsTaken || 0) + 1;
       /* Torn publishes what the dose moves beside what it costs, so the meter
@@ -292,6 +328,10 @@
     ITEM_TYPES: ITEM_TYPES,
     ITEMS: ITEMS,
     BOOSTER: BOOSTER,
+    MED_COOLDOWN_MAX: MED_COOLDOWN_MAX,
+    medicalReady: medicalReady,
+    medicalLeft: medicalLeft,
+    addMedical: addMedical,
     STACK_CAP: STACK_CAP,
     NERVE_GUARD: NERVE_GUARD,
     itemById: itemById,
