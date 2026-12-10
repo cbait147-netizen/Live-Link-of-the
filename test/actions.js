@@ -160,9 +160,50 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   expect("leaveFaction", !r.error && !p().faction, r.error);
 
   // Merits
+  p().merits = 10;
+  p().meritSpent.energy = 0;
   const meritsBefore = p().merits;
   r = await act("spendMerit", { id: "energy" });
   expect("spendMerit", !r.error && p().merits === meritsBefore - 1 && p().meritSpent.energy === 1, r.error);
+  r = await act("spendMerit", { id: "energy" });
+  expect("the second rank of the same merit costs two",
+    !r.error && p().merits === meritsBefore - 3 && p().meritSpent.energy === 2, r.error || p().merits);
+  p().merits = 2;
+  p().meritSpent.energy = 2;
+  r = await act("spendMerit", { id: "energy" });
+  expect("a rank the balance cannot cover is refused",
+    !!r.error && /costs 3 merits/.test(r.error) && p().merits === 2, r.error);
+
+  // Agents and their weekly contract board
+  const board = st().missionOffers;
+  expect("the board holds six contracts", !!board && board.list.length === 6, board && board.list.length);
+  const offer = board.list.filter((c) => c.need === 0)[0];
+  r = await act("takeContract", { id: offer.id });
+  expect("the easiest contract can be taken", !r.error && st().contract && st().contract.id === offer.id, r.error);
+  const contract = st().contract;
+  if (contract.counter === "faction") p().faction = "crew";
+  else if (contract.counter === "courses") p().courses.push("synthetic");
+  else p().stats[contract.counter] = contract.base + contract.target;
+  await act("refresh");
+  const payBefore = p().cash, standingBefore = st().agents.filter((a) => a.id === contract.agentId)[0].standing;
+  r = await act("claimContract");
+  expect("claiming a finished contract pays and raises standing",
+    !r.error && p().cash > payBefore && !st().contract &&
+      st().agents.filter((a) => a.id === contract.agentId)[0].standing > standingBefore, r.error);
+
+  // Houses: fourteen on the shelf, and the home charges daily upkeep
+  expect("the estate agent lists fourteen homes", st().propertyCatalog.length === 14, st().propertyCatalog.length);
+  const homeBefore = { property: p().property, ownedProperty: p().ownedProperty };
+  st().player.property = "villa";
+  st().player.ownedProperty = "villa";
+  st().player.costAcc = 24 * 3600000 - 1;
+  const upBefore = p().cash;
+  await act("refresh");
+  const upRow = st().events.filter((e) => /Upkeep on Hillside Villa/.test(e.text))[0];
+  expect("a day at the villa charges 960 upkeep", !!upRow && p().cash < upBefore,
+    upRow ? upRow.text : "no upkeep event");
+  st().player.ownedProperty = homeBefore.ownedProperty;
+  st().player.property = homeBefore.property;
 
   // Items
   await act("buy", { id: "weed", qty: 2, source: "shop" });
@@ -718,8 +759,10 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
     "cash " + p().cash + ", accrued " + p().costAcc);
   p().jailUntil = 0;
   await act("refresh");
+  // 250 living + 550 for level 1, plus the 248 daily upkeep on the semi this
+  // save owns.
   expect("and the bill resumes the moment they walk out",
-    p().cash === 9200, "cash " + p().cash + ", accrued " + p().costAcc);
+    p().cash === 8952, "cash " + p().cash + ", accrued " + p().costAcc);
 
   // A save that climbed the old two-point ladder keeps the level it earned.
   p().skills.revive = 12;

@@ -608,8 +608,17 @@
     { id: "trailer", name: "Trailer Park", buy: 24000, happy: 165, blurb: "Thin walls, loud neighbours, real roof." },
     { id: "apartment", name: "Riverside Apartment", buy: 180000, happy: 188, blurb: "Fourth floor, no lift, good locks." },
     { id: "semi", name: "Semi-Detached", buy: 620000, happy: 275, energy: 5, blurb: "A garden you will never use." },
+    /* The six Torn houses that were missing. Prices and base happy are the
+       estate agency's fixed figures; the three most expensive keep their Torn
+       order above the old fortress and the island. */
+    { id: "detached", name: "Detached House", buy: 300000, happy: 500, blurb: "A driveway, a hedge, and neighbours who watch." },
+    { id: "beach", name: "Beach House", buy: 500000, happy: 650, blurb: "Salt on the windows and sand in the hall." },
+    { id: "chalet", name: "Chalet", buy: 750000, happy: 725, blurb: "Timber walls, a fireplace, and a very long road in." },
     { id: "villa", name: "Hillside Villa", buy: 2400000, happy: 800, energy: 10, blurb: "Gates, cameras, and a pool nobody swims in." },
     { id: "penthouse", name: "Glass Penthouse", buy: 9000000, happy: 1150, energy: 15, blurb: "The whole city below you, lit up and small." },
+    { id: "mansion", name: "Mansion", buy: 3000000, happy: 1725, blurb: "Twelve rooms and nobody to fill them." },
+    { id: "ranch", name: "Ranch", buy: 15000000, happy: 1925, blurb: "Land, fences, and a shooting range out back." },
+    { id: "palace", name: "Palace", buy: 65000000, happy: 2550, blurb: "Gold leaf, cold marble, and a staff that does not ask." },
     { id: "castle", name: "Old Fortress", buy: 26000000, happy: 3475, energy: 20, life: 40, blurb: "Stone walls, cold halls, excellent privacy." },
     { id: "island", name: "Private Island", buy: 90000000, happy: 5025, energy: 30, life: 80, travel: 0.3, blurb: "Airstrip, pilot, and nobody asking questions." }
   ];
@@ -662,6 +671,10 @@
     xanax: { cap: 100, every: 24 * 60, daily: true }
   };
 
+  /* Torn charges more for each level of the same merit: the first costs one,
+     the second two, and so on. Ten levels of one merit cost 55. */
+  function meritCost(level) { return Math.max(1, Math.round(level)); }
+
   var MERITS = [
     { id: "gym", name: "Gym Gains", desc: "+4% gains from every training session.", max: 10 },
     { id: "crime", name: "Crime Success", desc: "+2% success chance on every crime.", max: 10 },
@@ -690,6 +703,25 @@
     { id: "level", name: "Climbing", desc: "Reach level 10." },
     { id: "veteran", name: "City Veteran", desc: "Reach level 20." }
   ];
+
+  /* Agents and their contract board. Six offers turn over every seven days,
+     and each difficulty only opens once an agent's standing reaches the number
+     Torn prints for it: medium at 4, hard at 7, very hard at 11. */
+  var AGENTS = [
+    { id: "a1", name: "Agent One" },
+    { id: "a2", name: "Agent Two" },
+    { id: "a3", name: "Agent Three" },
+    { id: "a4", name: "Agent Four" }
+  ];
+  var DIFFICULTY = [
+    { id: "veryeasy", name: "Very easy", mult: 0.6, standing: 1 },
+    { id: "easy",     name: "Easy",      mult: 0.8, standing: 2 },
+    { id: "medium",   name: "Medium",    mult: 1.0, standing: 4 },
+    { id: "hard",     name: "Hard",      mult: 1.4, standing: 7 },
+    { id: "veryhard", name: "Very hard", mult: 1.9, standing: 11 }
+  ];
+  var MISSION_OFFERS = 6;
+  var MISSION_ROTATE = 7 * 24 * 60 * MIN;
 
   var MISSIONS = [
     { id: "m1", name: "Learn the Ropes", desc: "Commit 3 crimes.", counter: "crimes", target: 3, cash: 1500, xp: 40 },
@@ -3216,17 +3248,19 @@
      of the course rather than 50%. A hard 60% cap keeps the last bachelor from
      becoming free. */
   function eduCut(s) {
-    var keep = 1;
-    keep *= 1 - clamp(meritSpent(s, "edu") * 0.05, 0, 0.4);
+    // Torn adds the sources up instead of multiplying them, then caps the
+    // total at 60% so the last course can never become free.
+    var cut = 0;
+    cut += clamp(meritSpent(s, "edu") * 0.05, 0, 0.4);
     for (var i = 0; i < FACTIONS.length; i++) {
-      if (FACTIONS[i].id === s.player.faction && FACTIONS[i].perks.edu) keep *= 1 - FACTIONS[i].perks.edu;
+      if (FACTIONS[i].id === s.player.faction && FACTIONS[i].perks.edu) cut += FACTIONS[i].perks.edu;
     }
-    keep *= 1 - clamp(s.player.eduPerk || 0, 0, 0.1);
+    cut += clamp(s.player.eduPerk || 0, 0, 0.1);
     for (var j = 0; j < s.player.courses.length; j++) {
       var c = courseById(s.player.courses[j]);
-      if (c && c.perks && c.perks.edu) keep *= 1 - c.perks.edu;
+      if (c && c.perks && c.perks.edu) cut += c.perks.edu;
     }
-    return clamp(1 - keep, 0, 0.6);
+    return clamp(cut, 0, 0.6);
   }
 
   function bonus(s, key) {
@@ -3786,6 +3820,9 @@
   // Keeping a deed costs money every week, as a share of what it is worth. It
   // is the only cost in the game that scales with a property portfolio.
   var DEED_UPKEEP_WEEKLY = 0.006;
+  // Torn's daily house upkeep, as a share of what the house costs. Charged
+  // once a game day for the home the player actually lives in.
+  var UPKEEP_SHARE = 0.0004;
 
   function propDef(id) {
     for (var i = 0; i < PROPERTIES.length; i++) if (PROPERTIES[i].id === id) return PROPERTIES[i];
@@ -4374,6 +4411,58 @@
     s.mission.progress += n || 1;
   }
 
+  /* ------------------------------------------------------------- agents
+     Four agents hold a board of six contracts. The board is fixed for a week,
+     then the offers change. A contract pays cash and XP scaled by its
+     difficulty and adds that difficulty's standing to the agent who gave it. */
+  function agentOf(s, id) {
+    if (!s.agents) s.agents = [];
+    for (var i = 0; i < s.agents.length; i++) if (s.agents[i].id === id) return s.agents[i];
+    return null;
+  }
+  function agentStanding(s, id) {
+    var a = agentOf(s, id);
+    return a ? (a.standing || 0) : 0;
+  }
+  function missionWeek(now) { return Math.floor((now || Date.now()) / MISSION_ROTATE); }
+  function contractCount(s, key) {
+    var p = s.player;
+    if (key === "courses") return p.courses.length;
+    if (key === "faction") return p.faction ? 1 : 0;
+    return (p.stats && p.stats[key]) || 0;
+  }
+  function ensureOffers(s) {
+    var week = missionWeek();
+    if (s.missionOffers && s.missionOffers.week === week) return s.missionOffers;
+    var list = [];
+    for (var i = 0; i < MISSION_OFFERS; i++) {
+      var agent = AGENTS[i % AGENTS.length];
+      var diff = DIFFICULTY[i % DIFFICULTY.length];
+      var base = MISSIONS[(week * MISSION_OFFERS + i * 3) % MISSIONS.length];
+      list.push({
+        id: "c" + week + "_" + i,
+        agentId: agent.id, agentName: agent.name,
+        diff: diff.id, diffName: diff.name,
+        missionId: base.id, name: base.name, desc: base.desc,
+        counter: base.counter, target: base.target,
+        cash: Math.round(base.cash * diff.mult),
+        xp: Math.round(base.xp * diff.mult),
+        standing: diff.standing,
+        // The easiest board is open to everybody; every other difficulty opens
+        // at the standing number Torn prints for it.
+        need: diff.id === "veryeasy" ? 0 : diff.standing,
+        taken: false
+      });
+    }
+    s.missionOffers = { week: week, list: list };
+    return s.missionOffers;
+  }
+  function offerById(s, id) {
+    var board = ensureOffers(s);
+    for (var i = 0; i < board.list.length; i++) if (board.list[i].id === id) return board.list[i];
+    return null;
+  }
+
   function checkLevel(s) {
     var levelled = 0;
     while (s.player.xp >= xpForLevel(s.player.level)) {
@@ -4507,6 +4596,7 @@
     if (!(p.jailUntil > now)) {
       while (p.costAcc >= 24 * HOUR && costDays < 8) { p.costAcc -= 24 * HOUR; costDays++; }
     }
+    if (s.contract) s.contract.progress = contractCount(s, s.contract.counter) - s.contract.base;
     if (costDays > 0) {
       var bill = livingCost(s) * costDays;
       var pool = p.cash + bankOf(s).balance;
@@ -4514,6 +4604,11 @@
       if (paid > 0) {
         bankTake(s, pool, paid);
         logEvent(s, "money", "Cost of living: " + fmt(paid) + " for rent, food and utilities.");
+      }
+      var up = Math.round((property(s).buy || 0) * UPKEEP_SHARE) * costDays;
+      if (up > 0 && p.cash >= up) {
+        p.cash -= up;
+        logEvent(s, "money", "Upkeep on " + property(s).name + ": " + fmt(up) + ".");
       }
     }
 
@@ -5194,6 +5289,14 @@
     if (typeof s.player.refillDay !== "number") s.player.refillDay = -1;
     if (typeof s.player.medicalCooldown !== "number") s.player.medicalCooldown = 0;
     if (!s.player.revivesOn || typeof s.player.revivesOn !== "object") s.player.revivesOn = {};
+    // Agent contracts: a board per week, a balance of credits, and the one
+    // contract the player is working on.
+    if (typeof s.player.credits !== "number") s.player.credits = 0;
+    if (!Array.isArray(s.agents) || !s.agents.length) {
+      s.agents = AGENTS.map(function (a) { return { id: a.id, name: a.name, standing: 0 }; });
+    }
+    if (s.contract === undefined) s.contract = null;
+    ensureOffers(s);
     // Revive used to sell a level for two points. A save that had climbed that
     // way keeps the level it earned and starts climbing the dearer ladder from
     // there, so nobody's work is taken back.
@@ -7058,6 +7161,42 @@
         level: reviveLevel(s), points: revivePoints(s), cooldown: s.player.reviveUntil };
     },
 
+    takeContract: function (s, a) {
+      var offer = offerById(s, a.id);
+      if (!offer) fail("That contract is no longer on the board.");
+      var agent = agentOf(s, offer.agentId);
+      if (!agent) fail("That agent has left the city.");
+      if (agentStanding(s, agent.id) < offer.need) {
+        fail("You need " + offer.need + " standing with " + agent.name + " for that contract.");
+      }
+      if (offer.taken) fail("You already took that contract.");
+      if (s.contract) fail("Finish the contract you are on first.");
+      offer.taken = true;
+      s.contract = {
+        id: offer.id, agentId: offer.agentId, name: offer.name, counter: offer.counter,
+        target: offer.target, base: contractCount(s, offer.counter), progress: 0,
+        cash: offer.cash, xp: offer.xp, standing: offer.standing
+      };
+      logEvent(s, "info", "Contract taken: " + offer.name + " for " + agent.name + ".");
+      return { contract: s.contract };
+    },
+
+    claimContract: function (s) {
+      var c = s.contract;
+      if (!c) fail("You have no contract.");
+      var done = contractCount(s, c.counter) - c.base;
+      if (done < c.target) fail("That contract is not finished.");
+      s.player.cash += c.cash;
+      s.player.xp += c.xp;
+      var agent = agentOf(s, c.agentId);
+      if (agent) agent.standing = (agent.standing || 0) + c.standing;
+      s.contract = null;
+      logEvent(s, "money", "Contract complete: " + c.name + " (+" + fmt(c.cash) + ", +" + c.xp + " XP, +" + c.standing + " standing).");
+      checkLevel(s);
+      checkAwards(s);
+      return {};
+    },
+
     claimMission: function (s) {
       var m = MISSIONS[s.mission.idx];
       if (!m) fail("Nothing left on the list.");
@@ -7080,10 +7219,11 @@
       var merit = null;
       for (var i = 0; i < MERITS.length; i++) if (MERITS[i].id === a.id) merit = MERITS[i];
       if (!merit) fail("Unknown merit.");
-      if (s.player.merits < 1) fail("You have no merits to spend.");
       var spent = meritSpent(s, merit.id);
       if (spent >= merit.max) fail("That merit is maxed.");
-      s.player.merits -= 1;
+      var cost = meritCost(spent + 1);
+      if (s.player.merits < cost) fail("That level costs " + cost + " merits.");
+      s.player.merits -= cost;
       s.player.meritSpent[merit.id] = spent + 1;
       logEvent(s, "good", "Merit spent: " + merit.name + " " + (spent + 1) + "/" + merit.max + ".");
       checkAwards(s);
