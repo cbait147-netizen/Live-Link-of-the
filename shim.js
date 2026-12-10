@@ -547,77 +547,33 @@
     return v;
   }
 
-  /* Fourteen counters across the districts, each selling out of the same ITEMS
-     table, so the names and the distribution are the only thing a shop adds.
-     An item can sit on more than one shelf; a bare buy takes the first one. */
-  var SHOPS = {
-    // Downtown
-    "Iron & Oak": ["knife", "bat", "jacket", "vest"],
-    "Blackline Arms": ["pistol", "smg", "rifle", "chainsaw", "riot", "exo"],
-    // The pharmacy and the clinic
-    "Night Pharmacy": ["speed", "fhc", "edrink", "smoke"],
-    "Medical": ["sfak", "fak", "morphine", "blood"],
-    // The black market
-    "Drugs": ["beer", "weed", "lsd", "speed"],
-    // The outlying districts
-    "Riverside Hardware": ["knife", "bat"],
-    "Dock Supply": ["jacket", "vest"],
-    "Southside Ammo": ["pistol"],
-    "Hilltop Outfitters": ["jacket", "vest", "exo"],
-    "Corner Store": ["beer", "edrink"],
-    "Clinic Row": ["sfak", "fak"],
-    "Harbour Chemist": ["morphine", "blood"],
-    "Backstreet Dealer": ["weed", "lsd"],
-    "Airport Kiosk": ["smoke", "fhc"]
-  };
-
-  /* Shops keep a shelf, not a bottomless crate. Every item has a cap and a
-     per-unit refill time, and stock builds up continuously while the clock
-     runs, so a shop is a rate limit on buying rather than a wall you bounce
-     off: run the shelf dry and the next unit is minutes away, not a day.
-     Buying drains the shelf it came from; the same item in another shop keeps
-     its own count. */
-  /* Where each counter stands. The shop screen reads these names, so a shop
-     is a place in the city, not an unlabelled row of goods. */
-  var SHOP_DISTRICTS = {
-    "Iron & Oak": "Downtown",
-    "Blackline Arms": "Downtown",
-    "Night Pharmacy": "Riverside",
-    "Medical": "Riverside",
-    "Drugs": "The Docks",
-    "Riverside Hardware": "Riverside",
-    "Dock Supply": "The Docks",
-    "Southside Ammo": "Southside",
-    "Hilltop Outfitters": "Hilltop",
-    "Corner Store": "Southside",
-    "Clinic Row": "Hilltop",
-    "Harbour Chemist": "The Docks",
-    "Backstreet Dealer": "Backstreets",
-    "Airport Kiosk": "Airport"
-  };
+  /* M9: systems/shops.js owns the fourteen counters, the district each one
+     stands in, and the shelf every family keeps. The shim reads that list and
+     keeps nothing of its own but this city's item table. */
+  RC.shops.source = ITEMS;
+  var SHOPS = {}, SHOP_DISTRICTS = {}, SHOP_STOCK = RC.shops.SHOP_STOCK;
+  (function () {
+    var list = RC.shops.SHOPS, i, s;
+    for (i = 0; i < list.length; i++) {
+      s = list[i];
+      SHOPS[s.name] = s.items;
+      SHOP_DISTRICTS[s.name] = s.district;
+    }
+  })();
   function shopCatalog() {
-    var out = [];
-    for (var name in SHOPS) {
-      if (!Object.prototype.hasOwnProperty.call(SHOPS, name)) continue;
-      var rows = SHOPS[name], items = [];
-      for (var i = 0; i < rows.length; i++) {
-        var it = ITEMS[rows[i]];
+    var list = RC.shops.SHOPS, out = [], i, j, s, it, items;
+    for (i = 0; i < list.length; i++) {
+      s = list[i];
+      items = [];
+      for (j = 0; j < s.items.length; j++) {
+        it = ITEMS[s.items[j]];
         if (!it) continue;
-        items.push({ id: rows[i], price: it.price, type: itemTypeOf(rows[i]).name });
+        items.push({ id: s.items[j], price: it.price, type: itemTypeOf(s.items[j]).name });
       }
-      out.push({ name: name, district: SHOP_DISTRICTS[name] || "City", items: items });
+      out.push({ name: s.name, district: s.district, items: items });
     }
     return out;
   }
-
-  var SHOP_STOCK = {
-    weapon: { cap: 3, ms: 45 * MIN },
-    armor: { cap: 3, ms: 30 * MIN },
-    medical: { cap: 15, ms: 5 * MIN },
-    drug: { cap: 10, ms: 10 * MIN },
-    booster: { cap: 8, ms: 8 * MIN },
-    collectible: { cap: 4, ms: 20 * MIN }
-  };
 
   /* M5: systems/gym.js owns the 33 rows and their gates; the shim is done
      holding a second copy of them. */
@@ -3220,7 +3176,7 @@
      market is, and no version of buy-low-dump-high at a counter pays. The full
      price only exists on the player market, where you can ask what you like and
      wait for a buyer, and that is where trading is supposed to pay. */
-  var PAWN_FLOOR = 0.5;   // the pawn buys at half the day's price
+  var PAWN_FLOOR = RC.shops.PAWN_FLOOR;   // the pawn buys at half the day's price
   function sellPrice(s, id) {
     var it = ITEMS[id];
     if (!it) return 0;
@@ -3229,20 +3185,17 @@
 
   /* Torn takes 5% of a player-to-player sale on the market. The cut is on your
      own listing only: an NPC listing was never going to become your cash. */
-  var MARKET_FEE = 0.05;
+  var MARKET_FEE = RC.shops.MARKET_FEE;
 
   function shopStockCfg(id) {
     var it = ITEMS[id];
-    return SHOP_STOCK[(it && it.cat) || "drug"] || SHOP_STOCK.drug;
+    return RC.shops.stockFor((it && it.cat) || "drug");
   }
 
   // Which shop's shelf an item comes off when the caller does not say.
   function shopOfItem(id) {
-    for (var name in SHOPS) {
-      if (!Object.prototype.hasOwnProperty.call(SHOPS, name)) continue;
-      if (SHOPS[name].indexOf(id) >= 0) return name;
-    }
-    return null;
+    var shop = RC.shops.shopOf(id);
+    return shop ? shop.name : null;
   }
 
   function shopShelf(s, shop, id) {

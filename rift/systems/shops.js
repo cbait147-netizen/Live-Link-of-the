@@ -4,8 +4,8 @@
  * market fee, the pawn price, and the bazaar.
  *
  * Owns:  SHOPS, SHOP_STOCK, MARKET_FEE, PAWN_FLOOR, BAZAAR_COST, BAZAAR_LIMIT,
- *        catalogFor, priceOf, shelfFor, restock, buy, sellToPawn, listOnMarket,
- *        processListings, and the buy/sell/pawn/list actions.
+ *        catalogFor, priceOf, sellPrice, shelfFor, restock, buy, sellToPawn,
+ *        listOnMarket, processListings, and the buy/sell/pawn/list actions.
  * Needs: RC.util, RC.items, RC.gear, RC.actions, RC.clock.
  * Exposes: RC.shops.
  *
@@ -38,48 +38,50 @@
   var WEAPON_PRICE_BASE = 120;
 
   /* Ours: a shelf holds a rate, not a wall. Every family has a cap and a refill
-     time per unit, and stock builds up while the clock runs. */
+     time per unit, and stock builds up while the clock runs. This city's item
+     table names the families weapon, armor, medical, drug, booster and
+     collectible, so those are the six rows. */
   var SHOP_STOCK = {
-    weapon:    { cap: 3,  ms: 45 * util.MIN },
-    armor:     { cap: 3,  ms: 30 * util.MIN },
-    medical:   { cap: 15, ms: 5 * util.MIN },
-    drug:      { cap: 10, ms: 10 * util.MIN },
-    energy:    { cap: 8,  ms: 8 * util.MIN },
-    alcohol:   { cap: 8,  ms: 8 * util.MIN },
-    candy:     { cap: 8,  ms: 8 * util.MIN }
+    weapon:      { cap: 3,  ms: 45 * util.MIN },
+    armor:       { cap: 3,  ms: 30 * util.MIN },
+    medical:     { cap: 15, ms: 5 * util.MIN },
+    drug:        { cap: 10, ms: 10 * util.MIN },
+    booster:     { cap: 8,  ms: 8 * util.MIN },
+    collectible: { cap: 4,  ms: 20 * util.MIN }
   };
 
-  /* Ours: the counters. `sell` is the rule that picks what a shop carries out
-     of the two catalogs, so a shop never lists an item that does not exist. */
+  /* Ours: the fourteen counters of this city, the district each one stands in,
+     and the items each one carries by this city's own ids. Torn publishes no
+     shop shelf, so the list is ours; the item figures stay in the catalogs. */
   var SHOPS = [
     { id: "ironoak",     name: "Iron & Oak",         district: "Downtown",    level: 1,
-      sell: { kind: "weapon", slots: ["melee"] } },
+      items: ["knife", "bat", "jacket", "vest"] },
     { id: "blackline",   name: "Blackline Arms",     district: "Downtown",    level: 5,
-      sell: { kind: "weapon", slots: ["primary", "secondary"] } },
+      items: ["pistol", "smg", "rifle", "chainsaw", "riot", "exo"] },
     { id: "nightpharm",  name: "Night Pharmacy",     district: "Riverside",   level: 1,
-      sell: { kind: "items", types: ["energy", "drug"] } },
+      items: ["speed", "fhc", "edrink", "smoke"] },
     { id: "medical",     name: "Medical",            district: "Riverside",   level: 1,
-      sell: { kind: "items", types: ["medical"] } },
+      items: ["sfak", "fak", "morphine", "blood"] },
     { id: "drugs",       name: "Drugs",              district: "The Docks",   level: 3,
-      sell: { kind: "items", types: ["drug", "alcohol"] } },
+      items: ["beer", "weed", "lsd", "speed"] },
     { id: "riversidehw", name: "Riverside Hardware", district: "Riverside",   level: 1,
-      sell: { kind: "weapon", slots: ["melee"] } },
+      items: ["knife", "bat"] },
     { id: "docksupply",  name: "Dock Supply",        district: "The Docks",   level: 2,
-      sell: { kind: "armor", slots: ["chest"] } },
+      items: ["jacket", "vest"] },
     { id: "southammo",   name: "Southside Ammo",     district: "Southside",   level: 4,
-      sell: { kind: "weapon", slots: ["secondary"] } },
+      items: ["pistol"] },
     { id: "hilltop",     name: "Hilltop Outfitters", district: "Hilltop",     level: 3,
-      sell: { kind: "armor", slots: ["chest", "helmet"] } },
+      items: ["jacket", "vest", "exo"] },
     { id: "corner",      name: "Corner Store",       district: "Southside",   level: 1,
-      sell: { kind: "items", types: ["energy", "candy", "alcohol"] } },
+      items: ["beer", "edrink"] },
     { id: "clinicrow",   name: "Clinic Row",         district: "Hilltop",     level: 1,
-      sell: { kind: "items", types: ["medical"] } },
+      items: ["sfak", "fak"] },
     { id: "harbour",     name: "Harbour Chemist",    district: "The Docks",   level: 2,
-      sell: { kind: "items", types: ["medical", "candy"] } },
+      items: ["morphine", "blood"] },
     { id: "backstreet",  name: "Backstreet Dealer",  district: "Backstreets", level: 3,
-      sell: { kind: "items", types: ["drug"] } },
+      items: ["weed", "lsd"] },
     { id: "airport",     name: "Airport Kiosk",      district: "Airport",     level: 1,
-      sell: { kind: "items", types: ["candy", "alcohol", "energy"] } }
+      items: ["smoke", "fhc"] }
   ];
 
   var BY_ID = {};
@@ -111,30 +113,36 @@
     return Math.max(50, Math.round(60 * Math.pow(mid, 1.6)));
   }
 
-  /* What a shop carries, read out of the catalogs, never typed twice. */
-  function catalogFor(shop) {
+  /* What a counter carries, read out of its own item list. `source` is the item
+     table to take names, families and prices from: the shim hands over this
+     city's table, so the shelf the player reads and the price the buy action
+     charges can never come from two different places. */
+  function catalogFor(shop, source) {
     var out = [], i, it;
     if (!shop) return out;
-    if (shop.sell.kind === "weapon") {
-      for (i = 0; i < RC.gear.WEAPONS.length; i++) {
-        it = RC.gear.WEAPONS[i];
-        if (shop.sell.slots.indexOf(it.slot) < 0) continue;
-        out.push({ id: it.id, name: it.name, type: "weapon", price: weaponPrice(it) });
-      }
-    } else if (shop.sell.kind === "armor") {
-      for (i = 0; i < RC.gear.ARMOR.length; i++) {
-        it = RC.gear.ARMOR[i];
-        if (shop.sell.slots.indexOf(it.slot) < 0) continue;
-        out.push({ id: it.id, name: it.name, type: "armor", price: armourPrice(it) });
-      }
-    } else {
-      for (i = 0; i < RC.items.ITEMS.length; i++) {
-        it = RC.items.ITEMS[i];
-        if (shop.sell.types.indexOf(it.type) < 0) continue;
-        out.push({ id: it.id, name: it.name, type: it.type, price: priceOf(it.id), marketCost: it.cost || 0 });
-      }
+    source = source || {};
+    for (i = 0; i < shop.items.length; i++) {
+      it = source[shop.items[i]];
+      if (!it) continue;
+      out.push({ id: shop.items[i], name: it.name, type: it.cat || it.type, price: it.price });
     }
     return out;
+  }
+
+  function shopByName(name) {
+    for (var i = 0; i < SHOPS.length; i++) if (SHOPS[i].name === name) return SHOPS[i];
+    return null;
+  }
+
+  function shopOf(itemId) {
+    for (var i = 0; i < SHOPS.length; i++) if (SHOPS[i].items.indexOf(itemId) >= 0) return SHOPS[i];
+    return null;
+  }
+
+  function stockFor(family) { return SHOP_STOCK[family] || SHOP_STOCK.drug; }
+
+  function sellPrice(itemId) {
+    return Math.max(1, Math.round(priceOf(itemId) * PAWN_FLOOR));
   }
 
   function priceOf(itemId) {
@@ -188,7 +196,7 @@
     for (key in SHOPS) {
       if (!Object.prototype.hasOwnProperty.call(SHOPS, key)) continue;
       shop = SHOPS[key];
-      var cat = catalogFor(shop), i;
+      var cat = catalogFor(shop, RC.shops.source), i;
       for (i = 0; i < cat.length; i++) {
         id = cat[i].id;
         if (s.shelves && s.shelves[shop.id] && s.shelves[shop.id][id]) {
@@ -204,7 +212,7 @@
     var shop = shopById(shopId);
     if (!shop) throw new util.Fail("There is no shop by that name.");
     if ((s.player.level || 1) < shop.level) throw new util.Fail("You are not known here yet.");
-    var cat = catalogFor(shop), found = null, i;
+    var cat = catalogFor(shop, RC.shops.source), found = null, i;
     for (i = 0; i < cat.length; i++) if (cat[i].id === itemId) found = cat[i];
     if (!found) throw new util.Fail("That shop does not carry that.");
     var row = shelfFor(s, shopId, itemId);
@@ -289,11 +297,17 @@
   RC.shops = {
     SHOPS: SHOPS,
     SHOP_STOCK: SHOP_STOCK,
+    /* Set by the shim to this city's item table ({ id: {name, cat, price} }). */
+    source: null,
     MARKET_FEE: MARKET_FEE,
     PAWN_FLOOR: PAWN_FLOOR,
     BAZAAR_COST: BAZAAR_COST,
     BAZAAR_LIMIT: BAZAAR_LIMIT,
     shopById: shopById,
+    shopByName: shopByName,
+    shopOf: shopOf,
+    stockFor: stockFor,
+    sellPrice: sellPrice,
     catalogFor: catalogFor,
     priceOf: priceOf,
     typeOf: typeOf,
