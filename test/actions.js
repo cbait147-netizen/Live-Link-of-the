@@ -920,7 +920,7 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   const offers = ptsApi.store.offers;
   offers.__test = { name: "Test Box", cost: 10, item: "beer", qty: 1 };
   p().points = 25;
-  p().deliveryKey = null;
+  p().deliveries = {};
   const beerQty = () => p().inventory.reduce((n, x) => n + (x.id === "beer" ? x.qty : 0), 0);
   const beer0 = beerQty();
   r = await act("storeBuy", { offerId: "__test", formId: 2 });
@@ -932,6 +932,22 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   r = await act("storeBuy", { offerId: "nope", formId: 0 });
   expect("an unknown offer is refused", !!r.error, r.error);
   delete offers.__test;
+
+  /* M10: RC.points owns the prices, the key and the reset ladder. */
+  const pts = w.RC.points;
+  expect("points.js holds Torn's three point prices",
+    pts.POINT_COST.refillEnergy === 30 && pts.POINT_COST.bazaar === 250 &&
+    pts.POINT_COST.racingLicense === 50,
+    [pts.POINT_COST.refillEnergy, pts.POINT_COST.bazaar, pts.POINT_COST.racingLicense].join("/"));
+  expect("the merit reset climbs 500, 750, 1000 then 500 a step to 5000",
+    pts.meritResetCost(0) === 500 && pts.meritResetCost(1) === 750 &&
+    pts.meritResetCost(2) === 1000 && pts.meritResetCost(3) === 1500 &&
+    pts.meritResetCost(20) === 5000,
+    [0, 1, 2, 3, 20].map((n) => pts.meritResetCost(n)).join(","));
+  const freshKey = "test:key:" + Date.now();
+  st().deliveries = {};
+  expect("one delivery key is spent once",
+    pts.deliveryKey(st(), freshKey) === true && pts.deliveryKey(st(), freshKey) === false);
 
   // Phase 5: Torn's bail, the prison gym, the doctor's cooldown and the revive
   // penalty.

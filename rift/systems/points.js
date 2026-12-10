@@ -67,11 +67,18 @@
     return Math.min(5000, cost);
   }
 
+  /* Ours: the ledger is the screen's history, so it keeps the direction of
+     every row and the last 500 of them. */
+  var POINTS_LOG_MAX = 500;
+  function logRow(s, n, dir, why) {
+    s.pointsLog = s.pointsLog || [];
+    s.pointsLog.push({ at: Date.now(), n: n, dir: dir, why: why || "" });
+    if (s.pointsLog.length > POINTS_LOG_MAX) s.pointsLog.splice(0, s.pointsLog.length - POINTS_LOG_MAX);
+  }
+
   function pointsAdd(s, n, why) {
     s.player.points = (s.player.points || 0) + n;
-    s.pointsLog = s.pointsLog || [];
-    s.pointsLog.push({ at: Date.now(), n: n, why: why || "" });
-    if (s.pointsLog.length > 200) s.pointsLog.shift();
+    logRow(s, n, "in", why);
     return s.player.points;
   }
 
@@ -89,8 +96,7 @@
     if (key && !deliveryKey(s, key)) throw new util.Fail("That has already been delivered.");
     if ((s.player.points || 0) < cost) throw new util.Fail("You do not have enough points.");
     s.player.points -= cost;
-    s.pointsLog = s.pointsLog || [];
-    s.pointsLog.push({ at: Date.now(), n: -cost, why: why || "" });
+    logRow(s, -cost, "out", why);
     return s.player.points;
   }
 

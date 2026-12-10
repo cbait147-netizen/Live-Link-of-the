@@ -5274,6 +5274,7 @@
     if (typeof s.player.points !== "number") s.player.points = 0;
     if (!s.pointsLog) s.pointsLog = [];
     if (s.deliveryKey === undefined) s.deliveryKey = null;
+    if (!s.deliveries || typeof s.deliveries !== "object") s.deliveries = {};
     if (typeof s.player.refillDay !== "number") s.player.refillDay = -1;
     if (typeof s.player.medicalCooldown !== "number") s.player.medicalCooldown = 0;
     if (!s.player.revivesOn || typeof s.player.revivesOn !== "object") s.player.revivesOn = {};
@@ -5908,10 +5909,11 @@
      the balance. */
   var POINT_PRICE_USD = null;      // closed by decision
   var POINT_MARKET_CAP = 100000;   // the highest ask for one point on the market
-  var REFILL_COST = 30;            // a full energy bar
+  // M10: systems/points.js owns every point price. Torn publishes these three.
+  var REFILL_COST = RC.points.POINT_COST.refillEnergy;   // a full energy bar
   var REFILL_PER_DAY = 1;
-  var BAZAAR_COST = 250;
-  var RACING_LICENSE = 50;
+  var BAZAAR_COST = RC.points.POINT_COST.bazaar;
+  var RACING_LICENSE = RC.points.POINT_COST.racingLicense;
   var STORE_FORMS = 5;             // product forms an offer can be shaped as
   var STORE_STEPS = 8;             // steps one purchase walks to delivery
   var POINTS_LOG_MAX = 500;
@@ -5962,23 +5964,19 @@
     if (!s.pointsLog) s.pointsLog = [];
     return s.pointsLog;
   }
+  /* M10: systems/points.js owns the balance and the ledger row. The shim keeps
+     the two shapes its actions read: the number added, and whether it paid. */
   function pointsAdd(s, n, source) {
     n = Math.max(0, Math.round(n || 0));
     if (!(n > 0)) return 0;
-    s.player.points = pointsOf(s) + n;
-    var log = pointsLogOf(s);
-    log.push({ at: Date.now(), n: n, dir: "in", why: source || "unknown" });
-    if (log.length > POINTS_LOG_MAX) log.splice(0, log.length - POINTS_LOG_MAX);
+    RC.points.pointsAdd(s, n, source || "unknown");
     return n;
   }
   function pointsSpend(s, n, sink) {
     n = Math.max(0, Math.round(n || 0));
     if (!(n > 0)) return false;
     if (pointsOf(s) < n) return false;
-    s.player.points = pointsOf(s) - n;
-    var log = pointsLogOf(s);
-    log.push({ at: Date.now(), n: -n, dir: "out", why: sink || "unknown" });
-    if (log.length > POINTS_LOG_MAX) log.splice(0, log.length - POINTS_LOG_MAX);
+    RC.points.pointsSpend(s, n, sink || "unknown");
     return true;
   }
 
@@ -5999,9 +5997,9 @@
       return fail("Points are not for sale yet.");
     }
     var key = "store:" + offerId + ":" + form;
-    if (s.deliveryKey === key) return fail("That order is already delivered.");
-    if (!pointsSpend(s, offer.cost, "store " + offerId)) return fail("Not enough points.");
-    s.deliveryKey = key;
+    if (pointsOf(s) < offer.cost) return fail("Not enough points.");
+    if (!RC.points.deliveryKey(s, key)) return fail("That order is already delivered.");
+    pointsSpend(s, offer.cost, "store " + offerId);
     storeDeliver(s, offer, form);
     logEvent(s, "good", "Store: " + offer.name + " delivered.");
     return { key: key };
