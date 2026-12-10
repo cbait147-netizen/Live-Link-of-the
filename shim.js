@@ -416,12 +416,28 @@
   function itemAccuracy(it) { return gearStat(it, "accuracy"); }
   function itemArmor(it) { return gearStat(it, "armor"); }
 
+  /* Fourteen counters across the districts, each selling out of the same ITEMS
+     table, so the names and the distribution are the only thing a shop adds.
+     An item can sit on more than one shelf; a bare buy takes the first one. */
   var SHOPS = {
+    // Downtown
     "Iron & Oak": ["knife", "bat", "jacket", "vest"],
     "Blackline Arms": ["pistol", "smg", "rifle", "chainsaw", "riot", "exo"],
+    // The pharmacy and the clinic
     "Night Pharmacy": ["speed", "fhc", "edrink", "smoke"],
+    "Medical": ["sfak", "fak", "morphine", "blood"],
+    // The black market
     "Drugs": ["beer", "weed", "lsd", "speed"],
-    "Medical": ["sfak", "fak", "morphine", "blood"]
+    // The outlying districts
+    "Riverside Hardware": ["knife", "bat"],
+    "Dock Supply": ["jacket", "vest"],
+    "Southside Ammo": ["pistol"],
+    "Hilltop Outfitters": ["jacket", "vest", "exo"],
+    "Corner Store": ["beer", "edrink"],
+    "Clinic Row": ["sfak", "fak"],
+    "Harbour Chemist": ["morphine", "blood"],
+    "Backstreet Dealer": ["weed", "lsd"],
+    "Airport Kiosk": ["smoke", "fhc"]
   };
 
   /* Shops keep a shelf, not a bottomless crate. Every item has a cap and a
@@ -3016,12 +3032,16 @@
      market is, and no version of buy-low-dump-high at a counter pays. The full
      price only exists on the player market, where you can ask what you like and
      wait for a buyer, and that is where trading is supposed to pay. */
-  var SELL_SHARE = 0.5;
+  var PAWN_FLOOR = 0.5;   // the pawn buys at half the day's price
   function sellPrice(s, id) {
     var it = ITEMS[id];
     if (!it) return 0;
-    return Math.max(1, Math.round(Math.min(itemPrice(s, id), it.price) * SELL_SHARE));
+    return Math.max(1, Math.round(Math.min(itemPrice(s, id), it.price) * PAWN_FLOOR));
   }
+
+  /* Torn takes 5% of a player-to-player sale on the market. The cut is on your
+     own listing only: an NPC listing was never going to become your cash. */
+  var MARKET_FEE = 0.05;
 
   function shopStockCfg(id) {
     var it = ITEMS[id];
@@ -4713,8 +4733,9 @@
       var chunk = l.qty > 8 ? irnd(3, 8) : l.qty;
       var gross = chunk * l.unitPrice;
       if (l.mine) {
-        s.player.cash += gross;
-        logEvent(s, "money", "Sold " + chunk + "x " + ITEMS[l.itemId].name + " at " + fmt(l.unitPrice) + " each for " + fmt(gross) + ".");
+        var fee = Math.round(gross * MARKET_FEE);
+        s.player.cash += gross - fee;
+        logEvent(s, "money", "Sold " + chunk + "x " + ITEMS[l.itemId].name + " at " + fmt(l.unitPrice) + " each for " + fmt(gross) + ", less " + fmt(fee) + " market fee (" + (MARKET_FEE * 100) + "%).");
       }
       trade(s, l.itemId, 1, chunk, l.mine ? 1 : 0.3);
       l.qty -= chunk;
