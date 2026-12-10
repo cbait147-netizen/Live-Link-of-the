@@ -5561,7 +5561,7 @@
     // footwork mostly does not.
     var pDex = p.battle.dexterity * (1 + gb.dexterity) * 0.65 * (1 + (fightMarks().me.dexterity || 0));
     var pDef = p.battle.defense * (1 + gb.defense);
-    if (Math.random() < fightHitChance(rival.stats.speed, pDex)) {
+    if (Math.random() < fightHitChance(rival.stats.speed, pDex, theirWeapon.accuracy)) {
       var t = fightDamage(rival.stats.strength, itemDamage(theirWeapon), pDef, itemArmor(armour),
         armourShare(s, "me"));
       fightLive.hp -= t.dmg;
@@ -5663,7 +5663,7 @@
     var t = fightDamage(rival.stats.strength, itemDamage(ITEMS[rival.weapon]), pDef,
       itemArmor(myArmour), armourShare(s, "me"));
     if (Math.random() < fightHitChance(rival.stats.speed * (1 + (marks.them.speed || 0)),
-        pDex * (1 + (marks.me.dexterity || 0)))) {
+        pDex * (1 + (marks.me.dexterity || 0)), (ITEMS[rival.weapon] || {}).accuracy)) {
       fightLive.hp -= t.dmg;
       if (t.mult >= 1.5) { fightLive.theirCritDmg = t.dmg; fightLive.theirCritSeq += 1; }
       out.lines.push(rival.name + " swings the " + rivalWeaponName(rival) + " into " + t.label +
