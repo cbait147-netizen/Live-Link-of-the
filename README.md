@@ -386,7 +386,7 @@ keep in step. Shops are a dump, not a market — they buy to resell, so
 `sellPrice()` pays **half of the item's base price**, and never more than half
 of what the shop is charging right now:
 
-    Math.round(min(itemPrice(s, id), ITEMS[id].price) * SELL_SHARE)   // 0.5
+    Math.round(min(itemPrice(s, id), ITEMS[id].price) * PAWN_FLOOR)   // 0.5
 
 That single cap is the whole anti-farming rule, and it holds from both sides.
 Buy anything at a counter and hand it straight back and you lose half, however

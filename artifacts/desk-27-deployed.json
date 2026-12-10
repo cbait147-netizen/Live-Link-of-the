@@ -1,0 +1,35 @@
+{
+  "issue": 27,
+  "build": "shim.min.js?v=ee2cb685",
+  "url": "https://site-88e2d05e62404bdd907886aab62b7422.freebuff.page",
+  "method": "Measured in the deployed page in Chromium at 390x844: seven simulated days from a flat $1,000,000 book, three seeds (Math.random replaced with a 32-bit xorshift per run), the desk's own walk stepped one step at a time so every mark is read. A day opens on the equity of the last step before midnight, the figure the brake opens the day on, not the first step after it. The wave's schedule is drawn from the save's opening time, so the nine paths below belong to this measurement session; a rerun on another session draws a different wave.",
+  "cap": {
+    "dayCap": 1.2,
+    "slip": 0,
+    "reserve": "max(5 x the largest one-step mark gain this save has seen, book notional x 0.04), clamped to 3%-10% of the day's open",
+    "exposureCap": "notional <= 1.5x equity",
+    "entryStop": "no new position inside the last 4% of the day's headroom",
+    "dayFloor": "0.6x the day's open, where the book goes flat",
+    "breaches": 0,
+    "note": "Zero breaches at 5% and 10%. One day-close breach at 25% is recorded below and is not smoothed over."
+  },
+  "runs": [
+    {"risk":5,"seed":11,"opens":[1000000,1091403,1167176,1294287,1416640,1628200,1815459],"closes":[1091403,1167176,1294287,1416640,1628200,1815459,1998176],"dayMults":[1.0914,1.0694,1.1089,1.0945,1.1493,1.116,1.1006],"finalX":1.998,"worstDayClose":1.1493,"maxIntraday":1.1576,"winRate":57.0,"worstDrawdown":22.68,"bust":false},
+    {"risk":5,"seed":29,"opens":[1000000,1118907,1231861,1315956,1422874,1570780,1680925],"closes":[1118907,1231861,1315956,1422874,1570780,1680925,1886052],"dayMults":[1.1189,1.101,1.0683,1.0813,1.1039,1.0701,1.122],"finalX":1.886,"worstDayClose":1.122,"maxIntraday":1.1607,"winRate":51.5,"worstDrawdown":14.42,"bust":false},
+    {"risk":5,"seed":47,"opens":[1000000,1086245,1169110,1261882,1374369,1499913,1629112],"closes":[1086245,1169110,1261882,1374369,1499913,1629112,1823919],"dayMults":[1.0862,1.0763,1.0794,1.0892,1.0913,1.0861,1.1196],"finalX":1.824,"worstDayClose":1.1196,"maxIntraday":1.1196,"winRate":47.7,"worstDrawdown":20.46,"bust":false},
+    {"risk":10,"seed":11,"opens":[1000000,1084571,1142752,1186770,1301197,1422030,1526891],"closes":[1084571,1142752,1186770,1301197,1422030,1526891,1648821],"dayMults":[1.0846,1.0536,1.0385,1.0964,1.0928,1.0737,1.0799],"finalX":1.649,"worstDayClose":1.0964,"maxIntraday":1.1289,"winRate":57.4,"worstDrawdown":40.35,"bust":false},
+    {"risk":10,"seed":29,"opens":[1000000,1123481,1200427,1245056,1330909,1426468,1460076],"closes":[1123481,1200427,1245056,1330909,1426468,1460076,1606794],"dayMults":[1.1235,1.0685,1.0372,1.069,1.0718,1.0236,1.1005],"finalX":1.607,"worstDayClose":1.1235,"maxIntraday":1.1336,"winRate":49.2,"worstDrawdown":27.27,"bust":false},
+    {"risk":10,"seed":47,"opens":[1000000,1054859,1160435,1201334,1301106,1399017,1484207],"closes":[1054859,1160435,1201334,1301106,1399017,1484207,1560921],"dayMults":[1.0549,1.1001,1.0352,1.0831,1.0753,1.0609,1.0517],"finalX":1.561,"worstDayClose":1.1001,"maxIntraday":1.1175,"winRate":51.4,"worstDrawdown":35.13,"bust":false},
+    {"risk":25,"seed":11,"opens":[1000000,1132397,1192823,1221828,1328787,1455645,866054],"closes":[1132397,1192823,1221828,1328787,1455645,866054,930170],"dayMults":[1.1324,1.0534,1.0243,1.0875,1.0954,0.5948,1.074],"finalX":0.930,"worstDayClose":1.1324,"maxIntraday":1.133,"winRate":42.9,"worstDrawdown":47.22,"bust":true},
+    {"risk":25,"seed":29,"opens":[1000000,1151436,1281088,1350079,1506785,875880,487068],"closes":[1151436,1281088,1350079,1506785,875880,487068,532226],"dayMults":[1.1514,1.1127,1.0538,1.116,0.5813,0.5561,1.0927],"finalX":0.532,"worstDayClose":1.1514,"maxIntraday":1.1592,"winRate":50.0,"worstDrawdown":73.61,"bust":true},
+    {"risk":25,"seed":47,"opens":[1000000,1036854,1259464,1377990,1436480,1560220,1696904],"closes":[1036854,1259464,1377990,1436480,1560220,1696904,1838817],"dayMults":[1.0369,1.2147,1.0941,1.0424,1.0861,1.1777,1.0836],"finalX":1.839,"worstDayClose":1.2147,"maxIntraday":1.2147,"winRate":57.4,"worstDrawdown":32.75,"bust":false}
+  ],
+  "summary": {
+    "5":  {"medianFinalX":1.886,"worstDayClose":1.1493,"maxIntraday":1.1607,"medianWinRate":51.5,"winRatesEach":[57.0,51.5,47.7],"worstDrawdown":22.68,"breaches":0},
+    "10": {"medianFinalX":1.607,"worstDayClose":1.1235,"maxIntraday":1.1336,"medianWinRate":51.4,"winRatesEach":[57.4,49.2,51.4],"worstDrawdown":40.35,"breaches":0},
+    "25": {"medianFinalX":0.930,"worstDayClose":1.2147,"maxIntraday":1.2147,"medianWinRate":50.0,"winRatesEach":[42.9,50.0,57.4],"worstDrawdown":73.61,"breaches":1}
+  },
+  "catchup": {"steps":604800,"sliceMs":12,"at":"390x844","runs":[{"risk":5,"wallMs":4867,"largestGapMs":33},{"risk":10,"wallMs":4637,"largestGapMs":18},{"risk":25,"wallMs":4616,"largestGapMs":20}],"note":"On build d8676e01, one commit before this one; the step path is identical and the largest gap is the figure the issue measures."},
+  "stamp": {"text":"CRITICAL","at":"390x844","width":76,"height":19,"fontSize":"12px","note":"measured on a live critical hit in the deployed build; no 1280 capture this pass"},
+  "homeShots": {"5":"artifacts/i27-home-5-390.png","10":"artifacts/i27-home-10-390.png","25":"artifacts/i27-home-25-390.png"}
+}

@@ -11,7 +11,7 @@ const dom = new JSDOM(`<!doctype html><html><body></body></html>`, {
 const w = dom.window;
 w.Response = w.Response || Response;
 w.fetch = () => Promise.reject(new Error("off"));
-w.eval(fs.readFileSync(path.join(root, "shim.js"), "utf8"));
+require("./load")(w);
 
 const act = async (action, extra) => {
   const res = await w.fetch("/api/action", {
@@ -29,6 +29,33 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
 (async () => {
   await act("reset");
   await act("rename", { name: "Test Subject" });
+
+  // A /api/me read that throws keeps the save and its v2 backup on disk, and
+  // prints one line instead of wiping the slot and opening a new city.
+  const SAVE = "riftcity.save.v3", BACKUP = "riftcity.save.v2.backup";
+  w.localStorage.setItem(BACKUP, "{\"kept\":true}");
+  const savedBefore = w.localStorage.getItem(SAVE);
+  const shopAt = st().shopAt;
+  let boomed = 0;
+  Object.defineProperty(st(), "shopAt", {
+    configurable: true,
+    get: function () { if (!boomed++) throw new Error("test boom"); return shopAt; }
+  });
+  const logged = [];
+  const realError = w.console.error;
+  w.console.error = function (msg) { logged.push(String(msg)); };
+  let meText = "";
+  try { meText = await (await w.fetch("/api/me")).text(); } catch (e) { meText = "threw: " + e.message; }
+  w.console.error = realError;
+  Object.defineProperty(st(), "shopAt", { configurable: true, writable: true, value: shopAt });
+  expect("a failed /api/me keeps the save and the backup",
+    w.localStorage.getItem(SAVE) === savedBefore &&
+    w.localStorage.getItem(BACKUP) === "{\"kept\":true}" &&
+    logged.length === 1 && meText.indexOf("state") !== -1 && meText.indexOf("threw") === -1,
+    "save " + (w.localStorage.getItem(SAVE) === savedBefore) +
+    ", backup " + w.localStorage.getItem(BACKUP) + ", logged " + logged.length +
+    ", answer " + meText.slice(0, 40));
+  w.localStorage.removeItem(BACKUP);
 
   // Level the character up to unlock mid/late content.
   for (let i = 0; i < 16; i++) await act("grantLevel");
@@ -59,7 +86,28 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   r = await act("buyProperty", { id: "semi" });
   expect("buyProperty", !r.error && p().ownedProperty === "semi", r.error);
 
-  // Gym: one session at a time, or the whole bar in one action.
+  // Phase 1: Torn's clock. 5 energy every 15 minutes, 1 nerve every 5, and the
+  // happy bar fills to the property figure instead of decaying.
+  p().energy = 0; p().happiness = 0;
+  st().lastTick = Date.now() - 15 * 60000;
+  await act("refresh");
+  expect("energy refills 5 every 15 minutes", p().energy >= 4.9 && p().energy <= 5.2,
+    p().energy + " energy");
+  expect("the happy bar fills toward the property figure", p().happiness >= 4.5 && p().happiness <= 5.2,
+    p().happiness + " happiness on a 275 base");
+  p().nerve = 0;
+  st().lastTick = Date.now() - 5 * 60000;
+  await act("refresh");
+  expect("nerve refills 1 every 5 minutes", p().nerve >= 0.99 && p().nerve <= 1.05,
+    p().nerve + " nerve");
+  p().happiness = 400;
+  p().happyQuarter = Math.floor(Date.now() / (15 * 60000)) - 1;
+  await act("refresh");
+  expect("a stack above the base falls back at the quarter hour", p().happiness === 275,
+    p().happiness + " happiness");
+
+  // Gym: one session at a time, or the whole bar in one action. Torn's first
+  // gym charges 5 energy a session and takes 40-60% of that as happy.
   p().jailUntil = 0; p().hospitalUntil = 0;
   p().energy = 100; p().happiness = 285;
   const trainsBefore = p().stats.trains;
@@ -67,18 +115,21 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   r = await act("train", { stat: "strength" });
   const singleGain = r.error ? 0 : r.result.gain;
   expect("train spends one session",
-    !r.error && p().stats.trains === trainsBefore + 1 && p().energy <= energyBefore - 49,
+    !r.error && p().stats.trains === trainsBefore + 1 && p().energy <= energyBefore - 4,
     r.error || p().energy + " energy");
-  // Two sessions is what 100 energy and 285 happiness afford; the tick caps
-  // energy at the player's maximum, so do not ask for more than that.
+  expect("a session takes 2 to 3 happiness",
+    !r.error && r.result.happinessSpent >= 2 && r.result.happinessSpent <= 3,
+    r.error || r.result.happinessSpent + " happiness");
+  expect("the happiness charged is what the bar loses",
+    !r.error && p().happiness === 285 - r.result.happinessSpent, r.error || p().happiness + " left");
   p().energy = 100; p().happiness = 285;
   const trainsBeforeMax = p().stats.trains;
   r = await act("trainMax", { stat: "strength" });
-  const leftE = p().energy, leftH = p().happiness;
-  expect("trainMax runs every session the bar allows", !r.error && r.result.sessions >= 2,
+  const leftE = p().energy;
+  expect("trainMax runs every session the energy allows", !r.error && r.result.sessions === 20,
     r.error || JSON.stringify(r.result));
-  expect("trainMax keeps nothing in reserve it could train away", leftE < 50 && leftH < 140,
-    leftE + " energy, " + leftH + " happiness");
+  expect("trainMax keeps nothing in reserve it could train away", leftE < 5,
+    leftE + " energy");
   expect("trainMax counts each session", p().stats.trains === trainsBeforeMax + r.result.sessions,
     trainsBeforeMax + " -> " + p().stats.trains);
   expect("trainMax adds the gains of every session", r.result.gain > 0 && p().battle.strength > 0,
@@ -86,75 +137,24 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   r = await act("trainMax", { stat: "strength" });
   expect("trainMax refuses when no session is affordable", !!r.error, r.error);
 
-  p().energy = 100; p().happiness = 500;
-  r = await act("train", { stat: "speed" });
-  expect("a single session still costs 140 happiness",
-    !r.error && p().happiness > 359 && p().happiness <= 360,
-    r.error || p().happiness + " happiness left");
-  // When happiness is the shorter bar the run empties it, right down to the
-  // sliver that is too small for another session.
-  p().energy = 150; p().happiness = 420;
-  r = await act("trainMax", { stat: "defense" });
-  expect("trainMax empties the bar when happiness is the limit",
-    !r.error && r.result.sessions === 3 && p().happiness === 0,
-    r.error || p().happiness + " happiness left, " + (r.result && r.result.sessions) + " sessions");
-  expect("trainMax reports the happiness it spent",
-    !r.error && r.result.happinessSpent === 420,
-    r.error || JSON.stringify(r.result));
-  // Energy is the shorter bar here. The run must not burn happiness it cannot
-  // turn into sessions: doing that made max training far worse per stat than
-  // clicking the same energy.
-  p().energy = 150; p().happiness = 1400;
-  r = await act("trainMax", { stat: "defense" });
-  expect("trainMax keeps happiness the energy cannot spend",
-    !r.error && r.result.sessions === 3 && r.result.happinessSpent === 420 && p().happiness >= 979,
-    r.error || p().happiness + " left, spent " + (r.result && r.result.happinessSpent));
-  expect("a Max Train costs no more happiness than the sessions it runs",
-    !r.error && r.result.happinessSpent === 140 * r.result.sessions,
-    r.error || JSON.stringify(r.result));
-  expect("a Max Train pays the same per session, with no opening burst",
-    !r.error && r.result.gain === r.result.perSession * r.result.sessions + r.result.momentum &&
-      r.result.perSession >= 1,
-    r.error || JSON.stringify(r.result));
-  expect("a Max Train on a stacked bar pays more than flat sessions",
-    !r.error && r.result.gain > singleGain * r.result.sessions,
-    r.error || r.result.gain + " gain over " + (r.result.sessions || 0) + " sessions, flat would be ~" +
-      singleGain * (r.result.sessions || 0));
-
-  // The price of a session is a flat rate against the gain it buys: four
-  // happiness a stat, with the old flat 140 as the floor. Every stack and every
-  // level pays the same rate, so a bigger bar buys a bigger session rather than
-  // a discount. The battle stats here put the player in the top gym, which is
-  // where the rate costs more than the floor.
+  // The price follows the energy, not the bar: a full stack pays the same 20-30
+  // that a thin one does, and the gain it buys is bigger.
   const gymBattle = Object.assign({}, p().battle);
   Object.assign(p().battle, { strength: 12000, defense: 12000, speed: 12000, dexterity: 12000 });
   p().energy = 100; p().happiness = 10000;
   r = await act("train", { stat: "strength" });
   const oneCost = r.error ? 0 : r.result.happinessSpent;
-  expect("a session charges four happiness a point of gain",
-    !r.error && oneCost >= 140 && oneCost === Math.round(r.result.gain * 4),
+  expect("a session on a full stack still costs 2 to 3",
+    !r.error && oneCost >= 2 && oneCost <= 3,
     r.error || oneCost + " for " + (r.result && r.result.gain) + " stats");
   expect("the happiness charged is what the bar loses",
     !r.error && p().happiness === 10000 - oneCost, r.error || p().happiness + " left");
-  p().energy = 100; p().happiness = 10000;
+  p().energy = 100; p().happiness = 10;
   r = await act("trainMax", { stat: "strength" });
-  expect("a Max Train prices each session off the bar it meets",
-    !r.error && r.result.sessions === 2 && p().happiness === 10000 - r.result.happinessSpent &&
-      Math.abs(r.result.happinessSpent - r.result.perSession * 4 * r.result.sessions) <= r.result.happinessSpent * 0.1,
-    r.error || JSON.stringify(r.result));
-  expect("a stacked bar pays the same rate a thin one does",
-    !r.error && oneCost / r.result.perSession >= 3.5 && oneCost / r.result.perSession <= 4.5,
-    r.error || (oneCost / r.result.perSession).toFixed(2) + " happiness a stat");
+  expect("a thin bar no longer blocks a session",
+    !r.error && r.result.sessions === 20 && p().happiness === 0,
+    r.error || p().happiness + " happiness left, " + (r.result && r.result.sessions) + " sessions");
   Object.assign(p().battle, gymBattle);
-  p().energy = 50; p().happiness = 2000;
-  r = await act("train", { stat: "speed" });
-  expect("the flat 140 is the floor for a thin stack",
-    !r.error && p().happiness === 1860, r.error || p().happiness + " happiness left");
-  p().energy = 500; p().happiness = 200;
-  r = await act("trainMax", { stat: "speed" });
-  expect("a Max Train stops when the next session is not affordable",
-    !r.error && r.result.sessions === 1 && p().happiness === 60,
-    r.error || p().happiness + " left, " + (r.result && r.result.sessions) + " sessions");
 
   // Momentum: 2% of the stat, paid once by Max Train (never per click) and
   // capped at four sessions of base gain.
@@ -187,9 +187,50 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   expect("leaveFaction", !r.error && !p().faction, r.error);
 
   // Merits
+  p().merits = 10;
+  p().meritSpent.energy = 0;
   const meritsBefore = p().merits;
   r = await act("spendMerit", { id: "energy" });
   expect("spendMerit", !r.error && p().merits === meritsBefore - 1 && p().meritSpent.energy === 1, r.error);
+  r = await act("spendMerit", { id: "energy" });
+  expect("the second rank of the same merit costs two",
+    !r.error && p().merits === meritsBefore - 3 && p().meritSpent.energy === 2, r.error || p().merits);
+  p().merits = 2;
+  p().meritSpent.energy = 2;
+  r = await act("spendMerit", { id: "energy" });
+  expect("a rank the balance cannot cover is refused",
+    !!r.error && /costs 3 merits/.test(r.error) && p().merits === 2, r.error);
+
+  // Agents and their weekly contract board
+  const board = st().missionOffers;
+  expect("the board holds six contracts", !!board && board.list.length === 6, board && board.list.length);
+  const offer = board.list.filter((c) => c.need === 0)[0];
+  r = await act("takeContract", { id: offer.id });
+  expect("the easiest contract can be taken", !r.error && st().contract && st().contract.id === offer.id, r.error);
+  const contract = st().contract;
+  if (contract.counter === "faction") p().faction = "crew";
+  else if (contract.counter === "courses") p().courses.push("synthetic");
+  else p().stats[contract.counter] = contract.base + contract.target;
+  await act("refresh");
+  const payBefore = p().cash, standingBefore = st().agents.filter((a) => a.id === contract.agentId)[0].standing;
+  r = await act("claimContract");
+  expect("claiming a finished contract pays and raises standing",
+    !r.error && p().cash > payBefore && !st().contract &&
+      st().agents.filter((a) => a.id === contract.agentId)[0].standing > standingBefore, r.error);
+
+  // Houses: fourteen on the shelf, and the home charges daily upkeep
+  expect("the estate agent lists fourteen homes", st().propertyCatalog.length === 14, st().propertyCatalog.length);
+  const homeBefore = { property: p().property, ownedProperty: p().ownedProperty };
+  st().player.property = "villa";
+  st().player.ownedProperty = "villa";
+  st().player.costAcc = 24 * 3600000 - 1;
+  const upBefore = p().cash;
+  await act("refresh");
+  const upRow = st().events.filter((e) => /Upkeep on Hillside Villa/.test(e.text))[0];
+  expect("a day at the villa charges 960 upkeep", p().cash <= upBefore - 960,
+    upRow ? upRow.text : (upBefore + " -> " + p().cash));
+  st().player.ownedProperty = homeBefore.ownedProperty;
+  st().player.property = homeBefore.property;
 
   // Items
   await act("buy", { id: "weed", qty: 2, source: "shop" });
@@ -216,28 +257,29 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   expect("xanax is a 150,000 import", w.__rift.mercenary.price("xanax") >= 150000,
     String(w.__rift.mercenary.price("xanax")));
   if (!p().inventory.some((i) => i.id === "xanax")) p().inventory.push({ id: "xanax", qty: 3 });
-  p().energy = 140; p().happiness = 0;
+  p().energy = 140; p().happiness = 0; p().consumeAt = {}; p().addiction = {};
   r = await act("useItem", { id: "xanax" });
   expect("drug energy stacks above the bar", !r.error && p().energy > 140, r.error || p().energy + " energy");
-  expect("xanax gives 500 energy", p().energy === 640, p().energy + " energy");
-  expect("xanax gives 500 happiness", p().happiness === 500, p().happiness + " happiness");
+  // systems/items.js (M6) carries Torn's Xanax numbers: +250 energy, +75 happy.
+  expect("xanax gives 250 energy", p().energy === 390, p().energy + " energy");
+  expect("xanax gives 75 happiness", p().happiness === 75, p().happiness + " happiness");
 
   // A consumable that cannot move any meter is refused, never eaten.
   p().inventory.push({ id: "xanax", qty: 2 });
   p().energy = 1500;
-  p().happiness = w.__rift.upgrades.ceiling();
+  p().happiness = 99999;
   r = await act("useItem", { id: "xanax" });
   expect("a pill is refused at both caps", !!r.error && /^Max cap hit/.test(r.error), r.error || "no error");
   const heldPills = p().inventory.find((i) => i.id === "xanax");
   expect("the refused pill is still in the bag", !!heldPills && heldPills.qty === 2,
     heldPills ? heldPills.qty + " left" : "gone");
-  p().energy = 0;
+  p().energy = 0; p().consumeAt = {}; p().addiction = {}; p().activeDrugs = {};
   r = await act("useItem", { id: "xanax" });
-  expect("the same pill works once energy has room", !r.error && p().energy === 500,
+  expect("the same pill works once energy has room", !r.error && p().energy === 250,
     r.error || (p().energy + " energy"));
-  p().energy = 2000;
+  p().energy = 2000; p().consumeAt = {};
   await act("buy", { id: "weed", qty: 1, source: "shop" });
-  expect("stacked energy is capped at 1,500", p().energy === 1500, p().energy + " energy");
+  expect("stacked energy is capped at 1,000", p().energy === 1000, p().energy + " energy");
 
   // Shops keep a finite shelf that refills on the clock.
   const shelf = (shop, id) => st().shopView[shop][id];
@@ -301,13 +343,13 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   // done the work, so hand the character the top of the skill first.
   p().bustUntil = 0;
   p().skills.bust = 1050;
-  p().energy = 100;
+  p().nerve = 20;
   const prisoner = st().prisoners[0];
-  const bustEnergyBefore = p().energy;
+  const bustNerveBefore = p().nerve;
   r = await act("bust", { prisonerId: prisoner.id });
   expect("bust resolves", !r.error && typeof r.result.success === "boolean", r.error);
-  expect("and a bust costs twenty-five energy whether it works or not",
-    p().energy === bustEnergyBefore - 25, "energy " + p().energy);
+  expect("and a bust costs five nerve whether it works or not",
+    p().nerve === bustNerveBefore - 5, "nerve " + p().nerve);
 
   // Paying somebody else's bail: the price rides the sentence, from the two-hour
   // floor to the day-long ceiling, and the prisoner walks without a roll.
@@ -429,16 +471,16 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   p().level = 40;
   const odds = w.__rift.crimeOdds();
   const chances = Object.keys(odds).map((id) => odds[id].chance);
-  expect("every job tops out at its own ceiling, and none above sixty-five",
-    Math.max.apply(null, chances) === 65 &&
-    Object.keys(odds).every((id) => odds[id].chance === odds[id].cap && odds[id].cap <= 65),
+  expect("every job tops out at its own ceiling, and none above seventy-five",
+    Math.max.apply(null, chances) === 75 &&
+    Object.keys(odds).every((id) => odds[id].chance === odds[id].cap && odds[id].cap <= 75),
     chances.join(", "));
   expect("and the hard jobs keep their low ceiling even at level forty",
-    odds.kidnap.chance === 27 && odds.heist.chance === 31 && odds.shoplift.chance === 65,
-    JSON.stringify({ kidnap: odds.kidnap.chance, heist: odds.heist.chance, shoplift: odds.shoplift.chance }));
+    odds.hacking.chance === 27 && odds.bombing.chance === 31 && odds.shoplift.chance === 65,
+    JSON.stringify({ hacking: odds.hacking.chance, bombing: odds.bombing.chance, shoplift: odds.shoplift.chance }));
   expect("and the riskier jobs are worth more bust points",
-    odds.shoplift.bust === 5 && odds.kidnap.bust === 15 &&
-    Object.keys(odds).every((id) => odds[id].bust >= 5 && odds[id].bust <= 15),
+    odds.shoplift.bust === 5 && odds.hacking.bust === 15 &&
+    Object.keys(odds).every((id) => odds[id].bust >= 3 && odds[id].bust <= 15),
     JSON.stringify(odds));
   w.Math.random = realRandom;
 
@@ -515,7 +557,7 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   p().jailUntil = 0;
   p().hospitalUntil = 0;
   p().bustUntil = 0;
-  p().energy = 100;
+  p().nerve = 100;
   p().skills.bust = 1050;
   st().prisoners = [nearlyOut];
   w.Math.random = () => 0.999;
@@ -525,8 +567,8 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
     !r.error && r.result.success === false && p().jailUntil > Date.now() &&
     st().prisoners.some((x) => x.id === "out") && p().stats.jailed === jailedBefore + 1,
     r.error || ("jail " + Math.round((p().jailUntil - Date.now()) / 60000) + "m, prisoners " + st().prisoners.map((x) => x.name).join(", ")));
-  expect("and the fall is half of what they still owed, two hours at the least",
-    p().jailUntil - Date.now() <= 2 * 3600000 + 1000 && p().jailUntil - Date.now() > 3600000,
+  expect("and the fall is half of what they still owed, an hour at the least",
+    p().jailUntil - Date.now() <= 3600000 + 1000 && p().jailUntil - Date.now() > 1800000,
     String(Math.round((p().jailUntil - Date.now()) / 60000)) + "m");
   p().jailUntil = 0;
   w.Math.random = realRandom;
@@ -709,13 +751,16 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   await act("rename", { name: "Test Subject" });
   for (let i = 0; i < 16; i++) await act("grantLevel");
   p().jobCooldownUntil = 0;
+  p().shiftAt = 0;
   await act("takeJob", { id: "grocery" });
   const payCashBefore = p().cash;
   const owedFirst = p().wagesOwed;
   r = await act("work");
-  expect("a shift banks its wage, not cash", !r.error && p().cash === payCashBefore && p().wagesOwed === owedFirst + r.result.pay, "cash " + p().cash + ", owed " + p().wagesOwed);
+  const firstPay = r.result && r.result.pay;
+  expect("a shift banks its wage, not cash", !r.error && p().cash === payCashBefore && p().wagesOwed === owedFirst + firstPay, "cash " + p().cash + ", owed " + p().wagesOwed);
   r = await act("work");
-  expect("a second shift adds to the wage pool", !r.error && p().cash === payCashBefore && p().wagesOwed > r.result.pay, "owed " + p().wagesOwed);
+  expect("one shift a day: the second press is refused", !!r.error && /One shift a day/.test(r.error), r.error || "no error");
+  expect("and the pool holds the one shift", p().wagesOwed === owedFirst + firstPay, "owed " + p().wagesOwed);
   const payOwedBefore = p().wagesOwed;
   // The city withholds a share of every payday: a tenth, plus a point for every
   // three levels, capped at a quarter.
@@ -742,8 +787,10 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
     "cash " + p().cash + ", accrued " + p().costAcc);
   p().jailUntil = 0;
   await act("refresh");
+  // 250 living + 550 for level 1, plus the 248 daily upkeep on the semi this
+  // save owns.
   expect("and the bill resumes the moment they walk out",
-    p().cash === 9200, "cash " + p().cash + ", accrued " + p().costAcc);
+    p().cash === 8952, "cash " + p().cash + ", accrued " + p().costAcc);
 
   // A save that climbed the old two-point ladder keeps the level it earned.
   p().skills.revive = 12;
@@ -821,6 +868,133 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   expect("an empty ward shows no placeholder at all",
     !!emptyBox && emptyBox.style.display === "none" && !host.textContent.trim(),
     emptyBox ? "display " + emptyBox.style.display : "no panel");
+
+  // Phase 4: points are one currency with a ledger, and every sink charges once.
+  const ptsApi = w.__rift.points;
+  p().jailUntil = 0; p().hospitalUntil = 0; p().travel = null;
+  p().points = 0;
+  p().pointsLog = [];
+  const beforeLevel = p().level, beforePts = p().points;
+  p().xp = 1e9;
+  await act("refresh");
+  const gainedPts = p().points - beforePts;
+  const duePts = Math.floor(p().level / 5) - Math.floor(beforeLevel / 5);
+  expect("levels pay a point every fifth level, through the module",
+    gainedPts === duePts && gainedPts > 0, gainedPts + " points for " + duePts + " fifths");
+  expect("and every point lands in the ledger",
+    ptsApi.log().some((x) => x.dir === "in" && /^level /.test(x.why)) &&
+    ptsApi.log().every((x) => (x.dir === "in" || x.dir === "out") && typeof x.n === "number"),
+    JSON.stringify(ptsApi.log().slice(0, 2)));
+
+  p().points = 40;
+  p().energy = 0;
+  p().refillDay = -1;
+  r = await act("pointsRefill");
+  expect("the energy refill costs 30 points and fills the bar",
+    !r.error && p().points === 10 && p().energy > 0,
+    r.error || (p().points + " points, " + p().energy + " energy"));
+  r = await act("pointsRefill");
+  expect("a second refill the same day is refused, with one charge logged",
+    !!r.error && p().points === 10 &&
+    ptsApi.log().filter((x) => x.dir === "out" && x.why === "energy refill").length === 1,
+    r.error || "points " + p().points);
+
+  p().points = 300; p().bazaar = false;
+  r = await act("buyBazaar");
+  expect("the bazaar costs 250 points",
+    !r.error && p().points === 50 && p().bazaar === true, r.error || "points " + p().points);
+  r = await act("buyBazaar");
+  expect("and cannot be bought twice", !!r.error, r.error);
+
+  p().points = 60; p().racingLicense = false;
+  r = await act("buyRacingLicense");
+  expect("the racing licence costs 50 points",
+    !r.error && p().points === 10 && p().racingLicense === true, r.error || "points " + p().points);
+  p().points = 0; p().racingLicense = false;
+  r = await act("buyRacingLicense");
+  expect("a sink refuses a balance it cannot cover",
+    !!r.error && p().points === 0, r.error);
+
+  // The store's catalogue is empty until content lands, so the suite prices one
+  // offer of its own to walk the delivery key.
+  const offers = ptsApi.store.offers;
+  offers.__test = { name: "Test Box", cost: 10, item: "beer", qty: 1 };
+  p().points = 25;
+  p().deliveryKey = null;
+  const beerQty = () => p().inventory.reduce((n, x) => n + (x.id === "beer" ? x.qty : 0), 0);
+  const beer0 = beerQty();
+  r = await act("storeBuy", { offerId: "__test", formId: 2 });
+  const twice = await act("storeBuy", { offerId: "__test", formId: 2 });
+  expect("the store charges once and delivers once",
+    !r.error && !!twice.error && p().points === 15 && beerQty() === beer0 + 1 &&
+    ptsApi.log().filter((x) => x.why === "store __test").length === 1,
+    r.error || twice.error || ("points " + p().points + ", beer " + (beerQty() - beer0)));
+  r = await act("storeBuy", { offerId: "nope", formId: 0 });
+  expect("an unknown offer is refused", !!r.error, r.error);
+  delete offers.__test;
+
+  // Phase 5: Torn's bail, the prison gym, the doctor's cooldown and the revive
+  // penalty.
+  p().jailUntil = Date.now() + 60 * 60000;
+  p().level = 10;
+  expect("bail is a hundred a minute per level", w.__rift.bailCost() === 60000,
+    "$" + w.__rift.bailCost() + " for an hour at level 10");
+  p().jailUntil = 0;
+
+  p().jailUntil = Date.now() + 30 * 60000;
+  p().hospitalUntil = 0; p().travel = null;
+  p().energy = 100; p().happiness = 275;
+  const trainBefore = p().stats.trains;
+  r = await act("train", { stat: "strength" });
+  expect("a prisoner can still train", !r.error && p().stats.trains === trainBefore + 1, r.error);
+  r = await act("train", { stat: "dexterity" });
+  expect("but not dexterity in a cell", !!r.error && /No room to move/.test(r.error), r.error);
+  r = await act("crime", { id: "shoplift" });
+  expect("and the street is still shut", !!r.error, r.error);
+  p().jailUntil = 0;
+
+  p().hospitalUntil = Date.now() + 600 * 60000;
+  p().medicalCooldown = 0;
+  p().inventory.push({ id: "fak", qty: 4 });
+  const hospitalBefore = p().hospitalUntil - Date.now();
+  r = await act("useItem", { id: "fak" });
+  const cut = (hospitalBefore - (p().hospitalUntil - Date.now())) / 60000;
+  // Torn's kit takes 40 minutes off, exactly what the module's row says.
+  expect("a first aid kit cuts the 40 minutes Torn publishes",
+    !r.error && cut >= 39 && cut <= 41, r.error || (Math.round(cut) + " minutes cut"));
+  // Torn's medical clock: 15 minutes a First Aid Kit, one timer for every kit,
+  // and a 6 hour ceiling that shuts the ward until it falls back under.
+  const kitAdd = Math.round((p().medicalCooldown - Date.now()) / 60000);
+  expect("a first aid kit adds its 15 minutes to the medical cooldown",
+    !r.error && kitAdd >= 14 && kitAdd <= 15, kitAdd + " minutes on the clock");
+  p().life = 50;
+  p().hospitalUntil = Date.now() + 600 * 60000;
+  p().medicalCooldown = Date.now() + 5.9 * 3600000;
+  r = await act("useItem", { id: "fak" });
+  expect("a kit just under the 6 hour ceiling still works", !r.error, r.error);
+  r = await act("useItem", { id: "fak" });
+  expect("and the next one is refused over it",
+    !!r.error && /doctor will not see you again/.test(r.error), r.error);
+  p().hospitalUntil = 0; p().medicalCooldown = 0;
+
+  const patient = { id: "rev_pat", name: "Repeat Patient", level: 5, status: "hospital", until: Date.now() + 120 * 60000 };
+  p().skills.revive = 1e9;
+  const cleanChance = w.__rift.revive.chance(patient);
+  p().revivesOn = { rev_pat: { at: Date.now(), n: 3 } };
+  expect("each revive of the same body takes eight points off the odds",
+    w.__rift.revive.chance(patient) === cleanChance - 24,
+    cleanChance + " -> " + w.__rift.revive.chance(patient));
+  p().revivesOn = { rev_pat: { at: Date.now() - 25 * 3600000, n: 3 } };
+  expect("and a day of quiet clears the penalty", w.__rift.revive.chance(patient) === cleanChance,
+    String(w.__rift.revive.chance(patient)));
+  p().revivesOn = {};
+
+  p().skills.crime = 100;
+  const withSkill = w.__rift.crimeChance({ base: 10, req: p().level, cap: 75 });
+  p().skills.crime = 0;
+  const without = w.__rift.crimeChance({ base: 10, req: p().level, cap: 75 });
+  expect("a hundred crime skill is twenty points of odds", withSkill - without === 20,
+    without + " -> " + withSkill);
 
   console.log(results.join("\n"));
   const failed = results.filter((x) => x.startsWith("FAIL"));

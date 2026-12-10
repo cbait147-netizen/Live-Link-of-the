@@ -1,0 +1,36 @@
+{
+  "issue": "26 (added after live verification), item 1 and 2",
+  "what": "Measured boxes for the CRITICAL stamp and every element it must clear, on a real critical hit, at 390x844",
+  "fight": {
+    "opponent": "Mara Prieto",
+    "rows": [
+      "You square up with Mara Prieto.",
+      "You swing the Singularity Cutter into the head for 180 (critical).",
+      "Mara Prieto swings the Baseball Bat into the head for 27 (critical)."
+    ]
+  },
+  "stamp": {
+    "text": "CRITICAL",
+    "fontSize": "12px",
+    "textWidth": 68,
+    "box": { "x": 26, "y": 175, "w": 76, "h": 19 },
+    "previous": "21.4 x 6.0 px when drawn inside the 200-unit SVG viewBox"
+  },
+  "clears": {
+    "caption": { "box": { "x": 23, "y": 344, "w": 82, "h": 13 }, "overlaps": false },
+    "weaponRows": { "box": { "x": 112, "y": 171, "w": 246, "h": 191 }, "overlaps": false },
+    "panelHeading": { "box": { "x": 11, "y": 80, "w": 358, "h": 80 }, "overlaps": false },
+    "healthBar": { "box": { "x": 18, "y": 110, "w": 344, "h": 24 }, "overlaps": false },
+    "opponentName": { "box": { "x": 8, "y": 41, "w": 152, "h": 18 }, "overlaps": false },
+    "fightHeader": { "box": { "x": 0, "y": 0, "w": 380, "h": 69 }, "overlaps": false }
+  },
+  "targetSideStamp": { "box": { "x": 26, "y": 765, "w": 76, "h": 19 }, "overlaps": false },
+  "opponentNameContrast": {
+    "text": "Mara Prieto",
+    "color": "rgb(232, 178, 106) = #e8b26a",
+    "background": "rgb(14, 16, 21) = #0e1015",
+    "ratio": 9.97,
+    "before": "#755718 on #0e1015 = 2.84:1 (--accent-2)"
+  },
+  "laneButton": { "box": { "x": 112, "y": 171, "w": 246, "h": 44 }, "note": ">= 44px hit area" }
+}

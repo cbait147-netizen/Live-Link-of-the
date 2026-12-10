@@ -62,7 +62,7 @@ const hush = () => st().listings.filter((l) => !l.mine && !l.parked).forEach((l)
 });
 
 (async () => {
-  w.eval(fs.readFileSync(path.join(root, "shim.js"), "utf8"));
+  require("./load")(w);
   w.eval(fs.readFileSync(path.join(root, "assets/index-CIV6y_VA.js"), "utf8"));
   await wait(300);
   const input = w.document.querySelector("#street-name");

@@ -48,14 +48,19 @@ ITEMS = [
     ("speed", "File:Amphetamine (Drug).jpg", "https://commons.wikimedia.org/wiki/File:Amphetamine_(Drug).jpg"),
     ("edrink", "File:202601 A Coffee beverage can with French marigolds garden of orange.jpg", "https://commons.wikimedia.org/wiki/File:202601_A_Coffee_beverage_can_with_French_marigolds_garden_of_orange.jpg"),
     ("smoke-grenade", 45683632, "https://commons.wikimedia.org/w/index.php?curid=45683632"),
-    ("fhc", "File:Print, admission-ticket (BM 1983,U.1371).jpg", "https://commons.wikimedia.org/wiki/File:Print,_admission-ticket_(BM_1983,U.1371).jpg"),
+    # Issue #22: the British Museum scan is CC BY-NC-SA, which forbids the
+    # commercial use this game may see. The coupon is now a CC BY-SA 4.0 photo.
+    ("fhc", "File:Hotel Cozzi The Lounge coupon from Cathay United Bank ATM 20151212.jpg", "https://commons.wikimedia.org/wiki/File:Hotel_Cozzi_The_Lounge_coupon_from_Cathay_United_Bank_ATM_20151212.jpg"),
     ("uk_plush", "File:2023 Pluszowy miś.jpg", "https://commons.wikimedia.org/wiki/File:2023_Pluszowy_mi%C5%9B.jpg"),
     ("uk_watch", 95021402, "https://commons.wikimedia.org/w/index.php?curid=95021402"),
     ("mx_figurine", 76994465, "https://commons.wikimedia.org/w/index.php?curid=76994465"),
     ("mx_bracelet", 50573685, "https://commons.wikimedia.org/w/index.php?curid=50573685"),
     ("ca_syrup", "File:Maple syrup.jpg", "https://commons.wikimedia.org/wiki/File:Maple_syrup.jpg"),
-    ("ca_moose", None, "https://www.rawpixel.com/image/3301358/free-photo-image-background-winter-armchair-bath-towel"),
-    ("jp_sword", None, "https://www.rawpixel.com/image/6552069/image-public-domain-black-illustrations"),
+    # Issue #25: both replaced. Rawpixel's own page was the only licence record
+    # for the old pair, which is not verifiable enough for a game that may be
+    # sold. These two carry a Commons record: public domain and CC0 1.0.
+    ("ca_moose", "File:Moose standing.jpg", "https://commons.wikimedia.org/wiki/File:Moose_standing.jpg"),
+    ("jp_sword", "File:Katana 1 - Tula State Museum of Weapons.jpg", "https://commons.wikimedia.org/wiki/File:Katana_1_-_Tula_State_Museum_of_Weapons.jpg"),
     ("jp_neon", 1123808, "https://commons.wikimedia.org/w/index.php?curid=1123808"),
     ("ch_gold", 70003226, "https://commons.wikimedia.org/w/index.php?curid=70003226"),
     ("za_diamond", "File:Diamond-249289.jpg", "https://commons.wikimedia.org/wiki/File:Diamond-249289.jpg"),

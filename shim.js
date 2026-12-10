@@ -14,32 +14,49 @@
 (function () {
   "use strict";
 
-  var SAVE_KEY = "riftcity.save.v2";
-  var HOUR = 3600000;
-  var MIN = 60000;
-  var DAY = 24 * HOUR;
+  // M2: core/save.js owns the key names and the ladder; this file borrows them.
+  var SAVE_KEY = RC.save.SAVE_KEY, SAVE_KEY_V2 = RC.save.SAVE_KEY_V2;
+  // M3: core/util.js owns the durations, core/clock.js the day key.
+  var HOUR = RC.util.HOUR, MIN = RC.util.MIN, DAY = RC.util.DAY;
+  var dayKey = RC.clock.dayKey;
 
   /* ---------------------------------------------------------------- content
      Exact tables from the app (crimes, items, shops, gyms, jobs, courses,
      properties, factions, destinations, merits, awards, missions). */
 
+  /* Torn's seventeen jobs, in Torn's order. Every `nerve` is the wiki's own
+     figure, and the cash ranges and jail stays are its published table (the
+     jail figure is the short end of the range; selling copied media has a cell
+     but no published length, so it takes the shortest stay on the board).
+     `req`, `cap`, `base`, `xp` and `bust` are this build's ladder: the wiki has
+     no such columns. Three jobs pay in goods rather than cash in Torn, so the
+     cash figure they already paid here is kept - shoplifting, stolen cars and
+     larceny, which takes the old burglary payout.
+     Source: https://wiki.torn.com/wiki/Crimes_1.0 */
   var CRIMES = [
-    { id: "shoplift", name: "Shoplifting", nerve: 2, cap: 65, req: 1, base: 50, cash: [260, 780], xp: 8, jail: 120, bust: 5, desc: "Sweets and cigarettes from the corner store." },
-    { id: "pickpocket", name: "Pickpocketing", nerve: 3, cap: 60, req: 1, base: 45, cash: [420, 1300], xp: 12, jail: 150, bust: 6, desc: "Lift a wallet from a distracted commuter." },
-    { id: "cartheft", name: "Grand Theft Auto", nerve: 5, cap: 55, req: 2, base: 40, cash: [1500, 4400], xp: 20, jail: 210, bust: 7, desc: "A car, a brick, and forty seconds." },
-    { id: "mugging", name: "Mugging", nerve: 6, cap: 51, req: 3, base: 36, cash: [1700, 5600], xp: 24, jail: 270, bust: 8, desc: "Corner someone in a stairwell." },
-    { id: "burglary", name: "Burglary", nerve: 7, cap: 47, req: 4, base: 32, cash: [3000, 8200], xp: 28, jail: 330, bust: 9, desc: "Back window, glass cutter, empty house." },
-    { id: "forgery", name: "Forgery", nerve: 8, cap: 43, req: 6, base: 28, cash: [4500, 11500], xp: 34, jail: 420, bust: 10, desc: "Print money that looks almost right." },
-    { id: "armed", name: "Armed Robbery", nerve: 11, cap: 39, req: 8, base: 24, cash: [9800, 24500], xp: 48, jail: 540, bust: 11, desc: "Liquor store, shotgun, no witnesses." },
-    { id: "smuggle", name: "Drug Smuggling", nerve: 14, cap: 35, req: 11, base: 20, cash: [17000, 43000], xp: 62, jail: 720, bust: 12, desc: "Move product through the docks." },
-    { id: "heist", name: "Bank Heist", nerve: 18, cap: 31, req: 15, base: 16, cash: [41000, 90000], xp: 90, jail: 960, bust: 14, desc: "Three minutes inside the vault." },
-    { id: "kidnap", name: "Kidnapping", nerve: 22, cap: 27, req: 20, base: 12, cash: [79000, 176000], xp: 120, jail: 1440, bust: 15, desc: "Somebody rich is somebody missed." }
+    { id: "searchcash", name: "Search for cash", nerve: 2, cap: 75, req: 1, base: 60, cash: [1, 15], xp: 4, jail: 0, bust: 3, desc: "Bus stops, phone boxes, a jacket on a hook." },
+    { id: "copymedia", name: "Sell copied media", nerve: 3, cap: 70, req: 1, base: 55, cash: [5, 20], xp: 5, jail: 60, bust: 3, desc: "Burn the film, sell the discs at the market." },
+    { id: "shoplift", name: "Shoplifting", nerve: 4, cap: 65, req: 1, base: 50, cash: [260, 780], xp: 8, jail: 49, bust: 5, desc: "Sweets and cigarettes from the corner store." },
+    { id: "pickpocket", name: "Pickpocketing", nerve: 5, cap: 60, req: 1, base: 45, cash: [22, 175], xp: 12, jail: 60, bust: 6, desc: "Lift a wallet from a distracted commuter." },
+    { id: "larceny", name: "Larceny", nerve: 6, cap: 57, req: 2, base: 42, cash: [3000, 8200], xp: 16, jail: 150, bust: 7, desc: "Back window, glass cutter, empty house." },
+    { id: "armed", name: "Armed Robberies", nerve: 7, cap: 51, req: 8, base: 36, cash: [200, 1500], xp: 32, jail: 200, bust: 9, desc: "Liquor store, shotgun, no witnesses." },
+    { id: "smuggle", name: "Transport drugs", nerve: 8, cap: 47, req: 11, base: 32, cash: [100, 900], xp: 36, jail: 140, bust: 10, desc: "Move product through the docks." },
+    { id: "virus", name: "Plant a computer virus", nerve: 9, cap: 45, req: 9, base: 30, cash: [100, 5000], xp: 40, jail: 165, bust: 10, desc: "A keylogger on a till that never sleeps." },
+    { id: "assassinate", name: "Assassination", nerve: 10, cap: 43, req: 14, base: 28, cash: [843, 5000], xp: 52, jail: 300, bust: 11, desc: "A name, a photograph, a quiet hour." },
+    { id: "arson", name: "Arson", nerve: 11, cap: 41, req: 5, base: 26, cash: [3000, 45000], xp: 44, jail: 96, bust: 11, desc: "Petrol, a rag, a building with one way out." },
+    { id: "cartheft", name: "Grand Theft Auto", nerve: 12, cap: 53, req: 2, base: 38, cash: [1500, 4400], xp: 20, jail: 300, bust: 8, desc: "A car, a brick, and forty seconds." },
+    { id: "pawnshop", name: "Pawn Shop", nerve: 13, cap: 39, req: 12, base: 24, cash: [45000, 59762], xp: 58, jail: 350, bust: 12, desc: "The back room of a shop that asks no questions." },
+    { id: "counterfeit", name: "Counterfeiting", nerve: 14, cap: 37, req: 15, base: 22, cash: [25000, 75000], xp: 66, jail: 360, bust: 13, desc: "Print money that looks almost right." },
+    { id: "kidnap", name: "Kidnapping", nerve: 15, cap: 35, req: 20, base: 20, cash: [30577, 100000], xp: 80, jail: 441, bust: 14, desc: "Somebody rich is somebody missed." },
+    { id: "arms", name: "Arms Trafficking", nerve: 16, cap: 33, req: 22, base: 18, cash: [75000, 125000], xp: 92, jail: 480, bust: 14, desc: "Crates that never see a customs sheet." },
+    { id: "bombing", name: "Bombings", nerve: 17, cap: 31, req: 24, base: 16, cash: [130000, 155000], xp: 104, jail: 540, bust: 15, desc: "A device, a doorway, a message." },
+    { id: "hacking", name: "Hacking", nerve: 18, cap: 27, req: 26, base: 14, cash: [90000, 450000], xp: 120, jail: 309, bust: 15, desc: "The bank's own wires, moved from a back bedroom." }
   ];
 
   var ITEMS = {
     knife: { id: "knife", name: "Switchblade", cat: "weapon", price: 350, damage: 5, desc: "Small, quiet, always in your pocket." },
-    bat: { id: "bat", name: "Baseball Bat", cat: "weapon", price: 700, damage: 9, desc: "Aluminium. Dented in the right places." },
-    pistol: { id: "pistol", name: "Glock 17", cat: "weapon", price: 4800, damage: 17, desc: "Reliable, unregistered, untraceable." },
+    bat: { id: "bat", name: "Baseball Bat", cat: "weapon", price: 700, desc: "Aluminium. Dented in the right places." },
+    pistol: { id: "pistol", name: "Glock 17", cat: "weapon", price: 4800, desc: "Reliable, unregistered, untraceable." },
     smg: { id: "smg", name: "MP5", cat: "weapon", price: 16000, damage: 29, desc: "Spray and pray, mostly spray." },
     /* An American blowback SMG with a double-row box magazine that slots in
        from below. The numbers are the gun at Custom grade: 30.085 damage and
@@ -61,13 +78,13 @@
     g36: { id: "g36", name: "G36", cat: "weapon", price: 20000, quality: "tuned",
       damage: 15.21739, accuracy: 47.82609, desc: "German polymer rifle with a red-dot carry handle." },
     aug: { id: "aug", name: "Steyr AUG", cat: "weapon", price: 23000, quality: "custom",
-      damage: 14.23077, accuracy: 41.53846, desc: "Austrian bullpup with an integrated optic." },
+      desc: "Austrian bullpup with an integrated optic." },
     famas: { id: "famas", name: "FAMAS", cat: "weapon", price: 15500, quality: "standard",
       damage: 16.0, accuracy: 50.0, desc: "French bullpup with a wire carry handle." },
     scar: { id: "scar", name: "SCAR-L", cat: "weapon", price: 32000, quality: "masterwork",
       damage: 15.66667, accuracy: 38.66667, desc: "Special forces carbine in 5.56." },
     tavor: { id: "tavor", name: "Tavor TAR-21", cat: "weapon", price: 25000, quality: "custom",
-      damage: 15.38462, accuracy: 39.23077, desc: "Israeli bullpup, compact and balanced." },
+      desc: "Israeli bullpup, compact and balanced." },
     mp5a3: { id: "mp5a3", name: "MP5A3", cat: "weapon", price: 14000, quality: "custom",
       damage: 11.15385, accuracy: 43.07692, desc: "Roller-delayed SMG with a retractable stock." },
     uzi: { id: "uzi", name: "Uzi", cat: "weapon", price: 7500, quality: "standard",
@@ -93,9 +110,9 @@
     ppk: { id: "ppk", name: "Walther PPK", cat: "weapon", price: 7000, quality: "standard",
       damage: 10.0, accuracy: 46.0, desc: "Small blowback pistol that disappears in a coat pocket." },
     glock17: { id: "glock17", name: "Glock 17", cat: "weapon", price: 9500, quality: "standard",
-      damage: 13.0, accuracy: 44.0, desc: "Polymer-frame nine, seventeen rounds, no ceremony." },
+      desc: "Polymer-frame nine, seventeen rounds, no ceremony." },
     m9: { id: "m9", name: "Beretta M9", cat: "weapon", price: 10200, quality: "standard",
-      damage: 13.5, accuracy: 45.0, desc: "Open-slide service pistol, fifteen rounds." },
+      desc: "Open-slide service pistol, fifteen rounds." },
     m1911: { id: "m1911", name: "M1911A1", cat: "weapon", price: 11500, quality: "standard",
       damage: 15.0, accuracy: 40.0, desc: "Forty-five automatic. Seven rounds, all of them loud." },
     cz75: { id: "cz75", name: "CZ 75", cat: "weapon", price: 12800, quality: "tuned",
@@ -111,7 +128,7 @@
     rem870: { id: "rem870", name: "Remington 870", cat: "weapon", price: 21500, quality: "custom",
       damage: 16.92308, accuracy: 25.38462, desc: "Pump shotgun with a short barrel and a side saddle." },
     deagle: { id: "deagle", name: "Desert Eagle", cat: "weapon", price: 24000, quality: "custom",
-      damage: 17.30769, accuracy: 26.15385, desc: "Gas-operated .50, mostly a very loud statement." },
+      desc: "Gas-operated .50, mostly a very loud statement." },
     mp7: { id: "mp7", name: "HK MP7", cat: "weapon", price: 30000, quality: "masterwork",
       damage: 13.0, accuracy: 38.66667, desc: "Armour-piercing PDW that fits in a shoulder rig." },
     /* The melee wall: fifteen real hand weapons in the melee lane, graded the
@@ -122,7 +139,7 @@
     knuckles: { id: "knuckles", name: "Brass Knuckles", cat: "weapon", price: 2200, quality: "scrap",
       damage: 10.0, accuracy: 30.0, desc: "Cast brass, four fingers of bad news." },
     cricket: { id: "cricket", name: "Cricket Bat", cat: "weapon", price: 3200, quality: "scrap",
-      damage: 13.125, accuracy: 25.0, desc: "Willow cricket bat, taped grip and a long follow-through." },
+      desc: "Willow cricket bat, taped grip and a long follow-through." },
     kabar: { id: "kabar", name: "KA-BAR", cat: "weapon", price: 6500, quality: "standard",
       damage: 13.0, accuracy: 36.0, desc: "US combat knife, clipped point and a stacked leather grip." },
     machete: { id: "machete", name: "Machete", cat: "weapon", price: 5600, quality: "standard",
@@ -130,7 +147,7 @@
     bayonet: { id: "bayonet", name: "Bayonet", cat: "weapon", price: 7400, quality: "standard",
       damage: 15.0, accuracy: 32.0, desc: "Rifle bayonet with a blood groove and a wire cutter." },
     crowbar: { id: "crowbar", name: "Crowbar", cat: "weapon", price: 9800, quality: "tuned",
-      damage: 14.34783, accuracy: 24.34783, desc: "Forged steel pry bar, all the weight at the hook." },
+      desc: "Forged steel pry bar, all the weight at the hook." },
     kukri: { id: "kukri", name: "Kukri", cat: "weapon", price: 11500, quality: "tuned",
       damage: 15.21739, accuracy: 33.04348, desc: "Nepalese kukri, forward-weighted for a chopping cut." },
     tomahawk: { id: "tomahawk", name: "Tomahawk", cat: "weapon", price: 13000, quality: "tuned",
@@ -146,9 +163,9 @@
     longsword: { id: "longsword", name: "Longsword", cat: "weapon", price: 23000, quality: "custom",
       damage: 19.61538, accuracy: 32.30769, desc: "Two-handed longsword, crossguard and full tang." },
     katana: { id: "katana", name: "Katana", cat: "weapon", price: 31000, quality: "masterwork",
-      damage: 19.0, accuracy: 33.33333, desc: "Folded katana, single edge and a long curve." },
-    rifle: { id: "rifle", name: "AK-47", cat: "weapon", price: 42000, damage: 44, desc: "Loud enough to end an argument." },
-    chainsaw: { id: "chainsaw", name: "Chainsaw", cat: "weapon", price: 120000, damage: 72, desc: "Theatre. Expensive, terrifying theatre." },
+      desc: "Folded katana, single edge and a long curve." },
+    rifle: { id: "rifle", name: "AK-47", cat: "weapon", price: 42000, desc: "Loud enough to end an argument." },
+    chainsaw: { id: "chainsaw", name: "Chainsaw", cat: "weapon", price: 120000, desc: "Theatre. Expensive, terrifying theatre." },
     /* Armour is a category of its own: a shell worn over the body, not a thing
        swung with a hand, so it fills the suit slot and never a weapon lane. Its
        rating comes straight off every hit that lands, and it is capped together
@@ -208,17 +225,17 @@
     goaliemask: { id: "goaliemask", name: "Hockey Helmet", cat: "armor", price: 4600, quality: "tuned",
       armor: 2.26087, desc: "Caged goalie mask, built to take a puck." },
     motohelmet: { id: "motohelmet", name: "Motorcycle Helmet", cat: "armor", price: 5800, quality: "tuned",
-      armor: 2.43478, desc: "Full-face shell with a pinlock visor." },
+      desc: "Full-face shell with a pinlock visor." },
     riothelmet: { id: "riothelmet", name: "Riot Helmet", cat: "armor", price: 7200, quality: "tuned",
-      armor: 2.6087, desc: "Police riot lid with a full face shield." },
+      desc: "Police riot lid with a full face shield." },
     tacticalhelmet: { id: "tacticalhelmet", name: "Tactical Helmet", cat: "armor", price: 9500, quality: "custom",
       armor: 2.53846, desc: "Hard shell helmet with a strap and a visor." },
     combathelmet: { id: "combathelmet", name: "Combat Helmet", cat: "armor", price: 11000, quality: "custom",
-      armor: 2.76923, desc: "Ballistic shell with a night-vision mount." },
+      desc: "Ballistic shell with a night-vision mount." },
     steelhelmet: { id: "steelhelmet", name: "Steel Helmet", cat: "armor", price: 13500, quality: "custom",
       armor: 3.0, desc: "Pressed steel pot with a chin strap." },
     weldinghelmet: { id: "weldinghelmet", name: "Welding Helmet", cat: "armor", price: 18000, quality: "masterwork",
-      armor: 2.8, desc: "Auto-darkening shield with a leather bib." },
+      desc: "Auto-darkening shield with a leather bib." },
     firehelmet: { id: "firehelmet", name: "Fire Helmet", cat: "armor", price: 20000, quality: "masterwork",
       armor: 2.86667, desc: "Leather fire helmet with a long rear brim." },
     kendomen: { id: "kendomen", name: "Kendo Men", cat: "armor", price: 22000, quality: "masterwork",
@@ -230,7 +247,7 @@
     dressgloves: { id: "dressgloves", name: "Dress Gloves", cat: "armor", price: 300, quality: "scrap",
       armor: 0.875, desc: "White cotton gloves, cuffed and clean." },
     leathergloves: { id: "leathergloves", name: "Leather Gloves", cat: "armor", price: 900, quality: "standard",
-      armor: 1.2, desc: "Thin kidskin, stitched at the back of the hand." },
+      desc: "Thin kidskin, stitched at the back of the hand." },
     knitmittens: { id: "knitmittens", name: "Knit Mittens", cat: "armor", price: 1100, quality: "standard",
       armor: 1.3, desc: "Wool mittens with a folded cuff." },
     cyclinggloves: { id: "cyclinggloves", name: "Cycling Gloves", cat: "armor", price: 1300, quality: "standard",
@@ -252,7 +269,7 @@
     plategauntlet: { id: "plategauntlet", name: "Plate Gauntlet", cat: "armor", price: 13000, quality: "masterwork",
       armor: 1.9, desc: "Single plate gauntlet on a museum stand." },
     riotgloves: { id: "riotgloves", name: "Riot Gloves", cat: "armor", price: 14500, quality: "masterwork",
-      armor: 1.93333, desc: "Police riot gloves with a hard knuckle guard." },
+      desc: "Police riot gloves with a hard knuckle guard." },
     windvest: { id: "windvest", name: "Cycling Gilet", cat: "armor", price: 380, quality: "scrap",
       armor: 1.5, desc: "Thin cycling gilet, windproof and loud." },
     paddedshirt: { id: "paddedshirt", name: "Quilted Jacket", cat: "armor", price: 620, quality: "scrap",
@@ -260,13 +277,13 @@
     denimvest: { id: "denimvest", name: "Denim Vest", cat: "armor", price: 900, quality: "scrap",
       armor: 2.25, desc: "Sleeveless denim cut with a frayed hem." },
     leathervest: { id: "leathervest", name: "Leather Vest", cat: "armor", price: 2500, quality: "standard",
-      armor: 2.4, desc: "Thick hide vest, laced at the sides." },
+      desc: "Thick hide vest, laced at the sides." },
     quiltedgilet: { id: "quiltedgilet", name: "Quilted Vest", cat: "armor", price: 3100, quality: "standard",
       armor: 2.6, desc: "Padded gilet with a high collar." },
     motoguard: { id: "motoguard", name: "Moto Chest Guard", cat: "armor", price: 3800, quality: "standard",
       armor: 2.9, desc: "Moulded plastic chest protector on a mesh vest." },
     flakjacket: { id: "flakjacket", name: "Flak Jacket", cat: "armor", price: 6800, quality: "tuned",
-      armor: 3.30435, desc: "Canvas flak jacket with a frag collar." },
+      desc: "Canvas flak jacket with a frag collar." },
     platecarrier: { id: "platecarrier", name: "Plate Carrier", cat: "armor", price: 8200, quality: "tuned",
       armor: 3.56522, desc: "Plate carrier with three mag pouches." },
     stabvest: { id: "stabvest", name: "Stab Vest", cat: "armor", price: 9600, quality: "tuned",
@@ -290,11 +307,11 @@
     workboots: { id: "workboots", name: "Work Boots", cat: "armor", price: 420, quality: "scrap",
       armor: 1.125, desc: "Brown leather work boots, scuffed toes." },
     hikingboots: { id: "hikingboots", name: "Hiking Boots", cat: "armor", price: 1200, quality: "standard",
-      armor: 1.4, desc: "Suede hiking boots with a lugged sole." },
+      desc: "Suede hiking boots with a lugged sole." },
     cowboyboots: { id: "cowboyboots", name: "Cowboy Boots", cat: "armor", price: 1800, quality: "standard",
       armor: 1.6, desc: "Tooled leather boots with a stacked heel." },
     combatboots: { id: "combatboots", name: "Combat Boots", cat: "armor", price: 2600, quality: "standard",
-      armor: 1.8, desc: "Black combat boots, speed-laced and sturdy." },
+      desc: "Black combat boots, speed-laced and sturdy." },
     steeltoe: { id: "steeltoe", name: "Steel-Toe Boots", cat: "armor", price: 4200, quality: "tuned",
       armor: 1.91304, desc: "Steel caps under oiled leather." },
     engineerboots: { id: "engineerboots", name: "Engineer Boots", cat: "armor", price: 5400, quality: "tuned",
@@ -304,7 +321,7 @@
     jumpboots: { id: "jumpboots", name: "Jump Boots", cat: "armor", price: 9000, quality: "custom",
       armor: 2.07692, desc: "Paratrooper boots, laced to the knee." },
     riotboots: { id: "riotboots", name: "Riot Boots", cat: "armor", price: 10500, quality: "custom",
-      armor: 2.11538, desc: "Tall police boots with a steel shank." },
+      desc: "Tall police boots with a steel shank." },
     tacticalboots: { id: "tacticalboots", name: "Tactical Boots", cat: "armor", price: 12000, quality: "custom",
       armor: 2.15385, desc: "Tactical boots with a side zip and a hard toe." },
     mountainboots: { id: "mountainboots", name: "Mountaineering Boots", cat: "armor", price: 15000, quality: "masterwork",
@@ -347,16 +364,19 @@
     vest: { id: "vest", name: "Kevlar Vest", cat: "armor", price: 8500, armor: 18, desc: "Stops most of the small stuff." },
     riot: { id: "riot", name: "Riot Gear", cat: "armor", price: 35000, armor: 34, desc: "Borrowed from a very unlucky cop." },
     exo: { id: "exo", name: "Exo-Frame", cat: "armor", price: 110000, armor: 60, desc: "Military surplus with the serials filed off." },
-    sfak: { id: "sfak", name: "Small First Aid Kit", cat: "medical", price: 260, healPct: 5, hospReduce: 20, desc: "Heals 5% life, cuts 20m of hospital time." },
-    fak: { id: "fak", name: "First Aid Kit", cat: "medical", price: 620, healPct: 10, hospReduce: 40, desc: "Heals 10% life, cuts 40m of hospital time." },
-    morphine: { id: "morphine", name: "Morphine", cat: "medical", price: 1250, healPct: 15, hospReduce: 70, desc: "Heals 15% life, cuts 70m of hospital time." },
-    blood: { id: "blood", name: "Blood Bag", cat: "medical", price: 980, healPct: 30, hospReduce: 120, desc: "Heals 30% life, cuts 2h of hospital time." },
-    beer: { id: "beer", name: "Beer", cat: "drug", price: 18, nerve: 1, desc: "+1 nerve. Cheap courage." },
-    weed: { id: "weed", name: "Cannabis", cat: "drug", price: 400, happiness: 240, desc: "+240 happiness." },
-    lsd: { id: "lsd", name: "LSD", cat: "drug", price: 1600, happiness: 380, nerve: 2, desc: "+380 happiness, +2 nerve." },
-    xanax: { id: "xanax", name: "Xanax", cat: "drug", price: 150000, happiness: 500, energy: 500, desc: "+500 happiness, +500 energy. Only the Swiss counter has it." },
-    speed: { id: "speed", name: "Amphetamine", cat: "drug", price: 900, energy: 22, desc: "+22 energy. Your jaw will hurt." },
-    edrink: { id: "edrink", name: "Energy Drink", cat: "booster", price: 1100, energy: 15, desc: "+15 energy." },
+    /* The numbers on the consumables below live in systems/items.js (M6), so a
+       dose is read from one place. Only the save id, the shelf price and the
+       line the screen prints stay here. */
+    sfak: { id: "sfak", name: "Small First Aid Kit", cat: "medical", price: 260, desc: "Heals 5% life, cuts 20m of hospital time." },
+    fak: { id: "fak", name: "First Aid Kit", cat: "medical", price: 620, desc: "Heals 10% life, cuts 40m of hospital time." },
+    morphine: { id: "morphine", name: "Morphine", cat: "medical", price: 1250, desc: "Heals 15% life, cuts 70m of hospital time." },
+    blood: { id: "blood", name: "Blood Bag", cat: "medical", price: 980, desc: "Heals 30% life, cuts 2h of hospital time." },
+    beer: { id: "beer", name: "Beer", cat: "drug", price: 18, desc: "+1 nerve. Cheap courage." },
+    weed: { id: "weed", name: "Cannabis", cat: "drug", price: 400, desc: "Numb, quick, and it costs you later." },
+    lsd: { id: "lsd", name: "LSD", cat: "drug", price: 1600, desc: "Hours of colour and a lung of nerve." },
+    xanax: { id: "xanax", name: "Xanax", cat: "drug", price: 150000, desc: "A full bar and a soft head. Only the Swiss counter has it." },
+    speed: { id: "speed", name: "Amphetamine", cat: "drug", price: 900, desc: "Cheap, fast, and it sends a bill." },
+    edrink: { id: "edrink", name: "Energy Drink", cat: "booster", price: 1100, desc: "+5 energy." },
     /* Priced between the first aid kit and the amphetamine: five attacks is
        half an energy bar, and the swing it buys is worth well under the
        energy those attacks already cost. */
@@ -380,12 +400,113 @@
     ch_watch: { id: "ch_watch", name: "Chronograph", cat: "collectible", price: 96000, desc: "Swiss, numbered, on no register anywhere." }
   };
 
+  /* M7: systems/gear.js owns Torn's weapon and armour numbers, and that file's
+     header cites the page each one came from (146 weapons across four slots and
+     67 armour pieces in five slots). The ids on the left are this save's ids and
+     they do not change, so a v2 or a v3 save opens with the same gear in the
+     same slots. Only a piece with a Torn twin reads its figures there: the
+     bottom of Torn's published range is the base, the grade still multiplies it,
+     and a piece Torn does not list keeps its own numbers. No row and no id is
+     removed either way. */
+  var RC_GEAR = {
+    bat: "baseball_bat", pistol: "glock_17", glock17: "glock_17", m9: "beretta_m9",
+    aug: "steyr_aug", tavor: "tavor_tar_21", deagle: "desert_eagle",
+    cricket: "cricket_bat", crowbar: "crowbar", katana: "katana",
+    rifle: "ak_47", chainsaw: "chainsaw",
+    motohelmet: "motorcycle_helmet", riothelmet: "riot_helmet",
+    combathelmet: "combat_helmet", weldinghelmet: "welding_helmet",
+    leathergloves: "leather_gloves", riotgloves: "riot_gloves",
+    leathervest: "leather_vest", flakjacket: "flak_jacket",
+    hikingboots: "hiking_boots", combatboots: "combat_boots", riotboots: "riot_boots"
+  };
+  function tornGear(id) {
+    var key = RC_GEAR[id];
+    if (!key || !RC.gear) return null;
+    return RC.gear.weaponById(key) || RC.gear.armorById(key);
+  }
+  function tornBase(id, key) {
+    var g = tornGear(id);
+    var range = g && (key === "armor" ? g.rating : g[key]);
+    return range && range.length ? range[0] : 0;
+  }
+  /* A bridged row drops its own figure and reads Torn's when a screen asks, so
+     the module is free to load after this file. */
+  (function () {
+    var id, row, stat;
+    for (id in RC_GEAR) {
+      if (!Object.prototype.hasOwnProperty.call(RC_GEAR, id) || !ITEMS[id]) continue;
+      row = ITEMS[id];
+      delete row.damage; delete row.accuracy; delete row.armor;
+      stat = row.cat === "armor" ? "armor" : "damage";
+      (function (pieceId, field) {
+        Object.defineProperty(row, field, {
+          enumerable: true,
+          get: function () { return tornBase(pieceId, field); }
+        });
+      })(id, stat);
+      if (row.cat === "weapon") {
+        (function (pieceId) {
+          Object.defineProperty(row, "accuracy", {
+            enumerable: true,
+            get: function () { return tornBase(pieceId, "accuracy"); }
+          });
+        })(id);
+      }
+    }
+  })();
+
   /* Quality is the lever every weapon and every piece of armour shares: the
      grade on an item multiplies what it is worth in a fight, so the same
      design at Custom hits harder, aims straighter and stops more than it does
      at Standard. Anything without a grade is Standard, so stock added before
      the grades existed keeps the numbers it always had; the armory's Green-to-
      Red ladder is its own quality scale and is not counted twice. */
+  /* Torn's 24 item categories, mapped to the six the game models. Weapons and
+     armour are the only categories that fit a slot; everything else is used or
+     sold. The map is read by the item page and by the equip action. */
+  var ITEM_TYPES = [
+    { id: "melee", name: "Melee", group: "equipment", slot: "melee" },
+    { id: "primary", name: "Primary", group: "equipment", slot: "primary" },
+    { id: "secondary", name: "Secondary", group: "equipment", slot: "secondary" },
+    { id: "temporary", name: "Temporary", group: "equipment", slot: "temporary" },
+    { id: "armor", name: "Armor", group: "equipment", slot: "chest" },
+    { id: "medical", name: "Medical", group: "supplies", slot: null },
+    { id: "drugs", name: "Drugs", group: "supplies", slot: null },
+    { id: "energy", name: "Energy Drinks", group: "supplies", slot: null },
+    { id: "alcohol", name: "Alcohol", group: "supplies", slot: null },
+    { id: "candy", name: "Candy", group: "supplies", slot: null },
+    { id: "boosters", name: "Other Boosters", group: "supplies", slot: null },
+    { id: "enhancers", name: "Enhancers", group: "supplies", slot: null },
+    { id: "special", name: "Special", group: "supplies", slot: null },
+    { id: "tools", name: "Tools", group: "supplies", slot: null },
+    { id: "materials", name: "Materials", group: "supplies", slot: null },
+    { id: "packs", name: "Supply Packs", group: "supplies", slot: null },
+    { id: "clothing", name: "Clothing", group: "shopping", slot: null },
+    { id: "jewelry", name: "Jewelry", group: "shopping", slot: null },
+    { id: "flowers", name: "Flowers", group: "shopping", slot: null },
+    { id: "plushies", name: "Plushies", group: "shopping", slot: null },
+    { id: "cars", name: "Cars", group: "shopping", slot: null },
+    { id: "artifacts", name: "Artifacts", group: "shopping", slot: null },
+    { id: "collectibles", name: "Collectibles", group: "shopping", slot: null },
+    { id: "misc", name: "Miscellaneous", group: "shopping", slot: null }
+  ];
+  function itemTypeOf(id) {
+    var it = ITEMS[id];
+    if (!it) return ITEM_TYPES[23];
+    if (it.cat === "weapon") {
+      var kind = String(id);
+      if (/(sten|mp40|uzi|mp5a3|p90|vector|smg|thompson|mp7)/.test(kind)) return ITEM_TYPES[3];
+      if (/(pistol|glock|m9|m1911|cz75|usp|p30l|sw19|m712|deagle|reichs|luger|c96|ppk)/.test(kind)) return ITEM_TYPES[2];
+      return ITEM_TYPES[0];
+    }
+    if (it.cat === "armor") return ITEM_TYPES[4];
+    if (it.cat === "medical") return ITEM_TYPES[5];
+    if (it.cat === "drug") return it.id === "beer" ? ITEM_TYPES[8] : ITEM_TYPES[6];
+    if (it.cat === "booster") return it.id === "edrink" ? ITEM_TYPES[7] : ITEM_TYPES[10];
+    if (it.cat === "collectible") return ITEM_TYPES[22];
+    return ITEM_TYPES[23];
+  }
+
   var QUALITY = [
     { id: "scrap", name: "Scrap", mult: 0.8 },
     { id: "standard", name: "Standard", mult: 1 },
@@ -406,20 +527,48 @@
   }
   // Base numbers scaled by the grade, to two decimals, so a factor of 1.3 on
   // 30.08 reads as 39.11 instead of a hidden fraction of a point.
-  function gearStat(it, key) {
+  // Every commissioned piece gets its own 0.00 to 5.00 roll on top of its
+  // grade. Shop stock has no serial and therefore no roll.
+  var QUALITY_ROLL = 0.05;
+  function gearStat(it, key, piece) {
     if (!it) return 0;
-    return Math.round((it[key] || 0) * qualityMult(it) * 100) / 100;
+    var roll = piece && typeof piece.roll === "number" ? 1 + piece.roll / 100 : 1;
+    return Math.round((it[key] || 0) * qualityMult(it) * roll * 100) / 100;
   }
-  function itemDamage(it) { return gearStat(it, "damage"); }
-  function itemAccuracy(it) { return gearStat(it, "accuracy"); }
-  function itemArmor(it) { return gearStat(it, "armor"); }
+  function itemDamage(it, piece) { return gearStat(it, "damage", piece); }
+  function itemAccuracy(it, piece) { return gearStat(it, "accuracy", piece); }
+  /* Shop armour that Torn does not list was written on a 1.5-4.8 scale; Torn's
+     ratings are percentages in the 20-60 band, so those small values are lifted
+     there. A bridged piece already carries Torn's rating, and the armory's own
+     pieces are ratings too, so neither is touched. */
+  function itemArmor(it, piece) {
+    var v = gearStat(it, "armor", piece);
+    if (it && it.cat === "armor" && v > 0 && v < 10) v = Math.round(v * 10 * 100) / 100;
+    return v;
+  }
 
+  /* Fourteen counters across the districts, each selling out of the same ITEMS
+     table, so the names and the distribution are the only thing a shop adds.
+     An item can sit on more than one shelf; a bare buy takes the first one. */
   var SHOPS = {
+    // Downtown
     "Iron & Oak": ["knife", "bat", "jacket", "vest"],
     "Blackline Arms": ["pistol", "smg", "rifle", "chainsaw", "riot", "exo"],
+    // The pharmacy and the clinic
     "Night Pharmacy": ["speed", "fhc", "edrink", "smoke"],
+    "Medical": ["sfak", "fak", "morphine", "blood"],
+    // The black market
     "Drugs": ["beer", "weed", "lsd", "speed"],
-    "Medical": ["sfak", "fak", "morphine", "blood"]
+    // The outlying districts
+    "Riverside Hardware": ["knife", "bat"],
+    "Dock Supply": ["jacket", "vest"],
+    "Southside Ammo": ["pistol"],
+    "Hilltop Outfitters": ["jacket", "vest", "exo"],
+    "Corner Store": ["beer", "edrink"],
+    "Clinic Row": ["sfak", "fak"],
+    "Harbour Chemist": ["morphine", "blood"],
+    "Backstreet Dealer": ["weed", "lsd"],
+    "Airport Kiosk": ["smoke", "fhc"]
   };
 
   /* Shops keep a shelf, not a bottomless crate. Every item has a cap and a
@@ -428,6 +577,39 @@
      off: run the shelf dry and the next unit is minutes away, not a day.
      Buying drains the shelf it came from; the same item in another shop keeps
      its own count. */
+  /* Where each counter stands. The shop screen reads these names, so a shop
+     is a place in the city, not an unlabelled row of goods. */
+  var SHOP_DISTRICTS = {
+    "Iron & Oak": "Downtown",
+    "Blackline Arms": "Downtown",
+    "Night Pharmacy": "Riverside",
+    "Medical": "Riverside",
+    "Drugs": "The Docks",
+    "Riverside Hardware": "Riverside",
+    "Dock Supply": "The Docks",
+    "Southside Ammo": "Southside",
+    "Hilltop Outfitters": "Hilltop",
+    "Corner Store": "Southside",
+    "Clinic Row": "Hilltop",
+    "Harbour Chemist": "The Docks",
+    "Backstreet Dealer": "Backstreets",
+    "Airport Kiosk": "Airport"
+  };
+  function shopCatalog() {
+    var out = [];
+    for (var name in SHOPS) {
+      if (!Object.prototype.hasOwnProperty.call(SHOPS, name)) continue;
+      var rows = SHOPS[name], items = [];
+      for (var i = 0; i < rows.length; i++) {
+        var it = ITEMS[rows[i]];
+        if (!it) continue;
+        items.push({ id: rows[i], price: it.price, type: itemTypeOf(rows[i]).name });
+      }
+      out.push({ name: name, district: SHOP_DISTRICTS[name] || "City", items: items });
+    }
+    return out;
+  }
+
   var SHOP_STOCK = {
     weapon: { cap: 3, ms: 45 * MIN },
     armor: { cap: 3, ms: 30 * MIN },
@@ -437,12 +619,8 @@
     collectible: { cap: 4, ms: 20 * MIN }
   };
 
-  var GYMS = [
-    { id: "basic", name: "Iron Basement", mult: 1, req: 0, blurb: "A leaking basement with free weights and bad music." },
-    { id: "military", name: "Camp Vigil Gym", mult: 1.4, req: 600, blurb: "Decommissioned army equipment, no air conditioning." },
-    { id: "elite", name: "Meridian Athletic", mult: 1.9, req: 6000, blurb: "Glass walls, protein bars, people who never blink." },
-    { id: "lab", name: "Project Vault", mult: 2.6, req: 40000, blurb: "A private lab that measures everything and asks nothing." }
-  ];
+  /* M5: systems/gym.js owns the 33 rows and their gates; the shim is done
+     holding a second copy of them. */
 
   var JOBS = [
     {
@@ -570,15 +748,30 @@
   var PROPERTIES = [
     // The agent sells outright and never rents: rent only exists between
     // players (see the deed market page).
-    { id: "street", name: "The Street", buy: 0, happy: 200, blurb: "A doorway and a newspaper blanket." },
-    { id: "trailer", name: "Trailer Park", buy: 24000, happy: 1300, blurb: "Thin walls, loud neighbours, real roof." },
-    { id: "apartment", name: "Riverside Apartment", buy: 180000, happy: 2200, blurb: "Fourth floor, no lift, good locks." },
-    { id: "semi", name: "Semi-Detached", buy: 620000, happy: 3200, energy: 5, blurb: "A garden you will never use." },
-    { id: "villa", name: "Hillside Villa", buy: 2400000, happy: 4500, energy: 10, blurb: "Gates, cameras, and a pool nobody swims in." },
-    { id: "penthouse", name: "Glass Penthouse", buy: 9000000, happy: 6000, energy: 15, blurb: "The whole city below you, lit up and small." },
-    { id: "castle", name: "Old Fortress", buy: 26000000, happy: 8000, energy: 20, life: 40, blurb: "Stone walls, cold halls, excellent privacy." },
-    { id: "island", name: "Private Island", buy: 90000000, happy: 10000, energy: 30, life: 80, travel: 0.3, blurb: "Airstrip, pilot, and nobody asking questions." }
+    { id: "street", name: "The Street", buy: 0, happy: 100, blurb: "A doorway and a newspaper blanket." },
+    { id: "trailer", name: "Trailer Park", buy: 24000, happy: 165, blurb: "Thin walls, loud neighbours, real roof." },
+    { id: "apartment", name: "Riverside Apartment", buy: 180000, happy: 188, blurb: "Fourth floor, no lift, good locks." },
+    { id: "semi", name: "Semi-Detached", buy: 620000, happy: 275, energy: 5, blurb: "A garden you will never use." },
+    /* The six Torn houses that were missing. Prices and base happy are the
+       estate agency's fixed figures; the three most expensive keep their Torn
+       order above the old fortress and the island. */
+    { id: "detached", name: "Detached House", buy: 300000, happy: 500, blurb: "A driveway, a hedge, and neighbours who watch." },
+    { id: "beach", name: "Beach House", buy: 500000, happy: 650, blurb: "Salt on the windows and sand in the hall." },
+    { id: "chalet", name: "Chalet", buy: 750000, happy: 725, blurb: "Timber walls, a fireplace, and a very long road in." },
+    { id: "villa", name: "Hillside Villa", buy: 2400000, happy: 800, energy: 10, blurb: "Gates, cameras, and a pool nobody swims in." },
+    { id: "penthouse", name: "Glass Penthouse", buy: 9000000, happy: 1150, energy: 15, blurb: "The whole city below you, lit up and small." },
+    { id: "mansion", name: "Mansion", buy: 3000000, happy: 1725, blurb: "Twelve rooms and nobody to fill them." },
+    { id: "ranch", name: "Ranch", buy: 15000000, happy: 1925, blurb: "Land, fences, and a shooting range out back." },
+    { id: "palace", name: "Palace", buy: 65000000, happy: 2550, blurb: "Gold leaf, cold marble, and a staff that does not ask." },
+    { id: "castle", name: "Old Fortress", buy: 26000000, happy: 3475, energy: 20, life: 40, blurb: "Stone walls, cold halls, excellent privacy." },
+    { id: "island", name: "Private Island", buy: 90000000, happy: 5025, energy: 30, life: 80, travel: 0.3, blurb: "Airstrip, pilot, and nobody asking questions." }
   ];
+
+  // M3: core/clock.js reads the happy ceiling from the registry. Until M15
+  // moves the agent's table, the shim hands its own rows up.
+  RC.registry.provide("properties", PROPERTIES.map(function (p) {
+    return { id: p.id, happy: p.happy, energy: p.energy || 0 };
+  }));
 
   var FACTIONS = [
     { id: "crew", name: "The Wrecking Crew", req: 1, blurb: "Street level muscle with a very short fuse.", perks: { gym: 0.03, crime: 0.02 } },
@@ -628,6 +821,10 @@
     xanax: { cap: 100, every: 24 * 60, daily: true }
   };
 
+  /* Torn charges more for each level of the same merit: the first costs one,
+     the second two, and so on. Ten levels of one merit cost 55. */
+  function meritCost(level) { return Math.max(1, Math.round(level)); }
+
   var MERITS = [
     { id: "gym", name: "Gym Gains", desc: "+4% gains from every training session.", max: 10 },
     { id: "crime", name: "Crime Success", desc: "+2% success chance on every crime.", max: 10 },
@@ -657,6 +854,25 @@
     { id: "veteran", name: "City Veteran", desc: "Reach level 20." }
   ];
 
+  /* Agents and their contract board. Six offers turn over every seven days,
+     and each difficulty only opens once an agent's standing reaches the number
+     Torn prints for it: medium at 4, hard at 7, very hard at 11. */
+  var AGENTS = [
+    { id: "a1", name: "Agent One" },
+    { id: "a2", name: "Agent Two" },
+    { id: "a3", name: "Agent Three" },
+    { id: "a4", name: "Agent Four" }
+  ];
+  var DIFFICULTY = [
+    { id: "veryeasy", name: "Very easy", mult: 0.6, standing: 1 },
+    { id: "easy",     name: "Easy",      mult: 0.8, standing: 2 },
+    { id: "medium",   name: "Medium",    mult: 1.0, standing: 4 },
+    { id: "hard",     name: "Hard",      mult: 1.4, standing: 7 },
+    { id: "veryhard", name: "Very hard", mult: 1.9, standing: 11 }
+  ];
+  var MISSION_OFFERS = 6;
+  var MISSION_ROTATE = 7 * 24 * 60 * MIN;
+
   var MISSIONS = [
     { id: "m1", name: "Learn the Ropes", desc: "Commit 3 crimes.", counter: "crimes", target: 3, cash: 1500, xp: 40 },
     { id: "m2", name: "Sweat Equity", desc: "Train 5 times at the gym.", counter: "trains", target: 5, cash: 1200, xp: 35, item: "sfak" },
@@ -670,7 +886,9 @@
     { id: "m10", name: "Street Legend", desc: "Win 25 fights.", counter: "won", target: 25, cash: 60000, xp: 400, item: "smg" }
   ];
 
-  var GYM_ENERGY = 50, GYM_HAPPY = 140, GYM_HAPPY_PER_STAT = 4, ATTACK_ENERGY = 10;
+  // M5: systems/gym.js owns the gain formula; the attack cost stays here.
+  var ATTACK_ENERGY = 10;
+  // M3: core/clock.js owns the stack ceiling.
   // How long a smoke grenade covers you. It is fifteen seconds of the fight,
   // not fifteen swings: throw it and the clock is what spends it, whether you
   // stand still behind it or swing through it.
@@ -690,23 +908,6 @@
     groupDebuffPerExtra: 0.50
   };
 
-  /* Torn's body table, read the way a fight reads it: where the swing lands is
-     what it is worth. A head, throat or heart is three and a half times a plain
-     hit; chest, stomach and groin twice; the extremities less than a clean body
-     shot. The weights are the odds, so there is no second crit roll to disagree
-     with the line the log prints. */
-  var HIT_PARTS = [
-    { part: "head", mult: 1.75, weight: 3, label: "the head" },
-    { part: "throat", mult: 1.75, weight: 2, label: "the throat" },
-    { part: "heart", mult: 1.75, weight: 1, label: "the heart" },
-    { part: "chest", mult: 1, weight: 9, label: "the chest" },
-    { part: "stomach", mult: 1, weight: 8, label: "the stomach" },
-    { part: "groin", mult: 1, weight: 6, label: "the groin" },
-    { part: "arm", mult: 0.5, weight: 10, label: "an arm" },
-    { part: "leg", mult: 0.5, weight: 10, label: "a leg" },
-    { part: "hand", mult: 0.35, weight: 6, label: "a hand" },
-    { part: "foot", mult: 0.35, weight: 5, label: "a foot" }
-  ];
   var TRAVEL_COST = 1200, TRAVEL_CAP = 15, TRAVEL_LEVEL = 15, REHAB_COST = 8000;
   var JOB_POINT_MAX = 20;
 
@@ -750,18 +951,24 @@
     { id: "blue", name: "Blue", armor: 38, acc: 550, dmg: 38, coins: 30, color: "#4a9dff" },
     { id: "purple", name: "Purple", armor: 46, acc: 750, dmg: 44, coins: 50, color: "#a86bff" },
     { id: "yellow", name: "Yellow", armor: 52, acc: 1000, dmg: 50, coins: 75, color: "#ffc447" },
-    { id: "red", name: "Red", armor: 60, acc: 1300, dmg: 56, coins: 110, color: "#ff5a4d" }
+    // Issue #30: the red tier has to beat the best ordinary piece in the same
+    // slot, and the best ordinary armour is the single Exo-Frame at 60. A full
+    // red set is 70, which is 16.7% above it; the yellow tier's 52 stays put.
+    { id: "red", name: "Red", armor: 70, acc: 1300, dmg: 56, coins: 110, color: "#ff5a4d" }
   ];
 
   /* Weapons trade strength against speed by kind, never above their tier: a
      red blade is the best thing in its lane, not a replacement for the shop's
      AK-47. Armory pieces trade defence against dexterity the same way. */
+  // Issue #30: the red tier's damage is per lane, because one GEAR_TIERS.dmg
+  // cannot put the blade 15% above the Chainsaw's 72 and the rifle 15% above
+  // the AK-47's 44 at the same time. The other tiers keep the share formula.
   var GEAR_KINDS = [
-    { id: "melee", name: "Melee", share: 0.6,
+    { id: "melee", name: "Melee", share: 0.6, redDmg: 83,
       names: ["Katana", "Katana", "Katana", "Katana", "Katana"] },
-    { id: "long", name: "Long Range", share: 0.4,
+    { id: "long", name: "Long Range", share: 0.4, redDmg: 51,
       names: ["Sawn-Off .22", "Marksman Carbine", "Longslide .50", "Railpiercer", "Helios Beam Rifle"] },
-    { id: "short", name: "Short Range", share: 0.5,
+    { id: "short", name: "Short Range", share: 0.5, redDmg: 50,
       names: ["Bone Shiv", "Stun Baton", "Auto-9 Machine Pistol", "Ripcore Shotgun", "Singularity Cutter"] }
   ];
   /* Armour comes in six slots and one piece of each fits at a time: the coat
@@ -800,7 +1007,7 @@
           // and short range sits in the middle. A new kind or a new tier is
           // given its numbers here, never a percentage of the trained stats.
           accuracy: Math.round(tier.acc * (1.4 - kind.share) / 5) * 5,
-          damage: Math.round(tier.dmg * (0.4 + kind.share)),
+          damage: (tier.id === "red" && kind.redDmg) ? kind.redDmg : Math.round(tier.dmg * (0.4 + kind.share)),
           blurb: "Tier " + tier.name + " " + kind.name.toLowerCase() + " piece."
         };
       }
@@ -868,9 +1075,10 @@
      its flat damage on top of the shop weapon's own. Kept per lane so a blade
      improves the blade's swing, not every swing. */
   function laneGearBonus(s, lane) {
-    var found = laneGear(s, lane), g = found && found.gear;
+    var found = laneGear(s, lane), g = found && found.gear, piece = found && found.piece;
+    var roll = piece && typeof piece.roll === "number" ? 1 + piece.roll / 100 : 1;
     return g
-      ? { accuracy: g.accuracy || 0, damage: g.damage || 0 }
+      ? { accuracy: (g.accuracy || 0) * roll, damage: Math.round((g.damage || 0) * roll * 100) / 100 }
       : { accuracy: 0, damage: 0 };
   }
   // One fight won while a piece is equipped is one unit of service.
@@ -1012,7 +1220,7 @@
   // waits on the same run.
   var STOCK_CATCHUP = 7 * DAY / STOCK_STEP_MS;
   var STOCK_CATCHUP_SYNC = 2 * HOUR / STOCK_STEP_MS;   // up to two hours walks at once
-  var STOCK_CATCHUP_SLICE = 12;                        // milliseconds of tape per batch
+  var STOCK_CATCHUP_SLICE_STEPS = 10000;               // steps per batch: a fixed rate, not a race against a stopwatch
   var STOCK_HISTORY = 90;         // steps kept for the chart
   // The drifts and volatilities below were tuned for a ten-minute window. Each
   // step scales that drift down to its own length, takes a matching slice of
@@ -1116,13 +1324,13 @@
   function stockFactors(x) {
     // A near random walk, not an oscillation: market beta drifts for a while,
     // so the whole book leans one way for a stretch and then the other.
-    x.mkt = clamp((x.mkt || 0) * 0.996 + (Math.random() - 0.5) * 2 * 0.0001, -0.0008, 0.0008);
+    x.mkt = clamp((x.mkt || 0) * 0.996 + (stockRnd(x) - 0.5) * 2 * 0.0001, -0.0008, 0.0008);
     x.themes = x.themes || {};
     var seen = {}, i, g;
     for (i = 0; i < STOCKS.length; i++) seen[STOCKS[i].group] = 1;
     for (g in seen) {
       if (!Object.prototype.hasOwnProperty.call(seen, g)) continue;
-      x.themes[g] = clamp((x.themes[g] || 0) * 0.994 + (Math.random() - 0.5) * 2 * 0.00012, -0.001, 0.001);
+      x.themes[g] = clamp((x.themes[g] || 0) * 0.994 + (stockRnd(x) - 0.5) * 2 * 0.00012, -0.001, 0.001);
     }
     // A slow read of the same factors: the tide the desk checks before it swims.
     x.tide = (x.tide || 0) * 0.95 + x.mkt * 0.05;
@@ -1145,6 +1353,16 @@
     h ^= h >>> 12; h = Math.imul(h, 0x297a2d39) >>> 0;
     h ^= h >>> 15;
     return (h >>> 0) / 4294967296;
+  }
+  // Issue #42: every draw the market makes comes from this one stream, built on
+  // the same hash the wave schedule uses. It used to come from Math.random, so
+  // one seed and one appetite filled a different book on every load: 55 trades
+  // on one, 64 on the next, with the tape clock landing on the same value both
+  // times. The count is saved with the tape, so a catch-up that resumes after a
+  // reload carries on drawing where it stopped.
+  function stockRnd(x) {
+    x.draw = (x.draw || 0) + 1;
+    return stockBearDraw(x.marketSeed, x.draw);
   }
   function stockBearGap(x, i) {
     return Math.round(STOCK_BEAR_MIN_GAP + stockBearDraw(x.bearSeed, i * 4) * (STOCK_BEAR_MAX_GAP - STOCK_BEAR_MIN_GAP));
@@ -1193,13 +1411,27 @@
     }
   }
 
+  // Issue #39: the book's clock is built on the tape's own step grid, not on the
+  // millisecond the first row happened to be created. A tape that starts at a
+  // step boundary reads the same prices for the same number of steps, so two
+  // runs of one seed over one week stamp the same times and fill the same book.
+  // Issue #40: it also starts at the beginning of a tape day. A book that opened
+  // at 14:07 landed its dividends on a different step in every run, and that
+  // alone moved the desk's equity and every trade sized off it.
+  function stockTapeNow() {
+    return Math.floor(Date.now() / DAY) * DAY;
+  }
   function exchangeOf(s) {
     var x = s.exchange;
-    if (!x) x = s.exchange = { at: Date.now(), divAt: Date.now(), rows: {}, shares: {} };
+    if (!x) x = s.exchange = { at: stockTapeNow(), divAt: stockTapeNow(), rows: {}, shares: {} };
     if (!x.rows) x.rows = {};
     if (!x.shares) x.shares = {};
-    if (!x.at) x.at = Date.now();
-    if (!x.divAt) x.divAt = Date.now();
+    if (!x.at) x.at = stockTapeNow();
+    if (!x.divAt) x.divAt = stockTapeNow();
+    // When the save was last looked at on the wall clock. This is the only
+    // wall-clock question the tape asks (issue #40); everything the book does is
+    // stamped on `x.at`.
+    if (!(x.seen > 0)) x.seen = Date.now();
     if (!x.orders) x.orders = [];
     if (!x.shorts) x.shorts = {};
     if (!x.bot) x.bot = { on: false, step: 0, trades: 0, used: {}, last: null };
@@ -1209,6 +1441,14 @@
     if (typeof x.steps !== "number") x.steps = 0;
     // The downturn schedule belongs to the save, drawn once and kept.
     if (!x.bearSeed) x.bearSeed = stockBearSeedOf(s, x);
+    // The market's own draws belong to the tape's start, so pinning `at` pins the
+    // book, and two loads of one save draw the same prices. Built from both
+    // halves of the millisecond stamp so two tapes a 32-bit wrap apart cannot
+    // share a stream, and never 0, which would draw a flat zero every time.
+    if (!(x.marketSeed > 0)) {
+      var tape = x.at || 0;
+      x.marketSeed = ((((tape / 4294967296) | 0) ^ (tape >>> 0)) >>> 0) || 1;
+    }
     if (!(x.bearNext > 0)) x.bearNext = stockBearGap(x, 0);
     // What every fill the book has taken since it opened adds up to. The record
     // below is capped at 240 rows, so once a session runs past that the sum can
@@ -1255,9 +1495,9 @@
   // When a phase runs out the desk picks the next one. A price under the
   // listing price makes a turn upward more likely, a price well over it makes
   // a top more likely, and the wilder grades turn faster.
-  function stockCycle(row, d, m) {
-    var roll = Math.random();
-    var left = Math.round((10 + Math.floor(Math.random() * 12)) * STOCK_PHASE_K);
+  function stockCycle(row, d, m, x) {
+    var roll = stockRnd(x);
+    var left = Math.round((10 + Math.floor(stockRnd(x) * 12)) * STOCK_PHASE_K);
     var lift = m < 0.78 ? 0.16 : m > 1.28 ? -0.16 : 0;
     if (row.phase === "accumulation") return { phase: roll < 0.55 + lift ? "boom" : "dip", left: left };
     if (row.phase === "boom") return { phase: roll < 0.55 + lift ? "correction" : roll < 0.88 ? "dip" : "accumulation", left: left };
@@ -1268,11 +1508,11 @@
   // One price step. The phase sets the drift, the risk grade sets how hard the
   // drift bites and how often news lands, being far above or below the listing
   // price pulls the stock back, and the company's own volatility sets the noise.
-  function stockStep(row, d, at, mkt, theme, bear, stepNow) {
+  function stockStep(row, d, at, mkt, theme, bear, stepNow, x) {
     var m = row.p / d.price;
     var risk = STOCK_RISK[d.risk] || STOCK_RISK.high;
     if (!(row.left > 0)) {
-      var next = stockCycle(row, d, m);
+      var next = stockCycle(row, d, m, x);
       row.phase = next.phase;
       row.left = next.left;
     }
@@ -1283,36 +1523,36 @@
     if (m > 1.95) drift -= 0.022 * STOCK_DRIFT_K;
     if (m < 0.45) drift += 0.02 * STOCK_DRIFT_K;
 
-    var shock = 0, roll = Math.random(), news = risk.news * STOCK_DRIFT_K;
+    var shock = 0, roll = stockRnd(x), news = risk.news * STOCK_DRIFT_K;
     if (m > 1.3 && roll < news) {
-      shock = -(0.09 + Math.random() * 0.16);
+      shock = -(0.09 + stockRnd(x) * 0.16);
       row.phase = "dip"; row.left = Math.round(8 * STOCK_PHASE_K);
-      row.headline = d.name + ": " + STOCK_CRASHES[Math.floor(Math.random() * STOCK_CRASHES.length)] + ".";
+      row.headline = d.name + ": " + STOCK_CRASHES[Math.floor(stockRnd(x) * STOCK_CRASHES.length)] + ".";
       row.newsAt = at || Date.now(); row.newsDir = -1;
     } else if (m < 0.7 && roll < news * 1.25) {
-      shock = 0.09 + Math.random() * 0.15;
+      shock = 0.09 + stockRnd(x) * 0.15;
       row.phase = "boom"; row.left = Math.round(8 * STOCK_PHASE_K);
-      row.headline = d.name + ": " + STOCK_SURGES[Math.floor(Math.random() * STOCK_SURGES.length)] + ".";
+      row.headline = d.name + ": " + STOCK_SURGES[Math.floor(stockRnd(x) * STOCK_SURGES.length)] + ".";
       row.newsAt = at || Date.now(); row.newsDir = 1;
     } else if (roll < 0.014 * STOCK_DRIFT_K) {
-      shock = 0.08 + Math.random() * 0.12;
+      shock = 0.08 + stockRnd(x) * 0.12;
       row.phase = "boom"; row.left = Math.round(8 * STOCK_PHASE_K);
-      row.headline = d.name + ": " + STOCK_SURGES[Math.floor(Math.random() * STOCK_SURGES.length)] + ".";
+      row.headline = d.name + ": " + STOCK_SURGES[Math.floor(stockRnd(x) * STOCK_SURGES.length)] + ".";
       row.newsAt = at || Date.now(); row.newsDir = 1;
     } else if (roll > 1 - 0.014 * STOCK_DRIFT_K) {
-      shock = -(0.1 + Math.random() * 0.16);
+      shock = -(0.1 + stockRnd(x) * 0.16);
       row.phase = "dip"; row.left = Math.round(8 * STOCK_PHASE_K);
-      row.headline = d.name + ": " + STOCK_CRASHES[Math.floor(Math.random() * STOCK_CRASHES.length)] + ".";
+      row.headline = d.name + ": " + STOCK_CRASHES[Math.floor(stockRnd(x) * STOCK_CRASHES.length)] + ".";
       row.newsAt = at || Date.now(); row.newsDir = -1;
     }
 
     // A gap can land at any moment the extreme-news draws above missed: no
     // phase, price or clock decides it, and both ways and every size are drawn
     // fresh, so the tape can lurch out of a quiet stretch with no warning.
-    if (!shock && Math.random() < STOCK_JUMP_RATE) {
-      var up = Math.random() < 0.5;
-      shock = (up ? 1 : -1) * (STOCK_JUMP_MIN + Math.random() * (STOCK_JUMP_MAX - STOCK_JUMP_MIN));
-      row.headline = d.name + ": " + (up ? STOCK_SURGES : STOCK_CRASHES)[Math.floor(Math.random() * 4)] + ".";
+    if (!shock && stockRnd(x) < STOCK_JUMP_RATE) {
+      var up = stockRnd(x) < 0.5;
+      shock = (up ? 1 : -1) * (STOCK_JUMP_MIN + stockRnd(x) * (STOCK_JUMP_MAX - STOCK_JUMP_MIN));
+      row.headline = d.name + ": " + (up ? STOCK_SURGES : STOCK_CRASHES)[Math.floor(stockRnd(x) * 4)] + ".";
       row.newsAt = at || Date.now(); row.newsDir = up ? 1 : -1;
       // A gap is kept apart from a headline: it is not a story the desk can fade
       // but a hole in the tape, and it is tradeable in its own direction.
@@ -1320,14 +1560,14 @@
     }
     if (shock) row.jumps = (row.jumps || 0) + 1;
 
-    var noise = (Math.random() - 0.5) * 2 * d.vol * STOCK_NOISE_K;
+    var noise = (stockRnd(x) - 0.5) * 2 * d.vol * STOCK_NOISE_K;
     // Volatility clusters, as it does on a real tape: a busy stretch keeps the
     // next steps busy and a quiet one keeps them quiet. The state is an AR(1)
     // around one, so the market calms down again rather than staying wild.
-    row.vs = clamp(1 + (row.vs == null ? 0 : row.vs - 1) * 0.9 + (Math.random() - 0.5) * 0.28, 0.45, 2.6);
+    row.vs = clamp(1 + (row.vs == null ? 0 : row.vs - 1) * 0.9 + (stockRnd(x) - 0.5) * 0.28, 0.45, 2.6);
     noise *= row.vs;
     // Fat tails: now and then a step is far bigger than the noise alone allows.
-    if (Math.random() < 0.03) noise *= 2.5;
+    if (stockRnd(x) < 0.03) noise *= 2.5;
     var beta = STOCK_BETA[d.risk] || 1;
     var shared = beta * (mkt || 0) + (theme || 0);
     var price = row.p * (1 + drift + noise + shock + shared);
@@ -1386,6 +1626,9 @@
     out.player = {};
     for (k in s.player) if (Object.prototype.hasOwnProperty.call(s.player, k)) out.player[k] = s.player[k];
     out.player.cash = stockTotalCash(s);
+    out.shopCatalog = shopCatalog();
+    out.itemTypes = ITEM_TYPES;
+    out.storeCatalog = STORE_OFFERS;
     out.player.wallet = cents2(s.player.cash);
     out.player.spendable = stockCashOnHand(s);
     return out;
@@ -1402,23 +1645,41 @@
   function stockBotDay(s, x, b) {
     var n = Math.floor((x.at || 0) / STOCK_DAY_MS);
     if (!b.day || b.day.n !== n) {
-      b.day = { n: n, open: cents2(s.player.cash + exchangeValue(s)), hit: 0 };
+      // Issue #23: the day opens with the equity the previous step closed on,
+      // not with whatever the book is worth after the first step of the new day
+      // has already traded. The lazy figure could put the line above the real
+      // open, and a day's close could then land past 1.2x without the brake
+      // seeing it.
+      var open = b.lastEq != null ? b.lastEq : cents2(s.player.cash + exchangeValue(s));
+      b.day = { n: n, open: open, hit: 0 };
     }
     return b.day;
   }
-  function stockBotDayBrake(s, x, now) {
-    var b = x.bot;
-    if (!b || !b.on) return;
-    var day = stockBotDay(s, x, b);
-    if (day.hit) return;
-    var eq = cents2(s.player.cash + exchangeValue(s));
-    if (!(day.open > 0) || eq < day.open * STOCK_BOT.dayCap) return;
-    // The day is made: the book goes flat at the tape and the desk stands down
-    // until the next day opens. Stopping new entries alone would not hold the
-    // rule, because a loaded book keeps gaining while it is held; closing it is
-    // what makes the cap observable. Every exit pays its commission like any
-    // other, so the day lands a touch under the cap it tripped.
-    var id, closed = 0;
+  // What the book can move in one step of tape: every holding, long or short,
+  // at the tape's price. A step multiplies the notional, so this is the size
+  // that decides how far the mark can jump before the next check.
+  function stockBotExposure(x) {
+    var v = 0, id, h, sh, d;
+    for (id in x.shares) {
+      h = x.shares[id]; d = stockDef(id);
+      if (!h || !(h.qty > 0) || !d) continue;
+      v += h.qty * (x.rows[id] ? x.rows[id].p : d.price);
+    }
+    for (id in x.shorts) {
+      sh = x.shorts[id];
+      if (!sh || !(sh.qty > 0)) continue;
+      v += sh.qty * (x.rows[id] ? x.rows[id].p : 0);
+    }
+    return v;
+  }
+
+  // The day is made: the book goes flat at the tape and the desk stands down
+  // until the next day opens. Stopping new entries alone would not hold the
+  // rule, because a loaded book keeps gaining while it is held; closing it is
+  // what makes the cap observable. Every exit pays its commission like any
+  // other, so the day lands a touch under the cap it tripped.
+  function stockBotFlatten(s, x, day, now, eq, note) {
+    var b = x.bot, id, closed = 0;
     // Working entries are called off first: a buy stop left in the book would
     // fill after the desk stood down and put a fresh book on a day that is
     // already decided.
@@ -1426,18 +1687,78 @@
     for (id in x.shares) {
       var h = x.shares[id], d = stockDef(id);
       if (!h || !(h.qty > 0) || !d) continue;
-      if (stockLongSell(s, d, x.rows[id], h.qty, "the day is made", "bot", h.kind || "day")) closed++;
+      if (stockLongSell(s, d, x.rows[id], h.qty, note, "bot", h.kind || "day")) closed++;
     }
     for (id in x.shorts) {
       var sh = x.shorts[id], sd = stockDef(id);
       if (!sh || !(sh.qty > 0) || !sd) continue;
-      if (stockShortCover(s, sd, x.rows[id], sh.qty, "the day is made", "bot", sh.kind || "day")) closed++;
+      if (stockShortCover(s, sd, x.rows[id], sh.qty, note, "bot", sh.kind || "day")) closed++;
     }
     day.hit = 1;
     day.at = now;
     day.took = cents2(eq - day.open);
     b.days = (b.days || 0) + 1;
     if (closed) b.last = { text: "Day made: " + closed + " closed at " + fmt(eq), at: now };
+    return closed;
+  }
+
+  function stockBotDayBrake(s, x, now) {
+    var b = x.bot;
+    if (!b || !b.on) return;
+    var eq = cents2(s.player.cash + exchangeValue(s));
+    var day = stockBotDay(s, x, b);
+    // Issue #27: the cap is literal. A step of tape cannot be interrupted and a
+    // loaded book can jump a percent on one, so the brake cannot wait for the
+    // mark to reach 1.2x and then close it there: the step past the line would
+    // already have happened. Instead the room a step can take on this save is
+    // measured from the mark itself - the largest gain any step has made - and
+    // reserved ahead of the line. Nothing else is reserved, and the day close
+    // still lands under the cap because the book is closed before it.
+    var prev = b.markAt;
+    if (prev > 0 && !day.hit) {
+      var gain = eq / prev - 1;
+      if (gain > (b.stepGain || 0)) b.stepGain = gain;
+    }
+    b.markAt = eq;
+    // Remember this step's mark for the next day's opening line, whichever way
+    // this one ends.
+    b.lastEq = eq;
+    if (day.hit || !(day.open > 0)) return;
+    // The room to reserve is whichever is larger: a step like the biggest this
+    // save has taken (three of them, so a doubling of the worst still fits), or
+    // a step on the book as it stands. A book can carry several times the
+    // equity early in a day, and then a half-percent step of tape is a few
+    // percent of the mark, so the exposure is the term that holds the first
+    // day; the measured gain is the term that holds a save already walking.
+    var byStep = 5 * (b.stepGain || 0);
+    var reserve = day.open * clamp(byStep, 0.03, 0.1);
+    var room = day.open * STOCK_BOT.dayCap - eq;
+    // The book's own exposure only has to be measured where it can matter: the
+    // reserve is never above ten percent, so a day with more room than twelve is
+    // nowhere near the line and the pass over the positions is skipped. That
+    // keeps the per-step cost of the brake down to the one mark it already
+    // took, which is what the catch-up walk pays for.
+    // Issue #32: the same measurement is taken near the floor as near the cap,
+    // because a loaded book falls by the same step on the way down.
+    if (room < day.open * 0.12 || eq < day.open * 0.78) {
+      var expo = stockBotExposure(x) / day.open * STOCK_BOT.stepBook;
+      reserve = day.open * clamp(Math.max(byStep, expo), 0.03, 0.1);
+    }
+    // A day has a floor as well as a cap. Without one a quarter-of-the-book
+    // appetite can be carried through a slide until the wallet itself goes
+    // negative, which is not a drawdown but a debt the game has no way to pay;
+    // at this line the book goes flat and the desk stands down.
+    // Issue #32: the floor takes the same head start the cap does. Measured on
+    // the deployed build, days still closed at 0.50x-0.59x against a 0.6x floor,
+    // because the check ran on the mark after a step that had already jumped
+    // past the line. Reserving the room a step can take trips it before the
+    // line instead of after it.
+    if (eq <= day.open * STOCK_BOT.dayLoss + reserve) {
+      stockBotFlatten(s, x, day, now, eq, "the day's loss limit");
+      return;
+    }
+    if (eq < day.open * STOCK_BOT.dayCap - reserve) return;
+    stockBotFlatten(s, x, day, now, eq, "the day is made");
   }
 
   function stockWalkStep(s, x, at) {
@@ -1445,12 +1766,15 @@
     stockFactors(x);
     stockBearStep(x, at);
     for (var i = 0; i < STOCKS.length; i++) {
-      stockStep(x.rows[STOCKS[i].id], STOCKS[i], at, x.mkt, x.themes[STOCKS[i].group], x.bear, x.steps);
+      stockStep(x.rows[STOCKS[i].id], STOCKS[i], at, x.mkt, x.themes[STOCKS[i].group], x.bear, x.steps, x);
     }
     stockOrdersRun(s, x, at);
+    // The shorts' mark moves the wallet, so it has to land before the desk's
+    // pass and before the day's brake: a step that gains on a short is a step
+    // the cap has to see, not one that arrives after it has checked (issue #27).
+    stockMarkShorts(s);
     stockBotRun(s, x, at);
     stockBotDayBrake(s, x, at);
-    stockMarkShorts(s);
   }
 
   function stockWalk(s, x, steps) {
@@ -1461,14 +1785,15 @@
   }
 
   // A week away is walked a slice at a time, never in one blocking loop: a slice
-  // takes a few milliseconds of tape, saves what it has walked, and hands the
-  // page back so it keeps painting and taking taps on a phone. A request that
-  // lands mid-catch-up waits on the same run rather than walking the tape twice.
+  // walks a fixed ten thousand steps, saves what it has walked, and hands the
+  // page back so it keeps painting and taking taps on a phone. Issue #40: the
+  // slice used to stop at a stopwatch, so the same seven days took four seconds
+  // on one run and ninety-five on the next. A request that lands mid-catch-up
+  // waits on the same run rather than walking the tape twice.
   function exchangeCatchUp(s, x) {
     if (x.catchJob) return x.catchJob;
     x.catchJob = new Promise(function (resolve) {
       function slice() {
-        var began = (window.performance && window.performance.now) ? window.performance.now() : Date.now();
         var walked = 0;
         while (x.catchLeft > 0) {
           x.at += STOCK_STEP_MS;
@@ -1476,9 +1801,7 @@
           x.catchLeft--;
           walked++;
           if ((x.steps % 6000) === 0) save(s);
-          if (walked >= 4000) break;
-          var t = (window.performance && window.performance.now) ? window.performance.now() : Date.now();
-          if (t - began >= STOCK_CATCHUP_SLICE) break;
+          if (walked >= STOCK_CATCHUP_SLICE_STEPS) break;
         }
         if (x.catchLeft > 0) { setTimeout(slice, 0); return; }
         x.catchJob = null;
@@ -1494,34 +1817,38 @@
   // Prices only move as time does. A player who has been away a week is caught
   // up a step at a time, capped at that week, and then the day's dividends are
   // paid on whatever shares are still held.
+  //
+  // Issue #40: how long the player was gone is a wall-clock question asked once,
+  // against `x.seen`, the last moment the save was looked at. The tape's own
+  // position (`x.at`) is only ever moved by steps walked. It used to be read off
+  // `x.at` itself, so pinning the tape to a date was impossible: the first tick
+  // walked it straight back to now, and two runs of one seed could not be
+  // compared because their tapes started on two different days.
   function exchangeTick(s, now) {
     var x = exchangeOf(s);
     now = now || Date.now();
     if (x.catchJob) {
-      return x.catchJob.then(function () { return exchangeAfter(s, x, now); });
+      return x.catchJob.then(function () { return exchangeAfter(s, x); });
     }
-    var steps = Math.floor((now - x.at) / STOCK_STEP_MS);
-    if (steps > STOCK_CATCHUP) {
-      steps = STOCK_CATCHUP;
-      x.at = now - STOCK_CATCHUP * STOCK_STEP_MS;
-    }
-    if (!(steps > 0)) return exchangeAfter(s, x, now);
+    if (x.seen > now) x.seen = now;
+    var steps = Math.floor((now - x.seen) / STOCK_STEP_MS);
+    x.seen = now;
+    if (steps > STOCK_CATCHUP) steps = STOCK_CATCHUP;
+    if (!(steps > 0)) return exchangeAfter(s, x);
     if (steps <= STOCK_CATCHUP_SYNC) {
       stockWalk(s, x, steps);
-      x.at = Math.max(x.at, now - STOCK_STEP_MS);
-      return exchangeAfter(s, x, now);
+      return exchangeAfter(s, x);
     }
     x.catchTotal = steps;
     x.catchLeft = steps;
-    return exchangeCatchUp(s, x).then(function () {
-      x.at = Math.max(x.at, now - STOCK_STEP_MS);
-      return exchangeAfter(s, x, now);
-    });
+    return exchangeCatchUp(s, x).then(function () { return exchangeAfter(s, x); });
   }
 
-  // The day's dividends, once the tape has caught up.
-  function exchangeAfter(s, x, now) {
-    var days = Math.floor((now - x.divAt) / DAY);
+  // The day's dividends, once the tape has caught up. They fall on the tape's
+  // own day boundaries (issue #40), not on the wall clock's, so a week of steps
+  // pays the same seven days whenever it is walked.
+  function exchangeAfter(s, x) {
+    var days = Math.floor((x.at - x.divAt) / DAY);
     if (days <= 0) return;
     x.divAt += days * DAY;
     if (days > 30) days = 30;
@@ -1540,6 +1867,7 @@
     paid = Math.round(paid * 100) / 100;
     if (paid > 0) {
       s.player.cash = Math.round((s.player.cash + paid) * 100) / 100;
+      pointsAdd(s, Math.min(10, days), "dividends");
       logEvent(s, "money", "Dividends: " + fmt(paid) + " from your shares.");
     }
     // A short pays the dividend out instead of collecting it.
@@ -1605,8 +1933,26 @@
     tpTiers: [
       { at: 0.45, frac: 0.50, why: "a good run, so half of it comes off" }
     ],
-    // The day's brake: the cap the guard trips at, and the rule it enforces.
-    dayCap: 1.9, dayLimit: 2,
+    // The day's brake: the cap the guard trips at and the rule it shows. There
+    // is no slip allowance (issue #27): the guard trips on the mark at 1.2x and
+    // the exposure guard below keeps the mark from reaching it on a step.
+    dayCap: 1.2, dayLimit: 1.2,
+    // The day's floor: the share of the opening equity the book may still be
+    // holding when it is carried through a loss. At this line it goes flat.
+    dayLoss: 0.6,
+    // The share of the book's own notional that one step of tape is assumed to
+    // move when the brake reserves room for it. One and a quarter percent is
+    // several times a quiet step, so the term only binds on a book that carries
+    // more than the equity.
+    stepBook: 0.04,
+    // How much of the book's own equity the desk may hold as notional at once.
+    // Not a trading rule but the cap that makes a daily mark cap hold: a book
+    // of N times equity moves N times as far on the same step of tape.
+    notionalCap: 1.5,
+    // No new position goes on while the day has less than this much room left.
+    // Four percent of the open is about two steps at the brake's own reserve,
+    // so the desk is not opening a trade it would thin again immediately.
+    entryRoom: 0.04,
     // Risk controls. Size comes from the stop, not from a round number: a
     // trade carries a fixed slice of equity of risk, so a wild name takes a
     // smaller position than a quiet one for the same money at stake. The heat
@@ -1672,6 +2018,15 @@
   // copy carries five times the position against the same stop, so the money at
   // stake at the bracket really is five times as much and not a label.
   function stockBotSize(x) { return Math.min(1, STOCK_BOT.size * stockBotRiskPct(x) / STOCK_BOT.riskPerTrade); }
+  // Issue #32: the book's notional cap scales with the appetite too. Left fixed
+  // at 1.5x, it bound the ten- and twenty-five-percent copies to the same book
+  // as the five-percent one, so all their extra risk bought was bigger stops:
+  // return fell as risk rose. It still caps - four times equity at most - so the
+  // desk cannot build a book the day's brake cannot measure.
+  function stockBotNotionalCap(x) {
+    return clamp(STOCK_BOT.notionalCap * stockBotRiskPct(x) / STOCK_BOT_RISK[0],
+      STOCK_BOT.notionalCap, 4);
+  }
   // The take-profit runs the other way to the appetite, on purpose. A copy that
   // risks a quarter of the book on a trade has five times the money riding on
   // the same move, so it banks a smaller move and banks it sooner: a stall at
@@ -2056,7 +2411,10 @@
       id: uid("ord"), stock: o.stock, type: o.type, qty: Math.floor(o.qty),
       price: Math.round(o.price * 100) / 100, cover: !!o.cover, short: !!o.short,
       by: o.by || "player", group: o.group || "", kind: o.kind || (o.by === "bot" ? "trend" : "order"),
-      plan: o.plan || null, at: Date.now()
+      // Issue #39: an order is stamped by the tape it was placed on, the way a
+      // close already is, so an order's time never disagrees with the fills it
+      // made in a catch-up walk.
+      plan: o.plan || null, at: x.at || stockTapeNow()
     };
     x.orders.push(order);
     if (order.by === "bot" && x.bot) {
@@ -2222,7 +2580,7 @@
       worst: roc.slice(-2).map(function (r) { return r.id; }),
       mktRoc: mktRoc,
       yieldRank: yieldRank,
-      divIn: (x.divAt + DAY) - now,
+      divIn: (x.divAt + DAY) - x.at,
       pair: null,
       pairZ: 0,
       tide: {}
@@ -2520,7 +2878,15 @@
     var cash = s.player.cash, equity = s.player.cash + exchangeValue(s);
     // A day whose cap has been taken is over: nothing new goes on the book
     // until the next day opens, so the day cannot compound past its limit.
-    if (stockBotDay(s, x, b).hit) return;
+    var dayNow = stockBotDay(s, x, b);
+    if (dayNow.hit) return;
+    // Issue #27: no new risk while the day's line is close. A position opened a
+    // percent under the cap would only be there to be carried over it by the
+    // next step, and the brake has already reserved the room that step needs.
+    if (dayNow.open > 0) {
+      var roomNow = dayNow.open * STOCK_BOT.dayCap - equity;
+      if (roomNow < dayNow.open * STOCK_BOT.entryRoom) return;
+    }
     var open = stockBotOpen(x);
     var ctx = stockBotContext(s, x, now);
 
@@ -2681,6 +3047,14 @@
       var qty = Math.min(riskQty, slotQty);
       if (qty < 1 && riskQty >= 1) qty = 1;
       qty = Math.min(qty, STOCK_MAX_ORDER);
+      // Issue #27: the book carries at most its own equity and a half. A step of
+      // tape multiplies what is held, so a book several times the equity can
+      // move the mark past the day's line between two checks; with this cap no
+      // single step can, and the brake's reserve is small enough to keep the
+      // desk trading. A trade that does not fit is left, not shrunk.
+      var notionalRoom = equity * stockBotNotionalCap(x) - stockBotExposure(x);
+      if (!(notionalRoom > 0)) continue;
+      if (qty * row.p > notionalRoom) qty = Math.floor(notionalRoom / (row.p * (1 + stockFeeRate(d, "bot"))));
       if (!(qty > 0)) continue;
       var riskDist = riskBudget / qty;
       // The order cap can leave the budget with too few shares to carry it, and
@@ -2784,11 +3158,11 @@
   var LAST = ["Marlow", "Kane", "Voss", "Reyes", "McCabe", "Lindqvist", "Doyle", "Okafor", "Prieto", "Novak", "Shaw", "Bellamy", "Ito", "Krause", "Duval", "Serrano", "Mercer", "Hale"];
   var HOF_NAMES = ["Vex Marlow", "Iris Kane", "Cato Voss", "Sable Reyes", "Milo McCabe", "Wren Doyle", "Enzo Okafor", "Nyx Prieto", "Bram Novak", "Rhea Shaw"];
 
-  /* ------------------------------------------------------------------ utils */
-  function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
-  function rnd(a, b) { return a + Math.random() * (b - a); }
-  function irnd(a, b) { return Math.floor(rnd(a, b + 1)); }
-  function pick(a) { return a[Math.floor(Math.random() * a.length)]; }
+  /* ------------------------------------------------------------------ utils
+     M1: core/util.js owns these four. The screens below keep their short
+     names, and util.js loads before this file, so the names point at the one
+     copy of the rule. */
+  var clamp = window.RC.util.clamp, rnd = window.RC.util.rnd, irnd = window.RC.util.irnd, pick = window.RC.util.pick;
 
   /* ------------------------------------------------------------------ economy
      Every tradable item has its own market: `d` is how badly the city wants
@@ -2846,12 +3220,16 @@
      market is, and no version of buy-low-dump-high at a counter pays. The full
      price only exists on the player market, where you can ask what you like and
      wait for a buyer, and that is where trading is supposed to pay. */
-  var SELL_SHARE = 0.5;
+  var PAWN_FLOOR = 0.5;   // the pawn buys at half the day's price
   function sellPrice(s, id) {
     var it = ITEMS[id];
     if (!it) return 0;
-    return Math.max(1, Math.round(Math.min(itemPrice(s, id), it.price) * SELL_SHARE));
+    return Math.max(1, Math.round(Math.min(itemPrice(s, id), it.price) * PAWN_FLOOR));
   }
+
+  /* Torn takes 5% of a player-to-player sale on the market. The cut is on your
+     own listing only: an NPC listing was never going to become your cash. */
+  var MARKET_FEE = 0.05;
 
   function shopStockCfg(id) {
     var it = ITEMS[id];
@@ -3010,17 +3388,19 @@
      of the course rather than 50%. A hard 60% cap keeps the last bachelor from
      becoming free. */
   function eduCut(s) {
-    var keep = 1;
-    keep *= 1 - clamp(meritSpent(s, "edu") * 0.05, 0, 0.4);
+    // Torn adds the sources up instead of multiplying them, then caps the
+    // total at 60% so the last course can never become free.
+    var cut = 0;
+    cut += clamp(meritSpent(s, "edu") * 0.05, 0, 0.4);
     for (var i = 0; i < FACTIONS.length; i++) {
-      if (FACTIONS[i].id === s.player.faction && FACTIONS[i].perks.edu) keep *= 1 - FACTIONS[i].perks.edu;
+      if (FACTIONS[i].id === s.player.faction && FACTIONS[i].perks.edu) cut += FACTIONS[i].perks.edu;
     }
-    keep *= 1 - clamp(s.player.eduPerk || 0, 0, 0.1);
+    cut += clamp(s.player.eduPerk || 0, 0, 0.1);
     for (var j = 0; j < s.player.courses.length; j++) {
       var c = courseById(s.player.courses[j]);
-      if (c && c.perks && c.perks.edu) keep *= 1 - c.perks.edu;
+      if (c && c.perks && c.perks.edu) cut += c.perks.edu;
     }
-    return clamp(1 - keep, 0, 0.6);
+    return clamp(cut, 0, 0.6);
   }
 
   function bonus(s, key) {
@@ -3039,8 +3419,9 @@
     return total;
   }
 
-  function maxEnergy(s) { return Math.round(100 + meritSpent(s, "energy") * 5 + (property(s).energy || 0)); }
-  function maxNerve(s) { return 20 + meritSpent(s, "nerve"); }
+  // M3: core/clock.js owns the energy and nerve ceilings.
+  var ENERGY_CAP = RC.clock.ENERGY_CAP, ENERGY_CAP_DONATOR = RC.clock.ENERGY_CAP_DONATOR;
+  var donator = RC.clock.donator, maxEnergy = RC.clock.maxEnergy, maxNerve = RC.clock.maxNerve;
   /* One recipe for both life bars. The street sizes a fighter off the weight it
      is carrying - its four battle stats - so a body's hit points have to come
      from the same two things: the level it has reached, and the weight it has
@@ -3051,59 +3432,22 @@
   function maxLife(s) {
     return Math.round((lifeBase(s.player.level, battleTotal(s)) + meritSpent(s, "life") * 15) * (1 + bonus(s, "life")));
   }
-  /* One happiness ceiling for the whole game. It is the stack cap the recovery
-     suites lift, never the property's own comfort figure: the two used to
-     disagree, so a fresh player read 499/10,000 in the header and a cap of
-     200 on Home at the same moment. */
-  function maxHappy(s) { return happyCeiling(s); }
-  /* What the property's own figure buys: comfort, which slows the decay of
-     mood. It is not a ceiling and no screen calls it one. */
-  function comfort(s) { return Math.max(0, property(s).happy || 0); }
-  function comfortScale(s) { return 1 + comfort(s) / 10000; }
-
-  /* ---------------------------------------------------------------- upgrades
-     The late-game sink. Happiness is the multiplier on every training session,
-     so the happiness ceiling is the exchange rate between cash and battle
-     stats. Each recovery suite lifts the ceiling by 1,000 and costs 55% more
-     than the last one, so the next million always has somewhere to go and
-     every level buys a little less than the one before it. */
-  var UPGRADES = {
-    suite: {
-      id: "suite", name: "Recovery suite", base: 500000, growth: 1.55, step: 1000, max: 20,
-      blurb: "Sauna, cold plunge and a blackout bed. Every level lifts the happiness ceiling by 1,000, up to 20 levels."
-    }
-  };
-  function upgradeLevel(s, id) {
-    var u = s.player.upgrades;
-    return (u && u[id || "suite"]) || 0;
-  }
-  function upgradeCost(s, id) {
-    var d = UPGRADES[id || "suite"];
-    return Math.round(d.base * Math.pow(d.growth, upgradeLevel(s, id)));
-  }
-  function upgradeMax(s, id) {
-    return UPGRADES[id || "suite"].max;
-  }
-  function upgradeMaxed(s, id) {
-    return upgradeLevel(s, id) >= upgradeMax(s, id);
-  }
-  // How much happiness a player may hold: the drug-stacking cap, not the
-  // property's regen ceiling. Every screen reads this one number.
-  var HAPPY_CAP = 10000;
-  function happyCeiling(s) {
-    return HAPPY_CAP + upgradeLevel(s, "suite") * UPGRADES.suite.step;
-  }
+  // M3: core/clock.js owns the happy ceiling.
+  var comfort = RC.clock.comfort, happyBase = RC.clock.happyBase,
+      comfortScale = RC.clock.comfortScale, maxHappy = RC.clock.maxHappy,
+      HAPPY_TEMP_MAX = RC.clock.HAPPY_TEMP_MAX;
+  function happyCeiling(s) { return RC.clock.happyBase(s); }
   // Whether a drug or booster would still move a meter. When energy is at the
   // 1,500 stack cap and happiness is at its ceiling, a pill that only feeds
   // those two would be eaten for nothing.
   function itemUseHasEffect(s, item) {
-    var p = s.player;
-    if (!item.energy && !item.happiness) return true;
-    if (item.healPct && p.life < maxLife(s)) return true;
-    if (item.hospReduce && p.hospitalUntil > Date.now()) return true;
-    if (item.energy && p.energy < 1500) return true;
-    if (item.happiness && p.happiness < happyCeiling(s)) return true;
-    if (item.nerve && p.nerve < 100) return true;
+    var p = s.player, eff = itemEffect(item.id);
+    if (!eff.energy && !eff.happy && !eff.happyMax && !eff.nerve && !eff.nerveMax && !eff.lifePct) return true;
+    if (eff.lifePct && p.life < maxLife(s)) return true;
+    if (eff.minutes && p.hospitalUntil > Date.now()) return true;
+    if (eff.energy > 0 && p.energy < RC.clock.ENERGY_STORAGE) return true;
+    if ((eff.happy || eff.happyMax) && p.happiness < HAPPY_TEMP_MAX) return true;
+    if ((eff.nerve || eff.nerveMax) && p.nerve < 100) return true;
     return false;
   }
   function xpForLevel(level) { return Math.round(80 * Math.pow(level, 1.55)); }
@@ -3111,28 +3455,9 @@
     var b = s.player.battle;
     return b.strength + b.defense + b.speed + b.dexterity;
   }
-  function gymFor(s) {
-    var total = battleTotal(s), g = GYMS[0];
-    for (var i = 0; i < GYMS.length; i++) if (total >= GYMS[i].req) g = GYMS[i];
-    return g;
-  }
-  function gymGainAt(s, happiness) {
-    // Half-strength gains: levels are slower, and happiness stacking stretches
-    // further before it hits the same numbers.
-    var raw = (1.7 + s.player.level * 0.05) * (1 + happiness / 520) * gymFor(s).mult * (1 + bonus(s, "gym"));
-    return Math.max(1, Math.round(raw / 2));
-  }
-  function gymGain(s) { return gymGainAt(s, s.player.happiness); }
-  // What one session costs in happiness: a flat price per point of gain, never
-  // less than the old flat 140. Charging a share of the stack looked fair but
-  // priced the same session at about 8 happiness a stat on a full tank and
-  // dozens on a thin one, so stacking mood made training cheaper instead of
-  // bigger. Charging for the gain gives every level and every stack one
-  // exchange rate (about $4 of Cannabis a stat at $1 a point): a full bar buys
-  // a bigger session, not a discount, and a beginner still pays the old 140.
-  function gymHappyCost(s, gain) {
-    return Math.max(GYM_HAPPY, Math.round(gain * GYM_HAPPY_PER_STAT));
-  }
+  // M5: systems/gym.js owns the table, the gate and the gain.
+  var gymFor = RC.gym.gymFor, gymGainAt = RC.gym.gymGainAt,
+      gymGain = RC.gym.gymGain, gymHappyCost = RC.gym.gymHappyCost;
   // Momentum: a Max Train pays 2% of the stat as it stood before the run, so a
   // bigger stat keeps training worthwhile. It is paid once per run, never per
   // click, and capped at four sessions of base gain so a huge stat cannot turn
@@ -3147,9 +3472,12 @@
     return Math.max(0, crime.jail * (1 - bonus(s, "jail")));
   }
   function crimeChance(s, crime) {
-    /* Every job has its own ceiling: the easy ones can be worked up to 65%,
-       and a hard one never gets easier than its risk allows. */
-    return Math.round(clamp(crime.base + (s.player.level - crime.req) * 1.4 + bonus(s, "crime") * 100, 10, crime.cap));
+    /* Every job has its own ceiling: the easy ones can be worked up to 75%,
+       and a hard one never gets easier than its risk allows. Crime skill is
+       worth up to twenty points at a hundred, which is the only number the
+       skill screen prints. */
+    var skill = Math.floor(skillsOf(s).crime) || 0;
+    return Math.round(clamp(crime.base + (s.player.level - crime.req) * 1.4 + bonus(s, "crime") * 100 + (skill / 100) * 20, 10, crime.cap));
   }
   function attackChance(s, rival) {
     return Math.round(clamp(44 + (s.player.level - rival.level) * 5, 20, 90));
@@ -3246,6 +3574,14 @@
     var fn = window.__rift && window.__rift.gearArt;
     return fn ? fn(key) : "";
   }
+  /* Issue #29/#30: the ordinary shop's own picture for an item, which is what
+     the shelf and the marketplace cards draw. A shop piece has no armory key,
+     so gearArtOf() returns nothing for it and the strip used to fall back to a
+     generic glyph. */
+  function itemArtOf(id) {
+    if (!id) return "";
+    return '<img src="/assets/items/' + String(id).replace(/[^a-z0-9_-]/gi, "") + '.png" alt="">';
+  }
 
   /* The armory piece worn in a lane, if any. The three lanes are worn together,
      which is why the slot is read off the piece's kind rather than a single
@@ -3270,31 +3606,47 @@
     return { id: p.equipped.weapon, item: it };
   }
 
-  /* One box per lane: the equipped armory piece with its own picture and its
-     stat bonus, else the equipped shop weapon, else nothing at all. `extra`
-     names the shop weapon when a lane is wearing both. */
-  function laneBox(s, lane) {
-    var p = s.player, gear = laneGear(s, lane), shop = shopLane(p, lane);
+  /* Issue #30: one weapon per lane. A worn armory piece takes the lane and the
+     shop weapon contributes nothing there; with no piece worn, the shop weapon
+     is the lane's weapon; with neither the lane is empty. The box, its art, its
+     ACC/DMG and the log all read this one answer, which is why they can no
+     longer disagree about what is in the lane. */
+  function laneWeapon(s, lane) {
+    var gear = laneGear(s, lane);
     if (gear) {
-      var g = gear.gear, tier = gearTier(g.tier);
       return {
-        slot: lane, label: SLOT_LABEL[lane], icon: SLOT_ICON[lane], kind: "gear",
-        name: g.name, note: "ACC " + (g.accuracy || 0) + " \u00b7 DMG " + (g.damage || 0),
-        tier: tier.name, color: tier.color, rank: gearRank(g.tier),
-        art: gearArtOf(gear.piece.key), filled: true,
-        hand: !!shop, extra: shop ? "swings the " + shop.item.name : ""
+        source: "gear", name: gear.gear.name, damage: gear.gear.damage || 0,
+        accuracy: gear.gear.accuracy || 0, art: gearArtOf(gear.piece.key),
+        tier: gearTier(gear.gear.tier)
       };
     }
+    var shop = shopLane(s.player, lane);
     if (shop) {
       return {
-        slot: lane, label: SLOT_LABEL[lane], icon: SLOT_ICON[lane], kind: "shop",
-        name: shop.item.name, note: "ACC " + itemAccuracy(shop.item) + " \u00b7 DMG " + itemDamage(shop.item),
-        art: "", filled: true, hand: true, extra: ""
+        source: "shop", name: shop.item.name, damage: itemDamage(shop.item),
+        accuracy: itemAccuracy(shop.item), art: itemArtOf(shop.id), tier: null
+      };
+    }
+    return null;
+  }
+
+  /* One box per lane, drawn from laneWeapon(): the piece or the shop weapon,
+     its own picture, its own ACC and DMG, or nothing at all. */
+  function laneBox(s, lane) {
+    var w = laneWeapon(s, lane);
+    if (!w) {
+      return {
+        slot: lane, label: SLOT_LABEL[lane], icon: SLOT_ICON[lane], kind: "",
+        name: "Empty", note: "not equipped", art: "", filled: false, hand: false, extra: ""
       };
     }
     return {
-      slot: lane, label: SLOT_LABEL[lane], icon: SLOT_ICON[lane], kind: "",
-      name: "Empty", note: "not equipped", art: "", filled: false, hand: false, extra: ""
+      slot: lane, label: SLOT_LABEL[lane], icon: SLOT_ICON[lane],
+      kind: w.source === "gear" ? "gear" : "shop",
+      name: w.name, note: "ACC " + w.accuracy + " \u00b7 DMG " + w.damage,
+      tier: w.tier ? w.tier.name : "", color: w.tier ? w.tier.color : "",
+      rank: w.tier ? gearRank(w.tier.id) : 0,
+      art: w.art, filled: true, hand: w.source === "shop", extra: ""
     };
   }
 
@@ -3355,9 +3707,13 @@
         name: "Empty", note: "", art: "", filled: false, hand: false, extra: ""
       };
     }
+    // Issue #29: a shop suit draws its own picture in the strip, exactly as a
+    // commissioned coat draws its own, instead of falling back to a generic
+    // glyph. A shop armour item is worn in the game's one armour slot, so the
+    // suit slot is the only one it can reach; the other five hold armory pieces.
     return {
       slot: "coat", label: ARMOUR_LABEL.coat, icon: "armory", kind: "shop", compact: true,
-      name: it.name, note: "ARM " + itemArmor(it), art: "", filled: true,
+      name: it.name, note: "ARM " + itemArmor(it), art: itemArtOf(id), filled: true,
       hand: false, extra: ""
     };
   }
@@ -3393,6 +3749,7 @@
 
     var gb = gearBonus(s);
     var mine = ITEMS[p.equipped.weapon] || null;
+    var handWeapon = mine && mine.cat === "weapon" ? laneWeapon(s, WEAPON_CLASS[mine.id] || "") : null;
     var worn = ITEMS[p.equipped.armor] || null;
     var theirs = ITEMS[rival.weapon] || null;
     var theirSuit = ITEMS[rival.armor] || null;
@@ -3468,10 +3825,10 @@
         energy: Math.max(0, Math.round(p.energy)), maxEnergy: maxEnergy(s),
         power: me.strength + me.defense + me.speed + me.dexterity,
         weapon: mine ? mine.name : "Bare hands",
-        // The lane the shop weapon sits in also carries the armory piece worn
-        // there, so its damage is the pair added up, not the gun alone.
-        damage: (mine ? itemDamage(mine) : 0) +
-          (mine && mine.cat === "weapon" ? laneGearBonus(s, WEAPON_CLASS[mine.id] || "").damage : 0),
+        // Issue #30: the card's damage is the lane's one weapon, read from the
+        // same answer the box and the swing use - not the gun and the piece
+        // added together.
+        damage: handWeapon ? handWeapon.damage : (mine ? itemDamage(mine) : 0),
         armour: worn ? worn.name : "",
         armourValue: itemArmor(worn),
         stats: me,
@@ -3530,9 +3887,11 @@
   function livingCost(s) {
     return LIVING_BASE + LIVING_PER_LEVEL * Math.max(1, s.player.level);
   }
-  function bailCost(s) {
-    var mins = Math.ceil(Math.max(0, s.player.jailUntil - Date.now()) / MIN);
-    return Math.max(100, mins * 10 * Math.max(1, s.player.level));
+  /* Torn prices bail at a hundred a minute per level, so an hour at level 10 is
+     sixty thousand and the cell is a real bill. */
+  function bailCost(s, now) {
+    var mins = Math.ceil(Math.max(0, s.player.jailUntil - now) / MIN);
+    return Math.max(100, mins * 100 * Math.max(1, s.player.level));
   }
   function netWorth(s) {
     var v = s.player.cash, inv = s.player.inventory.slice();
@@ -3550,8 +3909,7 @@
     // limit, and counting a deposit at the interest accrued so far made locking
     // money look like a loss on the day it was locked.
     v += exchangeValue(s);
-    v += bankWealthAtMaturity(s) - bankOwed(s);
-    v += industryWealth(s);
+    v += bankWealthAtMaturity(s);
     return Math.round(v);
   }
 
@@ -3576,6 +3934,9 @@
   // Keeping a deed costs money every week, as a share of what it is worth. It
   // is the only cost in the game that scales with a property portfolio.
   var DEED_UPKEEP_WEEKLY = 0.006;
+  // Torn's daily house upkeep, as a share of what the house costs. Charged
+  // once a game day for the home the player actually lives in.
+  var UPKEEP_SHARE = 0.0004;
 
   function propDef(id) {
     for (var i = 0; i < PROPERTIES.length; i++) if (PROPERTIES[i].id === id) return PROPERTIES[i];
@@ -3880,13 +4241,6 @@
   // card pays more, and a loan always costs more than the account earns, so
   // the borrow-and-deposit round trip is a loss instead of free money.
   var BANK_ACCOUNT_DAILY = 0.0004;
-  var BANK_SCORE_MIN = 300;
-  var BANK_SCORE_MAX = 850;
-  var BANK_SCORE_START = 620;
-  var BANK_MISS_PENALTY = 0.03;
-  var BANK_GARNISH = 0.35;
-  var BANK_LOAN_TERMS = [4, 12, 26];
-  var BANK_MIN_LOAN = 1000;
   var BANK_CITY = ["Elias Voss", "Mona Reyes", "Pike Delaney", "Ada Kwan", "Rufus Hale", "Nell Okafor"];
 
   /* Four fixed terms, shortest to longest. The longer the lock, the better the
@@ -3924,8 +4278,6 @@
     s.bank = {
       accountNo: "RC-" + irnd(1000, 9999) + "-" + irnd(1000, 9999),
       balance: 0,        // current account
-      score: BANK_SCORE_START,
-      loans: [],
       positions: [],
       tx: [],
       contacts: [],
@@ -3947,14 +4299,12 @@
     if (!s.bank) return bankInit(s);
     var b = s.bank;
     bankMigrate(s, b);
-    if (!b.loans) b.loans = [];
     if (!b.positions) b.positions = [];
     if (!b.tx) b.tx = [];
     if (!b.contacts) b.contacts = [];
     if (typeof b.balance !== "number") b.balance = 0;
     if (!b.lastAccrual) b.lastAccrual = Date.now();
     if (!b.feeAt) b.feeAt = Date.now();
-    if (typeof b.score !== "number") b.score = BANK_SCORE_START;
     if (!b.accountNo) b.accountNo = "RC-" + irnd(1000, 9999) + "-" + irnd(1000, 9999);
     return b;
   }
@@ -3998,18 +4348,6 @@
     }
   }
 
-  function bankOwed(s) {
-    var b = bankOf(s), total = 0;
-    for (var i = 0; i < b.loans.length; i++) total += b.loans[i].balance;
-    return Math.round(total);
-  }
-
-  function bankArrears(s) {
-    var b = bankOf(s), n = 0;
-    for (var i = 0; i < b.loans.length; i++) n += b.loans[i].missed || 0;
-    return n;
-  }
-
   // What a deposit is worth on the way through its term, and what it pays on
   // the day it matures. The rate is fixed, so both are arithmetic.
   // A deposit remembers the term it was sold at, so shortening the rate card
@@ -4046,29 +4384,6 @@
     var b = bankOf(s), total = b.balance;
     for (var i = 0; i < b.positions.length; i++) total += bankPayout(b.positions[i]);
     return total;
-  }
-
-  function bankCreditLimit(s) {
-    var b = bankOf(s);
-    // netWorth already counts the bank and takes the debt off, so the limit
-    // falls as you borrow and does not rise when you move money into the bank.
-    var base = clamp(netWorth(s), 20000, 60000000) * 0.5;
-    var quality = (b.score - BANK_SCORE_MIN) / (BANK_SCORE_MAX - BANK_SCORE_MIN);
-    return Math.max(0, Math.round(base * quality));
-  }
-
-  // 0.60% a week at an 850 score, 2.00% at 300.
-  function bankWeekRate(s) {
-    var b = bankOf(s);
-    var quality = (b.score - BANK_SCORE_MIN) / (BANK_SCORE_MAX - BANK_SCORE_MIN);
-    return Math.round((0.006 + (1 - quality) * 0.014) * 1e5) / 1e5;
-  }
-
-  function bankPayment(principal, rate, weeks) {
-    if (!weeks) return Math.round(principal);
-    if (rate <= 0) return Math.round(principal / weeks);
-    var pay = principal * rate / (1 - Math.pow(1 + rate, -weeks));
-    return Math.max(1, Math.round(pay));
   }
 
   function bankTx(s, kind, text, amount) {
@@ -4121,76 +4436,6 @@
       }
     }
     if (b.feeAt > now) b.feeAt = now;
-
-    var keep = [];
-    for (var i = 0; i < b.loans.length; i++) {
-      var loan = b.loans[i];
-      var rounds = 0;
-      while (loan.balance > 0 && loan.nextDue <= now && rounds < 60) {
-        rounds++;
-        // The week's interest is added to what is owed before the instalment is
-        // taken. Without this the balance fell by exactly the payment every
-        // week, so a loan charged nothing and borrowing was free money.
-        // Worked out here and written back only by the branch that settles the
-        // week, so an instalment that is held cannot charge the interest twice.
-        var owed = Math.round(loan.balance * (1 + (loan.rate || 0)) * 100) / 100;
-        var due = Math.min(Math.round(owed), Math.round(loan.payment));
-        // While the auto-desk trades, the wallet is its trading capital: an
-        // instalment is paid out of the current account only. When the account
-        // cannot cover it the payment waits there. Nothing is taken from the
-        // wallet, nothing is missed, and no penalty lands on the loan.
-        var pocket = bankBotOn(s) ? 0 : p.cash;
-        if (b.balance + pocket >= due) {
-          loan.balance = owed;
-          var fromBank = Math.min(b.balance, due);
-          b.balance = Math.round((b.balance - fromBank) * 100) / 100;
-          p.cash -= due - fromBank;
-          loan.balance = Math.round(loan.balance - due);
-          loan.nextDue += WEEK;
-          loan.missed = 0;
-          loan.defaulted = false;
-          loan.heldAt = 0;
-          b.score = Math.min(BANK_SCORE_MAX, b.score + 2);
-          bankTx(s, "loan", "Instalment on " + loan.id, -due);
-          logEvent(s, "money", "Loan instalment taken: " + fmt(due) + " (" + fmt(loan.balance) + " still owed).");
-        } else if (bankBotOn(s)) {
-          if (!loan.heldAt) {
-            loan.heldAt = now;
-            logEvent(s, "info", "Loan " + loan.id + ": the " + fmt(due) + " instalment is held while the auto-desk trades. The bank will not reach into your wallet for it.");
-          }
-          break;
-        } else {
-          loan.missed = (loan.missed || 0) + 1;
-          loan.heldAt = 0;
-          loan.balance = Math.round(owed * (1 + BANK_MISS_PENALTY));
-          loan.nextDue += WEEK;
-          b.score = Math.max(BANK_SCORE_MIN, b.score - 35);
-          if (loan.missed >= 3) loan.defaulted = true;
-          bankTx(s, "bad", "Missed instalment on " + loan.id, -Math.round(loan.balance * BANK_MISS_PENALTY));
-          logEvent(s, "bad", "You missed a loan instalment. Penalty added: " + fmt(loan.balance) +
-            " owed, credit score " + b.score + ".");
-          // In arrears the bank offsets its own accounts, then your pocket,
-          // except with the desk trading, when the wallet is left alone.
-          var pool = b.balance + (bankBotOn(s) ? 0 : p.cash);
-          var seize = Math.min(Math.round(loan.balance), Math.round(pool * BANK_GARNISH));
-          if (seize > 0) {
-            bankTake(s, pool, seize);
-            loan.balance = Math.max(0, Math.round(loan.balance - seize));
-            bankTx(s, "bad", "Arrears offset recovery", -seize);
-            logEvent(s, "bad", "Rift City Mutual offset " + fmt(seize) + " against your arrears.");
-          }
-        }
-      }
-      if (loan.balance > 0) {
-        keep.push(loan);
-      } else {
-        b.score = Math.min(BANK_SCORE_MAX, b.score + 15);
-        loan.balance = 0;
-        bankTx(s, "good", "Loan " + loan.id + " settled", 0);
-        logEvent(s, "good", "Loan " + loan.id + " is settled in full. Credit score " + b.score + ".");
-      }
-    }
-    b.loans = keep;
 
     // A deposit that has reached its day pays itself back, whether or not the
     // player is looking: principal plus the fixed profit, into the account.
@@ -4261,8 +4506,13 @@
   function giveItem(s, id, qty) { addItem(s.player.inventory, id, qty || 1); }
 
   function logEvent(s, kind, text) {
-    s.events.unshift({ id: uid("e"), kind: kind, text: text, at: Date.now() });
+    var ev = { id: uid("e"), kind: kind, text: text, at: Date.now() };
+    s.events.unshift(ev);
     if (s.events.length > 120) s.events.length = 120;
+    // Issue #34: the stamps are driven by the events the game actually wrote,
+    // so a stamp can only land on something that happened. The subscriber is
+    // optional and never breaks a real action.
+    if (window.__riftEvent) { try { window.__riftEvent(ev); } catch (e) {} }
   }
   function addNews(s, headline, body) {
     s.news.unshift({ id: uid("n"), headline: headline, body: body, at: Date.now() });
@@ -4275,6 +4525,58 @@
     s.mission.progress += n || 1;
   }
 
+  /* ------------------------------------------------------------- agents
+     Four agents hold a board of six contracts. The board is fixed for a week,
+     then the offers change. A contract pays cash and XP scaled by its
+     difficulty and adds that difficulty's standing to the agent who gave it. */
+  function agentOf(s, id) {
+    if (!s.agents) s.agents = [];
+    for (var i = 0; i < s.agents.length; i++) if (s.agents[i].id === id) return s.agents[i];
+    return null;
+  }
+  function agentStanding(s, id) {
+    var a = agentOf(s, id);
+    return a ? (a.standing || 0) : 0;
+  }
+  function missionWeek(now) { return Math.floor((now || Date.now()) / MISSION_ROTATE); }
+  function contractCount(s, key) {
+    var p = s.player;
+    if (key === "courses") return p.courses.length;
+    if (key === "faction") return p.faction ? 1 : 0;
+    return (p.stats && p.stats[key]) || 0;
+  }
+  function ensureOffers(s) {
+    var week = missionWeek();
+    if (s.missionOffers && s.missionOffers.week === week) return s.missionOffers;
+    var list = [];
+    for (var i = 0; i < MISSION_OFFERS; i++) {
+      var agent = AGENTS[i % AGENTS.length];
+      var diff = DIFFICULTY[i % DIFFICULTY.length];
+      var base = MISSIONS[(week * MISSION_OFFERS + i * 3) % MISSIONS.length];
+      list.push({
+        id: "c" + week + "_" + i,
+        agentId: agent.id, agentName: agent.name,
+        diff: diff.id, diffName: diff.name,
+        missionId: base.id, name: base.name, desc: base.desc,
+        counter: base.counter, target: base.target,
+        cash: Math.round(base.cash * diff.mult),
+        xp: Math.round(base.xp * diff.mult),
+        standing: diff.standing,
+        // The easiest board is open to everybody; every other difficulty opens
+        // at the standing number Torn prints for it.
+        need: diff.id === "veryeasy" ? 0 : diff.standing,
+        taken: false
+      });
+    }
+    s.missionOffers = { week: week, list: list };
+    return s.missionOffers;
+  }
+  function offerById(s, id) {
+    var board = ensureOffers(s);
+    for (var i = 0; i < board.list.length; i++) if (board.list[i].id === id) return board.list[i];
+    return null;
+  }
+
   function checkLevel(s) {
     var levelled = 0;
     while (s.player.xp >= xpForLevel(s.player.level)) {
@@ -4282,7 +4584,7 @@
       s.player.level += 1;
       s.player.merits += 1;
       levelled++;
-      if (s.player.level % 5 === 0) s.player.points += 1;
+      if (s.player.level % 5 === 0) pointsAdd(s, 1, "level " + s.player.level);
     }
     if (levelled) {
       s.player.life = Math.min(maxLife(s), s.player.life + levelled * 12);
@@ -4315,673 +4617,6 @@
     return earned;
   }
 
-  /* ----------------------------------------------------------------- industry
-     Eleven sectors: a food cart a level 1 player can start today, and the ten
-     trades above it, each one a company you can found once you have the level
-     and the cash. Founding costs climb with the complexity of the trade, and
-     so do the daily takings, but the payback gets longer as you go up: a cart
-     returns its price in about three weeks, a corner shop just after it, and a
-     launch yard takes six. The cart is not a side door: it opens on the same
-     clock, settles through the same day and is offered the same buyer orders.
-
-     The day is the unit here, not the hour. Every company settles once per
-     game day, out of its own working capital, and only while it is running.
-     What it takes depends on what it can make and what the city will buy: the
-     plant sets a ceiling, the staff decide how much of that ceiling you reach,
-     and the price you set decides how much of it sells. The sector's own
-     shares are the demand gauge, so a hot sector sells more. */
-  var INDUSTRY_DAY = 24 * HOUR;
-  var INDUSTRY_FIRST_DAY = 30 * 1000;   // the founding day, before the daily cycle starts
-  /* Net per day at the defaults is the fourth column: units times the margin
-     per unit, less the wage bill and the fixed overhead. The payback column is
-     founding cost over that figure. */
-  var INDUSTRY_SECTORS = [
-    // The one rung a level 1 player stands on: $2,000 in, $90 a day at the
-    // defaults, and the fastest payback on the ladder at 22 days. The price is
-    // inside a fresh save's $2,500, so the row is foundable on day one.
-    { id: "cart", name: "Food Cart", co: "Marlow Coffee", group: "retail", level: 1, cost: 2000,
-      units: 400, price: 4, input: 3, staff: 1, wage: 200, overhead: 110,
-      blurb: "A cart on the dock road, a griddle and a queue at lunch." },
-    { id: "retail", name: "Corner Shop", co: "Marlow Provisions", group: "retail", level: 3, cost: 250000,
-      units: 4400, price: 12, input: 9, staff: 4, wage: 400, overhead: 600,
-      blurb: "A till, a chiller and a queue at seven in the morning." },
-    { id: "courier", name: "Courier Depot", co: "Marlow Freight", group: "industry", level: 5, cost: 480000,
-      units: 4000, price: 22, input: 16, staff: 7, wage: 400, overhead: 1200,
-      blurb: "Vans, routes and parcels nobody wants to sign for." },
-    { id: "snack", name: "Snack Works", co: "Marlow Foods", group: "consumer", level: 7, cost: 900000,
-      units: 6000, price: 25, input: 18, staff: 9, wage: 600, overhead: 1600,
-      blurb: "One line, one flavour, and a shelf in every garage in the city." },
-    { id: "solar", name: "Solar Farm", co: "Marlow Power", group: "energy", level: 9, cost: 1700000,
-      units: 9000, price: 30, input: 22, staff: 12, wage: 750, overhead: 3000,
-      blurb: "Panels on reclaimed dockland, and a meter that never stops." },
-    { id: "clinic", name: "Clinic Group", co: "Marlow Health", group: "health", level: 12, cost: 3200000,
-      units: 12600, price: 45, input: 35, staff: 20, wage: 850, overhead: 4000,
-      blurb: "Six waiting rooms, one rota, and a queue that pays." },
-    { id: "steel", name: "Steel Mill", co: "Marlow Steel", group: "metals", level: 15, cost: 6000000,
-      units: 18000, price: 60, input: 48, staff: 29, wage: 1000, overhead: 7000,
-      blurb: "Furnaces that run all night and a rail siding of your own." },
-    { id: "devices", name: "Device Plant", co: "Marlow Devices", group: "tech", level: 18, cost: 11000000,
-      units: 24800, price: 80, input: 65, staff: 50, wage: 1000, overhead: 12000,
-      blurb: "Boards, screens and a box with your name on the back." },
-    { id: "drones", name: "Drone Works", co: "Marlow Aerospace", group: "defence", level: 21, cost: 20000000,
-      units: 31200, price: 120, input: 100, staff: 85, wage: 1000, overhead: 19000,
-      blurb: "Airframes for buyers who never sign the delivery note." },
-    { id: "chips", name: "Chip Fab", co: "Marlow Silicon", group: "ai", level: 24, cost: 35000000,
-      units: 41500, price: 190, input: 166, staff: 100, wage: 1400, overhead: 26000,
-      blurb: "A clean room, a water plant and a waiting list of buyers." },
-    { id: "launch", name: "Launch Yard", co: "Marlow Orbital", group: "space", level: 27, cost: 60000000,
-      units: 54000, price: 300, input: 270, staff: 200, wage: 1150, overhead: 40000,
-      blurb: "A pad, a range licence and a calendar of launch windows." }
-  ];
-
-  // Capacity climbs 18% a level, five levels in all. The upgrade price is a
-  // share of what the company cost to found, so the ladder is the same shape
-  // in every sector and the top is worth about five plants.
-  var INDUSTRY_LEVELS = 5;
-  var INDUSTRY_UPGRADE = [0.5, 0.9, 1.5, 2.4];
-  var INDUSTRY_MARKETING = 5;
-  var INDUSTRY_AD_COST = 0.08;
-  var INDUSTRY_SALE = 0.65;   // what the agent pays for a company, over its book
-  var INDUSTRY_BOOK = 0.75;   // what a company counts for in net worth
-  var INDUSTRY_CATCHUP = 60;  // days a company can settle in one go
-  var INDUSTRY_LOG = 24;
-
-  /* The city's news. One or two of these are live at a time, each for a day or
-     two, and each one moves demand in one sector group. The ticker on the
-     industry page and the headline on Home both read this list. */
-  var INDUSTRY_NEWS = [
-    { id: "port-strike", headline: "Port strike halts the docks", group: "industry", mult: 0.75, days: 2 },
-    { id: "rail-reopen", headline: "Rail line reopens ahead of schedule", group: "industry", mult: 1.2, days: 1 },
-    { id: "fuel-duty", headline: "Fuel duty rise hits hauliers", group: "industry", mult: 0.85, days: 2 },
-    { id: "festival", headline: "City festival floods the high street", group: "retail", mult: 1.3, days: 2 },
-    { id: "price-war", headline: "Supermarket price war spreads", group: "retail", mult: 0.8, days: 2 },
-    { id: "new-mall", headline: "New mall opens on the docks", group: "retail", mult: 1.2, days: 1 },
-    { id: "card-outage", headline: "Card readers down across the city", group: "retail", mult: 0.85, days: 1 },
-    { id: "snack-boom", headline: "Late-night snacking is up again", group: "consumer", mult: 1.25, days: 2 },
-    { id: "sugar-tax", headline: "Sugar tax clears its first reading", group: "consumer", mult: 0.8, days: 1 },
-    { id: "heatwave", headline: "Heatwave drives record power demand", group: "energy", mult: 1.35, days: 2 },
-    { id: "grid-upgrade", headline: "Grid upgrade finished early", group: "energy", mult: 0.85, days: 2 },
-    { id: "cold-snap", headline: "Cold snap grips the outer wards", group: "energy", mult: 1.25, days: 1 },
-    { id: "health-scare", headline: "Health scare shuts three clinics", group: "health", mult: 0.8, days: 2 },
-    { id: "vaccine-drive", headline: "City funds a free vaccination drive", group: "health", mult: 1.25, days: 1 },
-    { id: "nurse-strike", headline: "Nurses walk out over pay", group: "health", mult: 0.85, days: 1 },
-    { id: "building-boom", headline: "Construction boom on the river", group: "metals", mult: 1.3, days: 2 },
-    { id: "scrap-ban", headline: "Scrap export ban clears the council", group: "metals", mult: 0.8, days: 1 },
-    { id: "bridge-contract", headline: "Bridge contract goes out to tender", group: "metals", mult: 1.2, days: 1 },
-    { id: "chip-shortage", headline: "Chip shortage hits every shelf", group: "tech", mult: 1.4, days: 2 },
-    { id: "data-fire", headline: "Data centre fire takes a district offline", group: "tech", mult: 0.75, days: 1 },
-    { id: "smart-meters", headline: "City installs smart meters block by block", group: "tech", mult: 1.2, days: 2 },
-    { id: "border-deal", headline: "Border contract signed in secret", group: "defence", mult: 1.35, days: 2 },
-    { id: "arms-talks", headline: "Arms embargo talks stall exports", group: "defence", mult: 0.75, days: 1 },
-    { id: "drone-show", headline: "Drone show cancelled after complaints", group: "defence", mult: 0.9, days: 1 },
-    { id: "model-ban", headline: "Model ban in three districts", group: "ai", mult: 0.8, days: 2 },
-    { id: "compute-subsidy", headline: "Compute subsidy approved", group: "ai", mult: 1.3, days: 1 },
-    { id: "ai-winter", headline: "Startup bubble cools", group: "ai", mult: 0.75, days: 2 },
-    { id: "launch-window", headline: "Launch window opens over the bay", group: "space", mult: 1.3, days: 1 },
-    { id: "range-licence", headline: "Range licence suspended for review", group: "space", mult: 0.7, days: 2 },
-    { id: "satellite-deal", headline: "Satellite contract won against off-world bids", group: "space", mult: 1.2, days: 1 }
-  ];
-
-  var INDUSTRY_BUYERS = [
-    "Delta Markets", "Hyperion Foods", "Northgate Retail", "Kestrel Logistics", "Vantage Group",
-    "Ironside Supply", "Meridian Health", "Atlas Components", "Sable & Co", "Orion Systems",
-    "Redline Freight", "Cobalt Partners", "Harbour & Finch", "Lumen Retail", "Pacific Shelf",
-    "Union Provisions", "Zenith Metals", "Blackline Motors", "Crestwood Group", "Aurora Labs"
-  ];
-
-  // Three firms a sector. They are not players and they never trade with you;
-  // they are the rest of the market: they follow the news, cut under a dear
-  // price, add capacity when demand runs hot, and can lose their shirt.
-  var INDUSTRY_RIVALS = {
-    cart: ["Pike & Sons", "Corner Kettle", "Dock Bites"],
-    retail: ["Hale & Sons", "Brightway Co-op", "Kessler Mart"],
-    courier: ["Northgate Haulage", "Redline Carriers", "Cobalt Freight"],
-    snack: ["Crunch Foods", "Golden Shelf", "Palm & Peak"],
-    solar: ["Sunline Power", "Brightfield Energy", "Volta Grid"],
-    clinic: ["Meridian Health", "Whitecross Clinic", "Aster Care"],
-    steel: ["Ironside Steel", "Furnace Row", "Blackline Metals"],
-    devices: ["Aster Devices", "Lumen Electronics", "Cobalt Works"],
-    drones: ["Kestrel Air", "Sable Systems", "Vantage Defence"],
-    chips: ["Silk Road Silicon", "Aurora Fabs", "Meridian Semi"],
-    launch: ["Orion Launch", "Highline Orbital", "Crestwood Space"]
-  };
-
-  var CREW_FIRST = [
-    "Mara", "Dax", "Ines", "Kofi", "Lena", "Otto", "Priya", "Rio", "Sable", "Tomas",
-    "Vera", "Wren", "Yuri", "Zara", "Bram", "Cass", "Dima", "Enzo", "Faye", "Gus"
-  ];
-  var CREW_LAST = [
-    "Voss", "Adeyemi", "Kwan", "Ellis", "Marek", "Osei", "Pike", "Rourke", "Sato", "Thorne",
-    "Ueda", "Vale", "Ward", "Yilmaz", "Zane", "Bell", "Cross", "Dunn", "Frost", "Hale"
-  ];
-
-  // Per-company badges. Every one pays a merit the first time it is earned, so
-  // the trade feeds the climb instead of dead-ending.
-  var INDUSTRY_BADGES = [
-    { id: "first-day", name: "First day", hint: "One settled trading day." },
-    { id: "black", name: "In the black", hint: "A day that made a profit." },
-    { id: "ten-days", name: "Ten days", hint: "Ten settled days." },
-    { id: "hundred-k", name: "100k units", hint: "100,000 units sold." },
-    { id: "million-day", name: "First $1M day", hint: "$1,000,000 clear in one day." },
-    { id: "deal-maker", name: "Deal maker", hint: "Ten contracts delivered." },
-    { id: "top-plant", name: "Top of the line", hint: "A plant at level 5." }
-  ];
-
-  function industrySector(id) {
-    for (var i = 0; i < INDUSTRY_SECTORS.length; i++) if (INDUSTRY_SECTORS[i].id === id) return INDUSTRY_SECTORS[i];
-    return null;
-  }
-
-  // A company carries the name the player gave it. The sector's house name is
-  // the suggestion on the founding card and the fallback for an old save or an
-  // empty box; nothing forces it on anybody any more.
-  function industryName(raw, fallback) {
-    var name = String(raw == null ? "" : raw)
-      .replace(/[^A-Za-z0-9 .,'&\-]/g, " ")
-      .replace(/\s+/g, " ")
-      .trim()
-      .slice(0, 28);
-    return name.length >= 2 ? name : fallback;
-  }
-
-  function industrySuggestedName(s, sec) {
-    var first = String(s.player.name || "").trim().split(/\s+/)[0];
-    var tail = String(sec.co || "").replace(/^[A-Za-z]+ /, "");
-    if (!first || !tail) return sec.co;
-    return industryName(first + " " + tail, sec.co);
-  }
-
-  function industryOf(s) {
-    if (!s.industry) s.industry = { companies: [], nextId: 1, log: [] };
-    var ind = s.industry;
-    if (!ind.companies) ind.companies = [];
-    if (!ind.nextId) ind.nextId = 1;
-    if (!ind.log) ind.log = [];
-    if (!ind.news) ind.news = [];
-    if (!ind.newsAt) ind.newsAt = 0;
-    if (!ind.rivals) ind.rivals = [];
-    if (typeof ind.seed !== "number") ind.seed = 987654321;
-    if (!ind.crewSeq) ind.crewSeq = 1;
-    for (var i = 0; i < ind.companies.length; i++) {
-      var c = ind.companies[i];
-      if (!c.level) c.level = 1;
-      if (typeof c.cash !== "number") c.cash = 0;
-      if (typeof c.invested !== "number") c.invested = 0;
-      if (typeof c.marketing !== "number") c.marketing = 0;
-      if (typeof c.price !== "number") c.price = 100;
-      if (!c.status) c.status = "running";
-      if (!c.total) c.total = { revenue: 0, cost: 0, net: 0 };
-      if (!c.history) c.history = [];
-      if (!c.lastDay) c.lastDay = Date.now();
-      if (typeof c.days !== "number") c.days = 0;
-      if (!c.foundedAt) c.foundedAt = Date.now();
-      if (c.report && typeof c.report.days !== "number") c.report = null;
-      if (!c.offers) c.offers = [];
-      if (!c.contracts) c.contracts = [];
-      if (!c.badges) c.badges = [];
-      if (typeof c.unitsSold !== "number") c.unitsSold = 0;
-      if (typeof c.contractsDone !== "number") c.contractsDone = 0;
-      if (typeof c.overtime !== "boolean") c.overtime = false;
-      if (!c.crew) c.crew = [];
-      var sec = industrySector(c.sector);
-      if (sec && typeof c.staff !== "number") c.staff = sec.staff;
-      // A save from before the crew gets one named hand for every three the
-      // plant used to count on the rota.
-      if (sec && !c.crew.length) c.crew = industryCrewFor(ind, sec);
-    }
-    return ind;
-  }
-
-  // The industry world rolls its own dice. The city's news, rivals, buyer
-  // offers and crew never consume the game's shared random sequence, so a
-  // simulated fight is still the same fight whether or not the market is awake.
-  function industryRngOf(ind) {
-    ind.seed = (ind.seed * 1103515245 + 12345) % 2147483648;
-    return ind.seed / 2147483648;
-  }
-
-  function industryRng(s) { return industryRngOf(industryOf(s)); }
-
-  // Three named hands at a corner shop, five at a plant that needs a hundred.
-  // Each one carries a skill and a morale, and the plant runs on what they give.
-  function industryCrewSize(sec) {
-    if (!sec) return 3;
-    return clamp(3 + (sec.staff >= 20 ? 1 : 0) + (sec.staff >= 100 ? 1 : 0), 3, 5);
-  }
-
-  function industryWorkerName(rng) {
-    return CREW_FIRST[Math.floor(rng() * CREW_FIRST.length)] + " " +
-      CREW_LAST[Math.floor(rng() * CREW_LAST.length)];
-  }
-
-  function industryCrewFor(ind, sec) {
-    var n = industryCrewSize(sec), out = [];
-    for (var i = 0; i < n; i++) {
-      out.push({
-        id: "wk" + (ind.crewSeq++),
-        name: industryWorkerName(function () { return industryRngOf(ind); }),
-        skill: 50,
-        morale: 100
-      });
-    }
-    return out;
-  }
-
-  function industryNewWorker(s, skill, morale) {
-    var ind = industryOf(s);
-    return {
-      id: "wk" + (ind.crewSeq++),
-      name: industryWorkerName(function () { return industryRng(s); }),
-      skill: skill, morale: morale
-    };
-  }
-
-  function industryCrewAvg(c, key) {
-    if (!c.crew || !c.crew.length) return key === "morale" ? 100 : 50;
-    var sum = 0;
-    for (var i = 0; i < c.crew.length; i++) sum += c.crew[i][key] || 0;
-    return sum / c.crew.length;
-  }
-
-  function industryLog(s, text) {
-    var ind = industryOf(s);
-    ind.log.unshift({ id: uid("il"), text: text, at: Date.now() });
-    if (ind.log.length > INDUSTRY_LOG) ind.log.length = INDUSTRY_LOG;
-  }
-
-  // How many companies the player may hold. The first one comes with the cash
-  // and the level; the second and third wait for a name big enough to run them.
-  function industryMax(s) {
-    if (s.player.level >= 25) return 3;
-    if (s.player.level >= 15) return 2;
-    return 1;
-  }
-
-  function industryCompany(s, id) {
-    var list = industryOf(s).companies;
-    for (var i = 0; i < list.length; i++) if (list[i].id === id) return list[i];
-    return null;
-  }
-
-  function industryBook(sec, c) {
-    return Math.round(sec.cost + (c.invested || 0));
-  }
-
-  // What the sector's own shares are doing, read off the tape: a sector that is
-  // up sells more of whatever it makes. One is the middle of the road.
-  function industryIndex(s, group) {
-    var x = exchangeOf(s), sum = 0, n = 0;
-    for (var i = 0; i < STOCKS.length; i++) {
-      var d = STOCKS[i];
-      if (d.group !== group) continue;
-      var row = x.rows[d.id];
-      if (!row || !row.p) continue;
-      sum += row.p / d.price;
-      n++;
-    }
-    if (!n) return 1;
-    return clamp(sum / n, 0.6, 1.8);
-  }
-
-  function industryCapacity(sec, c) {
-    var cap = sec.units * (1 + 0.18 * (Math.max(1, c.level) - 1));
-    // A pushed shift runs the plant harder for the one day it is on.
-    if (c.overtime) cap *= 1.15;
-    return cap;
-  }
-
-  // The plant runs on the crew, not a headcount. A full-morale hand of average
-  // skill gives one; skill above or below average moves output, morale below
-  // full takes the edge off, and a bigger crew adds a little more.
-  function industryLabour(sec, c) {
-    if (!c.crew || !c.crew.length) return 1;
-    var skill = industryCrewAvg(c, "skill");
-    var morale = industryCrewAvg(c, "morale");
-    var skillFactor = 0.6 + 0.8 * (skill / 100);
-    var moraleFactor = 0.7 + 0.3 * (morale / 100);
-    var crewFactor = 1 + 0.03 * (c.crew.length - 3);
-    return clamp(skillFactor * moraleFactor * crewFactor, 0.3, 1.7);
-  }
-  function industryWages(sec, c) {
-    return Math.round(sec.staff * sec.wage * Math.pow(industryLabour(sec, c), 1.2));
-  }
-  function industryPriceFactor(price) {
-    return clamp(1 - 1.4 * ((price - 100) / 100), 0.25, 1.9);
-  }
-  function industryDemand(sec, c, index) {
-    return sec.units * 1.25 * (1 + 0.1 * (c.marketing || 0)) * industryPriceFactor(c.price) * index;
-  }
-
-  // The live news that touches one sector group, multiplied together. One is a
-  // quiet day for that trade.
-  function industryNewsMult(s, group) {
-    var ind = industryOf(s), mult = 1;
-    for (var i = 0; i < ind.news.length; i++) {
-      if (ind.news[i].group === group) mult *= ind.news[i].mult;
-    }
-    return clamp(mult, 0.4, 2.2);
-  }
-
-  // A day of news: what has run out is dropped and one or two fresh stories
-  // start, each for a day or two.
-  function industryRotateNews(s, now) {
-    var ind = industryOf(s), keep = [], i;
-    for (i = 0; i < ind.news.length; i++) {
-      if (ind.news[i].endsAt > now) keep.push(ind.news[i]);
-    }
-    ind.news = keep;
-    var want = 1 + (industryRng(s) < 0.55 ? 1 : 0);
-    var tries = 0;
-    while (ind.news.length < want && tries < 60) {
-      tries++;
-      var pick = INDUSTRY_NEWS[Math.floor(industryRng(s) * INDUSTRY_NEWS.length)];
-      var dup = false;
-      for (i = 0; i < ind.news.length; i++) if (ind.news[i].id === pick.id) dup = true;
-      if (dup) continue;
-      ind.news.push({
-        id: pick.id, headline: pick.headline, group: pick.group, mult: pick.mult,
-        days: pick.days, startedAt: now, endsAt: now + pick.days * INDUSTRY_DAY
-      });
-    }
-  }
-
-  function industrySeedRivals(s) {
-    var ind = industryOf(s);
-    ind.rivals = [];
-    for (var i = 0; i < INDUSTRY_SECTORS.length; i++) {
-      var sec = INDUSTRY_SECTORS[i], names = INDUSTRY_RIVALS[sec.id] || [];
-      for (var j = 0; j < names.length; j++) {
-        var book = Math.round(sec.cost * (0.5 + industryRng(s) * 1.6));
-        ind.rivals.push({
-          id: "rv_" + sec.id + "_" + j, name: names[j], sector: sec.id,
-          price: 88 + Math.floor(industryRng(s) * 27),
-          capacity: Math.round(sec.units * (0.55 + industryRng(s) * 0.6)),
-          book: book, seed: book, cash: Math.round(book * 0.08), bust: false
-        });
-      }
-    }
-  }
-
-  // One day for the rest of the market. Prices chase yours, capacity follows
-  // demand, and a firm that burns through its value shuts its gates.
-  function industryRivalsTick(s, now) {
-    var ind = industryOf(s), indexByGroup = {}, i;
-    if (!ind.rivals.length) industrySeedRivals(s);
-    for (i = 0; i < ind.rivals.length; i++) {
-      var r = ind.rivals[i];
-      if (r.bust) continue;
-      var sec = industrySector(r.sector);
-      if (!sec) continue;
-      if (indexByGroup[sec.group] === undefined) indexByGroup[sec.group] = industryIndex(s, sec.group);
-      var index = indexByGroup[sec.group];
-      var news = industryNewsMult(s, sec.group);
-      var player = null;
-      for (var k = 0; k < ind.companies.length; k++) {
-        if (ind.companies[k].sector === r.sector && ind.companies[k].status === "running") player = ind.companies[k];
-      }
-      if (player && player.price >= 108) r.price = clamp(r.price - 2, 82, 120);
-      else if (player && player.price <= 95) r.price = clamp(r.price + 1, 82, 120);
-      else r.price = Math.round(r.price + (100 - r.price) * 0.15);
-
-      var share = 0.25;
-      var demand = sec.units * 1.25 * industryPriceFactor(r.price) * index * news * share;
-      var units = Math.max(0, Math.min(r.capacity, demand));
-      var revenue = units * sec.price * (r.price / 100);
-      var cost = units * sec.input + sec.staff * sec.wage + sec.overhead;
-      var profit = Math.round((revenue - cost) * (0.85 + industryRng(s) * 0.3));
-      r.book = Math.max(0, r.book + profit);
-      r.cash = Math.max(0, r.cash + profit);
-      if (news > 1.05) r.capacity = Math.round(r.capacity * 1.06);
-      else if (news < 0.92) r.capacity = Math.round(r.capacity * 0.95);
-      r.capacity = clamp(r.capacity, Math.round(sec.units * 0.2), Math.round(sec.units * 1.8));
-      if (r.book < r.seed * 0.3) {
-        r.bust = true;
-        r.book = 0;
-        r.cash = 0;
-        industryLog(s, r.name + " has gone bust in the " + sec.group + " trade.");
-      }
-    }
-  }
-
-  // The day's buyers. Each offer reserves plant time, so accepting two big
-  // orders can leave nothing to sell on the open market.
-  function industryMakeOffers(s, c, now) {
-    var sec = industrySector(c.sector);
-    if (!sec) return [];
-    now = now || Date.now();
-    var cap = industryCapacity(sec, c) * industryLabour(sec, c);
-    var count = 1 + Math.floor(industryRng(s) * 3);
-    var out = [], used = {}, tries = 0;
-    while (out.length < count && tries < 40) {
-      tries++;
-      var buyer = INDUSTRY_BUYERS[Math.floor(industryRng(s) * INDUSTRY_BUYERS.length)];
-      if (used[buyer]) continue;
-      used[buyer] = 1;
-      var units = Math.round(cap * (0.12 + industryRng(s) * 0.4));
-      if (units < 1) units = 1;
-      var price = Math.round(sec.price * (0.92 + industryRng(s) * 0.5) * 100) / 100;
-      var penalty = Math.round(units * sec.price * 0.4);
-      out.push({
-        id: uid("ct"), buyer: buyer, units: units, price: price,
-        penalty: penalty, by: now + INDUSTRY_DAY, madeAt: now
-      });
-    }
-    return out;
-  }
-
-  // The city turns over once a day: news rotates, the rivals trade, and firms
-  // that cannot make a living close. It runs whether or not the player owns a
-  // company, so the market is already alive when they found one.
-  function industryWorldTick(s, now) {
-    var ind = industryOf(s);
-    now = now || Date.now();
-    if (!ind.newsAt) {
-      ind.newsAt = now + INDUSTRY_DAY;
-      industryRotateNews(s, now);
-    }
-    if (!ind.rivals.length) industrySeedRivals(s);
-    var rounds = 0;
-    while (now >= ind.newsAt && rounds < 60) {
-      ind.newsAt += INDUSTRY_DAY;
-      rounds++;
-      industryRotateNews(s, ind.newsAt);
-      industryRivalsTick(s, ind.newsAt);
-    }
-  }
-
-  // One settled day for one company, as a projection. The tick writes it down;
-  // the page draws the same figure so the screen and the ledger agree. Orders
-  // due on the day are served first, out of reserved plant time, and the rest
-  // of the output goes on the open market at the player's price.
-  function industryDay(s, c, dueAt) {
-    var sec = industrySector(c.sector);
-    if (!sec) return null;
-    var index = industryIndex(s, sec.group);
-    var news = industryNewsMult(s, sec.group);
-    var cap = industryCapacity(sec, c) * industryLabour(sec, c);
-    var demand = industryDemand(sec, c, index) * news;
-    var due = dueAt || c.lastDay + INDUSTRY_DAY;
-    var contracts = [], reserved = 0, i;
-    for (i = 0; i < c.contracts.length; i++) {
-      if (c.contracts[i].by <= due) reserved += c.contracts[i].units;
-    }
-    var made = Math.min(cap, reserved), left = made, contractRevenue = 0, penalty = 0;
-    for (i = 0; i < c.contracts.length; i++) {
-      var ct = c.contracts[i];
-      if (ct.by > due) continue;
-      var got = Math.min(ct.units, left);
-      left -= got;
-      var miss = got < ct.units;
-      contractRevenue += got * ct.price;
-      if (miss) penalty += ct.penalty;
-      contracts.push({ id: ct.id, buyer: ct.buyer, units: got, want: ct.units, price: ct.price, penalty: miss ? ct.penalty : 0, missed: miss });
-    }
-    var freeCap = Math.max(0, cap - made);
-    var sold = Math.max(0, Math.min(freeCap, demand));
-    var units = made + sold;
-    var revenue = contractRevenue + sold * sec.price * (c.price / 100);
-    var inputs = units * sec.input;
-    var wages = industryWages(sec, c);
-    var overhead = sec.overhead;
-    var cost = inputs + wages + overhead + penalty;
-    return {
-      units: units, sold: sold, reserved: made, capacity: cap, demand: demand, news: news,
-      revenue: revenue, contractRevenue: contractRevenue, contracts: contracts, penalty: penalty,
-      inputs: inputs, wages: wages, overhead: overhead, cost: cost,
-      net: revenue - cost, index: index
-    };
-  }
-
-  // What the settlement card says about the day it is showing: the plant, the
-  // city and the price, in one line.
-  function industryReportLine(rep) {
-    var units = Math.round(rep.units || 0);
-    var cap = Math.round(rep.capacity || 0);
-    var demand = Math.round(rep.demand || 0);
-    var price = Math.round(rep.price || 100);
-    var n = units.toLocaleString("en-US");
-    if (units >= cap - 1) return "Sold " + n + " units, everything the plant could make, at " + price + "% of the market rate.";
-    if (units >= demand - 1) return "The city bought " + n + " units at " + price + "% of the market rate and would not take more.";
-    return "Sold " + n + " units at " + price + "% of the market rate.";
-  }
-
-  // Badges pay a merit once, the first time the condition is met.
-  function industryGiveBadges(s, c, day) {
-    if (!c.badges) c.badges = [];
-    function give(id) {
-      if (c.badges.indexOf(id) !== -1) return;
-      var badge = null;
-      for (var i = 0; i < INDUSTRY_BADGES.length; i++) if (INDUSTRY_BADGES[i].id === id) badge = INDUSTRY_BADGES[i];
-      if (!badge) return;
-      c.badges.push(id);
-      s.player.merits += 1;
-      industryLog(s, c.name + " earned the " + badge.name + " badge.");
-      logEvent(s, "good", c.name + " earned the " + badge.name + " badge. One merit to spend.");
-    }
-    give("first-day");
-    if (day.net > 0) give("black");
-    if (c.days >= 10) give("ten-days");
-    if ((c.unitsSold || 0) >= 100000) give("hundred-k");
-    if (day.net >= 1000000) give("million-day");
-    if (c.level >= 5) give("top-plant");
-    if ((c.contractsDone || 0) >= 10) give("deal-maker");
-  }
-
-  function industryTick(s, now) {
-    var ind = industryOf(s);
-    if (!ind.companies.length) return;
-    now = now || Date.now();
-    for (var i = 0; i < ind.companies.length; i++) {
-      var c = ind.companies[i];
-      if (!c.lastDay) c.lastDay = now;
-      var rounds = 0;
-      while (c.status === "running" && c.lastDay + INDUSTRY_DAY <= now && rounds < INDUSTRY_CATCHUP) {
-        c.lastDay += INDUSTRY_DAY;
-        rounds++;
-        var day = industryDay(s, c, c.lastDay);
-        if (!day) break;
-        c.cash += day.net;
-        c.days++;
-        c.total.revenue += day.revenue;
-        c.total.cost += day.cost;
-        c.total.net += day.net;
-        c.history.unshift({ at: c.lastDay, revenue: Math.round(day.revenue), cost: Math.round(day.cost), net: Math.round(day.net) });
-        if (c.history.length > 14) c.history.length = 14;
-        // The card the page shows on its next load. Catch-up days add up into
-        // one card instead of stacking a modal for every day behind.
-        var rep = c.report && !c.report.seen ? c.report : null;
-        if (rep) {
-          rep.days += 1;
-          rep.day = c.days;
-          rep.revenue += day.revenue;
-          rep.cost += day.cost;
-          rep.net += day.net;
-          rep.units = day.units;
-          rep.capacity = day.capacity;
-          rep.demand = day.demand;
-          rep.price = c.price;
-          rep.at = c.lastDay;
-          rep.penalty = (rep.penalty || 0) + day.penalty;
-          rep.contracts = (rep.contracts || []).concat(day.contracts);
-        } else {
-          c.report = {
-            day: c.days, days: 1, at: c.lastDay, seen: false, price: c.price,
-            revenue: day.revenue, cost: day.cost, net: day.net,
-            units: day.units, capacity: day.capacity, demand: day.demand,
-            penalty: day.penalty, contracts: day.contracts.slice()
-          };
-        }
-        // Every order due today leaves the book, met or missed, and tomorrow's
-        // buyers put their offers in.
-        for (var d = 0; d < day.contracts.length; d++) {
-          var del = day.contracts[d];
-          if (del.missed) {
-            industryLog(s, c.name + " missed " + del.buyer + "'s order. " + fmt(del.penalty) + " penalty charged.");
-          } else {
-            industryLog(s, c.name + " delivered " + Math.round(del.units).toLocaleString("en-US") + " units to " + del.buyer + " at " + fmt(del.price) + " each.");
-          }
-        }
-        var open = [];
-        for (var o = 0; o < c.contracts.length; o++) if (c.contracts[o].by > c.lastDay) open.push(c.contracts[o]);
-        c.contracts = open;
-        c.offers = industryMakeOffers(s, c, c.lastDay);
-        c.unitsSold = (c.unitsSold || 0) + Math.round(day.units);
-        for (var cn = 0; cn < day.contracts.length; cn++) if (!day.contracts[cn].missed) c.contractsDone = (c.contractsDone || 0) + 1;
-        // The crew works the day: they learn, they tire, and overtime tires
-        // them much faster. At the bottom of the bar they start to walk.
-        if (c.crew && c.crew.length) {
-          var fatigue = c.overtime ? 14 : 2;
-          for (var w = 0; w < c.crew.length; w++) {
-            c.crew[w].skill = Math.min(100, c.crew[w].skill + 0.6);
-            c.crew[w].morale = Math.max(0, c.crew[w].morale - fatigue);
-          }
-          c.overtime = false;
-          var stay = [], gone = [];
-          for (w = 0; w < c.crew.length; w++) {
-            if (c.crew[w].morale < 20 && c.crew.length - gone.length > 1 && industryRng(s) < 0.4) gone.push(c.crew[w].name);
-            else stay.push(c.crew[w]);
-          }
-          if (gone.length) {
-            c.crew = stay;
-            industryLog(s, c.name + " lost " + gone.join(", ") + " to low morale.");
-            logEvent(s, "bad", c.name + " lost " + gone.join(", ") + ". The morale was too low to keep them.");
-          }
-        }
-        // The trade feeds the climb: experience on what the day turned over,
-        // and a merit for every ten days on the books.
-        s.player.xp += Math.round(clamp(day.revenue / 2000, 2, 600) * (1 + bonus(s, "xp")));
-        if (c.days % 10 === 0) {
-          s.player.merits += 1;
-          logEvent(s, "good", c.name + " has traded " + c.days + " days. One merit to spend.");
-          industryLog(s, c.name + " has traded " + c.days + " days. One merit to spend.");
-        }
-        industryGiveBadges(s, c, day);
-        if (c.cash < 0) {
-          c.offers = [];
-          // A company that cannot make its day is shut, not lent to. The player
-          // puts money in to open it again, or sells what is left.
-          c.cash = 0;
-          c.status = "insolvent";
-          logEvent(s, "bad", c.name + " could not cover a day's costs and stopped trading.");
-          industryLog(s, c.name + " stopped trading. The day cost " + fmt(-day.net) + " more than it took in.");
-        }
-      }
-      if (c.lastDay + INDUSTRY_DAY <= now) c.lastDay = now;
-    }
-  }
-
-  // A company is worth its book, less a quarter for the fact that it is one
-  // buyer's business, plus whatever cash it is sitting on.
-  function industryWealth(s) {
-    var list = industryOf(s).companies, v = 0;
-    for (var i = 0; i < list.length; i++) {
-      var sec = industrySector(list[i].sector);
-      if (!sec) continue;
-      v += industryBook(sec, list[i]) * INDUSTRY_BOOK + list[i].cash;
-    }
-    return Math.round(v);
-  }
-
   /* ------------------------------------------------------------------- clock */
   function tick(s) {
     var now = Date.now();
@@ -5002,36 +4637,9 @@
     processListings(s);
     processPropertyHoldings(s);
     processBank(s);
-    industryWorldTick(s, now);
-    industryTick(s, now);
+    // M3: core/clock.js runs the rest phases and the bars.
+    RC.clock.regen(s, dt, now);
     var p = s.player;
-
-    var regen = 1 + bonus(s, "regen");
-    // Regen only tops the bar up to the property's ceiling: energy stacked past
-    // it with drugs stays put until it is spent.
-    p.energy = p.energy < maxEnergy(s) ? Math.min(maxEnergy(s), p.energy + (dt / 45000) * regen) : p.energy;
-    p.nerve = Math.min(maxNerve(s), p.nerve + (dt / 180000) * regen);
-    if (!(p.hospitalUntil > now) && p.life < maxLife(s)) {
-      p.life = Math.min(maxLife(s), p.life + dt / 25000);
-    }
-    // A better address holds mood longer: comfort slows the decay, and the
-    // one ceiling above is what the bar is measured against.
-    if (!(p.hospitalUntil > now)) {
-      p.happiness = Math.max(0, p.happiness - (dt / 90000) / comfortScale(s));
-    }
-    // A ceiling that has just been raised - by a level, by merits, or by this
-    // rule change - keeps the share of the bar you were standing on instead of
-    // leaving a full-health player on an empty-looking strip.
-    var cap = maxLife(s);
-    if (p.lifeCap && cap > p.lifeCap && p.life > 0) p.life = Math.min(cap, (p.life * cap) / p.lifeCap);
-    p.lifeCap = cap;
-    p.life = Math.min(p.life, cap);
-    // Drugs stack above the property's ceiling, up to the one happiness
-    // ceiling the game has (10,000 to begin with, 1,000 a suite), and 1,500
-    // energy, which is the whole point of a jump before a long session.
-    p.happiness = Math.min(p.happiness, happyCeiling(s));
-    p.energy = Math.min(p.energy, 1500);
-    p.nerve = Math.min(p.nerve, 100);
 
     // job points
     p.jobAcc = (p.jobAcc || 0) + dt;
@@ -5069,13 +4677,24 @@
     if (!(p.jailUntil > now)) {
       while (p.costAcc >= 24 * HOUR && costDays < 8) { p.costAcc -= 24 * HOUR; costDays++; }
     }
+    if (s.contract) s.contract.progress = contractCount(s, s.contract.counter) - s.contract.base;
     if (costDays > 0) {
+      for (var at in p.addiction) {
+        if (Object.prototype.hasOwnProperty.call(p.addiction, at)) {
+          p.addiction[at] = Math.max(0, (p.addiction[at] || 0) - costDays);
+        }
+      }
       var bill = livingCost(s) * costDays;
       var pool = p.cash + bankOf(s).balance;
       var paid = Math.min(bill, Math.round(pool));
       if (paid > 0) {
         bankTake(s, pool, paid);
         logEvent(s, "money", "Cost of living: " + fmt(paid) + " for rent, food and utilities.");
+      }
+      var up = Math.round((property(s).buy || 0) * UPKEEP_SHARE) * costDays;
+      if (up > 0 && p.cash >= up) {
+        p.cash -= up;
+        logEvent(s, "money", "Upkeep on " + property(s).name + ": " + fmt(up) + ".");
       }
     }
 
@@ -5117,7 +4736,8 @@
         var bag = p.travel.bag || [];
         for (var b = 0; b < bag.length; b++) addItem(p.inventory, bag[b].id, bag[b].qty);
         p.travel = null;
-        logEvent(s, "info", "You landed back in Rift City. Your bag was stowed.");
+        pointsAdd(s, 2, "return flight");
+        logEvent(s, "info", "You landed back in Rift City. Your bag was stowed. Two points for the trip.");
       }
     }
 
@@ -5143,18 +4763,15 @@
 
   function fmt(n) { return "$" + Math.round(n).toLocaleString("en-US"); }
 
-  /* Time in a bed is read off the damage that landed, never off a constant. A
-     bar grows with level, so the hours are taken on a log scale: two hundred
-     points is an hour's rest, a beating of twenty thousand is the full ten.
-     The curve is logarithmic on purpose - it is the order of magnitude of the
-     beating that matters, so a level 3 and a level 30 end up on the same 1h..10h
-     band instead of the toughest getting a rounding error of a stay. */
-  var HOSPITAL_FLOOR = 60 * MIN, HOSPITAL_CEIL = 10 * 60 * MIN, HOSPITAL_STEP = 140;
-  function hospitalMs(taken) {
-    var top = Math.log(1 + 40000 / HOSPITAL_STEP);
-    var part = Math.log(1 + Math.max(0, taken || 0) / HOSPITAL_STEP) / top;
-    return Math.round(HOSPITAL_FLOOR + (HOSPITAL_CEIL - HOSPITAL_FLOOR) * clamp(part, 0, 1));
-  }
+  /* M8: systems/combat.js owns the hospital curve - two hundred points is an
+     hour's rest and twenty thousand is the full ten. The name stays here so
+     every screen and every test reads the same edge. */
+  /* A doctor will stitch you up once and then wants no more of you for a while,
+     so a stack of kits cannot cut a ten hour stay to nothing in one screen.
+     M6: systems/items.js owns the clock - 10, 15, 20 and 30 minutes a kit and a
+     6 hour ceiling, Torn's own figures. */
+  var MED_COOLDOWN_MAX = RC.items.MED_COOLDOWN_MAX * MIN;
+  function hospitalMs(taken) { return RC.combat.hospitalMs(taken); }
   function hospitalText(ms) {
     var mins = Math.max(1, Math.round((ms || 0) / MIN));
     var hours = Math.floor(mins / 60), rest = mins % 60;
@@ -5178,9 +4795,17 @@
       return it.cat === "weapon" && itemDamage(it) <= mineDmg * 1.15 && itemDamage(it) >= mineDmg * 0.45;
     });
     if (!weapons.length) weapons = ["knife"];
+    // Issue #23: a rival may never draw the player's own name. The bank refuses
+    // a transfer to yourself by name, so a collision made one transfer test fail
+    // at random; the name is drawn again until it is somebody else.
+    var rivalName = npcName();
+    for (var guard = 0; guard < 12 &&
+      rivalName.toLowerCase() === String(s.player.name).toLowerCase(); guard++) {
+      rivalName = npcName();
+    }
     return {
       id: "r" + i + "_" + Math.random().toString(36).slice(2, 6),
-      name: npcName(),
+      name: rivalName,
       level: lvl,
       stats: {
         strength: Math.max(1, Math.round((pool * weights[0]) / sum)),
@@ -5308,8 +4933,9 @@
       var chunk = l.qty > 8 ? irnd(3, 8) : l.qty;
       var gross = chunk * l.unitPrice;
       if (l.mine) {
-        s.player.cash += gross;
-        logEvent(s, "money", "Sold " + chunk + "x " + ITEMS[l.itemId].name + " at " + fmt(l.unitPrice) + " each for " + fmt(gross) + ".");
+        var fee = Math.round(gross * MARKET_FEE);
+        s.player.cash += gross - fee;
+        logEvent(s, "money", "Sold " + chunk + "x " + ITEMS[l.itemId].name + " at " + fmt(l.unitPrice) + " each for " + fmt(gross) + ", less " + fmt(fee) + " market fee (" + (MARKET_FEE * 100) + "%).");
       }
       trade(s, l.itemId, 1, chunk, l.mine ? 1 : 0.3);
       l.qty -= chunk;
@@ -5386,6 +5012,7 @@
      shelf, and no page shows them - the only way in is awardSkill. */
   var SKILLS = [
     { id: "revive", name: "Revive" },
+    { id: "crime", name: "Crime" },
     { id: "spy", name: "Spy" },
     { id: "bust", name: "Bust" },
     { id: "craft", name: "Craft" }
@@ -5428,7 +5055,7 @@
     max: 30,             // levels, and nothing goes past them
     base: 45,            // odds the moment somebody is locked up
     ceiling: 75,         // the odds on the way out, and gear never passes it
-    energy: 25,          // what an attempt costs
+    nerveCost: 5,        // what an attempt costs, in nerve (Torn)
     minutesPerLevel: 48, // a longer sentence needs a better thief
     levelCost: 10,       // points for a level in the first stretch
     stepEvery: 5         // every five levels, a level costs this much more again
@@ -5470,26 +5097,26 @@
   /* How much of the sentence is already served. A prisoner with no start time
      is treated as halfway through, which is the sixty percent the odds used to
      sit at. */
-  function bustServed(prisoner) {
+  function bustServed(prisoner, now) {
     var until = prisoner && prisoner.until ? prisoner.until : 0;
     var since = prisoner && prisoner.since ? prisoner.since : 0;
     var total = until - since;
     if (!(total > 0)) return 0.5;
-    return clamp(1 - Math.max(0, until - Date.now()) / total, 0, 1);
+    return clamp(1 - Math.max(0, until - now) / total, 0, 1);
   }
   /* The clock does most of the work: fresh out of the arrest is the worst time
      to try and the last hour the best, sliding from the base to the ceiling.
      Gear and courses add on top but never lift it past seventy-five. */
-  function bustChance(s, prisoner) {
-    var served = prisoner ? bustServed(prisoner) : 0.5;
+  function bustChance(s, prisoner, now) {
+    var served = prisoner ? bustServed(prisoner, now) : 0.5;
     var chance = BUST_SKILL.base + (BUST_SKILL.ceiling - BUST_SKILL.base) * served + bustBonus(s);
     return Math.round(clamp(chance, BUST_SKILL.base, BUST_SKILL.ceiling));
   }
   /* The longer somebody is still inside, the better a thief has to be: three
      quarters of an hour of sentence per level, so the longest stretch in the
      game wants the whole thirty. */
-  function bustNeed(prisoner) {
-    var left = Math.max(0, (prisoner && prisoner.until ? prisoner.until : 0) - Date.now());
+  function bustNeed(prisoner, now) {
+    var left = Math.max(0, (prisoner && prisoner.until ? prisoner.until : 0) - now);
     return clamp(Math.ceil(Math.ceil(left / MIN) / BUST_SKILL.minutesPerLevel), 1, BUST_SKILL.max);
   }
   /* Bail is the safe way out, and it is priced the way the clock runs: cash a
@@ -5499,9 +5126,9 @@
      number on the button and the timer under the name come down together. */
   var BAIL_CHEAP = 150000, BAIL_DEAR = 1500000;
   var BAIL_SHORTEST = 2 * 60, BAIL_LONGEST = 24 * 60;
-  function bailFor(prisoner) {
+  function bailFor(prisoner, now) {
     var until = prisoner && prisoner.until ? prisoner.until : 0;
-    var minutes = Math.max(0, (until - Date.now()) / MIN);
+    var minutes = Math.max(0, (until - now) / MIN);
     var inFrame = clamp(minutes, BAIL_SHORTEST, BAIL_LONGEST);
     var share = (inFrame - BAIL_SHORTEST) / (BAIL_LONGEST - BAIL_SHORTEST);
     return Math.round(BAIL_CHEAP + (BAIL_DEAR - BAIL_CHEAP) * share);
@@ -5579,12 +5206,24 @@
   }
   /* Ten hours of bed is the long end of a stay and worth nothing; a patient due
      out in minutes is nearly on their feet and worth the whole time bonus. */
-  function reviveChance(s, patient) {
+  var REVIVE_PENALTY = 8;                 // points off for each revive of the same body
+  var REVIVE_PENALTY_WINDOW = 24 * HOUR;
+
+  /* Picking the same body off the floor over and over used to be free odds, so
+     every revive of one person inside a day takes eight points off the next
+     attempt on them. The record goes stale on its own after the window. */
+  function revivePenalty(s, targetId, now) {
+    if (!s.player.revivesOn) s.player.revivesOn = {};
+    var rec = s.player.revivesOn[targetId];
+    if (!rec || now - rec.at > REVIVE_PENALTY_WINDOW) return 0;
+    return Math.min(100, rec.n * REVIVE_PENALTY);
+  }
+  function reviveChance(s, patient, now) {
     var level = reviveLevel(s);
-    var left = Math.max(0, ((patient && patient.until) || 0) - Date.now()) / MIN;
+    var left = Math.max(0, ((patient && patient.until) || 0) - now) / MIN;
     var clock = REVIVE_SKILL.timeBonus * (1 - clamp(left / REVIVE_SKILL.stay, 0, 1));
     var chance = REVIVE_SKILL.base + REVIVE_SKILL.levelBonus * (level / REVIVE_SKILL.max) + clock +
-      bonus(s, "revive") * 100;
+      bonus(s, "revive") * 100 - revivePenalty(s, patient && patient.id, now);
     return Math.round(clamp(chance, REVIVE_SKILL.base, REVIVE_SKILL.ceiling));
   }
   /* Level, what it costs on its own, the points banked at it, and the best odds
@@ -5639,9 +5278,14 @@
         reviveUntil: 0,
         merits: 1,
         points: 0,
+        credits: 0,
+        crimeXp: 0,
+        donator: false,
+        consumeAt: {},
+        addiction: {},
+        equipSlots: { primary: null, secondary: null, melee: null, temporary: null, helmet: null, chest: null, hands: null, legs: null, feet: null },
         meritSpent: {},
         skills: { revive: 0, spy: 0, bust: 0, craft: 0 },
-        upgrades: {},
         awards: [],
         rentAcc: 0,
         homeDeed: null,
@@ -5676,21 +5320,32 @@
   }
 
   /* ------------------------------------------------------------------- storage */
-  function load() {
-    try {
-      var raw = localStorage.getItem(SAVE_KEY);
-      if (!raw) return null;
-      var s = JSON.parse(raw);
-      if (!s || !s.player) return null;
-      return s;
-    } catch (e) {
-      return null;
+  /* One save ladder: v2 is read once, lifted to v3 in memory, written back as
+     v3, and the old key is then dropped. Nothing in the old save is discarded. */
+  function migrate(s) {
+    if (!s || !s.player) return s;
+    var from = s.saveVersion || 2;
+    if (from < 3) {
+      var p = s.player;
+      if (typeof p.crimeXp !== "number") p.crimeXp = 0;
+      if (!p.consumeAt || typeof p.consumeAt !== "object") p.consumeAt = {};
+      if (!p.addiction || typeof p.addiction !== "object") p.addiction = {};
+      if (typeof p.donator !== "boolean") p.donator = false;
+      if (!p.equipSlots || typeof p.equipSlots !== "object") {
+        p.equipSlots = { primary: null, secondary: null, melee: null, temporary: null, helmet: null, chest: null, hands: null, legs: null, feet: null };
+      }
+      for (var i = 0; s.merc && s.merc.gear && i < s.merc.gear.length; i++) {
+        if (typeof s.merc.gear[i].roll !== "number") s.merc.gear[i].roll = 0;
+      }
+      s.saveVersion = 3;
+      s.migratedAt = Date.now();
     }
+    return s;
   }
 
-  function save(s) {
-    try { localStorage.setItem(SAVE_KEY, JSON.stringify(s)); } catch (e) {}
-  }
+  // M2: core/save.js owns the read, the migration ladder and the write.
+  function load() { return RC.save.load(); }
+  function save(s) { RC.save.save(s); }
 
   var state = null;
 
@@ -5712,6 +5367,32 @@
     bankOf(s);
     mercOf(s);
     skillsOf(s);
+    // Points and their ledger: a save from before the module has a balance but
+    // no history, and a delivery key it has never used.
+    if (typeof s.player.points !== "number") s.player.points = 0;
+    if (!s.pointsLog) s.pointsLog = [];
+    if (s.deliveryKey === undefined) s.deliveryKey = null;
+    if (typeof s.player.refillDay !== "number") s.player.refillDay = -1;
+    if (typeof s.player.medicalCooldown !== "number") s.player.medicalCooldown = 0;
+    if (!s.player.revivesOn || typeof s.player.revivesOn !== "object") s.player.revivesOn = {};
+    if (typeof s.player.crimeXp !== "number") s.player.crimeXp = 0;
+    if (!s.player.consumeAt || typeof s.player.consumeAt !== "object") s.player.consumeAt = {};
+    if (!s.player.addiction || typeof s.player.addiction !== "object") s.player.addiction = {};
+    if (!s.player.activeDrugs || typeof s.player.activeDrugs !== "object") s.player.activeDrugs = {};
+    if (typeof s.player.boosterUntil !== "number") s.player.boosterUntil = 0;
+    if (!s.player.equipSlots || typeof s.player.equipSlots !== "object") {
+      s.player.equipSlots = { primary: null, secondary: null, melee: null, temporary: null, helmet: null, chest: null, hands: null, legs: null, feet: null };
+    }
+    if (typeof s.player.donator !== "boolean") s.player.donator = false;
+    s.saveVersion = 3;
+    // Agent contracts: a board per week, a balance of credits, and the one
+    // contract the player is working on.
+    if (typeof s.player.credits !== "number") s.player.credits = 0;
+    if (!Array.isArray(s.agents) || !s.agents.length) {
+      s.agents = AGENTS.map(function (a) { return { id: a.id, name: a.name, standing: 0 }; });
+    }
+    if (s.contract === undefined) s.contract = null;
+    ensureOffers(s);
     // Revive used to sell a level for two points. A save that had climbed that
     // way keeps the level it earned and starts climbing the dearer ladder from
     // there, so nobody's work is taken back.
@@ -5724,6 +5405,7 @@
     // Daily payday: saves from before it have no wage pool or payday timer.
     if (typeof s.player.wagesOwed !== "number") s.player.wagesOwed = 0;
     if (typeof s.player.payAt !== "number") s.player.payAt = 0;
+    if (typeof s.player.shiftAt !== "number") s.player.shiftAt = 0;
     seedWard(s, 2);
     restockDests(s);
     if (!s.deeds) s.deeds = [];
@@ -5758,7 +5440,23 @@
   }
 
   function getState() {
-    if (!state) state = upgradeState(load() || newGame());
+    if (!state) {
+      try {
+        state = upgradeState(load() || newGame());
+        // A save that reads but cannot be ticked is just as unreadable: the
+        // warm-up and /api/me would both fail on it and the city would never
+        // open. The file is left where it is, so the next save writes over it
+        // and the v2 backup is never touched.
+        tick(state);
+      } catch (err) {
+        // One unreadable save must not take the city down for good. Without
+        // this the game answered /api/me with a throw, the page painted that as
+        // "The server did not answer", and its Retry asked the same question
+        // again: a save from an older build locked the player out for good.
+        if (window.console) console.error("[shim] could not read the save, opening a new city", err);
+        state = newGame();
+      }
+    }
     tick(state);
     return state;
   }
@@ -5770,6 +5468,16 @@
   function busy(s) {
     var now = Date.now(), p = s.player;
     if (p.jailUntil > now) return "You are in jail.";
+    if (p.hospitalUntil > now) return "You are in hospital.";
+    if (p.travel && p.travel.phase !== "abroad") return "You are in transit.";
+    return null;
+  }
+
+  /* The gym is the one place a cell does not close: Torn lets a prisoner train,
+     so the session is gated by the hospital and a flight only. Everything else
+     still goes through busy(), which does refuse a jail. */
+  function busyGym(s) {
+    var now = Date.now(), p = s.player;
     if (p.hospitalUntil > now) return "You are in hospital.";
     if (p.travel && p.travel.phase !== "abroad") return "You are in transit.";
     return null;
@@ -5788,29 +5496,16 @@
 
   var fightLive = null;
 
-  /* `acc` is the weapon's own accuracy rating, a flat number read on the same
-     scale as a fighter's speed: it is added to the attacker's side of the
-     speed-and-dexterity roll. It is the only thing armory gear changes about
-     whether a swing lands, and the result is capped with everything else. */
+  /* M8: systems/combat.js owns the body table and the three rolls a fight
+     makes - does it land, where does it land, and how much does it hurt. The
+     functions here keep their names and their arguments so every screen and
+     every test reads the same edge, and the rules themselves live in the
+     module. */
   function fightHitChance(spd, dex, acc) {
-    var mine = spd + (acc || 0);
-    return clamp(0.55 + ((mine - dex) / Math.max(1, mine + dex)) * 0.4, 0.2, 0.94);
+    return RC.combat.hitChance(spd, dex, acc);
   }
-
-  /* Which part a swing finds. The roll that used to answer "critical or not"
-     still answers it, and the roll that used to set the damage spread now also
-     picks the body part, so the same dice produce the same shape of fight they
-     always did: 10% critical, a clean body shot most of the time, limbs less,
-     and a hand or a foot as the graze. */
   function rollHitPart(crit, v) {
-    if (crit) return v < 0.5 ? HIT_PARTS[0] : v < 0.8 ? HIT_PARTS[1] : HIT_PARTS[2];
-    if (v < 0.37) return HIT_PARTS[3];       // chest
-    if (v < 0.58) return HIT_PARTS[4];       // stomach
-    if (v < 0.65) return HIT_PARTS[5];       // groin
-    if (v < 0.78) return HIT_PARTS[6];       // arm
-    if (v < 0.90) return HIT_PARTS[7];       // leg
-    if (v < 0.95) return HIT_PARTS[8];       // hand
-    return HIT_PARTS[9];                     // foot
+    return RC.combat.rollHitPart(crit, v);
   }
 
   /* The armour rating of the armory pieces being worn, added up. One point is
@@ -5822,7 +5517,7 @@
       var g = GEAR[gear[i].key];
       if (!g || g.slot !== "armor") continue;
       if (gear[i].serial !== eq[g.kind]) continue;
-      total += g.armor || 0;
+      total += gearStat(g, "armor", gear[i]);
     }
     return Math.round(total * 10) / 10;
   }
@@ -5846,22 +5541,11 @@
      defender's armour takes its percentage off the result. `armour` is kept as a
      fallback rating for callers that only know the item's number. */
   function fightDamage(str, weapon, def, armour, armourPct) {
-    // Exactly two draws, in the old order: the first is the critical, the second
-    // is the damage spread - and now the part it landed on as well.
-    var crit = Math.random() < 0.10;
-    var v = Math.random();
-    var part = rollHitPart(crit, v);
-    var raw = str * 1.15 + weapon * 2.2;
-    var cut = clamp(typeof armourPct === "number" ? armourPct : (armour || 0) / 100, 0, 0.6);
-    var dmg = (raw * (0.85 + 0.3 * v) * part.mult - (def || 0) * 0.55) * (1 - cut);
-    return {
-      dmg: Math.max(1, Math.round(dmg)),
-      crit: part.mult >= 1.5,
-      part: part.part,
-      label: part.label,
-      mult: part.mult,
-      cut: Math.round(cut * 100)
-    };
+    return RC.combat.swing({
+      strength: str, weaponDamage: weapon, defence: def,
+      armourPct: typeof armourPct === "number" ? armourPct : null,
+      armourRating: armour || 0
+    });
   }
 
   /* Every fight ends the same way, whichever mode ran it: the winner takes what
@@ -5940,27 +5624,21 @@
       hospitalMs: stay, item: null, lines: lines };
   }
 
-  /* What the player can swing, lane by lane. The armory piece worn in a lane
-     lends that lane its own strength and speed; the lane holding the shop weapon
-     swings its damage. The temp lane holds whatever the Items page loaded. */
+  /* What the player can swing, lane by lane, from the same laneWeapon() the
+     boxes are drawn from: one weapon per lane, and it supplies the whole swing -
+     its own damage and its own accuracy, with no base from the shop weapon it
+     replaced. The temp lane holds whatever the Items page loaded. */
   function fightLanes(s) {
-    var p = s.player, gb = gearBonus(s), hand = ITEMS[p.equipped.weapon] || null;
-    var handLane = hand && hand.cat === "weapon" ? WEAPON_CLASS[hand.id] || "" : "";
-    var out = [], i;
+    var p = s.player, gb = gearBonus(s), out = [], i;
     for (i = 0; i < SLOT_ORDER.length; i++) {
-      var lane = SLOT_ORDER[i], found = laneGear(s, lane), holds = !!hand && lane === handLane;
-      var strength = p.battle.strength * (1 + gb.strength);
-      var speed = p.battle.speed * (1 + gb.speed);
-      var name = holds ? hand.name : found ? found.gear.name : "Empty";
-      // The armory piece in the lane adds its own damage to whatever is swung
-      // there, and its accuracy to that lane's hit roll only.
-      var perk = laneGearBonus(s, lane);
+      var lane = SLOT_ORDER[i], w = laneWeapon(s, lane);
       out.push({
-        lane: lane, label: SLOT_LABEL[lane], name: name,
-        damage: (holds ? itemDamage(hand) : 0) + perk.damage,
-        accuracy: perk.accuracy + (holds ? itemAccuracy(hand) : 0),
-        strength: strength, speed: speed,
-        ready: !!(found || holds), throw: false
+        lane: lane, label: SLOT_LABEL[lane], name: w ? w.name : "Empty",
+        damage: w ? w.damage : 0,
+        accuracy: w ? w.accuracy : 0,
+        strength: p.battle.strength * (1 + gb.strength),
+        speed: p.battle.speed * (1 + gb.speed),
+        ready: !!w, throw: false
       });
     }
     out.push({
@@ -6138,14 +5816,15 @@
     // footwork mostly does not.
     var pDex = p.battle.dexterity * (1 + gb.dexterity) * 0.65 * (1 + (fightMarks().me.dexterity || 0));
     var pDef = p.battle.defense * (1 + gb.defense);
-    if (Math.random() < fightHitChance(rival.stats.speed, pDex)) {
+    if (Math.random() < fightHitChance(rival.stats.speed, pDex, theirWeapon.accuracy)) {
       var t = fightDamage(rival.stats.strength, itemDamage(theirWeapon), pDef, itemArmor(armour),
         armourShare(s, "me"));
       fightLive.hp -= t.dmg;
-      fightSay(rival.name + " catches you in " + t.label + " for " + t.dmg +
-        (t.mult >= 1.5 ? " (critical)" : "") + ".");
+      fightSay(rival.name + " swings the " + rivalWeaponName(rival) + " into " + t.label +
+        " for " + t.dmg + (t.mult >= 1.5 ? " (critical)" : "") + ".");
     } else {
-      fightSay(rival.name + " swings at your back and misses. You are still in it.");
+      fightSay(rival.name + " swings the " + rivalWeaponName(rival) +
+        " at your back and misses. You are still in it.");
     }
 
     var over = fightLive.hp <= 0 || fightLive.round >= RIFT_COMBAT.maxTurns;
@@ -6177,6 +5856,14 @@
      fight has turned and they still have legs, swing otherwise. Every branch
      reads the same mark table, the same hit roll and the same damage formula as
      the rest of the fight, so a rival plays by the player's own rules. */
+  /* What the rival is swinging. Every log row for a strike names it, the way the
+     player's rows name their lane, so a reader can tell a bat from a pistol
+     without looking back at the card. An unarmed rival hits with their fists. */
+  function rivalWeaponName(rival) {
+    var w = rival && ITEMS[rival.weapon];
+    return (w && w.name) || "fists";
+  }
+
   function rivalMove(s, rival, lanes, pDex, pDef, myArmour) {
     var out = { kind: "swing", escaped: false, lines: [] };
     var style = RIVAL_STYLES[rival.style] || RIVAL_STYLES.brawler;
@@ -6231,13 +5918,13 @@
     var t = fightDamage(rival.stats.strength, itemDamage(ITEMS[rival.weapon]), pDef,
       itemArmor(myArmour), armourShare(s, "me"));
     if (Math.random() < fightHitChance(rival.stats.speed * (1 + (marks.them.speed || 0)),
-        pDex * (1 + (marks.me.dexterity || 0)))) {
+        pDex * (1 + (marks.me.dexterity || 0)), (ITEMS[rival.weapon] || {}).accuracy)) {
       fightLive.hp -= t.dmg;
       if (t.mult >= 1.5) { fightLive.theirCritDmg = t.dmg; fightLive.theirCritSeq += 1; }
-      out.lines.push(rival.name + " catches you in " + t.label + " for " + t.dmg +
-        (t.mult >= 1.5 ? " (critical)" : "") + ".");
+      out.lines.push(rival.name + " swings the " + rivalWeaponName(rival) + " into " + t.label +
+        " for " + t.dmg + (t.mult >= 1.5 ? " (critical)" : "") + ".");
     } else {
-      out.lines.push(rival.name + " misses you.");
+      out.lines.push(rival.name + " swings the " + rivalWeaponName(rival) + " and misses you.");
     }
     return out;
   }
@@ -6310,6 +5997,138 @@
     return view;
   }
 
+  /* ------------------------------------------------------------------ points
+     One currency, registered sources and registered sinks, and a ledger for
+     every move. Pricing a point in dollars is closed by decision
+     (POINT_PRICE_USD = null), so no point can be bought with cash until that
+     number is set. Every line that pays a point goes through pointsAdd and
+     every line that charges one goes through pointsSpend; nothing else touches
+     the balance. */
+  var POINT_PRICE_USD = null;      // closed by decision
+  var POINT_MARKET_CAP = 100000;   // the highest ask for one point on the market
+  var REFILL_COST = 30;            // a full energy bar
+  var REFILL_PER_DAY = 1;
+  var BAZAAR_COST = 250;
+  var RACING_LICENSE = 50;
+  var STORE_FORMS = 5;             // product forms an offer can be shaped as
+  var STORE_STEPS = 8;             // steps one purchase walks to delivery
+  var POINTS_LOG_MAX = 500;
+
+  /* The store catalogue. Issue #52 asks for a working screen with five forms
+     and eight steps; the item prices are not in the issue, so each offer is
+     priced in points to sit between the 30-point refill and the 250-point
+     bazaar. Written here so the report can name every number. */
+  var STORE_OFFERS = {
+    medkit:  { name: "Field Kit Crate",  cost: 20,  item: "fak",   qty: 5 },
+    energy:  { name: "Energy Crate",     cost: 30,  item: "edrink", qty: 5 },
+    smoke:   { name: "Smoke Pack",       cost: 40,  item: "smoke", qty: 3 },
+    vest:    { name: "Kevlar Vest",      cost: 80,  item: "vest",  qty: 1 },
+    rifle:   { name: "AK-47",            cost: 120, item: "rifle", qty: 1 }
+  };
+
+  /* M6: systems/items.js owns the consumable numbers and the rules that go
+     with them, all of them Torn's and cited in that file's header. The ids on
+     the left are this save's ids and they do not change, so a v2 or a v3 save
+     opens with the same items in the same slots. Smoke grenades and the hotel
+     coupon have no Torn row, so their own row is the whole story. */
+  var RC_ITEM = {
+    sfak: "sfak", fak: "fak", morphine: "morphine", blood: "blood",
+    beer: "bottle_of_beer", weed: "cannabis", lsd: "lsd", xanax: "xanax",
+    speed: "speed", edrink: "can_of_goose_juice"
+  };
+  function itemEffect(id) {
+    var key = RC_ITEM[id], it = key ? RC.items.itemById(key) : null, row = ITEMS[id] || {};
+    if (!it) {
+      return { type: row.cat, energy: row.energy || 0, happy: row.happiness || 0,
+        nerve: row.nerve || 0, lifePct: row.healPct || 0, minutes: row.hospReduce || 0 };
+    }
+    return {
+      type: it.type, drug: it.type === "drug",
+      energy: it.energy || 0, happy: it.happy || 0, happyMin: it.happyMin || 0, happyMax: it.happyMax || 0,
+      nerve: it.nerve || 0, nerveMin: it.nerveMin || 0, nerveMax: it.nerveMax || 0,
+      lifePct: it.lifePct || 0, minutes: it.minutes || 0,
+      medAdd: it.type === "medical" ? (it.cooldown || 0) : 0,
+      cooldown: it.cooldown || 0, cooldownMax: it.cooldownMax || 0, addiction: it.addiction || 0
+    };
+  }
+
+  function pointsOf(s) {
+    if (typeof s.player.points !== "number") s.player.points = 0;
+    return s.player.points;
+  }
+  function pointsLogOf(s) {
+    if (!s.pointsLog) s.pointsLog = [];
+    return s.pointsLog;
+  }
+  function pointsAdd(s, n, source) {
+    n = Math.max(0, Math.round(n || 0));
+    if (!(n > 0)) return 0;
+    s.player.points = pointsOf(s) + n;
+    var log = pointsLogOf(s);
+    log.push({ at: Date.now(), n: n, dir: "in", why: source || "unknown" });
+    if (log.length > POINTS_LOG_MAX) log.splice(0, log.length - POINTS_LOG_MAX);
+    return n;
+  }
+  function pointsSpend(s, n, sink) {
+    n = Math.max(0, Math.round(n || 0));
+    if (!(n > 0)) return false;
+    if (pointsOf(s) < n) return false;
+    s.player.points = pointsOf(s) - n;
+    var log = pointsLogOf(s);
+    log.push({ at: Date.now(), n: -n, dir: "out", why: sink || "unknown" });
+    if (log.length > POINTS_LOG_MAX) log.splice(0, log.length - POINTS_LOG_MAX);
+    return true;
+  }
+
+  /* One purchase, delivered once. The delivery key is the offer and the form,
+     not the clock: two taps on the same order land on the same key, so the
+     second one is refused instead of charging again. */
+  function storeDeliver(s, offer, form) {
+    if (offer.item && ITEMS[offer.item]) giveItem(s, offer.item, offer.qty || 1);
+    if (offer.flag) s.player[offer.flag] = true;
+    return { form: form, steps: STORE_STEPS };
+  }
+  function storeBuy(s, offerId, formId) {
+    var offer = STORE_OFFERS[offerId];
+    if (!offer) return fail("Unknown offer.");
+    var form = Math.round(Number(formId));
+    if (!(form >= 0 && form < STORE_FORMS)) return fail("Pick a product form.");
+    if (offer.pointsUsd !== null && offer.pointsUsd !== undefined && POINT_PRICE_USD === null) {
+      return fail("Points are not for sale yet.");
+    }
+    var key = "store:" + offerId + ":" + form;
+    if (s.deliveryKey === key) return fail("That order is already delivered.");
+    if (!pointsSpend(s, offer.cost, "store " + offerId)) return fail("Not enough points.");
+    s.deliveryKey = key;
+    storeDeliver(s, offer, form);
+    logEvent(s, "good", "Store: " + offer.name + " delivered.");
+    return { key: key };
+  }
+
+  function refillEnergy(s) {
+    var today = dayKey();
+    if (s.player.refillDay === today) return fail("You already refilled today.");
+    if (!pointsSpend(s, REFILL_COST, "energy refill")) return fail("Not enough points.");
+    s.player.refillDay = today;
+    s.player.energy = maxEnergy(s);
+    logEvent(s, "good", "Energy refilled for " + REFILL_COST + " points.");
+    return { energy: s.player.energy };
+  }
+  function buyBazaar(s) {
+    if (s.player.bazaar) return fail("You already own a bazaar.");
+    if (!pointsSpend(s, BAZAAR_COST, "bazaar")) return fail("Not enough points.");
+    s.player.bazaar = true;
+    logEvent(s, "good", "Bazaar opened for " + BAZAAR_COST + " points.");
+    return { bazaar: true };
+  }
+  function buyRacingLicense(s) {
+    if (s.player.racingLicense) return fail("You already hold a racing licence.");
+    if (!pointsSpend(s, RACING_LICENSE, "racing licence")) return fail("Not enough points.");
+    s.player.racingLicense = true;
+    logEvent(s, "good", "Racing licence bought for " + RACING_LICENSE + " points.");
+    return { racingLicense: true };
+  }
+
   /* ------------------------------------------------------------------ actions */
   var ACTIONS = {
     rename: function (s, a) {
@@ -6334,236 +6153,26 @@
       return {};
     },
 
-    /* ---------------------------------------------------------- industry */
-    industryFound: function (s, a) {
-      var blocked = busy(s);
-      if (blocked) fail(blocked);
-      var sec = industrySector(a.sector);
-      if (!sec) fail("No such sector.");
-      if (s.player.level < sec.level) fail(sec.name + " needs level " + sec.level + ". You are level " + s.player.level + ".");
-      var ind = industryOf(s);
-      for (var i = 0; i < ind.companies.length; i++) {
-        if (ind.companies[i].sector === sec.id) fail("You already run a company in that sector.");
+    pointsRefill: function (s) { return refillEnergy(s); },
+
+    /* The museum pays for a set, not for a single trinket: five different
+       collectibles leave the bag and ten points arrive. */
+    museumSet: function (s) {
+      var seen = [], list = s.player.inventory;
+      for (var i = 0; i < list.length && seen.length < 5; i++) {
+        var it = ITEMS[list[i].id];
+        if (!it || it.cat !== "collectible" || list[i].qty < 1) continue;
+        if (seen.indexOf(list[i].id) === -1) seen.push(list[i].id);
       }
-      if (ind.companies.length >= industryMax(s)) {
-        fail("You can run " + industryMax(s) + " companies at this level. Level 15 opens a second, level 25 a third.");
-      }
-      var pool = s.player.cash + bankOf(s).balance;
-      if (pool < sec.cost) fail("Founding " + sec.name + " costs " + fmt(sec.cost) + ". You have " + fmt(pool) + ".");
-      bankTake(s, pool, sec.cost);
-      var c = {
-        id: "co" + (ind.nextId++), sector: sec.id, name: industryName(a.name, sec.co),
-        level: 1, staff: sec.staff, price: 100, marketing: 0,
-        // Enough in the company account to pay a few days before the first sale lands.
-        cash: Math.round(sec.cost * 0.1), invested: 0,
-        // The first day is a short one. A cart costs most of a new player's
-        // money and a game day is 24 real hours, so waiting for the first
-        // settlement read as a purchase that did nothing. The clock is wound
-        // back so the first day falls due 30 seconds after founding; from
-        // then on it is the normal daily cycle.
-        status: "running", foundedAt: Date.now(), lastDay: Date.now() - INDUSTRY_DAY + INDUSTRY_FIRST_DAY,
-        days: 0, total: { revenue: 0, cost: 0, net: 0 }, history: [], contracts: [],
-        crew: industryCrewFor(ind, sec), badges: [], unitsSold: 0, contractsDone: 0, overtime: false
-      };
-      c.offers = industryMakeOffers(s, c, Date.now());
-      ind.companies.push(c);
-      logEvent(s, "good", "You founded " + c.name + ", a " + sec.name + ".");
-      logEvent(s, "info", c.name + " settles its first day in under a minute, then every 24 hours.");
-      industryLog(s, c.name + " opened with " + fmt(c.cash) + " in the company account.");
-      return { id: c.id };
+      if (seen.length < 5) fail("The museum wants five different collectibles.");
+      for (var j = 0; j < seen.length; j++) takeItem(list, seen[j], 1);
+      pointsAdd(s, 10, "museum set");
+      logEvent(s, "good", "The museum bought a five-piece set for 10 points.");
+      return { points: 10 };
     },
-
-    industryPrice: function (s, a) {
-      var c = industryCompany(s, a.id);
-      if (!c) fail("No such company.");
-      var p = clamp(Math.round(Number(a.price) || 0), 80, 120);
-      if (p === Math.round(c.price)) fail("The price is already " + p + "% of the market rate.");
-      c.price = p;
-      industryLog(s, c.name + " now sells at " + p + "% of the market rate.");
-      return { price: p };
-    },
-
-    // A pushed shift is the overtime lever: the next day makes 15% more and
-    // costs the crew morale. It switches itself off once that day settles.
-    industryOvertime: function (s, a) {
-      var c = industryCompany(s, a.id);
-      if (!c) fail("No such company.");
-      if (c.status !== "running") fail("Only a trading company can push a shift.");
-      c.overtime = !c.overtime;
-      industryLog(s, c.name + (c.overtime
-        ? " put the crew on overtime for the next day."
-        : " took the crew off overtime."));
-      return { overtime: c.overtime };
-    },
-
-    // Money out of the company account, morale back into the crew.
-    industryBonus: function (s, a) {
-      var c = industryCompany(s, a.id);
-      if (!c) fail("No such company.");
-      var sec = industrySector(c.sector);
-      if (!c.crew || !c.crew.length) fail("There is no crew to pay.");
-      var cost = sec.wage * 3 * c.crew.length;
-      if (c.cash < cost) fail("A crew bonus costs " + fmt(cost) + " and the company account holds " + fmt(c.cash) + ".");
-      c.cash -= cost;
-      for (var i = 0; i < c.crew.length; i++) c.crew[i].morale = Math.min(100, c.crew[i].morale + 18);
-      industryLog(s, c.name + " paid a " + fmt(cost) + " crew bonus. Morale is up.");
-      return { cost: cost };
-    },
-
-    industryHire: function (s, a) {
-      var c = industryCompany(s, a.id);
-      if (!c) fail("No such company.");
-      var sec = industrySector(c.sector);
-      if (c.crew.length >= 5) fail("The crew is full at five.");
-      var cost = sec.wage * 20;
-      if (c.cash < cost) fail("Hiring costs " + fmt(cost) + " and the company account holds " + fmt(c.cash) + ".");
-      c.cash -= cost;
-      var worker = industryNewWorker(s, 35 + Math.floor(industryRng(s) * 26), 70);
-      c.crew.push(worker);
-      industryLog(s, c.name + " hired " + worker.name + " for " + fmt(cost) + ".");
-      return { name: worker.name };
-    },
-
-    industryUpgrade: function (s, a) {
-      var c = industryCompany(s, a.id);
-      if (!c) fail("No such company.");
-      var sec = industrySector(c.sector);
-      if (c.level >= INDUSTRY_LEVELS) fail("That plant is already at level " + INDUSTRY_LEVELS + ".");
-      var cost = Math.round(sec.cost * INDUSTRY_UPGRADE[c.level - 1]);
-      var pool = s.player.cash + bankOf(s).balance;
-      if (pool < cost) fail("That refit costs " + fmt(cost) + ". You have " + fmt(pool) + ".");
-      bankTake(s, pool, cost);
-      c.level += 1;
-      c.invested += cost;
-      logEvent(s, "money", c.name + " refitted to level " + c.level + " for " + fmt(cost) + ".");
-      industryLog(s, c.name + " refitted to level " + c.level + ". It can make 18% more a day.");
-      return { level: c.level };
-    },
-
-    industryMarketing: function (s, a) {
-      var c = industryCompany(s, a.id);
-      if (!c) fail("No such company.");
-      var sec = industrySector(c.sector);
-      if (c.marketing >= INDUSTRY_MARKETING) fail("The advertising is already at level " + INDUSTRY_MARKETING + ".");
-      var cost = Math.round(sec.cost * INDUSTRY_AD_COST * (c.marketing + 1));
-      var pool = s.player.cash + bankOf(s).balance;
-      if (pool < cost) fail("That campaign costs " + fmt(cost) + ". You have " + fmt(pool) + ".");
-      bankTake(s, pool, cost);
-      c.marketing += 1;
-      logEvent(s, "money", c.name + " bought a " + fmt(cost) + " advertising campaign.");
-      industryLog(s, c.name + " advertised up to level " + c.marketing + ". Demand is 10% higher a level.");
-      return { marketing: c.marketing };
-    },
-
-    industryWithdraw: function (s, a) {
-      var c = industryCompany(s, a.id);
-      if (!c) fail("No such company.");
-      var take = Math.floor(c.cash);
-      if (take <= 0) fail("The company account is empty.");
-      c.cash -= take;
-      s.player.cash += take;
-      bankTx(s, "in", "Drawn from " + c.name, take);
-      logEvent(s, "money", "You drew " + fmt(take) + " out of " + c.name + ".");
-      return { taken: take };
-    },
-
-    industryInject: function (s, a) {
-      var c = industryCompany(s, a.id);
-      if (!c) fail("No such company.");
-      var want = Math.round(Number(a.amount) || 0);
-      if (want <= 0) fail("Name an amount to put in.");
-      var pool = s.player.cash + bankOf(s).balance;
-      if (pool < want) fail("You do not have " + fmt(want) + " to put in.");
-      bankTake(s, pool, want);
-      c.cash += want;
-      if (c.status === "insolvent") {
-        c.status = "running";
-        c.lastDay = Date.now();
-        logEvent(s, "good", c.name + " is trading again.");
-      }
-      industryLog(s, c.name + " took " + fmt(want) + " from you as working capital.");
-      return { amount: want };
-    },
-
-    industryToggle: function (s, a) {
-      var c = industryCompany(s, a.id);
-      if (!c) fail("No such company.");
-      if (c.status === "insolvent") fail(c.name + " is out of money. Put money into it before it can trade again.");
-      // Shutting the gates with orders on the book breaks them, and broken
-      // orders are paid for.
-      if (c.status === "running" && c.contracts && c.contracts.length) {
-        var fine = 0;
-        for (var i = 0; i < c.contracts.length; i++) fine += c.contracts[i].penalty;
-        c.contracts = [];
-        c.cash = Math.max(0, c.cash - fine);
-        industryLog(s, c.name + " halted with open orders. " + fmt(fine) + " in penalties was charged.");
-      }
-      // The days it sat shut are not settled when it opens: it starts from today.
-      c.lastDay = Date.now();
-      c.overtime = false;
-      c.status = c.status === "running" ? "halted" : "running";
-      industryLog(s, c.name + (c.status === "running" ? " started trading again." : " was halted. It pays nothing and takes nothing while it is shut."));
-      return { status: c.status };
-    },
-
-    // Accepting an order reserves plant time for the next settlement; the
-    // whole order is served before anything goes on the open market.
-    industryContractTake: function (s, a) {
-      var c = industryCompany(s, a.id);
-      if (!c) fail("No such company.");
-      if (c.status !== "running") fail("The company has to be trading to take an order.");
-      var offer = null, i;
-      for (i = 0; i < c.offers.length; i++) if (c.offers[i].id === a.contractId) offer = c.offers[i];
-      if (!offer) fail("That offer is no longer on the table.");
-      var sec = industrySector(c.sector);
-      var cap = industryCapacity(sec, c) * industryLabour(sec, c);
-      var reserved = 0;
-      for (i = 0; i < c.contracts.length; i++) reserved += c.contracts[i].units;
-      if (reserved + offer.units > cap) {
-        fail("The plant can make " + Math.round(cap).toLocaleString("en-US") + " units a day and " +
-          Math.round(reserved).toLocaleString("en-US") + " are already reserved.");
-      }
-      c.offers = c.offers.filter(function (o) { return o.id !== offer.id; });
-      c.contracts.push({
-        id: offer.id, buyer: offer.buyer, units: offer.units, price: offer.price,
-        penalty: offer.penalty, by: offer.by, takenAt: Date.now()
-      });
-      industryLog(s, c.name + " took " + offer.buyer + "'s order: " +
-        Math.round(offer.units).toLocaleString("en-US") + " units at " + fmt(offer.price) + " each by the next settlement.");
-      return { contractId: offer.id };
-    },
-
-    industryContractPass: function (s, a) {
-      var c = industryCompany(s, a.id);
-      if (!c) fail("No such company.");
-      var offer = null, i;
-      for (i = 0; i < c.offers.length; i++) if (c.offers[i].id === a.contractId) offer = c.offers[i];
-      if (!offer) fail("That offer is no longer on the table.");
-      c.offers = c.offers.filter(function (o) { return o.id !== offer.id; });
-      industryLog(s, c.name + " turned down " + offer.buyer + "'s order.");
-      return { contractId: offer.id };
-    },
-
-    // The settlement card is read once. The report stays on the save with its
-    // flag set, so the same day is never announced twice.
-    industryReportSeen: function (s, a) {
-      var c = industryCompany(s, a.id);
-      if (!c) fail("No such company.");
-      if (c.report) c.report.seen = true;
-      return {};
-    },
-
-    industrySell: function (s, a) {
-      var c = industryCompany(s, a.id);
-      if (!c) fail("No such company.");
-      var ind = industryOf(s), sec = industrySector(c.sector);
-      var price = Math.round((industryBook(sec, c) + c.cash) * INDUSTRY_SALE);
-      s.player.cash += price;
-      ind.companies.splice(ind.companies.indexOf(c), 1);
-      logEvent(s, "money", "You sold " + c.name + " to the agent for " + fmt(price) + ".");
-      industryLog(s, c.name + " was sold to the agent for " + fmt(price) + ".");
-      return { price: price };
-    },
+    storeBuy: function (s, a) { return storeBuy(s, a.offerId, a.formId); },
+    buyBazaar: function (s) { return buyBazaar(s); },
+    buyRacingLicense: function (s) { return buyRacingLicense(s); },
 
     /* The header's End course button: the course on the calendar is done now.
        The tick that follows every action is what completes it, so the reward,
@@ -6638,15 +6247,16 @@
     },
 
     train: function (s, a) {
-      var b = busy(s);
+      var b = busyGym(s);
       if (b) fail(b);
       var stat = a.stat;
       if (!stat || !s.player.battle.hasOwnProperty(stat)) fail("Pick a stat to train.");
-      if (s.player.energy < GYM_ENERGY) fail("Not enough energy. A session costs " + GYM_ENERGY + ".");
-      if (s.player.happiness < GYM_HAPPY) fail("You are too miserable to train. Happiness is needed.");
-      var gain = gymGain(s);
-      var cost = gymHappyCost(s, gain);
-      s.player.energy -= GYM_ENERGY;
+      if (inJail(s) && stat === "dexterity") fail("No room to move in here. Dexterity waits.");
+      var gym = gymFor(s, stat);
+      if (s.player.energy < gym.energy) fail("Not enough energy. A session costs " + gym.energy + ".");
+      var gain = gymGain(s, stat);
+      var cost = gymHappyCost(gym.energy);
+      s.player.energy -= gym.energy;
       s.player.happiness = Math.max(0, s.player.happiness - cost);
       s.player.battle[stat] += gain;
       s.player.stats.trains += 1;
@@ -6660,32 +6270,29 @@
     // old flat price as its floor, so the rate is the same all the way up the
     // stack. Nothing is spent that does not buy a session.
     trainMax: function (s, a) {
-      var b = busy(s);
+      var b = busyGym(s);
       if (b) fail(b);
       var stat = a.stat;
       if (!stat || !s.player.battle.hasOwnProperty(stat)) fail("Pick a stat to train.");
-      if (s.player.energy < GYM_ENERGY) fail("Not enough energy. A session costs " + GYM_ENERGY + ".");
-      if (s.player.happiness < GYM_HAPPY) fail("You are too miserable to train. Happiness is needed.");
-      var energySessions = Math.floor(s.player.energy / GYM_ENERGY);
+      if (inJail(s) && stat === "dexterity") fail("No room to move in here. Dexterity waits.");
+      var gym = gymFor(s, stat);
+      if (s.player.energy < gym.energy) fail("Not enough energy. A session costs " + gym.energy + ".");
+      var energySessions = Math.floor(s.player.energy / gym.energy);
       var happinessBefore = s.player.happiness;
-      // Walk the bar down session by session, because the next session's price
-      // follows the stack the last one left behind.
-      var costs = [], left = happinessBefore;
-      while (costs.length < energySessions && left >= GYM_HAPPY) {
-        var c = gymHappyCost(s, gymGainAt(s, left));
-        costs.push(c);
-        left -= c;
-      }
+      // Every session costs a share of its own energy, so the price is fixed
+      // before the run starts and takes nothing that does not buy a session.
+      var costs = [];
+      for (var n = 0; n < energySessions; n++) costs.push(gymHappyCost(gym.energy));
       var sessions = costs.length;
-      if (sessions < 1) fail("You need " + GYM_ENERGY + " energy and " + GYM_HAPPY + " happiness for a session.");
-      var spend = happinessBefore - left;
+      var spend = 0;
+      for (var m = 0; m < costs.length; m++) spend += costs[m];
       // Every session pays the multiplier the bar averages over the run, so the
       // gain is steady instead of a burst on the first session and crumbs after.
-      var perSession = gymGainAt(s, happinessBefore - spend / 2);
+      var perSession = gymGainAt(s, happinessBefore - spend / 2, stat);
       var momentum = statMomentum(s.player.battle[stat], perSession * 4);
       var gain = 0;
       for (var i = 0; i < sessions; i++) {
-        s.player.energy -= GYM_ENERGY;
+        s.player.energy -= gym.energy;
         s.player.happiness = Math.max(0, s.player.happiness - costs[i]);
         s.player.battle[stat] += perSession;
         gain += perSession;
@@ -6724,9 +6331,11 @@
         s.player.cash += cash;
         s.player.xp += xp;
         s.player.stats.crimeWins += 1;
+        s.player.crimeXp = (s.player.crimeXp || 0) + xp;
         var bust = bustEarn(s, crime);
-        logEvent(s, "money", crime.name + " paid " + fmt(cash + cut) + " and " + xp + " XP. Bust +" + bust.pay +
-          (bust.up ? ". Skill up, " : ". ") + bustProgress(s) + ".");
+        // Issue #46: the event stops at what the job paid and the XP it gave.
+        // The bust points still climb; the skill screen is where they show.
+        logEvent(s, "money", crime.name + " paid " + fmt(cash + cut) + " and " + xp + " XP.");
         if (cut > 0) logEvent(s, "money", "The fence took " + fmt(cut) + " off the top.");
         var drop = null;
         if (Math.random() < 0.18) {
@@ -7036,19 +6645,50 @@
         return { item: a.id, smoke: p.smoke };
       }
       if (!itemUseHasEffect(s, item)) fail("Max cap hit. " + item.name + " would change nothing right now.");
+      var eff = itemEffect(a.id);
+      var now = Date.now();
+      /* One booster clock for drinks, alcohol and candy, one clock per drug,
+         both read from the module so the button and the roll agree. */
+      if (eff.drug) {
+        var drugUntil = (p.activeDrugs || {})[a.id] || 0;
+        if (drugUntil > now) {
+          fail("That one is still working. " + Math.max(1, Math.ceil((drugUntil - now) / MIN)) + "m left.");
+        }
+      } else if (RC.items.BOOSTER[eff.type] && !RC.items.boosterReady(s, now)) {
+        fail("The booster is still working. " +
+          Math.max(1, Math.ceil(RC.items.boosterLeft(s, now) / MIN)) + "m left.");
+      }
+      /* Torn's medical clock: every kit feeds the one timer, and a player at or
+         over the 6 hour ceiling waits for it to fall back under. */
+      if (eff.medAdd && !RC.items.medicalReady(s, now)) {
+        fail("The doctor will not see you again yet. " +
+          hospitalText(RC.items.medicalLeft(s, now)) + " left.");
+      }
 
       takeItem(p.inventory, a.id, 1);
-      if (item.healPct) {
-        p.life = Math.min(maxLife(s), p.life + (maxLife(s) * item.healPct) / 100);
+      if (eff.lifePct) {
+        p.life = Math.min(maxLife(s), p.life + (maxLife(s) * eff.lifePct) / 100);
         p.stats.meds += 1;
       }
-      if (item.hospReduce && p.hospitalUntil > Date.now()) {
-        p.hospitalUntil = Math.max(Date.now(), p.hospitalUntil - item.hospReduce * MIN);
-        if (p.hospitalUntil <= Date.now() + 500) { p.hospitalUntil = 0; p.life = Math.max(p.life, maxLife(s) * 0.5); }
+      if (eff.minutes && p.hospitalUntil > now) {
+        p.hospitalUntil = Math.max(now, p.hospitalUntil - eff.minutes * MIN);
+        if (p.hospitalUntil <= now + 500) { p.hospitalUntil = 0; p.life = Math.max(p.life, maxLife(s) * 0.5); }
       }
-      if (item.energy) p.energy = clamp(p.energy + item.energy, 0, 1500);
-      if (item.happiness) p.happiness = clamp(p.happiness + item.happiness, 0, happyCeiling(s));
-      if (item.nerve) p.nerve = clamp(p.nerve + item.nerve, 0, 100);
+      if (eff.medAdd) RC.items.addMedical(s, eff.medAdd, now);
+      if (eff.energy) p.energy = clamp(p.energy + eff.energy, 0, RC.clock.ENERGY_STORAGE);
+      var doseHappy = eff.happyMax ? eff.happyMin + Math.random() * (eff.happyMax - eff.happyMin) : eff.happy;
+      if (doseHappy) p.happiness = clamp(p.happiness + Math.round(doseHappy), 0, HAPPY_TEMP_MAX);
+      var doseNerve = eff.nerveMax ? eff.nerveMin + Math.random() * (eff.nerveMax - eff.nerveMin) : eff.nerve;
+      if (doseNerve) p.nerve = clamp(p.nerve + Math.round(doseNerve), 0, 100);
+      if (eff.drug) {
+        var lo = eff.cooldown, hi = Math.max(lo, eff.cooldownMax || lo);
+        p.drugsTaken = (p.drugsTaken || 0) + 1;
+        p.addiction[a.id] = Math.min(100, (p.addiction[a.id] || 0) + eff.addiction);
+        p.activeDrugs = p.activeDrugs || {};
+        p.activeDrugs[a.id] = now + Math.round(lo + Math.random() * (hi - lo)) * MIN;
+      } else if (RC.items.BOOSTER[eff.type]) {
+        p.boosterUntil = Math.max(now, p.boosterUntil || 0) + RC.items.BOOSTER[eff.type] * MIN;
+      }
       logEvent(s, "good", "Used " + item.name + ".");
       checkLevel(s);
       checkAwards(s);
@@ -7117,12 +6757,17 @@
       if (b) fail(b);
       if (!s.player.job) fail("You do not have a job.");
       if (s.player.jobPoints < 1) fail("No job points left. They come back over time.");
+      var shiftLeft = (s.player.shiftAt || 0) + 24 * HOUR - Date.now();
+      if (s.player.shiftAt && shiftLeft > 0) {
+        fail("One shift a day. The next one starts in " + Math.ceil(shiftLeft / HOUR) + "h.");
+      }
       var def = null;
       for (var i = 0; i < JOBS.length; i++) if (JOBS[i].id === s.player.job.id) def = JOBS[i];
       if (!def) fail("Unknown job.");
       var rank = def.ranks[s.player.job.rank] || def.ranks[0];
       var pay = Math.round(rank.pay * JOB_PAY_SCALE * (1 + bonus(s, "work")));
       // Wages are banked and paid out once a day, not handed over per shift.
+      s.player.shiftAt = Date.now();
       s.player.wagesOwed = (s.player.wagesOwed || 0) + pay;
       if (!s.player.payAt) s.player.payAt = Date.now() + 24 * HOUR;
       s.player.jobPoints -= 1;
@@ -7267,25 +6912,6 @@
       s.player.rentAcc = 0;
       logEvent(s, "good", "Moved into your " + def.name + ".");
       return {};
-    },
-
-    // The late-game sink, bought through the Fit out tab of the deed market.
-    // Repeatable, exponentially dearer and tied to a home you own.
-    buyUpgrade: function (s, a) {
-      var def = UPGRADES[a.id || "suite"];
-      if (!def) fail("Unknown upgrade.");
-      if (!s.player.homeDeed && !s.player.ownedProperty) fail("You need a home of your own before you can fit it out.");
-      if (upgradeMaxed(s, def.id)) fail("Your " + def.name.toLowerCase() + " is already fully fitted (level " + def.max + ").");
-      var cost = upgradeCost(s, def.id);
-      if (s.player.cash < cost) fail("That costs " + fmt(cost) + ". You are carrying " + fmt(s.player.cash) + " in cash.");
-      var was = happyCeiling(s), wasLevel = upgradeLevel(s, def.id);
-      s.player.cash -= cost;
-      if (!s.player.upgrades) s.player.upgrades = {};
-      s.player.upgrades[def.id] = wasLevel + 1;
-      logEvent(s, "money", "Fitted a " + def.name.toLowerCase() + ": happiness ceiling now " +
-        Math.round(happyCeiling(s)).toLocaleString("en-US") + ". You paid " + fmt(cost) + ".");
-      checkAwards(s);
-      return { id: def.id, level: wasLevel + 1, cost: cost, ceiling: happyCeiling(s), wasCeiling: was };
     },
 
     listDeed: function (s, a) {
@@ -7502,7 +7128,8 @@
       if (m.coins < cost) fail("That commission costs " + cost + " Mercenary Coins. You have " + m.coins + ".");
       m.coins -= cost;
       m.made[g.key] = made + 1;
-      var piece = { serial: uid("g"), key: g.key, paid: cost, service: 0, at: Date.now() };
+      var piece = { serial: uid("g"), key: g.key, paid: cost, service: 0, at: Date.now(),
+        roll: Math.round(Math.random() * QUALITY_ROLL * 10000) / 100 };
       m.gear.push(piece);
       logEvent(s, "good", "Commissioned a " + g.name + " for " + cost + " Mercenary Coins.");
       return { piece: piece, coins: m.coins };
@@ -7540,8 +7167,10 @@
       if (!abroad(s) || s.player.travel.dest !== "switzerland") fail("The clinic is in Switzerland.");
       if (s.player.cash < REHAB_COST) fail("The clinic wants " + fmt(REHAB_COST) + " up front.");
       s.player.cash -= REHAB_COST;
-      s.player.happiness = happyCeiling(s);
-      logEvent(s, "good", "The clinic restored your happiness to " + Math.round(happyCeiling(s)).toLocaleString("en-US") + ".");
+      s.player.happiness = happyBase(s);
+      s.player.addiction = {};
+      s.player.consumeAt = {};
+      logEvent(s, "good", "The clinic restored your happiness to " + Math.round(happyBase(s)).toLocaleString("en-US") + ".");
       return {};
     },
 
@@ -7567,7 +7196,8 @@
 
     bail: function (s) {
       if (!inJail(s)) fail("You are not in jail.");
-      var cost = bailCost(s);
+      var now = Date.now();
+      var cost = bailCost(s, now);
       if (s.player.cash < cost) fail("Bail is " + fmt(cost) + ".");
       s.player.cash -= cost;
       s.player.jailUntil = 0;
@@ -7584,7 +7214,7 @@
       var prisoner = null, idx = -1;
       for (var i = 0; i < s.prisoners.length; i++) if (s.prisoners[i].id === a.prisonerId) { prisoner = s.prisoners[i]; idx = i; }
       if (!prisoner) fail("They have already been released.");
-      var cost = bailFor(prisoner);
+      var cost = bailFor(prisoner, Date.now());
       if (s.player.cash < cost) fail("That bail is " + fmt(cost) + ".");
       s.player.cash -= cost;
       s.prisoners.splice(idx, 1);
@@ -7596,16 +7226,16 @@
       if (inJail(s)) fail("You cannot bust anyone from inside.");
       if (s.player.hospitalUntil > Date.now()) fail("You are in hospital.");
       if (abroad(s)) fail("You are out of the country.");
-      if (s.player.energy < BUST_SKILL.energy) fail("A bust costs " + BUST_SKILL.energy + " energy.");
+      if (s.player.nerve < BUST_SKILL.nerveCost) fail("A bust costs " + BUST_SKILL.nerveCost + " nerve.");
       var prisoner = null, idx = -1;
       for (var i = 0; i < s.prisoners.length; i++) if (s.prisoners[i].id === a.prisonerId) { prisoner = s.prisoners[i]; idx = i; }
       if (!prisoner) fail("They have already been released.");
-      var need = bustNeed(prisoner);
+      var need = bustNeed(prisoner, Date.now());
       if (bustLevel(s) < need) {
         fail("Level " + need + " needed.");
       }
-      s.player.energy -= BUST_SKILL.energy;
-      var chance = bustChance(s, prisoner);
+      s.player.nerve -= BUST_SKILL.nerveCost;
+      var chance = bustChance(s, prisoner, Date.now());
       var success = Math.random() * 100 < chance;
       if (success) {
         var reward = prisoner.reward;
@@ -7620,9 +7250,10 @@
         return { success: true, cash: reward };
       }
       /* Caught at the wall with the bolt cutters: they stay inside and you go
-         down beside them for half of what they still owe, two hours at least. */
+         down beside them for half of what they still owe, between an hour and
+         three - Torn's rule for a bungled bust. */
       var left = Math.max(0, prisoner.until - Date.now());
-      var jailedMs = clamp(Math.round(left / 2), 2 * HOUR, 24 * HOUR);
+      var jailedMs = clamp(Math.round(left / 2), 1 * HOUR, 3 * HOUR);
       s.player.jailUntil = Date.now() + jailedMs;
       s.player.jailSince = Date.now();
       s.player.bustUntil = 0;
@@ -7653,10 +7284,17 @@
       }
       if (!patient || patient.status !== "hospital") fail("They are not on the ward.");
       s.player.energy -= REVIVE_SKILL.energy;
-      var chance = reviveChance(s, patient);
+      var chance = reviveChance(s, patient, Date.now());
       if (Math.random() * 100 < chance) {
         // Off the bed, out of the ward, back on their feet: whoever it was,
-        // rival or not, they walk out of here on their own.
+        // rival or not, they walk out of here on their own. The next try on the
+        // same body carries the repeat penalty.
+        if (!s.player.revivesOn) s.player.revivesOn = {};
+        var prior = s.player.revivesOn[patient.id];
+        s.player.revivesOn[patient.id] = {
+          at: Date.now(),
+          n: prior && Date.now() - prior.at <= REVIVE_PENALTY_WINDOW ? prior.n + 1 : 1
+        };
         patient.status = "ok";
         patient.until = 0;
         patient.since = 0;
@@ -7676,6 +7314,42 @@
         REVIVE_SKILL.energy + " energy spent.");
       return { success: false, name: patient.name, chance: chance,
         level: reviveLevel(s), points: revivePoints(s), cooldown: s.player.reviveUntil };
+    },
+
+    takeContract: function (s, a) {
+      var offer = offerById(s, a.id);
+      if (!offer) fail("That contract is no longer on the board.");
+      var agent = agentOf(s, offer.agentId);
+      if (!agent) fail("That agent has left the city.");
+      if (agentStanding(s, agent.id) < offer.need) {
+        fail("You need " + offer.need + " standing with " + agent.name + " for that contract.");
+      }
+      if (offer.taken) fail("You already took that contract.");
+      if (s.contract) fail("Finish the contract you are on first.");
+      offer.taken = true;
+      s.contract = {
+        id: offer.id, agentId: offer.agentId, name: offer.name, counter: offer.counter,
+        target: offer.target, base: contractCount(s, offer.counter), progress: 0,
+        cash: offer.cash, xp: offer.xp, standing: offer.standing
+      };
+      logEvent(s, "info", "Contract taken: " + offer.name + " for " + agent.name + ".");
+      return { contract: s.contract };
+    },
+
+    claimContract: function (s) {
+      var c = s.contract;
+      if (!c) fail("You have no contract.");
+      var done = contractCount(s, c.counter) - c.base;
+      if (done < c.target) fail("That contract is not finished.");
+      s.player.cash += c.cash;
+      s.player.xp += c.xp;
+      var agent = agentOf(s, c.agentId);
+      if (agent) agent.standing = (agent.standing || 0) + c.standing;
+      s.contract = null;
+      logEvent(s, "money", "Contract complete: " + c.name + " (+" + fmt(c.cash) + ", +" + c.xp + " XP, +" + c.standing + " standing).");
+      checkLevel(s);
+      checkAwards(s);
+      return {};
     },
 
     claimMission: function (s) {
@@ -7700,10 +7374,11 @@
       var merit = null;
       for (var i = 0; i < MERITS.length; i++) if (MERITS[i].id === a.id) merit = MERITS[i];
       if (!merit) fail("Unknown merit.");
-      if (s.player.merits < 1) fail("You have no merits to spend.");
       var spent = meritSpent(s, merit.id);
       if (spent >= merit.max) fail("That merit is maxed.");
-      s.player.merits -= 1;
+      var cost = meritCost(spent + 1);
+      if (s.player.merits < cost) fail("That level costs " + cost + " merits.");
+      s.player.merits -= cost;
       s.player.meritSpent[merit.id] = spent + 1;
       logEvent(s, "good", "Merit spent: " + merit.name + " " + (spent + 1) + "/" + merit.max + ".");
       checkAwards(s);
@@ -7980,11 +7655,12 @@
     bankWithdraw: function (s, a) {
       bankMoveGate(s);
       var b = bankOf(s);
-      var amount = a.all ? Math.floor(b.balance) : Math.floor(a.amount || 0);
+      // Issue #46: WITHDRAW ALL takes the cents too, so nothing is left behind.
+      var amount = a.all ? b.balance : Math.floor(a.amount || 0);
       if (!(amount > 0)) fail(a.all ? "There is nothing in the account to take out." : "Enter an amount to withdraw.");
       if (b.balance < amount) fail("Your current account holds " + fmt(b.balance) + ".");
-      b.balance = Math.round((b.balance - amount) * 100) / 100;
-      s.player.cash += amount;
+      b.balance = a.all ? 0 : Math.round((b.balance - amount) * 100) / 100;
+      s.player.cash = Math.round((s.player.cash + amount) * 100) / 100;
       bankTx(s, "out", a.all ? "Withdraw all" : "Cash withdrawal", -amount);
       logEvent(s, "money", "Withdrew " + fmt(amount) + " from Rift City Mutual.");
       return { cash: s.player.cash };
@@ -8013,58 +7689,6 @@
       return { amount: amount, fee: fee, to: to };
     },
 
-    bankTakeLoan: function (s, a) {
-      bankMoveGate(s);
-      var b = bankOf(s);
-      var amount = Math.floor(a.amount || 0);
-      var weeks = Number(a.weeks || 0);
-      if (BANK_LOAN_TERMS.indexOf(weeks) === -1) fail("Choose a term of 4, 12 or 26 weeks.");
-      if (amount < BANK_MIN_LOAN) fail("The smallest loan the bank writes is " + fmt(BANK_MIN_LOAN) + ".");
-      if (bankArrears(s)) fail("You have missed payments. Clear the arrears before borrowing again.");
-      if (b.loans.length >= 3) fail("Three open loans is as far as the bank will go.");
-      var limit = bankCreditLimit(s);
-      if (amount > limit) fail("Your credit limit is " + fmt(limit) + ".");
-      var rate = bankWeekRate(s);
-      var loan = {
-        id: uid("ln"), principal: amount, balance: amount, rate: rate, weeks: weeks,
-        payment: bankPayment(amount, rate, weeks), takenAt: Date.now(),
-        nextDue: Date.now() + WEEK, missed: 0, defaulted: false
-      };
-      b.loans.push(loan);
-      b.balance = Math.round((b.balance + amount) * 100) / 100;
-      b.score = Math.max(BANK_SCORE_MIN, b.score - 5);
-      bankTx(s, "loan", "Loan " + loan.id + " drawn", amount);
-      logEvent(s, "money", "Borrowed " + fmt(amount) + " over " + weeks + " weeks at " + fmt(loan.payment) + " a week.");
-      return { loanId: loan.id, payment: loan.payment, rate: rate };
-    },
-
-    bankRepayLoan: function (s, a) {
-      bankMoveGate(s);
-      var b = bankOf(s), loan = null;
-      for (var i = 0; i < b.loans.length; i++) if (b.loans[i].id === a.loanId) loan = b.loans[i];
-      if (!loan) fail("That loan is already settled.");
-      var amount = a.amount ? Math.floor(a.amount) : Math.round(loan.balance);
-      if (!(amount > 0)) fail("Enter an amount to repay.");
-      var pay = Math.min(amount, Math.round(loan.balance));
-      var fromBank = Math.min(b.balance, pay);
-      if (fromBank + stockCashOnHand(s) < pay) fail("You need " + fmt(pay) + " to make that payment.");
-      b.balance = Math.round((b.balance - fromBank) * 100) / 100;
-      s.player.cash -= pay - fromBank;
-      loan.balance = Math.max(0, loan.balance - pay);
-      bankTx(s, "loan", "Repayment on " + loan.id, -pay);
-      if (loan.balance <= 0) {
-        b.loans = b.loans.filter(function (l) { return l.id !== loan.id; });
-        b.score = Math.min(BANK_SCORE_MAX, b.score + 10);
-        logEvent(s, "good", "Loan " + loan.id + " cleared. Credit score " + b.score + ".");
-      } else {
-        loan.missed = 0;
-        loan.defaulted = false;
-        b.score = Math.min(BANK_SCORE_MAX, b.score + 1);
-        logEvent(s, "money", "Paid " + fmt(pay) + " off loan " + loan.id + ". " + fmt(loan.balance) + " to go.");
-      }
-      return { paid: pay, balance: Math.round(loan.balance), owed: bankOwed(s), score: b.score };
-    },
-
     bankInvest: function (s, a) {
       bankMoveGate(s);
       var b = bankOf(s);
@@ -8074,7 +7698,6 @@
       if (!(amount > 0)) fail("Enter an amount to invest.");
       if (amount < BANK_MIN_INVEST) fail("The minimum is " + fmt(BANK_MIN_INVEST) + ".");
       if (b.balance < amount) fail("Your current account holds " + fmt(b.balance) + ".");
-      if (bankArrears(s)) fail("You are in arrears. The bank will not take new money from you until that is cleared.");
       b.balance = Math.round((b.balance - amount) * 100) / 100;
       var now = Date.now();
       var pos = { id: uid("pos"), plan: plan.id, principal: amount, weeks: plan.lock, openedAt: now, maturesAt: now + plan.lock * WEEK };
@@ -8123,19 +7746,38 @@
       return nativeFetch ? nativeFetch(input, init) : Promise.reject(new Error("no fetch"));
     }
 
-    var s = getState();
-
     if (url.indexOf("/api/me") !== -1) {
       // Shelves refill while the page is open and watching them. Prices do
       // not: they only move on a tick, so a countdown can tick down on the
       // shop screen without the market drifting just because you looked.
-      restockShops(s);
-      restockDests(s);
-      save(s);
-      syncPrices(s);
-      syncShops(s);
-      return Promise.resolve(respond(200, { state: clientState(s), user: { name: s.player.name || "Player", id: "local" } }));
+      //
+      // Never answer with a throw: the page draws a rejected /api/me as a dead
+      // server, and the Retry button only asks again. A fresh city is a better
+      // answer than a locked door.
+      try {
+        var me = getState();
+        restockShops(me);
+        restockDests(me);
+        save(me);
+        syncPrices(me);
+        syncShops(me);
+        return Promise.resolve(respond(200, { state: clientState(me), user: { name: me.player.name || "Player", id: "local" } }));
+      } catch (err) {
+        /* A read that fails must not cost the player their city. Log one line,
+           touch no key: the save and the riftcity.save.v2.backup left by the
+           loader both stay as they are, so a reload or a Retry asks again
+           instead of finding an empty slot. */
+        if (window.console) console.error("[shim] /api/me could not read the save; the save is kept", err);
+        var kept = state, keptBody = null;
+        if (kept) { try { keptBody = clientState(kept); } catch (e3) { keptBody = null; } }
+        if (keptBody) {
+          return Promise.resolve(respond(200, { state: keptBody, user: { name: kept.player.name || "Player", id: "local" } }));
+        }
+        return Promise.resolve(respond(503, { error: "The save could not be read. Reload to try again." }));
+      }
     }
+
+    var s = getState();
 
     var action = null;
     try {
@@ -8189,8 +7831,17 @@
     }
   } catch (e) {}
 
-  getState();
-  save(state);
+  // The hook above and every screen below install on the way through this file.
+  // util.js loads before this file, so the warm-up runs here without waiting.
+  // A save the loader cannot read must not stop the screens below from
+  // installing: log the error and carry on, with no timer and no retry.
+  try {
+    getState();
+    save(state);
+  } catch (err) {
+    if (window.console) console.error("[shim] warm-up could not read the save", err);
+    state = null;
+  }
 
   // Small hook used by the test harness; the UI never reads it.
   window.__rift = {
@@ -8211,63 +7862,36 @@
     // sells for cash, the shares at the tape, the bank and its deposits at
     // their full maturity payout, less what is still owed.
     netWorth: function () { return netWorth(state); },
+    // Issue #46: the Job Centre prints the wage the engine really pays, and the
+    // row knows when the next shift is due.
+    jobPay: function () {
+      var p = state && state.player, def = null, i;
+      if (!p || !p.job) return 0;
+      for (i = 0; i < JOBS.length; i++) if (JOBS[i].id === p.job.id) def = JOBS[i];
+      if (!def) return 0;
+      var rank = def.ranks[p.job.rank] || def.ranks[0];
+      return Math.round(rank.pay * JOB_PAY_SCALE * (1 + bonus(state, "work")));
+    },
+    shiftInMs: function () {
+      var p = state && state.player;
+      return p && p.shiftAt ? Math.max(0, p.shiftAt + 24 * HOUR - Date.now()) : 0;
+    },
+    // The market cards carry their own Buy button, so the pass needs the item
+    // behind a card's printed name and the one call the dialog makes.
+    itemIndex: function () {
+      var out = {}, id;
+      for (id in ITEMS) if (ITEMS[id]) out[String(ITEMS[id].name).toLowerCase()] = id;
+      return out;
+    },
+    buyItem: function (id, shop) {
+      var body = { action: "buy", id: id, qty: 1, source: "shop" };
+      if (shop) body.shop = shop;
+      return window.fetch("/api/action", {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify(body)
+      }).then(function (r) { return r.json(); });
+    },
     hospitalMs: function (taken) { return hospitalMs(taken); },
-    industry: {
-      list: INDUSTRY_SECTORS,
-      news: function () { return industryOf(state).news.slice(); },
-      newsPool: function () { return INDUSTRY_NEWS.length; },
-      rivals: function () { return industryOf(state).rivals.slice(); },
-      levels: INDUSTRY_LEVELS,
-      marketingMax: INDUSTRY_MARKETING,
-      sale: INDUSTRY_SALE,
-      bookShare: INDUSTRY_BOOK,
-      sector: function (id) { return industrySector(id); },
-      companies: function () { return industryOf(state).companies; },
-      max: function () { return industryMax(state); },
-      day: function (c) { return industryDay(state, c); },
-      capacity: function (c) {
-        var sec = industrySector(c.sector);
-        return sec ? Math.round(industryCapacity(sec, c) * industryLabour(sec, c)) : 0;
-      },
-      newsMult: function (group) { return industryNewsMult(state, group); },
-      book: function (c) {
-        var sec = industrySector(c.sector);
-        return sec ? industryBook(sec, c) : 0;
-      },
-      wealth: function () { return industryWealth(state); },
-      upgradeCost: function (c) {
-        var sec = industrySector(c.sector);
-        if (!sec || c.level >= INDUSTRY_LEVELS) return 0;
-        return Math.round(sec.cost * INDUSTRY_UPGRADE[c.level - 1]);
-      },
-      marketingCost: function (c) {
-        var sec = industrySector(c.sector);
-        if (!sec || c.marketing >= INDUSTRY_MARKETING) return 0;
-        return Math.round(sec.cost * INDUSTRY_AD_COST * (c.marketing + 1));
-      },
-      badges: INDUSTRY_BADGES,
-      crewSkill: function (c) { return industryCrewAvg(c, "skill"); },
-      crewMorale: function (c) { return industryCrewAvg(c, "morale"); },
-      dayMs: INDUSTRY_DAY,
-      nextDay: function (c) {
-        return c.status === "running" ? Math.max(0, c.lastDay + INDUSTRY_DAY - Date.now()) : -1;
-      },
-      suggest: function (id) {
-        var sec = industrySector(id);
-        return sec ? industrySuggestedName(state, sec) : "";
-      },
-      reportLine: function (rep) { return industryReportLine(rep); },
-      settle: function () { industryTick(state, Date.now()); }
-    },
-    upgrades: {
-      list: UPGRADES,
-      level: function (id) { return upgradeLevel(state, id); },
-      cost: function (id) { return upgradeCost(state, id); },
-      max: function (id) { return upgradeMax(state, id); },
-      maxed: function (id) { return upgradeMaxed(state, id); },
-      ceiling: function () { return happyCeiling(state); },
-      base: HAPPY_CAP
-    },
     exchange: {
       fee: STOCK_FEE,
       stepMs: STOCK_STEP_MS,
@@ -8337,14 +7961,13 @@
       margin: STOCK_MARGIN,
       orderTypes: ["buy_limit", "buy_stop", "sell_limit", "sell_stop"]
     },
+    happiness: {
+      base: function () { return RC.clock.happyBase(state); },
+      tempMax: RC.clock.HAPPY_TEMP_MAX
+    },
     bank: {
       plans: BANK_PLANS,
       plan: function (id) { return bankPlan(id); },
-      limit: function () { return bankCreditLimit(state); },
-      rate: function () { return bankWeekRate(state); },
-      payment: function (amount, weeks) { return bankPayment(amount, bankWeekRate(state), weeks); },
-      owed: function () { return bankOwed(state); },
-      arrears: function () { return bankArrears(state); },
       invested: function () { return bankInvested(state); },
       value: function (pos) { return bankPositionValue(state, pos); },
       payout: function (pos) { return bankPayout(pos); },
@@ -8386,7 +8009,7 @@
       maxTurns: RIFT_COMBAT.maxTurns,
       coverMs: SMOKE_MS,
       tempBuff: function () { return TEMP_BUFFS.smoke; },
-      hitParts: function () { return HIT_PARTS.slice(); },
+      hitParts: function () { return RC.combat.HIT_PARTS.slice(); },
       armour: function () { return Math.round(armourShare(state, "me") * 100); },
       preview: function (id) { return fightPreview(state, id); },
       // The group screen needs its own body and its own weapon boxes before it
@@ -8441,6 +8064,10 @@
       }
     },
     /* What each job would pay and how likely it is to land right now. */
+    // The Crimes page prints one number per row and pays one bail price, so it
+    // asks here instead of keeping a second copy of either rule.
+    crimeChance: function (crime) { return crimeChance(state, crime); },
+    bailCost: function () { return bailCost(state, Date.now()); },
     crimeOdds: function () {
       var out = {};
       for (var i = 0; i < CRIMES.length; i++) {
@@ -8463,12 +8090,12 @@
         points: function () { return bustPoints(state); },
         next: function () { return bustNext(state); },
         progress: function () { return bustProgress(state); },
-        chance: function (prisoner) { return bustChance(state, prisoner); },
+        chance: function (prisoner) { return bustChance(state, prisoner, Date.now()); },
         served: function (prisoner) { return bustServed(prisoner); },
         bonus: function () { return bustBonus(state); },
-        need: function (prisoner) { return bustNeed(prisoner); },
-        bail: function (prisoner) { return bailFor(prisoner); },
-        energy: BUST_SKILL.energy,
+        need: function (prisoner) { return bustNeed(prisoner, Date.now()); },
+        bail: function (prisoner) { return bailFor(prisoner, Date.now()); },
+        nerveCost: BUST_SKILL.nerveCost,
         table: bustTable,
         max: BUST_SKILL.max,
         cap: BUST_MAX_POINTS,
@@ -8501,15 +8128,31 @@
       next: function () { return reviveNext(state); },
       cap: REVIVE_MAX_POINTS,
       stepEvery: REVIVE_SKILL.stepEvery,
-      chance: function (patient) { return reviveChance(state, patient); },
+      chance: function (patient) { return reviveChance(state, patient, Date.now()); },
       energy: REVIVE_SKILL.energy,
       cooldown: function () {
         return Math.max(0, ((state.player && state.player.reviveUntil) || 0) - Date.now());
       },
       table: reviveTable
     },
+    /* Points are earned and spent through one module, so a screen reads the
+       balance, the ledger and the costs here instead of touching the save. */
+    points: {
+      of: function () { return pointsOf(state); },
+      log: function () { return pointsLogOf(state).slice(-50); },
+      add: function (n, why) { var got = pointsAdd(state, n, why); save(state); return got; },
+      spend: function (n, why) { var ok = pointsSpend(state, n, why); if (ok) save(state); return ok; },
+      store: { forms: STORE_FORMS, steps: STORE_STEPS, offers: STORE_OFFERS },
+      refill: function () { return refillEnergy(state); },
+      bazaar: function () { return buyBazaar(state); },
+      license: function () { return buyRacingLicense(state); },
+      cost: { refill: REFILL_COST, bazaar: BAZAAR_COST, license: RACING_LICENSE },
+      perDay: REFILL_PER_DAY,
+      marketCap: POINT_MARKET_CAP,
+      priceUsd: POINT_PRICE_USD
+    },
     reload: function () { state = null; return getState(); },
-    reset: function () { try { localStorage.removeItem(SAVE_KEY); } catch (e) {} state = null; return getState(); }
+    reset: function () { RC.save.reset(); state = null; return getState(); }
   };
 
   // The badge and the Study button read this by name.
@@ -8780,44 +8423,6 @@
     return rows;
   }
 
-  // ------------------------------------------------------------- fit out
-  // The money sink: each recovery suite lifts the happiness ceiling, and the
-  // happiness ceiling is what every training session is multiplied by.
-  function fitTab(s) {
-    var api = (window.__rift && window.__rift.upgrades) || null;
-    if (!api) return '<p class="note">Upgrades are not available right now.</p>';
-    var suite = api.list.suite;
-    var lvl = api.level("suite"), cost = api.cost("suite"), cap = api.ceiling();
-    var max = api.max("suite"), maxed = api.maxed("suite");
-    var home = !!(s.player.homeDeed || s.player.ownedProperty);
-    var gainPct = Math.round(((1 + cap / 520) / (1 + api.base / 520) - 1) * 1000) / 10;
-    var html = '<div class="row">' +
-      '<div class="row-main">' +
-        '<div class="row-title">' + suite.name + ' <span class="tag">Level ' + lvl + ' / ' + max + '</span></div>' +
-        '<div class="row-sub">' + suite.blurb + '</div>' +
-        '<div class="row-meta">Happiness ceiling ' + Math.round(cap).toLocaleString("en-US") +
-          ' · gym gains at a full stack +' + gainPct + '% against the base ceiling' +
-          (maxed ? ' · fully fitted' : ' · next level +' + suite.step.toLocaleString("en-US")) + '</div>' +
-      '</div>' +
-      '<div class="row-side">' +
-        (maxed
-          ? '<button class="btn btn-sm" disabled>Fully fitted</button>'
-          : '<button class="btn btn-sm btn-gold" data-act="buyUpgrade" data-up="suite"' +
-            (home ? "" : " disabled") + '>Fit out · ' + short(cost) + '</button>') +
-      '</div>' +
-    '</div>';
-    if (!home) {
-      html += '<p class="note">You need a home of your own before you can fit it out. Buy a deed, then come back.</p>';
-    } else {
-      html += '<p class="note">Happiness is the multiplier on every gym session and it is capped. ' +
-        'Each level raises that cap by ' + suite.step.toLocaleString("en-US") + ' and costs 55% more than the last. ' +
-        'It stops at level ' + max + ', where the ceiling is ' +
-        Math.round(api.base + max * suite.step).toLocaleString("en-US") + '. ' +
-        'The suite belongs to you, not the deed: sell the house and it stays with you.</p>';
-    }
-    return html;
-  }
-
   function summary(s) {
     var deeds = s.deeds || [], value = 0, income = 0;
     for (var i = 0; i < deeds.length; i++) {
@@ -8839,7 +8444,7 @@
     if (!root || !root.isConnected || !s) return;
 
     var tabs = root.querySelector("#rift-prop-tabs");
-    var defs = [["mine", "My deeds"], ["sale", "For sale"], ["rent", "For rent"], ["fit", "Fit out"]];
+    var defs = [["mine", "My deeds"], ["sale", "For sale"], ["rent", "For rent"]];
     var tabHtml = "";
     for (var i = 0; i < defs.length; i++) {
       tabHtml += '<button class="btn btn-sm ' + (tab === defs[i][0] ? "btn-dark" : "btn-ghost") +
@@ -8849,8 +8454,7 @@
 
     root.querySelector("#rift-prop-sum").innerHTML = summary(s);
     root.querySelector("#rift-prop-list").innerHTML =
-      tab === "sale" ? saleTab(s) : tab === "rent" ? rentTab(s) :
-      tab === "fit" ? fitTab(s) : mineTab(s);
+      tab === "sale" ? saleTab(s) : tab === "rent" ? rentTab(s) : mineTab(s);
   }
 
   function msg(text, bad) {
@@ -8891,7 +8495,6 @@
       case "payRent": return "Paid a week ahead.";
       case "moveIntoDeed": return "Moved in.";
       case "sellDeedToAgent": return "Sold to the agent. Cash is in hand.";
-      case "buyUpgrade": return "Fitted out. The happiness ceiling is higher.";
       case "moveOut": return "You are back on the street.";
       default: return "Done.";
     }
@@ -9166,68 +8769,6 @@
     if (!sent.length) {
       html += '<div class="row"><div class="row-main"><div class="row-title">Nobody paid yet</div>' +
         '<div class="row-meta">Pay a landlord, settle a debt, or buy somebody\'s silence. Money sent is gone, and there is no recall.</div></div></div>';
-    }
-    return html;
-  }
-
-  function loansTab(s) {
-    var b = s.bank, a = api();
-    var limit = a ? a.limit() : 0, rate = a ? a.rate() : 0, arrears = a ? a.arrears() : 0;
-    var botOn = bankDeskOn(s);
-    var shut = botOn ? " disabled" : "";
-    var shutWhy = botOn ? ' title="Switch the auto-desk off first."' : "";
-    var html = (botOn ? '<div class="rift-lock">Auto-desk is on. Switch it off first.</div>' : "") +
-      '<div class="row">' +
-      '<div class="row-main">' +
-        '<div class="row-title">Borrow from the bank</div>' +
-        '<div class="row-meta">Credit score ' + b.score + " · limit " + money(limit) + " · " + pct(rate) +
-          " a week (" + apr(rate) + "). Instalments are direct-debited weekly, straight out of the account.</div>" +
-      "</div>" +
-      '<div class="row-side">' +
-        '<input class="input rift-num" type="number" min="1000" step="1000" data-field="amount" placeholder="Amount" aria-label="Loan amount">' +
-        '<select class="input rift-num" data-field="weeks" aria-label="Loan term">' +
-          '<option value="4">4 weeks</option>' +
-          '<option value="12" selected>12 weeks</option>' +
-          '<option value="26">26 weeks</option>' +
-        "</select>" +
-        '<button class="btn btn-sm btn-gold" data-act="bankTakeLoan"' + shut + shutWhy + ">Borrow</button>" +
-      "</div>" +
-    "</div>";
-
-    if (arrears) {
-      html += '<div class="row row-active"><div class="row-main"><div class="row-title">You are in arrears</div>' +
-        '<div class="row-meta">Missed payments are on the record. While they stand the bank will not lend you more, take new investments, ' +
-        'and it will offset 35% of your deposits each week against the debt.</div></div></div>';
-    }
-
-    if (b.loans.length) {
-      var soonest = b.loans.slice().sort(function (x, y) { return x.nextDue - y.nextDue; })[0];
-      html += '<div class="rift-duebar"><span class="eyebrow">Next instalment</span> <strong>' + money(soonest.payment) +
-        '</strong> <span class="rift-timer" data-countdown="' + soonest.nextDue + '">' + countdown(soonest.nextDue) +
-        "</span>" + (soonest.missed ? ' <span class="tag is-bad">In arrears</span>' : "") + "</div>";
-    }
-
-    if (!b.loans.length) {
-      html += '<div class="row"><div class="row-main"><div class="row-title">No open loans</div>' +
-        '<div class="row-meta">Nothing owed. Missing an instalment adds 3% to the balance and costs 35 credit points.</div></div></div>';
-    }
-    for (var i = 0; i < b.loans.length; i++) {
-      var l = b.loans[i];
-      html += '<div class="row' + (l.missed ? " row-active" : "") + '">' +
-        '<div class="row-main">' +
-          '<div class="row-title">Loan ' + esc(l.id) + (l.missed ? ' <span class="tag is-bad">In arrears</span>' : "") + "</div>" +
-          '<div class="row-meta">' + money(l.balance) + " outstanding of " + money(l.principal) +
-            " · " + money(l.payment) + "/wk · " + pct(l.rate) + "/wk · next instalment " +
-            '<span class="rift-timer" data-countdown="' + l.nextDue + '">' + countdown(l.nextDue) + "</span>" +
-            " · " + l.weeks + "-week term" +
-            (l.heldAt && bankDeskOn(s) ? ' · <strong>held</strong>, because the auto-desk is on and this waits for the account' : "") +
-            "</div>" +
-        "</div>" +
-        '<div class="row-side">' +
-          '<button class="btn btn-sm btn-ghost" data-act="bankRepayLoan" data-loan="' + esc(l.id) + '" data-amount="' + l.payment + '"' + shut + shutWhy + '>Pay a week · ' + short(l.payment) + "</button>" +
-          '<button class="btn btn-sm btn-gold" data-act="bankRepayLoan" data-loan="' + esc(l.id) + '" data-amount="' + Math.round(l.balance) + '"' + shut + shutWhy + '>Pay off · ' + short(l.balance) + "</button>" +
-        "</div>" +
-      "</div>";
     }
     return html;
   }
@@ -9630,19 +9171,10 @@
 
   function summary(s) {
     var b = s.bank, a = api();
-    var invested = a ? a.invested() : 0, owed = a ? a.owed() : 0;
-    var due = "";
-    if (owed > 0 && b.loans && b.loans.length) {
-      var next = b.loans.slice().sort(function (x, y) { return x.nextDue - y.nextDue; })[0];
-      due = '<div><span class="eyebrow">Next payment</span><strong class="rift-timer">' +
-        money(next.payment) + ' <span data-countdown="' + next.nextDue + '">' + countdown(next.nextDue) + "</span></strong></div>";
-    }
+    var invested = a ? a.invested() : 0;
     return '<div class="rift-sum">' +
       '<div><span class="eyebrow">In the bank</span><strong>' + short(b.balance) + "</strong></div>" +
       '<div><span class="eyebrow">Locked up</span><strong>' + short(invested) + "</strong></div>" +
-      '<div><span class="eyebrow">Owed</span><strong>' + (owed ? money(owed) : "—") + "</strong></div>" +
-      '<div><span class="eyebrow">Credit score</span><strong>' + b.score + "</strong></div>" +
-      due +
     "</div>";
   }
 
@@ -9652,7 +9184,7 @@
     if (!root || !root.isConnected || !s || !s.bank) return;
 
     var tabs = root.querySelector("#rift-bank-tabs");
-    var defs = [["account", "Account"], ["transfer", "Transfer"], ["loans", "Loans"], ["invest", "Invest"], ["exchange", "Exchange"], ["history", "History"]];
+    var defs = [["account", "Account"], ["transfer", "Transfer"], ["invest", "Invest"], ["exchange", "Exchange"], ["history", "History"]];
     var tabHtml = "";
     for (var i = 0; i < defs.length; i++) {
       tabHtml += '<button class="btn btn-sm ' + (tab === defs[i][0] ? "btn-dark" : "btn-ghost") +
@@ -9662,7 +9194,7 @@
 
     root.querySelector("#rift-bank-sum").innerHTML = summary(s);
     root.querySelector("#rift-bank-list").innerHTML =
-      tab === "transfer" ? transferTab(s) : tab === "loans" ? loansTab(s) :
+      tab === "transfer" ? transferTab(s) :
       tab === "invest" ? investTab(s) : tab === "exchange" ? exchangeTab(s) :
       tab === "history" ? historyTab(s) : accountTab(s);
   }
@@ -10005,7 +9537,7 @@
   var ICON_MAT = {"s":"#4b5563","m":"#232932","h":"#c2cbd6","t":"#8b95a3","a":"#ff8a00","A":"#ffc46b","d":"#0b0e12"};
   var ICON_G = {"home":"s:M4 21V10.4L12 3.4l8 7V21h-5.4v-6.2H9.4V21z|h:M4 10.4L12 3.4l8 7-1.4 1.6L12 5.8 5.4 12z|a:M13.4 21v-6.2h2.2V21z|t:M9.4 21v-2.4h5.2V21z","items":"s:M3.4 8.2L12 3l8.6 5.2v9.6L12 23l-8.6-5.2z|m:M6.6 9.9h10.8v5.4H6.6z|a:M10.4 11.2h3.2v2.8h-3.2z|h:M12 3l8.6 5.2-1.4.9L12 4.6 4.8 9.1 3.4 8.2z|t:M4.8 9.1L12 13.4l7.2-4.3v1.8L12 15.2 4.8 10.9z","awards":"s:M12 2.6l2.6 5.4 5.9.8-4.3 4.1 1.1 5.9L12 16l-5.3 2.8 1.1-5.9L3.5 8.8l5.9-.8z|a:M12 6.2l1.4 3 3.3.4-2.4 2.3.6 3.3-2.9-1.6-2.9 1.6.6-3.3-2.4-2.3 3.3-.4z|t:M9.4 18.4l1 3.6 1.6-1.4 1.6 1.4 1-3.6-2.6.9z","events":"s:M3.6 5.4h16.8v15.2H3.6z|h:M3.6 5.4h16.8v4.2H3.6z|a:M7.4 12.4h3.4v3.4H7.4z|m:M13.2 12.4h3.4v3.4h-3.4z|m:M7.4 17.2h9.2v1.8H7.4z|t:M6.2 3.4h2.2v3.6H6.2zM15.6 3.4h2.2v3.6h-2.2z","crimes":"s:M4.4 10.6C4.4 6.4 7.8 3.6 12 3.6s7.6 2.8 7.6 7v6.2c0 2.4-1.6 3.6-3.6 3.6H8c-2 0-3.6-1.2-3.6-3.6z|m:M6.8 9.4h10.4v3H6.8z|a:M8.2 10.2h3v1.4h-3zM13 10.2h3v1.4h-3z|h:M7 6.4c1.4-1.6 3.2-2.4 5-2.6 1.4-.2 2.8.2 4 1-2.2-.2-5.4.4-9 1.6z|t:M6.6 15.6h10.8v1.6H6.6z","gym":"m:M2.6 10.4h18.8v3.2H2.6z|s:M4.4 5.8h4v12.4h-4zM15.6 5.8h4v12.4h-4z|h:M4.4 5.8h1.5v12.4H4.4zM15.6 5.8h1.5v12.4h-1.5z|a:M9.6 9.2h4.8v5.6H9.6z|t:M1.2 8h2.2v7.8H1.2zM20.6 8h2.2v7.8h-2.2z","attack":"s:M7.6 21.4c-2.4-1.6-3.8-4-3.8-6.8V8.4c0-.9.8-1.6 1.7-1.6s1.7.7 1.7 1.6v3.4h.8V4.6c0-.9.8-1.6 1.7-1.6s1.7.7 1.7 1.6v5.6h.8V3.4c0-.9.8-1.6 1.7-1.6s1.7.7 1.7 1.6v6.8h.8V6c0-.9.8-1.6 1.7-1.6s1.7.7 1.7 1.6v8.6c0 3-1.6 5.6-4.4 7z|a:M8.2 14.4h6.6v2.6H8.2z|h:M9.6 5.4h1v4.8h-1z|t:M7.6 21.4h8.2l-.6 1.6H8.2z","market":"s:M3.8 8.4h16.4L19 21.4H5z|h:M3.8 8.4h16.4l-.2 2H4z|a:M9.4 8.4V7c0-1.5 1.2-2.6 2.6-2.6s2.6 1.1 2.6 2.6v1.4h-1.8V7c0-.5-.4-.8-.8-.8s-.8.3-.8.8v1.4z|m:M8.6 13.4h6.8v5.2H8.6z|t:M10 14.6h4v2.8h-4z","jobs":"s:M2.8 8.4h18.4v11.8H2.8z|h:M2.8 8.4h18.4v3H2.8z|a:M10.2 13.6h3.6v2.4h-3.6z|t:M9 8.4V6.6c0-.9.7-1.6 1.6-1.6h2.8c.9 0 1.6.7 1.6 1.6v1.8h-1.8V6.8h-2.4v1.6z","education":"s:M2.2 9L12 4.4 21.8 9 12 13.6z|m:M5.4 11.6l6.6 3.2 6.6-3.2v4.8L12 19.6l-6.6-3.2z|h:M2.2 9L12 4.4v2.1L3.9 9.4z|a:M11.2 6.6h1.6v5.4h-1.6z|t:M19.6 9.8h1.5v5.4l-2.2 1-.7-1.4 1.4-.6z","property":"s:M3 21V9.2L12 3l9 6.2V21z|h:M3 9.2L12 3l9 6.2-.9 1.4L12 5 3.9 10.6z|m:M10.2 21v-6.4h3.6V21z|a:M6 12.4h3v3H6zM15 12.4h3v3h-3z","travel":"s:M12 1.6c.7 0 1.2.6 1.2 1.3v4.6l8.2 5.4v2.6l-8.2-2.2v3.9l2.8 2.1v2.1L12 20.2l-4 1.2v-2.1l2.8-2.1v-3.9l-8.2 2.2v-2.6l8.2-5.4V2.9c0-.7.5-1.3 1.2-1.3z|h:M11.2 2.6h1.6v4.4h-1.6z|a:M10 12.2h4v2h-4z","faction":"s:M5.4 21V3.2h13.2l-2.8 5.4 2.8 5.4H7.2V21z|h:M7.2 3.2h11.4l-2.4 4.6-9 .4z|a:M7.2 9.6h8.2l1 1.4H7.2z|m:M3.4 3.2h2.6v19.4H3.4z","armory":"s:M12 2.2l8.6 3.4v7.2c0 4.8-3.4 7.9-8.6 9.6-5.2-1.7-8.6-4.8-8.6-9.6V5.6z|m:M12 4.4l6.8 2.7v5.7c0 3.5-2.4 5.8-6.8 7.3-4.4-1.5-6.8-3.8-6.8-7.3V7.1z|h:M12 2.2l8.6 3.4v2.2L12 4.5z|a:M12 8.4l4 4.4-1.6 1.6-2.4-2.6-2.4 2.6-1.6-1.6z|A:M11.1 13.4h1.8v2.8h-1.8z","jail":"s:M4.6 3.4h14.8v17.2H4.6z|m:M7 5.6h1.8v12.8H7zM11.1 5.6H13v12.8h-1.9zM15.2 5.6h1.8v12.8h-1.8z|a:M7 10.8h10v1.6H7z|h:M4.6 3.4h14.8v1.6H4.6z","hospital":"s:M4 3.4h16v17.2H4z|m:M7.4 6.6h9.2v10.8H7.4z|a:M10.6 8.6h2.8v3.4h3.4v2.8h-3.4v3.4h-2.8v-3.4H7.2v-2.8h3.4z|h:M4 3.4h16v1.4H4z","missions":"s:M12 2.6c5.2 0 9.4 4.2 9.4 9.4s-4.2 9.4-9.4 9.4S2.6 17.2 2.6 12 6.8 2.6 12 2.6z|m:M12 5.4c3.6 0 6.6 3 6.6 6.6s-3 6.6-6.6 6.6S5.4 15.6 5.4 12 8.4 5.4 12 5.4z|a:M12 8.4c2 0 3.6 1.6 3.6 3.6s-1.6 3.6-3.6 3.6S8.4 14 8.4 12 10 8.4 12 8.4z|t:M11.1 1h1.8v2.6h-1.8zM11.1 20.4h1.8V23h-1.8zM1 11.1h2.6v1.8H1zM20.4 11.1H23v1.8h-2.6z","newspaper":"s:M3.2 5.6h13.4v13.4H3.2z|m:M16.6 8.2h2.4c1 0 1.8.8 1.8 1.8v6.6c0 1.2-1 2.2-2.2 2.2h-2z|a:M5.2 7.6h6.4v4.6H5.2z|t:M5.2 13.6h9.4v1.5H5.2zM5.2 16.1h6.6V17.6H5.2z","hof":"s:M3.2 20.4l1.4-12 4.6 4 2.8-7.2 2.8 7.2 4.6-4 1.4 12z|h:M4.4 9.6l4.4 3.8 3.2-6.6v10.4H4.9z|a:M4.6 21.4h14.8v1.6H4.6z|A:M11.1 12.6h1.8v3.4h-1.8z","bank":"s:M2.6 21V9.4L12 3.4l9.4 6V21z|h:M2.6 9.4L12 3.4l9.4 6-1 1.6L12 5.4 3.6 11z|m:M6.2 12.4h2.2v6.2H6.2zM10.9 12.4h2.2v6.2h-2.2zM15.6 12.4h2.2v6.2h-2.2z|a:M10.9 12.4h2.2v2H10.9z|t:M2.6 19.2h18.8v1.8H2.6z","more":"s:M3.6 5.2h16.8v13.6H3.6z|m:M3.6 5.2h16.8v3.2H3.6z|h:M3.6 5.2h16.8v1H3.6z|a:M6.2 12h3.2v3.4H6.2zM10.4 12h3.2v3.4h-3.2zM14.6 12h3.2v3.4h-3.2z","saw":"s:M3.4 9.4h6.2l2 5.2-2 5.2H3.4z|h:M4.8 10.8h4v7.6h-4z|s:M11.6 11.6h4.8v2.2h-4.8z|m:M17.4 11.6h3.4l-1 2.2h-2.4z|a:M17.8 13.8l1.8 3.6-1.8.9-1.8-3.6z|t:M5.6 7.2h2.4v2.2H5.6z","coat":"s:M8.2 3.2l3.8 2.4 3.8-2.4 4.2 3.4-2.2 4.2v11H6.2v-11L4 6.6z|m:M12 5.6v16.2M9.2 10h5.6v2H9.2z|h:M8.2 3.2l1.4 1.2-1.2 2-1.4-1.2z|a:M10.6 13.4h2.8V16h-2.8z|t:M10.6 7.4h2.8v1.8h-2.8z","vest":"s:M8.4 3.2h2.8l.8 2.2h.2l.8-2.2h2.8l3.2 3v12.2l-4.4 2.4-4-.4-4 .4-4.4-2.4V6.2z|m:M12 5.4v14.6|h:M8.4 3.2h2.8l-.6 3.4H8.2zM15.6 3.2h-2.8l.6 3.4h2.4z|a:M5.4 9.6h2.6v4.2H5.4zM16 9.6h2.6v4.2H16z|A:M11.1 10.2h1.8v5h-1.8z","robot":"s:M5.4 7.6h13.2c1 0 1.8.8 1.8 1.8v8.4c0 1-.8 1.8-1.8 1.8H5.4c-1 0-1.8-.8-1.8-1.8V9.4c0-1 .8-1.8 1.8-1.8z|m:M7.8 11h3.2v3H7.8zM13 11h3.2v3H13z|a:M7.8 11h3.2v3H7.8zM13 11h3.2v3H13z|t:M11.1 2.4h1.8v3.4h-1.8z|h:M5.4 7.6h13.2v1.6H5.4z|m:M9.4 16.4h5.2v1.6H9.4z","syringe":"s:M4.2 19.8l4-4M2.6 21.4l2.2-2.2|m:M7.8 16.2l9.6-9.6 2 2-9.6 9.6z|h:M17.4 6.6l2-2 2 2-2 2z|a:M8.6 16.6l1.4 1.4-2 2-1.4-1.4z|t:M11.4 12.2l1.4 1.4-1.6 1.6-1.4-1.4z","droplet":"s:M12 2.2c3.6 4 6.2 7 6.2 10.6 0 3.6-2.8 6.4-6.2 6.4s-6.2-2.8-6.2-6.4C5.8 9.2 8.4 6.2 12 2.2z|h:M8.4 12.4c0-1.8 1-3.6 2.4-5.2-1.2 2-1.6 3.8-1.4 5.4z|a:M9.6 15.2h4.8v1.6H9.6z","pill":"s:M3.4 13.4l10-10c1.6-1.6 4-1.6 5.6 0l1.6 1.6c1.6 1.6 1.6 4 0 5.6l-10 10c-1.6 1.6-4 1.6-5.6 0l-1.6-1.6c-1.6-1.6-1.6-4 0-5.6z|h:M5.2 11.6l9.8-9.8 2 2-9.8 9.8z|a:M11.1 8.4l4.5 4.5-2 2-4.5-4.5z","cup":"s:M5.6 6.4h10.8l-1.4 14.2H7z|m:M16.4 8.6h2.8c1 0 1.8.8 1.8 1.8v2.4c0 2-1.6 3.4-3.6 3.4h-1.6|h:M6.8 6.4h2.2v14.2H6.8z|a:M8.6 10.2h5.4v2.2H8.6z|t:M4.4 21.4h13.2v1.6H4.4z|A:M12.4 2.4h1.6v3.2h-1.6z","ticket":"s:M2.8 7.4h18.4v3.2c-1.4 0-2.4 1.1-2.4 2.4s1 2.4 2.4 2.4v3.2H2.8v-3.2c1.4 0 2.4-1.1 2.4-2.4s-1-2.4-2.4-2.4z|m:M7.4 7.4h1.8v11.2H7.4z|a:M11.4 10.4h6.6v1.8h-6.6zM11.4 14h4.4v1.8h-4.4z|t:M3.6 8.2h3V10h-3z","teddy":"s:M7.4 5.2a2.2 2.2 0 1 0 0 4.4 2.2 2.2 0 0 0 0-4.4zM16.6 5.2a2.2 2.2 0 1 0 0 4.4 2.2 2.2 0 0 0 0-4.4z|s:M12 6.6c4 0 6.8 2.8 6.8 6.4 0 3.6-2.6 6-6.8 6s-6.8-2.4-6.8-6c0-3.6 2.8-6.4 6.8-6.4z|m:M9 12.4h2v1.8H9zM13 12.4h2v1.8h-2z|a:M11.1 15.4h1.8V17h-1.8z|t:M10.6 18.6h2.8v1.6h-2.8z","moai":"s:M6.4 3.2h11.2c1.4 0 2.4 1 2.4 2.4v13.2c0 1.2-1 2.2-2.2 2.2H6.2C5 21 4 20 4 18.8V5.6c0-1.4 1-2.4 2.4-2.4z|m:M7.4 6.6h9.2v3.2H7.4z|h:M7.4 6.6h2.4v3.2H7.4z|a:M8.6 12.4h6.8v2.6H8.6z|A:M10.4 16.4h3.2v2H10.4z","ring":"s:M12 9.4c4 0 7.2 3.2 7.2 7.2S16 23.8 12 23.8 4.8 20.6 4.8 16.6 8 9.4 12 9.4z|m:M12 11.6c2.8 0 5 2.2 5 5s-2.2 5-5 5-5-2.2-5-5 2.2-5 5-5z|a:M12 13.6c1.6 0 3 1.4 3 3s-1.4 3-3 3-3-1.4-3-3 1.4-3 3-3z|h:M9.6 3.4l2.4-2 2.4 2-1.2 4.6h-2.4z|A:M11.2 6.4h1.6v3h-1.6z","bulb":"s:M12 2.2a6.4 6.4 0 0 1 3.4 11.8v2.4H8.6v-2.4A6.4 6.4 0 0 1 12 2.2z|m:M8.6 17.4h6.8v1.8H8.6zM9.4 20.2h5.2v1.8H9.4z|h:M9.4 6.4c.8-1.2 2-1.8 3.2-1.8-1.6.6-2.6 1.6-3.2 3z|a:M10.6 9.6h2.8v4.4h-2.8z","coin":"s:M12 2.6c5.2 0 9.4 4.2 9.4 9.4s-4.2 9.4-9.4 9.4S2.6 17.2 2.6 12 6.8 2.6 12 2.6z|h:M12 4.6c4 0 7.4 3.4 7.4 7.4l-2 .2c0-3-2.4-5.6-5.4-5.6z|a:M10.4 8.4h3.2v7.2h-3.2z|A:M11.2 6h1.6v12h-1.6z","gem":"s:M12 2.2l7.4 4.6 2.2 5.6L12 22 1.8 12.4 4 6.8z|h:M12 2.2l3.6 4.6L12 22 8.4 6.8z|a:M4.6 10.2h14.8v1.8H4.6z|A:M6.4 6.6h4L12 9H7.2z","box":"s:M3.4 7.2h17.2v13.6H3.4z|m:M3.4 7.2l3.2-3.6h10.8l3.2 3.6z|h:M3.4 7.2h17.2v1.8H3.4z|a:M10.4 7.2h3.2v6.4h-3.2z|t:M3.4 12.6h17.2v1.4H3.4z","wine":"s:M7.4 2.6h9.2l-.8 7.2c-.2 2.2-1.8 3.6-3.8 3.6s-3.6-1.4-3.8-3.6z|m:M11.1 13.4h1.8v5.4h-1.8z|s:M7.4 20.4h9.2v2.4H7.4z|h:M8.6 3.8h2.4l-.4 4.2H8.8z|a:M8 8.4h8v1.6H8z","trophy":"s:M6.4 3.2h11.2v5.2c0 3.6-2.4 6-5.6 6s-5.6-2.4-5.6-6z|m:M6.4 4.4H3.2v2.8c0 2.2 1.4 3.6 3.6 3.6M17.6 4.4h3.2v2.8c0 2.2-1.4 3.6-3.6 3.6|a:M11.1 13.6h1.8v4.4h-1.8z|t:M7.4 18h9.2v2.2H7.4zM6 20.8h12v2.2H6z|h:M7.6 3.2h2.2v4h-2.2z","chain":"s:M4.2 9.4h5.6c1.4 0 2.6 1.2 2.6 2.6s-1.2 2.6-2.6 2.6H4.2C2.8 14.6 1.6 13.4 1.6 12s1.2-2.6 2.6-2.6zM14.2 9.4h5.6c1.4 0 2.6 1.2 2.6 2.6s-1.2 2.6-2.6 2.6h-5.6c-1.4 0-2.6-1.2-2.6-2.6s1.2-2.6 2.6-2.6z|m:M9.4 11.1h5.2v1.8H9.4z|a:M3.2 11.1h4.4v1.8H3.2z|A:M16.4 11.1h4.4v1.8h-4.4z","chart":"s:M3.4 13.4h3.2v7.4H3.4zM9 8.6h3.2v12.2H9z|m:M14.6 3.4h3.2v17.4h-3.2z|a:M2.2 21.2h19.6v1.8H2.2z|h:M9.4 9.6h1.2v4.4H9.4z|t:M14.8 4.4h1.2v5h-1.2z","glove":"s:M7.4 21.4c-2.6-1.6-4-4.2-4-7V8.4c0-1 .8-1.8 1.8-1.8s1.8.8 1.8 1.8v3.2h.8V4.4c0-1 .8-1.8 1.8-1.8s1.8.8 1.8 1.8v6.2h.8V3.4c0-1 .8-1.8 1.8-1.8s1.8.8 1.8 1.8v7.2h.8V6.2c0-1 .8-1.8 1.8-1.8s1.8.8 1.8 1.8v8.6c0 3-1.8 5.6-4.6 6.8z|m:M4.4 15.4h11.4v2.4H4.4z|a:M6.4 13.4h4.2v3.4H6.4z|t:M11.6 18.6h4.2v1.8h-4.2z","store":"s:M3 9.4h18v12.2H3z|m:M2.2 4.6h19.6l1 4.8H1.2z|h:M4.4 9.4h4v6.2h-4z|a:M10.4 11.4h3.2v5.4h-3.2z|t:M15.4 9.4h4v4.2h-4z|A:M4.4 17.4h15.2V21H4.4z","axe":"s:M11.4 21.4l-1.8-1.8L18 5.2l1.8 1.8z|m:M14.4 2.4l7 7-3.4 3.4-7-7z|h:M16 3.8l5.6 5.6-1.4 1.4-5.6-5.6z|a:M9.4 15.4l2.2 2.2-1.6 1.6-2.2-2.2z|t:M3.4 19.2l2.6-2.6 2.2 2.2-2.6 2.6z","check":"s:M3.2 11.2l4.6-4.6 4.4 4.4 7.4-7.4 2.6 2.6-10 10z|h:M4.6 11.2l3.2-3.2 1.4 1.4-3.2 3.2z|a:M13.4 15.6h8v2.4h-8z","pin":"s:M12 2.2c3.6 0 6.6 3 6.6 6.6 0 4.6-6.6 12.2-6.6 12.2S5.4 13.4 5.4 8.8c0-3.6 3-6.6 6.6-6.6z|m:M12 6c1.6 0 2.8 1.2 2.8 2.8S13.6 11.6 12 11.6 9.2 10.4 9.2 8.8 10.4 6 12 6z|a:M11.1 16.4h1.8v3.2h-1.8z|h:M8.4 5.6c.8-1 2-1.6 3.2-1.6-1.4.6-2.4 1.4-3.2 2.6z","folder":"s:M2.6 6.4h6.6l2 2.4h10.2v12.4H2.6z|m:M2.6 10.4h18.8v10.8H2.6z|h:M2.6 6.4h6.6l2 2.4H2.6z|a:M5.4 13.4h7.2v1.8H5.4zM5.4 16.4h4.8v1.8H5.4z|t:M17.4 12.4h2.6v4h-2.6z","cash":"s:M2.4 6.2h19.2v11.6H2.4z|m:M5 8.6h6.4v6.8H5z|h:M2.4 6.2h19.2v1.6H2.4z|a:M13.6 10h2.8v2.6h-2.8zM17.4 10h2.8v2.6h-2.8z|t:M13.6 14h6.6v1.6h-6.6z","siren":"s:M6.4 20.6c-2.4 0-4.2-1.8-4.2-4.2v-4.6C2.2 7.4 6.6 3.4 12 3.4s9.8 4 9.8 8.4v4.6c0 2.4-1.8 4.2-4.2 4.2z|m:M5.6 13.4h12.8v4.2H5.6z|a:M6.6 14.4h3.6v3.2H6.6z|A:M11.4 14.4h3.6v3.2h-3.6z|h:M8.4 6.4c1-1 2.4-1.6 3.8-1.8-1.6.8-2.8 1.6-3.6 2.8z|t:M3 21.4h18v1.6H3z","grenade":"s:M9.4 9.6h5.2c1.7 0 3 1.3 3 3v3.8c0 2.7-2.1 4.8-4.8 4.8h-1.1c-2.7 0-4.8-2.1-4.8-4.8v-3.8c0-1.7 1.3-3 3-3z|h:M10.4 6.4h3.2v3.4h-3.2z|a:M13.4 3.8h5.4v1.8h-5.4z|t:M19 5.6h2.2v1.6h-2.2z|m:M10.6 12.8h2.4v2.4h-2.4z|s:M8.6 7.6h7.4v1.6H8.6z","w_melee":"s:M3 20.8l4.2-4.2 2.6 2.6-4.2 4.2z|s:M7.6 16.4L16.4 5c1.2-1.6 3.2-1.9 4.2-.7l.6.8c.8 1.1.3 2.8-.9 4.3l-9 10.3z|h:M10.6 12.6l6.4-8.6 1.1.9-6.1 9.2z|m:M15 18.6l3.4-3.4 2.4 2.4-3.4 3.4z|t:M14.4 13.6l2.6 2.6-1.2 1.2-2.6-2.6z|a:M12.4 17.2l2.4 2.4-1.5 1.5-2.4-2.4z","w_long":"s:M1.8 11.4h3.4v2.8H1.8z|s:M5 10.2h3.4v4.4H5z|s:M8.2 9.4h9.2v4.6H8.2z|m:M17.2 10.2h4.4v2.2h-4.4z|m:M21.4 9.8h1.6v3h-1.6z|h:M9 9.4h6.6v1.2H9z|a:M9.6 11.4h2.8v1.8H9.6z|m:M10.4 14h3.2l-.5 4.2h-2.7z|m:M14.6 14h2.6l-1.2 4.4h-2.4z|t:M15.6 12.6h2l-.6 1.6h-1.8z|m:M9.6 12.4h2.2v1.6H9.6z","w_short":"s:M3.2 6.6h14.4v5H3.2z|m:M17.6 7.4h3.2v3.4h-3.2z|h:M4 6.6h9.6v1.3H4z|a:M5.6 8h3.2v2.2H5.6z|s:M10.6 11.6h4.2l-2.3 8.4H8.6z|t:M9.2 12.6h2v2.4H9.2z|m:M6.8 15.2h1v2.6h-1z|t:M14.6 6.6h1.4v1.6h-1.4z|m:M11 19.4h3.4l.4 1.6h-3.4z","w_melee_h":"t:M9.2 14.4l2.6 2.6-2.2 2.6-2.6-2.6z","w_melee_m":"a:M13.6 15.8l2 2-1.6 1.8-2-2z","w_melee_x":"A:M16.6 6.4l2-2 1.4 1.4-2 2z","w_long_h":"t:M11 6.8h6.2v2.4H11zM11.6 9.2h1.4v1.2h-1.4zM15.2 9.2h1.4v1.2h-1.4z","w_long_m":"m:M10.6 14.2h3.4l-.5 4h-2.8z","w_long_x":"a:M20.2 8.6h2.2v1.4h-2.2zM20.2 13.4h2.2v1.4h-2.2z","w_short_h":"t:M9.4 4.4h5.4v2H9.4zM10 6.4h1.2v.8h-1.2zM12.8 6.4H14v.8h-1.2z","w_short_m":"a:M12 12.6h1.8l-1 3.4h-1.6z","w_short_x":"m:M18.6 11.2h2.2v1.4h-2.2z","run":"s:M14.6 3.2a2.1 2.1 0 1 0 0 4.2 2.1 2.1 0 0 0 0-4.2z|s:M9.4 8.2l3.6-1.2 2.4 2.6 3 1-1 2.2-3.6-1.4-1.4 3 3.2 3.4-1.6 4.2-2.4-.9 1.2-3.2-4.4-4.2z|a:M6.4 13.2h2.6l2.6 3.6-2.2 1.4z|t:M15.6 16.8l2.4-1 1.4 3.4-2.4 1z","bandage":"s:M8.8 2.6l12.6 12.6-6.2 6.2L2.6 8.8z|m:M11.8 5.6l6.6 6.6-4.6 4.6L7.2 10.2z|a:M9.4 8.4l2.2 2.2-1.6 1.6-2.2-2.2zM12.6 11.6l2.2 2.2-1.6 1.6-2.2-2.2z","book":"s:M2.8 4.2h8.4c1 0 1.6.6 1.6 1.6v14c0-.9-.7-1.5-1.6-1.5H2.8z|s:M21.2 4.2h-8.4c-1 0-1.6.6-1.6 1.6v14c0-.9.7-1.5 1.6-1.5h8.4z|h:M3.8 5.4h6.6v1.4H3.8z|a:M17.6 6.8h2.2v7.6h-2.2z","bolt":"s:M13.4 2L5.4 13.6h5l-1.8 8.4 8.2-11.8h-5.2z|h:M12.6 4.6l-3.4 5h3.4z|a:M11 15.4h3.4l-2 3z","brain":"s:M12 4.2c1.2-1.6 4.6-1.8 5.6.6 2.2.4 3.4 2.2 3.4 4.2 1.6 1.2 1.6 3.6.4 4.8.6 3.2-2.2 5.6-5 4.6-1.2 1.6-4 1.8-5.2 0-2.8 1-5.6-1.4-5-4.6-1.2-1.2-1.2-3.6.4-4.8 0-2 1.2-3.8 3.4-4.2 1-2.4 4.4-2.2 5.6-.6z|m:M12 7.6v9.6M9 9.4c1.4.4 2 1.4 2 2.6M15 9.4c-1.4.4-2 1.4-2 2.6M9.4 14.4c1.2.2 1.8 1 1.8 2M14.6 14.4c-1.2.2-1.8 1-1.8 2|a:M11.2 5.2h1.6v3h-1.6z","heart":"s:M12 21.2C6.6 17.6 3 14.4 3 10.2 3 7 5.4 4.4 8.4 4.4c1.6 0 3 .8 3.6 2 .6-1.2 2-2 3.6-2 3 0 5.4 2.6 5.4 5.8 0 4.2-3.6 7.4-9 11z|h:M6.6 6.8c1.2-.6 2.4-.2 3 .8l-3.6 3.6c-.6-1.6-.4-3.6.6-4.4z|a:M14.6 9.2h2.4v2.4h-2.4z","meat":"s:M15.6 2.8c3 0 5.6 2.4 5.6 5.4 0 2.2-1.4 3.6-2.6 5.2-.6.8-.6 1.8-1.4 2.8L12.4 21c-2.6 1.4-5.6.4-6.6-2-1-2.2 0-4.6 2.2-5.4l4-1.4c.6-.2 1-.6 1.4-1.2l.4-4.4c.2-2.2 1-3.8 1.8-3.8z|m:M13.6 14.6l4.6 4.6-2 2-4.4-4.6z|h:M16.8 5.2c1.4 0 2.4 1 2.4 2.2l-4.2 1c0-1.8.6-3.2 1.8-3.2z|t:M9 16.4l2.4-1 1 2.4-2.6.8z","watch":"s:M12 3.2c4.8 0 8.8 4 8.8 8.8s-4 8.8-8.8 8.8S3.2 16.8 3.2 12 7.2 3.2 12 3.2z|m:M12 5.8c3.4 0 6.2 2.8 6.2 6.2S15.4 18.2 12 18.2 5.8 15.4 5.8 12 8.6 5.8 12 5.8z|a:M11.1 7.4h1.8v4.2h3v1.8h-4.8z|t:M9.8 1.2h4.4v1.9H9.8zM9.8 20.9h4.4v1.9H9.8z","info":"s:M12 2.6c5.2 0 9.4 4.2 9.4 9.4s-4.2 9.4-9.4 9.4S2.6 17.2 2.6 12 6.8 2.6 12 2.6z|m:M12 5.4c3.6 0 6.6 3 6.6 6.6s-3 6.6-6.6 6.6S5.4 15.6 5.4 12 8.4 5.4 12 5.4z|a:M11 7.2h2v2.2h-2zM11 10.8h2v6h-2z","purse":"s:M3.4 9.4h17.2l-1.6 11.2H5z|h:M3.4 9.4h17.2l-.2 1.6H3.6z|a:M9.4 9.4V7.8c0-1.4 1.2-2.4 2.6-2.4s2.6 1 2.6 2.4v1.6h-1.9V7.8c0-.4-.3-.6-.7-.6s-.7.2-.7.6v1.6z|m:M9.6 14.2h4.8v3.6H9.6z|t:M10.8 15.2h2.4v1.6h-2.4z","car":"s:M2.6 15.2l1.4-5.4c.4-1.4 1.4-2.2 2.8-2.2h10.4c1.4 0 2.4.8 2.8 2.2l1.4 5.4v3.2H2.6z|m:M5.4 12h13.2l-.9-2.6c-.2-.6-.6-.9-1.2-.9H7.5c-.6 0-1 .3-1.2.9z|h:M6 9.6h9.2l.5 1.4H5.6z|a:M4.4 15.4h2.6V17H4.4zM17 15.4h2.6V17H17z|t:M9.4 18.6h1.6v2.2H9.4zM13 18.6h1.6v2.2H13z","id":"s:M2.8 5h18.4v14H2.8z|m:M5.4 8.2h4.4v7.6H5.4z|h:M11.4 8.4h7.2v1.6h-7.2z|t:M11.4 11.4h7.2v1.6h-7.2z|a:M11.4 14.4h4.6V16h-4.6z|m:M7.6 12.6a1.8 1.8 0 1 0 0-3.6 1.8 1.8 0 0 0 0 3.6zM5.9 14.8c0-1 1.5-1.4 1.7-1.4h.1c.2 0 1.7.4 1.7 1.4z","glasses":"s:M2.4 9.6h7.6c.6 0 1 .4 1 1v2.2c0 2.2-1.4 3.6-3.6 3.6H6c-2.2 0-3.6-1.4-3.6-3.6zM14 9.6h7.6v3.2c0 2.2-1.4 3.6-3.6 3.6h-1.4c-2.2 0-3.6-1.4-3.6-3.6v-2.2c0-.6.4-1 1-1z|m:M10 11.4h4v1.6h-4z|h:M3.6 10.6h5.2v1.4H3.6zM15.2 10.6h5.2v1.4h-5.2z|a:M4.8 12.8h2.4v1.8H4.8zM16.4 12.8h2.4v1.8h-2.4z","bat":"s:M2.2 8.4c2.6-.4 4.4.6 6 2.2.8.8 1.4 1 2.2 1 .8 0 1.4-.2 2.2-1 1.6-1.6 3.4-2.6 6-2.2 1.4.2 2.2 1.4 1.8 2.6-.4 1.6-2 2.2-3.4 3-1.6.8-2 1.6-2.4 3.4-.2 1.4-1.4 2.2-2.6 1.6-.8-.4-1-1.2-1.6-1.2s-.8.8-1.6 1.2c-1.2.6-2.4-.2-2.6-1.6-.4-1.8-.8-2.6-2.4-3.4-1.4-.8-3-1.4-3.4-3-.4-1.2.4-2.4 1.8-2.6z|a:M7.4 10.2h2.2v1.8H7.4zM14.4 10.2h2.2v1.8h-2.2z|t:M11.1 11.6h1.8v3.6h-1.8z","lion":"s:M4.6 4.2l3.2 2.2c2.6-1 6-1 8.6 0l3.2-2.2-.6 4.4c.9 1.4 1.4 3 1.4 4.8 0 4.6-3.9 7.6-8.8 7.6S3.4 17.8 3.4 13.2c0-1.8.5-3.4 1.4-4.8z|m:M7.6 12.2h2.6v1.8H7.6zM13.8 12.2h2.6v1.8h-2.6z|a:M10.6 15.6h2.8l-1.4 1.6z|h:M6.6 6.6c.8-1.2 2.6-2 4.4-2.2-1.6.8-2.8 1.8-3.4 3.2z|t:M9.6 17.4h4.8v1.4H9.6z","wolf":"s:M5.6 3.4l3.6 2.6c1.8-.6 3.8-.6 5.6 0l3.6-2.6-.4 5.2c.6 1.2 1 2.6 1 4 0 4.4-3.2 7.4-7 7.4s-7-3-7-7.4c0-1.4.4-2.8 1-4z|m:M8 11.8h2.4v1.6H8zM13.6 11.8H16v1.6h-2.4z|a:M10.8 15.2h2.4v1.4h-2.4z|t:M9.4 18.2h5.2v1.4H9.4z|h:M6.8 6.4c.6-1 1.8-1.8 3-2.2-1 1-1.8 2-2.2 3.2z","snake":"s:M17.6 3.2c2 0 3.6 1.4 3.6 3.4 0 2.6-2.4 3.4-4.8 3.8-2.4.4-4.6.8-6 2.2-1.2 1.2-1.4 3-.4 4.2.8 1 2.2 1.4 3.8 1.2 1.6-.2 3.2-.8 4.6-1.8l1.4 2.6c-1.8 1.2-4 2-6.2 2.2-3 .4-5.6-.8-6.8-2.8-1.6-2.6-.8-5.6 1.4-7.6 2-1.8 4.8-2.4 7.4-2.8 1.4-.2 2.6-.6 2.6-1.4 0-.6-.6-1-1.4-1z|a:M19 5.2h1.8v1.8H19z|h:M8.4 6.2c1.4-.6 3-.8 4.4-.8-1.4.6-2.8 1-4 1.8z|t:M19.6 18.6l1.8 2.6-2.6-.6z","boar":"s:M17.6 5.4c2.2 1 3.6 3 3.6 5.4 0 4-3.9 7-9.2 7-5 0-8.8-2.8-8.8-6.4 0-1.4.6-2.6 1.6-3.6L2.4 5.4l5.4 1.4c1.2-.4 2.6-.6 4-.6 1.8 0 3.4.4 4.8 1z|m:M6.4 9.6h2.6v1.8H6.4zM11.6 9.6h2.6v1.8h-2.6z|a:M8.4 13.4h5.2v1.8H8.4z|t:M15.4 13.2l2.4-1.4.6 1.6-2.4 1.4zM3.6 3.6l1.6 3.4-2.6.6z","club":"s:M3 20.8l3.6-3.6 2.4 2.4-3.6 3.6z|s:M8.4 15.6l1.8-2.6c-.8-1.4-.6-3.2.6-4.4l3-3c1-1 2.4-1.4 3.6-1.4l2.6 2.6c0 1.2-.4 2.6-1.4 3.6l-3 3c-1.2 1.2-3 1.4-4.4.6z|a:M12.4 10.2l1.8 1.8-1.4 1.4-1.8-1.8z|t:M15.6 18.4l3.2-3.2 2.2 2.2-3.2 3.2z","beer":"s:M4.6 5.4h10.8v15.2H4.6z|m:M15.4 8.6h3.2v3.4h-3.2z|h:M5.8 5.4h2v15.2h-2z|a:M7.8 8.6h6.4v2.6H7.8z|t:M7.8 13.4h6.4v1.8H7.8z|m:M4.6 3.4h10.8v2H4.6z|t:M7.4 20.6h4.6v1.4H7.4z","leaf":"s:M20.6 3.4c0 9.2-4.4 15-11.6 15-1.6 0-3-.4-4.2-1 0-8.6 5-12 10.4-12.6z|m:M4.8 17.4c1.2-4.6 4-8 8.4-10.2-3.6 3-6.2 6.4-7.2 10.2z|a:M14.4 6.2h3v2.6h-3z|h:M2.6 21.4L9 13l1.6 1.6-5.6 7z","cart":"s:M2.2 4h3.4l1 3.4h14.6l-2.6 8.2H7.4z|m:M7.4 15.6h11l.6 2H6.8z|a:M6.6 7.4h16l-2.4 7.4H8z|t:M9.6 19.4a1.8 1.8 0 1 0 0 3.6 1.8 1.8 0 0 0 0-3.6zM17 19.4a1.8 1.8 0 1 0 0 3.6 1.8 1.8 0 0 0 0-3.6z","medal":"s:M8.4 2.2h7.2l1.4 6.2-5 3.4-5-3.4z|m:M9.6 2.2l2.4 5.4 2.4-5.4z|s:M12 9.4c3.4 0 6.2 2.8 6.2 6.2s-2.8 6.2-6.2 6.2-6.2-2.8-6.2-6.2S8.6 9.4 12 9.4z|a:M12 12l1.4 3 3.2.4-2.4 2.2.6 3.2-2.8-1.6-2.8 1.6.6-3.2-2.4-2.2 3.2-.4z","stethoscope":"s:M4.6 2.6h2.4v6.6c0 2.6 1.8 4.4 4.4 4.4s4.4-1.8 4.4-4.4V2.6h2.4v6.6c0 3.8-2.6 6.6-6.2 6.8v2.6c0 1.4 1.2 2.4 2.6 2.4 1.2 0 2.2-.8 2.4-1.8l1.8.6c-.4 2-2.2 3.4-4.2 3.4-2.6 0-4.6-2-4.6-4.6v-2.6C6.8 17 4.2 14.2 4.2 10.4z|a:M15.4 13.2h2.6v2.6h-2.6z|h:M4.6 2.6h1v3.4h-1zM18.2 2.6h1v3.4h-1z|t:M4.6 2.2h2.4v1.4H4.6zM17 2.2h2.4v1.4H17z","scales":"s:M11.1 2.2h1.8v2.6h6v1.8H5.1V4.8h6z|m:M11.1 4.2h1.8v17.6h-1.8z|s:M2.6 8.2h18.8v1.8H2.6z|s:M2.6 10l3.6 6.4h-7.2z|s:M21.4 10l3.6 6.4h-7.2z|a:M9.4 7.4h1.8v1.8H9.4zM13 7.4h1.8v1.8H13z|t:M2.6 17.4h7.2v1.6H2.6zM14.2 17.4h7.2v1.6h-7.2zM8.6 21.4h6.8V23H8.6z","microscope":"s:M9.6 2.6h5.2c1 0 1.8.8 1.8 1.8v1.2l-2.2 5.4h-4.4L7.8 5.6V4.4c0-1 .8-1.8 1.8-1.8z|m:M12.6 11.2h3.4c2.6 0 4.6 2 4.6 4.6 0 2.4-1.8 4.4-4.2 4.6H7.4v-2.4h9c1.2 0 2.2-1 2.2-2.2 0-1.2-1-2.2-2.2-2.2h-3.8z|s:M3.4 20.8h17.2v1.8H3.4z|a:M4.2 10.4h6.2v2H4.2z|t:M13.6 6.6l2.2-1.2 2.4 4.6-2.2 1.2z","flask":"s:M9.4 2.2h5.2v1.6l-1 1.4v4.6l5.4 8.4c.8 1.2 0 2.8-1.4 2.8H6.4c-1.4 0-2.2-1.6-1.4-2.8l5.4-8.4V5.2l-1-1.4z|a:M7.6 14.4h8.8l2 3.2H5.6z|h:M9.6 3.6h1.2v5.2l-1.2 1.8z|t:M8.2 2.2h7.6v1.6H8.2z|A:M10.4 9.6h1.4v2h-1.4z","laptop":"s:M4.6 4.6h14.8v10.2H4.6z|m:M6.6 6.6h10.8v6.2H6.6z|s:M2.6 15.4h18.8l1.6 3.4H1z|h:M6.6 6.6h10.8v1.4H6.6z|a:M8.6 16.2h6.8v1.4H8.6z|t:M11.1 19.4h1.8v.8h-1.8z","van":"s:M2.6 6.4h11.2c1 0 1.8.4 2.4 1.2l3.4 4.2c.4.4.6 1 .6 1.6v4.6H2.6z|m:M4.4 8.2h8.2v5.2H4.4z|a:M3 18.2h2.8v2.2H3zM15.6 18.2h2.8v2.2h-2.8z|h:M4.4 8.2h8.2v1.4H4.4z|t:M13.6 8.8h2.4l2 2.6h-4.4z","tower":"s:M6.6 21.4V6.2h10.8v15.2z|m:M9 8.4h6v3h-6zM9 13h6v3h-6z|h:M6.6 6.2h10.8v1.6H6.6z|a:M11.1 17.4h1.8v4h-1.8z|t:M5.2 4.4h13.6v1.8H5.2zM11.1 1.6h1.8v2.8h-1.8z","courthouse":"s:M3 8.6L12 3.4l9 5.2v2H3z|s:M4.6 11.8h2.6v6.6H4.6zM10.7 11.8h2.6v6.6h-2.6zM16.8 11.8h2.6v6.6h-2.6z|h:M3 8.6L12 3.4v2.4L4.4 9.4z|a:M4.4 19.4h15.2v1.6H4.4z|t:M2.6 21.4h18.8v1.6H2.6z","city":"s:M2.6 21.4V10.6h5.2v10.8zM9.6 21.4V4.6h5.4v16.8zM16.8 21.4V12.4h4.6v9z|a:M4 12.6h1.4v1.4H4zM4 15.6h1.4v1.4H4zM11 6.6h1.4v1.4H11zM11 9.6h1.4v1.4H11zM11 12.6h1.4v1.4H11zM18.2 14.4h1.4v1.4h-1.4z|h:M9.6 4.6h5.4v1.4H9.6z|t:M11.6 16.6h1.6v4.8h-1.6z","castle":"s:M3 21.4V8.2h3.2v3.2h2.6V8.2h6.4v3.2h2.6V8.2H21v13.2z|m:M9 21.4v-5.4h6v5.4z|a:M5.2 12.4h2v2.6h-2zM16.8 12.4h2v2.6h-2z|h:M3 8.2h3.2v1.6H3zM8.8 8.2h6.4v1.6H8.8zM17.8 8.2H21v1.6h-3.2z|t:M11.4 16.6h1.4v4.8h-1.4z","island":"s:M2.4 17.6c2.4-1 5-1.4 9.6-1.4s7.2.4 9.6 1.4c-1.6 2.4-5 3.6-9.6 3.6s-8-1.2-9.6-3.6z|s:M12.6 15.4V9.2c2.6-2.6 5.4-3.2 8-2.6-.4 3.2-2.4 5.4-5.4 6.2z|a:M13.6 7.2c1.4-1.4 3.2-2 5-1.8-.6 1.6-1.8 2.8-3.4 3.4z|h:M4.6 18.6c2-.6 4.4-1 7.4-1-2.4.8-4.6 1.4-6.4 2z","scorpion":"s:M6.4 12.6c2-2.6 5.4-3.4 8.4-2 1.4.6 2.4 1.6 3 2.8l3.2-1.2c1.2-.4 2.2.8 1.6 1.8-.6 1.2-2 1.8-3.4 1.4l-2.4-.6c-.4 1.2-1.2 2.2-2.4 2.8-2.8 1.4-6.2.6-8-1.8-1-1.2-1.2-2.4-.6-3.6z|m:M6.6 5.4c1.6-1.2 3.8-1.2 5.2.2l1 1-1.6 1.6-1-1c-.6-.6-1.6-.6-2.2 0z|a:M9.4 11.6h2.2v1.8H9.4z|t:M7 15.6l-2 4.4-1.6-.8 2-4.4zM10 16.6l-1 4.6-1.8-.4 1-4.6zM13.4 16.6l1 4.6 1.8-.4-1-4.6zM16.4 15.6l2 4.4 1.6-.8-2-4.4z","swords":"s:M3.2 5.6L15.4 17.8l-2 2L1.2 7.6z|s:M20.8 5.6l-9.4 9.4-2-2 9.4-9.4z|m:M15.6 17.4l1.4-1.4 2.6 2.6c.6.6.6 1.4 0 2s-1.4.6-2 0z|m:M8.4 17.4L7 16l-2.6 2.6c-.6.6-.6 1.4 0 2s1.4.6 2 0z|a:M3.6 3.4l2.4-1.6 1.6 2.4-2.4 1.6zM20.4 3.4L18 1.8l-1.6 2.4 2.4 1.6z|h:M5.4 8.4l8.4 8.4-1 1-8.4-8.4z","lock":"s:M5.6 10.4h12.8v10.4H5.6z|m:M8.6 3.4h6.8c1.6 0 2.8 1.2 2.8 2.8v4.2h-2.8V6.4H8.6v4h-2.8V6.2c0-1.6 1.2-2.8 2.8-2.8z|a:M11 13.4h2v3.4h-2z|h:M5.6 10.4h12.8v1.4H5.6z|t:M9.4 5.4h5.2V7H9.4z","moneybag":"s:M12 4.6c3.4 0 6.6 2.8 8 6.2 1.6 3.8.6 8.2-2.6 10.2-3 1.8-7.8 1.8-10.8 0-3.2-2-4.2-6.4-2.6-10.2 1.4-3.4 4.6-6.2 8-6.2z|m:M9.6 3.2h4.8l1 1.8H8.6z|a:M8.6 12.4h6.8v1.9H8.6z|A:M11.1 10.4h1.8v6h-1.8z|t:M11.1 8.6h1.8v1.8h-1.8z","handshake":"s:M1.8 11.2l4.2-3.2 4.2 1.2 3 2.6 1.4-1 3.6 1.8 3.8-1.4v6.6l-4.4 2.6-4.2-1.6-3 1.6-4.4-2.2z|m:M8.6 13.6l3.4-1.6 3 2.8-2.6 2.2z|a:M10.4 15.4l1.6-1.6 1.6 1.6-1.6 1.6z|h:M2.6 11.6l3.6-2.6 3.2.8-3 2.6z|t:M17 11.8l4-1.4v1.8l-4 1.4z","hammer":"s:M12.6 2.2l9.2 9.2-3.4 3.4-9.2-9.2z|m:M4 9.4l4.6-4.6 6 6-4.6 4.6z|s:M3.2 20.6L9 14.8l2.8 2.8-5.8 5.8z|h:M14.2 3.8l6.8 6.8-1.2 1.2-6.8-6.8z|a:M7.6 11.4l2.8 2.8-1.4 1.4-2.8-2.8z|t:M3.6 19.4l1.8-1.8 2.8 2.8-1.8 1.8z","tophat":"s:M6.4 2.6h11.2v12.6H6.4z|m:M4 15.2h16l1.4 3.4H2.6z|h:M6.4 2.6h2.4v12.6H6.4z|a:M6.4 10.6h11.2v2.2H6.4z|t:M4 15.2h16v1.4H4z","anchor":"s:M11.1 4.6V2.6h-2.4V.8h6.6v1.8h-2.4v2h2.2v1.8h-6.4V4.6z|m:M11.1 6.6h1.8v14.2h-1.8z|s:M6.4 9.4h11.2v1.8H6.4z|a:M3.2 15.4h2.6c0 2.6 2.2 4.6 5.4 4.6v2.2c-4.6 0-8-3-8-6.8z|a:M18.2 15.4h2.6c0 3.8-3.4 6.8-8 6.8v-2.2c3.2 0 5.4-2 5.4-4.6z|t:M9.4 2.2h5.2v1.6H9.4z","moon":"s:M13.6 2.4c-5.4 0-9.6 4.2-9.6 9.6s4.2 9.6 9.6 9.6c2 0 3.8-.6 5.4-1.6-1.8-.4-3.2-1.4-4.2-2.8-2.2-3-1.6-7.4 1.2-9.8 1.2-1 2.6-1.6 3.8-1.8-1.6-1.8-3.8-3.2-6.2-3.2z|m:M11.2 6.6c-2.6 1.4-4 4.6-3.2 7.6.6 2.2 2.4 3.8 4.6 4.4-3.4.6-6.6-1.6-7.2-5-.6-3.4 1.8-6.6 5.8-7z|a:M17.4 8.4h1.8v1.8h-1.8z","shark":"s:M1.6 12.6c3.2-3.4 7.2-5 11.6-5 2.6 0 5 .6 7 1.8l2.2-2v5.4c0 .8-.4 1.4-1.2 1.8-2.6 1.2-5.6 1.8-9 1.8-4.4 0-8-1.4-10.6-3.8z|m:M4.6 15.4c2.8 1.6 6 2.2 9.6 2.2l-3 3.8H7.2z|a:M6.8 10.4h2.4v1.8H6.8z|h:M2.8 11.8c2.8-2.6 6.2-4 10-4.2-4 .8-7.4 2.4-10 4.2z|t:M20 9.4l1.6-1.6v2.8h-1.6z"};
   var ICON_EMOJI = {"💪":"attack","🛡️":"armory","🏃":"run","🎯":"missions","🔪":"w_melee","🩹":"bandage","📖":"book","⚡":"bolt","🧠":"brain","❤️":"heart","🍗":"meat","⏱️":"watch","ℹ️":"info","🛍️":"market","👛":"purse","🚗":"car","👊":"attack","🏚️":"property","🪪":"id","🔫":"w_short","🧳":"jobs","🏦":"bank","🕶️":"glasses","🏋️":"gym","🦹":"wolf","🦇":"bat","🦁":"lion","🐍":"snake","🐗":"boar","🏏":"club","🍺":"beer","🌿":"leaf","🛒":"cart","🎖️":"medal","🩺":"stethoscope","⚖️":"scales","📚":"book","💼":"jobs","🔬":"microscope","⚗️":"flask","💻":"laptop","🛖":"property","🚐":"van","🏢":"tower","🏡":"property","🏛️":"courthouse","🌃":"city","🏰":"castle","🏝️":"island","🐺":"wolf","🦂":"scorpion","⚔️":"swords","🔓":"lock","💰":"moneybag","✈️":"travel","🤝":"handshake","👑":"hof","🔨":"hammer","🎩":"tophat","⚓":"anchor","🌑":"moon","📰":"newspaper","🦈":"shark","🛡":"armory","🪚":"saw","🧥":"coat","🦺":"vest","🤖":"robot","💉":"syringe","🩸":"droplet","💊":"pill","🥤":"cup","🎟":"ticket","🧸":"teddy","🗿":"moai","💍":"ring","🍁":"leaf","🫎":"boar","💡":"bulb","🪙":"coin","💎":"gem","👒":"tophat","📦":"box","📿":"chain","🍷":"wine","🏆":"trophy","🧪":"flask","🗡":"w_melee","🤏":"attack","⛓":"chain","💹":"chart","🎓":"education","🥊":"glove","📈":"chart","🏅":"medal","🏪":"store","🪓":"axe","🦅":"wolf","🦊":"wolf","✓":"check","✅":"check","🗞":"newspaper","📌":"pin","🗂":"folder","💵":"cash","🚨":"siren","☆":"awards"};
-  var ICON_NAV = {"Home":"home","Items":"items","Awards & Merits":"awards","Events":"events","Crimes":"crimes","Gym":"gym","Fight Club":"attack","Marketplace":"market","Job Centre":"jobs","Education":"education","Properties":"property","Bank":"bank","Travel Agency":"travel","Mercenary":"armory","Industry":"hammer","Jail":"jail","Hospital":"hospital","Missions":"missions","Faction":"faction","Newspaper":"newspaper","Hall of Fame":"hof","More":"more","Armory":"armory"};
+  var ICON_NAV = {"Home":"home","Items":"items","Awards & Merits":"awards","Events":"events","Crimes":"crimes","Gym":"gym","Fight Club":"attack","Marketplace":"market","Job Centre":"jobs","Education":"education","Properties":"property","Bank":"bank","Travel Agency":"travel","Mercenary":"armory","Jail":"jail","Hospital":"hospital","Missions":"missions","Faction":"faction","Newspaper":"newspaper","Hall of Fame":"hof","More":"more","Armory":"armory"};
   var ICON_WEAPON = { melee: "w_melee", long: "w_long", short: "w_short" };
   if (window.__rift) window.__rift.icon = function (key, size) { return iconSvg(key, size); };
   if (window.__rift) window.__rift.gearArt = function (key) { return art(key); };
@@ -10567,7 +10099,7 @@
   var backdrop = null, shell = null, rivalId = null, preview = null, running = false, timer = null;
   // The fight on the screen: "ready" before it starts, "live" while the player
   // is choosing swings, "over" once one of them is on the floor.
-  var phase = "ready", live = null, startedAt = 0;
+  var phase = "ready", live = null, startedAt = 0, openedId = "";
 
   function el(sel, scope) { return (scope || document).querySelector(sel); }
   function state() { return (window.__rift && window.__rift.state) || null; }
@@ -10823,7 +10355,12 @@
       "@media (max-height:860px) and (min-width:900px){",
       "  .rf-backdrop{overflow:hidden;}",
       "  .rf-shell{height:100%;display:flex;flex-direction:column;min-height:0;}",
-      "  .rf-duel{flex:1 1 auto;min-height:0;overflow:auto;align-content:start;",
+      // Issue #40: on a short desk the cards sat at their content height, 318px
+      // at 1280x720, with the rest of the row left empty. The row now fills what
+      // the shell gives it and never shrinks below its own content, so the pair
+      // reads at the prototype's height and a shorter window still scrolls.
+      "  .rf-duel{flex:1 1 auto;min-height:0;overflow:auto;",
+      "    grid-auto-rows:minmax(min-content,1fr);",
       "    box-shadow:inset 0 -16px 16px -12px rgba(11,13,18,.95);}",
       "  .rf-side{overflow:visible;}",
       "  .rf-namebar{position:sticky;top:0;z-index:3;}",
@@ -10849,7 +10386,559 @@
       "  .rf-foot{padding:0 4px 8px;gap:4px;}",
       "  .rf-rows{max-height:104px;min-height:72px;}",
       "  .rf-call{padding:6px;gap:4px;}",
-      "}"
+      "}",
+      // ---- Issue #21: the Torn body page ------------------------------------
+      // A dark plate behind the whole room, so the paper panels read as paper.
+      ".rf-backdrop{background:#08090c;}",
+      ".rf-backdrop .rf-shell{background:#0b0d12;}",
+      // The bar: city mark, round and phase, back arrow, opponent, clock.
+      ".rf-backdrop .rf-head{display:flex;align-items:center;gap:8px;padding:6px 10px;",
+      "  border-bottom:1px solid #262a34;background:#0e1015;flex-wrap:nowrap;}",
+      ".rf-backdrop .rf-brand{display:flex;align-items:baseline;gap:3px;",
+      "  font-family:'Barlow Condensed',sans-serif;font-weight:800;font-size:13px;line-height:1;",
+      "  letter-spacing:.2em;color:#f2efe8;white-space:nowrap;}",
+      ".rf-backdrop .rf-mark{color:#e8b26a;font-size:19px;line-height:.8;}",
+      // Issue #26: the opponent's name was the paper theme's ochre (#755718) on
+      // the bar's own #0e1015, which samples 2.84:1. It takes the bar's gold
+      // instead: 10.0:1 on the same background, and the bar keeps its colour.
+      ".rf-backdrop .rf-title h2{color:#e8b26a;}",
+      ".rf-backdrop .rf-round{display:flex;flex-direction:row;align-items:baseline;gap:5px;",
+      "  padding-left:8px;border-left:1px solid #262a34;white-space:nowrap;}",
+      ".rf-backdrop .rf-round b{font-size:11px;line-height:1;letter-spacing:.16em;color:#d7d3cb;",
+      "  font-weight:700;}",
+      ".rf-backdrop .rf-round span{font-size:11px;line-height:1;letter-spacing:.1em;",
+      "  color:#e8b26a;font-weight:700;}",
+      ".rf-backdrop .rf-round span::before{content:\"- \";}",
+      ".rf-backdrop .rf-clock{display:flex;flex-direction:column;align-items:flex-end;gap:1px;",
+      "  white-space:nowrap;}",
+      ".rf-backdrop .rf-clock b{font-family:'Barlow Condensed',sans-serif;font-weight:700;",
+      "  font-size:16px;line-height:1;color:#f2efe8;font-variant-numeric:tabular-nums;}",
+      ".rf-backdrop .rf-clock span{font-size:11px;line-height:1;letter-spacing:.1em;",
+      "  text-transform:uppercase;color:#7e8290;}",
+      // Two halves side by side on a desktop, stacked on a phone with a dashed
+      // rule between them.
+      ".rf-backdrop .rf-duel{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);",
+      "  gap:10px;padding:10px;align-items:stretch;}",
+      ".rf-backdrop .rf-vsbar{display:flex;align-items:center;justify-content:center;",
+      "  color:#e8b26a;font-family:'Barlow Condensed',sans-serif;font-weight:800;font-size:13px;",
+      "  letter-spacing:.18em;}",
+      ".rf-backdrop .rf-vsbar::before{content:\"\";width:1px;align-self:stretch;",
+      "  background:repeating-linear-gradient(#3a3f4b 0 5px,transparent 5px 10px);}",
+      // The body and the four rows: the rows are exactly as tall as the figure.
+      ".rf-backdrop .rf-board{display:grid;grid-template-columns:96px minmax(0,1fr);gap:8px;",
+      "  align-items:stretch;padding:8px;}",
+      ".rf-backdrop .rf-figbox{position:relative;display:flex;flex-direction:column;",
+      "  border:1px solid #2d323d;border-radius:8px;background:",
+      "  radial-gradient(120% 70% at 50% 0%,#1a1e26,#0c0e13 70%);overflow:hidden;",
+      "  min-height:196px;}",
+      ".rf-backdrop .rf-fig{flex:1 1 auto;display:block;min-height:0;padding:4px 2px 16px;}",
+      ".rf-backdrop .rf-fig svg{display:block;width:100%;height:100%;}",
+      // Issue #28: the figure is the prototype's body render now, not a
+      // silhouette, so the outline fills that used to paint it have nothing
+      // left to paint and are gone.
+      ".rf-backdrop .rff-glow{color:#ff8a6a;}",
+      ".rf-backdrop .rf-side.is-me .rff-glow{color:#8dffc0;}",
+      ".rf-backdrop .rff-hit{animation:rff-fade .2s ease-out forwards;}",
+      ".rf-backdrop .rff-hit.is-crit{animation:rff-fade .26s ease-out forwards;}",
+      "@keyframes rff-fade{0%{opacity:1;}100%{opacity:0;}}",
+      ".rf-backdrop .rff-mark line{stroke:#fff;stroke-width:2.2;stroke-linecap:round;",
+      "  animation:rff-fade .2s ease-out forwards;}",
+      ".rf-backdrop .rff-mark.is-crit line{animation:rff-fade .26s ease-out forwards;}",
+      ".rf-backdrop .rff-ring{fill:none;stroke:#ffd9a0;stroke-width:2;",
+      "  animation:rff-ring .26s ease-out forwards;}",
+      "@keyframes rff-ring{0%{opacity:.95;transform-box:fill-box;transform-origin:center;",
+      "  transform:scale(.5);}100%{opacity:0;transform-box:fill-box;transform-origin:center;",
+      "  transform:scale(1.25);}}",
+      ".rf-backdrop .rff-dot{fill:#ffd9a0;animation:rff-fade .26s ease-out forwards;}",
+      ".rf-backdrop .rff-dmg{fill:#fff;font-family:'Barlow Condensed',sans-serif;",
+      "  font-weight:800;font-size:15px;text-anchor:middle;paint-order:stroke;",
+      "  stroke:#0a0b0e;stroke-width:2.6px;animation:rff-fade .2s ease-out forwards;}",
+      // Issue #33: the approved crit is red on cream. The ring and the specks
+      // were #ffd9a0 on the #ece4d3 sheet, 1.06:1, so they were painted and
+      // could not be seen; and `color` never painted an SVG <text> - `fill`
+      // does - so the red damage number was white on every crit.
+      ".rf-backdrop .rff-mark.is-crit .rff-ring{stroke:#a3201c;}",
+      ".rf-backdrop .rff-mark.is-crit .rff-dot{fill:#a3201c;}",
+      ".rf-backdrop .rff-mark.is-crit .rff-dmg{font-size:23px;fill:#a3201c;",
+      "  animation:rff-fade .26s ease-out forwards;}",
+      // Issue #26: the stamp is page type pinned to the top of the figure box.
+      // Inside the viewBox it scaled down to 6px and stopped reading as a stamp.
+      ".rf-backdrop .rff-stamp{position:absolute;top:3px;left:3px;right:3px;z-index:2;",
+      "  display:block;padding:2px 0 3px;text-align:center;pointer-events:none;",
+      "  font-family:'Barlow Condensed',sans-serif;font-weight:800;font-size:12px;",
+      "  line-height:1;letter-spacing:.12em;color:#ffd9a0;",
+      "  text-shadow:0 1px 0 #0a0b0e,0 0 8px rgba(0,0,0,.9);",
+      "  background:rgba(10,11,14,.82);border:1px solid rgba(255,217,160,.55);",
+      "  border-radius:4px;animation:rff-fade .62s ease-out forwards;}",
+      ".rf-backdrop .rf-figcap{position:absolute;left:0;right:0;bottom:3px;text-align:center;",
+      "  font-size:11px;line-height:1.2;letter-spacing:.1em;text-transform:uppercase;",
+      "  color:#8f95a3;pointer-events:none;}",
+      // Four rows, each the width of the column beside the body.
+      ".rf-backdrop .rf-gear{display:flex;flex-direction:column;gap:5px;min-width:0;}",
+      ".rf-backdrop .rf-gearbox.rf-wrow{position:relative;display:flex;flex:1 1 0;",
+      "  flex-direction:column;justify-content:center;gap:2px;min-height:44px;min-width:0;",
+      "  padding:5px 44px 5px 12px;border:1px solid #2d323d;border-radius:8px;",
+      "  background:#101319;text-align:left;box-shadow:none;overflow:hidden;}",
+      ".rf-backdrop .rf-gearbox.rf-wrow::before{display:none;}",
+      ".rf-backdrop .rf-wbody{position:relative;z-index:1;display:flex;flex-direction:column;",
+      "  gap:3px;min-width:0;}",
+      ".rf-backdrop .rf-wlabel{font-family:'Barlow Condensed',sans-serif;font-weight:600;",
+      "  font-size:11px;line-height:1;letter-spacing:.18em;text-transform:uppercase;",
+      "  color:#8f95a3;}",
+      ".rf-backdrop .rf-wname{font-family:Inter,sans-serif;font-weight:600;font-size:13px;",
+      "  line-height:1.15;color:#e7e3db;white-space:nowrap;overflow:visible;",
+      "  text-overflow:clip;max-width:none;}",
+      ".rf-backdrop .rf-wart{position:absolute;right:4px;top:0;bottom:0;width:40px;",
+      "  display:flex;align-items:center;justify-content:center;opacity:.16;",
+      "  pointer-events:none;z-index:0;}",
+      ".rf-backdrop .rf-wart svg,.rf-backdrop .rf-wart img{width:38px;height:38px;",
+      "  max-width:38px;max-height:38px;display:block;}",
+      ".rf-backdrop .rf-gearbox.rf-wrow.is-empty .rf-wname{color:#8f95a3;font-weight:500;}",
+      ".rf-backdrop .rf-gearbox.rf-wrow.is-hand{border-color:#a8402f;",
+      "  background:linear-gradient(90deg,rgba(164,52,36,.32),rgba(120,36,26,.16));",
+      "  box-shadow:inset 4px 0 0 #d14a33;}",
+      ".rf-backdrop .rf-gearbox.rf-wrow.is-hand .rf-wname{font-weight:800;color:#fff;}",
+      ".rf-backdrop .rf-gearbox.rf-wrow.is-hand .rf-wlabel{color:#ffc5b6;}",
+      ".rf-backdrop .rf-gearbox.rf-wrow[data-lane=\"temp\"]{pointer-events:none;cursor:default;}",
+      // Issue #26: a weapon row is a real button on your side, so the browser
+      // gives it focus, Enter and Space for free. The reset keeps the row's own
+      // look and its 44px hit area; the focus ring is the visible state.
+      ".rf-backdrop button.rf-gearbox.rf-wrow{appearance:none;-webkit-appearance:none;",
+      "  font:inherit;color:inherit;margin:0;width:100%;}",
+      ".rf-backdrop button.rf-gearbox.rf-wrow:disabled{opacity:1;color:inherit;}",
+      ".rf-backdrop .rf-gearbox.rf-wrow.is-live:focus-visible{outline:2px solid #ffb347;",
+      "  outline-offset:2px;}",
+      ".rf-backdrop .rf-gearbox-note{position:relative;z-index:1;font-size:10px;line-height:1;",
+      "  color:#7e8290;white-space:nowrap;}",
+      ".rf-backdrop .rf-gearbox-with{display:none;}",
+      // Six slots of kit, with the piece's own picture faded behind the name.
+      ".rf-backdrop .rf-armour{display:flex;align-items:center;justify-content:space-between;",
+      "  gap:8px;padding:2px 10px 4px;}",
+      ".rf-backdrop .rf-armour span{font-size:11px;letter-spacing:.14em;text-transform:uppercase;",
+      "  color:#8f95a3;}",
+      ".rf-backdrop .rf-armour em{font-size:11px;letter-spacing:.1em;color:#8f95a3;",
+      "  font-style:normal;}",
+      ".rf-backdrop .rf-armour-set.rf-kit{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));",
+      "  gap:5px;padding:0 10px 8px;}",
+      ".rf-backdrop .rf-kslot{position:relative;display:flex;flex-direction:column;",
+      "  align-items:center;justify-content:flex-end;gap:2px;min-height:58px;min-width:0;",
+      "  padding:6px 4px;border:1px solid #2d323d;border-radius:8px;background:#101319;",
+      "  overflow:hidden;}",
+      ".rf-backdrop .rf-kslot.is-empty{border-style:dashed;background:#0c0e13;}",
+      ".rf-backdrop .rf-kart{position:absolute;top:2px;right:2px;left:2px;bottom:14px;",
+      "  display:flex;align-items:center;justify-content:center;opacity:.13;",
+      "  pointer-events:none;}",
+      ".rf-backdrop .rf-kart svg,.rf-backdrop .rf-kart img{width:30px;height:30px;display:block;}",
+      ".rf-backdrop .rf-klabel{position:relative;z-index:1;font-size:11px;line-height:1;",
+      "  letter-spacing:.08em;color:#8f95a3;font-weight:600;}",
+      ".rf-backdrop .rf-kname{position:relative;z-index:1;font-size:11px;line-height:1.15;",
+      "  color:#e7e3db;text-align:center;font-weight:600;overflow:hidden;",
+      "  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;}",
+      ".rf-backdrop .rf-kslot.is-empty .rf-kname{color:#767c8a;font-weight:400;}",
+      // The health numbers sit over the bar, and the bar runs red under a third.
+      ".rf-backdrop .rf-vitals b{font-family:'Barlow Condensed',sans-serif;font-weight:700;",
+      "  font-size:15px;line-height:1;color:#f2efe8;font-variant-numeric:tabular-nums;}",
+      ".rf-backdrop .rf-vitals.is-low .rf-fill{background:#c0392b;}",
+      ".rf-backdrop .rf-vitals.is-low b{color:#ff8d78;}",
+      // CRIT and MISS take their own rows in the log.
+      ".rf-backdrop .rf-tagword{display:inline-block;margin-left:6px;padding:0 5px;",
+      "  border-radius:3px;font-size:11px;line-height:16px;letter-spacing:.1em;",
+      "  text-transform:uppercase;font-style:normal;font-weight:700;",
+      "  vertical-align:1px;background:#d9a441;color:#191204;}",
+      ".rf-backdrop .rf-rows li.is-crit span{color:#ffe2a8;font-weight:600;}",
+      ".rf-backdrop .rf-rows li.is-crit{background:rgba(217,164,65,.09);}",
+      ".rf-backdrop .rf-rows li.is-miss span{color:#9aa0ad;font-style:italic;}",
+      ".rf-backdrop .rf-rows li.is-miss .rf-tagword{background:#3a3f4b;color:#c9ced8;}",
+      // The verdict on the card that ends the fight, with a way back in.
+      ".rf-backdrop .rf-verdict{display:block;font-family:'Barlow Condensed',sans-serif;",
+      "  font-weight:800;font-size:34px;line-height:1;letter-spacing:.14em;color:#fff;",
+      "  text-align:center;margin:2px 0 10px;}",
+      ".rf-outcome.is-bad .rf-verdict{color:#ff8d78;}",
+      ".rf-backdrop .rf-outcome-acts{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px;}",
+      ".rf-backdrop .rf-outcome-acts .btn{width:100%;}",
+      "@media (max-width:1023px){",
+      "  .rf-backdrop .rf-duel{grid-template-columns:minmax(0,1fr);gap:0;}",
+      "  .rf-backdrop .rf-vsbar{width:100%;padding:6px 0;}",
+      "  .rf-backdrop .rf-vsbar::before{display:none;}",
+      "  .rf-backdrop .rf-vsbar span{display:flex;align-items:center;gap:8px;",
+      "    width:100%;font-size:12px;}",
+      "  .rf-backdrop .rf-vsbar span::before,.rf-backdrop .rf-vsbar span::after{",
+      "    content:\"\";flex:1 1 auto;border-top:1px dashed #4a505c;}",
+      "  .rf-backdrop .rf-board{grid-template-columns:84px minmax(0,1fr);padding:6px;gap:6px;}",
+      "  .rf-backdrop .rf-figbox{min-height:176px;}",
+      "  .rf-backdrop .rf-gearbox.rf-wrow{min-height:44px;padding:4px 8px 4px 10px;}",
+      "  .rf-backdrop .rf-wname{font-size:13px;}",
+      "  .rf-backdrop .rf-wart{width:34px;padding-right:2px;}",
+      "  .rf-backdrop .rf-wart svg,.rf-backdrop .rf-wart img{width:32px;height:32px;",
+      "    max-width:32px;max-height:32px;}",
+      // The bar has more to say than a phone can hold in one line: the turn and
+      // the energy are already in the call box, so the phone leaves them out and
+      // stacks what is left into two clean rows.
+      "  .rf-backdrop .rf-head{display:grid;grid-template-columns:1fr auto auto;",
+      "    grid-template-areas:\"brand round back\" \"title odds clock\";",
+      "    gap:2px 8px;align-items:center;padding:5px 8px;}",
+      "  .rf-backdrop .rf-brand{grid-area:brand;}",
+      "  .rf-backdrop .rf-round{grid-area:round;flex-direction:row;align-items:baseline;",
+      "    gap:6px;padding-left:0;border-left:0;}",
+      "  .rf-backdrop .rf-x{grid-area:back;justify-self:end;}",
+      "  .rf-backdrop .rf-title{grid-area:title;min-width:0;}",
+      "  .rf-backdrop .rf-title h2{font-size:16px;line-height:1.1;white-space:nowrap;",
+      "    overflow:hidden;text-overflow:ellipsis;}",
+      "  .rf-backdrop .rf-mid{grid-area:odds;flex-direction:row;align-items:baseline;gap:2px;",
+      "    padding:0;}",
+      "  .rf-backdrop .rf-clock{grid-area:clock;align-items:flex-end;}",
+      "  .rf-backdrop .rf-grow,.rf-backdrop .rf-turns,.rf-backdrop .rf-cost,",
+      "  .rf-backdrop .rf-mid .rf-vs{display:none;}",
+      "  .rf-backdrop .rf-odds span{display:none;}",
+      "  .rf-backdrop .rf-odds b{font-size:13px;}",
+      "  .rf-backdrop .rf-armour-set.rf-kit{grid-template-columns:repeat(3,minmax(0,1fr));}",
+      "  .rf-backdrop .rf-brand{font-size:12px;letter-spacing:.12em;}",
+      "  .rf-backdrop .rf-mark{font-size:17px;}",
+      "  .rf-backdrop .rf-clock b{font-size:14px;}",
+      "}",
+      "@media (min-width:1280px){",
+      "  .rf-backdrop .rf-board{grid-template-columns:120px minmax(0,1fr);}",
+      "  .rf-backdrop .rf-figbox{min-height:224px;}",
+      "}",
+      // A laptop screen is 720 tall: the whole card has to fit without scrolling
+      // the body out of the page the log already fills.
+      "@media (max-height:860px) and (min-width:900px){",
+      "  .rf-backdrop .rf-board{grid-template-columns:104px minmax(0,1fr);padding:6px;gap:6px;}",
+      "  .rf-backdrop .rf-figbox{min-height:148px;}",
+      "  .rf-backdrop .rf-gearbox.rf-wrow{padding-top:2px;padding-bottom:2px;}",
+      "  .rf-backdrop .rf-kslot{min-height:40px;padding:3px 3px;}",
+      "  .rf-backdrop .rf-board{padding:5px;}",
+      "  .rf-backdrop .rf-stats{padding-bottom:0;}",
+      "  .rf-backdrop .rf-kslot .rf-kart{bottom:12px;}",
+      "}",
+      // ---- Issue #28: the approved prototype's paper Fight Club ------------
+      // The room is a dark desk under two cream sheets. Every rule below is
+      // scoped to .rf-backdrop, and the ones that have to beat an earlier media
+      // query carry one more class, so the hero, the street and the group room
+      // keep their own look no matter what order the blocks land in.
+      "body.rf-club-open{height:100dvh;overflow:hidden;",
+      "  background:linear-gradient(180deg,#100e0c,#0a0908);}",
+      "html:has(body.rf-club-open){overflow:hidden;}",
+      ".rf-backdrop{background:linear-gradient(180deg,#100e0c,#0a0908);color:#1a1714;}",
+      ".rf-backdrop::before{background:radial-gradient(760px 420px at 80% -10%,rgba(163,32,28,.06),transparent 62%),",
+      "  radial-gradient(620px 380px at 4% 104%,rgba(44,74,55,.06),transparent 66%);opacity:1;}",
+      ".rf-backdrop::after{background:none;}",
+      ".rf-backdrop .rf-shell{background:transparent;height:100dvh;min-height:0;max-width:820px;",
+      "  display:flex;flex-direction:column;}",
+      ".rf-backdrop .rf-shell .rf-head{flex:0 0 auto;}",
+      ".rf-backdrop .rf-shell .rf-duel{flex:1 1 0;min-height:0;overflow:auto;}",
+      ".rf-backdrop .rf-shell .rf-foot{flex:0 0 auto;}",
+      // A cream sheet, square cornered, with a hard shadow and the paper grain
+      // over it. Both halves are the same sheet: the colour coding is gone.
+      ".rf-backdrop .rf-side{position:relative;min-height:0;",
+      "  background:linear-gradient(180deg,#f1e9d8,#ece4d3);border:1.5px solid #1a1714;",
+      "  border-radius:2px;box-shadow:3px 3px 0 rgba(0,0,0,.5);overflow:hidden;}",
+      ".rf-backdrop .rf-side.is-me,.rf-backdrop .rf-side.is-them{border-color:#1a1714;}",
+      ".rf-backdrop .rf-side::after{content:'';position:absolute;top:0;right:0;bottom:0;left:0;",
+      "  z-index:2;pointer-events:none;background-image:var(--grain);opacity:.05;",
+      "  mix-blend-mode:multiply;}",
+      ".rf-backdrop .rf-namebar,.rf-backdrop .rf-side.is-them .rf-namebar{background:none;}",
+      ".rf-backdrop .rf-namebar strong{font-family:'Archivo',system-ui,sans-serif;font-weight:800;",
+      "  font-size:11px;line-height:1;letter-spacing:.08em;text-transform:uppercase;color:#1a1714;}",
+      ".rf-backdrop .rf-namebar em{font-family:'Courier Prime',monospace;font-weight:700;",
+      "  font-size:9px;line-height:1;letter-spacing:.04em;color:#7a7062;border:1px solid #cdc1a8;",
+      "  padding:2px 4px;}",
+      ".rf-backdrop .rf-tag{background:none;border-radius:0;padding:0;color:#7a7062;",
+      "  font-family:'Courier Prime',monospace;font-weight:400;font-size:9px;letter-spacing:.12em;}",
+      ".rf-backdrop .rf-side.is-them .rf-tag{color:#7a7062;}",
+      ".rf-backdrop .rf-bstats{color:#7a7062;font-family:'Courier Prime',monospace;font-size:9px;}",
+      ".rf-backdrop .rf-bstats b{color:#1a1714;font-family:'Courier Prime',monospace;font-size:10px;}",
+      ".rf-backdrop .rf-side.is-them .rf-bstats{color:#7a7062;}",
+      ".rf-backdrop .rf-vitals b{font-family:'Courier Prime',monospace;font-weight:700;",
+      "  font-size:10px;line-height:1;color:#1a1714;letter-spacing:.02em;font-variant-numeric:tabular-nums;}",
+      // Issue #31: the prototype puts the track on the right, under the HP
+      // readout, not on the left under the name.
+      ".rf-backdrop .rf-namebar .rf-vitals{align-items:flex-end;}",
+      // The energy line under the board is ink on paper like everything else.
+      ".rf-backdrop .rf-body .rf-vitals span{color:#7a7062;}",
+      ".rf-backdrop .rf-track{width:62px;height:5px;border-radius:0;background:#cdc1a8;",
+      "  border:1px solid #b7a98c;box-shadow:none;overflow:hidden;}",
+      ".rf-backdrop .rf-fill,.rf-backdrop .rf-side.is-them .rf-fill{border-radius:0;",
+      "  background:#2c4a37;}",
+      ".rf-backdrop .rf-chip{display:none;}",
+      ".rf-backdrop .rf-vitals.is-low .rf-fill,",
+      ".rf-backdrop .rf-side.is-them .rf-vitals.is-low .rf-fill{background:#a3201c;}",
+      ".rf-backdrop .rf-vitals.is-low b{color:#a3201c;}",
+      // The bar carries the mark, the round and the clock, and nothing else.
+      // The opponent's name leaves the bar but stays in the accessibility tree,
+      // because that name is what titles the screen.
+      ".rf-backdrop .rf-shell .rf-head{display:flex;flex-wrap:nowrap;align-items:center;",
+      "  gap:8px;height:38px;padding:0 8px;background:none;border-bottom:0;box-shadow:none;}",
+      ".rf-backdrop .rf-mid,.rf-backdrop .rf-turns,.rf-backdrop .rf-cost{display:none;}",
+      ".rf-backdrop .rf-title{position:absolute;width:1px;height:1px;overflow:hidden;",
+      "  clip-path:inset(50%);min-width:0;flex:0 0 auto;}",
+      ".rf-backdrop .rf-brand{font-family:'Archivo',sans-serif;font-weight:800;font-size:12px;",
+      "  letter-spacing:.2em;color:#f7eedb;}",
+      ".rf-backdrop .rf-mark{color:#a3201c;}",
+      ".rf-backdrop .rf-round{padding-left:0;border-left:0;gap:6px;}",
+      ".rf-backdrop .rf-round b{font-family:'Courier Prime',monospace;font-size:10px;",
+      "  font-weight:400;letter-spacing:.06em;color:#f7eedb;}",
+      ".rf-backdrop .rf-round span{font-family:'Courier Prime',monospace;font-size:10px;",
+      "  font-weight:400;letter-spacing:.06em;color:#9a9182;}",
+      ".rf-backdrop .rf-clock b{font-family:'Courier Prime',monospace;font-size:10px;",
+      "  font-weight:400;color:#f7eedb;margin-top:3px;}",
+      ".rf-backdrop .rf-clock span{font-family:'Courier Prime',monospace;font-size:10px;",
+      "  font-weight:400;letter-spacing:.06em;color:#9a9182;}",
+      ".rf-backdrop .rf-clock.is-low b{color:#a3201c;}",
+      ".rf-backdrop .rf-x{width:24px;height:24px;border-radius:0;background:none;",
+      "  border:1px solid #3a3128;color:#f7eedb;}",
+      // The body sits in a paper box, its own proportions, with the four rows
+      // beside it running the same height.
+      ".rf-backdrop .rf-body .rf-board{grid-template-columns:84px minmax(0,1fr);gap:6px;padding:8px;}",
+      ".rf-backdrop .rf-board > .rf-figbox{aspect-ratio:84/200;min-height:0;",
+      "  border:1px solid #d3c5a9;border-radius:0;background:linear-gradient(180deg,#f3ebdb,#e7dcc8);}",
+      ".rf-backdrop .rf-fig{min-height:0;padding:0;}",
+      ".rf-backdrop .rf-figcap{display:none;}",
+      ".rf-backdrop .rf-gear{gap:0;}",
+      ".rf-backdrop .rf-gear > .rf-gearbox.rf-wrow{background:rgba(0,0,0,.024);border:0;",
+      "  border-left:2px solid #cdc1a8;border-radius:0;padding:4px 6px 5px 5px;min-height:0;}",
+      ".rf-backdrop .rf-wlabel{font-family:'Archivo',sans-serif;font-weight:800;font-size:7.4px;",
+      "  line-height:1;letter-spacing:.16em;color:#7a7062;}",
+      // The label is a word on paper, not a plate: the base rule paints a dark
+      // pill behind it, which on a cream row is a grey slab.
+      ".rf-backdrop .rf-gearbox .rf-gearbox-label{background:none;box-shadow:none;border-radius:0;",
+      "  width:auto;padding:0 0 1px;justify-self:start;color:#7a7062;}",
+      ".rf-backdrop .rf-gear .rf-wname{font-family:'Courier Prime',monospace;font-weight:400;",
+      "  font-size:12px;line-height:1.15;color:#1a1714;}",
+      ".rf-backdrop .rf-gear .rf-gearbox.rf-wrow.is-empty .rf-wname{color:#a9a08e;font-weight:400;}",
+      ".rf-backdrop .rf-gear > .rf-gearbox.rf-wrow.is-hand{border:0;border-left:2px solid #a3201c;",
+      "  background:rgba(163,32,28,.063);box-shadow:none;}",
+      ".rf-backdrop .rf-gear .rf-gearbox.rf-wrow.is-hand .rf-wname{font-weight:700;color:#1a1714;}",
+      ".rf-backdrop .rf-gear .rf-gearbox.rf-wrow.is-hand .rf-wlabel{color:#a3201c;}",
+      ".rf-backdrop .rf-gear .rf-gearbox-note{font-family:'Courier Prime',monospace;font-size:9px;",
+      "  color:#7a7062;}",
+      ".rf-backdrop .rf-gear .rf-gearbox .rf-wart{right:6px;width:auto;opacity:.34;}",
+      ".rf-backdrop .rf-gear .rf-gearbox .rf-wart svg,",
+      ".rf-backdrop .rf-gear .rf-gearbox .rf-wart img{width:auto;height:100%;max-width:none;max-height:none;}",
+      // Six kit slots in one dotted row, the piece's picture faded behind a
+      // label and a name small enough to read and small enough not to shout.
+      ".rf-backdrop .rf-armour{display:none;}",
+      // Issue #37: the cell has a height of its own. Without one it took
+      // whatever the card row gave it, 22px at 390 and 146px at 1280x900. The
+      // prototype's cell is 33px, 36px from 900 up, and the strip pays back 9px
+      // of the taller cell by dropping its own vertical padding.
+      ".rf-backdrop .rf-armour-set.rf-kit{grid-template-columns:repeat(6,minmax(0,1fr));gap:2px;",
+      "  grid-auto-rows:33px;align-content:start;",
+      "  padding:0 6px;border-top:1px dotted #d5c9b0;}",
+      ".rf-backdrop .rf-kit > .rf-kslot{height:33px;min-height:0;padding:0;border:0;",
+      "  border-radius:0;background:none;}",
+      "@media (min-width:900px){",
+      "  .rf-backdrop .rf-armour-set.rf-kit{grid-auto-rows:36px;}",
+      "  .rf-backdrop .rf-kit > .rf-kslot{height:36px;}",
+      "}",
+      ".rf-backdrop .rf-kit > .rf-kslot.is-empty{border:0;background:none;}",
+      ".rf-backdrop .rf-klabel{position:relative;z-index:1;font-family:'Archivo',sans-serif;",
+      "  font-weight:800;font-size:5.4px;line-height:1;letter-spacing:.14em;color:#7a7062;}",
+      ".rf-backdrop .rf-kname{font-family:'Courier Prime',monospace;font-weight:400;font-size:6.8px;",
+      "  line-height:1.08;color:#1a1714;}",
+      ".rf-backdrop .rf-kslot.is-empty .rf-kname{color:#a9a08e;}",
+      // Issue #29: the picture gets the cell, not the ten pixels the name was
+      // reserving. The prototype draws it on the right 64% of the cell at 30%
+      // opacity, at 118% of the cell's height so it crops at the edges; the
+      // label and the name sit above it. Empty slots draw no picture at all.
+      ".rf-backdrop .rf-kart{top:0;right:0;left:auto;bottom:auto;height:100%;width:64%;",
+      "  opacity:.3;display:flex;align-items:center;justify-content:flex-end;}",
+      ".rf-backdrop .rf-kart svg,.rf-backdrop .rf-kart img{height:118%;width:auto;max-height:none;}",
+      ".rf-backdrop .rf-kslot.is-empty .rf-kart{display:none;}",
+      // The action log is a fixed sheet of paper; only its rows scroll.
+      ".rf-backdrop .rf-log{position:relative;background:linear-gradient(180deg,#f1e9d8,#ece4d3);",
+      "  border:1.5px solid #1a1714;border-radius:0;box-shadow:3px 3px 0 rgba(0,0,0,.5);",
+      "  height:146px;display:flex;flex-direction:column;overflow:hidden;}",
+      ".rf-backdrop .rf-log::after{content:'';position:absolute;top:0;right:0;bottom:0;left:0;",
+      "  pointer-events:none;background-image:var(--grain);opacity:.05;mix-blend-mode:multiply;}",
+      ".rf-backdrop .rf-log-head{padding:4px 8px;background:linear-gradient(100deg,rgba(163,32,28,.07),rgba(163,32,28,0));",
+      "  border-bottom:1px solid #1a1714;font-family:'Archivo',sans-serif;font-weight:800;",
+      "  font-size:9px;letter-spacing:.16em;color:#1a1714;}",
+      ".rf-backdrop .rf-log-head span:last-child{font-family:'Courier Prime',monospace;",
+      "  font-weight:700;font-size:8.5px;letter-spacing:.1em;color:#7a7062;}",
+      ".rf-backdrop .rf-log .rf-rows{flex:1 1 auto;min-height:0;max-height:none;overflow:auto;",
+      "  scrollbar-width:thin;scrollbar-color:#b7a98c transparent;font-size:10.5px;}",
+      ".rf-backdrop .rf-log .rf-rows li{grid-template-columns:11px minmax(0,1fr) auto;gap:6px;",
+      "  padding:3px 8px 3px 6px;color:#1a1714;border-top:0;border-bottom:1px dotted #d5c9b0;",
+      "  font-family:'Courier Prime',monospace;font-weight:400;font-size:10.5px;line-height:1.25;",
+      "  background:none;}",
+      ".rf-backdrop .rf-log .rf-rows li::before{content:'';width:11px;height:11px;margin-top:1px;",
+      "  border:1.2px solid #1a1714;border-radius:50%;background:",
+      "    linear-gradient(#1a1714,#1a1714) center/5px 1.2px no-repeat,",
+      "    linear-gradient(#1a1714,#1a1714) center/1.2px 5px no-repeat;}",
+      ".rf-backdrop .rf-log .rf-rows li.is-you span,",
+      ".rf-backdrop .rf-log .rf-rows li.is-them span{color:#1a1714;}",
+      ".rf-backdrop .rf-log .rf-rows li.is-miss{color:#5d564b;}",
+      ".rf-backdrop .rf-log .rf-rows li.is-miss span{color:#5d564b;font-style:normal;font-weight:400;}",
+      ".rf-backdrop .rf-log .rf-rows li.is-miss::before{border-color:#8d8474;background:",
+      "    linear-gradient(#8d8474,#8d8474) center/5px 1.2px no-repeat,",
+      "    linear-gradient(#8d8474,#8d8474) center/1.2px 5px no-repeat;}",
+      ".rf-backdrop .rf-log .rf-rows li.is-crit{background:rgba(163,32,28,.06);",
+      "  box-shadow:inset 2px 0 0 #a3201c;}",
+      ".rf-backdrop .rf-log .rf-rows li.is-crit span{color:#1a1714;font-weight:400;}",
+      ".rf-backdrop .rf-log .rf-rows li.is-crit::before{border-color:#a3201c;background:",
+      "    linear-gradient(#a3201c,#a3201c) center/5px 1.2px no-repeat,",
+      "    linear-gradient(#a3201c,#a3201c) center/1.2px 5px no-repeat;}",
+      ".rf-backdrop .rf-log .rf-rows li.is-crit .rf-tagword{font-family:'Archivo',sans-serif;",
+      "  font-weight:800;font-size:7.5px;line-height:1;letter-spacing:.14em;color:#f7eedb;",
+      "  background:#a3201c;padding:2px 3px;margin-left:4px;border-radius:0;}",
+
+      ".rf-backdrop .rf-log .rf-rows time{font-family:'Courier Prime',monospace;font-weight:400;",
+      "  font-size:9px;letter-spacing:.02em;color:#7a7062;padding-left:8px;",
+      "  border-left:1px solid #d5c9b0;align-self:stretch;text-align:right;}",
+      ".rf-backdrop .rf-log .rf-rows li.rf-empty{font-family:'Courier Prime',monospace;",
+      "  color:#7a7062;}",
+      // The call box is a bare sheet too: the button is ink on paper, not a
+      // coloured slab. The hint and the turn line keep the paper's type.
+      ".rf-backdrop .rf-call{background:none;border:0;border-radius:0;box-shadow:none;",
+      "  padding:0;gap:6px;}",
+      // The card has no sheet of its own on the approved screen, so the control
+      // is the sheet: ink on cream, hard shadow, square corners.
+      ".rf-backdrop .rf-call .btn{background:linear-gradient(180deg,#f1e9d8,#ece4d3);",
+      "  border:1.5px solid #1a1714;border-radius:0;color:#1a1714;",
+      "  box-shadow:3px 3px 0 rgba(0,0,0,.5);font-family:'Archivo',sans-serif;",
+      "  font-weight:800;letter-spacing:.12em;text-transform:uppercase;}",
+      ".rf-backdrop .rf-call .btn:disabled{opacity:.45;}",
+      ".rf-backdrop .rf-call .rf-throw{background:linear-gradient(180deg,#f1e9d8,#ece4d3);",
+      "  border:1.5px solid #7a7062;color:#7a7062;box-shadow:none;}",
+      // Issue #31: the ACTION panel carries two controls side by side, the way
+      // the prototype draws it, instead of one full-width button.
+      ".rf-backdrop .rf-costline{margin:0;font-family:'Courier Prime',monospace;font-size:9px;",
+      "  letter-spacing:.04em;color:#7a7062;}",
+      // Issue #44: the panel is bare on the dark backdrop, so the ink the
+      // figures were written in (#1a1714) was black on black and the line read
+      // "Energy ... 10 a swing". Paper for the figures, the dim grey for the
+      // rest of the line.
+      ".rf-backdrop .rf-costline b{font-weight:700;color:#f1e9d8;}",
+      ".rf-backdrop .rf-call-row{display:flex;align-items:stretch;gap:6px;}",
+      ".rf-backdrop .rf-call-row .btn{width:auto;}",
+      ".rf-backdrop .rf-call-row .btn-primary{flex:1 1 auto;}",
+      ".rf-backdrop .rf-call-row .rf-flee{flex:0 0 auto;padding-left:10px;padding-right:10px;}",
+      ".rf-backdrop .rf-call-row .rf-flee:disabled{opacity:.45;}",
+      // Issue #31: the approved end state is a strip at the foot of the page -
+      // WON! in red, the figures on one line, FIGHT AGAIN - with the log still
+      // readable above it, not a card over the whole screen.
+      // Issue #43: at 390 the strip landed at y932 to y989 in an 844 screen and
+      // the page's scroller is the backdrop, so the foot of it sat out of reach.
+      // Held to the foot of the scrollport it is on screen with no scroll at all:
+      // measured 787 to 844 at 390x844, with the log still readable above it.
+      ".rf-backdrop .rf-result{position:sticky;bottom:0;z-index:4;display:block;padding:0;background:none;}",
+      ".rf-backdrop .rf-outcome{width:auto;max-width:none;margin:0;padding:5px 8px;",
+      "  border:1.5px solid #1a1714;border-radius:0;background:linear-gradient(180deg,#f1e9d8,#ece4d3);",
+      "  box-shadow:3px 3px 0 rgba(0,0,0,.5);text-align:left;display:flex;align-items:center;gap:8px;}",
+      ".rf-backdrop .rf-outcome.is-bad{border-color:#1a1714;}",
+      ".rf-backdrop .rf-outcome strong{display:inline-block;margin:0;font-family:'Archivo',sans-serif;",
+      "  font-weight:800;font-size:10px;letter-spacing:.14em;color:#a3201c;}",
+      ".rf-backdrop .rf-outcome.is-bad strong{color:#7a7062;}",
+      ".rf-backdrop .rf-strip-line{font-family:'Courier Prime',monospace;font-weight:400;font-size:10px;",
+      "  color:#1a1714;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}",
+      ".rf-backdrop .rf-strip-acts{display:flex;gap:6px;margin-left:auto;flex:0 0 auto;}",
+      ".rf-backdrop .rf-strip-acts .btn{width:auto;padding:3px 7px;border:1.5px solid #1a1714;",
+      "  border-radius:0;background:none;box-shadow:none;color:#1a1714;font-family:'Archivo',sans-serif;",
+      "  font-weight:800;font-size:9px;letter-spacing:.1em;text-transform:uppercase;}",
+      // Issue #44: once the strip is up the fight is over, so the call panel
+      // under it is a dead control that only squeezed the energy line against
+      // the strip at the foot of a phone. The strip carries Close, so the panel
+      // goes.
+      ".rf-backdrop .rf-shell.is-over .rf-call{display:none;}",
+      // Issue #28: the approved sheet ends the log with the entry rows. The line
+      // stays in the DOM, where the tests and the screen reader read it, but it
+      // is not printed on the paper.
+      ".rf-backdrop .rf-turn{display:none;}",
+      ".rf-backdrop .rf-hint{display:none;}",
+      ".rf-backdrop .rf-reason{background:rgba(163,32,28,.07);border:1px solid rgba(163,32,28,.5);",
+      "  border-radius:0;color:#7a2020;font-family:'Courier Prime',monospace;}",
+      // Nothing in the prototype: the five stat cells, their note and the crit
+      // strip are not on the approved sheet, so the sheet does not carry them.
+      ".rf-backdrop .rf-stats,.rf-backdrop .rf-info,.rf-backdrop .rf-tally{display:none;}",
+      // The CRITICAL stamp is an ink stamp at the foot of the figure, angled,
+      // on a translucent paper wash. #26's readable 12px stays; it is not
+      // scaled down, so the word still reads on a phone.
+      // Issue #31/#39: the stamp sits on the log's top-right corner, 7px in from
+      // the figure box's right edge. It used to be 35px in, which put its left
+      // edge at -26px inside an 84px box with overflow:hidden, so the first 26px
+      // were clipped and it read "TICAL". 7px leaves it 2px inside the box.
+      ".rf-backdrop .rff-stamp{position:absolute;top:auto;left:auto;right:7px;bottom:46px;",
+      "  z-index:3;display:inline-block;padding:2px 3px 3px;text-align:center;",
+      "  font-family:'Archivo',sans-serif;font-weight:800;font-size:11px;line-height:1;",
+      "  letter-spacing:.1em;color:#a3201c;background:rgba(236,228,211,.7);",
+      "  border:2.5px solid #a3201c;border-radius:0;text-shadow:none;",
+      "  transform:rotate(-7deg);animation:rf-slam-club 420ms cubic-bezier(.2,1.5,.5,1) 180ms both;}",
+      "@keyframes rf-slam-club{from{transform:rotate(-7deg) scale(2.1);opacity:0;}",
+      "  to{transform:rotate(-7deg) scale(1);opacity:1;}}",
+      "@media (min-width:900px){",
+      // Issue #39: on a desk the two cards fill the row and the log spans the
+      // page. The 820px cap kept the phone card centred in a wide window (395px
+      // at 1280x720, a 6.8% growth from 390) where the prototype has 617px.
+      // Issue #45: the desk card is the prototype's size, 481 tall with a 14px
+      // gutter and 14px of page margin, and the log runs the same width. The
+      // phone layout below 900 is untouched.
+      "  .rf-backdrop .rf-shell{max-width:none;}",
+      "  .rf-backdrop .rf-duel{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;",
+      "    padding:14px;grid-auto-rows:minmax(481px,auto);align-content:start;}",
+      "  .rf-backdrop .rf-shell .rf-duel{min-height:509px;}",
+      "  .rf-backdrop .rf-shell .rf-foot{padding:0 14px 14px;}",
+      "  .rf-backdrop .rf-vsbar{display:none;}",
+      "}",
+      // A taller desk has room to grow the pair past the 481 floor, the way it
+      // did before, so the cards still fill the page instead of leaving a gap.
+      "@media (min-height:861px) and (min-width:900px){",
+      "  .rf-backdrop .rf-duel{align-content:stretch;}",
+      "}",
+      "@media (min-width:1280px){",
+      "  .rf-backdrop .rf-log{height:196px;}",
+      "  .rf-backdrop .rf-namebar strong{font-size:13px;}",
+      "  .rf-backdrop .rf-vitals b{font-size:11px;}",
+      "  .rf-backdrop .rf-track{width:96px;height:8px;}",
+      "  .rf-backdrop .rf-wlabel{width:52px;font-size:8px;}",
+      "  .rf-backdrop .rf-log .rf-rows li{font-size:11.5px;}",
+      "}",
+      // A phone keeps the same one-row bar, the same 84px figure and the same
+      // six-slot strip; it does not restack the kit or shrink the art.
+      "@media (max-width:1023px){",
+      "  .rf-backdrop .rf-shell .rf-head{display:flex;grid-template-areas:none;",
+      "    height:38px;padding:0 8px;gap:8px;}",
+      "  .rf-backdrop .rf-body .rf-board{grid-template-columns:84px minmax(0,1fr);",
+      "    padding:6px;gap:6px;}",
+      // Issue #28: a stacked pair on a phone is two sheets of their own height
+      // on a desk that scrolls, not two halves of one screen, so the second
+      // sheet and its six-slot strip cannot be clipped by the first.
+      // Issue #39: the page itself is the scroller on a phone. The shell used to
+      // be a 100dvh column whose duel scrolled inside a 229px window, which put
+      // the log over the target card's kit strip (log y617, strip y658 to y692):
+      // the strip was behind the paper and needed a scroll to be seen at all.
+      // Laid out in flow, the log starts below the target card.
+      "  .rf-backdrop .rf-shell{height:auto;min-height:100dvh;}",
+      "  .rf-backdrop .rf-shell .rf-duel{flex:0 0 auto;overflow:visible;}",
+      // The page is the scroller, so the strip it reserves for a classic
+      // scrollbar would take ten pixels off the card (370 -> 360). A phone's own
+      // scrolling leaves no strip at all, so the sheet keeps the width it had.
+      "  .rf-backdrop{scrollbar-width:none;}",
+      "  .rf-backdrop::-webkit-scrollbar{display:none;}",
+      "  .rf-backdrop .rf-duel{grid-auto-rows:min-content;align-content:start;}",
+      "  .rf-backdrop .rf-board > .rf-figbox{min-height:0;}",
+      "  .rf-backdrop .rf-armour-set.rf-kit{grid-template-columns:repeat(6,minmax(0,1fr));}",
+      "}",
+      "@media (max-height:860px) and (min-width:900px){",
+      "  .rf-backdrop .rf-body .rf-board{grid-template-columns:84px minmax(0,1fr);}",
+      "  .rf-backdrop .rf-board > .rf-figbox{min-height:0;}",
+      // Issue #45: the 481 card and the action row must share one 720 screen,
+      // so the log gives back the height the card takes.
+      // Issue #45 (second round): the owner wants four log lines back, about
+      // 130px. The card stays 481, so the space comes from around the log: the
+      // action panel puts the energy line beside its two buttons, and the page
+      // margin above and below the pair comes in from 14 to 6.
+      "  .rf-backdrop .rf-log{height:130px;}",
+      "  .rf-backdrop .rf-duel{padding:6px 14px;}",
+      "  .rf-backdrop .rf-shell .rf-duel{min-height:493px;}",
+      "  .rf-backdrop .rf-shell .rf-foot{padding:0 14px 8px;}",
+      "  .rf-backdrop .rf-call{flex-direction:row;align-items:center;gap:8px;}",
+      "  .rf-backdrop .rf-costline{order:-1;margin-right:auto;}",
+      // The result strip carries a 44px tap target, which is a phone's size.
+      // On a desk the smaller button keeps the taller log and the strip on the
+      // same 720 screen without a scroll.
+      "  .rf-backdrop .rf-strip-acts .btn{min-height:30px;}",
+      "}",
     ].join("\n");
     document.head.appendChild(s);
   }
@@ -10907,18 +10996,27 @@
   /* Torn's strip: four boxes, one under the other, each a label plate over a
      silhouette over the name. Empty boxes stay visible - a bare lane is
      information, and "Unknown" told the player nothing. */
-  function gearBox(b) {
-    var cls = "rf-gearbox" + (b.filled ? "" : " is-empty") + (b.hand ? " is-hand" : "") +
+  /* Issue #21: a weapon row, not a box. The label sits small over the name, the
+     name takes the full ink and never truncates, and the weapon's own art is a
+     large faded picture anchored to the right edge of the row. No damage numbers
+     on the row: the log and the tally carry the numbers. */
+  function gearBox(b, who) {
+    var cls = "rf-gearbox rf-wrow" + (b.filled ? "" : " is-empty") + (b.hand ? " is-hand" : "") +
       (b.compact ? " is-compact" : "") + (b.kind ? " is-" + b.kind : "");
-    // A premium piece is drawn as the thing itself, tinted by its tier; a shop
-    // weapon keeps the game's icon language, because it has no portrait.
-    return '<div class="' + cls + '" data-lane="' + esc(b.slot) + '"' +
+    // Issue #26: your four rows are buttons, not divs with a click listener, so
+    // focus, Enter and Space are the platform's rather than something bolted on.
+    // The target's rows stay read-only text. A row swings only while it is live,
+    // which is what the disabled state carries.
+    var mine = who === "me", tag = mine ? "button" : "div";
+    return "<" + tag + ' class="' + cls + '" data-lane="' + esc(b.slot) + '"' +
+      (mine ? ' type="button" disabled' : "") +
       (b.color ? ' style="--gc:' + b.color + '"' : "") + ">" +
-      '<span class="rf-gearbox-label">' + esc(b.label) + "</span>" +
-      '<span class="rf-gearbox-art">' + (b.art || glyph(b.icon)) + "</span>" +
-      '<span class="rf-gearbox-foot"><span class="rf-gearbox-name">' + esc(b.name) + "</span>" +
-        (b.note ? '<span class="rf-gearbox-note">' + esc(b.note) + "</span>" : "") + "</span>" +
-      (b.extra ? '<span class="rf-gearbox-with">' + esc(b.extra) + "</span>" : "") + "</div>";
+      '<span class="rf-gearbox-art rf-wart">' + (b.art || glyph(b.icon)) + "</span>" +
+      '<span class="rf-wbody">' +
+        '<span class="rf-gearbox-label rf-wlabel">' + esc(String(b.label || "").toUpperCase() === "TEMPORARY" ? "TEMP" : String(b.label || "").toUpperCase()) + "</span>" +
+        '<span class="rf-gearbox-name rf-wname">' + esc(b.name) + "</span>" +
+      "</span>" +
+      "</" + tag + ">";
   }
 
   function glyph(key) {
@@ -10934,13 +11032,39 @@
     return n;
   }
 
+  /* The six slots of the gear strip, in the order a body is dressed: head,
+     suit, chest, hands, legs, feet. A filled slot carries the piece's own
+     picture faded behind its label and name; an empty one stays visible, because
+     a bare slot is information. */
+  var KIT_ORDER = ["helmet", "coat", "chest", "gloves", "trousers", "boots"];
+  var KIT_LABEL = { helmet: "Head", coat: "Suit", chest: "Chest", gloves: "Hands", trousers: "Legs", boots: "Feet" };
+
+  function kitStrip(side) {
+    var slots = (side && side.armourSlots) || [], by = {}, i;
+    for (i = 0; i < slots.length; i++) by[slots[i].slot] = slots[i];
+    var out = [];
+    for (i = 0; i < KIT_ORDER.length; i++) {
+      var key = KIT_ORDER[i];
+      var b = by[key] || (key === "coat" && (by.suit || by.armor)) ||
+        { name: "Empty", art: "", icon: "armory", filled: false };
+      // Issue #28: an empty slot is the label and a dash, which is what the
+      // approved sheet draws; the word "Empty" is not on it.
+      out.push('<div class="rf-kslot' + (b.filled ? "" : " is-empty") + '" data-kit="' + key + '">' +
+        '<span class="rf-kart">' + (b.art || glyph(b.icon)) + "</span>" +
+        '<span class="rf-klabel">' + esc(String(KIT_LABEL[key]).toUpperCase()) + "</span>" +
+        '<span class="rf-kname">' + (b.filled ? esc(b.name || "") : "-") + "</span></div>");
+    }
+    return out.join("");
+  }
+
   function card(side, kind) {
     var banner = preview.blockSide === kind && preview.reason
       ? '<div class="rf-banner">' + esc(preview.reason) + "</div>" : "";
-    var second = kind === "me"
-      ? '<div class="rf-vitals"><span>Energy</span><b>' + num(side.energy) + " / " + num(side.maxEnergy) + "</b></div>"
-      : '<div class="rf-vitals is-spacer" aria-hidden="true">&#160;</div>';
-    var battle = side.stats.strength + side.stats.defense + side.stats.speed + side.stats.dexterity;
+    // Issue #31: the approved card carries neither of these lines. `Battle
+    // stats 40` under the name row and `Energy 100 / 100` under the lanes were
+    // 32px of header the prototype does not have, and that 32px per card is
+    // what pushed the kit strip and the CRITICAL stamp behind the ACTION panel
+    // on a phone.
     return '<article class="rf-side is-' + kind + '">' +
       // The half's own header: who, how strong, and how much life is left under
       // it - the same three things the reference puts on its top line.
@@ -10949,21 +11073,28 @@
         "<strong>" + esc(side.name) + "</strong>" +
         "<em>Lv " + side.level + "</em>" +
         '<div class="rf-vitals" data-rf="hp">' +
+          "<b>" + num(side.hp) + " / " + num(side.maxHp) + "</b>" +
           '<span class="rf-track"><i class="rf-chip" style="width:' +
             width(side.hp / Math.max(1, side.maxHp)) + '"></i><i class="rf-fill" style="width:' +
             width(side.hp / Math.max(1, side.maxHp)) + '"></i></span>' +
-          "<b>" + num(side.hp) + " / " + num(side.maxHp) + "</b>" +
         "</div>" +
-        '<span class="rf-bstats">Battle stats <b>' + num(battle) + "</b></span>" +
       "</div>" + '<div class="rf-alert">' + banner + "</div>" +
       '<div class="rf-body">' +
-        second +
-        '<div class="rf-gear">' + side.slots.map(gearBox).join("") + "</div>" +
-        // The suit is named on the line, and the count beside it is how many of
-        // the six boxes are filled; the boxes themselves are the pieces.
-        '<div class="rf-armour" title="Armour pieces worn"><em>' +
+        // Issue #21: the body on the left, the four weapon rows beside it from
+        // the figure's edge to the card's edge, and the six-slot gear strip
+        // under the pair.
+        '<div class="rf-board">' +
+          '<div class="rf-figbox">' +
+            '<div class="rf-fig" data-fig="' + kind + '" data-side="' + kind + '"></div>' +
+            '<span class="rf-figcap">' + (kind === "me" ? "You" : esc(side.name)) + "</span>" +
+          "</div>" +
+          '<div class="rf-gear">' + side.slots.map(function (b) { return gearBox(b, kind); }).join("") + "</div>" +
+        "</div>" +
+        // The suit count and the strip: six real slots, each with the piece's
+        // own picture faded behind its name.
+        '<div class="rf-armour" title="Armour pieces worn"><span>Gear</span><em>' +
           num(armourWorn(side)) + " / 6</em></div>" +
-        '<div class="rf-armour-set">' + (side.armourSlots || []).map(gearBox).join("") + "</div>" +
+        '<div class="rf-armour-set rf-kit">' + kitStrip(side) + "</div>" +
       "</div>" +
       '<div class="rf-info">' +
         '<div class="rf-stats">' +
@@ -11018,7 +11149,116 @@
     }
   }
 
+  /* Issue #21: the two bodies and the clock. The figure module is the page's
+     own (src/figure.js, shipped as /figure.js); if it is not there the fight
+     still runs and the boxes simply stay paper. */
+  var figs = { me: null, them: null };
+  var clockTimer = null, fightStarted = 0, armFlip = 0, legFlip = 0;
+
+  var ZONE_OF = [
+    [/the head|the throat|the heart/i, "head"],
+    [/the chest/i, "chest"],
+    [/the stomach|the groin/i, "stomach"],
+    [/an arm|a hand/i, "arm"],
+    [/a leg|a foot/i, "leg"]
+  ];
+
+  // Where a logged swing landed, read off the words the engine already prints.
+  // An arm or a leg alternates sides so two hits in a row do not stack on the
+  // same limb.
+  function zoneOf(line) {
+    for (var i = 0; i < ZONE_OF.length; i++) {
+      if (ZONE_OF[i][0].test(line)) {
+        var z = ZONE_OF[i][1];
+        if (z === "arm") { armFlip += 1; return armFlip % 2 ? "armL" : "armR"; }
+        if (z === "leg") { legFlip += 1; return legFlip % 2 ? "legL" : "legR"; }
+        return z;
+      }
+    }
+    return "";
+  }
+
+  function mountFigures() {
+    figs = { me: null, them: null };
+    if (!window.RiftFigure || !shell) return;
+    var sides = ["me", "them"], i;
+    for (i = 0; i < sides.length; i++) {
+      var host = el('.rf-side.is-' + sides[i] + ' [data-fig]', shell);
+      if (host) figs[sides[i]] = window.RiftFigure.create(host, { label: sides[i] === "me" ? "You" : "Target" });
+    }
+  }
+
+  function clockText(ms) {
+    var s = Math.max(0, Math.round(ms / 1000));
+    return Math.floor(s / 60) + ":" + (s % 60 < 10 ? "0" : "") + (s % 60);
+  }
+
+  function setPhase(word) {
+    var box = el('.rf-head [data-rf="phase"]', shell);
+    if (box && word) box.textContent = word;
+  }
+
+  function paintClock() {
+    if (!shell) return;
+    var box = el('.rf-head [data-rf="clock"]', shell);
+    if (box) box.textContent = clockText(fightStarted ? Date.now() - fightStarted : 0);
+    var round = el('.rf-head [data-rf="round"]', shell);
+    if (round && live) round.textContent = "ROUND " + (Math.max(1, live.round) < 10 ? "0" : "") + Math.max(1, live.round);
+  }
+
+  function startClock() {
+    stopClock();
+    fightStarted = Date.now();
+    paintClock();
+    clockTimer = setInterval(paintClock, 500);
+  }
+
+  function stopClock() {
+    if (clockTimer) { clearInterval(clockTimer); clockTimer = null; }
+  }
+
+  /* Issue #33: a crit jolts the cards. Measured on the approved prototype frame
+     by frame at 25fps, both cards and the VS divider move as one block by +2,
+     -1, 0, +1, -2, +2, -2, +2, -1, +1, 0 pixels over eleven 40ms frames - 0.44s
+     - while the header strip and the log panel do not move at all. The same
+     curve lands at the WON moment, so the block is what is translated, and the
+     sheet's own reduced-motion rule is honoured. */
+  var JOLT = [2, -1, 0, 1, -2, 2, -2, 2, -1, 1, 0];
+  var joltTimer = 0;
+  function jolt() {
+    if (!shell) return;
+    if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    var block = el(".rf-duel", shell);
+    if (!block) return;
+    if (joltTimer) { clearInterval(joltTimer); joltTimer = 0; }
+    var i = 0;
+    block.style.transform = "";
+    joltTimer = setInterval(function () {
+      if (!block.isConnected || i >= JOLT.length) {
+        clearInterval(joltTimer); joltTimer = 0;
+        block.style.transform = "";
+        return;
+      }
+      block.style.transform = "translateY(" + JOLT[i] + "px)";
+      i++;
+    }, 40);
+  }
+
+  // One logged swing on the body: the glow, the cross, the damage, and a ring
+  // when it was a critical. A miss lights nothing, it only takes its own row.
+  function hitOn(line) {
+    if (!line || /miss/i.test(line)) return;
+    var m = /for (\d+)/.exec(line);
+    var crit = /critical/i.test(line);
+    var side = /^You /.test(line) ? "them" : "me";
+    var fig = figs[side];
+    if (!fig) return;
+    fig.flash(zoneOf(line) || "chest", { dmg: m ? Number(m[1]) : null, crit: crit });
+    if (crit) jolt();
+  }
+
   function open(id) {
+    openedId = id || "";
     var a = fightApi();
     if (!a || !state()) return false;
     preview = a.preview(id);
@@ -11036,11 +11276,14 @@
       // A page bar, not a dialog title: back arrow, whose fight this is, the
       // odds, the clock and what the attack costs.
       '<header class="rf-head">' +
+        // Issue #21: the bar carries the city mark, what round this is and what
+        // it is doing, and a clock that runs for as long as the fight does.
+        '<div class="rf-brand"><span class="rf-mark">/</span><span class="rf-word">RIFT CITY</span></div>' +
+        '<div class="rf-round"><b data-rf="round">ROUND 01</b><span data-rf="phase">READY</span></div>' +
         '<button class="rf-x" type="button" data-rf="close" aria-label="Back to the street">\u2190</button>' +
-        // The bar says whose fight this is and nothing else: the defender's
-        // name, with no eyebrow over it to read first.
         '<div class="rf-title"><h2 id="rf-title">' + esc(preview.them.name) + "</h2></div>" +
         '<div class="rf-grow"></div>' +
+        '<div class="rf-clock"><b data-rf="clock">0:00</b><span>clock</span></div>' +
         '<div class="rf-mid"><span class="rf-vs">VS</span>' +
           '<div class="rf-odds"><b>' + preview.odds + "%</b><span>odds</span></div>" +
         "</div>" +
@@ -11049,6 +11292,9 @@
       "</header>" +
       '<div class="rf-duel">' +
         card(preview.me, "me") +
+        // Issue #21: a dashed VS between the two halves on a phone, a column
+        // divider on a desktop.
+        '<div class="rf-vsbar"><span>VS</span></div>' +
         card(preview.them, "them") +
       "</div>" +
       '<div class="rf-foot">' +
@@ -11057,8 +11303,23 @@
           '<ol class="rf-rows"><li class="rf-empty">Nothing thrown yet. Press Solo attack.</li></ol>' +
         "</section>" +
         '<section class="rf-call">' +
-          '<button class="btn btn-primary btn-lg btn-full" type="button" data-rf="fight"' +
-            (preview.ready ? "" : " disabled") + ">Solo attack</button>" +
+          '<div class="rf-call-row">' +
+            '<button class="btn btn-primary btn-lg btn-full" type="button" data-rf="fight"' +
+              (preview.ready ? "" : " disabled") + ">Solo attack</button>" +
+            // Issue #31: the second control the prototype puts beside it. It is
+            // live only while the fight is; before that, backing out is the
+            // back arrow's job.
+            '<button class="btn rf-flee" type="button" data-rf="flee" disabled>Flee</button>' +
+          "</div>" +
+          // Issue #31: the card stopped printing the energy line the prototype
+          // does not carry, so what a swing costs and what is left sits here,
+          // on the panel that spends it.
+          '<p class="rf-costline">Energy <b>' + num(preview.me.energy) + " / " + num(preview.me.maxEnergy) +
+            "</b> <span>\u00b7 " + preview.cost + " a swing</span></p>" +
+          // The temp row is not tappable (issue #21), so the throw lives here.
+          '<button class="btn rf-throw" type="button" data-rf="throw" hidden>Throw ' +
+            esc((preview.me.slots.filter(function (s) { return s.slot === "temp"; })[0] || {}).name || "temp item") +
+          "</button>" +
           '<p class="rf-reason"' + (preview.ready ? " hidden" : "") + ">" + esc(preview.reason) + "</p>" +
           '<p class="rf-turn" hidden></p>' +
           '<p class="rf-hint">Each lane shows what you have equipped in it, and the orange edge marks the one that deals the damage. ' +
@@ -11070,6 +11331,9 @@
     document.body.appendChild(backdrop);
     shell = backdrop.firstChild;
     matchHalves();
+    mountFigures();
+    startClock();
+    setPhase("READY");
     window.addEventListener("resize", matchHalves);
     backdrop.addEventListener("click", onClick);
     document.addEventListener("keydown", onKey, true);
@@ -11089,11 +11353,16 @@
 
   function close() {
     stopCover();
+    stopClock();
+    if (figs.me) figs.me.destroy();
+    if (figs.them) figs.them.destroy();
+    figs = { me: null, them: null };
     dismissResult();
     if (window.__riftGroup && window.__riftGroup.withdraw) {
       try { window.__riftGroup.withdraw(); } catch (e) {}
     }
     if (timer) { clearTimeout(timer); timer = null; }
+    if (joltTimer) { clearInterval(joltTimer); joltTimer = 0; }
     document.removeEventListener("keydown", onKey, true);
     window.removeEventListener("resize", matchHalves);
     if (backdrop && backdrop.parentNode) backdrop.parentNode.removeChild(backdrop);
@@ -11105,6 +11374,16 @@
     if (groupHolds()) return;
     if (e.key === "Escape" || e.keyCode === 27) {
       if (phase === "live") fleeNow(); else close();
+      return;
+    }
+    // Issue #26: a lane is a real button, so Enter and Space swing the weapon it
+    // holds - a switch mid-fight is possible from the keyboard alone, and the
+    // next log row is what names the weapon that landed.
+    if (e.key === "Enter" || e.key === " " || e.key === "Spacebar" || e.keyCode === 13 || e.keyCode === 32) {
+      var lane = e.target && e.target.closest ? e.target.closest("[data-pick]") : null;
+      if (!lane) return;
+      e.preventDefault();
+      choose(lane.getAttribute("data-pick"));
     }
   }
 
@@ -11116,6 +11395,8 @@
     // A weapon box is a button while it is your turn: clicking it swings it.
     var pick = e.target && e.target.closest ? e.target.closest("[data-pick]") : null;
     if (pick) { choose(pick.getAttribute("data-pick")); return; }
+    var toss = e.target && e.target.closest ? e.target.closest('[data-rf="throw"]') : null;
+    if (toss) { choose("temp"); return; }
     var b = e.target && e.target.closest ? e.target.closest("[data-rf]") : null;
     if (!b) return;
     var what = b.getAttribute("data-rf");
@@ -11125,7 +11406,9 @@
     // must not depend on the phase the last round happened to leave behind.
     if (what === "close" && el(".rf-result", backdrop)) close();
     else if (what === "flee" || what === "close") { if (phase === "live") fleeNow(); else close(); }
-    else if (what === "fight") fight();
+    // Issue #43: the same button starts the fight and, once the fight is live,
+    // swings - so a press on it always moves the fight on.
+    else if (what === "fight") { if (phase === "live") swingNow(); else fight(); }
   }
 
   function say(message) {
@@ -11140,9 +11423,21 @@
     var empty = el(".rf-empty", list);
     if (empty) list.removeChild(empty);
     var li = document.createElement("li");
-    if (tone) li.className = "is-" + tone;
+    var cls = [], crit = /critical/i.test(text), miss = /miss/i.test(text);
+    if (tone) cls.push("is-" + tone);
+    if (crit) cls.push("is-crit");
+    if (miss) cls.push("is-miss");
+    if (cls.length) li.className = cls.join(" ");
     var line = document.createElement("span");
     line.textContent = text;
+    // Issue #28: a crit wears its tag in paper on red. A miss is the dim row
+    // and the grey crosshair with no word on it, which is the approved sheet.
+    if (crit) {
+      var tag = document.createElement("i");
+      tag.className = "rf-tagword";
+      tag.textContent = "CRIT";
+      line.appendChild(tag);
+    }
     var time = document.createElement("time");
     time.textContent = when;
     li.appendChild(line);
@@ -11183,6 +11478,18 @@
       }
       beginLive(res.result);
     });
+  }
+
+  /* Issue #43: one press, one swing. The button swings the first lane that can
+     swing, in the order the card carries them, and says so if none can. */
+  function swingNow() {
+    if (groupHolds()) return;
+    if (running || phase !== "live" || !live) return;
+    var lanes = live.lanes || [], i;
+    for (i = 0; i < lanes.length; i++) {
+      if (lanes[i].ready && lanes[i].lane !== "temp") { choose(lanes[i].lane); return; }
+    }
+    say("No weapon is ready to swing. Flee or wait out the smoke.");
   }
 
   var coverUntil = 0, coverTimer = null;
@@ -11250,12 +11557,18 @@
   function beginLive(view) {
     if (!view) { running = false; return; }
     phase = "live";
-    var btn = el(".rf-call .btn", shell);
-    if (btn) {
-      btn.disabled = false;
-      btn.textContent = "Flee";
-      btn.setAttribute("data-rf", "flee");
-    }
+    setPhase("ATTACKING");
+    // Issue #31: the two controls keep their own jobs now. The primary stops
+    // being a fight once the fight is running, and the Flee beside it wakes up.
+    // Issue #43: the start button kept the label fight() put on it, so it read
+    // "Stepping up..." for the whole fight and that read as a stuck control.
+    // It is the fight's own control now: markLanes writes the label, and the
+    // click is routed by the phase - ready starts the fight, live swings the
+    // first ready lane.
+    var btn = el('.rf-call [data-rf="fight"]', shell);
+    if (btn) btn.disabled = true;
+    var out = el('.rf-call [data-rf="flee"]', shell);
+    if (out) out.disabled = false;
     var hint = el(".rf-hint", shell);
     if (hint) {
       hint.textContent = "Your turn: click a weapon box to swing it, and the target answers every swing. " +
@@ -11267,6 +11580,11 @@
     if (window.__riftGroup) window.__riftGroup.offer(rivalId, function () { return live; });
   }
 
+  /* Issue #26/#21: this is the mid-fight weapon switch. Clicking a lane sets
+     that lane as this swing's weapon; the engine resolves the swing at once and
+     every row it writes names the weapon that landed the strike, for both
+     sides, so a switch is visible in the log as the next row carrying the new
+     name. There is no "equip for next turn" step here: a lane is the swing. */
   function choose(lane) {
     if (groupHolds()) return;
     if (running || phase !== "live" || !lane) return;
@@ -11310,21 +11628,35 @@
     if (!shell) return;
     var ready = {}, lanes = (view && view.lanes) || [], i;
     for (i = 0; i < lanes.length; i++) if (lanes[i].ready) ready[lanes[i].lane] = true;
+    var toss = el('.rf-call [data-rf="throw"]', shell);
+    if (toss) toss.hidden = !(phase === "live" && ready.temp);
+    // Issue #43: the button at the head of the panel says what it will do. It
+    // swings the first ready lane while the fight is live and it is your turn,
+    // and it says "Stepping up..." only while a request is in the air.
+    var main = el('.rf-call [data-rf="fight"]', shell);
+    if (main && phase === "live") {
+      var swingLane = null, j;
+      for (j = 0; j < lanes.length; j++) {
+        if (lanes[j].ready && lanes[j].lane !== "temp") { swingLane = lanes[j].lane; break; }
+      }
+      main.disabled = !(!running && swingLane);
+      main.textContent = (!running && swingLane) ? "Solo attack" : "Stepping up\u2026";
+    }
     var boxes = shell.querySelectorAll(".rf-side.is-me .rf-gear > .rf-gearbox");
     for (i = 0; i < boxes.length; i++) {
       var box = boxes[i], lane = box.getAttribute("data-lane");
-      var on = phase === "live" && !!ready[lane];
+      // Issue #21: the temp row is not a weapon you can equip, so it is not
+      // tappable. The throw gets its own button in the call box instead.
+      var on = phase === "live" && !!ready[lane] && lane !== "temp";
+      // A button is focusable and keys itself only while it can swing.
+      if (box.tagName === "BUTTON") box.disabled = !on;
       if (on) {
         box.classList.add("is-live");
         box.setAttribute("data-pick", lane);
-        box.setAttribute("role", "button");
-        box.setAttribute("tabindex", "0");
-        box.setAttribute("title", "Swing the " + (lane === "temp" ? "temp item" : "weapon in this lane"));
+        box.setAttribute("title", "Swing the weapon in this lane");
       } else {
         box.classList.remove("is-live");
         box.removeAttribute("data-pick");
-        box.removeAttribute("role");
-        box.removeAttribute("tabindex");
         box.removeAttribute("title");
       }
     }
@@ -11355,6 +11687,19 @@
     if (chip && fill && fill.style.width && fill.style.width !== next) chip.style.width = fill.style.width;
     if (fill) fill.style.width = next;
     if (figure) figure.textContent = num(capped) + " / " + num(max);
+    // A bar that turns red under a third is the only warning the panel gives.
+    if (box.classList) box.classList.toggle("is-low", capped / Math.max(1, max) <= 0.34);
+  }
+
+  // Issue #39: the prototype lands a strike about every 1.1s (nine of them, from
+  // 1200ms to 10300ms), so a row is a second of reading and not a tenth of one.
+  // The harness plays the same rows compressed through window.__riftRowMs: it
+  // waits on the rows arriving, never on the clock, so the speed it plays at
+  // cannot change what it checks. The shipped value is the prototype's.
+  var ROW_MS = 1100;
+  function rowGap() {
+    var fast = Number(window.__riftRowMs);
+    return fast > 0 ? fast : ROW_MS;
   }
 
   function playLines(lines, trace, view, done) {
@@ -11370,7 +11715,8 @@
         life("them", at.them, view.theirMaxHp);
       }
       row(list, line, ((Date.now() - startedAt) / 1000).toFixed(1) + "s", /^You /.test(line) ? "you" : "them");
-      timer = setTimeout(step, 90);
+      hitOn(line);
+      timer = setTimeout(step, rowGap());
     })();
   }
 
@@ -11479,7 +11825,10 @@
   function blankTemp(cardEl) {
     var box = cardEl && el('.rf-gear > .rf-gearbox[data-lane="temp"]', cardEl);
     if (!box || box.classList.contains("is-empty")) return;
-    box.className = "rf-gearbox is-empty";
+    // Issue #26: the row keeps its furniture when it empties; it is a button on
+    // your side, so it is disabled rather than left focusable with no weapon.
+    box.className = "rf-gearbox rf-wrow is-empty";
+    if (box.tagName === "BUTTON") box.disabled = true;
     box.removeAttribute("data-pick");
     box.removeAttribute("role");
     box.removeAttribute("tabindex");
@@ -11496,8 +11845,21 @@
   }
 
   /* The bars land on the totals the round ended with, whatever the log skipped. */
+  // Issue #46: the call panel printed the energy the fight opened with, so the
+  // line disagreed with the header after the first swing. It is painted from
+  // the player's own figure every time the view lands.
+  function paintEnergy() {
+    var b = el(".rf-costline b", shell);
+    if (!b) return;
+    var r = window.__rift, s = r && r.state;
+    if (!s || !s.player) return;
+    var max = preview && preview.me ? preview.me.maxEnergy : 0;
+    b.textContent = num(Math.max(0, Math.round(s.player.energy))) + " / " + num(max);
+  }
+
   function settleView(view) {
     live = view;
+    paintEnergy();
     life("me", view.hp, view.maxHp);
     life("them", view.theirHp, view.theirMaxHp);
     paintTally(view);
@@ -11520,14 +11882,16 @@
   function applyView(view) {
     if (groupHolds()) { running = false; return; }
     if (!view) { running = false; return; }
+    // Issue #43: running is cleared before the view lands, so the button that
+    // markLanes writes is live on the turn it belongs to, not one turn late.
     if (!view.lines || !view.lines.length) {
-      settleView(view);
       running = false;
+      settleView(view);
       return;
     }
     playLines(view.lines, view.trace, view, function () {
-      settleView(view);
       running = false;
+      settleView(view);
     });
   }
 
@@ -11535,35 +11899,47 @@
     running = false;
     timer = null;
     stopCover();
+    stopClock();
+    setPhase(result && result.win ? "WON" : result && (result.fled || result.escaped) ? "AWAY" : "LOST");
     var btn = el(".rf-call .btn", shell);
     if (btn) {
       btn.disabled = false;
       btn.textContent = "Close";
       btn.setAttribute("data-rf", "close");
     }
+    var out = el('.rf-call [data-rf="flee"]', shell);
+    if (out) out.disabled = true;
     if (!result) return;
     var call = el(".rf-call", shell);
-    var facts = [["Energy", "-" + preview.cost]];
-    if (result.cash) facts.push(["Mugged", money(result.cash)]);
-    if (result.mugged) facts.push(["Dropped", money(result.mugged)]);
-    if (result.xp) facts.push(["XP", "+" + num(result.xp)]);
-    if (result.respect) facts.push(["Respect", "+" + num(result.respect)]);
-    if (result.item) facts.push(["Loot", fightApi().itemName(result.item)]);
-    if (result.hospitalMs) facts.push(["Hospital", window.__rift.when(result.hospitalMs)]);
+    // Issue #31: the strip prints one line, the way the prototype's does -
+    // `196 | REP +3` - instead of a label/value list.
+    var line = [];
+    if (result.cash) line.push(money(result.cash));
+    if (result.mugged) line.push("-" + money(result.mugged));
+    if (result.respect) line.push("REP +" + num(result.respect));
+    if (result.xp) line.push("XP +" + num(result.xp));
+    if (result.item) line.push(fightApi().itemName(result.item));
+    if (result.hospitalMs) line.push(window.__rift.when(result.hospitalMs));
+    line.push("Energy -" + preview.cost);
     // One card at a time: a second settle of a fight that is already over
     // repaints the card it has instead of stacking another on top of it.
     dismissResult();
-    var shellPage = el(".rf-shell", backdrop) || backdrop;
+    var shellPage = el(".rf-foot", backdrop) || el(".rf-shell", backdrop) || backdrop;
     var wrap = document.createElement("div");
     wrap.className = "rf-result";
     var box = document.createElement("div");
     box.className = "rf-outcome" + (result.win || result.fled || result.escaped ? "" : " is-bad");
-    box.innerHTML = "<strong>" + (result.win ? "You won" : result.fled ? "Escaped" : result.escaped ? "Got away" :
-      "You lost") + "</strong><dl>" +
-      facts.map(function (f) {
-        return "<dt>" + esc(f[0]) + "</dt><dd>" + esc(f[1]) + "</dd>";
-      }).join("") + "</dl>" +
-      '<button class="btn btn-primary btn-lg btn-full" type="button" data-rf="close">Continue</button>';
+    // Issue #45: the strip carries one button, Close. The owner cut FIGHT
+    // AGAIN: a second fight is started from the target row again, so the only
+    // way out of a finished fight is the one that shuts the screen and leaves
+    // the player on the page they found the target on.
+    box.innerHTML = '<strong class="rf-verdict">' +
+      (result.win ? "WON!" : result.fled ? "ESCAPED" : result.escaped ? "GOT AWAY" : "LOST") +
+      "</strong>" +
+      '<span class="rf-strip-line">' + esc(line.join(" | ")) + "</span>" +
+      '<span class="rf-strip-acts">' +
+        '<button class="btn" type="button" data-rf="close">Close</button>' +
+      "</span>";
     wrap.appendChild(box);
     // The card owns its own exit. Dismissal used to hang on the single
     // delegated handler on the backdrop, which reads the fight's transient
@@ -11579,6 +11955,25 @@
       close();
     }, true);
     shellPage.appendChild(wrap);
+    // Issue #44: the call panel is dead once the strip is up, and it is what
+    // pushed the energy line against the strip at the foot of a phone.
+    // Issue #45: it goes before the WON stamp is placed, because hiding it
+    // lifts the strip by its own height and the stamp would land on top of it.
+    if (shell) shell.classList.add("is-over");
+    // Issue #34: a won fight slams WON into the verdict's own slot, because a
+    // stamp at the screen's centre would paint under the result or stack a
+    // second WON on top of the first.
+    if (result.win) {
+      var shown = box.querySelector(".rf-verdict");
+      if (shown && window.__rift && window.__rift.slamWord) {
+        // Issue #45: the stamp sat over the result strip and covered its
+        // figures. It lands centred above the strip now, clear of its top
+        // edge, and the strip's own WON! stays hidden under it.
+        window.__rift.slamWord("WON", "win", shown, "above");
+      }
+    }
+    // Issue #33: the same eleven-frame jolt lands at the WON moment.
+    jolt();
     // What the fight was worth, on the bars at the foot of each half.
     var won = el('.rf-side.is-me [data-rf="won"]', shell);
     if (won) won.textContent = money(result.cash || 0);
@@ -11716,6 +12111,9 @@
     var list = document.getElementById("rift-ward-list");
     if (!list) return;
     var rows = patients(), html = "", cd = cooldown(), i, mine = myStay();
+    // Issue #46: a player in a bed cannot work the ward, so their own stay
+    // shuts every Revive button instead of letting the press bounce.
+    var locked = mine > 0;
     var box = panel();
     if (box) box.style.display = rows.length || mine ? "" : "none";
     if (mine) {
@@ -11733,9 +12131,11 @@
         ' <span class="small muted">Level ' + esc(rows[i].level) + '</span></div>' +
         '<div class="row-meta"><span>Out in ' + esc(span(rows[i].left)) + '</span></div>' +
         '</div><div class="row-side">' +
-        (cd > 0
-          ? '<button class="btn btn-primary btn-sm" type="button" disabled>Cooling ' + esc(clock(cd)) + '</button>'
-          : '<button class="btn btn-primary btn-sm" type="button" data-revive="' + esc(rows[i].id) + '">Revive</button>') +
+        (locked
+          ? '<button class="btn btn-primary btn-sm" type="button" disabled title="You are in hospital.">Revive</button>'
+          : cd > 0
+            ? '<button class="btn btn-primary btn-sm" type="button" disabled>Cooling ' + esc(clock(cd)) + '</button>'
+            : '<button class="btn btn-primary btn-sm" type="button" data-revive="' + esc(rows[i].id) + '">Revive</button>') +
         '</div></div>';
     }
     list.innerHTML = html;
@@ -12207,12 +12607,7 @@
 
   function cap() {
     var r = window.__rift;
-    if (r && r.upgrades && typeof r.upgrades.ceiling === "function") return Math.round(r.upgrades.ceiling());
-    var s = r && r.state;
-    if (s && s.player) {
-      var suites = (s.player.upgrades && s.player.upgrades.suite) || 0;
-      return 10000 + suites * 1000;
-    }
+    if (r && r.happiness && typeof r.happiness.base === "function") return Math.round(r.happiness.base());
     return null;
   }
 
@@ -12231,7 +12626,9 @@
       el.style.display = "none";
       var note = document.createElement("span");
       note.className = "rift-comfort";
-      note.textContent = "Comfort " + t.replace(/^Happiness\s+/, "") + " · happiness cap " + ceiling;
+      // Issue #46: each listing shows its own comfort and nothing else; the
+      // one cap is printed once, on the band above the list.
+      note.textContent = "Comfort " + t.replace(/^Happiness\s+/, "");
       if (el.parentNode) el.parentNode.insertBefore(note, el.nextSibling);
     }
   }
@@ -12291,993 +12688,6 @@
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
   else boot();
 })();
-/* === Industry ===
-   Eleven sectors, from a food cart on the dock road to a launch yard, each one
-   a company you can found once you have the level and the money.
-
-   The page owns one DOM tree for the whole session. The header and its
-   countdown are built once and only their text is written; the body is redrawn
-   only when a figure it draws changes. Nothing here rebuilds the page on a
-   timer. Actions go through /api/action like everything else, and the page
-   mounts into the slot the app renders for the industry route. */
-(function () {
-  var tab = "mine";
-  var panel = null;
-  var homeMark = "";
-  var newsHomeMark = "";
-  var clockMark = "";
-  var sumMark = "";
-  var tabsMark = "";
-  var newsMark = "";
-
-  function st() { return window.__rift && window.__rift.state; }
-  function api() { return (window.__rift && window.__rift.industry) || null; }
-
-  function money(n) { return "$" + Math.round(n || 0).toLocaleString("en-US"); }
-  function num(n) { return Math.round(n || 0).toLocaleString("en-US"); }
-  function short(n) {
-    var a = Math.abs(n || 0);
-    if (a >= 1e9) return "$" + (n / 1e9).toFixed(2) + "b";
-    if (a >= 1e6) return "$" + (n / 1e6).toFixed(2) + "m";
-    if (a >= 10000) return "$" + Math.round(n / 1000) + "k";
-    return money(n);
-  }
-  function signed(n) { return (n > 0 ? "+" : n < 0 ? "-" : "") + money(Math.abs(n || 0)); }
-  function esc(v) {
-    return String(v == null ? "" : v).replace(/[&<>"]/g, function (c) {
-      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c];
-    });
-  }
-
-  function companies() {
-    var s = st();
-    return (s && s.industry && s.industry.companies) || [];
-  }
-  function running() {
-    var list = companies(), out = [];
-    for (var i = 0; i < list.length; i++) if (list[i].status === "running") out.push(list[i]);
-    return out;
-  }
-  function nextIn(c) {
-    var A = api();
-    if (!A || !c) return 0;
-    return Math.max(0, c.lastDay + A.dayMs - Date.now());
-  }
-  function until(ms) {
-    var mins = Math.max(0, Math.ceil((ms || 0) / 60000));
-    if (mins < 1) return "under a minute";
-    var h = Math.floor(mins / 60), m = mins % 60;
-    if (h && m) return h + "h " + m + "m";
-    if (h) return h + "h";
-    return m + "m";
-  }
-
-  /* ------------------------------------------------------------ styles */
-  function css() {
-    if (document.getElementById("rift-industry-style")) return;
-    var s = document.createElement("style");
-    s.id = "rift-industry-style";
-    s.textContent = [
-      "#rift-industry{display:block;}",
-      "#rift-industry .rift-tabs{display:flex;gap:6px;margin-bottom:12px;flex-wrap:nowrap;}",
-      "#rift-industry .rift-tabs .btn{flex:1 1 0;min-width:0;padding-left:4px;padding-right:4px;",
-      "  font-size:11.5px;letter-spacing:.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;",
-      "  background:var(--tabs-bg,#160e1f);border:1px solid var(--line-soft,#1e1a35);color:var(--tabs-ink,#a293b4);border-radius:0;}",
-      "#rift-industry .rift-tabs .btn:hover{color:var(--tabs-hover,#fff);border-color:var(--tabs-hover-edge,#3c2e4d);}",
-      "#rift-industry .btn.is-on{background:var(--tabs-on-bg,linear-gradient(180deg,rgba(255,107,44,.9),rgba(214,78,22,.9)));border-color:var(--tabs-on-edge,var(--stamp));color:var(--tabs-on-ink,#fff);}",
-      "#rift-industry .rift-sum{display:flex;gap:16px;flex-wrap:wrap;padding:10px 12px;margin-bottom:12px;",
-      "  border:1px solid var(--line-soft);border-radius:0;background:#f7f0e0;}",
-      "#rift-industry .rift-sum strong{display:block;font-family:var(--font-form);font-size:20px;color:var(--ink);}",
-      "#rift-industry .eyebrow{display:block;font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:var(--ink-dim);}",
-      "#rift-industry .rift-msg{display:none;margin:0 0 10px;padding:8px 10px;border-radius:0;font-size:12.5px;",
-      "  border:1px solid rgba(44,74,55,.45);background:rgba(44,74,55,.1);color:var(--ledger);}",
-      "#rift-industry .rift-msg.is-shown{display:block;}",
-      "#rift-industry .rift-msg.is-bad{background:rgba(163,32,28,.1);border-color:rgba(163,32,28,.4);color:var(--stamp);}",
-      "#rift-industry .ind-clock-wrap{text-align:right;flex:0 0 auto;}",
-      "#rift-industry .ind-clock-wrap strong{display:block;font-family:var(--font-form);font-size:18px;color:var(--ink);white-space:nowrap;}",
-      "#rift-industry .ind-card{display:flex;flex-direction:column;gap:10px;padding:12px;margin-bottom:12px;",
-      "  border:1px solid var(--line-soft);border-radius:0;background:#f7f0e0;}",
-      "#rift-industry .ind-top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;}",
-      "#rift-industry .ind-name{font-family:var(--font-form);font-size:19px;font-weight:700;letter-spacing:.01em;",
-      "  display:flex;align-items:center;gap:8px;flex-wrap:wrap;}",
-      "#rift-industry .ind-meta{font-size:11.5px;color:var(--ink-dim);margin-top:2px;}",
-      "#rift-industry .ind-cash{text-align:right;}",
-      "#rift-industry .ind-cash span{display:block;font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-dim);}",
-      "#rift-industry .ind-cash strong{font-family:var(--font-form);font-size:18px;color:var(--ink);}",
-      "#rift-industry .ind-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;}",
-      "#rift-industry .ind-cell{padding:7px 9px;border-radius:0;background:#f2ead8;border:1px solid var(--line-soft);}",
-      "#rift-industry .ind-cell span{display:block;font-size:10.5px;letter-spacing:.07em;text-transform:uppercase;color:var(--ink-dim);}",
-      "#rift-industry .ind-cell strong{font-size:15px;}",
-      "#rift-industry .ind-cell.is-up strong{color:var(--ledger);}",
-      "#rift-industry .ind-cell.is-down strong{color:var(--stamp);}",
-      "#rift-industry .ind-levers{display:flex;gap:10px;flex-wrap:wrap;}",
-      "#rift-industry .ind-lever{flex:1 1 200px;min-width:0;padding:8px 10px;border-radius:0;",
-      "  background:#f2ead8;border:1px solid var(--line-soft);}",
-      "#rift-industry .ind-lever span{display:block;font-size:10.5px;letter-spacing:.07em;text-transform:uppercase;",
-      "  color:var(--ink-dim);margin-bottom:5px;}",
-      "#rift-industry .ind-step{display:flex;align-items:center;gap:8px;}",
-      "#rift-industry .ind-step strong{font-family:var(--font-form);font-size:16px;min-width:64px;text-align:center;}",
-      "#rift-industry .ind-acts{display:flex;gap:8px;flex-wrap:wrap;align-items:center;}",
-      "#rift-industry .ind-note{font-size:11.5px;color:var(--ink-dim);margin:0;line-height:1.45;}",
-      "#rift-industry .ind-chart-card{padding:12px;margin:-4px 0 14px;border-radius:0;",
-      "  border:1px solid var(--line-soft);background:#f2ead8;}",
-      "#rift-industry .ind-chart-head{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-bottom:8px;}",
-      "#rift-industry .ind-chart{display:flex;align-items:flex-end;gap:4px;height:72px;padding-top:4px;}",
-      "#rift-industry .ind-bar-wrap{flex:1 1 0;min-width:0;height:100%;display:flex;align-items:flex-end;justify-content:center;}",
-      "#rift-industry .ind-bar{display:block;width:100%;max-width:26px;border-radius:0;min-height:3px;}",
-      "#rift-industry .ind-bar.is-up{background:linear-gradient(180deg,#8fe0a2,#3d9f5e);}",
-      "#rift-industry .ind-bar.is-down{background:linear-gradient(180deg,var(--stamp),#b34a4a);}",
-      "#rift-industry .ind-chart-axis{display:flex;justify-content:space-between;font-size:11px;color:var(--ink-dim);margin:6px 0 6px;}",
-      "#rift-industry .ind-empty{padding:14px 12px;border-radius:0;border:1px dashed rgba(26,23,20,.35);",
-      "  font-size:12.5px;color:var(--ink);background:#f7f0e0;}",
-      "#rift-industry .ind-sec{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 12px;",
-      "  border:1px solid var(--line-soft);border-radius:0;margin-bottom:8px;background:#f7f0e0;}",
-      "#rift-industry .ind-sec.is-locked{opacity:.7;}",
-      "#rift-industry .ind-sec-main{min-width:0;}",
-      "#rift-industry .ind-sec-name{font-weight:600;font-size:14px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;}",
-      "#rift-industry .ind-sec-sub{font-size:11.5px;color:var(--ink-dim);}",
-      "#rift-industry .ind-sec-meta{font-size:11.5px;color:var(--ink);margin-top:3px;}",
-      "#rift-industry .ind-sec-side{flex:0 0 auto;text-align:right;}",
-      "#rift-industry .ind-desk{display:flex;flex-direction:column;gap:6px;}",
-      "#rift-industry .ind-log{display:flex;justify-content:space-between;gap:10px;padding:7px 10px;",
-      "  border-radius:0;background:#f2ead8;border:1px solid var(--line-soft);font-size:12px;}",
-      "#rift-industry .ind-log span:last-child{color:var(--ink-dim);flex:0 0 auto;}",
-      ".ind-modal{position:fixed;inset:0;z-index:90;display:flex;align-items:center;justify-content:center;padding:16px;",
-      "  background:rgba(10,9,8,.66);}",
-      ".ind-modal-card{width:100%;max-width:420px;max-height:90vh;overflow:auto;padding:16px;border-radius:0;",
-      "  background:var(--paper);border:1px solid var(--ink);box-shadow:0 24px 60px rgba(0,0,0,.55);}",
-      ".ind-modal-title{margin:4px 0 10px;font-family:var(--font-form);font-size:24px;line-height:1.1;}",
-      ".ind-modal-sub{margin:0 0 12px;font-size:12.5px;color:var(--ink);line-height:1.45;}",
-      ".ind-settle{margin-bottom:12px;}",
-      ".ind-settle-top{display:flex;justify-content:space-between;gap:10px;font-size:13px;margin-bottom:8px;}",
-      ".ind-settle-top span{color:var(--ink-dim);flex:0 0 auto;}",
-      ".ind-settle-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:8px;}",
-      ".ind-settle-grid div{padding:8px;border-radius:0;background:#f2ead8;border:1px solid var(--line-soft);}",
-      ".ind-settle-grid span{display:block;font-size:10px;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-dim);}",
-      ".ind-settle-grid strong{font-family:var(--font-form);font-size:17px;}",
-      ".ind-settle-grid .is-up strong{color:var(--ledger);}",
-      ".ind-settle-grid .is-down strong{color:var(--stamp);}",
-      ".ind-modal-acts{display:flex;gap:8px;justify-content:flex-end;margin-top:12px;flex-wrap:wrap;}",
-      ".ind-field{display:block;margin-bottom:12px;}",
-      ".ind-field span{display:block;font-size:10.5px;letter-spacing:.07em;text-transform:uppercase;color:var(--ink-dim);margin-bottom:6px;}",
-      ".ind-field input{width:100%;padding:10px;border-radius:0;background:#fffdf6;",
-      "  border:1px solid var(--ink);color:var(--ink);font-size:15px;box-sizing:border-box;}",
-      ".ind-field input:focus{outline:none;border-color:var(--stamp);}",
-      ".ind-danger{color:var(--stamp);border-color:rgba(163,32,28,.4);}",
-      "#rift-ind-home{display:flex;flex-direction:column;gap:2px;margin-top:10px;padding:8px 10px;",
-      "  border:1px solid var(--line-soft);border-radius:0;background:#f7f0e0;cursor:pointer;}",
-      "#rift-ind-home:hover{border-color:rgba(163,32,28,.5);}",
-      "#rift-ind-home .rift-ind-home-name{font-weight:600;font-size:14px;}",
-      "#rift-ind-home .rift-ind-home-line{font-size:11.5px;color:var(--ink-dim);}",
-      "#rift-ind-home:focus-visible{outline:2px solid var(--stamp);outline-offset:2px;}",
-      "#rift-industry .ind-news{margin:0 0 12px;padding:8px 10px;overflow:hidden;max-width:100%;min-width:0;",
-      "  border-radius:0;border:1px solid rgba(138,106,34,.35);background:rgba(138,106,34,.08);}",
-      "#rift-industry .ind-news-track{display:flex;width:max-content;animation:ind-news-scroll 34s linear infinite;}",
-      "#rift-industry .ind-news:hover .ind-news-track,#rift-industry .ind-news:focus-within .ind-news-track{animation-play-state:paused;}",
-      "#rift-industry .ind-news-group{display:flex;align-items:baseline;}",
-      "#rift-industry .ind-news-item{display:flex;justify-content:space-between;gap:10px;font-size:12px;",
-      "  white-space:nowrap;margin-right:26px;}",
-      "#rift-industry .ind-news-item strong{font-weight:600;}",
-      "#rift-industry .ind-news-item span{color:var(--ochre-text);flex:0 0 auto;}",
-      "@keyframes ind-news-scroll{from{transform:translateX(0);}to{transform:translateX(-50%);}}",
-      "@media(prefers-reduced-motion:reduce){",
-      "  #rift-industry .ind-news{overflow-x:auto;}",
-      "  #rift-industry .ind-news-track{animation:none;}",
-      "}",
-      "#rift-industry .ind-contracts{padding:12px;margin:-4px 0 14px;border-radius:0;",
-      "  border:1px solid var(--line-soft);background:#f2ead8;}",
-      "#rift-industry .ind-offer{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 10px;",
-      "  margin-bottom:6px;border-radius:0;background:#f7f0e0;border:1px solid var(--line-soft);flex-wrap:wrap;}",
-      "#rift-industry .ind-offer.is-taken{border-color:rgba(163,32,28,.35);}",
-      "#rift-industry .ind-offer-main{min-width:0;display:flex;flex-direction:column;gap:2px;}",
-      "#rift-industry .ind-offer-main span{font-size:11.5px;color:var(--ink-dim);}",
-      "#rift-industry .ind-offer-acts{display:flex;gap:6px;flex:0 0 auto;}",
-      "#rift-industry .ind-market-sec{padding:10px 12px;margin-bottom:10px;border-radius:0;",
-      "  border:1px solid var(--line-soft);background:#f2ead8;}",
-      "#rift-industry .ind-market-row{display:grid;grid-template-columns:22px 1fr 46px 74px 80px;gap:8px;align-items:center;",
-      "  padding:6px 0;border-top:1px solid var(--line-soft);font-size:12px;}",
-      "#rift-industry .ind-market-row.is-you{color:var(--ink);}",
-      "#rift-industry .ind-market-rank{color:var(--ink-dim);}",
-      "#rift-industry .ind-market-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}",
-      "#rift-industry .ind-market-num{text-align:right;color:var(--ink-dim);}",
-      "#rift-industry .ind-market-value{text-align:right;font-family:var(--font-form);font-size:15px;}",
-      "#rift-ind-news-home{display:flex;flex-direction:column;gap:2px;margin-top:10px;padding:8px 10px;",
-      "  border:1px solid rgba(138,106,34,.32);border-radius:0;background:rgba(138,106,34,.06);cursor:pointer;}",
-      "#rift-ind-news-home strong{font-size:13px;line-height:1.3;}",
-      "#rift-ind-news-home:focus-visible{outline:2px solid var(--stamp);outline-offset:2px;}",
-      "#rift-industry .ind-crew{padding:10px 12px;border-radius:0;background:#f2ead8;",
-      "  border:1px solid var(--line-soft);display:flex;flex-direction:column;gap:8px;}",
-      "#rift-industry .ind-worker{display:grid;grid-template-columns:1fr 150px 150px;gap:10px;align-items:center;font-size:12px;}",
-      "#rift-industry .ind-worker-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}",
-      "#rift-industry .ind-worker-stat{display:flex;align-items:center;gap:6px;}",
-      "#rift-industry .ind-worker-stat span{font-size:10px;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-dim);width:42px;}",
-      "#rift-industry .ind-worker-stat strong{font-size:11.5px;width:24px;text-align:right;}",
-      "#rift-industry .ind-meter{flex:1;height:6px;border-radius:0;background:var(--line-soft);overflow:hidden;}",
-      "#rift-industry .ind-meter i{display:block;height:100%;background:linear-gradient(90deg,#7ac68e,#3d9f5e);}",
-      "#rift-industry .ind-meter.is-low i{background:linear-gradient(90deg,var(--stamp),#b34a4a);}",
-      "#rift-industry .ind-badges{display:flex;gap:6px;flex-wrap:wrap;}",
-      "#rift-industry .ind-badge{padding:3px 8px;border-radius:0;font-size:10.5px;",
-      "  border:1px solid var(--line-soft);color:var(--ink-dim);background:#f7f0e0;}",
-      "#rift-industry .ind-badge.is-got{color:var(--ink);border-color:rgba(138,106,34,.5);background:rgba(138,106,34,.12);}",
-      "@media(max-width:520px){",
-      "  #rift-industry .ind-cash,#rift-industry .ind-clock-wrap{text-align:left;}",
-      "  #rift-industry .ind-worker{grid-template-columns:1fr;gap:4px;}",
-      "  #rift-industry .ind-worker-stat span{width:56px;}",
-      "  #rift-industry .ind-sec{flex-direction:column;align-items:stretch;}",
-      "  #rift-industry .ind-sec-side{text-align:left;}",
-      "  .ind-settle-grid{grid-template-columns:1fr;}",
-      "  #rift-industry .ind-market-sec{padding:9px 10px;}",
-      "  #rift-industry .ind-market-sec .ind-chart-head{flex-wrap:wrap;row-gap:2px;}",
-      "  #rift-industry .ind-market-row{grid-template-columns:18px minmax(0,1fr) auto auto;",
-      "    grid-template-areas:'rank name name value' 'rank price cap value';gap:2px 8px;}",
-      "  #rift-industry .ind-market-row>:nth-child(1){grid-area:rank;align-self:start;}",
-      "  #rift-industry .ind-market-row>:nth-child(2){grid-area:name;white-space:normal;overflow:visible;",
-      "    text-overflow:clip;padding-right:6px;}",
-      "  #rift-industry .ind-market-row>:nth-child(3){grid-area:price;text-align:left;}",
-      "  #rift-industry .ind-market-row>:nth-child(4){grid-area:cap;text-align:left;}",
-      "  #rift-industry .ind-market-row>:nth-child(5){grid-area:value;}",
-      "}"
-    ].join("\n");
-    document.head.appendChild(s);
-  }
-
-  /* ------------------------------------------------------------ run + notes */
-  function setNote(text, bad) {
-    var box = document.getElementById("rift-ind-msg");
-    if (!box) return;
-    box.textContent = text || "";
-    box.className = "rift-msg" + (text ? " is-shown" : "") + (bad ? " is-bad" : "");
-  }
-
-  function run(action, extra) {
-    var body = { action: action };
-    for (var k in extra) if (Object.prototype.hasOwnProperty.call(extra, k)) body[k] = extra[k];
-    window.fetch("/api/action", {
-      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body)
-    }).then(function (r) { return r.json(); }).then(function (res) {
-      if (res && res.error) setNote(res.error, true);
-      else setNote("", false);
-      paint();
-      // The panel repaints from the response, but the wallet, the header chip and
-      // the Home hero read the app's own state: nudge it so cash lands now
-      // instead of on the app's next 12-second poll.
-      try { window.dispatchEvent(new Event("visibilitychange")); } catch (e) {}
-    }).catch(function () { setNote("That did not work.", true); });
-  }
-
-  function go(route) {
-    if (typeof window.__riftCityGo === "function") window.__riftCityGo(route);
-  }
-
-  /* ------------------------------------------------------------ modals */
-  function closeModal() {
-    var m = document.querySelector(".ind-modal");
-    if (m && m.parentNode) m.parentNode.removeChild(m);
-  }
-
-  function openModal(html, onAct, opts) {
-    opts = opts || {};
-    closeModal();
-    var wrap = document.createElement("div");
-    wrap.className = "ind-modal";
-    wrap.setAttribute("data-locked", opts.locked ? "1" : "0");
-    wrap.innerHTML = '<div class="ind-modal-card" role="dialog" aria-modal="true">' + html + "</div>";
-    document.body.appendChild(wrap);
-
-    wrap.addEventListener("click", function (e) {
-      var b = e.target.closest && e.target.closest("[data-modal-act]");
-      if (b) {
-        e.preventDefault();
-        var act = b.getAttribute("data-modal-act");
-        if (act === "close") { closeModal(); return; }
-        if (onAct) onAct(act);
-        return;
-      }
-      if (!opts.locked && e.target === wrap) closeModal();
-    });
-    wrap.addEventListener("keydown", function (e) {
-      if (e.key === "Enter" && e.target && e.target.tagName === "INPUT" && opts.enter && onAct) {
-        e.preventDefault();
-        onAct(opts.enter);
-      }
-    });
-
-    var focus = wrap.querySelector("input") || wrap.querySelector("button");
-    if (focus && focus.focus) {
-      setTimeout(function () {
-        try { focus.focus(); if (focus.select) focus.select(); } catch (err) {}
-      }, 30);
-    }
-    return wrap;
-  }
-
-  /* ------------------------------------------------------------ settlement */
-  function unseenReports() {
-    var list = companies(), out = [];
-    for (var i = 0; i < list.length; i++) {
-      if (list[i].report && !list[i].report.seen) out.push(list[i]);
-    }
-    return out;
-  }
-
-  function row(rep) {
-    return '<div class="ind-settle-grid">' +
-      '<div><span>Money in</span><strong>' + money(rep.revenue) + "</strong></div>" +
-      '<div><span>Money out</span><strong>' + money(rep.cost) + "</strong></div>" +
-      '<div class="' + (rep.net >= 0 ? "is-up" : "is-down") + '"><span>Net</span><strong>' + signed(rep.net) + "</strong></div>" +
-    "</div>";
-  }
-
-  function seen(id) {
-    window.fetch("/api/action", {
-      method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ action: "industryReportSeen", id: id })
-    }).then(function (r) { return r.json(); }).then(function () { paint(); }).catch(function () {});
-  }
-
-  function showSettlement() {
-    var waiting = unseenReports();
-    if (!waiting.length || document.querySelector(".ind-modal")) return;
-    var A = api(), parts = [], title = "";
-    for (var i = 0; i < waiting.length; i++) {
-      var c = waiting[i], rep = c.report;
-      var when = rep.days > 1 ? "Days " + (rep.day - rep.days + 1) + " to " + rep.day : "Day " + rep.day;
-      if (!title) title = rep.days > 1 ? "Days " + (rep.day - rep.days + 1) + " to " + rep.day + " settled" : "Day " + rep.day + " settled";
-      var notes = "";
-      for (var q = 0; q < (rep.contracts || []).length; q++) {
-        var d = rep.contracts[q];
-        notes += '<p class="ind-note">' + (d.missed ? "Missed " : "Delivered to ") + esc(d.buyer) + ": " +
-          num(d.units) + " of " + num(d.want) + " units" +
-          (d.missed ? ", " + money(d.penalty) + " penalty" : " at " + money(d.price) + " each") + ".</p>";
-      }
-      if (rep.penalty > 0) notes += '<p class="ind-note">Penalties on the day: ' + money(rep.penalty) + ".</p>";
-      parts.push('<div class="ind-settle">' +
-        '<div class="ind-settle-top"><strong>' + esc(c.name) + "</strong><span>" + esc(when) + "</span></div>" +
-        row(rep) +
-        '<p class="ind-note">' + esc(A.reportLine(rep)) + "</p>" + notes +
-      "</div>");
-    }
-    if (waiting.length > 1) title = "Settlements are in";
-    openModal(
-      '<span class="eyebrow">Settlement</span>' +
-      '<h3 class="ind-modal-title">' + esc(title) + "</h3>" +
-      parts.join("") +
-      '<div class="ind-modal-acts"><button type="button" class="btn btn-gold" data-modal-act="settle">Settle up</button></div>',
-      function (act) {
-        if (act !== "settle") return;
-        closeModal();
-        for (var j = 0; j < waiting.length; j++) seen(waiting[j].id);
-      },
-      { locked: true }
-    );
-  }
-
-  /* ------------------------------------------------------------ founding */
-  function foundDialog(sec) {
-    var suggestion = api().suggest(sec.id);
-    var html = '<span class="eyebrow">Found a company</span>' +
-      '<h3 class="ind-modal-title">Name your ' + esc(String(sec.name).toLowerCase()) + "</h3>" +
-      '<p class="ind-modal-sub">Founding costs ' + money(sec.cost) + " out of your wallet and bank. " +
-        "The name is yours: the one below is only a suggestion.</p>" +
-      '<label class="ind-field"><span>Company name</span>' +
-        '<input id="rift-ind-name" type="text" maxlength="28" autocomplete="off" spellcheck="false" value="' + esc(suggestion) + '">' +
-      "</label>" +
-      '<div class="ind-modal-acts">' +
-        '<button type="button" class="btn btn-ghost" data-modal-act="close">Cancel</button>' +
-        '<button type="button" class="btn btn-gold" data-modal-act="found">Found for ' + short(sec.cost) + "</button>" +
-      "</div>";
-    var wrap = openModal(html, function (act) {
-      if (act !== "found") return;
-      var input = wrap.querySelector("#rift-ind-name");
-      var name = input ? String(input.value || "").trim() : "";
-      closeModal();
-      run("industryFound", { sector: sec.id, name: name });
-    }, { enter: "found" });
-    return wrap;
-  }
-
-  /* ------------------------------------------------------------ selling */
-  function sellDialog(c) {
-    var A = api(), sec = A.sector(c.sector);
-    var sale = Math.round((A.book(c) + c.cash) * A.sale);
-    var html = '<span class="eyebrow">Sell the company</span>' +
-      '<h3 class="ind-modal-title">Sell ' + esc(c.name) + "?</h3>" +
-      '<p class="ind-modal-sub">' + esc(sec.name) + ", level " + c.level + ", " + c.days + " days traded.</p>" +
-      '<div class="ind-settle-grid">' +
-        "<div><span>The agent pays</span><strong>" + money(sale) + "</strong></div>" +
-        "<div><span>Book value</span><strong>" + money(A.book(c)) + "</strong></div>" +
-        "<div><span>Company cash</span><strong>" + money(c.cash) + "</strong></div>" +
-      "</div>" +
-      '<p class="ind-note">This sells the company for good. The sector can be founded again, but its level and every day it traded are gone.</p>' +
-      '<div class="ind-modal-acts">' +
-        '<button type="button" class="btn btn-ghost" data-modal-act="close">Keep it</button>' +
-        '<button type="button" class="btn btn-ghost ind-danger" data-modal-act="sell">Sell for ' + short(sale) + "</button>" +
-      "</div>";
-    openModal(html, function (act) {
-      if (act !== "sell") return;
-      closeModal();
-      run("industrySell", { id: c.id });
-    });
-  }
-
-  /* ------------------------------------------------------------ the page */
-  function tabBtn(key, label) {
-    return '<button type="button" class="btn' + (tab === key ? " is-on" : "") + '" data-tab="' + key + '">' + label + "</button>";
-  }
-
-  function desc(n) { return n >= 1000 ? Math.round(n / 100) / 10 + "k units" : Math.round(n) + " units"; }
-
-  function summary(s) {
-    var A = api(), list = (s.industry && s.industry.companies) || [];
-    var net = 0, cash = 0, book = 0;
-    for (var i = 0; i < list.length; i++) {
-      var day = A.day(list[i]);
-      if (day && list[i].status === "running") net += day.net;
-      cash += Math.round(list[i].cash);
-      book += A.book(list[i]);
-    }
-    return '<div class="rift-sum">' +
-      '<div><span class="eyebrow">Companies</span><strong>' + list.length + " / " + A.max() + "</strong></div>" +
-      '<div><span class="eyebrow">Net a day</span><strong>' + (net >= 0 ? "+" : "") + short(net) + "</strong></div>" +
-      '<div><span class="eyebrow">Company cash</span><strong>' + short(cash) + "</strong></div>" +
-      '<div><span class="eyebrow">Book value</span><strong>' + short(book) + "</strong></div>" +
-    "</div>";
-  }
-
-  function chartCard(s, c) {
-    var hist = (c.history || []).slice(0, 14), i;
-    if (!hist.length) {
-      return '<div class="ind-chart-card"><span class="eyebrow">Net a day</span>' +
-        '<p class="ind-note">No settled days yet. The first lands in ' + until(nextIn(c)) + ".</p></div>";
-    }
-    var max = 1;
-    for (i = 0; i < hist.length; i++) max = Math.max(max, Math.abs(hist[i].net));
-    var days = c.days;
-    var out = '<div class="ind-chart-card"><div class="ind-chart-head">' +
-      '<span class="eyebrow">Net a day</span><span class="ind-note">last ' + hist.length + " days</span></div>" +
-      '<div class="ind-chart" role="img" aria-label="Net for the last ' + hist.length + " days of " + esc(c.name) + '">';
-    for (i = hist.length - 1; i >= 0; i--) {
-      var d = hist[i], h = Math.max(3, Math.round(Math.abs(d.net) / max * 100));
-      var dayNo = days - i;
-      out += '<div class="ind-bar-wrap" title="Day ' + dayNo + ": " + signed(d.net) + " net, " +
-        money(d.revenue) + " in, " + money(d.cost) + ' out">' +
-        '<span class="ind-bar ' + (d.net >= 0 ? "is-up" : "is-down") + '" style="height:' + h + '%"></span></div>';
-    }
-    out += "</div>" +
-      '<div class="ind-chart-axis"><span>Day ' + (days - hist.length + 1) + "</span><span>Day " + days + "</span></div>" +
-      '<p class="ind-note">Green paid, red cost. Hover a bar for the figures.</p></div>';
-    return out;
-  }
-
-  // A day's buyers, and the orders already taken against the next settlement.
-  function contractsCard(s, c) {
-    var offers = c.offers || [], taken = c.contracts || [];
-    if (!offers.length && !taken.length) return "";
-    var A = api();
-    function when(by) {
-      return "Day " + (c.days + Math.max(1, Math.ceil((by - c.lastDay) / A.dayMs)));
-    }
-    var out = '<div class="ind-contracts"><div class="ind-chart-head">' +
-      '<span class="eyebrow">Buyer contracts</span><span class="ind-note">' +
-      (offers.length ? offers.length + " on the table" : "none on the table") + "</span></div>";
-    for (var i = 0; i < offers.length; i++) {
-      var o = offers[i];
-      out += '<div class="ind-offer">' +
-        '<div class="ind-offer-main"><strong>' + esc(o.buyer) + "</strong>" +
-          "<span>" + num(o.units) + " units at " + money(o.price) + " each by " + when(o.by) +
-          " · " + money(o.units * o.price) + " · " + money(o.penalty) + " penalty if missed</span></div>" +
-        '<div class="ind-offer-acts">' +
-          '<button type="button" class="btn btn-sm btn-gold" data-act="industryContractTake" data-id="' + esc(c.id) + '" data-cid="' + esc(o.id) + '">Accept</button>' +
-          '<button type="button" class="btn btn-sm btn-dark" data-act="industryContractPass" data-id="' + esc(c.id) + '" data-cid="' + esc(o.id) + '">Pass</button>' +
-        "</div></div>";
-    }
-    for (var j = 0; j < taken.length; j++) {
-      var t = taken[j];
-      out += '<div class="ind-offer is-taken"><div class="ind-offer-main"><strong>' + esc(t.buyer) + "</strong>" +
-        "<span>Reserved: " + num(t.units) + " units at " + money(t.price) + " each · due " + when(t.by) +
-        " · " + money(t.penalty) + " penalty if missed</span></div>" +
-        '<span class="tag">Taken</span></div>';
-    }
-    return out + "</div>";
-  }
-
-  function badgeRow(c) {
-    var A = api(), out = '<div class="ind-badges">';
-    for (var i = 0; i < A.badges.length; i++) {
-      var b = A.badges[i], got = (c.badges || []).indexOf(b.id) !== -1;
-      out += '<span class="ind-badge' + (got ? " is-got" : "") + '" title="' + esc(b.hint) + '">' + esc(b.name) + "</span>";
-    }
-    return out + "</div>";
-  }
-
-  function crewCard(s, c) {
-    var A = api(), sec = A.sector(c.sector), crew = c.crew || [];
-    if (!crew.length) return "";
-    var out = '<div class="ind-crew"><div class="ind-chart-head"><span class="eyebrow">Crew</span>' +
-      '<span class="ind-note">' + crew.length + " of 5 · skill " + Math.round(A.crewSkill(c)) +
-      " · morale " + Math.round(A.crewMorale(c)) + "</span></div>";
-    for (var i = 0; i < crew.length; i++) {
-      var w = crew[i];
-      out += '<div class="ind-worker">' +
-        '<span class="ind-worker-name">' + esc(w.name) + "</span>" +
-        '<div class="ind-worker-stat"><span>Skill</span><div class="ind-meter"><i style="width:' + Math.round(w.skill) + '%"></i></div><strong>' + Math.round(w.skill) + "</strong></div>" +
-        '<div class="ind-worker-stat"><span>Morale</span><div class="ind-meter' + (w.morale < 30 ? " is-low" : "") + '"><i style="width:' + Math.round(w.morale) + '%"></i></div><strong>' + Math.round(w.morale) + "</strong></div>" +
-      "</div>";
-    }
-    out += '<div class="ind-acts">' +
-      '<button type="button" class="btn btn-sm ' + (c.overtime ? "btn-gold" : "btn-dark") + '" data-act="industryOvertime" data-id="' + esc(c.id) + '">' +
-        (c.overtime ? "Overtime on · cancel" : "Push the shift") + "</button>" +
-      '<button type="button" class="btn btn-sm btn-dark" data-act="industryBonus" data-id="' + esc(c.id) + '">Crew bonus · ' + short(sec.wage * 3 * crew.length) + "</button>" +
-      (crew.length < 5 ? '<button type="button" class="btn btn-sm btn-dark" data-act="industryHire" data-id="' + esc(c.id) + '">Hire · ' + short(sec.wage * 20) + "</button>" : "") +
-      "</div>" +
-      '<p class="ind-note">A day costs 2 morale; a pushed shift makes 15% more and costs 14. Under 20 they start to walk.</p></div>';
-    return out;
-  }
-
-  function companyCard(s, c) {
-    var A = api(), sec = A.sector(c.sector), day = A.day(c);
-    var upCost = A.upgradeCost(c), adCost = A.marketingCost(c);
-    var price = Math.round(c.price);
-    var book = A.book(c);
-    var sale = Math.round((book + c.cash) * A.sale);
-    var inject = Math.round(sec.cost * 0.1);
-    var state = c.status === "running" ? "Trading" : c.status === "halted" ? "Halted" : "Out of money";
-    var net = day ? day.net : 0;
-    var out = [];
-
-    out.push('<div class="ind-card" data-company="' + esc(c.id) + '">');
-    out.push('<div class="ind-top"><div>');
-    out.push('<div class="ind-name">' + esc(c.name) + ' <span class="tag">Level ' + c.level + " of " + A.levels + "</span>" +
-      (c.status === "running" ? "" : ' <span class="tag">' + esc(state) + "</span>") + "</div>");
-    out.push('<div class="ind-meta">' + esc(sec.name) + " in the " + esc(sec.group) + " sector · " + esc(state) +
-      " · " + c.days + " days traded</div>");
-    out.push("</div><div class=\"ind-cash\"><span>Company account</span><strong>" + money(c.cash) + "</strong></div></div>");
-
-    out.push('<div class="ind-grid">');
-    out.push('<div class="ind-cell"><span>Sales a day</span><strong>' + short(day ? day.revenue : 0) + "</strong></div>");
-    out.push('<div class="ind-cell"><span>Costs a day</span><strong>' + short(day ? day.cost : 0) + "</strong></div>");
-    out.push('<div class="ind-cell ' + (net >= 0 ? "is-up" : "is-down") + '"><span>Net a day</span><strong>' +
-      (net >= 0 ? "+" : "") + short(net) + "</strong></div>");
-    out.push('<div class="ind-cell"><span>Sells</span><strong>' + desc(day ? day.units : 0) + "</strong></div>");
-    out.push("</div>");
-    out.push(badgeRow(c));
-
-    if (day) {
-      out.push('<p class="ind-note">The plant can make ' + num(day.capacity) + " units a day and the city will take " +
-        num(day.demand) + ". Wages are " + money(day.wages) + " a day, materials " + money(day.inputs) +
-        ", site and licences " + money(day.overhead) + ". The sector index is " + day.index.toFixed(2) + ".</p>");
-    }
-
-    out.push('<div class="ind-levers">');
-    out.push('<div class="ind-lever"><span>Sell price</span><div class="ind-step">' +
-      '<button type="button" class="btn btn-sm btn-dark" data-act="industryPrice" data-id="' + esc(c.id) + '" data-price="' + (price - 5) + '"' +
-        (price <= 80 ? " disabled" : "") + ">-5</button>" +
-      "<strong>" + price + "%</strong>" +
-      '<button type="button" class="btn btn-sm btn-dark" data-act="industryPrice" data-id="' + esc(c.id) + '" data-price="' + (price + 5) + '"' +
-        (price >= 120 ? " disabled" : "") + ">+5</button>" +
-    "</div></div>");
-    out.push("</div>");
-    out.push(crewCard(s, c));
-
-    out.push('<div class="ind-acts">');
-    out.push('<button type="button" class="btn btn-sm btn-gold" data-act="industryUpgrade" data-id="' + esc(c.id) + '"' +
-      (upCost ? "" : " disabled") + ">" + (upCost ? "Refit · " + short(upCost) : "Plant at level " + A.levels) + "</button>");
-    out.push('<button type="button" class="btn btn-sm btn-gold" data-act="industryMarketing" data-id="' + esc(c.id) + '"' +
-      (adCost ? "" : " disabled") + ">" + (adCost ? "Advertise · " + short(adCost) : "Advertising at level " + A.marketingMax) + "</button>");
-    out.push('<button type="button" class="btn btn-sm" data-act="industryWithdraw" data-id="' + esc(c.id) + '"' +
-      (c.cash >= 1 ? "" : " disabled") + ">Draw down" + (c.cash >= 1 ? " " + short(c.cash) : "") + "</button>");
-    out.push('<button type="button" class="btn btn-sm btn-dark" data-act="industryInject" data-id="' + esc(c.id) + '" data-amount="' + inject + '">Put in ' + short(inject) + "</button>");
-    if (c.status !== "insolvent") {
-      out.push('<button type="button" class="btn btn-sm btn-dark" data-act="industryToggle" data-id="' + esc(c.id) + '">' +
-        (c.status === "running" ? "Halt" : "Resume") + "</button>");
-    }
-    out.push('<button type="button" class="btn btn-sm btn-ghost" data-act="industrySell" data-id="' + esc(c.id) + '">Sell · ' + short(sale) + "</button>");
-    out.push("</div>");
-
-    if (c.status === "insolvent") {
-      out.push('<p class="ind-note">It stopped trading because a day cost more than it took in. Put money in to open it again, or sell what is left.</p>');
-    } else if (c.status === "halted") {
-      out.push('<p class="ind-note">It is shut. A shut company pays no wages and earns nothing.</p>');
-    } else if (net < 0) {
-      out.push('<p class="ind-note">A day costs more than it brings in. Raise the price, cut the rota, or advertise.</p>');
-    }
-
-    var last = c.history && c.history[0];
-    if (last) {
-      out.push('<p class="ind-note">Last settled day: ' + short(last.revenue) + " in, " + short(last.cost) + " out, " +
-        (last.net >= 0 ? "+" : "") + short(last.net) + ".</p>");
-    }
-    out.push("</div>");
-    return out.join("");
-  }
-
-  function mineTab(s) {
-    var list = (s.industry && s.industry.companies) || [];
-    if (!list.length) {
-      var first = api().list[0];
-      return '<div class="ind-empty">You do not run a company yet. Open the Sectors tab and found one. ' +
-        "The first is " + esc(first.name) + " at " + short(first.cost) +
-        (first.level > 1 ? ", and it wants level " + first.level + "." : ", and any level can run it.") +
-        "</div>";
-    }
-    var out = "";
-    for (var i = 0; i < list.length; i++) out += companyCard(s, list[i]) + chartCard(s, list[i]) + contractsCard(s, list[i]);
-    return out;
-  }
-
-  function sectorsTab(s) {
-    var A = api(), list = A.list;
-    var owned = {};
-    var mine = (s.industry && s.industry.companies) || [];
-    for (var i = 0; i < mine.length; i++) owned[mine[i].sector] = 1;
-    var pool = s.player.cash + (s.bank ? s.bank.balance : 0);
-    var cap = A.max();
-    var out = '<p class="ind-note" style="margin-bottom:10px;">Every sector settles once a game day. ' +
-      "Founding cost rises with the complexity of the trade, and so does what it makes in a day.</p>";
-    for (var j = 0; j < list.length; j++) {
-      var sec = list[j];
-      var net = sec.units * (sec.price - sec.input) - sec.staff * sec.wage - sec.overhead;
-      var payback = Math.round(sec.cost / net);
-      var reason = "";
-      if (owned[sec.id]) reason = "You already run one";
-      else if (s.player.level < sec.level) reason = "Needs level " + sec.level;
-      else if (mine.length >= cap) reason = "You can run " + cap + " at this level";
-      else if (pool < sec.cost) reason = "Needs " + short(sec.cost);
-      out += '<div class="ind-sec' + (reason ? " is-locked" : "") + '">' +
-        '<div class="ind-sec-main">' +
-          '<div class="ind-sec-name">' + esc(sec.name) + ' <span class="tag">Level ' + sec.level + "</span></div>" +
-          '<div class="ind-sec-sub">' + esc(sec.blurb) + "</div>" +
-          '<div class="ind-sec-meta">Found for ' + money(sec.cost) + " · about " + money(net) +
-            " a day · pays back in " + payback + " days · " + esc(sec.group) + " shares move its demand</div>" +
-        "</div>" +
-        '<div class="ind-sec-side">' +
-          (reason
-            ? '<span class="tag">' + esc(reason) + "</span>"
-            : '<button type="button" class="btn btn-sm btn-gold" data-act="industryFound" data-sector="' + esc(sec.id) + '">Found · ' + short(sec.cost) + "</button>") +
-        "</div></div>";
-    }
-    out += '<p class="ind-note">A second company opens at level 15 and a third at level 25. ' +
-      "Each sector can only be founded once, so the ladder is a route, not a shopping list.</p>";
-    return out;
-  }
-
-  // The rest of the market: three firms a sector, ranked against the player's
-  // own company by what the business is worth.
-  function marketTab(s) {
-    var A = api(), rivals = (s.industry && s.industry.rivals) || [];
-    var mine = (s.industry && s.industry.companies) || [];
-    var out = '<p class="ind-note" style="margin-bottom:10px;">Three firms a sector, priced against you. ' +
-      "Book value is founding cost and refits for you, and what the rivals have built for themselves.</p>";
-    for (var i = 0; i < A.list.length; i++) {
-      var sec = A.list[i], rows = [], j, r, c;
-      for (j = 0; j < rivals.length; j++) {
-        r = rivals[j];
-        if (r.sector !== sec.id) continue;
-        rows.push({
-          name: r.name, you: false, bust: !!r.bust, price: r.price,
-          cap: r.capacity, value: r.bust ? 0 : r.book + r.cash
-        });
-      }
-      for (j = 0; j < mine.length; j++) {
-        c = mine[j];
-        if (c.sector !== sec.id) continue;
-        rows.push({
-          name: c.name, you: true, bust: false, price: Math.round(c.price),
-          cap: A.capacity(c), value: A.book(c) + Math.round(c.cash)
-        });
-      }
-      rows.sort(function (a, b) { return b.value - a.value; });
-      var pct = Math.round((A.newsMult(sec.group) - 1) * 100);
-      out += '<div class="ind-market-sec"><div class="ind-chart-head"><span class="eyebrow">' + esc(sec.name) +
-        '</span><span class="ind-note">' + esc(sec.group) + " · demand " + (pct > 0 ? "+" : "") + pct + "%</span></div>";
-      for (j = 0; j < rows.length; j++) {
-        var row = rows[j];
-        out += '<div class="ind-market-row' + (row.you ? " is-you" : "") + '">' +
-          '<span class="ind-market-rank">' + (j + 1) + "</span>" +
-          '<span class="ind-market-name">' + esc(row.name) + (row.you ? ' <span class="tag">You</span>' : "") +
-            (row.bust ? ' <span class="tag">Bust</span>' : "") + "</span>" +
-          '<span class="ind-market-num">' + (row.bust ? "-" : row.price + "%") + "</span>" +
-          '<span class="ind-market-num">' + (row.bust ? "-" : short(row.cap) + " u") + "</span>" +
-          '<span class="ind-market-value">' + (row.bust ? "$0" : short(row.value)) + "</span>" +
-        "</div>";
-      }
-      out += "</div>";
-    }
-    return out;
-  }
-
-  function deskTab(s) {
-    var log = (s.industry && s.industry.log) || [];
-    if (!log.length) {
-      return '<div class="ind-empty">The desk has nothing on its books. Found a company and its days land here.</div>';
-    }
-    var out = '<div class="ind-desk">';
-    for (var i = 0; i < log.length; i++) {
-      out += '<div class="ind-log"><span>' + esc(log[i].text) + "</span><span>" + age(log[i].at) + "</span></div>";
-    }
-    out += "</div>";
-    return out;
-  }
-
-  function age(at) {
-    var mins = Math.max(0, Math.round((Date.now() - (at || 0)) / 60000));
-    if (mins < 1) return "just now";
-    if (mins < 60) return mins + "m ago";
-    var hours = Math.round(mins / 60);
-    if (hours < 24) return hours + "h ago";
-    return Math.round(hours / 24) + "d ago";
-  }
-
-  // A cheap fingerprint of what the page draws. The countdown is deliberately
-  // not in it: the clock lives in the header, which is never rebuilt, and the
-  // body only changes when one of these figures does.
-  function stamp(s) {
-    var list = (s.industry && s.industry.companies) || [], n = list.length;
-    for (var i = 0; i < list.length; i++) {
-      var c = list[i];
-      n += c.level * 7 + Math.round(c.staff) * 13 + Math.round(c.price) * 17 + c.marketing * 19 +
-        Math.round(c.cash) + String(c.status).length + c.days * 29;
-      n += (c.history ? c.history.length : 0) * 31 + (c.history && c.history[0] ? Math.round(c.history[0].net) : 0);
-      n += (c.offers ? c.offers.length : 0) * 41 + (c.contracts ? c.contracts.length : 0) * 43;
-    }
-    n += ((s.industry && s.industry.log) || []).length * 23;
-    var news = (s.industry && s.industry.news) || [];
-    n += news.length * 37;
-    for (var k = 0; k < news.length; k++) n += news[k].id.length * 3 + Math.round(news[k].mult * 100);
-    var rivals = (s.industry && s.industry.rivals) || [];
-    for (k = 0; k < rivals.length; k++) n += Math.round(rivals[k].price) + Math.round(rivals[k].book / 1000);
-    n += Math.round(s.player.cash / 1000);
-    return Math.round(n);
-  }
-
-  /* ------------------------------------------------------------ clock + home */
-  function clockText() {
-    var list = companies(), live = running();
-    if (!api()) return "";
-    if (!list.length) return "No company yet";
-    if (!live.length) return "Nothing trading";
-    var best = live[0], ms = nextIn(live[0]);
-    for (var i = 1; i < live.length; i++) {
-      var other = nextIn(live[i]);
-      if (other < ms) { ms = other; best = live[i]; }
-    }
-    return "Next day in " + until(ms);
-  }
-
-  function paintClock() {
-    var el = document.getElementById("rift-ind-clock");
-    if (!el) return;
-    var text = clockText();
-    if (text === clockMark && el.textContent === text) return;
-    clockMark = text;
-    el.textContent = text;
-    var wrap = document.getElementById("rift-ind-clock-wrap");
-    if (wrap) wrap.style.display = text ? "" : "none";
-  }
-
-  function homeInfo() {
-    var list = companies();
-    if (!list.length || !api()) return null;
-    var c = list[0], day = api().day(c), line;
-    if (c.status === "running") line = "Next day in " + until(nextIn(c)) + " · " + signed(day ? day.net : 0) + " a day";
-    else if (c.status === "halted") line = "Halted · no day settling";
-    else line = "Out of money · put cash in to trade again";
-    return { head: c.name, line: line };
-  }
-
-  function btn(el, label) {
-    el.setAttribute("role", "button");
-    el.setAttribute("tabindex", "0");
-    el.setAttribute("aria-label", label);
-    el.addEventListener("click", function () { go("industry"); });
-    el.addEventListener("keydown", function (e) {
-      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go("industry"); }
-    });
-  }
-
-  function topNews() {
-    var s = st();
-    if (!s || !s.industry || !s.industry.news || !s.industry.news.length) return null;
-    return s.industry.news[0];
-  }
-
-  function newsEffect(n) {
-    var pct = Math.round((n.mult - 1) * 100);
-    return esc(n.group) + " demand " + (pct > 0 ? "+" : "") + pct + "%";
-  }
-
-  function paintHome() {
-    var side = document.querySelector(".hero-side");
-    var el = document.getElementById("rift-ind-home");
-    var info = side ? homeInfo() : null;
-    if (!side || !info) {
-      if (el && el.parentNode) el.parentNode.removeChild(el);
-      homeMark = "";
-    } else {
-      if (!el) {
-        el = document.createElement("div");
-        el.id = "rift-ind-home";
-        el.className = "rift-ind-home";
-        btn(el, "Open Industry");
-      }
-      if (el.parentNode !== side) side.appendChild(el);
-      var mark = info.head + "|" + info.line;
-      if (mark !== homeMark || el.getAttribute("data-mark") !== mark) {
-        homeMark = mark;
-        el.setAttribute("data-mark", mark);
-        el.innerHTML = '<span class="eyebrow">Industry</span>' +
-          '<strong class="rift-ind-home-name">' + esc(info.head) + "</strong>" +
-          '<span class="rift-ind-home-line">' + esc(info.line) + "</span>";
-      }
-    }
-
-    var news = side ? topNews() : null;
-    var newsEl = document.getElementById("rift-ind-news-home");
-    if (!side || !news) {
-      if (newsEl && newsEl.parentNode) newsEl.parentNode.removeChild(newsEl);
-      newsHomeMark = "";
-      return;
-    }
-    if (!newsEl) {
-      newsEl = document.createElement("div");
-      newsEl.id = "rift-ind-news-home";
-      newsEl.className = "rift-ind-news-home";
-      btn(newsEl, "Open Industry, city news");
-    }
-    if (newsEl.parentNode !== side) side.appendChild(newsEl);
-    var nMark = news.id + "|" + news.headline;
-    if (nMark !== newsHomeMark) {
-      newsHomeMark = nMark;
-      newsEl.innerHTML = '<span class="eyebrow">City news</span>' +
-        "<strong>" + esc(news.headline) + "</strong>" +
-        '<span class="rift-ind-home-line">' + newsEffect(news) + "</span>";
-    }
-  }
-
-  function newsTicker(s) {
-    var news = (s.industry && s.industry.news) || [];
-    if (!news.length) return "";
-    var out = "";
-    for (var i = 0; i < news.length; i++) {
-      out += '<div class="ind-news-item"><strong>' + esc(news[i].headline) + "</strong>" +
-        "<span>" + newsEffect(news[i]) + "</span></div>";
-    }
-    // The list is laid down twice so the marquee can wrap at -50% without a
-    // jump. The second copy is only there for the loop, so readers skip it.
-    return '<div class="ind-news-track">' +
-      '<div class="ind-news-group">' + out + "</div>" +
-      '<div class="ind-news-group" aria-hidden="true">' + out + "</div>" +
-      "</div>";
-  }
-
-  /* ------------------------------------------------------------ paint */
-  function paint() {
-    var s = st();
-    paintClock();
-    paintHome();
-    if (!panel || !panel.isConnected || !s || !api()) {
-      if (s && api()) showSettlement();
-      return;
-    }
-
-    var sum = document.getElementById("rift-ind-sum");
-    if (sum) {
-      var sumNow = summary(s);
-      if (sumNow !== sumMark) { sumMark = sumNow; sum.innerHTML = sumNow; }
-    }
-    var newsBox = document.getElementById("rift-ind-news");
-    if (newsBox) {
-      var newsNow = newsTicker(s);
-      if (newsNow !== newsMark) { newsMark = newsNow; newsBox.innerHTML = newsNow; }
-    }
-    var tabs = document.getElementById("rift-ind-tabs");
-    if (tabs) {
-      var tabsNow = tabBtn("mine", "Companies") + tabBtn("sectors", "Sectors") + tabBtn("market", "Market") + tabBtn("desk", "Desk");
-      if (tabsNow !== tabsMark) { tabsMark = tabsNow; tabs.innerHTML = tabsNow; }
-    }
-
-    var host = document.getElementById("rift-ind-body");
-    if (host) {
-      var mark = tab + ":" + stamp(s);
-      if (host.getAttribute("data-mark") !== mark) {
-        host.setAttribute("data-mark", mark);
-        host.innerHTML = tab === "sectors" ? sectorsTab(s) : tab === "market" ? marketTab(s) : tab === "desk" ? deskTab(s) : mineTab(s);
-      }
-    }
-    showSettlement();
-  }
-
-  /* ------------------------------------------------------------ mount */
-  function build() {
-    css();
-    panel = document.createElement("div");
-    panel.id = "rift-industry";
-    panel.innerHTML = '<section class="panel">' +
-      '<header class="panel-head"><div><h2 class="panel-title">Industry</h2>' +
-      '<p class="panel-sub">Found a company, set the price, and let the days settle.</p></div>' +
-      '<div class="panel-right ind-clock-wrap" id="rift-ind-clock-wrap">' +
-        '<span class="eyebrow">Settlement</span><strong id="rift-ind-clock"></strong></div></header>' +
-      '<div class="panel-body">' +
-        '<div class="rift-msg" id="rift-ind-msg"></div>' +
-        '<div class="ind-news" id="rift-ind-news"></div>' +
-        '<div id="rift-ind-sum"></div>' +
-        '<div class="rift-tabs" id="rift-ind-tabs"></div>' +
-        '<div id="rift-ind-body" data-mark=""></div>' +
-      "</div></section>";
-
-    panel.addEventListener("click", function (e) {
-      var t = e.target;
-      var tabBtnEl = t.closest && t.closest("[data-tab]");
-      if (tabBtnEl) { tab = tabBtnEl.getAttribute("data-tab"); paint(); return; }
-      var b = t.closest && t.closest("[data-act]");
-      if (!b || b.disabled) return;
-      e.preventDefault();
-      var act = b.getAttribute("data-act");
-
-      // Selling a company is final, and one tap used to do it. Ask first.
-      if (act === "industrySell") {
-        var sell = null, list = companies(), id = b.getAttribute("data-id");
-        for (var i = 0; i < list.length; i++) if (list[i].id === id) sell = list[i];
-        if (sell) sellDialog(sell);
-        return;
-      }
-      // Founding is a name and a price, so it opens a small form first.
-      if (act === "industryFound") {
-        var sec = api().sector(b.getAttribute("data-sector"));
-        if (sec) foundDialog(sec);
-        return;
-      }
-
-      var extra = {};
-      var cid = b.getAttribute("data-id");
-      if (cid) extra.id = cid;
-      var contract = b.getAttribute("data-cid");
-      if (contract) extra.contractId = contract;
-      var price = b.getAttribute("data-price");
-      if (price) extra.price = Number(price);
-      var delta = b.getAttribute("data-delta");
-      if (delta) extra.delta = Number(delta);
-      var amount = b.getAttribute("data-amount");
-      if (amount) extra.amount = Number(amount);
-      run(act, extra);
-    });
-
-    document.addEventListener("keydown", function (e) {
-      if (e.key !== "Escape") return;
-      var m = document.querySelector(".ind-modal");
-      if (!m || m.getAttribute("data-locked") === "1") return;
-      closeModal();
-    });
-  }
-
-  function ensure() {
-    if (!panel) return;
-    var host = document.getElementById("rift-industry-page");
-    if (host && panel.parentNode !== host) {
-      host.appendChild(panel);
-      paint();
-    }
-  }
-
-  function mount() {
-    if (panel) return;
-    build();
-    ensure();
-    if (window.MutationObserver) {
-      new window.MutationObserver(ensure).observe(document.body, { childList: true, subtree: true });
-    }
-    // One tick a second, and every part of the page is fingerprinted: the
-    // clock text, the home card, the summary, the tabs and the body. Only the
-    // parts whose text actually changed are written, so a day landing on the
-    // screen never rebuilds the card under the player's finger.
-    setInterval(function () { ensure(); paint(); }, 1000);
-    paint();
-  }
-
-  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", mount);
-  else mount();
-})();
-
 /* === Theme ===
    The palette is a token sheet (assets/theme.css); this writes the choice to
    <html data-theme> and to localStorage. ?theme=neon opens a skin directly. */
@@ -13465,17 +12875,22 @@
     wrap.className = "rf-surv";
     wrap.innerHTML = '<img src="/assets/precinct/street.jpg" alt="Surveillance frame">' +
       '<i aria-hidden="true"></i><span>FRAME 04 · EAST TERMINAL</span>';
+    // Issue #20: the frame is the background of the whole box, not a picture in
+    // its corner, so the panel carries a class the theme hangs the layers on.
+    card.classList.add("rf-photo-panel");
     card.style.position = "relative";
     card.appendChild(wrap);
   }
 
-  function flash() {
+  function flash(color) {
     var el = document.getElementById("rf-flash");
     if (!el) {
       el = document.createElement("div");
       el.id = "rf-flash";
       document.body.appendChild(el);
     }
+    // Issue #34: a green stamp flashes green, and the arrest keeps the red.
+    el.style.background = color || "";
     el.classList.remove("on");
     void el.offsetWidth;
     el.classList.add("on");
@@ -13518,6 +12933,103 @@
     lastJail = until;
   }
 
+  // ---- Issue #34: one stamp per real action -------------------------------
+  // The same treatment as the arrest stamp, with the ledger green for a win.
+  // The game's own events drive them. A queue keeps two stamps from landing
+  // on top of each other when one action pays twice.
+  var SLAM_QUEUE = [], slamming = false;
+  // The stamps land on any screen, not only in a fight, so their sheet is its
+  // own: the fight stylesheet is not installed until a fight opens.
+  function slamCss() {
+    if (document.getElementById("rf-slam-css")) return;
+    var s = document.createElement("style");
+    s.id = "rf-slam-css";
+    s.textContent = [
+      ".rf-slam{position:fixed;top:38%;left:50%;z-index:10;pointer-events:none;",
+      "  white-space:nowrap;transform:translate(-50%,-50%) rotate(-8deg);padding:8px 18px;",
+      "  font-family:var(--font-form);font-weight:800;line-height:1;",
+      "  font-size:clamp(26px,9vw,54px);letter-spacing:.14em;color:var(--ledger);",
+      "  border:4px solid var(--ledger);opacity:0;}",
+      ".rf-slam.is-long{letter-spacing:.06em;}",
+      ".rf-slam.is-anchored{top:0;left:0;z-index:11;}",
+      ".rf-slam.on{animation:rf-busted 1500ms ease-out both;}",
+      "body.rf-slam-shake{animation:rf-shake 320ms ease-in-out;}"
+    ].join("\n");
+    document.head.appendChild(s);
+  }
+  function slamWord(word, tone, anchor, place) {
+    slamCss();
+    SLAM_QUEUE.push({ word: word, tone: tone || "win", anchor: anchor || null, place: place || "center" });
+    if (!slamming) nextSlam();
+  }
+  function nextSlam() {
+    var job = SLAM_QUEUE.shift();
+    if (!job || !document.body) { slamming = false; return; }
+    slamming = true;
+    var box = document.querySelector(".rf-backdrop") || document.body;
+    var el = document.createElement("div");
+    el.className = "rf-slam" + (/HOSPITALIZED|LEVEL UP/.test(job.word) ? " is-long" : "");
+    el.setAttribute("aria-hidden", "true");
+    el.textContent = job.word;
+    if (job.anchor) el.classList.add("is-anchored");
+    box.appendChild(el);
+    if (job.anchor) {
+      // Centred on the verdict, then held inside the screen: on a phone the
+      // verdict sits at the strip's left edge and a 155px stamp there is half
+      // off the screen. A stamp placed above its anchor sits over the log
+      // instead of the figures in the result strip under it.
+      var r = job.anchor.getBoundingClientRect();
+      var cw = el.offsetWidth, ch = el.offsetHeight;
+      var cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+      if (job.place === "above") {
+        // The anchor is the verdict inside the result strip, so the strip has
+        // to give the line the stamp clears: centred on the strip and its
+        // bottom 26px above the strip's top edge. The stamp is turned 8deg, so
+        // its box hangs below the middle line by about 14px.
+        var host = job.anchor.closest ? job.anchor.closest(".rf-outcome") : null;
+        var hr = (host || job.anchor).getBoundingClientRect();
+        cx = hr.left + hr.width / 2;
+        cy = hr.top - 26 - ch / 2;
+      }
+      cx = Math.min(Math.max(cx, cw / 2 + 16), window.innerWidth - cw / 2 - 16);
+      cy = Math.min(Math.max(cy, ch / 2 + 16), window.innerHeight - ch / 2 - 16);
+      el.style.left = cx + "px";
+      el.style.top = cy + "px";
+      job.anchor.style.visibility = "hidden";
+    }
+    flash(job.tone === "loss" ? "#a3201c" : "var(--ledger)");
+    var body = document.body;
+    body.classList.remove("rf-slam-shake");
+    void body.offsetWidth;
+    body.classList.add("rf-slam-shake");
+    void el.offsetWidth;
+    el.classList.add("on");
+    setTimeout(function () {
+      if (job.anchor) job.anchor.style.visibility = "";
+      if (el.parentNode) el.parentNode.removeChild(el);
+      body.classList.remove("rf-slam-shake");
+      setTimeout(nextSlam, 120);
+    }, 1600);
+  }
+
+  // The events the game writes. The text is the game's own, so a stamp can only
+  // land on an action that really happened.
+  function onRiftEvent(ev) {
+    var t = (ev && ev.text) || "";
+    if (/^You reached level \d+\./.test(t) || /^Level \d+ granted\./.test(t)) {
+      slamWord("LEVEL UP");
+      return;
+    }
+    if (/ Hospital for /.test(t)) { slamWord("HOSPITALIZED"); return; }
+    if (/ paid \$[\d,]+ and \d+ XP\. Bust \+/.test(t)) { slamWord("PAID"); return; }
+    if (/^Exchange: (sold|covered) /.test(t)) {
+      var s = st(), x = s && s.exchange, h = x && x.history && x.history[0];
+      if (h && h.pl > 0) slamWord("PROFIT");
+    }
+  }
+  window.__riftEvent = onRiftEvent;
+  if (window.__rift) window.__rift.slamWord = slamWord;
+
   var TURN_MS = 720;
   var turning = false;
   var pending = null;
@@ -13542,8 +13054,35 @@
     copy.style.width = r.width + "px";
     copy.style.height = r.height + "px";
     stage.appendChild(copy);
-    document.body.appendChild(stage);
+    // The stage lives in the app, not on the body, so the drawer keeps its own
+    // stacking level above it (issue #19). A body-level stage outranks every
+    // z-index inside the app and painted over the open menu.
+    (document.querySelector(".app") || document.body).appendChild(stage);
     return stage;
+  }
+
+  // The drawer's close control (issue #19). The app's own toggle only ever sets
+  // the drawer open, so once it was opened from the bottom bar the only way out
+  // was a screen link. This button sits over the drawer's top corner, closes it
+  // the way the scrim does, and never navigates.
+  function drawerClose() {
+    var btn = document.getElementById("rf-drawer-close");
+    var drawer = document.querySelector(".sidebar");
+    var open = !!(drawer && drawer.classList.contains("open"));
+    if (!btn) {
+      btn = document.createElement("button");
+      btn.id = "rf-drawer-close";
+      btn.type = "button";
+      btn.setAttribute("aria-label", "Close menu");
+      btn.innerHTML = '<span aria-hidden="true">\u00d7</span>';
+      btn.addEventListener("click", function () {
+        var scrim = document.querySelector(".scrim");
+        if (scrim) scrim.click();
+      });
+      document.body.appendChild(btn);
+    }
+    if (open) btn.classList.add("is-on");
+    else btn.classList.remove("is-on");
   }
 
   function dropPending() {
@@ -13640,6 +13179,7 @@
   }, true);
 
   function paint() {
+    drawerClose();
     var now = route();
     if (now && now !== lastRoute) {
       lastRoute = now;
@@ -13669,4 +13209,199 @@
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
   else start();
+})();
+
+/* === Issue #46: the small screens ===
+   Five of the check's items are the app's own copy rather than the engine:
+   the wage the Job Centre prints, the other courses' Study buttons, a Buy
+   button on the counter cards, and the sidebar that sits off the phone screen
+   but stays in the tab order. Each one is a DOM pass over the app's tree, all
+   in one observer, so none of them edits the bundle. */
+(function () {
+  "use strict";
+
+  function api() { return window.__rift; }
+  function state() { var r = api(); return (r && r.state) || null; }
+  function txt(el) { return String((el && el.textContent) || "").trim(); }
+
+  // The toast the market and the settlement notice share.
+  function toast(message, bad) {
+    var box = document.getElementById("rift-46-toast");
+    if (!box) {
+      box = document.createElement("div");
+      box.id = "rift-46-toast";
+      box.className = "rift-46-toast";
+      document.body.appendChild(box);
+    }
+    box.textContent = message;
+    box.className = "rift-46-toast is-up" + (bad ? " is-bad" : "");
+    clearTimeout(box._t);
+    box._t = setTimeout(function () { box.className = "rift-46-toast"; }, 3500);
+  }
+
+  /* 1. Job Centre. The panel prints the rank's base wage; the engine pays 60%
+     of it. The figure becomes the one a shift really banks, and the shift
+     button says when the next one is due. */
+  function job() {
+    var r = api(), s = state();
+    if (!r || !s || !s.player || !s.player.job) return;
+    var pay = r.jobPay ? r.jobPay() : 0;
+    var box = document.querySelector(".job-pay strong");
+    if (box && pay > 0) {
+      var want = "$" + pay.toLocaleString("en-US");
+      if (txt(box) !== want) box.textContent = want;
+    }
+    var left = r.shiftInMs ? r.shiftInMs() : 0;
+    var buttons = document.querySelectorAll(".row-actions .btn, .row-actions button"), i, btn = null;
+    for (i = 0; i < buttons.length; i++) if (/^Work a shift$/i.test(txt(buttons[i]))) btn = buttons[i];
+    if (!btn) return;
+    if (left > 0) {
+      if (btn.getAttribute("data-rift-shift") !== "1") {
+        btn.setAttribute("data-rift-shift", "1");
+        btn.disabled = true;
+        btn.title = "One shift a day. The next one is in " + Math.ceil(left / 3600000) + "h.";
+      }
+    } else if (btn.getAttribute("data-rift-shift") === "1") {
+      btn.removeAttribute("data-rift-shift");
+      btn.disabled = false;
+      btn.removeAttribute("title");
+    }
+  }
+
+  /* 2. Education. While one course runs, every other Study button is shut. */
+  function study() {
+    var s = state();
+    if (!s || !s.player || !s.player.education) return;
+    var buttons = document.querySelectorAll(".row-side .btn, .row-side button"), i, b;
+    for (i = 0; i < buttons.length; i++) {
+      b = buttons[i];
+      if (txt(b) !== "Study") continue;
+      if (!b.disabled) { b.disabled = true; b.title = "Finish the course you are on first."; }
+    }
+  }
+
+  /* 3. Shop counters. Each item box carries a Buy control of its own; one press
+     buys one and leaves the detail window closed. */
+  var styles = function () {
+    if (document.getElementById("rift-46-style")) return;
+    var st = document.createElement("style");
+    st.id = "rift-46-style";
+    st.textContent = [
+      ".rift-card-buy{display:inline-flex;align-items:center;justify-content:center;gap:4px;",
+      "  margin-top:6px;padding:6px 8px;min-height:32px;border:1px solid var(--accent-2);",
+      "  border-radius:6px;color:var(--accent-2);font:700 11px/1 'Barlow Condensed',sans-serif;",
+      "  letter-spacing:.1em;text-transform:uppercase;background:rgba(255,179,71,.08);}",
+      ".rift-card-buy:hover,.rift-card-buy:focus-visible{background:rgba(255,179,71,.2);}",
+      ".rift-46-toast{position:fixed;left:50%;bottom:18px;transform:translate(-50%,24px);",
+      "  z-index:70;opacity:0;pointer-events:none;max-width:min(92vw,420px);padding:10px 14px;",
+      "  border-radius:8px;background:#1b1226;color:#f1e9d8;border:1px solid #443655;",
+      "  box-shadow:0 12px 30px -18px #000;font-size:13px;transition:opacity .18s,transform .18s;}",
+      ".rift-46-toast.is-up{opacity:1;transform:translate(-50%,0);}",
+      ".rift-46-toast.is-bad{border-color:#ff5f5f;color:#ffd7d7;}",
+      ".rift-toast{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:65;",
+      "  display:flex;align-items:center;gap:10px;max-width:min(94vw,460px);padding:10px 12px;",
+      "  border-radius:8px;background:#1b1226;color:#f1e9d8;border:1px solid #443655;",
+      "  box-shadow:0 12px 30px -18px #000;font-size:13px;}",
+      ".rift-toast-line{flex:1 1 auto;min-width:0;}",
+      "[inert]{pointer-events:none;}"
+    ].join("\n");
+    document.head.appendChild(st);
+  };
+
+  function buyButtons() {
+    var cards = document.querySelectorAll(".shop-card"), i, card, name, b;
+    for (i = 0; i < cards.length; i++) {
+      card = cards[i];
+      if (card.classList.contains("shop-counter")) continue;
+      if (card.querySelector(".rift-card-buy")) continue;
+      name = card.querySelector(".shop-card-name");
+      if (!name) continue;
+      b = document.createElement("span");
+      b.className = "rift-card-buy";
+      b.setAttribute("role", "button");
+      b.setAttribute("tabindex", "0");
+      b.textContent = "Buy";
+      card.appendChild(b);
+    }
+  }
+
+  function buyFrom(control) {
+    var card = control.closest(".shop-card");
+    var name = txt(card && card.querySelector(".shop-card-name"));
+    var r = api();
+    if (!r || !r.itemIndex || !name) return;
+    var index = r.itemIndex(), id = index[name.toLowerCase()];
+    if (!id) { toast("That item is not in the catalogue.", true); return; }
+    var title = document.querySelector(".content .panel-title");
+    var shop = title ? txt(title) : "";
+    control.textContent = "Buying...";
+    r.buyItem(id, shop).then(function (res) {
+      control.textContent = "Buy";
+      if (!res || res.error) { toast((res && res.error) || "That purchase did not go through.", true); return; }
+      toast("Bought " + name + " for $" + ((res.result && res.result.cost) || 0).toLocaleString("en-US") + ".");
+      // The purchase has already landed; a failed state refetch must not turn
+      // the success message into an error.
+      try {
+        var again = r.reload();
+        if (again && again.catch) again.catch(function () {});
+      } catch (e) {}
+      try { window.dispatchEvent(new Event("visibilitychange")); } catch (e) {}
+    }).catch(function () { control.textContent = "Buy"; toast("That purchase did not go through.", true); });
+  }
+
+  /* 4. The sidebar on a phone is parked off the screen. It is inert while it is
+     out there, so its buttons leave the tab and screen-reader trees; a drawer
+     that brings it back in view clears the flag. */
+  function sidebar() {
+    var sb = document.querySelector(".sidebar");
+    if (!sb) return;
+    var r = sb.getBoundingClientRect();
+    var off = r.width > 0 && (r.right <= 1 || r.left >= window.innerWidth - 1);
+    if (off && !sb.hasAttribute("inert")) sb.setAttribute("inert", "");
+    else if (!off && sb.hasAttribute("inert")) sb.removeAttribute("inert");
+  }
+
+  function paint() {
+    styles();
+    job();
+    study();
+    buyButtons();
+    sidebar();
+  }
+
+  function boot() {
+    paint();
+    document.addEventListener("click", function (e) {
+      // A drawer slides the sidebar in; the flag has to come off before the
+      // next press, not on the next timer tick.
+      sidebar();
+      setTimeout(sidebar, 120);
+      setTimeout(sidebar, 400);
+      var b = e.target && e.target.closest ? e.target.closest(".rift-card-buy") : null;
+      if (!b) return;
+      e.preventDefault();
+      e.stopPropagation();
+      buyFrom(b);
+    }, true);
+    document.addEventListener("keydown", function (e) {
+      var b = e.target && e.target.closest ? e.target.closest(".rift-card-buy") : null;
+      if (!b || (e.key !== "Enter" && e.key !== " ")) return;
+      e.preventDefault();
+      e.stopPropagation();
+      buyFrom(b);
+    }, true);
+    window.addEventListener("resize", sidebar);
+    setInterval(paint, 900);
+    if (window.MutationObserver && document.body) {
+      var queued = false;
+      new window.MutationObserver(function () {
+        if (queued) return;
+        queued = true;
+        setTimeout(function () { queued = false; paint(); }, 50);
+      }).observe(document.body, { childList: true, subtree: true });
+    }
+  }
+
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
+  else boot();
 })();

@@ -19,6 +19,10 @@ fs.mkdirSync(dist, { recursive: true });
 for (const name of files) {
   fs.copyFileSync(path.join(root, name), path.join(dist, name));
 }
+// The fighter's body lives in src/ (issue #21) and ships beside the shim.
+fs.copyFileSync(path.join(root, "src", "figure.js"), path.join(dist, "figure.js"));
+// Our own core, systems and UI, shipped beside the shim.
+fs.cpSync(path.join(root, "rift"), path.join(dist, "rift"), { recursive: true });
 fs.cpSync(path.join(root, "assets"), path.join(dist, "assets"), { recursive: true });
 
 let html = fs.readFileSync(path.join(dist, "index.html"), "utf8");
@@ -41,7 +45,7 @@ try {
 
 const stamped = new Set();
 
-html = html.replace(/\/(shim(?:\.min)?\.js|group\.js|assets\/[^"']+)/g, (match, ref) => {
+html = html.replace(/\/(rift\/[^"']+\.js|shim(?:\.min)?\.js|group\.js|figure\.js|assets\/[^"']+)/g, (match, ref) => {
   const clean = ref.split("?")[0];
   const file = path.join(dist, clean);
   if (!fs.existsSync(file)) {

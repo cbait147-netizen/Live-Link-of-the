@@ -37,7 +37,7 @@ const spare = () => deeds().find((d) => d.id !== p().homeDeed);
 
 
 (async () => {
-  w.eval(fs.readFileSync(path.join(root, "shim.js"), "utf8"));
+  require("./load")(w);
   w.eval(fs.readFileSync(path.join(root, "assets/index-CIV6y_VA.js"), "utf8"));
   await wait(300);
   const input = w.document.querySelector("#street-name");
@@ -54,9 +54,6 @@ const spare = () => deeds().find((d) => d.id !== p().homeDeed);
   let r = await act("moveIn", { id: "trailer" });
   ok("the agent refuses to rent a home", !!r.error && p().property === "street", r.error || p().property);
   ok("refused renting costs nothing", cash() === cashBeforeMove, money(cashBeforeMove) + " -> " + money(cash()));
-
-  r = await act("buyUpgrade", { id: "suite" });
-  ok("fitting out needs a home of your own", !!r.error && !p().upgrades.suite, r.error);
 
   // ---------------------------------------------------------------- buying
   const anchor = 24000;
@@ -87,31 +84,16 @@ const spare = () => deeds().find((d) => d.id !== p().homeDeed);
   ok("upkeep is a share of what the deed is worth", beforeUpkeep - cash() === upkeepBill,
     "paid " + money(beforeUpkeep - cash()) + " on a " + money(resale("trailer")) + " deed");
 
-  // ------------------------------------------------------------ fitting out
-  // The late-game sink: each suite lifts the happiness ceiling, which is the
-  // multiplier on every training session.
-  const beforeSuite = cash();
-  r = await act("buyUpgrade", { id: "suite" });
-  ok("a home can be fitted out", !r.error && p().upgrades.suite === 1, r.error);
-  ok("the first suite costs $500,000", beforeSuite - cash() === 500000, money(beforeSuite - cash()));
-  ok("it lifts the happiness ceiling by 1,000", !!r.result && r.result.ceiling === 11000,
-    r.result ? String(r.result.ceiling) : "no result");
-  const beforeSecond = cash();
-  r = await act("buyUpgrade", { id: "suite" });
-  ok("the next level costs 55% more", !r.error && beforeSecond - cash() === 775000,
-    money(beforeSecond - cash()));
-  ok("levels stack on the ceiling", !!r.result && r.result.ceiling === 12000 && p().upgrades.suite === 2,
-    r.result ? String(r.result.ceiling) : "no result");
+  // The cap is the drug-stacking ceiling.
   // The cap is the drug-stacking ceiling, so a stack now survives above 10,000.
   p().happiness = 90000;
+  p().happyQuarter = Math.floor(Date.now() / (15 * 60000)) - 1;
   st().lastTick = Date.now() - 60000;
   await act("refresh");
-  ok("happiness is held to the bought ceiling", p().happiness <= 12001 && p().happiness > 10000,
-    p().happiness + " happiness vs ceiling 12,000");
-  // The property's own figure is comfort, never a ceiling. It buys a slower
-  // decay of mood: the same minute costs less on a comfortable address.
-  ok("the only ceiling is the suite's", Math.round(w.__rift.upgrades.ceiling()) === 12000,
-    String(w.__rift.upgrades.ceiling()));
+  ok("a stack above the base falls back to it at the quarter hour", p().happiness <= 276,
+    p().happiness + " happiness vs the semi's 275");
+  // The property's own figure is the ceiling. A comfortable address lets the
+  // bar climb where a cheap one holds it.
   p().happiness = 1000;
   p().ownedProperty = "street";
   st().lastTick = Date.now() - 60000;
@@ -122,27 +104,12 @@ const spare = () => deeds().find((d) => d.id !== p().homeDeed);
   st().lastTick = Date.now() - 60000;
   await act("refresh");
   const inPenthouse = p().happiness;
-  ok("a comfortable home holds the mood bar longer", inPenthouse > onStreet && onStreet > 990,
+  ok("a comfortable home lets the bar climb", inPenthouse > onStreet && onStreet >= 1000,
     inPenthouse + " left in the penthouse, " + onStreet + " on the street");
   p().ownedProperty = "trailer";
   st().lastTick = Date.now();
 
-  // The ladder is finite: twenty levels, and the ceiling stops at 30,000.
-  p().upgrades.suite = 19;
-  p().cash = 3000000000; // level 19 costs $2.29B
-  r = await act("buyUpgrade", { id: "suite" });
-  ok("the twentieth level can still be bought", !r.error && r.result.level === 20 && r.result.ceiling === 30000,
-    r.error || String(r.result && r.result.ceiling));
-  const atCap = cash();
-  r = await act("buyUpgrade", { id: "suite" });
-  ok("there is no twenty-first level", !!r.error && p().upgrades.suite === 20 && cash() === atCap,
-    r.error || "level " + p().upgrades.suite);
-  ok("the fully fitted ceiling is 30,000", w.__rift.upgrades.ceiling() === 30000,
-    String(w.__rift.upgrades.ceiling()));
-  ok("the cap is published to the UI", w.__rift.upgrades.max("suite") === 20 && w.__rift.upgrades.maxed("suite") === true,
-    "max " + w.__rift.upgrades.max("suite"));
-  p().upgrades.suite = 2;
-
+  // ------------------------------------------------------------ sell now rules
   // ------------------------------------------------------------ sell now rules
   r = await act("sellDeedToAgent", { deedId: p().homeDeed });
   ok("you cannot sell the home you live in", !!r.error, r.error);

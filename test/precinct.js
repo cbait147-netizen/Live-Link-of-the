@@ -31,7 +31,7 @@ const ok = (label, cond, extra) => results.push((cond ? "PASS " : "FAIL ") + lab
 const nav = (label) => Array.from(doc.querySelectorAll(".sb-nav .nav-item")).find((b) => b.textContent.trim() === label);
 
 (async () => {
-  w.eval(read("shim.js"));
+  require("./load")(w);
   w.eval(read("assets/index-CIV6y_VA.js"));
   await wait(300);
 
@@ -87,8 +87,13 @@ const nav = (label) => Array.from(doc.querySelectorAll(".sb-nav .nav-item")).fin
   ok("the Targets card carries a surveillance frame",
     !!surv && !!surv.querySelector("img") && /\/assets\/precinct\/street\.jpg/.test(surv.querySelector("img").getAttribute("src")),
     surv ? surv.textContent.trim() : "missing");
-  ok("the face is ringed in red with CSS, not a second image",
-    !!surv && !!surv.querySelector("i") && /\.rf-surv i\s*\{[^}]*border:\s*1\.5px solid var\(--stamp\)/.test(theme));
+  // Issue #20: the frame is the box's background now, under a paper scrim,
+  // with nothing drawn over the photograph.
+  ok("the frame covers the whole Fight Club box as a background layer",
+    !!surv && /\.rf-photo-panel\s*\{[^}]*position:\s*relative/.test(theme) && /\.rf-surv\s*\{[^}]*position:\s*absolute[^}]*inset:\s*-1px/.test(theme),
+    "layer rules");
+  ok("the photograph is scrimmed with paper, not ringed or boxed",
+    !!surv && !!surv.querySelector("i") && /\.rf-surv i\s*\{[^}]*rgba\(247,\s*238,\s*219/.test(theme));
 
   // ---------------------------------------------------------------- the arrest
   st().player.jailUntil = Date.now() + 2 * 60000;

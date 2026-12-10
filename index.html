@@ -10,12 +10,34 @@
       content="Rift City - a criminal life simulator. Crimes, gym, factions, markets and the long climb out of the gutter."
     />
     <title>Rift City</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700;800&family=Inter:wght@400;500;600;700&display=swap"
-      rel="stylesheet"
-    />
+    <!-- Issue #25: the skin's fonts are self-hosted in assets/fonts, so the page
+         makes no request to Google and no third-party request at all. -->
+    <script src="/figure.js"></script>
+    <script src="/rift/core/util.js"></script>
+    <script src="/rift/core/save.js"></script>
+    <script src="/rift/core/clock.js"></script>
+    <script src="/rift/core/actions.js"></script>
+    <script src="/rift/systems/gym.js"></script>
+    <script src="/rift/systems/items.js"></script>
+    <script src="/rift/systems/gear.js"></script>
+    <script src="/rift/systems/combat.js"></script>
+    <script src="/rift/systems/shops.js"></script>
+    <script src="/rift/systems/points.js"></script>
+    <script src="/rift/systems/merits.js"></script>
+    <script src="/rift/systems/crime_data.js"></script>
+    <script src="/rift/systems/crimes.js"></script>
+    <script src="/rift/systems/education.js"></script>
+    <script src="/rift/systems/property.js"></script>
+    <script src="/rift/systems/missions.js"></script>
+    <script src="/rift/systems/jobs.js"></script>
+    <script src="/rift/systems/companies.js"></script>
+    <script src="/rift/systems/faction.js"></script>
+    <script src="/rift/systems/travel.js"></script>
+    <script src="/rift/systems/racing.js"></script>
+    <script src="/rift/systems/exchange.js"></script>
+    <script src="/rift/systems/events.js"></script>
+    <script src="/rift/systems/casino.js"></script>
+    <script src="/rift/ui/shell.js"></script>
     <script src="/shim.js"></script>
     <script src="/group.js"></script>
     <script type="module" crossorigin src="/assets/index-CIV6y_VA.js"></script>

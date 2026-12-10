@@ -23,7 +23,11 @@ w.matchMedia = w.matchMedia || function () { return { matches: false, addListene
 w.Math.random = LCG(0x1f2e);
 let clock = 1790000000000;
 w.Date.now = () => clock;
-w.eval(fs.readFileSync(path.join(root, "shim.js"), "utf8"));
+// Issue #39: a logged strike is a second apart on the page. The suite plays the
+// same rows compressed and waits on them, so cadence never decides a check.
+w.__riftRowMs = 40;
+w.eval(fs.readFileSync(path.join(root, "src", "figure.js"), "utf8"));
+require("./load")(w);
 w.eval(fs.readFileSync(path.join(root, "assets/index-CIV6y_VA.js"), "utf8"));
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -114,7 +118,7 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
 
   const panel = text(screen);
   expect("both fighters are on it", !!target && panel.indexOf("Vex Marlow") !== -1 && panel.indexOf(target.name) !== -1);
-  expect("it shows your weapon slot", /Primary/.test(panel) && /Suit/.test(panel), panel.slice(0, 80));
+  expect("it shows your weapon slot", /PRIMARY/.test(panel) && /SUIT/.test(panel), panel.slice(0, 80));
   expect("it shows the four stats and power", /Str/.test(panel) && /Dex/.test(panel) && /Power/.test(panel));
   expect("the log starts empty", /Nothing thrown yet/.test(panel));
   // The two strips at the foot of the cards are crit counters: one figure in the
@@ -215,8 +219,14 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   expect("each row carries a time", $$(".rf-rows li time").length > 0);
   expect("every swing is its own round", rounds > 1, rounds + " rounds played");
   // A target who runs leaves no win and no loss behind, which is an outcome too.
-  expect("the outcome is reported", !!$(".rf-outcome") && /You won|You lost|Got away/.test(text($(".rf-outcome"))),
+  expect("the outcome is reported", !!$(".rf-outcome") && /WON|LOST|GOT AWAY|ESCAPED/.test(text($(".rf-outcome"))),
     text($(".rf-outcome")).slice(0, 60));
+  // Issue #45: FIGHT AGAIN is gone; the strip carries one button, Close.
+  expect("and the strip carries one button, Close, and no Fight again",
+    !$('.rf-outcome [data-rf="again"]') &&
+      $$('.rf-outcome button').length === 1 &&
+      text($('.rf-outcome [data-rf="close"]')) === "Close",
+    $$('.rf-outcome button').map((b) => text(b)).join(" | "));
   expect("the button becomes Close", text($('.rf-shell [data-rf="close"][class*="btn"]')) === "Close",
     text($('.rf-shell [data-rf="close"][class*="btn"]')) + " / " + $$(".rf-shell [data-rf]").map((b) => b.getAttribute("data-rf") + ":" + text(b)).join(" | "));
   expect("no lane stays clickable once the fight is over",
@@ -343,8 +353,8 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   const mine = $$(".rf-side.is-me .rf-gear > .rf-gearbox");
   expect("your strip is four boxes", mine.length === 4, mine.length + " boxes");
   const labels = $$(".rf-side.is-me .rf-gear > .rf-gearbox .rf-gearbox-label").map(text);
-  expect("labelled Primary, Secondary, Melee, Temporary",
-    labels.join("|") === "Primary|Secondary|Melee|Temporary", labels.join("|"));
+  expect("labelled PRIMARY, SECONDARY, MELEE, TEMP",
+    labels.map((l) => l.toUpperCase()).join("|") === "PRIMARY|SECONDARY|MELEE|TEMP", labels.join("|"));
   expect("every armed box carries a silhouette", $$(".rf-side.is-me .rf-gear > .rf-gearbox .rf-gearbox-art svg").length === 3,
     $$(".rf-side.is-me .rf-gear > .rf-gearbox .rf-gearbox-art svg").length + " glyphs");
   expect("the three equipped armory pieces fill the three weapon lanes",
@@ -359,10 +369,11 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
     /Singularity Cutter/.test(text(mine[1])), text(mine[1]));
   expect("the melee lane names the equipped blade",
     /Katana/.test(text(mine[2])), text(mine[2]));
-  expect("the lane wearing the swinging shop weapon is still marked",
-    $$(".rf-side.is-me .rf-gear > .rf-gearbox.is-hand").length === 1 &&
-      /swings the/.test(text($(".rf-side.is-me .rf-gearbox.is-hand"))),
-    text($(".rf-side.is-me .rf-gearbox.is-hand")));
+  // Issue #30: one weapon per lane. All three lanes wear an armory piece, so no
+  // shop weapon contributes there and no row claims to be the one in the hand.
+  expect("no row claims the hand when a worn piece takes every lane",
+    $$(".rf-side.is-me .rf-gear > .rf-gearbox.is-hand").length === 0,
+    $$(".rf-side.is-me .rf-gear > .rf-gearbox.is-hand").length + " hand rows");
   expect("the fourth box is empty until a grenade is used",
     !mine[3].classList.contains("is-gear") && /Empty/.test(text(mine[3])), text(mine[3]));
   // The temp slot waits for the temp weapon section: with nothing used from the
@@ -408,44 +419,58 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   // The card is the one the attack page has always used: the four lanes stacked
   // full width, the armour line under them, and the six pieces in two rows of
   // three. Three are worn, so three boxes carry a piece and three say Empty.
-  const boxes = $$(".rf-side.is-me .rf-armour-set > .rf-gearbox");
-  expect("six armour boxes under the lanes", boxes.length === 6, boxes.length + " boxes");
+  const boxes = $$(".rf-side.is-me .rf-armour-set > .rf-kslot");
+  expect("six gear slots under the figure", boxes.length === 6, boxes.length + " slots");
   const fightCss = w.document.getElementById("rift-fight-style").textContent;
-  expect("three boxes to a row, so the second row sits under the first",
-    /\.rf-armour-set\{display:grid;grid-template-columns:repeat\(3,minmax\(0,1fr\)\)/.test(fightCss),
-    (fightCss.match(/\.rf-armour-set\{[^}]*\}/) || ["missing"])[0]);
-  expect("one box per piece, in slot order: suit, helmet, chest, gloves, boots, trousers",
-    $$(".rf-side.is-me .rf-armour-set .rf-gearbox-label").map(text).join("|") ===
-      "Suit|Helmet|Chest|Gloves|Boots|Trousers",
-    $$(".rf-side.is-me .rf-armour-set .rf-gearbox-label").map(text).join("|"));
+  expect("six slots across on a desktop, three on a phone",
+    /\.rf-armour-set\.rf-kit\{[^}]*repeat\(6,minmax\(0,1fr\)\)/.test(fightCss) &&
+      /repeat\(3,minmax\(0,1fr\)\)/.test(fightCss),
+    (fightCss.match(/\.rf-armour-set\.rf-kit\{[^}]*\}/) || ["missing"])[0] +
+      " | media:" + /max-width:1023px/.test(fightCss) + " kit3:" +
+      /rf-kit\{[^}]*repeat\(3/.test(fightCss) + " len:" + fightCss.length);
+  // Issue #37: the cell carries its own height, 33px and 36px from 900 up, so
+  // it cannot take the height of whatever card row happens to be taller.
+  expect("the kit cell has the prototype's 33px height, 36px from 900 up",
+    /\.rf-kit > \.rf-kslot\{height:33px/.test(fightCss) &&
+      /@media \(min-width:900px\)\{[\s\S]*?rf-kslot\{height:36px/.test(fightCss),
+    (fightCss.match(/\.rf-kit > \.rf-kslot\{[^}]*\}/) || ["missing"])[0]);
+  expect("one slot per piece, dressed head to feet",
+    $$(".rf-side.is-me .rf-armour-set .rf-klabel").map(text).join("|") ===
+      "HEAD|SUIT|CHEST|HANDS|LEGS|FEET",
+    $$(".rf-side.is-me .rf-armour-set .rf-klabel").map(text).join("|"));
   expect("the armour block sits inside the card body, under the lanes",
     !!$(".rf-side.is-me .rf-body > .rf-armour-set") &&
       $(".rf-side.is-me .rf-armour-set").previousElementSibling.classList.contains("rf-armour"),
     "under the armour line");
-  expect("every box is the compact kind, so six fit three to a row",
-    boxes.every((b) => b.classList.contains("is-compact")) && boxes.every((b) => b.dataset.lane),
-    boxes.map((b) => b.dataset.lane).join(","));
-  expect("the three worn pieces fill their own boxes",
-    boxes.filter((b) => b.classList.contains("is-gear")).length === 3,
-    boxes.filter((b) => b.classList.contains("is-gear")).length + " worn");
-  expect("a worn piece is drawn as itself, tinted by its tier",
-    $$(".rf-side.is-me .rf-armour-set .rf-gearbox-art image").length === 3,
-    $$(".rf-side.is-me .rf-armour-set .rf-gearbox-art image").length + " pictures");
-  expect("the helmet box names the equipped helmet", /Scrap Helm/.test(text(boxes[1])), text(boxes[1]));
-  expect("the chest box names the equipped chest", /Aegis Bastion/.test(text(boxes[2])), text(boxes[2]));
-  const helmetArmour = Number((text(boxes[1]).match(/ARM ([\d.]+)/) || [])[1]);
-  expect("each box carries its own armour rating, not the whole suit",
-    helmetArmour > 0 && helmetArmour < 10, text(boxes[1]));
-  expect("an empty slot says so instead of guessing",
-    boxes[3].classList.contains("is-empty") && boxes[5].classList.contains("is-empty") &&
-      /Empty/.test(text(boxes[3])), text(boxes[3]));
+  expect("every slot says which part of the body it is",
+    boxes.every((b) => !!b.dataset.kit), boxes.map((b) => b.dataset.kit).join(","));
+  expect("the three worn pieces fill their own slots",
+    boxes.filter((b) => !b.classList.contains("is-empty")).length === 3,
+    boxes.filter((b) => !b.classList.contains("is-empty")).length + " worn");
+  expect("a worn piece is drawn as its own picture behind the name",
+    $$(".rf-side.is-me .rf-armour-set .rf-kart image").length === 3,
+    $$(".rf-side.is-me .rf-armour-set .rf-kart image").length + " pictures");
+  expect("the head slot names the equipped helmet", /Scrap Helm/.test(text(boxes[0])), text(boxes[0]));
+  expect("the chest slot names the equipped chest", /Aegis Bastion/.test(text(boxes[2])), text(boxes[2]));
+  // Issue #21: the strip carries names and slots, never a damage or armour number.
+  expect("no slot prints a damage or armour number",
+    boxes.every((b) => !/\b(ARM|DMG|ACC)\b\s*\d/.test(text(b))), text(boxes[0]));
+  const bare = boxes.filter((b) => b.classList.contains("is-empty"));
+  // Issue #28: the approved sheet draws an empty slot as its label and a dash,
+  // not the word "Empty".
+  expect("the bare slots are a dash, as the approved sheet draws them",
+    bare.length === 3 && bare.every((b) => /\b-\s*$/.test(text(b).trim())),
+    bare.map((b) => text(b)).join(" / "));
+  expect("an empty slot is drawn as a bare outline, not a filled one",
+    /\.rf-kslot\.is-empty\{[^}]*border-style:dashed/.test(fightCss),
+    (fightCss.match(/\.rf-kslot\.is-empty\{[^}]*\}/) || ["missing"])[0]);
   // The line over the boxes is the count alone: the suit is named on its own
   // box and the boxes are the pieces, so nothing is said twice.
   const armourLine = $(".rf-side.is-me .rf-armour");
-  expect("the armour line is the number of pieces worn out of six",
-    !!armourLine && /^3 \/ 6$/.test(text(armourLine)), text(armourLine));
-  expect("the count is the number of filled boxes, not the suit's rating",
-    Number((text(armourLine).match(/^(\d+) \/ 6$/) || [])[1]) ===
+  expect("the gear line is the number of pieces worn out of six",
+    !!armourLine && /(^|\D)3 \/ 6$/.test(text(armourLine).trim()), text(armourLine));
+  expect("the count is the number of filled slots, not the suit's rating",
+    Number((text(armourLine).match(/(\d+) \/ 6$/) || [])[1]) ===
       boxes.filter((b) => !b.classList.contains("is-empty")).length,
     text(armourLine) + " vs " + boxes.filter((b) => !b.classList.contains("is-empty")).length + " filled");
   expect("the line does not name the suit or say None",
@@ -454,26 +479,52 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   // The lanes are four boxes of one size whatever is in them: a grenade photo is
   // tall and a lane that also names the swung weapon carries an extra line, and
   // either one must not make its box taller than the others.
-  expect("the four lane boxes share the column evenly",
-    /\.rf-gear\{display:grid;grid-template-rows:repeat\(4,minmax\(0,1fr\)\)/.test(fightCss),
+  expect("the four weapon rows share the column beside the figure",
+    /\.rf-gear\{display:flex;flex-direction:column/.test(fightCss) &&
+      /\.rf-gearbox\.rf-wrow\{[^}]*flex:1 1 0/.test(fightCss),
     (fightCss.match(/\.rf-gear\{[^}]*\}/) || ["missing"])[0]);
-  expect("a picture in a box is capped to the box, so it cannot size it",
-    /\.rf-gearbox-art svg,\.rf-gearbox-art img\{[^}]*max-height:52px/.test(fightCss),
-    (fightCss.match(/\.rf-gearbox-art svg[^}]*\}/) || ["missing"])[0]);
-  expect("the six boxes are the armour, so the pair of them fill the card",
-    !!$(".rf-side.is-me .rf-gear") &&
-      $(".rf-side.is-me .rf-body").children[1] === $(".rf-side.is-me .rf-gear"),
-    $(".rf-side.is-me .rf-body").children[1].className);
-  expect("the weapon lanes are still boxes, four of them",
-    $$(".rf-side.is-me .rf-gear > .rf-gearbox").length === 4,
-    $$(".rf-side.is-me .rf-gear > .rf-gearbox").length + " boxes");
-  expect("the target gets the same six boxes, all of them empty",
-    $$(".rf-side.is-them .rf-armour-set > .rf-gearbox").length === 6 &&
-      $$(".rf-side.is-them .rf-armour-set > .rf-gearbox.is-empty").length === 6,
-    $$(".rf-side.is-them .rf-armour-set > .rf-gearbox").length + " boxes");
-  expect("and no portrait is drawn on either side",
-    $$(".rf-portrait").length === 0 && $$(".rf-doll").length === 0,
-    $$(".rf-portrait").length + " portraits");
+  expect("a picture on a row is capped, so it cannot size the row",
+    /\.rf-wart svg[^{}]*\{[^}]*max-width:38px/.test(fightCss),
+    (fightCss.match(/\.rf-wart svg[^}]*\}/) || ["missing"])[0]);
+  expect("the body and the rows sit in the board, above the gear strip",
+    !!$(".rf-side.is-me .rf-board") &&
+      $(".rf-side.is-me .rf-body").children[0] === $(".rf-side.is-me .rf-board") &&
+      $(".rf-side.is-me .rf-board").contains($(".rf-side.is-me .rf-gear")),
+    $(".rf-side.is-me .rf-body").children[0].className);
+  const rows = $$(".rf-side.is-me .rf-gear > .rf-gearbox");
+  expect("four weapon rows, one per lane", rows.length === 4, rows.length + " rows");
+  expect("the rows are labelled the way the reference labels them",
+    $$(".rf-side.is-me .rf-gear .rf-wlabel").map(text).join("|") === "PRIMARY|SECONDARY|MELEE|TEMP",
+    $$(".rf-side.is-me .rf-gear .rf-wlabel").map(text).join("|"));
+  // The name is the one thing on a row that must never be cut: every weapon
+  // name in the four rows fits its own line at both widths.
+  expect("no weapon name is clipped by its row",
+    $$(".rf-side.is-me .rf-gear .rf-wname").every((n) => n.scrollWidth <= n.clientWidth + 1),
+    $$(".rf-side.is-me .rf-gear .rf-wname").map((n) => text(n) + " " + n.scrollWidth + "/" + n.clientWidth).join(", "));
+  // Issue #30: the piece replaces the shop weapon in its lane, so a card whose
+  // three lanes all wear a piece has no hand row - and the rule that marks the
+  // one lane a shop-only loadout holds is still shipped.
+  expect("the red bar rule is still shipped for a shop-only lane",
+    /\.rf-gearbox\.rf-wrow\.is-hand\{[^}]*box-shadow:inset 4px 0 0 #d14a33/.test(fightCss) &&
+      rows.filter((b) => b.classList.contains("is-hand")).length === 0,
+    rows.filter((b) => b.classList.contains("is-hand")).length + " equipped");
+  expect("no row prints a damage or accuracy number",
+    rows.every((b) => !/\b(ARM|DMG|ACC)\b\s*\d/.test(text(b))),
+    rows.map((b) => text(b)).join(" / "));
+  expect("the target gets the same six slots, all of them empty",
+    $$(".rf-side.is-them .rf-armour-set > .rf-kslot").length === 6 &&
+      $$(".rf-side.is-them .rf-armour-set > .rf-kslot.is-empty").length === 6,
+    $$(".rf-side.is-them .rf-armour-set > .rf-kslot").length + " slots");
+  // Issue #21: each half draws the body from the page's own figure module.
+  expect("both halves draw a body from RiftFigure",
+    !!w.RiftFigure && typeof w.RiftFigure.create === "function" &&
+      $$(".rf-side .rf-fig > svg.rff").length === 2,
+    $$(".rf-side .rf-fig > svg.rff").length + " bodies");
+  expect("the body carries the seven zones a swing can find",
+    (w.RiftFigure.zones || []).join("|") === "head|chest|stomach|armL|armR|legL|legR",
+    (w.RiftFigure.zones || []).join("|"));
+  expect("a hit glows inside the body's own outline, not as a rectangle",
+    !!$(".rf-side.is-me .rf-fig .rff-glow[clip-path]"));
 
   // The reference has no footer: the two halves fill the page. Everything that
   // is not a fighter - the log and the one button that starts or ends it - sits
@@ -486,9 +537,12 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
     (sheet.match(/{/g) || []).length + " open, " + (sheet.match(/}/g) || []).length + " close");
   expect("and the chip bar is clipped by its own track, not the page",
     /\.rf-track\{[^}]*position:relative/.test(sheet), (sheet.match(/\.rf-track\{[^}]*\}/) || ["missing"])[0]);
-  expect("the armour strip is a three-column grid",
-    /\.rf-armour-set\{display:grid;grid-template-columns:repeat\(3/.test(sheet),
-    (sheet.match(/\.rf-armour-set\{[^}]*\}/) || ["missing"])[0]);
+  // Issue #28: six slots across at every width, as the approved sheet has them.
+  expect("the gear strip is the six-slot grid at both widths",
+    /\.rf-armour-set\.rf-kit\{grid-template-columns:repeat\(6,minmax\(0,1fr\)\);?\}/.test(sheet) &&
+      /\.rf-armour-set\.rf-kit\{grid-template-columns:repeat\(6,minmax\(0,1fr\)\);?\}/.test(
+        (sheet.match(/@media \(max-width:1023px\)\{[\s\S]*$/) || [""])[0]),
+    (sheet.match(/\.rf-armour-set\.rf-kit\{[^}]*\}/g) || ["missing"]).join(" | "));
   expect("the action box sits directly under the duel",
     !!$(".rf-shell > .rf-duel") && !!$(".rf-shell > .rf-foot") &&
       $(".rf-shell > .rf-duel").nextElementSibling === $(".rf-shell > .rf-foot"),
@@ -497,8 +551,18 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
     $(".rf-foot").children[0] === $(".rf-foot .rf-log") &&
       $(".rf-foot").children[1] === $(".rf-foot .rf-call"),
     "log then call");
-  expect("the two halves are the same width as each other",
-    /\.rf-duel\{display:grid;grid-template-columns:1fr 1fr;/.test(sheet), "1fr 1fr");
+  expect("the two halves are the same width as each other, with the VS between",
+    /\.rf-duel\{display:grid;grid-template-columns:minmax\(0,1fr\) auto minmax\(0,1fr\)/.test(sheet) &&
+      !!$(".rf-duel > .rf-vsbar"),
+    (sheet.match(/\.rf-duel\{[^}]*\}/) || ["missing"])[0]);
+  expect("the phone stacks the halves and draws the VS as a dashed rule",
+    /\.rf-vsbar span::before[^{}]*\{[^}]*border-top:1px dashed/.test(sheet) &&
+      /\.rf-duel\{grid-template-columns:minmax\(0,1fr\);/.test(sheet),
+    (sheet.match(/\.rf-vsbar span::before[^}]*\}/) || ["missing"])[0]);
+  expect("the bar carries the city mark, the round and a running clock",
+    /RIFT CITY/.test(text($(".rf-brand"))) && /^ROUND \d\d/.test(text($(".rf-round b"))) &&
+      !!$(".rf-head .rf-clock b"),
+    text($(".rf-brand")) + " / " + text($(".rf-round")));
 
   // Cold grenade: two bought, in the bag, still not on the strip.
   const cold = await ask("buy", { id: "smoke", qty: 2, shop: "Night Pharmacy" });
@@ -561,14 +625,17 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
     await wait(300);
   }
   const temp = $$(".rf-side.is-me .rf-gear > .rf-gearbox")[3];
-  expect("the temporary box now reads Smoke Grenade and its fifteen seconds",
-    /Smoke Grenade/.test(text(temp)) && /15s/.test(text(temp)), text(temp));
+  expect("the temp row now reads Smoke Grenade",
+    /Smoke Grenade/.test(text(temp)), text(temp));
   // Nothing is burning yet, so there is no badge over the fight and no clock
   // counting down to a time limit: the smoke's own timer is the only one.
   expect("no badge sits over the fight before a grenade is thrown",
     !$(".rf-smoke"), $(".rf-smoke") ? text($(".rf-smoke")) : "none");
-  expect("and no fight clock is on the bar at all",
-    !$(".rf-clock") && !/\b10:00\b/.test(text($(".rf-head"))), text($(".rf-head")));
+  // Issue #21: the bar carries a clock that runs with the fight, not a ten
+  // minute limit counting down.
+  expect("and the clock on the bar starts at nothing",
+    !!$(".rf-clock") && /^0:0\d/.test(text($(".rf-clock b"))) &&
+      !/\b10:00\b/.test(text($(".rf-head"))), text($(".rf-clock")));
 
   // A temp item is a trade, and the trade is printed where it lands: green on
   // the stat it gives you, red on the stat it takes off them.
@@ -612,9 +679,14 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
     w.Math.random = () => 0.25;
     click(fightBtn());
     await wait(600);
-    expect("the grenade's box is a lane you can throw", !!liveLane("temp"),
+    // Issue #21: the temp row is not a lane to equip, so it is not live; the
+    // throw moved to its own button in the call box.
+    expect("the temp row is not a lane you can equip", !liveLane("temp"),
       $$(".rf-side.is-me .rf-gear > .rf-gearbox.is-live").map((b) => b.getAttribute("data-lane")).join(","));
-    click(liveLane("temp"));
+    const throwBtn = () => $('.rf-call [data-rf="throw"]');
+    expect("a loaded grenade gets its own throw button", !!throwBtn() && !throwBtn().hidden,
+      throwBtn() ? text(throwBtn()) : "no button");
+    click(throwBtn());
     await wait(500);
     expect("throwing spends the loaded grenade", st().player.smoke === 0, "smoke " + st().player.smoke);
     expect("the throw is the turn in the log", /pull the pin/.test(text($(".rf-rows"))),
@@ -983,7 +1055,7 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
     await wait(900);
     w.Math.random = real;
     const boxed = $(".rf-outcome");
-    expect("pressing Flee plays the roll and can walk you out", !!boxed && /Escaped/.test(text(boxed)),
+    expect("pressing Flee plays the roll and can walk you out", !!boxed && /ESCAPED/.test(text(boxed)),
       text(boxed || w.document.createElement("div")).slice(0, 70));
     expect("the screen stays open with a Close after it",
       !!$('.rf-shell [data-rf="close"]'), text($('.rf-shell [data-rf="close"]')));
@@ -995,8 +1067,16 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   // Their side of the table is the mirror of yours: the half that would be yours
   // when you throw it is theirs when they throw it, and the half that lands on
   // the other hand lands on you - in your own box, and in your own dice.
+  // A previous block may have left the player in a bed; the smoke test needs
+  // them on their feet so the rival gets a reply to throw into.
+  st().player.hospitalUntil = 0;
+  st().player.jailUntil = 0;
+  st().player.energy = 100;
+  st().player.life = 5000;
   const oddly = await ready();
   oddly.temp = "smoke";
+  // A full bar that a single katana blow cannot empty, so the reply happens.
+  oddly.hp = 90000;
   // A trickster opens with the item, so the throw lands on their first turn
   // instead of waiting for the health bar to make the decision for them.
   oddly.style = "tricky";
@@ -1019,12 +1099,17 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   const startTheirs = $('.rf-shell [data-rf="fight"]');
   if (startTheirs && !startTheirs.disabled) {
     const real2 = w.Math.random;
+    // The flee roll comes before the throw and reads the target's speed, so a
+    // slow target keeps 0.25 above its odds and the turn goes to the throw.
+    const saveRivalSpeed = oddly.stats.speed;
+    oddly.stats.speed = 1;
     w.Math.random = () => 0.25;
     click(startTheirs);
     await wait(600);
     const myLane = $('.rf-side.is-me .rf-gear > .rf-gearbox.is-live:not([data-lane="temp"])');
     if (myLane) { click(myLane); await wait(900); }
     w.Math.random = real2;
+    oddly.stats.speed = saveRivalSpeed;
     expect("they throw it on their first reply instead of swinging",
       /pulls a Smoke Grenade/.test(text($(".rf-rows"))), text($(".rf-rows")).slice(-90));
     expect("their box is empty once the item is thrown", /Empty/.test(text(theirBox())) &&
@@ -1101,13 +1186,13 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   // A target walks in wearing nothing, so the count is zero and the six boxes
   // under it are all empty: the strip is a picture of what they are wearing.
   expect("their armour count is zero when they own no armour",
-    /^0 \/ 6$/.test(text($(".rf-side.is-them .rf-armour"))),
+    /(^|\D)0 \/ 6$/.test(text($(".rf-side.is-them .rf-armour"))),
     text($(".rf-side.is-them .rf-armour")));
   expect("their purse stays on the board that lists them",
     !/Carrying|\$/.test(text($(".rf-side.is-them"))), text($(".rf-side.is-them")).slice(0, 120));
-  expect("and their six boxes are all empty",
-    $$(".rf-side.is-them .rf-armour-set > .rf-gearbox.is-empty").length === 6,
-    $$(".rf-side.is-them .rf-armour-set > .rf-gearbox.is-empty").length + " empty");
+  expect("and their six slots are all empty",
+    $$(".rf-side.is-them .rf-armour-set > .rf-kslot.is-empty").length === 6,
+    $$(".rf-side.is-them .rf-armour-set > .rf-kslot.is-empty").length + " empty");
   if ($(".rf-x")) { click($(".rf-x")); await wait(160); }
 
   // Losing is a reason to leave. Their break is the same roll yours is, and a
@@ -1273,8 +1358,8 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   };
   const openFoe = await noClock();
   if (openFoe) {
-    expect("the fight screen carries no clock over it",
-      !$(".rf-clock") && !/\b10:00\b/.test(text($(".rf-head"))), text($(".rf-head")));
+    expect("the fight screen carries a clock, not a deadline",
+      !!$(".rf-clock") && !/\b10:00\b/.test(text($(".rf-head"))), text($(".rf-clock")));
     expect("and nothing can call it on time", /no fight|unknown/i.test(
       (await ask("fightTimeout", {})).error || ""), "the timeout action is gone");
     if ($(".rf-x")) { click($(".rf-x")); await wait(150); }

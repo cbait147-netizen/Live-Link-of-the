@@ -25,7 +25,7 @@ const results = [];
 const expect = (label, ok, extra) => results.push((ok ? "PASS " : "FAIL ") + label + (extra ? " — " + extra : ""));
 
 (async () => {
-  run("shim.js");
+  require("./load")(w);
   run("assets/index-CIV6y_VA.js");
   await wait(300);
 
@@ -184,8 +184,10 @@ const expect = (label, ok, extra) => results.push((ok ? "PASS " : "FAIL ") + lab
     Math.round(edu().reduction() * 100) + "%");
   p().eduPerk = 0.1;
   await act("refresh");
-  expect("the Principal's 10% stacks multiplicatively, not additively",
-    Math.abs(edu().reduction() - 0.46) < 1e-9, Math.round(edu().reduction() * 100) + "% (not 50%)");
+  expect("the Principal's 10% adds to the merits, the way Torn stacks it",
+    Math.abs(edu().reduction() - 0.5) < 1e-9, Math.round(edu().reduction() * 100) + "%");
+  expect("a 175-day course at 50% off runs 87.5 days",
+    Math.abs(175 * 60000 * (1 - edu().reduction()) - 87.5 * 60000) < 1, "175 -> " + (175 * (1 - edu().reduction())) + " days");
   expect("the UI progress bar reads the same number the server applied",
     Math.abs((w.__rift.state.player.eduCut || 0) - edu().reduction()) < 0.0002,
     w.__rift.state.player.eduCut + " vs " + edu().reduction());
@@ -193,7 +195,7 @@ const expect = (label, ok, extra) => results.push((ok ? "PASS " : "FAIL ") + lab
   p().meritSpent.edu = 100;
   await act("refresh");
   expect("no absurd stack can push the cut past the per-source caps",
-    Math.abs(edu().reduction() - 0.46) < 1e-9, Math.round(edu().reduction() * 100) + "%");
+    Math.abs(edu().reduction() - 0.5) < 1e-9, Math.round(edu().reduction() * 100) + "%");
   p().meritSpent.edu = 8;
 
   // ---- the button --------------------------------------------------------

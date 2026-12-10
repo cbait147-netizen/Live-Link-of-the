@@ -23,6 +23,8 @@ w.Response = w.Response || Response;
 w.fetch = () => Promise.reject(new Error("network disabled in harness"));
 w.scrollTo = () => {};
 w.matchMedia = w.matchMedia || (() => ({ matches: false, addListener() {}, removeListener() {} }));
+// The fight log plays a row a second on the page; the walk compresses it.
+w.__riftRowMs = 40;
 
 function run(file) {
   const code = fs.readFileSync(path.join(root, file), "utf8");
@@ -32,7 +34,7 @@ function run(file) {
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 (async () => {
-  run("shim.js");
+  require("./load")(w);
   run("assets/index-CIV6y_VA.js");
   await wait(300);
 
@@ -214,7 +216,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   check("attack resolves and is recorded", s3 && s3.player.stats.attacks === attackBefore + 1,
     s3 ? "attacks=" + s3.player.stats.attacks + " won=" + s3.player.stats.won + " lost=" + s3.player.stats.lost : "no save");
   const outcome = w.document.querySelector(".rf-outcome");
-  check("attack produces a result", !!outcome && /You won|You lost|Escaped|Got away/.test(outcome.textContent),
+  check("attack produces a result", !!outcome && /WON|LOST|ESCAPED|GOT AWAY/.test(outcome.textContent),
     outcome ? outcome.textContent.slice(0, 90) : "no result");
   const shut = w.document.querySelector(".rf-shell [data-rf=\"close\"]");
   if (shut) { shut.dispatchEvent(new w.MouseEvent("click", { bubbles: true })); await wait(150); }

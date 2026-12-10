@@ -1,0 +1,251 @@
+/* M2 - core/save.js
+ *
+ * The save ladder and the state holder. One key, one migration ladder, one
+ * place where a module adds its own slice to a fresh game.
+ *
+ * Owns:  SAVE_KEY, SAVE_KEY_V2, SAVE_VERSION, state, setState, newGame,
+ *        migrate, load, save, reset, onInit, onMigrate, dropItem.
+ * Needs: RC.util only (for the Fail type and money formatting in messages).
+ * Exposes: RC.save. Every later module registers an onInit hook to add its
+ *          own save fields, so this file never names a system.
+ *
+ * Torn has no save format to copy here; this is our own storage contract and
+ * the plan says so. Source for the fields themselves is each system's module.
+ */
+(function (global) {
+  "use strict";
+
+  var RC = global.RC = global.RC || {};
+  var util = RC.util;
+
+  var SAVE_KEY = "riftcity.save.v3";
+  var SAVE_KEY_V2 = "riftcity.save.v2";
+  var SAVE_KEY_BACKUP = "riftcity.save.v2.backup";
+  var SAVE_VERSION = 3;
+
+  var state = null;
+  var initHooks = [];
+  var migrateHooks = [];
+
+  /* ------------------------------------------------------------- registration
+     A system module calls RC.save.onInit(fn) once at load time. fn receives a
+     fresh state and adds whatever it owns (gym counters, faction respect, a
+     casino limit). Same for onMigrate(fn): fn(s, fromVersion) lifts an older
+     save. Neither is called before the module that registered it has loaded,
+     because a fresh game is only built at boot.
+  */
+  function onInit(fn) { initHooks.push(fn); return fn; }
+  function onMigrate(fn) { migrateHooks.push(fn); return fn; }
+
+  /* ---------------------------------------------------------------- new game
+     The base player is what every system expects to find: the four battle
+     stats, the bars, the wallet and the empty containers. A system's own
+     fields come from its onInit hook, never from here.
+  */
+  function baseState() {
+    return {
+      saveVersion: SAVE_VERSION,
+      player: {
+        name: "",
+        level: 1,
+        xp: 0,
+        cash: 2500,
+        energy: 100,
+        nerve: 20,
+        happiness: 500,
+        life: 112,
+        battle: { strength: 10, defense: 10, speed: 10, dexterity: 10 },
+        equipped: { weapon: "knife", armor: null },
+        equipSlots: { primary: null, secondary: null, melee: null, temporary: null, helmet: null, chest: null, hands: null, legs: null, feet: null },
+        inventory: [{ id: "knife", qty: 1 }, { id: "sfak", qty: 1 }],
+        job: null,
+        jobPoints: 5,
+        jobAcc: 0,
+        work: { manual: 0, intelligence: 0, endurance: 0 },
+        education: null,
+        courses: [],
+        eduPerk: 0,
+        property: "street",
+        ownedProperty: null,
+        faction: null,
+        respect: 0,
+        chain: 0,
+        chainUntil: 0,
+        travel: null,
+        jailUntil: 0,
+        hospitalUntil: 0,
+        smoke: 0,
+        bustUntil: 0,
+        reviveUntil: 0,
+        merits: 1,
+        meritSpent: {},
+        points: 0,
+        credits: 0,
+        crimeXp: 0,
+        gyms: ["premier"],
+        gymExp: 0,
+        donator: false,
+        consumeAt: {},
+        addiction: {},
+        skills: { revive: 0, spy: 0, bust: 0, craft: 0 },
+        awards: [],
+        rentAcc: 0,
+        homeDeed: null,
+        rentedDeed: null,
+        happyQuarter: 0,
+        stats: { attacks: 0, won: 0, lost: 0, crimes: 0, crimeWins: 0, mugs: 0, busts: 0, trains: 0, work: 0, jailed: 0, meds: 0, travelled: 0, sold: 0 }
+      },
+      mission: { idx: 0, progress: 0 },
+      rivals: [],
+      prisoners: [],
+      listings: [],
+      events: [],
+      news: [],
+      hof: [],
+      market: {},
+      destStock: {},
+      merc: { coins: 0, sets: 0, gear: [], made: {}, equipped: { weapon: null, armor: null } },
+      propertyMarket: {},
+      deeds: [],
+      deedSales: [],
+      deedRents: [],
+      lastTick: Date.now(),
+      targetsAt: 0,
+      prisonersAt: 0
+    };
+  }
+
+  function newGame() {
+    var s = baseState();
+    for (var i = 0; i < initHooks.length; i++) {
+      try { initHooks[i](s); } catch (e) { if (global.console) console.error("init hook " + i + " failed", e); }
+    }
+    return s;
+  }
+
+  /* ---------------------------------------------------------------- migration
+     The ladder is walked in order: a v2 save becomes v3 once, is written back
+     as v3, and the old key is dropped. Nothing in an old save is discarded
+     except the systems the removal list names.
+  */
+  function migrate(s) {
+    if (!s || !s.player) return s;
+    var from = s.saveVersion || 2;
+    var p = s.player;
+
+    if (from < 3) {
+      if (typeof p.crimeXp !== "number") p.crimeXp = 0;
+      if (!p.consumeAt || typeof p.consumeAt !== "object") p.consumeAt = {};
+      if (!p.addiction || typeof p.addiction !== "object") p.addiction = {};
+      if (typeof p.donator !== "boolean") p.donator = false;
+      if (!Array.isArray(p.gyms)) p.gyms = [];
+      if (typeof p.gymExp !== "number") p.gymExp = 0;
+      if (!p.equipSlots || typeof p.equipSlots !== "object") {
+        p.equipSlots = { primary: null, secondary: null, melee: null, temporary: null, helmet: null, chest: null, hands: null, legs: null, feet: null };
+      }
+      if (typeof p.happyQuarter !== "number") p.happyQuarter = 0;
+      if (!p.skills || typeof p.skills !== "object") p.skills = { revive: 0, spy: 0, bust: 0, craft: 0 };
+      if (!p.meritSpent || typeof p.meritSpent !== "object") p.meritSpent = {};
+      s.saveVersion = 3;
+      s.migratedAt = Date.now();
+    }
+
+    for (var i = 0; i < migrateHooks.length; i++) {
+      try { migrateHooks[i](s, from); } catch (e) { if (global.console) console.error("migrate hook " + i + " failed", e); }
+    }
+    return s;
+  }
+
+  /* ------------------------------------------------------------ dead systems
+     The removal list is applied once per save: industry, bank loans and the
+     recovery suite leave no trace. Names come from the plan page, not from a
+     guess, and a system that still exists keeps its key.
+  */
+  function stripRemoved(s) {
+    var dirty = false;
+    if (s.industry) { delete s.industry; dirty = true; }
+    if (s.bank) {
+      if (s.bank.score !== undefined) { delete s.bank.score; dirty = true; }
+      if (s.bank.loans) { delete s.bank.loans; dirty = true; }
+      if (s.bank.contacts) { delete s.bank.contacts; dirty = true; }
+    }
+    if (s.player && s.player.upgrades) { delete s.player.upgrades; dirty = true; }
+    return dirty;
+  }
+
+  /* ------------------------------------------------------------- item filter
+     A save that still holds an item the catalogue dropped loses the row, the
+     equipped slot and any listing of it. The catalogue is asked, never assumed.
+  */
+  function dropItem(s, exists) {
+    var p = s.player;
+    if (p.inventory) p.inventory = p.inventory.filter(function (row) { return row && exists(row.id); });
+    if (p.equipped) {
+      if (p.equipped.weapon && !exists(p.equipped.weapon)) p.equipped.weapon = null;
+      if (p.equipped.armor && !exists(p.equipped.armor)) p.equipped.armor = null;
+    }
+    if (p.equipSlots) {
+      for (var slot in p.equipSlots) {
+        if (p.equipSlots[slot] && !exists(p.equipSlots[slot])) p.equipSlots[slot] = null;
+      }
+    }
+    if (s.listings) s.listings = s.listings.filter(function (l) { return l && exists(l.id); });
+  }
+
+  /* ------------------------------------------------------------------ storage */
+  function load() {
+    try {
+      var raw = global.localStorage.getItem(SAVE_KEY), fromOld = false;
+      if (!raw) { raw = global.localStorage.getItem(SAVE_KEY_V2); fromOld = !!raw; }
+      if (!raw) return null;
+      var s = JSON.parse(raw);
+      if (!s || !s.player) return null;
+      // Keep the v2 text before the ladder rewrites it. The key is written once
+      // and never removed, so a bad migration still has the original to read.
+      if (fromOld) {
+        try { if (!global.localStorage.getItem(SAVE_KEY_BACKUP)) global.localStorage.setItem(SAVE_KEY_BACKUP, raw); } catch (e) {}
+      }
+      if (fromOld || !s.saveVersion || s.saveVersion < SAVE_VERSION) {
+        migrate(s);
+        save(s);
+        if (fromOld) { try { global.localStorage.removeItem(SAVE_KEY_V2); } catch (e) {} }
+      }
+      if (stripRemoved(s)) save(s);
+      return s;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function save(s) {
+    try { global.localStorage.setItem(SAVE_KEY, JSON.stringify(s)); } catch (e) {}
+  }
+
+  function reset() {
+    try { global.localStorage.removeItem(SAVE_KEY); } catch (e) {}
+    state = newGame();
+    save(state);
+    return state;
+  }
+
+  function getState() { return state; }
+  function setState(s) { state = s; return state; }
+
+  /* ----------------------------------------------------------------- exports */
+  RC.save = {
+    SAVE_KEY: SAVE_KEY,
+    SAVE_KEY_V2: SAVE_KEY_V2,
+    SAVE_VERSION: SAVE_VERSION,
+    onInit: onInit,
+    onMigrate: onMigrate,
+    newGame: newGame,
+    migrate: migrate,
+    stripRemoved: stripRemoved,
+    dropItem: dropItem,
+    load: load,
+    save: save,
+    reset: reset,
+    state: getState,
+    setState: setState
+  };
+})(typeof window !== "undefined" ? window : globalThis);

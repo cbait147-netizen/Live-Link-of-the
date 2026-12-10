@@ -1,0 +1,346 @@
+/* M6 - systems/items.js
+ *
+ * Every consumable Torn publishes, the shared booster cooldown, and the use
+ * action. Gear (weapons and armour) lives in systems/gear.js next to this one,
+ * because combat is the only thing that reads it.
+ *
+ * Owns:  ITEM_TYPES, ITEMS, itemById, itemsOfType, boosterReady, boosterLeft,
+ *        invCount, invAdd, invTake, use, the "use" action.
+ * Needs: RC.util, RC.clock, RC.actions, RC.save.
+ * Exposes: RC.items.
+ *
+ * Torn numbers, each with the page it came from:
+ *   - 9 energy drinks, base energy 5 to 30, and using one adds 2 hours (120
+ *     minutes) to the booster cooldown.
+ *     https://wiki.torn.com/wiki/Energy_Drink
+ *   - 15 alcohol, base nerve 1 to 5, 60 minutes on the booster cooldown.
+ *     https://wiki.torn.com/wiki/Alcohol
+ *   - 19 candy, base happiness 25 to 250, 30 minutes on the booster cooldown.
+ *     https://wiki.torn.com/wiki/Candy
+ *   - 11 drugs with their effect text, cooldown range and addiction points, and
+ *     their overdose effect.
+ *     https://wiki.torn.com/wiki/Drugs
+ *   - 4 medical items: 20, 40, 70 and 120 minutes of hospital removed, 5, 10,
+ *     15 and 30 percent of life restored, and 10, 15, 20 and 30 minutes added
+ *     to the one medical cooldown. That cooldown has a 6 hour ceiling: at or
+ *     over it a player waits for the timer to fall back under before the next
+ *     kit. Torn prints no 1.5x on these cuts and no dose cut for addiction;
+ *     the only medical boost it publishes is Education +20% and the faction
+ *     Fortitude branch, which are not in this city.
+ *     https://wiki.torn.com/wiki/Medical
+ *     https://wiki.torn.com/wiki/Hospital
+ *     https://wiki.torn.com/wiki/Drug
+ *   - The most energy a player can hold at any moment is 1,000.
+ *     https://wiki.torn.com/wiki/Energy
+ *
+ * Ours, not Torn's, and marked as ours wherever it shows:
+ *   - the item ids, the inventory shape (a list of { id, qty }), the stack cap
+ *     of 99 per item, and the nerve guard of 1,000. Torn publishes none of
+ *     these; they are this city's storage rules.
+ */
+
+(function (global) {
+  "use strict";
+
+  var RC = global.RC = global.RC || {};
+  var util = RC.util;
+
+  /* The cooldown a consumable puts on the shared booster timer, in minutes.
+     Energy drink, alcohol and candy all feed the same timer: Torn calls it the
+     Booster Cooldown, and it is one clock, not one per family. */
+  var BOOSTER = { energy: 120, alcohol: 60, candy: 30 };
+
+  /* Ours: storage rules. */
+  var STACK_CAP = 99;
+  var NERVE_GUARD = 1000;
+
+  var ITEM_TYPES = {
+    energy:  { type: "energy",  slot: "consumable", cooldown: BOOSTER.energy,  effect: "energy" },
+    alcohol: { type: "alcohol", slot: "consumable", cooldown: BOOSTER.alcohol, effect: "nerve" },
+    candy:   { type: "candy",   slot: "consumable", cooldown: BOOSTER.candy,   effect: "happy" },
+    drug:    { type: "drug",    slot: "consumable", cooldown: 0,               effect: "drug" },
+    medical: { type: "medical", slot: "consumable", cooldown: 0,               effect: "life" },
+    weapon:  { type: "weapon",  slot: "gear" },
+    armor:   { type: "armor",   slot: "gear" }
+  };
+
+  var ITEMS = [
+    { id: 'can_of_goose_juice', name: 'Can of Goose Juice', type: 'energy', energy: 5, cost: 256336, cooldown: 120 },
+    { id: 'can_of_damp_valley', name: 'Can of Damp Valley', type: 'energy', energy: 10, cost: 624728, cooldown: 120 },
+    { id: 'can_of_crocozade', name: 'Can of Crocozade', type: 'energy', energy: 15, cost: 1029906, cooldown: 120 },
+    { id: 'can_of_munster', name: 'Can of Munster', type: 'energy', energy: 20, cost: 1372847, cooldown: 120 },
+    { id: 'can_of_santa_shooters', name: 'Can of Santa Shooters', type: 'energy', energy: 20, cost: 1735295, cooldown: 120 },
+    { id: 'can_of_red_cow', name: 'Can of Red Cow', type: 'energy', energy: 25, cost: 2517715, cooldown: 120 },
+    { id: 'can_of_rockstar_rudolph', name: 'Can of Rockstar Rudolph', type: 'energy', energy: 25, cost: 2525955, cooldown: 120 },
+    { id: 'can_of_taurine_elite', name: 'Can of Taurine Elite', type: 'energy', energy: 30, cost: 4207768, cooldown: 120 },
+    { id: 'can_of_x_mass', name: 'Can of X-MASS', type: 'energy', energy: 30, cost: 4233690, cooldown: 120 },
+    { id: 'bottle_of_beer', name: 'Bottle of Beer', type: 'alcohol', nerve: 1, cost: 922, cooldown: 60 },
+    { id: 'bottle_of_champagne', name: 'Bottle of Champagne', type: 'alcohol', nerve: 1, cost: 2955, cooldown: 60 },
+    { id: 'bottle_of_sak', name: 'Bottle of Saké', type: 'alcohol', nerve: 1, cost: 3131, cooldown: 60 },
+    { id: 'bottle_of_tequila', name: 'Bottle of Tequila', type: 'alcohol', nerve: 1, cost: 911, cooldown: 60 },
+    { id: 'bottle_of_kandy_kane', name: 'Bottle of Kandy Kane', type: 'alcohol', nerve: 2, cost: 45738, cooldown: 60 },
+    { id: 'bottle_of_pumpkin_brew', name: 'Bottle of Pumpkin Brew', type: 'alcohol', nerve: 2, cost: 39467, cooldown: 60 },
+    { id: 'glass_of_beer', name: 'Glass of Beer', type: 'alcohol', nerve: 2, cost: 0, cooldown: 60 },
+    { id: 'bottle_of_christmas_cocktail', name: 'Bottle of Christmas Cocktail', type: 'alcohol', nerve: 3, cost: 129437, cooldown: 60 },
+    { id: 'bottle_of_minty_mayhem', name: 'Bottle of Minty Mayhem', type: 'alcohol', nerve: 3, cost: 104229, cooldown: 60 },
+    { id: 'bottle_of_wicked_witch', name: 'Bottle of Wicked Witch', type: 'alcohol', nerve: 3, cost: 119649, cooldown: 60 },
+    { id: 'bottle_of_mistletoe_madness', name: 'Bottle of Mistletoe Madness', type: 'alcohol', nerve: 4, cost: 202899, cooldown: 60 },
+    { id: 'bottle_of_stinky_swamp_punch', name: 'Bottle of Stinky Swamp Punch', type: 'alcohol', nerve: 4, cost: 203179, cooldown: 60 },
+    { id: 'bottle_of_christmas_spirit', name: 'Bottle of Christmas Spirit', type: 'alcohol', nerve: 5, cost: 1599996, cooldown: 60 },
+    { id: 'bottle_of_green_stout', name: 'Bottle of Green Stout', type: 'alcohol', nerve: 5, cost: 905000, cooldown: 60 },
+    { id: 'bottle_of_moonshine', name: 'Bottle of Moonshine', type: 'alcohol', nerve: 5, cost: 914919, cooldown: 60 },
+    { id: 'box_of_chocolate_bars', name: 'Box of Chocolate Bars', type: 'candy', happy: 25, cost: 862, cooldown: 30 },
+    { id: 'bag_of_bon_bons', name: 'Bag of Bon Bons', type: 'candy', happy: 25, cost: 871, cooldown: 30 },
+    { id: 'bag_of_chocolate_kisses', name: 'Bag of Chocolate Kisses', type: 'candy', happy: 25, cost: 862, cooldown: 30 },
+    { id: 'box_of_sweet_hearts', name: 'Box of Sweet Hearts', type: 'candy', happy: 25, cost: 879, cooldown: 30 },
+    { id: 'lollipop', name: 'Lollipop', type: 'candy', happy: 25, cost: 999, cooldown: 30 },
+    { id: 'box_of_extra_strong_mints', name: 'Box of Extra Strong Mints', type: 'candy', happy: 25, cost: 849, cooldown: 30 },
+    { id: 'box_of_bon_bons', name: 'Box of Bon Bons', type: 'candy', happy: 25, cost: 1219, cooldown: 30 },
+    { id: 'big_box_of_chocolate_bars', name: 'Big Box of Chocolate Bars', type: 'candy', happy: 35, cost: 54964, cooldown: 30 },
+    { id: 'chocolate_egg', name: 'Chocolate Egg', type: 'candy', happy: 50, cost: 1025407, cooldown: 30 },
+    { id: 'bag_of_candy_kisses', name: 'Bag of Candy Kisses', type: 'candy', happy: 50, cost: 53257, cooldown: 30 },
+    { id: 'bag_of_bloody_eyeballs', name: 'Bag of Bloody Eyeballs', type: 'candy', happy: 75, cost: 69704, cooldown: 30 },
+    { id: 'bag_of_tootsie_rolls', name: 'Bag of Tootsie Rolls', type: 'candy', happy: 75, cost: 49728, cooldown: 30 },
+    { id: 'bag_of_reindeer_droppings', name: 'Bag of Reindeer Droppings', type: 'candy', happy: 100, cost: 141064, cooldown: 30 },
+    { id: 'bag_of_chocolate_truffles', name: 'Bag of Chocolate Truffles', type: 'candy', happy: 100, cost: 111423, cooldown: 30 },
+    { id: 'bag_of_sherbet', name: 'Bag of Sherbet', type: 'candy', happy: 150, cost: 401237, cooldown: 30 },
+    { id: 'bag_of_humbugs', name: 'Bag of Humbugs', type: 'candy', happy: 150, cost: 730770, cooldown: 30 },
+    { id: 'pixie_sticks', name: 'Pixie Sticks', type: 'candy', happy: 150, cost: 399124, cooldown: 30 },
+    { id: 'jawbreaker', name: 'Jawbreaker', type: 'candy', happy: 150, cost: 380060, cooldown: 30 },
+    { id: 'birthday_cupcake', name: 'Birthday Cupcake', type: 'candy', happy: 250, cost: 5078101, cooldown: 30 },
+    /* On a medical row `cooldown` is the time the dose adds to the shared
+       medical clock, Torn's own 10, 15, 20 and 30 minutes. */
+    { id: 'sfak', name: 'Small First Aid Kit', type: 'medical', minutes: 20, lifePct: 5, cost: 0, cooldown: 10 },
+    { id: 'fak', name: 'First Aid Kit', type: 'medical', minutes: 40, lifePct: 10, cost: 0, cooldown: 15 },
+    { id: 'morphine', name: 'Morphine', type: 'medical', minutes: 70, lifePct: 15, cost: 0, cooldown: 20 },
+    { id: 'blood', name: 'Blood Bags', type: 'medical', minutes: 120, lifePct: 30, cost: 0, cooldown: 30 },
+    { id: 'cannabis', name: 'Cannabis', type: 'drug', cooldown: 60, cooldownMax: 90, addiction: 1,
+      nerveMin: 8, nerveMax: 12,
+      effects: '20% to Strength - 25% to Defense - 35% to Speed + 8-12 Nerve Cooldown: 60-90 minutes 1 Addiction Point',
+      overdose: '- 100% Energy & Nerve Hospital: 300-350 minutes \'Spaced Out\' honor bar ? Addiction Points (no data)' },
+    { id: 'ecstasy', name: 'Ecstasy', type: 'drug', cooldown: 200, cooldownMax: 230, addiction: 20,
+      effects: 'Doubles Happy Cooldown: 200-230 minutes 20 Addiction Points',
+      overdose: '- 100% Energy & Happy 20 Addiction Points' },
+    { id: 'ketamine', name: 'Ketamine', type: 'drug', cooldown: 45, cooldownMax: 60, addiction: 8,
+      effects: '20% to Strength & Speed + 50% to Defense Cooldown: 45-60 minutes 8 Addiction Points',
+      overdose: '- 100% Energy, Nerve & Happy Hospital: 1,000 minutes Increased cooldown (24-27 hours) -20% to Strength & Speed 50 Addiction Points' },
+    { id: 'lsd', name: 'LSD', type: 'drug', cooldown: 400, cooldownMax: 450, addiction: 20,
+      energy: 50, happyMin: 200, happyMax: 500, nerve: 5,
+      effects: '+ 30% to Strength + 50% to Defense - 30% to Speed & Dexterity + 50 Energy + 200-500 Happy + 5 Nerve Cooldown: 400-450 minutes 20 addiction points',
+      overdose: '- 100% Energy & Nerve - 50% Happy - 30% to Speed & Dexterity - Drug Cooldown up to 590 minutes (~10 hours). 50 Addiction Points (estimate)' },
+    { id: 'opium', name: 'Opium', type: 'drug', cooldown: 120, cooldownMax: 180, addiction: 10,
+      effects: '+30% boost to Defense Removes all standard hospital time and replenishes life to 50% Opium is also affected by Medical Effectiveness boost in the faction Fortitude branch. Cooldown: 120-180 minutes 10 Addiction Points',
+      overdose: 'N/A' },
+    { id: 'pcp', name: 'PCP', type: 'drug', cooldown: 260, cooldownMax: 400, addiction: 26,
+      happy: 250,
+      effects: '+ 20% to Strength & Dexterity + 250 Happy Cooldown: 260-400 minutes 26 Addiction Points',
+      overdose: '- 100% Energy, Nerve & Happy Hospital: 750 to 1000 minutes Increased cooldown (26-27 hours) - 10 x (current level) to Speed (permanent) 50 Addiction Points' },
+    { id: 'shrooms', name: 'Shrooms', type: 'drug', cooldown: 182, cooldownMax: 237, addiction: 6,
+      energy: -25, happy: 500,
+      effects: '+ 500 Happy - 20% to all Battle stats - 25 Energy (caps at 0) Cooldown: 182-237 minutes 6 Addiction Points',
+      overdose: '- 100% Energy, Nerve & Happy Hospital: 100 minutes 50 Addiction Points' },
+    { id: 'speed', name: 'Speed', type: 'drug', cooldown: 250, cooldownMax: 352, addiction: 14,
+      happy: 50,
+      effects: '20% to Dexterity + 20% to Speed + 50 Happy Cooldown: 250 - 352 minutes 14 Addiction Points',
+      overdose: '100% Loss of Energy, Nerve & Happiness Hospital: 150 minutes - 6 x (current level) to Strength & Defense (permanent) 50 Addiction Points' },
+    { id: 'vicodin', name: 'Vicodin', type: 'drug', cooldown: 240, cooldownMax: 360, addiction: 13,
+      happy: 75,
+      effects: '+ 25% to all Battle stats + 75 Happy Cooldown: 240-360 minutes 13 Addiction Points',
+      overdose: '- 150 Happy 50 Addiction Points' },
+    { id: 'xanax', name: 'Xanax', type: 'drug', cooldown: 360, cooldownMax: 480, addiction: 35,
+      energy: 250, happy: 75,
+      effects: '+ 250 Energy + 75 Happy - 35% to all Battle stats Cooldown: 360-480 minutes 35 Addiction Points',
+      overdose: '- 100% Energy, Nerve and Happy Hospital: 5000 minutes Increased cooldown & addiction (~24-25 hours) 100 Addiction Points [1]' },
+    { id: 'love_juice', name: 'Love Juice', type: 'drug', cooldown: 300, cooldownMax: 480, addiction: 50,
+      effects: 'Reduces cost of attacking and reviving by 10 E + 50% to Speed + 25% to Dexterity Cooldown: 300-480 minutes 50 Addiction Points Only useable during the Valentine\'s Day event Effects may last longer than the duration of the event',
+      overdose: 'N/A' },
+  ];
+
+  var BY_ID = {};
+  (function () {
+    for (var i = 0; i < ITEMS.length; i++) BY_ID[ITEMS[i].id] = ITEMS[i];
+  })();
+
+  function itemById(id) { return BY_ID[id] || null; }
+
+  function itemsOfType(type) {
+    var out = [], i;
+    for (i = 0; i < ITEMS.length; i++) if (ITEMS[i].type === type) out.push(ITEMS[i]);
+    return out;
+  }
+
+  /* ------------------------------------------------------------ inventory
+     A list of { id, qty }, which is the shape save.js writes. */
+  function invCount(s, id) {
+    var inv = s.player.inventory || [], i;
+    for (i = 0; i < inv.length; i++) if (inv[i].id === id) return inv[i].qty || 0;
+    return 0;
+  }
+
+  function invAdd(s, id, n) {
+    n = n == null ? 1 : n;
+    var inv = s.player.inventory || (s.player.inventory = []), i;
+    for (i = 0; i < inv.length; i++) {
+      if (inv[i].id === id) {
+        inv[i].qty = Math.min(STACK_CAP, (inv[i].qty || 0) + n);
+        return inv[i].qty;
+      }
+    }
+    inv.push({ id: id, qty: Math.min(STACK_CAP, n) });
+    return Math.min(STACK_CAP, n);
+  }
+
+  function invTake(s, id, n) {
+    n = n == null ? 1 : n;
+    var inv = s.player.inventory || [], i;
+    for (i = 0; i < inv.length; i++) {
+      if (inv[i].id === id) {
+        if ((inv[i].qty || 0) < n) return false;
+        inv[i].qty -= n;
+        if (inv[i].qty <= 0) inv.splice(i, 1);
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /* ------------------------------------------------------------- cooldown */
+  function boosterReady(s, now) { return (s.player.boosterUntil || 0) <= (now || Date.now()); }
+
+  function boosterLeft(s, now) {
+    var left = (s.player.boosterUntil || 0) - (now || Date.now());
+    return left > 0 ? left : 0;
+  }
+
+  function addBooster(s, minutes, now) {
+    var t = now || Date.now();
+    var base = Math.max(t, s.player.boosterUntil || 0);
+    s.player.boosterUntil = base + minutes * util.MIN;
+  }
+
+  /* ---------------------------------------------------------- medical clock
+     Every kit feeds one medical timer, which Torn calls the medical cooldown.
+     Each use adds that item's own 10, 15, 20 or 30 minutes, and a player at or
+     over 6 hours cannot take another until the timer falls back under.
+     https://wiki.torn.com/wiki/Medical */
+  var MED_COOLDOWN_MAX = 360;
+
+  function medicalLeft(s, now) {
+    var left = (s.player.medicalCooldown || 0) - (now || Date.now());
+    return left > 0 ? left : 0;
+  }
+
+  function medicalReady(s, now) {
+    return medicalLeft(s, now) < MED_COOLDOWN_MAX * util.MIN;
+  }
+
+  function addMedical(s, minutes, now) {
+    var t = now || Date.now();
+    s.player.medicalCooldown = Math.max(t, s.player.medicalCooldown || 0) + minutes * util.MIN;
+  }
+
+  /* ----------------------------------------------------------------- use */
+  function use(s, id) {
+    var item = itemById(id);
+    if (!item) throw new util.Fail("There is no such item.");
+    var type = ITEM_TYPES[item.type];
+    if (!type || type.slot !== "consumable") throw new util.Fail("You cannot use that.");
+    if (invCount(s, id) < 1) throw new util.Fail("You do not have one of those.");
+
+    var now = Date.now();
+    var cd = BOOSTER[item.type] || 0;
+
+    /* Two different clocks. Energy drinks, alcohol and candy share the one
+       booster timer Torn describes; a drug has its own cooldown per drug. */
+    if (cd > 0 && !boosterReady(s, now)) {
+      throw new util.Fail("The booster is still working. " + util.countdown(s.player.boosterUntil) + " left.");
+    }
+    if (item.type === "drug") {
+      var until = (s.player.activeDrugs || {})[item.id] || 0;
+      if (until > now) throw new util.Fail("That one is still working. " + util.countdown(until) + " left.");
+    }
+    if (item.type === "medical" && !medicalReady(s, now)) {
+      throw new util.Fail("The doctor will not see you again yet. " +
+        util.countdown(s.player.medicalCooldown) + " left.");
+    }
+
+    var p = s.player;
+    var out = { ok: true, item: id, type: item.type };
+
+    if (item.type === "energy") {
+      /* A drink stacks past the bar and stops at the 1,000 the wiki states. */
+      p.energy = Math.min(RC.clock.ENERGY_STORAGE, (p.energy || 0) + item.energy);
+      out.energy = item.energy;
+    } else if (item.type === "alcohol") {
+      p.nerve = Math.min(NERVE_GUARD, (p.nerve || 0) + item.nerve);
+      out.nerve = item.nerve;
+    } else if (item.type === "candy") {
+      p.happiness = Math.min(RC.clock.HAPPY_TEMP_MAX, (p.happiness || 0) + item.happy);
+      out.happy = item.happy;
+    } else if (item.type === "medical") {
+      var cap = util.maxLife(s);
+      var heal = Math.round(cap * (item.lifePct / 100));
+      p.life = Math.min(cap, (p.life || 0) + heal);
+      if (p.hospitalUntil > now) {
+        var left = p.hospitalUntil - now - item.minutes * util.MIN;
+        p.hospitalUntil = left > 0 ? now + left : 0;
+      }
+      addMedical(s, item.cooldown || 0, now);
+      out.heal = heal;
+      out.hospitalCleared = !(p.hospitalUntil > now);
+      out.medicalCooldown = s.player.medicalCooldown;
+    } else if (item.type === "drug") {
+      p.drugsTaken = (p.drugsTaken || 0) + 1;
+      /* Torn publishes what the dose moves beside what it costs, so the meter
+         is filled here with the drug's own numbers, the ranges rolled. */
+      if (item.energy) {
+        p.energy = Math.max(0, Math.min(RC.clock.ENERGY_STORAGE, (p.energy || 0) + item.energy));
+      }
+      var doseHappy = item.happyMax
+        ? item.happyMin + Math.random() * (item.happyMax - item.happyMin)
+        : (item.happy || 0);
+      if (doseHappy) p.happiness = Math.min(RC.clock.HAPPY_TEMP_MAX, (p.happiness || 0) + Math.round(doseHappy));
+      var doseNerve = item.nerveMax
+        ? item.nerveMin + Math.random() * (item.nerveMax - item.nerveMin)
+        : (item.nerve || 0);
+      if (doseNerve) p.nerve = Math.min(NERVE_GUARD, (p.nerve || 0) + Math.round(doseNerve));
+      p.addiction = p.addiction || {};
+      p.addiction[item.id] = (p.addiction[item.id] || 0) + (item.addiction || 0);
+      p.activeDrugs = p.activeDrugs || {};
+      /* A drug's published cooldown is a range. The roll lands inside it, the
+         same way the game rolls every other range. */
+      var lo = item.cooldown || 0;
+      var hi = Math.max(lo, item.cooldownMax || lo);
+      var mins = lo + Math.random() * (hi - lo);
+      p.activeDrugs[item.id] = now + Math.round(mins) * util.MIN;
+      out.addiction = item.addiction || 0;
+      out.drugUntil = p.activeDrugs[item.id];
+    }
+
+    invTake(s, id, 1);
+    if (cd > 0) addBooster(s, cd, now);
+    return out;
+  }
+
+  RC.actions.register("use", function (s, body) { return use(s, body.item); });
+
+  RC.items = {
+    ITEM_TYPES: ITEM_TYPES,
+    ITEMS: ITEMS,
+    BOOSTER: BOOSTER,
+    MED_COOLDOWN_MAX: MED_COOLDOWN_MAX,
+    medicalReady: medicalReady,
+    medicalLeft: medicalLeft,
+    addMedical: addMedical,
+    STACK_CAP: STACK_CAP,
+    NERVE_GUARD: NERVE_GUARD,
+    itemById: itemById,
+    itemsOfType: itemsOfType,
+    invCount: invCount,
+    invAdd: invAdd,
+    invTake: invTake,
+    boosterReady: boosterReady,
+    boosterLeft: boosterLeft,
+    use: use
+  };
+})(typeof window !== "undefined" ? window : globalThis);

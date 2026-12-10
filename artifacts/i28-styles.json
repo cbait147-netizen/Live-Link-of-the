@@ -1,0 +1,74 @@
+{
+  "issue": 28,
+  "build": "shim.min.js?v=957c9581",
+  "page": "https://site-c52bd58f6e1d46699b6d414ad4e7b9b8.freebuff.page/?v=i28h",
+  "how": "computed styles read from the running page with Playwright, mid-fight, one weapon equipped, at 390x844 and 1280x720",
+  "source": "the apply-ready spec in the issue's first comment; the owner's prototype file is not in this repo, so the comparison is against the numbers quoted there",
+  "390x844": {
+    "viewport": [390, 844],
+    "shell": [0, 0, 390, 844],
+    "header": [0, 0, 390, 38],
+    "duel": [0, 38, 390, 564],
+    "foot": [0, 602, 390, 243],
+    "log": [6, 602, 378, 146],
+    "page_scroll": [844, 844],
+    "panel": ["2px", "1.5px rgb(26,23,20)", "linear-gradient(rgb(241,233,216), rgb(236,228,211))"],
+    "name": ["Archivo, system-ui, sans-serif", "11px", "rgb(26,23,20)"],
+    "health": ["Courier Prime, monospace", "10px", "rgb(26,23,20)"],
+    "track": [19, 84, 64, 7],
+    "kit_columns": "55.83px x6",
+    "weapon_row": ["rgba(0,0,0,0.024)", "2px rgb(205,193,168)"],
+    "weapon_name": ["Courier Prime, monospace", "12px", "rgb(26,23,20) on a filled lane"],
+    "weapon_label_background": "rgba(0,0,0,0)",
+    "log_row": ["Courier Prime, monospace", "10.5px", "rgb(26,23,20)"],
+    "call_paper": "linear-gradient(rgb(241,233,216), rgb(236,228,211))",
+    "empty_kit_name": "-",
+    "hidden": {
+      "tally": "none",
+      "info": "none",
+      "gear_counter": "none",
+      "header_title": "absolute (kept in the accessibility tree)",
+      "odds_mid": "none",
+      "turns": "none",
+      "hint": "none"
+    },
+    "critical_stamp": {
+      "box": [28, 261, 70, 28],
+      "figure_box": [23, 125, 84, 200],
+      "font": "11px",
+      "inside_figure_box": true
+    }
+  },
+  "1280x720": {
+    "viewport": [1280, 720],
+    "shell": [230, 0, 820, 720],
+    "header": [230, 0, 820, 38],
+    "duel": [230, 38, 820, 396],
+    "foot": [230, 434, 820, 287],
+    "log": [234, 434, 812, 196],
+    "page_scroll": [720, 720],
+    "panel": ["2px", "1.5px rgb(26,23,20)", "linear-gradient(rgb(241,233,216), rgb(236,228,211))"],
+    "name": ["Archivo, system-ui, sans-serif", "13px", "rgb(26,23,20)"],
+    "health": ["Courier Prime, monospace", "11px", "rgb(26,23,20)"],
+    "track": [249, 85, 96, 8],
+    "kit_columns": "60.33px x6",
+    "weapon_row": ["rgba(0,0,0,0.024)", "2px rgb(205,193,168)"],
+    "log_row": ["Courier Prime, monospace", "11.5px", "rgb(26,23,20)"],
+    "critical_stamp": {
+      "box": [257, 264, 74, 29],
+      "figure_box": [254, 128, 84, 200],
+      "font": "11px",
+      "inside_figure_box": true
+    }
+  },
+  "open": [
+    "Item 11: the figure is still the flat silhouette. The render lives in the owner's index-a26148fe.html, which is not in this repo, so assets/precinct/body.png cannot be extracted until that file is supplied.",
+    "Item 28: the stamp is not scaled to .7. At 12px x .7 the word comes out at 8.4px, which undoes #26's readable-stamp requirement. It is 11px with no scale, which is 70x28 at 390 and 74x29 at 1280."
+  ],
+  "screenshots": [
+    "artifacts/i28-fight-390.png",
+    "artifacts/i28-crit-390.png",
+    "artifacts/i28-fight-1280.png",
+    "artifacts/i28-crit-1280.png"
+  ]
+}
