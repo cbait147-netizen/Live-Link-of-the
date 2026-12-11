@@ -51,6 +51,9 @@ const post = async (action, extra) => {
   s.player.crimeSkill = 100;
   s.player.crimeChain = 0;
   s.player.demoralised = 0;
+  // Every attempt costs nerve, so the tape is supplied with enough of it to
+  // run all 3,000 attempts and still leave enough for the action-door checks.
+  s.player.nerve = 1e9;
   const tally = { success: 0, fail: 0, criticalFail: 0 };
   for (let i = 0; i < 3000; i++) {
     s.player.jailUntil = 0;
@@ -61,6 +64,20 @@ const post = async (action, extra) => {
     tally.success === 2570 && tally.fail === 330, tally.success + " / " + tally.fail);
   expect("3,000 attempts: 100 critical fails put the player inside",
     tally.criticalFail === 100, tally.criticalFail + " critical fails");
+
+  // ---- nerve ----------------------------------------------------------------
+  s.player.nerve = 20;
+  const before = s.player.nerve;
+  const sub = C.crimeById("shoplifting").subcrimes[0];
+  C.attempt(s, "shoplifting", 0);
+  expect("a subcrime spends its wiki nerve cost", s.player.nerve === before - sub.nerve,
+    before + " -> " + s.player.nerve + " (cost " + sub.nerve + ")");
+  s.player.nerve = sub.nerve - 1;
+  let low = null;
+  try { C.attempt(s, "shoplifting", 0); } catch (e) { low = e.message; }
+  expect("an attempt below the nerve cost is refused, not charged",
+    !!low && /nerve/.test(low) && s.player.nerve === sub.nerve - 1, low || "no refusal");
+  s.player.nerve = 1e9;
 
   // ---- the action door ----------------------------------------------------
   s.player.jailUntil = 0;
@@ -91,8 +108,13 @@ const post = async (action, extra) => {
     JSON.stringify(byCrime.body.result) === JSON.stringify(byId.body.result),
     JSON.stringify(byCrime.body.result) + " / " + JSON.stringify(byId.body.result));
   expect("an unknown id is refused by name",
-    (await post("crime", { id: "shoplift" })).body.error === "There is no such crime.",
-    (await post("crime", { id: "shoplift" })).body.error);
+    (await post("crime", { id: "money_laundering" })).body.error === "There is no such crime.",
+    (await post("crime", { id: "money_laundering" })).body.error);
+  // The old page's five short ids are translated, not refused.
+  const translated = await post("crime", { id: "shoplift", sub: 0 });
+  expect("an old page id reaches its crime",
+    translated.status === 200 && translated.body.result && translated.body.result.crime === "shoplifting",
+    translated.status + " " + JSON.stringify(translated.body.result || translated.body.error));
 
   r = await post("crime", { crime: "shoplift", sub: 0 });
   expect("an old id is refused by name, not as an unknown action",

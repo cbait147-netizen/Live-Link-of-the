@@ -130,10 +130,17 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const s0 = stateOf();
   check("save written to localStorage", !!s0 && !!s0.player);
 
+  // Pin the roll onto a success so the payout is a fact, not a coin toss.
+  const realRandom = w.Math.random;
+  w.Math.random = () => 0.2;
   await go("Crimes");
   await clickText("Do it");
+  w.Math.random = realRandom;
   const s1 = stateOf();
   check("crime spends nerve", s1 && s1.player.nerve < s0.player.nerve, s1 ? "nerve " + s1.player.nerve : "no save");
+  check("a landed crime pays cash",
+    !!s1 && s1.player.cash > s0.player.cash,
+    s1 ? "cash " + s0.player.cash + " -> " + s1.player.cash : "no save");
 
   await go("Gym");
   // A failed crime can leave you in jail or hospital; that is correct

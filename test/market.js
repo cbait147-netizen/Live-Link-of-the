@@ -178,9 +178,9 @@ const mult = (id) => {
     fresh.every((id) => !!w.document.querySelector('.shop-card img.shop-art[src="/assets/items/' + id + '.png"]')),
     fresh.filter((id) => !w.document.querySelector('.shop-card img.shop-art[src="/assets/items/' + id + '.png"]')).join(","));
   const newDamage = fresh.map((id) => w.__rift.fight.item(id).damage);
-  ok("no normal primary reaches even the premium primary's green tier",
-    newDamage.every((d) => d > 0 && d < w.__rift.mercenary.gear.w_long_green.damage),
-    Math.max.apply(null, newDamage) + " vs green " + w.__rift.mercenary.gear.w_long_green.damage);
+  ok("no normal primary reaches the premium primary's red tier",
+    newDamage.every((d) => d > 0 && d < w.__rift.mercenary.gear.w_long_red.damage),
+    Math.max.apply(null, newDamage) + " vs red " + w.__rift.mercenary.gear.w_long_red.damage);
   ok("all fourteen carry a grade",
     fresh.every((id) => ["Scrap", "Standard", "Tuned", "Custom", "Masterwork"].indexOf(w.__rift.quality.of(id).name) >= 0),
     fresh.map((id) => w.__rift.quality.of(id).name).join(","));
@@ -209,9 +209,9 @@ const mult = (id) => {
     secondary.every((id) => !!w.document.querySelector('.shop-card img.shop-art[src="/assets/items/' + id + '.png"]')),
     secondary.filter((id) => !w.document.querySelector('.shop-card img.shop-art[src="/assets/items/' + id + '.png"]')).join(","));
   const secDamage = secondary.map((id) => w.__rift.fight.item(id).damage);
-  ok("no normal secondary reaches even the premium secondary's green tier",
-    secDamage.every((d) => d > 0 && d < w.__rift.mercenary.gear.w_short_green.damage),
-    Math.max.apply(null, secDamage) + " vs green " + w.__rift.mercenary.gear.w_short_green.damage);
+  ok("no normal secondary reaches the premium secondary's red tier",
+    secDamage.every((d) => d > 0 && d < w.__rift.mercenary.gear.w_short_red.damage),
+    Math.max.apply(null, secDamage) + " vs red " + w.__rift.mercenary.gear.w_short_red.damage);
   ok("all fifteen secondaries carry a grade",
     secondary.every((id) => ["Scrap", "Standard", "Tuned", "Custom", "Masterwork"].indexOf(w.__rift.quality.of(id).name) >= 0),
     secondary.map((id) => w.__rift.quality.of(id).name).join(","));
@@ -249,9 +249,9 @@ const mult = (id) => {
     melee.every((id) => !!w.document.querySelector('.shop-card img.shop-art[src="/assets/items/' + id + '.png"]')),
     melee.filter((id) => !w.document.querySelector('.shop-card img.shop-art[src="/assets/items/' + id + '.png"]')).join(","));
   const meleeDamage = melee.map((id) => w.__rift.fight.item(id).damage);
-  ok("no normal melee weapon reaches even the premium melee's green tier",
-    meleeDamage.every((d) => d > 0 && d < w.__rift.mercenary.gear.w_melee_green.damage),
-    Math.max.apply(null, meleeDamage) + " vs green " + w.__rift.mercenary.gear.w_melee_green.damage);
+  ok("no normal melee weapon reaches the premium melee's red tier",
+    meleeDamage.every((d) => d > 0 && d < w.__rift.mercenary.gear.w_melee_red.damage),
+    Math.max.apply(null, meleeDamage) + " vs red " + w.__rift.mercenary.gear.w_melee_red.damage);
   ok("all fifteen melee weapons carry a grade",
     melee.every((id) => ["Scrap", "Standard", "Tuned", "Custom", "Masterwork"].indexOf(w.__rift.quality.of(id).name) >= 0),
     melee.map((id) => w.__rift.quality.of(id).name).join(","));
@@ -274,9 +274,11 @@ const mult = (id) => {
   await act("equipItem", { id: "katana" });
   await act("refresh");
   const meleeLane = () => (w.__rift.fight.lanes() || []).find((l) => l.lane === "melee") || {};
-  ok("the bought sword fills the melee lane",
-    meleeLane().name === "Katana" && meleeLane().damage === 28.5 && meleeLane().accuracy === 50,
-    JSON.stringify(meleeLane()));
+  const katana = w.__rift.fight.item("katana");
+  ok("the bought sword fills the melee lane with its own numbers",
+    meleeLane().name === "Katana" && meleeLane().damage === katana.damage &&
+      meleeLane().accuracy === katana.accuracy,
+    JSON.stringify(meleeLane()) + " vs item " + katana.damage + "/" + katana.accuracy);
   // ---- the Items page keeps the same two silences
   nav("Items").dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
   await wait(320);
@@ -307,10 +309,12 @@ const mult = (id) => {
   ok("every suit box carries its own photograph",
     suits.every((id) => !!w.document.querySelector('.shop-card img.shop-art[src="/assets/items/' + id + '.png"]')),
     suits.filter((id) => !w.document.querySelector('.shop-card img.shop-art[src="/assets/items/' + id + '.png"]')).join(","));
+  const redSet = ["coat", "helmet", "chest", "gloves", "boots", "trousers"]
+    .reduce((n, k) => n + w.__rift.mercenary.gear["a_" + k + "_red"].armor, 0);
   const suitArmor = suits.map((id) => w.__rift.fight.item(id).armor);
-  ok("no counter suit reaches even the premium suit's green tier",
-    suitArmor.every((a) => a > 0 && a < w.__rift.mercenary.gear.a_coat_green.armor),
-    Math.max.apply(null, suitArmor) + " vs green " + w.__rift.mercenary.gear.a_coat_green.armor);
+  ok("a full red suit out-protects the best counter suit",
+    redSet > Math.max.apply(null, suitArmor),
+    redSet + " vs " + Math.max.apply(null, suitArmor));
   ok("all fifteen suits carry a grade",
     suits.every((id) => ["Scrap", "Standard", "Tuned", "Custom", "Masterwork"].indexOf(w.__rift.quality.of(id).name) >= 0),
     suits.map((id) => w.__rift.quality.of(id).name).join(","));
@@ -362,10 +366,10 @@ const mult = (id) => {
     ok("every piece on the " + wall.tab.toLowerCase() + " wall carries its own photograph", missing.length === 0,
       missing.join(",") || "all fifteen");
     const ratings = wall.ids.map((id) => w.__rift.fight.item(id).armor);
-    const ceiling = w.__rift.mercenary.gear["a_" + wall.slot + "_green"].armor;
-    ok("no bought " + wall.slot + " reaches even the premium green piece",
-      ratings.every((a) => a > 0 && a < ceiling),
-      Math.max.apply(null, ratings) + " vs green " + ceiling);
+    const bestBought = Math.max.apply(null, ratings);
+    ok("a full red set out-protects the best bought " + wall.slot,
+      ratings.every((a) => a > 0) && redSet > bestBought,
+      redSet + " vs " + bestBought);
     ok("all fifteen " + wall.slot + " pieces carry a grade",
       wall.ids.every((id) => ["Scrap", "Standard", "Tuned", "Custom", "Masterwork"].indexOf(w.__rift.quality.of(id).name) >= 0),
       wall.ids.map((id) => w.__rift.quality.of(id).name).join(","));

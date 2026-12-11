@@ -63,32 +63,36 @@
   var CATEGORIES = ["Theft", "Counterfeiting", "Vandalism", "Fraud", "Illicit Services", "Cybercrime",
     "Extortion", "Illegal production"];
 
+  /* The ids the old crime page sends, mapped to the crime each one means. */
+  var PAGE_IDS = {searchcash: "search_for_cash", copymedia: "bootlegging", shoplift: "shoplifting",
+    pickpocket: "pickpocketing", arson: "arson"};
+
   var CRIMES = [
     { id: 'search_for_cash', name: 'Search For Cash', category: 'Theft', enhancer: "'Glasses'", uniqueOutcomes: 34,
-      subcrimes: [{ name: 'Search the Trash', req: null }, { name: 'Search the Subway', req: null }, { name: 'Search the Junkyard', req: null }, { name: 'Search the Beach', req: 'a Metal Detector' }, { name: 'Search the Cemetery', req: 'a Cemetery Key' }, { name: 'Search the Fountain', req: 'level 75 crime skill' }] },
+      subcrimes: [{ name: 'Search the Trash', req: null, nerve: 2 }, { name: 'Search the Subway', req: null, nerve: 2 }, { name: 'Search the Junkyard', req: null, nerve: 2 }, { name: 'Search the Beach', req: 'a Metal Detector', nerve: 2 }, { name: 'Search the Cemetery', req: 'a Cemetery Key', nerve: 2 }, { name: 'Search the Fountain', req: 'level 75 crime skill', nerve: 2 }] },
     { id: 'bootlegging', name: 'Bootlegging', category: 'Counterfeiting', enhancer: "'High-Speed Drive'", uniqueOutcomes: 4,
-      subcrimes: [{ name: 'Copy DVDs', req: 'a Personal Computer, Laptop or Gold Laptop' }, { name: 'Sell counterfeit DVDs', req: 'in stock DVDs' }, { name: 'Set up online store', req: 'level 50, completion of the "CMT2230 Web Design and Development" Education course and a computer' }] },
+      subcrimes: [{ name: 'Copy DVDs', req: 'a Personal Computer, Laptop or Gold Laptop', nerve: 2 }, { name: 'Sell counterfeit DVDs', req: 'in stock DVDs', nerve: 5 }, { name: 'Set up online store', req: 'level 50, completion of the "CMT2230 Web Design and Development" Education course and a computer', nerve: 10 }] },
     { id: 'graffiti', name: 'Graffiti', category: 'Vandalism', enhancer: "'Paint Mask'", uniqueOutcomes: 41,
-      subcrimes: [{ name: 'East Side', req: null }, { name: 'West Side', req: null }, { name: 'North Side', req: null }, { name: 'Residental District', req: null }, { name: 'Red-Light District', req: null }, { name: 'Financial District', req: null }, { name: 'City Centre', req: null }] },
+      subcrimes: [{ name: 'East Side', req: null, nerve: 3 }, { name: 'West Side', req: null, nerve: 3 }, { name: 'North Side', req: null, nerve: 3 }, { name: 'Residental District', req: null, nerve: 3 }, { name: 'Red-Light District', req: null, nerve: 3 }, { name: 'Financial District', req: null, nerve: 3 }, { name: 'City Centre', req: null, nerve: 3 }] },
     { id: 'shoplifting', name: 'Shoplifting', category: 'Theft', enhancer: "'Mountain Bike'", uniqueOutcomes: 58,
-      subcrimes: [{ name: "Sally's Sweet Shop", req: null }, { name: "Bits 'n' Bobs", req: null }, { name: 'TC Clothing', req: null }, { name: 'Super Store', req: null }, { name: 'Pharmacy', req: null }, { name: 'Cyber Force', req: null }, { name: 'Jewelry Store', req: null }, { name: "Big Al's Gun Shop", req: null }] },
-    { id: 'pickpocketing', name: 'Pickpocketing', category: 'Theft', enhancer: "'Cut-Throat Razor'", uniqueOutcomes: 22,
+      subcrimes: [{ name: "Sally's Sweet Shop", req: null, nerve: 4 }, { name: "Bits 'n' Bobs", req: null, nerve: 4 }, { name: 'TC Clothing', req: null, nerve: 4 }, { name: 'Super Store', req: null, nerve: 4 }, { name: 'Pharmacy', req: null, nerve: 4 }, { name: 'Cyber Force', req: null, nerve: 4 }, { name: 'Jewelry Store', req: null, nerve: 4 }, { name: "Big Al's Gun Shop", req: null, nerve: 4 }] },
+    { id: 'pickpocketing', name: 'Pickpocketing', category: 'Theft', enhancer: "'Cut-Throat Razor'", uniqueOutcomes: 22, nerve: 5,
       subcrimes: [] },
-    { id: 'card_skimming', name: 'Card Skimming', category: 'Fraud', enhancer: "'Duct Tape'", uniqueOutcomes: 0,
+    { id: 'card_skimming', name: 'Card Skimming', category: 'Fraud', enhancer: "'Duct Tape'", uniqueOutcomes: 0, nerve: 6,
       subcrimes: [] },
-    { id: 'burglary', name: 'Burglary', category: 'Theft', enhancer: "'Flashlight'", uniqueOutcomes: 34,
+    { id: 'burglary', name: 'Burglary', category: 'Theft', enhancer: "'Flashlight'", uniqueOutcomes: 34, nerve: 6,
       subcrimes: [] },
-    { id: 'hustling', name: 'Hustling', category: 'Fraud', enhancer: "'Megaphone'", uniqueOutcomes: 0,
+    { id: 'hustling', name: 'Hustling', category: 'Fraud', enhancer: "'Megaphone'", uniqueOutcomes: 0, nerve: 2,
       subcrimes: [] },
-    { id: 'disposal', name: 'Disposal', category: 'Illicit Services', enhancer: "'Latex Gloves'", uniqueOutcomes: 0,
+    { id: 'disposal', name: 'Disposal', category: 'Illicit Services', enhancer: "'Latex Gloves'", uniqueOutcomes: 0, nerve: 6,
       subcrimes: [] },
-    { id: 'cracking', name: 'Cracking', category: 'Cybercrime', enhancer: "'Office Chair'", uniqueOutcomes: 0,
+    { id: 'cracking', name: 'Cracking', category: 'Cybercrime', enhancer: "'Office Chair'", uniqueOutcomes: 0, nerve: 7,
       subcrimes: [] },
     { id: 'forgery', name: 'Forgery', category: 'Counterfeiting', enhancer: "'Magnifying Glass'", uniqueOutcomes: 0,
-      subcrimes: [{ name: "Driver's License", req: null }, { name: 'Parking Permit', req: null }, { name: 'Concert Ticket', req: null }, { name: 'Collection Bucket', req: null }, { name: 'Diploma', req: null }, { name: 'Birth Certificate', req: null }, { name: 'License Plate', req: null }, { name: 'Ordination Certificate', req: null }, { name: 'Court Order', req: null }, { name: 'Skeleton Key', req: null }, { name: 'Prescription', req: null }, { name: 'Travel Visa', req: null }, { name: 'ID Badge', req: null }, { name: 'Medical License', req: null }, { name: 'Bank Check', req: null }, { name: 'Police Badge', req: null }, { name: 'ATM Key', req: null }, { name: 'Passport', req: null }, { name: 'Government Contract', req: null }] },
-    { id: 'scamming', name: 'Scamming', category: 'Fraud', enhancer: "'Ergonomic Keyboard'", uniqueOutcomes: 0,
+      subcrimes: [{ name: "Driver's License", req: null, nerve: 5 }, { name: 'Parking Permit', req: null, nerve: 5 }, { name: 'Concert Ticket', req: null, nerve: 5 }, { name: 'Collection Bucket', req: null, nerve: 5 }, { name: 'Diploma', req: null, nerve: 5 }, { name: 'Birth Certificate', req: null, nerve: 5 }, { name: 'License Plate', req: null, nerve: 5 }, { name: 'Ordination Certificate', req: null, nerve: 5 }, { name: 'Court Order', req: null, nerve: 5 }, { name: 'Skeleton Key', req: null, nerve: 5 }, { name: 'Prescription', req: null, nerve: 5 }, { name: 'Travel Visa', req: null, nerve: 5 }, { name: 'ID Badge', req: null, nerve: 5 }, { name: 'Medical License', req: null, nerve: 5 }, { name: 'Bank Check', req: null, nerve: 5 }, { name: 'Police Badge', req: null, nerve: 5 }, { name: 'ATM Key', req: null, nerve: 5 }, { name: 'Passport', req: null, nerve: 5 }, { name: 'Government Contract', req: null, nerve: 5 }] },
+    { id: 'scamming', name: 'Scamming', category: 'Fraud', enhancer: "'Ergonomic Keyboard'", uniqueOutcomes: 0, nerve: 8,
       subcrimes: [] },
-    { id: 'arson', name: 'Arson', category: 'Vandalism', enhancer: "'Windproof Lighter'", uniqueOutcomes: 16,
+    { id: 'arson', name: 'Arson', category: 'Vandalism', enhancer: "'Windproof Lighter'", uniqueOutcomes: 16, nerve: 3,
       subcrimes: [] },
   ];
 
@@ -139,6 +143,14 @@
     return true;
   }
 
+  /* Every attempt costs nerve, whatever it rolls: the cost is on the subcrime,
+     or on the crime when it has no subcrimes here. The page prints these
+     numbers, and a player without enough nerve cannot start. */
+  function nerveCost(crime, sub) {
+    if (sub && sub.nerve != null) return sub.nerve;
+    return crime && crime.nerve ? crime.nerve : 0;
+  }
+
   /* One attempt. Success pays, Fail costs nothing, Critical Fail takes crime
      experience and can cost time. */
   function attempt(s, crimeId, subIndex) {
@@ -149,6 +161,11 @@
     if (!requirementMet(s, sub)) throw new util.Fail("You do not have what that one needs.");
 
     var pl = s.player;
+    var cost = nerveCost(crime, sub);
+    if (cost > 0 && (pl.nerve || 0) < cost) {
+      throw new util.Fail("That crime costs " + cost + " nerve and you have " + Math.floor(pl.nerve || 0) + ".");
+    }
+    if (cost > 0) pl.nerve -= cost;
     var chance = successChance(s, crime, sub);
     var gain = 1 + progressionBonus(s, crime) + chainMultiplier(s);
     if (pl.demoralised > 0) gain *= (1 - DEMORALISED * pl.demoralised);
@@ -179,10 +196,10 @@
     return { ok: true, outcome: "fail", crime: crimeId, chain: pl.crimeChain };
   }
 
-  /* The page sends the crime as id; older callers send crime or crimeId. Take
-     any of the three, in that order. */
+  /* The page sends the crime as id; older pages send one of their own ids, and
+     older callers send crime or crimeId. Take any of them, in that order. */
   RC.actions.register("crime", function (s, body) {
-    var id = body.crime || body.id || body.crimeId;
+    var id = PAGE_IDS[body.id] || body.crime || body.id || body.crimeId;
     return attempt(s, id, body.sub);
   });
 
@@ -202,6 +219,8 @@
     successChance: successChance,
     critFailChance: critFailChance,
     requirementMet: requirementMet,
-    attempt: attempt
+    attempt: attempt,
+    nerveCost: nerveCost,
+    PAGE_IDS: PAGE_IDS
   };
 })(typeof window !== "undefined" ? window : globalThis);
