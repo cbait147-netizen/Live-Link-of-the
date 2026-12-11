@@ -517,8 +517,8 @@ const mult = (id) => {
   st().market.beer = { d: 100, s: 100, p: base };
   st().listings = st().listings || [];
   st().listings.unshift({
-    id: "bargain_beer", itemId: "beer", qty: 1, unitPrice: Math.round(base * 0.4),
-    sellerName: "Bargain Bin", mine: false, createdAt: Date.now()
+    listingId: "bargain_beer", sellerId: "npc_bargain", itemId: "beer", qty: 1, unitPrice: Math.round(base * 0.4),
+    sellerName: "Bargain Bin", mine: false, at: Date.now()
   });
   await act("refresh");
   const purse = st().player.cash;

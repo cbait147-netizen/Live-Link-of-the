@@ -112,7 +112,7 @@
 
   /* One swing. `rnd` is injected so a test can fix the dice. */
   function swing(opts) {
-    var rnd = opts.rnd || Math.random;
+    var rnd = opts.rnd || RC.env.rnd;
     var crit = rnd() < CRIT_CHANCE;
     var v = rnd();
     var part = rollHitPart(crit, v);

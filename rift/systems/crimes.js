@@ -189,7 +189,17 @@
 
   /* One attempt. Success pays, Fail costs nothing, Critical Fail takes crime
      experience and can cost time. */
-  function attempt(s, crimeId, subIndex) {
+  function attempt(s, crimeId, subIndex, rnd) {
+    // A screen sends the whole body; a caller may still send an id and a
+    // subcrime. Both forms land on the same fields, and the dice are the
+    // caller's when it has them.
+    if (crimeId && typeof crimeId === "object") {
+      var body = crimeId;
+      rnd = subIndex;
+      subIndex = body.sub;
+      crimeId = body.crime || body.id || body.crimeId;
+    }
+    var dice = rnd || RC.env.rnd;
     var crime = crimeById(crimeId);
     if (!crime) throw new util.Fail("There is no such crime.");
     var sub = subcrimeFor(crime, subIndex);
@@ -206,14 +216,14 @@
     var gain = 1 + progressionBonus(s, crime) + chainMultiplier(s);
     if (pl.demoralised > 0) gain *= (1 - DEMORALISED * pl.demoralised);
 
-    var roll = Math.random();
+    var roll = dice();
     if (roll < critFailChance(s)) {
       pl.crimeChain = 0;
       pl.demoralised = 1;
       var lostXp = Math.round((pl.crimeXp || 0) * 0.10);
       pl.crimeXp = Math.max(0, (pl.crimeXp || 0) - lostXp);
       var jail = util.irnd(JAIL_MIN, JAIL_MAX);
-      pl.jailUntil = Date.now() + jail * util.MIN;
+      pl.jailUntil = RC.env.now() + jail * util.MIN;
       return { ok: true, outcome: "criticalFail", crime: crimeId, jailMinutes: jail, xpLost: lostXp };
     }
     if (roll < chance) {

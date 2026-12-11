@@ -36,7 +36,7 @@
     return out.sort();
   }
 
-  function busy(s) { return (s.busyUntil || 0) > Date.now(); }
+  function busy(s) { return (s.busyUntil || 0) > RC.env.now(); }
 
   /* apply(s, body) -> { ok, ... }
      A refusal is a value, not a thrown error, so a card can print it. A thrown

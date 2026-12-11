@@ -158,7 +158,7 @@
      membership has been paid for. A specialist gym can be lost again when the
      condition stops holding, but the membership stays. */
   function gateOpen(s, g) {
-    if (g.jail) return (s.player.jailUntil || 0) > Date.now();
+    if (g.jail) return (s.player.jailUntil || 0) > RC.env.now();
     if (g.tier === "specialist" || g.req) {
       var q0 = g.req;
       if (!q0) return true;
@@ -236,8 +236,11 @@
 
   function gymGain(s, stat) { return gymGainAt(s, s.player.happiness, stat); }
 
-  function gymHappyCost(energy) {
-    return Math.max(1, Math.round(energy * (GYM_HAPPY_MIN + Math.random() * (GYM_HAPPY_MAX - GYM_HAPPY_MIN))));
+  /* The happy a training session costs is a roll between 1 and 1.25 energy; the
+     dice come in from the caller, so a test can pin them. */
+  function gymHappyCost(energy, rnd) {
+    var r = rnd || RC.env.rnd;
+    return Math.max(1, Math.round(energy * (GYM_HAPPY_MIN + r() * (GYM_HAPPY_MAX - GYM_HAPPY_MIN))));
   }
 
   /* Every row the gym screen prints, from the same source the header reads. */

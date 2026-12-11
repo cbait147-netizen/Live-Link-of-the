@@ -46,8 +46,8 @@
   function note(s, text) {
     if (!s.events) s.events = [];
     s.events.unshift({
-      id: "rn_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
-      kind: "info", text: text, at: Date.now()
+      id: RC.env.newId("rn"),
+      kind: "info", text: text, at: RC.env.now()
     });
     if (s.events.length > 120) s.events.length = 120;
   }
@@ -79,10 +79,11 @@
   }
 
   function endsAt(startAt, days) {
-    var t = (startAt || Date.now()) + days * util.DAY;
+    var t = (startAt || RC.env.now()) + days * util.DAY;
     var d = new Date(t);
-    d.setHours(END_HOUR, END_MIN, 0, 0);
-    if (d.getTime() < t) d.setDate(d.getDate() + 1);
+    // 03:30 on the game clock, which is UTC, not the machine's own zone.
+    d.setUTCHours(END_HOUR, END_MIN, 0, 0);
+    if (d.getTime() < t) d.setUTCDate(d.getUTCDate() + 1);
     return d.getTime();
   }
 
@@ -125,7 +126,7 @@
       days: daysOf(body.days),
       upgrades: upgradesOf(body.upgrades),
       text: text,
-      createdAt: Date.now()
+      createdAt: RC.env.now()
     };
     r.offers.push(o);
     return o;
@@ -144,7 +145,7 @@
     if (!o) throw new util.Fail("That offer is gone.");
     var tenant = tenantId || o.tenantId || s.player.id;
     if (tenant === o.landlordId) throw new util.Fail("You cannot rent your own house.");
-    var now = Date.now();
+    var now = RC.env.now();
     if (tenant === s.player.id && (s.player.cash || 0) < o.price) {
       throw new util.Fail("Not enough cash for the whole rent.");
     }
@@ -221,7 +222,7 @@
      debt on the tenant.
   */
   function chargeUpkeep(s, dt, now) {
-    if (now == null) now = Date.now();
+    if (now == null) now = RC.env.now();
     var r = bag(s);
     var c = r.contract;
     if (!c) return 0;
@@ -246,7 +247,7 @@
     var r = bag(s);
     var c = r.contract;
     if (!c) return null;
-    if (now == null) now = Date.now();
+    if (now == null) now = RC.env.now();
     if (now < c.endsAt) throw new util.Fail("A lease cannot be changed or cancelled after it is accepted.");
     var owed = Math.round(r.arrears || 0);
     if (owed > 0) {
@@ -285,7 +286,7 @@
     var c = bag(s).contract;
     if (!c) return false;
     var who = id == null ? s.player.id : id;
-    return c.tenantId === who && Date.now() < c.endsAt;
+    return c.tenantId === who && RC.env.now() < c.endsAt;
   }
 
   RC.actions.register("rentOffer", function (s, body) {

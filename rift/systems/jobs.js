@@ -115,7 +115,7 @@
     var L = s.player.job ? jobLadder(s.player.job.ladder) : null;
     if (!L) throw new util.Fail("You do not have a job.");
     var pos = positionAt(L, s.player.job.idx);
-    var now = Date.now();
+    var now = RC.env.now();
     if ((s.player.shiftUntil || 0) > now) {
       throw new util.Fail("You are not due back at work yet. " + util.countdown(s.player.shiftUntil) + " left.");
     }

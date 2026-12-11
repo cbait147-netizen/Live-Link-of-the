@@ -203,7 +203,7 @@
   /* Stock builds up continuously while the clock runs, so a shop is a rate
      limit on buying rather than a wall you bounce off. */
   function restock(s, now) {
-    now = now || Date.now();
+    now = now || RC.env.now();
     if (!s.shopAt) s.shopAt = now;
     var dt = util.clamp(now - s.shopAt, 0, 12 * util.HOUR);
     s.shopAt = now;
@@ -271,11 +271,14 @@
     if (RC.items.invCount(s, itemId) < qty) throw new util.Fail("You do not have that many.");
     RC.items.invTake(s, itemId, qty);
     s.listings = s.listings || [];
-    s.listings.push({
+    var row = {
+      listingId: RC.env.newId("l"),
+      sellerId: s.player.id,
       itemId: itemId, qty: qty, unitPrice: unitPrice,
-      createdAt: Date.now(), sellsAt: 0
-    });
-    return { ok: true, item: itemId, qty: qty, unitPrice: unitPrice };
+      at: RC.env.now(), sellsAt: 0, mine: true
+    };
+    s.listings.push(row);
+    return { ok: true, listingId: row.listingId, item: itemId, qty: qty, unitPrice: unitPrice };
   }
 
   /* Ours: a listing fills sooner when it is priced under the day's price, and
@@ -289,12 +292,12 @@
 
   function processListings(s) {
     s.listings = s.listings || [];
-    var now = Date.now(), sold = 0, i, l, due;
+    var now = RC.env.now(), sold = 0, i, l, due;
     for (i = 0; i < s.listings.length; i++) {
       if (!(s.listings[i].sellsAt > 0)) s.listings[i].sellsAt = now + fillDelay(s.listings[i]);
     }
     due = s.listings.filter(function (x) { return now >= x.sellsAt; });
-    due.sort(function (a, b) { return a.unitPrice - b.unitPrice; });
+    due.sort(function (a, b) { return a.unitPrice - b.unitPrice || (a.at || 0) - (b.at || 0); });
     for (i = 0; i < due.length && sold < 25; i++) {
       l = due[i];
       var idx = s.listings.indexOf(l);

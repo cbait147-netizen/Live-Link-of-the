@@ -33,7 +33,7 @@
   function onEvent(fn) { hooks.push(fn); return fn; }
 
   function activeEvents(s, now) {
-    var d = new Date(now == null ? Date.now() : now);
+    var d = new Date(now == null ? RC.env.now() : now);
     var md = ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2);
     var out = [], i, e;
     for (i = 0; i < EVENTS.length; i++) {

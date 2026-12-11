@@ -72,7 +72,7 @@
   var POINTS_LOG_MAX = 500;
   function logRow(s, n, dir, why) {
     s.pointsLog = s.pointsLog || [];
-    s.pointsLog.push({ at: Date.now(), n: n, dir: dir, why: why || "" });
+    s.pointsLog.push({ at: RC.env.now(), n: n, dir: dir, why: why || "" });
     if (s.pointsLog.length > POINTS_LOG_MAX) s.pointsLog.splice(0, s.pointsLog.length - POINTS_LOG_MAX);
   }
 
@@ -88,7 +88,7 @@
   function deliveryKey(s, key) {
     s.deliveries = s.deliveries || {};
     if (s.deliveries[key]) return false;
-    s.deliveries[key] = Date.now();
+    s.deliveries[key] = RC.env.now();
     return true;
   }
 
@@ -103,7 +103,7 @@
   /* ---------------------------------------------------------------- refills
      One of each per day, and the day turns over at 00:00 local. */
   function refill(s, which) {
-    var now = Date.now();
+    var now = RC.env.now();
     var day = RC.clock.dayKey(now);
     s.refillDay = s.refillDay || {};
     var key = which || "energy";

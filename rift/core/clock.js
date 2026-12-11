@@ -85,10 +85,12 @@
     return 20 + util.meritSpent(s, "nerveBar") + Math.floor((s.player.crimeXp || 0) / 100) * 5;
   }
 
-  /* One key per play day, so every daily rule reads the same day. */
+  /* One key per play day, so every daily rule reads the same day. The game day
+     is UTC: a player in one time zone and a server in another must agree on
+     when the day turns, and a machine's own zone must never decide it. */
   function dayKey(ts) {
-    var d = new Date(ts == null ? Date.now() : ts);
-    return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
+    var d = new Date(ts == null ? RC.env.now() : ts);
+    return d.getUTCFullYear() + "-" + (d.getUTCMonth() + 1) + "-" + d.getUTCDate();
   }
 
   /* -------------------------------------------------------------------- tick
@@ -109,8 +111,8 @@
     return undefined;
   }
 
-  function tick(s) {
-    var now = Date.now();
+  function tick(s, now) {
+    if (now == null) now = RC.env.now();
     if (!s.lastTick) s.lastTick = now;
     var dt = util.clamp(now - s.lastTick, 0, 12 * util.HOUR);
     s.lastTick = now;
@@ -120,7 +122,7 @@
   }
 
   function tickRest(s, dt, now) {
-    if (now == null) now = Date.now();
+    if (now == null) now = RC.env.now();
     if (dt == null) dt = 0;
     runPhases(restPhases, s, dt, now, 0, null);
     return regen(s, dt, now);
@@ -129,7 +131,7 @@
   /* The bars themselves: the step, the ceiling, the quarter-hour happy cut and
      the hard caps. tickRest runs the rest phases first, then this. */
   function regen(s, dt, now) {
-    if (now == null) now = Date.now();
+    if (now == null) now = RC.env.now();
     if (dt == null) dt = 0;
     var p = s.player;
     var boost = 1 + util.bonus(s, "regen");

@@ -366,14 +366,14 @@
     }
     if (c.fee != null && !s.player.istBlock) s.player.cash -= c.fee;
     var days = remainingDays(s, c);
-    s.player.education = { id: id, endsAt: Date.now() + days * util.DAY, days: days };
+    s.player.education = { id: id, endsAt: RC.env.now() + days * util.DAY, days: days };
     return { ok: true, course: id, days: days, reduction: reductionFor(s) };
   }
 
   function graduate(s, now) {
     var ed = s.player.education;
     if (!ed) return null;
-    if ((now || Date.now()) < ed.endsAt) return null;
+    if ((now || RC.env.now()) < ed.endsAt) return null;
     s.player.courses = s.player.courses || [];
     s.player.courses.push(ed.id);
     s.player.education = null;

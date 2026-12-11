@@ -173,7 +173,7 @@
                  straight: 4, three: 4, twoPair: 2, jacks: 1 };
 
   /* ------------------------------------------------------------------ helpers */
-  function rnd() { return Math.random(); }
+  function rnd() { return RC.env.rnd(); }
 
   /* A card is an id from 1 to 52: suit is which block of thirteen it sits in,
      and the rank is its place in that block. */

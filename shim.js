@@ -14,6 +14,11 @@
 (function () {
   "use strict";
 
+  // M24: the host owns the clock and the dice. Every module under rift/ asks
+  // RC.env for them, so a server or a test can hand in a fixed stamp and a
+  // seeded generator and get the same run twice.
+  RC.env.provide(function () { return Date.now(); }, function () { return Math.random(); });
+
   // M2: core/save.js owns the key names and the ladder; this file borrows them.
   var SAVE_KEY = RC.save.SAVE_KEY, SAVE_KEY_V2 = RC.save.SAVE_KEY_V2;
   // M3: core/util.js owns the durations, core/clock.js the day key.
@@ -4178,6 +4183,7 @@
 
   /* -------------------------------------------------------------- city fabric */
   function makeRival(s, i) {
+    if (RC.online) return null;
     var lvl = clamp(s.player.level + irnd(-2, 2), 1, 99);
     // Scale to what the player can actually fight: same weight class, some
     // easier, some harder. A fresh character should win roughly half.
@@ -4232,6 +4238,7 @@
      day laid up, so the ward is something to walk into and test against rather
      than an empty list waiting on a lucky fight. */
   function seedWard(s, want) {
+    if (RC.online) return;
     if (!s.rivals) return;
     var now = Date.now(), have = 0, i, r;
     for (i = 0; i < s.rivals.length; i++) {
@@ -4257,6 +4264,8 @@
   }
 
   function refreshRivals(s) {
+    // Online the city makes no faces: every actor is a real player.
+    if (RC.online) { s.rivals = s.rivals || []; return s.rivals; }
     // Somebody still carrying money they took off you stays on the street
     // until it is won back, so losing a fight is never a one-way loss and
     // pressing New targets cannot make your cash vanish.
@@ -4282,6 +4291,7 @@
   }
 
   function makePrisoner() {
+    if (RC.online) return null;
     var lvl = irnd(1, 18), now = Date.now();
     return {
       id: uid("p"),
@@ -4294,6 +4304,7 @@
   }
 
   function refreshPrisoners(s) {
+    if (RC.online) { s.prisoners = s.prisoners || []; return s.prisoners; }
     s.prisoners = [];
     for (var i = 0; i < 4; i++) s.prisoners.push(makePrisoner());
     return s.prisoners;
@@ -4319,7 +4330,7 @@
       if (!(s.listings[i].sellsAt > 0)) s.listings[i].sellsAt = now + listingFillDelay(s, s.listings[i]);
     }
     var due = s.listings.filter(function (l) { return now >= l.sellsAt; });
-    due.sort(function (a, b) { return a.unitPrice - b.unitPrice || (a.createdAt || 0) - (b.createdAt || 0); });
+    due.sort(function (a, b) { return a.unitPrice - b.unitPrice || (a.at || 0) - (b.at || 0); });
     // Every listing that is due has already waited its own price-dependent time,
     // so each one may fill. The old six-a-tick cap let a stream of cheap asks
     // starve an expensive but fair listing forever.
@@ -4344,18 +4355,20 @@
   }
 
   function seedListings(s, affectMarket) {
+    if (RC.online) return;
     var pool = ["knife", "bat", "sfak", "beer", "weed", "edrink", "pistol", "fak", "jacket", "vest"];
     for (var i = 0; i < 7; i++) {
       var id = pick(pool);
       var qty = irnd(1, 4);
       var listing = {
-        id: uid("l"),
+        listingId: uid("l"),
+        sellerId: "npc_" + uid("n"),
         itemId: id,
         qty: qty,
         unitPrice: Math.max(1, Math.round(itemPrice(s, id) * rnd(0.88, 1.14))),
         sellerName: npcName(),
         mine: false,
-        createdAt: Date.now() - irnd(1, 300) * MIN
+        at: Date.now() - irnd(1, 300) * MIN
       };
       listing.sellsAt = Date.now() + listingFillDelay(s, listing);
       s.listings.push(listing);
@@ -4367,6 +4380,9 @@
   }
 
   function topUpCity(s) {
+    // Online the city adds nobody: no rival, no prisoner, no seller and no hall
+    // of fame full of invented names. The rest of the tick is unchanged.
+    if (RC.online) { if (!s.listings) s.listings = []; return s; }
     if ((s.targetsAt || 0) < Date.now()) {
       refreshRivals(s);
       s.targetsAt = Date.now() + 2 * MIN;
@@ -4389,7 +4405,7 @@
       s.prisonersAt = jailNow + 5 * MIN;
     }
     if (!s.listings) s.listings = [];
-    var live = s.listings.filter(function (l) { return l.mine || l.createdAt > Date.now() - 6 * HOUR; });
+    var live = s.listings.filter(function (l) { return l.mine || l.at > Date.now() - 6 * HOUR; });
     s.listings = live;
     var shelf = live.filter(function (l) { return !l.mine; }).length;
     if (shelf < 6) seedListings(s, shelf > 0);
@@ -4709,6 +4725,7 @@
     refreshPrisoners(s);
     logEvent(s, "info", "You arrived in Rift City with $2,500, a switchblade and no reputation.");
     addNews(s, "Another name for the ledgers", "Rift City swallowed somebody new today. The smart money says six weeks until the hospital, the dumb money says payday.");
+    RC.save.shape(s);
     return s;
   }
 
@@ -4781,6 +4798,7 @@
     // v4: one player id, made once and kept. A save from before it gets one here.
     if (!s.player.id) s.player.id = RC.save.newId();
     s.saveVersion = RC.save.SAVE_VERSION;
+    RC.save.shape(s);
     // Agent contracts: a board per week, a balance of credits, and the one
     // contract the player is working on.
     if (typeof s.player.credits !== "number") s.player.credits = 0;
@@ -4812,6 +4830,8 @@
     if (!state) {
       try {
         state = upgradeState(load() || newGame());
+        // One holder: RC.actor and every later system read the state here.
+        RC.save.setState(state);
         // A save that reads but cannot be ticked is just as unreadable: the
         // warm-up and /api/me would both fail on it and the city would never
         // open. The file is left where it is, so the next save writes over it
@@ -4824,6 +4844,7 @@
         // again: a save from an older build locked the player out for good.
         if (window.console) console.error("[shim] could not read the save, opening a new city", err);
         state = newGame();
+        RC.save.setState(state);
       }
     }
     tick(state);
@@ -6024,8 +6045,8 @@
       if (s.player.equipped.weapon === a.id || s.player.equipped.armor === a.id) fail("Unequip it first.");
       takeItem(s.player.inventory, a.id, qty);
       s.listings.unshift({
-        id: uid("l"), itemId: a.id, qty: qty, unitPrice: price,
-        sellerName: s.player.name, mine: true, createdAt: Date.now()
+        listingId: uid("l"), sellerId: s.player.id, itemId: a.id, qty: qty, unitPrice: price,
+        sellerName: s.player.name, mine: true, at: Date.now(), sellsAt: 0
       });
       trade(s, a.id, -1, qty, 0.6);
       logEvent(s, "money", "Listed " + qty + "x " + item.name + " at " + fmt(price) + " each.");
@@ -6034,7 +6055,7 @@
 
     cancelListing: function (s, a) {
       var listing = null, idx = -1;
-      for (var i = 0; i < s.listings.length; i++) if (s.listings[i].id === a.listingId) { listing = s.listings[i]; idx = i; }
+      for (var i = 0; i < s.listings.length; i++) if (s.listings[i].listingId === a.listingId) { listing = s.listings[i]; idx = i; }
       if (!listing || !listing.mine) fail("That is not your listing.");
       giveItem(s, listing.itemId, listing.qty);
       s.listings.splice(idx, 1);
@@ -6045,7 +6066,7 @@
 
     buyListing: function (s, a) {
       var listing = null, idx = -1;
-      for (var i = 0; i < s.listings.length; i++) if (s.listings[i].id === a.listingId) { listing = s.listings[i]; idx = i; }
+      for (var i = 0; i < s.listings.length; i++) if (s.listings[i].listingId === a.listingId) { listing = s.listings[i]; idx = i; }
       if (!listing) fail("That listing is gone.");
       if (listing.mine) fail("That is yours.");
       var qty = clamp(Math.floor(a.qty || 1), 1, listing.qty);

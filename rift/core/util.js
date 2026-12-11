@@ -26,9 +26,9 @@
 
   /* ---------------------------------------------------------------- numbers */
   function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
-  function rnd(a, b) { return a + Math.random() * (b - a); }
+  function rnd(a, b) { return a + RC.env.rnd() * (b - a); }
   function irnd(a, b) { return Math.floor(rnd(a, b + 1)); }
-  function pick(a) { return a[Math.floor(Math.random() * a.length)]; }
+  function pick(a) { return a[Math.floor(RC.env.rnd() * a.length)]; }
   function num(n) { return Math.round(n || 0).toLocaleString("en-US"); }
   function money(n) { return "$" + num(n); }
   function pct(v, d) { return (v * 100).toFixed(d == null ? 2 : d) + "%"; }
@@ -49,7 +49,7 @@
 
   function ago(ts) {
     if (!ts) return "-";
-    var dt = Math.max(0, Date.now() - ts);
+    var dt = Math.max(0, RC.env.now() - ts);
     if (dt < MIN) return Math.floor(dt / SEC) + "s";
     if (dt < HOUR) return Math.floor(dt / MIN) + "m";
     if (dt < DAY) return Math.floor(dt / HOUR) + "h";
@@ -57,7 +57,7 @@
   }
 
   function countdown(ts) {
-    var left = Math.max(0, (ts || 0) - Date.now());
+    var left = Math.max(0, (ts || 0) - RC.env.now());
     var h = Math.floor(left / HOUR), m = Math.floor((left % HOUR) / MIN), s = Math.floor((left % MIN) / SEC);
     return (h ? h + "h " : "") + (h || m ? m + "m " : "") + s + "s";
   }

@@ -170,7 +170,7 @@
     var open = s.player.dukeOpen || [];
     if (open.length >= dukeSlots(s)) return null;
     s.player.dukeDay = day;
-    var c = CONTRACTS[Math.floor(Math.random() * CONTRACTS.length)];
+    var c = CONTRACTS[Math.floor(RC.env.rnd() * CONTRACTS.length)];
     open.push({ id: c.id, day: day });
     s.player.dukeOpen = open;
     return c;
@@ -228,7 +228,7 @@
 
   /* Six rewards, replaced on purchase, all replaced every 7 days. */
   function refreshRewards(s, now) {
-    var stamp = now || Date.now();
+    var stamp = now || RC.env.now();
     s.player.rewards = s.player.rewards || { at: stamp, items: [] };
     if (!s.player.rewards.items.length || stamp - (s.player.rewards.at || 0) >= REWARD_REFRESH_MS) {
       s.player.rewards.at = stamp;

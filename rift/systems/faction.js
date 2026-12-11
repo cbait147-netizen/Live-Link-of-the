@@ -107,7 +107,7 @@
   /* A hit inside the window grows the chain; a hit after it starts a new one. */
   function chainHit(s, won, now) {
     s.faction = s.faction || { respect: 0, chain: 0, chainAt: 0, upgrades: {}, blocks: 0 };
-    var stamp = now || Date.now();
+    var stamp = now || RC.env.now();
     if (stamp - (s.faction.chainAt || 0) > CHAIN_WINDOW_MS) s.faction.chain = 0;
     s.faction.chainAt = stamp;
     if (!won) return { ok: true, chain: s.faction.chain, respect: 0 };

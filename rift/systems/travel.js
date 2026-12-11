@@ -71,7 +71,7 @@
     if ((s.player.cash || 0) < cost) throw new util.Fail("Not enough cash for that flight.");
     var mins = flightMinutes(dest, speed);
     s.player.cash -= cost;
-    s.player.travel = { to: id, speed: speed || "standard", landsAt: Date.now() + mins * util.MIN, from: s.player.country || "city" };
+    s.player.travel = { to: id, speed: speed || "standard", landsAt: RC.env.now() + mins * util.MIN, from: s.player.country || "city" };
     return { ok: true, to: id, minutes: mins, cost: cost, landsAt: s.player.travel.landsAt };
   }
 
@@ -79,7 +79,7 @@
   function land(s, now) {
     var t = s.player.travel;
     if (!t) return null;
-    if ((now || Date.now()) < t.landsAt) return null;
+    if ((now || RC.env.now()) < t.landsAt) return null;
     s.player.country = t.to;
     s.player.travel = null;
     s.player.stats = s.player.stats || {};

@@ -170,7 +170,7 @@
   }
 
   /* ------------------------------------------------------------ inventory
-     A list of { id, qty }, which is the shape save.js writes. */
+     A list of { id, qty, at, rowId }, which is the shape save.js writes. */
   function invCount(s, id) {
     var inv = s.player.inventory || [], i;
     for (i = 0; i < inv.length; i++) if (inv[i].id === id) return inv[i].qty || 0;
@@ -181,12 +181,14 @@
     n = n == null ? 1 : n;
     var inv = s.player.inventory || (s.player.inventory = []), i;
     for (i = 0; i < inv.length; i++) {
-      if (inv[i].id === id) {
+      if (inv[i].id === id && (inv[i].qty || 0) < STACK_CAP) {
         inv[i].qty = Math.min(STACK_CAP, (inv[i].qty || 0) + n);
         return inv[i].qty;
       }
     }
-    inv.push({ id: id, qty: Math.min(STACK_CAP, n) });
+    // Ours: a row carries its own rowId, so part of a stack can be listed or
+    // sold on its own, and the stamp it arrived at.
+    inv.push({ id: id, qty: Math.min(STACK_CAP, n), at: RC.env.now(), rowId: RC.env.newId("row") });
     return Math.min(STACK_CAP, n);
   }
 
@@ -205,15 +207,15 @@
   }
 
   /* ------------------------------------------------------------- cooldown */
-  function boosterReady(s, now) { return (s.player.boosterUntil || 0) <= (now || Date.now()); }
+  function boosterReady(s, now) { return (s.player.boosterUntil || 0) <= (now || RC.env.now()); }
 
   function boosterLeft(s, now) {
-    var left = (s.player.boosterUntil || 0) - (now || Date.now());
+    var left = (s.player.boosterUntil || 0) - (now || RC.env.now());
     return left > 0 ? left : 0;
   }
 
   function addBooster(s, minutes, now) {
-    var t = now || Date.now();
+    var t = now || RC.env.now();
     var base = Math.max(t, s.player.boosterUntil || 0);
     s.player.boosterUntil = base + minutes * util.MIN;
   }
@@ -226,7 +228,7 @@
   var MED_COOLDOWN_MAX = 360;
 
   function medicalLeft(s, now) {
-    var left = (s.player.medicalCooldown || 0) - (now || Date.now());
+    var left = (s.player.medicalCooldown || 0) - (now || RC.env.now());
     return left > 0 ? left : 0;
   }
 
@@ -235,19 +237,21 @@
   }
 
   function addMedical(s, minutes, now) {
-    var t = now || Date.now();
+    var t = now || RC.env.now();
     s.player.medicalCooldown = Math.max(t, s.player.medicalCooldown || 0) + minutes * util.MIN;
   }
 
   /* ----------------------------------------------------------------- use */
-  function use(s, id) {
+  function use(s, body, rnd) {
+    var id = typeof body === "string" ? body : (body && (body.item || body.id));
+    var dice = rnd || RC.env.rnd;
     var item = itemById(id);
     if (!item) throw new util.Fail("There is no such item.");
     var type = ITEM_TYPES[item.type];
     if (!type || type.slot !== "consumable") throw new util.Fail("You cannot use that.");
     if (invCount(s, id) < 1) throw new util.Fail("You do not have one of those.");
 
-    var now = Date.now();
+    var now = RC.env.now();
     var cd = BOOSTER[item.type] || 0;
 
     /* Two different clocks. Energy drinks, alcohol and candy share the one
@@ -297,11 +301,11 @@
         p.energy = Math.max(0, Math.min(RC.clock.ENERGY_STORAGE, (p.energy || 0) + item.energy));
       }
       var doseHappy = item.happyMax
-        ? item.happyMin + Math.random() * (item.happyMax - item.happyMin)
+        ? item.happyMin + dice() * (item.happyMax - item.happyMin)
         : (item.happy || 0);
       if (doseHappy) p.happiness = Math.min(RC.clock.HAPPY_TEMP_MAX, (p.happiness || 0) + Math.round(doseHappy));
       var doseNerve = item.nerveMax
-        ? item.nerveMin + Math.random() * (item.nerveMax - item.nerveMin)
+        ? item.nerveMin + dice() * (item.nerveMax - item.nerveMin)
         : (item.nerve || 0);
       if (doseNerve) p.nerve = Math.min(NERVE_GUARD, (p.nerve || 0) + Math.round(doseNerve));
       p.addiction = p.addiction || {};
@@ -311,7 +315,7 @@
          same way the game rolls every other range. */
       var lo = item.cooldown || 0;
       var hi = Math.max(lo, item.cooldownMax || lo);
-      var mins = lo + Math.random() * (hi - lo);
+      var mins = lo + dice() * (hi - lo);
       p.activeDrugs[item.id] = now + Math.round(mins) * util.MIN;
       out.addiction = item.addiction || 0;
       out.drugUntil = p.activeDrugs[item.id];
@@ -322,7 +326,7 @@
     return out;
   }
 
-  RC.actions.register("use", function (s, body) { return use(s, body.item); });
+  RC.actions.register("use", function (s, body) { return use(s, body); });
 
   RC.items = {
     ITEM_TYPES: ITEM_TYPES,

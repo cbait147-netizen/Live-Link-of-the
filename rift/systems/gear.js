@@ -268,12 +268,30 @@
   }
 
   /* A fresh piece rolls its own figure inside the published range, and keeps
-     that figure for life: the roll is stored on the piece, never re-drawn. */
-  function rollPiece(item) {
+     that figure for life: the roll is stored on the piece, never re-drawn. A
+     piece carries a serial of its own, so two knives are two things: an equip
+     slot and a listing name the serial, not the item id. */
+  function rollPiece(item, rnd) {
     if (!item) return null;
+    var r = rnd || RC.env.rnd;
     var range = item.damage || item.rating || null;
     var lo = range ? range[0] : 0;
-    return { id: item.id, roll: Math.round(Math.random() * ROLL_TOP * 100) / 100, base: lo };
+    return { serial: RC.env.newId("pc"), id: item.id, roll: Math.round(r() * ROLL_TOP * 100) / 100, base: lo };
+  }
+
+  /* The serial a slot holds is looked up on the player's own piece list. */
+  function pieceOf(s, serial) {
+    return (s && s.player && s.player.pieces && s.player.pieces[serial]) || null;
+  }
+
+  function equipPiece(s, slot, item, rnd) {
+    var piece = rollPiece(item, rnd);
+    if (!piece) throw new util.Fail("There is no such piece.");
+    s.player.pieces = s.player.pieces || {};
+    s.player.pieces[piece.serial] = piece;
+    s.player.equipSlots = s.player.equipSlots || {};
+    s.player.equipSlots[slot] = piece.serial;
+    return piece;
   }
 
   /* The figure a piece actually carries: somewhere in its range, raised by the
@@ -297,6 +315,8 @@
     armorById: armorById,
     ammoFor: ammoFor,
     rollPiece: rollPiece,
+    pieceOf: pieceOf,
+    equipPiece: equipPiece,
     gearStat: gearStat
   };
 })(typeof window !== "undefined" ? window : globalThis);

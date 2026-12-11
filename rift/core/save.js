@@ -22,7 +22,7 @@
   var SAVE_KEY_V2 = "riftcity.save.v2";
   var SAVE_KEY_BACKUP = "riftcity.save.v2.backup";
   var SAVE_KEY_PAGE = "riftcity.page";
-  var SAVE_VERSION = 4;
+  var SAVE_VERSION = 5;
 
   var state = null;
   var initHooks = [];
@@ -38,14 +38,7 @@
   /* A player's own id, made once and kept for good. Torn gives every player an
      id; this city has one player, but a lease names two sides by id, so the
      player needs one from their first moment. */
-  function newId() {
-    var c = global.crypto;
-    if (c && typeof c.randomUUID === "function") {
-      try { return c.randomUUID(); } catch (e) {}
-    }
-    var part = function () { return Math.random().toString(36).slice(2, 10); };
-    return part() + "-" + part() + "-" + part() + "-" + part();
-  }
+  function newId() { return RC.env.newId("p"); }
 
   function onInit(fn) { initHooks.push(fn); return fn; }
   function onMigrate(fn) { migrateHooks.push(fn); return fn; }
@@ -81,7 +74,8 @@
         battle: { strength: 10, defense: 10, speed: 10, dexterity: 10 },
         equipped: { weapon: "knife", armor: null },
         equipSlots: { primary: null, secondary: null, melee: null, temporary: null, helmet: null, chest: null, hands: null, legs: null, feet: null },
-        inventory: [{ id: "knife", qty: 1 }, { id: "sfak", qty: 1 }],
+        pieces: {},
+        inventory: [{ id: "knife", qty: 1, at: 0, rowId: null }, { id: "sfak", qty: 1, at: 0, rowId: null }],
         job: null,
         jobPoints: 5,
         jobAcc: 0,
@@ -128,7 +122,7 @@
       market: {},
       destStock: {},
       merc: { coins: 0, sets: 0, gear: [], made: {}, equipped: { weapon: null, armor: null } },
-      lastTick: Date.now(),
+      lastTick: RC.env.now(),
       targetsAt: 0,
       prisonersAt: 0
     };
@@ -141,6 +135,60 @@
     }
     // A fresh game is born with an id, not given one by a later load.
     if (!s.player.id) s.player.id = newId();
+    shape(s, RC.env.now());
+    return s;
+  }
+
+  /* ---------------------------------------------------------------- shapes
+     The v5 shapes: every inventory row has its own rowId so part of a stack
+     can be sold on its own, every equip slot holds a piece serial instead of
+     an item id, and every market listing is a contract with a seller. Every
+     step is idempotent: a row that already has the field is left alone. */
+  function shapeInv(s, now) {
+    var p = s.player, inv = p.inventory || (p.inventory = []);
+    for (var i = 0; i < inv.length; i++) {
+      var row = inv[i];
+      if (!row || row.id == null) continue;
+      if (typeof row.qty !== "number") row.qty = 1;
+      if (!row.rowId) row.rowId = RC.env.newId("row");
+      if (typeof row.at !== "number") row.at = now;
+    }
+  }
+
+  function shapePieces(s) {
+    var p = s.player;
+    p.pieces = p.pieces || {};
+    var slots = p.equipSlots;
+    if (!slots || typeof slots !== "object") return;
+    for (var k in slots) {
+      if (!Object.prototype.hasOwnProperty.call(slots, k)) continue;
+      var v = slots[k];
+      if (typeof v !== "string" || !v) continue;
+      if (p.pieces[v]) continue;
+      var piece = { serial: RC.env.newId("pc"), id: v, roll: 0, base: 0 };
+      p.pieces[piece.serial] = piece;
+      slots[k] = piece.serial;
+    }
+  }
+
+  function shapeListings(s) {
+    var list = s.listings || (s.listings = []);
+    for (var i = 0; i < list.length; i++) {
+      var l = list[i];
+      if (!l) continue;
+      if (l.listingId == null) l.listingId = l.id || RC.env.newId("l");
+      if (l.id !== undefined) delete l.id;
+      if (l.sellerId == null) l.sellerId = l.mine ? s.player.id : ("npc_" + l.listingId);
+      if (typeof l.at !== "number") l.at = l.createdAt || 0;
+      if (l.createdAt !== undefined) delete l.createdAt;
+    }
+  }
+
+  function shape(s, now) {
+    if (!s || !s.player) return s;
+    shapeInv(s, now == null ? RC.env.now() : now);
+    shapePieces(s);
+    shapeListings(s);
     return s;
   }
 
@@ -168,7 +216,7 @@
       if (!p.skills || typeof p.skills !== "object") p.skills = { revive: 0, spy: 0, bust: 0, craft: 0 };
       if (!p.meritSpent || typeof p.meritSpent !== "object") p.meritSpent = {};
       s.saveVersion = 3;
-      s.migratedAt = Date.now();
+      s.migratedAt = RC.env.now();
     }
 
     // v4 gives the player an id. One save, one id: a save that already has one
@@ -177,7 +225,16 @@
     if (from < 4) {
       if (!p.id) p.id = newId();
       s.saveVersion = 4;
-      s.migratedAt = Date.now();
+      s.migratedAt = RC.env.now();
+    }
+
+    // v5: a row id on every bag row, a serial on every equipped piece, and the
+    // market's own listing shape. Old item ids and listing ids are lifted, not
+    // dropped.
+    if (from < 5) {
+      shape(s, RC.env.now());
+      s.saveVersion = 5;
+      s.migratedAt = RC.env.now();
     }
 
     runMigrateHooks(s, from);
@@ -293,6 +350,7 @@
     SAVE_KEY_PAGE: SAVE_KEY_PAGE,
     SAVE_VERSION: SAVE_VERSION,
     newId: newId,
+    shape: shape,
     onInit: onInit,
     onMigrate: onMigrate,
     runMigrateHooks: runMigrateHooks,

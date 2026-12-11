@@ -70,7 +70,7 @@
   /* One step of the walk: a small drift towards the name's own middle, plus
      noise sized by its volatility, held between the floor and the ceiling. */
   function priceStep(stock, price, rnd) {
-    var r = rnd || Math.random;
+    var r = rnd || RC.env.rnd;
     var mid = (stock.min + stock.max) / 2;
     var drift = ((mid - price) / mid) * STOCK_DRIFT_K;
     var noise = (r() * 2 - 1) * stock.vol * STOCK_NOISE_K;
@@ -117,7 +117,7 @@
   }
 
   function canTrade(s) {
-    var now = Date.now();
+    var now = RC.env.now();
     if ((s.player.hospitalUntil || 0) > now) throw new util.Fail("You cannot trade from a hospital bed.");
     if ((s.player.jailUntil || 0) > now) throw new util.Fail("You cannot trade from a cell.");
   }

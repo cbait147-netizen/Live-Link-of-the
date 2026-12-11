@@ -333,11 +333,11 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   expect("listItem", !r.error, r.error);
   const mine = st().listings.find((l) => l.mine);
   expect("listing is visible as mine", !!mine);
-  r = await act("cancelListing", { listingId: mine.id });
+  r = await act("cancelListing", { listingId: mine.listingId });
   expect("cancelListing returns items", !r.error && p().inventory.some((i) => i.id === "sfak"), r.error);
   const npcListing = st().listings.find((l) => !l.mine);
   const cashBefore = p().cash;
-  r = await act("buyListing", { listingId: npcListing.id, qty: 1 });
+  r = await act("buyListing", { listingId: npcListing.listingId, qty: 1 });
   expect("buyListing", !r.error && p().cash < cashBefore, r.error);
 
   // Jail

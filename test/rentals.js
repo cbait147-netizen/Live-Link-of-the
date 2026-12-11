@@ -40,8 +40,9 @@ function refuses(fn) {
     back && String(back.player.id));
 
   const old = save().migrate({ saveVersion: 3, player: { name: "Old Save" } });
-  expect("a v3 save without an id gets one and becomes v4",
-    typeof old.player.id === "string" && old.player.id.length >= 8 && old.saveVersion === 4,
+  expect("a v3 save without an id gets one and moves to the current version",
+    typeof old.player.id === "string" && old.player.id.length >= 8 &&
+      old.saveVersion === save().SAVE_VERSION,
     String(old.player.id) + ", v" + old.saveVersion);
   const kept = save().migrate({ saveVersion: 3, player: { name: "Kept", id: "held-id" } });
   expect("a save that already has an id keeps it", kept.player.id === "held-id", kept.player.id);

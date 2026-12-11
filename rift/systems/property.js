@@ -150,11 +150,12 @@
 
   function money(n) { return "$" + Math.round(n || 0).toLocaleString("en-US"); }
 
-  function note(s, text) {
+  function note(s, text, now) {
     if (!s.events) s.events = [];
+    var at = now == null ? RC.env.now() : now;
     s.events.unshift({
-      id: "pr_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
-      kind: "info", text: text, at: Date.now()
+      id: RC.env.newId("pr"),
+      kind: "info", text: text, at: at
     });
     if (s.events.length > 120) s.events.length = 120;
   }
@@ -206,7 +207,7 @@
   /* Torn charges upkeep once a day. Money in the pocket pays it; what is left
      over stays as a debt until it is paid or the house is sold. */
   function chargeUpkeep(s, dt, now) {
-    if (now == null) now = Date.now();
+    if (now == null) now = RC.env.now();
     var row = propertyById(s.player.ownedProperty);
     if (!row || !row.upkeep) return 0;
     var day = RC.clock.dayKey(now);
