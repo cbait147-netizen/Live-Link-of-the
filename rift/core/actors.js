@@ -1,4 +1,7 @@
-/* M24 - core/actors.js
+/* M27 - core/actors.js
+ *
+ * Not one of the plan's 25 steps (M1-M25): this module was added after that
+ * table, so it takes the next free number and no plan step changes.
  *
  * One door to a person. A system asks for an id and gets the row, whether that
  * id belongs to the player or to an NPC, so no system has to know which kind it

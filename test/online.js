@@ -1,4 +1,4 @@
-/* M24: the engine takes its clock and its dice from outside. This file pins
+/* M26: the engine takes its clock and its dice from outside. This file pins
    both and checks that each engine gives the same answer twice, that nothing
    under rift/ reaches for the machine itself, that a piece carries a serial,
    that a bag row has its own rowId, that a market row names its seller, and

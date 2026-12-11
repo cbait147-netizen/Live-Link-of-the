@@ -3,9 +3,10 @@
  * The mission agents, standing, the five difficulties, and the credits the
  * rewards are bought with.
  *
- * Owns:  AGENTS, DIFFICULTIES, STANDING_*, REWARD_SLOTS, standingOf,
- *        difficultyOf, accept, complete, decline, refreshRewards, and the
- *        "accept", "completeMission" and "decline" actions.
+ * Owns:  AGENTS, DIFFICULTIES, CONTRACTS, BASE_PAY, CREDITS_FOR, MONEY_FOR,
+ *        REWARD_SLOTS, REWARD_CATALOG, standingOf, difficultyOf, accept,
+ *        complete, decline, refreshRewards, buyReward, and the "accept",
+ *        "completeMission", "decline" and "buyReward" actions.
  * Needs: RC.util, RC.clock, RC.actions.
  * Exposes: RC.missions.
  *
@@ -14,16 +15,23 @@
  *   - Standing rises with a completed contract and falls with a failed or a
  *     declined one, and a decline costs less than a failure.
  *   - Five difficulties: Easy, Medium, Hard, Very hard, Expert. Everyone starts
- *     at Easy, and each new level is unlocked by a special contract. A lower
- *     difficulty can still be offered after a higher one is unlocked.
+ *     at Easy, and each new level is unlocked by a special contract: Three-Peat
+ *     opens Medium, Hobgoblin opens Hard, Cut Them Down to Size opens Very hard
+ *     and Bring It! opens Expert. A lower difficulty can still be offered after
+ *     a higher one is unlocked.
+ *   - Up to three contracts can be held at once, or five in a Logistics
+ *     Management company of 3 stars or more.
  *   - A completed contract can be left with its reward unclaimed indefinitely.
  *   - Six rewards are on offer at a time; buying one replaces it, and every
  *     unpurchased reward is replaced every 7 days.
  *   Source: https://wiki.torn.com/wiki/Missions
+ *           https://wiki.torn.com/wiki/List_of_Duke_Missions
+ *           https://wiki.torn.com/wiki/Mission_shop
  *
- * Ours, not Torn's: the standing numbers that map to each difficulty, the
- * credit payout per difficulty, and the reward prices. The page publishes the
- * shape of the system, not those figures.
+ * Ours, not Torn's: the standing numbers, the middle multipliers for Medium,
+ * Hard and Very hard, the base reward of a contract whose figure the list page
+ * does not print, and the price of a reward whose row prints no number. The
+ * pages publish the shape of the system, not those figures.
  */
 (function (global) {
   "use strict";
@@ -36,13 +44,10 @@
      per contract with an Objective line and sometimes a Note. Every contract
      below is one of those sections, verbatim.
 
-     Two numbers on the wiki disagree and neither is invented here: the Mission
-     page says Duke provides 67 separate contracts, and the list page enumerates
-     86 while carrying an "under construction" banner. The 86 are what is
-     actually published, so that is what is imported; the 67 is the older figure
-     on the parent page. The list page prints no reward for any contract, so no
-     reward is attached to one: the reward stays the difficulty-based draw this
-     file already models.
+     The list page publishes 88 contracts. The old Mission page still says 67;
+     the list is the fuller page and is what is imported here. The list page
+     prints the base credit and cash reward for 35 of them, in the table further
+     down; the rest carry no figure and take ours.
 
      Rules the Mission page does publish, and this file keeps:
        - Duke offers one contract per day, at midnight.
@@ -85,6 +90,7 @@
     { id: 'field_trip', name: 'Field Trip', objective: 'Win $100, $1k, $10k or 1M on 3 named Casino Games*', note: 'Mission progresses only when $100, $1k, $10k or $1M is made in profit.' },
     { id: 'fireworks', name: 'Fireworks', objective: 'Expend 250, 500, 750, 1250 rounds of ammunition', note: 'Use a gun that fires a lot of ammo such as Minigun, M249 SAW, or Rheinmetall MG 3 and chain or participate in NPC attacks on Duke, Jimmy or Leslie.' },
     { id: 'forgotten_bills', name: 'Forgotten Bills', objective: 'Defeat 1 Named Player', note: 'Can use any weapon to defeat the named target' },
+    { id: 'get_things_jumping', name: 'Get Things Jumping', objective: 'Cause 2k, 8k, 10k, 40k, 50k dmg, receive 1k, 4k, 5k, 20k, 25k', note: 'The counted damage is capped to whatever your target\'s current HP is. So say if you hit a Level 1 target with 100 HP for 17k damage, it only counts the 100 towards this mission, as technically one only took 100 HP from the user. This is an intended behaviour.' },
     { id: 'frenzy', name: 'Frenzy', objective: 'Defeat ANY 5, 7, 11, 11, or 15 players', note: 'Can use any weapon to defeat your targets. Could claim bounties or mug people for this one. Objective: Cause 2k, 8k, 10k, 40k, 50k dmg, receive 1k, 4k, 5k, 20k, 25k Note: The counted damage is capped to whatever your target\'s current HP is. So say if you hit a Level 1 target with 100 HP for 17k damage, it only counts the 100 towards this mission, as technically one only took 100 HP from the user. This is an intended behaviour.' },
     { id: 'graffiti', name: 'Graffiti', objective: 'Hit 1 Named Player with pepper spray', note: 'Equip Pepper Spray temp item, if you miss, you must retry mission' },
     { id: 'guardian', name: 'Guardian', objective: 'Defeat 1 Named Player', note: 'Can use any weapon to defeat the named target' },
@@ -106,7 +112,8 @@
     { id: 'make_it_slow', name: 'Make it Slow', objective: 'Defeat 1 Named Player in no fewer than 9 turns in a single attack*', note: 'Survive for at least 9 turns using a very weak weapon IE: pillow, plastic sword, or rusty sword to prolong the fight, then defeat the target' },
     { id: 'marriage_counselling', name: 'Marriage Counselling', objective: 'Defeat the SPOUSE of 1 Named Player', note: 'Can use any weapon to defeat the spouse of the named target' },
     { id: 'massacrist', name: 'Massacrist', objective: 'Defeat 1 Named Player', note: 'Can use any weapon to defeat the named target' },
-    { id: 'meeting_the_challenge', name: 'Meeting the Challenge', objective: 'Mug ANY players for a listed total amount. Expert level tends to be 16m', note: 'Amount varies. Fastest way is to have friend to hold 20x the amount that needs to be mugged, since average player without merits mugs 5%. Objective: Lose or stalemate to 1 Named Player Note: If it looks like you\'re about to win, time out so this mission doesn\'t fail. To make losing easier, if you have the ability, you can use the wrong blood bag to drop your health to 1 or fill up empty blood bags until 1 HP.' },
+    { id: 'meeting_the_challenge', name: 'Meeting the Challenge', objective: 'Mug ANY players for a listed total amount. Expert level tends to be 16m', note: 'Amount varies. Fastest way is to have friend to hold 20x the amount that needs to be mugged, since average player without merits mugs 5%. If it looks like you\'re about to win, time out so this mission doesn\'t fail. To make losing easier, if you have the ability, you can use the wrong blood bag to drop your health to 1 or fill up empty blood bags until 1 HP.' },
+    { id: 'motivator', name: 'Motivator', objective: 'Lose or stalemate to 1 Named Player', note: 'If it looks like you\'re about to win, time out so this mission doesn\'t fail. To make losing easier, if you have the ability, you can use the wrong blood bag to drop your health to 1 or fill up empty blood bags until 1 HP.' },
     { id: 'no_man_is_an_island', name: 'No Man is an Island', objective: 'Mug at least 2 of 3 Named Players', note: 'The mission does NOT require you to successfully mug the target, you just need to click the mug button.' },
     { id: 'no_second_chances', name: 'No Second Chances', objective: 'Defeat 1 Named Player on FIRST attempt', note: 'Get a friend to throw a stat lowering temp if needed' },
     { id: 'out_of_the_frying_pan', name: 'Out of the Frying Pan', objective: 'Use Felovax while in jail, Zylkene while in hospital', note: 'Duke sends you the Felovax and Zylkene. You can try to bust someone out from the Jail if you know that you fail. Then when jailed from failure, use quickly Felovax before someone else busts you out.' },
@@ -145,10 +152,61 @@
   var REWARD_SLOTS = 6;
   var REWARD_REFRESH_MS = 7 * util.DAY;
 
-  /* Ours: standing at or above each figure unlocks that difficulty. */
-  var STANDING_FOR = [0, 25, 60, 110, 180];
-  /* Ours: what a completed contract pays, and what a decline costs. */
-  var CREDITS_FOR = [5, 12, 25, 45, 80];
+  /* The base pay at Easy, credits and cash, from the reward column of the Duke
+     list. A dash on that page is a figure Torn does not print, not a zero; the
+     half marked "ours" is the fill. The 53 contracts the list leaves out take
+     DEFAULT_PAY, which is ours too. */
+  var BASE_PAY = {
+    against_the_odds:        { credits: 9,  money: 5500 },
+    emotional_debt:          { credits: 7,  money: 4500 },  // credits ours
+    undercutters:            { credits: 14, money: 8000 },
+    unwanted_attention:      { credits: 18, money: 11000 },
+    wrath_of_duke:           { credits: 16, money: 10000 },
+    drug_problem:            { credits: 22, money: 14000 },
+    tree_huggers:            { credits: 26, money: 16000 },
+    an_honorary_degree:      { credits: 7,  money: 4000 },  // money ours
+    graffiti:                { credits: 7,  money: 4500 },  // credits ours
+    a_problem_at_the_tracks: { credits: 16, money: 10000 },
+    charity_work:            { credits: 9,  money: 4000 },  // money ours
+    rabbit_response:         { credits: 14, money: 8000 },
+    hands_off:               { credits: 17, money: 10500 },
+    bare_knuckle:            { credits: 16, money: 12000 },
+    candy_from_babies:       { credits: 15, money: 4000 },  // money ours
+    get_things_jumping:      { credits: 14, money: 4000 },  // money ours
+    big_tub_of_muscle:       { credits: 7,  money: 4000 },
+    hare_meet_tortoise:      { credits: 7,  money: 4000 },
+    party_tricks:            { credits: 7,  money: 4000 },
+    immovable_object:        { credits: 7,  money: 4000 },
+    batshit_crazy:           { credits: 10, money: 4000 },  // money ours
+    cracking_up:             { credits: 11, money: 6500 },
+    loud_and_clear:          { credits: 17, money: 10000 },
+    a_thor_loser:            { credits: 12, money: 4000 },  // money ours
+    keeping_up_appearances:  { credits: 7,  money: 5000 },
+    swan_step_too_far:       { credits: 9,  money: 5500 },
+    dirty_little_secret:     { credits: 12, money: 4000 },  // money ours
+    proof_of_the_pudding:    { credits: 8,  money: 4500 },
+    army_of_one:             { credits: 16, money: 10000 },
+    family_ties:             { credits: 15, money: 9500 },
+    lost_and_found:          { credits: 17, money: 10500 },
+    pass_the_word:           { credits: 6,  money: 3500 },
+    some_people:             { credits: 6,  money: 3500 },
+    birthday_surprise:       { credits: 8,  money: 5000 },
+    bakeout_breakout:        { credits: 7,  money: 5000 }
+  };
+  /* Ours: the page prints no reward for 53 contracts, and none at all for
+     Motivator. This is the lowest published pair, so an unknown contract pays
+     like the cheapest one the page does print. */
+  var DEFAULT_PAY = { credits: 7, money: 4000 };
+
+  /* Ours: the step from Easy to Expert. Torn's ends are 5x for credits and 16x
+     for cash; the three middle steps are ours. */
+  var CREDITS_FOR = [1, 2, 3, 4, 5];
+  var MONEY_FOR = [1, 5, 8, 12, 16];
+
+  /* Torn: four contracts open a difficulty. Everyone starts with Easy only. */
+  var UNLOCK_LEVEL = { three_peat: 1, hobgoblin: 2, cut_them_down_to_size: 3, bring_it: 4 };
+  var DEFAULT_UNLOCKS = [true, false, false, false, false];
+
   var STANDING_GAIN = 6;
   var STANDING_FAIL = 8;
   var STANDING_DECLINE = 3;
@@ -158,21 +216,33 @@
     return null;
   }
 
-  /* Duke's daily contract: one a day, and at most three open at once, or five in
-     a Logistics Management company. */
+  function payOf(id) { return BASE_PAY[id] || DEFAULT_PAY; }
+
+  /* The contracts a player holds. Older saves kept one object here; the
+     migration below lifts it into this list. */
+  function contractsOf(s) {
+    if (!Array.isArray(s.player.mission)) s.player.mission = [];
+    return s.player.mission;
+  }
+
+  /* Duke's daily contract: one a day, and at most three held at once, or five
+     in a Logistics Management company of 3 stars or more. Torn does not print a
+     star figure for our company yet, so a company without one counts as 3. */
   function dukeSlots(s) {
-    return (s.player.companySpecial === "logisticsManagement") ? 5 : 3;
+    var c = s.player.company;
+    if (!c || c.type !== "logistics_management") return 3;
+    var stars = typeof c.stars === "number" ? c.stars : 3;
+    return stars >= 3 ? 5 : 3;
   }
 
   function offerDuke(s, now) {
     var day = RC.clock.dayKey(now);
     if (s.player.dukeDay === day) return null;
-    var open = s.player.dukeOpen || [];
+    var open = contractsOf(s);
     if (open.length >= dukeSlots(s)) return null;
     s.player.dukeDay = day;
     var c = CONTRACTS[Math.floor(RC.env.rnd() * CONTRACTS.length)];
     open.push({ id: c.id, day: day });
-    s.player.dukeOpen = open;
     return c;
   }
 
@@ -181,9 +251,20 @@
     return s.player.standing[agent] || 0;
   }
 
+  function unlockedOf(s) {
+    var u = s.player.missionsUnlocked;
+    if (!Array.isArray(u) || u.length !== DIFFICULTIES.length) {
+      u = DEFAULT_UNLOCKS.slice();
+      s.player.missionsUnlocked = u;
+    }
+    return u;
+  }
+
+  /* Torn: the highest difficulty a contract has opened. Standing no longer
+     decides it, so the agent is only there for the caller's convenience. */
   function difficultyOf(s, agent) {
-    var st = standingOf(s, agent), i, out = 0;
-    for (i = 0; i < STANDING_FOR.length; i++) if (st >= STANDING_FOR[i]) out = i;
+    var u = unlockedOf(s), i, out = 0;
+    for (i = 0; i < u.length; i++) if (u[i]) out = i;
     return out;
   }
 
@@ -193,40 +274,114 @@
     return s.player.standing[agent];
   }
 
-  function accept(s, agent) {
-    if (AGENTS.indexOf(agent) < 0) throw new util.Fail("There is no agent by that name.");
-    if (s.player.mission && s.player.mission.active) throw new util.Fail("You already have a contract.");
-    var level = difficultyOf(s, agent);
-    s.player.mission = { agent: agent, level: level, active: true, done: false };
-    return { ok: true, agent: agent, difficulty: DIFFICULTIES[level] };
+  function findContract(s, id) {
+    var list = contractsOf(s), i;
+    if (id == null) {
+      for (i = 0; i < list.length; i++) if (list[i].active) return list[i];
+      return null;
+    }
+    for (i = 0; i < list.length; i++) if (list[i].id === id && list[i].active) return list[i];
+    return null;
   }
 
-  /* A completed contract can sit unclaimed: the credits are only paid when the
-     player clicks complete, which is what the page says. */
-  function complete(s, claimed) {
-    var m = s.player.mission;
-    if (!m || !m.active) throw new util.Fail("You have no contract to complete.");
+  function accept(s, agent, contractId) {
+    if (AGENTS.indexOf(agent) < 0) throw new util.Fail("There is no agent by that name.");
+    var list = contractsOf(s), open = 0, i;
+    for (i = 0; i < list.length; i++) if (list[i].active) open++;
+    if (open >= dukeSlots(s)) throw new util.Fail("You already hold all the contracts you can.");
+    var c = contractId == null ? null : contractById(contractId);
+    if (contractId != null && !c) throw new util.Fail("There is no contract by that name.");
+    if (!c) c = CONTRACTS[Math.floor(RC.env.rnd() * CONTRACTS.length)];
+    var level = difficultyOf(s, agent);
+    list.push({ id: c.id, name: c.name, agent: agent, level: level, active: true, done: false, at: RC.env.now() });
+    return { ok: true, agent: agent, contract: c.id, difficulty: DIFFICULTIES[level] };
+  }
+
+  /* A completed contract can sit unclaimed: the credits and the cash are only
+     paid when the player clicks complete, which is what the page says. */
+  function complete(s, claimed, contractId) {
+    var m = findContract(s, contractId);
+    if (!m) throw new util.Fail("You have no contract to complete.");
     if (claimed === false) {
       m.done = true;
-      return { ok: true, left: true };
+      return { ok: true, left: true, contract: m.id };
     }
     if (!m.done) throw new util.Fail("That contract is not finished yet.");
-    var credits = CREDITS_FOR[m.level] || CREDITS_FOR[0];
+    var level = Math.max(0, Math.min(DIFFICULTIES.length - 1, m.level | 0));
+    var pay = payOf(m.id);
+    var credits = Math.round(pay.credits * CREDITS_FOR[level]);
+    var money = Math.round(pay.money * MONEY_FOR[level]);
     s.player.credits = (s.player.credits || 0) + credits;
+    s.player.cash = (s.player.cash || 0) + money;
     shift(s, m.agent, STANDING_GAIN);
-    s.player.mission = { idx: (s.player.mission.idx || 0) + 1, progress: 0 };
-    return { ok: true, credits: credits, standing: standingOf(s, m.agent), difficulty: DIFFICULTIES[difficultyOf(s, m.agent)] };
+    if (UNLOCK_LEVEL[m.id] != null) unlockedOf(s)[UNLOCK_LEVEL[m.id]] = true;
+    var list = contractsOf(s);
+    for (var i = 0; i < list.length; i++) if (list[i] === m) { list.splice(i, 1); break; }
+    return { ok: true, contract: m.id, credits: credits, money: money, standing: standingOf(s, m.agent), difficulty: DIFFICULTIES[difficultyOf(s, m.agent)] };
   }
 
-  function decline(s) {
-    var m = s.player.mission;
-    if (!m || !m.active) throw new util.Fail("You have no contract to decline.");
+  function decline(s, contractId) {
+    var m = findContract(s, contractId);
+    if (!m) throw new util.Fail("You have no contract to decline.");
     shift(s, m.agent, -STANDING_DECLINE);
-    s.player.mission = { idx: (s.player.mission.idx || 0) + 1, progress: 0 };
-    return { ok: true, standing: standingOf(s, m.agent) };
+    var list = contractsOf(s);
+    for (var i = 0; i < list.length; i++) if (list[i] === m) { list.splice(i, 1); break; }
+    return { ok: true, contract: m.id, standing: standingOf(s, m.agent) };
   }
 
-  /* Six rewards, replaced on purchase, all replaced every 7 days. */
+  /* The Mission shop, https://wiki.torn.com/wiki/Mission_shop: the item, the
+     quantity and the printed credit price. A row prints a price range; the low
+     end is the price here, marked ours. Rows without a number are left out,
+     because a blank is not a zero. */
+  var REWARD_CATALOG = [
+    { item: '9mm_uzi', qty: 1, price: 64 },
+    { item: 'axe', qty: 1, price: 4 },
+    { item: 'bt_mp9', qty: 1, price: 6 },
+    { item: 'bushmaster_carbon_15', qty: 1, price: 4 },
+    { item: 'chain_whip', qty: 1, price: 4 },
+    { item: 'claymore_sword', qty: 1, price: 10 },
+    { item: 'cobra_derringer', qty: 1, price: 9 },
+    { item: 'combat_boots', qty: 1, price: 203 },
+    { item: 'combat_gloves', qty: 1, price: 159 },
+    { item: 'combat_helmet', qty: 1, price: 259 },
+    { item: 'combat_pants', qty: 1, price: 238 },
+    { item: 'combat_vest', qty: 1, price: 269 },
+    { item: 'construction_helmet', qty: 1, price: 5 },
+    { item: 'crossbow', qty: 1, price: 3 },
+    { item: 'flak_jacket', qty: 1, price: 4 },
+    { item: 'knuckle_dusters', qty: 1, price: 4 },
+    { item: 'm249_saw', qty: 1, price: 59 },
+    { item: 'macana', qty: 1, price: 13 },
+    { item: 'minigun', qty: 1, price: 124 },
+    { item: 'morphine', qty: 25, price: 39 },
+    { item: 'outer_tactical_vest', qty: 1, price: 59 },
+    { item: 'qsz_92', qty: 1, price: 9 },
+    { item: 'safety_boots', qty: 1, price: 10 },
+    { item: 'samurai_sword', qty: 1, price: 8 },
+    { item: 'sfak', qty: 5, price: 5 },
+    { item: 'sfak', qty: 25, price: 13 },
+    { item: 'sfak', qty: 50, price: 23 },
+    { item: 'swiss_army_knife', qty: 1, price: 4 },
+    { item: 'tavor_tar_21', qty: 1, price: 36 },
+    { item: 'vektor_cr_21', qty: 1, price: 5 },
+    { item: 'wwii_helmet', qty: 1, price: 13 }
+  ];
+
+  function catalogRow(skipItem) {
+    var rows = REWARD_CATALOG, i, pick = null;
+    for (i = 0; i < 12; i++) {
+      pick = rows[Math.floor(RC.env.rnd() * rows.length)];
+      if (pick.item !== skipItem) break;
+    }
+    return pick || rows[0];
+  }
+
+  function rewardRow(slot, row) {
+    return { slot: slot, item: row.item, qty: row.qty, price: row.price, taken: false };
+  }
+
+  /* Six rewards, each with its item, quantity and price; buying one replaces
+     it, and all unpurchased rewards are replaced every 7 days. */
   function refreshRewards(s, now) {
     var stamp = now || RC.env.now();
     s.player.rewards = s.player.rewards || { at: stamp, items: [] };
@@ -234,34 +389,78 @@
       s.player.rewards.at = stamp;
       s.player.rewards.items = [];
       for (var i = 0; i < REWARD_SLOTS; i++) {
-        s.player.rewards.items.push({ slot: i, taken: false });
+        s.player.rewards.items.push(rewardRow(i, catalogRow(null)));
       }
     }
     return s.player.rewards.items;
   }
 
+  function buyReward(s, slot) {
+    var items = refreshRewards(s), row = null, i;
+    for (i = 0; i < items.length; i++) if (items[i].slot === slot) { row = items[i]; break; }
+    if (!row) throw new util.Fail("There is no reward in that slot.");
+    if (row.taken) throw new util.Fail("That reward is already gone.");
+    if ((s.player.credits || 0) < row.price) throw new util.Fail("You do not have enough credits.");
+    s.player.credits -= row.price;
+    RC.items.invAdd(s, row.item, row.qty);
+    var next = rewardRow(row.slot, catalogRow(row.item));
+    for (var k in next) row[k] = next[k];
+    return { ok: true, slot: row.slot, item: row.item, qty: row.qty, price: row.price, credits: s.player.credits };
+  }
+
   RC.clock.onTick(refreshRewards);
 
-  RC.actions.register("accept", function (s, body) { return accept(s, body.agent); });
-  RC.actions.register("completeMission", function (s, body) { return complete(s, body.claimed); });
-  RC.actions.register("decline", function (s) { return decline(s); });
+  RC.save.onInit(function (s) {
+    s.player.mission = [];
+    s.player.missionsUnlocked = DEFAULT_UNLOCKS.slice();
+    s.player.rewards = { at: 0, items: [] };
+  });
+
+  RC.save.onMigrate(function (s) {
+    var p = s.player;
+    if (!p) return s;
+    if (!Array.isArray(p.mission)) {
+      var old = p.mission;
+      p.mission = [];
+      if (old && old.active) {
+        p.mission.push({ id: old.id || null, name: old.name || "", agent: old.agent || "Duke",
+          level: old.level || 0, active: true, done: !!old.done, at: 0 });
+      }
+    }
+    if (!Array.isArray(p.missionsUnlocked) || p.missionsUnlocked.length !== DIFFICULTIES.length) {
+      p.missionsUnlocked = DEFAULT_UNLOCKS.slice();
+    }
+    return s;
+  });
+
+  RC.actions.register("accept", function (s, body) { return accept(s, body.agent, body.contract); });
+  RC.actions.register("completeMission", function (s, body) { return complete(s, body.claimed, body.contract); });
+  RC.actions.register("decline", function (s, body) { return decline(s, body.contract); });
+  RC.actions.register("buyReward", function (s, body) { return buyReward(s, body.slot); });
 
   RC.missions = {
     AGENTS: AGENTS,
     CONTRACTS: CONTRACTS,
     contractById: contractById,
+    BASE_PAY: BASE_PAY,
+    DEFAULT_PAY: DEFAULT_PAY,
+    payOf: payOf,
     dukeSlots: dukeSlots,
     offerDuke: offerDuke,
     DIFFICULTIES: DIFFICULTIES,
-    STANDING_FOR: STANDING_FOR,
+    UNLOCK_LEVEL: UNLOCK_LEVEL,
     CREDITS_FOR: CREDITS_FOR,
+    MONEY_FOR: MONEY_FOR,
     REWARD_SLOTS: REWARD_SLOTS,
     REWARD_REFRESH_MS: REWARD_REFRESH_MS,
+    REWARD_CATALOG: REWARD_CATALOG,
+    contractsOf: contractsOf,
     standingOf: standingOf,
     difficultyOf: difficultyOf,
     accept: accept,
     complete: complete,
     decline: decline,
-    refreshRewards: refreshRewards
+    refreshRewards: refreshRewards,
+    buyReward: buyReward
   };
 })(typeof window !== "undefined" ? window : globalThis);

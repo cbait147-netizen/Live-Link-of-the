@@ -1,4 +1,7 @@
-/* M24 - core/env.js
+/* M26 - core/env.js
+ *
+ * Not one of the plan's 25 steps (M1-M25): this module was added after that
+ * table, so it takes the next free number and no plan step changes.
  *
  * The two things a game engine must never reach for on its own: the clock and
  * the dice. Both come from the host, so one run can be repeated exactly.

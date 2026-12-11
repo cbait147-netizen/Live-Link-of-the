@@ -1,11 +1,14 @@
-/* M23 - systems/rentals.js
+/* M28 - systems/rentals.js
+ *
+ * Not one of the plan's 25 steps (M1-M25): this module was added after that
+ * table, so it takes the next free number and no plan step changes.
  *
  * The lease: a landlord and a tenant who are both players, a price paid once
  * at the start, a term of at most 100 days, and an end at 03:30.
  *
  * Owns:  MAX_DAYS, END_HOUR, END_MIN, BOT_LANDLORD, BOT_TENANT, offer, accept,
  *        rentFromBot, rentToBot, cancel, amend, end, chargeUpkeep, happyOf,
- *        vaultLocked, contractOf, and the "rent*" actions.
+ *        canUseVault, vaultLocked, contractOf, and the "rent*" actions.
  * Needs: RC.util, RC.save, RC.clock, RC.property, RC.actions.
  * Exposes: RC.rentals.
  *
@@ -335,10 +338,19 @@
     return Math.round(row.happy * (1 - share));
   }
 
-  /* Torn locks the vault for the tenant for the length of the lease. */
+  /* Torn locks the vault for the tenant for the length of the lease. This is
+     the one check a storage door asks before it opens: the tenant is refused,
+     everyone else is let through. `propertyId` is optional, and when it is
+     given only a lease on that house closes the door. */
+  function canUseVault(s, playerId, propertyId) {
+    var c = tenantContract(s, playerId == null ? s.player.id : playerId);
+    if (!c) return true;
+    if (propertyId != null && c.propertyId !== RC.property.resolveId(propertyId)) return true;
+    return !(RC.env.now() < c.endsAt);
+  }
+
   function vaultLocked(s, id) {
-    var c = tenantContract(s, id == null ? s.player.id : id);
-    return !!c && RC.env.now() < c.endsAt;
+    return !canUseVault(s, id);
   }
 
   RC.actions.register("rentOffer", function (s, body) {
@@ -374,6 +386,7 @@
     letContract: letContract,
     chargeUpkeep: chargeUpkeep,
     happyOf: happyOf,
+    canUseVault: canUseVault,
     vaultLocked: vaultLocked,
     contractOf: contractOf
   };

@@ -3696,6 +3696,13 @@
   function bankBotOn(s) { return !!(s.exchange && s.exchange.bot && s.exchange.bot.on); }
   function bankMoveGate(s) {
     if (bankBotOn(s)) fail("The auto-desk is trading. Switch it off before you move money in or out of the bank.");
+    // The bank is the only storage this city opens, so the lease's one vault
+    // check stands at this door: while a lease runs, its tenant does not get
+    // the vault. rentals.js owns the rule; nothing is decided here.
+    var rent = RC.rentals;
+    if (rent && typeof rent.canUseVault === "function" && !rent.canUseVault(s, s.player.id)) {
+      fail("Your vault is locked while the lease runs: a tenant does not get the vault.");
+    }
   }
 
   function bankOf(s) {

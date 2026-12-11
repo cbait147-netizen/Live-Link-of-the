@@ -1,4 +1,4 @@
-/* M23: the player id and the lease. This file checks the id a save is born
+/* M28: the player id and the lease. This file checks the id a save is born
    with, the lift of a v3 save, the rent paid up front, the closed door after
    acceptance, the 100-day ceiling, the 03:30 end, the locked vault, Torn's
    happy cut, and a lease whose two sides are both player ids. */
@@ -93,6 +93,13 @@ function refuses(fn) {
   expect("the vault is locked for the tenant", rentals().vaultLocked(t) === true, "locked");
   expect("and open for anyone who is not the tenant",
     rentals().vaultLocked(t, c.landlordId) === false, "open");
+  expect("the one vault check refuses the tenant",
+    rentals().canUseVault(t, t.player.id) === false, String(rentals().canUseVault(t, t.player.id)));
+  expect("the one vault check lets the landlord in",
+    rentals().canUseVault(t, c.landlordId) === true, String(rentals().canUseVault(t, c.landlordId)));
+  expect("the check names the leased house and opens on any other",
+    rentals().canUseVault(t, t.player.id, "villa_fully") === false &&
+      rentals().canUseVault(t, t.player.id, "shack") === true, "villa_fully / shack");
 
   // ---- the happy cut -----------------------------------------------------
   // The upgraded villa: cost 2,404,000, 800 happy, 350 upkeep. Below a tenth of
@@ -138,6 +145,8 @@ function refuses(fn) {
       t.rental.debts[0].tenantId === t.player.id,
     JSON.stringify(t.rental.debts[0]));
   expect("the vault opens when the lease is over", rentals().vaultLocked(t) === false, "open");
+  expect("the one vault check opens when the lease is over",
+    rentals().canUseVault(t, t.player.id) === true, String(rentals().canUseVault(t, t.player.id)));
 
   // ---- two player ids on one contract ------------------------------------
   const u = save().newGame();
