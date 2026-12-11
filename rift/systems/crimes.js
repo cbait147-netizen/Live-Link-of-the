@@ -178,6 +178,15 @@
     return crime && crime.nerve ? crime.nerve : 0;
   }
 
+  /* What a click that sends no subcrime pays, and so the number the page prints
+     on the row: the row's own cost where one is listed, the first subcrime's
+     otherwise. The printed number and the charge come from this one function. */
+  function pageNerveCost(crime) {
+    if (!crime) return 0;
+    if (PAGE_NERVE[crime.id] != null) return PAGE_NERVE[crime.id];
+    return nerveCost(crime, subcrimeFor(crime, null));
+  }
+
   /* One attempt. Success pays, Fail costs nothing, Critical Fail takes crime
      experience and can cost time. */
   function attempt(s, crimeId, subIndex) {
@@ -188,7 +197,7 @@
     if (!requirementMet(s, sub)) throw new util.Fail("You do not have what that one needs.");
 
     var pl = s.player;
-    var cost = subIndex == null && PAGE_NERVE[crime.id] != null ? PAGE_NERVE[crime.id] : nerveCost(crime, sub);
+    var cost = subIndex == null ? pageNerveCost(crime) : nerveCost(crime, sub);
     if (cost > 0 && (pl.nerve || 0) < cost) {
       throw new util.Fail("That crime costs " + cost + " nerve and you have " + Math.floor(pl.nerve || 0) + ".");
     }
@@ -248,6 +257,7 @@
     requirementMet: requirementMet,
     attempt: attempt,
     nerveCost: nerveCost,
+    pageNerveCost: pageNerveCost,
     PAGE_IDS: PAGE_IDS
   };
 })(typeof window !== "undefined" ? window : globalThis);

@@ -7739,6 +7739,28 @@
     crimeChance: function (crime) {
       return Math.round(RC.crimes.successChance(state, crime) * 100);
     },
+    /* M13: the Crimes page draws its rows from here, so the list, the order and
+       the nerve a click charges are the module's. A field the module does not
+       hold (a description, a level requirement, a success base and cap, a cash
+       range, XP, a jail risk) stays empty or zero rather than invented. */
+    crimes: function () {
+      return RC.crimes.CRIMES.map(function (c) {
+        return {
+          id: c.id,
+          name: c.name,
+          nerve: RC.crimes.pageNerveCost(c),
+          desc: "",
+          icon: "",
+          category: c.category,
+          cap: 0,
+          req: 0,
+          base: 0,
+          cash: [0, 0],
+          xp: 0,
+          jail: 0
+        };
+      });
+    },
     bailCost: function () { return bailCost(state, Date.now()); },
     crimeOdds: function () {
       var out = {};

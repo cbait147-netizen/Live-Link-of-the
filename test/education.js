@@ -141,6 +141,26 @@ const expect = (label, ok, extra) => results.push((ok ? "PASS " : "FAIL ") + lab
   expect("the days on the row are the module's remainingDays",
     new RegExp(openDays + " days").test(rowFor("Introduction To History").textContent),
     rowFor("Introduction To History").querySelector(".row-meta").textContent.trim() + " against " + openDays);
+  // ---- the fee and the gate on the row ------------------------------------
+  const historyRow = rowFor("Introduction To History");
+  const openFee = edu().courseById("his1140").fee;
+  expect("the row prints the course fee before any click",
+    new RegExp("Fee\\s*\\$" + openFee.toLocaleString("en-US")).test(historyRow.textContent),
+    historyRow.querySelector(".row-meta").textContent.trim());
+  expect("an open course's Study button is enabled",
+    historyRow.querySelector("button").textContent.trim() === "Study" && !historyRow.querySelector("button").disabled,
+    historyRow.querySelector("button").textContent.trim());
+  const blockedRow = rowFor("Bachelor of Biology");
+  const missing = edu().courseById("bio3420").req.filter((id) => p().courses.indexOf(id) < 0);
+  expect("a blocked row disables Study and names what it needs",
+    blockedRow.querySelector("button").disabled &&
+      missing.every((id) => new RegExp(edu().courseById(id).code).test(blockedRow.textContent)),
+    missing.map((id) => edu().courseById(id).code).join(", ") + " / " +
+      blockedRow.querySelector(".row-side").textContent.trim());
+  expect("a blocked row still prints its fee",
+    new RegExp("Fee\\s*\\$" + edu().courseById("bio3420").fee.toLocaleString("en-US")).test(blockedRow.textContent),
+    blockedRow.querySelector(".row-meta").textContent.trim());
+
   r = await act("enroll", { id: "bio2350" });
   expect("a further course now opens", !r.error, r.error);
 

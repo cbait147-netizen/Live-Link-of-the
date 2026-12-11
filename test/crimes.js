@@ -178,6 +178,46 @@ const post = async (action, extra) => {
   expect("an old id is refused by name, not as an unknown action",
     r.status === 400 && /no such crime/.test(r.body.error || ""), r.body.error);
 
+  // ---- the rows the page draws -------------------------------------------
+  const bridge = w.__rift.crimes();
+  expect("the bridge serves the module's rows in its order",
+    bridge.length === C.CRIMES.length && bridge.every((row, i) => row.id === C.CRIMES[i].id),
+    bridge.length + " rows");
+  expect("every row carries the fields the page reads",
+    bridge.every((row) => row.name && typeof row.nerve === "number" && typeof row.desc === "string" &&
+      typeof row.icon === "string" && typeof row.req === "number" && typeof row.xp === "number" &&
+      typeof row.jail === "number" && Array.isArray(row.cash) && row.cash.length === 2),
+    "id/name/nerve/desc/icon/req/xp/jail/cash");
+  const retiredIds = ["larceny", "armed", "smuggle", "virus", "assassinate", "cartheft", "pawnshop",
+    "counterfeit", "kidnap", "arms", "bombing", "hacking"];
+  expect("the twelve crimes Torn does not have are not served",
+    bridge.every((row) => retiredIds.indexOf(row.id) < 0),
+    bridge.map((row) => row.id).length + " ids, none retired");
+  expect("each row's nerve is the cost a sub-less click pays",
+    bridge.every((row) => row.nerve === C.pageNerveCost(C.crimeById(row.id))),
+    bridge.map((row) => row.nerve).join(","));
+  {
+    const offRows = [];
+    for (const row of bridge) {
+      s.player.nerve = 100;
+      s.player.jailUntil = 0;
+      s.player.crimeChain = 0;
+      s.player.demoralised = 0;
+      const before = s.player.nerve;
+      done = tape();
+      const res = C.attempt(s, row.id, null);
+      done();
+      const spent = before - s.player.nerve;
+      if (!(res && res.ok && spent === row.nerve)) {
+        offRows.push(row.id + " printed " + row.nerve + " spent " + spent);
+      }
+    }
+    expect("a click on every row spends the nerve the row prints", offRows.length === 0,
+      offRows.join("; ") || bridge.length + " rows");
+    s.player.nerve = 100;
+    s.player.jailUntil = 0;
+  }
+
   // Every name the modules register must reach a real reply.
   const names = ["casino", "spinWheel", "companyReport", "stock", "factionHit", "factionUpgrade",
     "buyGym", "use", "promote", "accept", "completeMission", "decline", "refill", "buyMerit",

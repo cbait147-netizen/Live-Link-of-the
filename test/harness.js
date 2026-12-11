@@ -287,6 +287,49 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     check("and the page lists the thirteen released crimes",
       odds.length === 13 && w.RC.crimes.CRIMES.length === 13,
       odds.length + " odds, " + w.RC.crimes.CRIMES.length + " crimes");
+
+    // The rows are the engine's, and each one charges the nerve it prints.
+    const crimeRows = Array.from(w.document.querySelectorAll(".rows .row"));
+    const printed = crimeRows.map((row) => {
+      const title = row.querySelector(".row-title") ? row.querySelector(".row-title").textContent : "";
+      const btn = row.querySelector(".row-side button");
+      const nerve = (title.match(/(\d+)\s*nerve/) || [])[1];
+      return { row: row, title: title, btn: btn, nerve: nerve == null ? null : Number(nerve) };
+    });
+    check("every crime row prints the engine's nerve cost",
+      printed.length === 13 && printed.every((r) => r.nerve !== null),
+      printed.map((r) => r.nerve).join(", "));
+    // The charge is read on the exact state the action ran against, so nerve
+    // regeneration and the app's own copy of the save cannot blur the figure.
+    const charges = [];
+    const realApply = w.RC.actions.apply;
+    w.RC.actions.apply = function (st, body) {
+      const nerveBefore = st.player.nerve;
+      const reply = realApply.apply(this, arguments);
+      charges.push({ id: body && body.id, spent: nerveBefore - st.player.nerve });
+      return reply;
+    };
+    const offRows = [];
+    for (const r of printed) {
+      if (!r.btn) { offRows.push(r.title + " has no button"); continue; }
+      w.__rift.state.player.nerve = 100;
+      w.__rift.state.player.jailUntil = 0;
+      w.Math.random = () => 0.2;
+      charges.length = 0;
+      r.btn.dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
+      await wait(250);
+      w.Math.random = realRandom;
+      const spent = charges.length ? charges[0].spent : null;
+      if (spent !== r.nerve) offRows.push(r.title + " printed " + r.nerve + " spent " + spent);
+    }
+    w.RC.actions.apply = realApply;
+    check("a click on every row spends the nerve it printed",
+      offRows.length === 0, offRows.slice(0, 4).join("; ") || printed.length + " rows");
+    const retired = ["Larceny", "Armed Robberies", "Transport drugs", "Plant a computer virus", "Assassination",
+      "Grand Theft Auto", "Pawn Shop", "Counterfeiting", "Kidnapping", "Arms Trafficking", "Bombings", "Hacking"];
+    const stillThere = retired.filter((name) => new RegExp(name, "i").test(w.document.body.textContent));
+    check("the twelve crimes Torn does not have are gone from the page",
+      stillThere.length === 0, stillThere.join(", ") || retired.length + " names absent");
   }
 
   // 5a. the jail screen is a bare list: a name, the clock under it, and the two
