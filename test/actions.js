@@ -78,13 +78,12 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   await act("refresh");
   expect("course completes on time", p().courses.indexOf("bio1340") !== -1, JSON.stringify(p().courses));
 
-  // Property
-  r = await act("moveIn", { id: "apartment" });
-  expect("the agent refuses to rent", !!r.error && p().property === "street", r.error || p().property);
+  // Property: M15, Torn's rows, and the deed actions are gone.
   r = await act("moveIn", { id: "street" });
-  expect("moveIn to the street", !r.error && p().property === "street", r.error);
-  r = await act("buyProperty", { id: "semi" });
-  expect("buyProperty", !r.error && p().ownedProperty === "semi", r.error);
+  expect("the deed actions are gone", !!r.error, r.error);
+  p().cash = 200000;
+  r = await act("buyProperty", { id: "semi_detached_house_fully" });
+  expect("buyProperty", !r.error && p().ownedProperty === "semi_detached_house_fully", r.error);
 
   // Phase 1: Torn's clock. 5 energy every 15 minutes, 1 nerve every 5, and the
   // happy bar fills to the property figure instead of decaying.
@@ -218,17 +217,20 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
     !r.error && p().cash > payBefore && !st().contract &&
       st().agents.filter((a) => a.id === contract.agentId)[0].standing > standingBefore, r.error);
 
-  // Houses: fourteen on the shelf, and the home charges daily upkeep
-  expect("the estate agent lists fourteen homes", st().propertyCatalog.length === 14, st().propertyCatalog.length);
+  // Houses: M15, Torn's 44 rows, and the module charges upkeep once a day.
+  expect("the estate agent lists forty-four homes", w.RC.property.PROPERTIES.length === 44,
+    w.RC.property.PROPERTIES.length);
   const homeBefore = { property: p().property, ownedProperty: p().ownedProperty };
   st().player.property = "villa";
   st().player.ownedProperty = "villa";
-  st().player.costAcc = 24 * 3600000 - 1;
+  st().player.upkeepDay = 0;
+  st().player.upkeepOwed = 0;
+  st().player.costAcc = 0;
+  p().cash = 5000;
   const upBefore = p().cash;
   await act("refresh");
-  const upRow = st().events.filter((e) => /Upkeep on Hillside Villa/.test(e.text))[0];
-  expect("a day at the villa charges 960 upkeep", p().cash <= upBefore - 960,
-    upRow ? upRow.text : (upBefore + " -> " + p().cash));
+  expect("a day at the villa charges the row's 350 upkeep", p().cash === upBefore - 350,
+    upBefore + " -> " + p().cash);
   st().player.ownedProperty = homeBefore.ownedProperty;
   st().player.property = homeBefore.property;
 
@@ -737,10 +739,10 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
     "cash " + p().cash + ", accrued " + p().costAcc);
   p().jailUntil = 0;
   await act("refresh");
-  // 250 living + 550 for level 1, plus the 248 daily upkeep on the semi this
-  // save owns.
+  // 250 living + 550 for level 1, and nothing for upkeep: a fresh save lives
+  // in the Shack, whose Torn upkeep is 0.
   expect("and the bill resumes the moment they walk out",
-    p().cash === 8952, "cash " + p().cash + ", accrued " + p().costAcc);
+    p().cash === 9200, "cash " + p().cash + ", accrued " + p().costAcc);
 
   // A save that climbed the old two-point ladder keeps the level it earned.
   p().skills.revive = 12;

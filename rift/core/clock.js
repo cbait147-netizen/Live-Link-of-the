@@ -57,7 +57,13 @@
     return list[0] || { id: "street", happy: 100, energy: 0 };
   }
 
-  function comfort(s) { return Math.max(0, property(s).happy || 0); }
+  /* M15: the property module owns the happy a house gives, including Torn's
+     cut while upkeep is owed. The registry row is the un-cut figure. */
+  function comfort(s) {
+    var api = RC.property;
+    if (api && typeof api.comfortOf === "function") return Math.max(0, api.comfortOf(s));
+    return Math.max(0, property(s).happy || 0);
+  }
   function happyBase(s) { return comfort(s); }
   function comfortScale(s) { return 1 + comfort(s) / 10000; }
   function maxHappy(s) { return happyBase(s); }

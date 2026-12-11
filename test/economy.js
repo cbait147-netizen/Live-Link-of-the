@@ -2,10 +2,7 @@
    - buyers actually turn up for listings, cheapest ask first, in tranches,
      and a ridiculous ask never sells;
    - a listing fires demand and nudges the item price;
-   - listing and cancelling a deed is exactly reversible and can never
-     ratchet the resale price upward (the reported bug);
-   - property supply is the real shelf count, and resale stays near the
-     agent's fixed price no matter how hard it is pushed. */
+   - item prices stay put when an order round trip is cancelled. */
 const fs = require("fs");
 const path = require("path");
 const { JSDOM, VirtualConsole } = require("jsdom");
@@ -52,7 +49,6 @@ const itemPrice = (id) => {
   const m = (st().prices || {})[id];
   return Math.round(base * (m === undefined ? 1 : m));
 };
-const resale = (id) => Math.round(st().propertyMarket[id].p);
 const mine = () => st().listings.filter((l) => l.mine);
 const due = (l) => { l.sellsAt = Date.now() - 1; };
 // Park every NPC listing that is about to sell, so a check that is about your
@@ -138,75 +134,6 @@ const hush = () => st().listings.filter((l) => !l.mine && !l.parked).forEach((l)
   ok("the cheap listings fill in the same tick",
     !st().listings.some((l) => /^l_fill/.test(l.id)),
     "listings left " + st().listings.length);
-
-  // ------------------------------------------------------------- property
-  await act("buyProperty", { id: "trailer" });
-  await act("buyProperty", { id: "trailer" });
-  const spare = st().deeds.filter((d) => st().player.homeDeed !== d.id)[0];
-  ok("a spare deed to trade", !!spare);
-
-  const anchor = 24000;
-  const beforeAny = resale("trailer");
-  r = await act("listDeed", { deedId: spare.id, price: beforeAny });
-  ok("listing a deed works", !r.error, r.error);
-  const listed = resale("trailer");
-  ok("listing eases the resale price", listed < beforeAny, `${money(beforeAny)} -> ${money(listed)}`);
-  ok("listing never lifts the resale price", listed <= beforeAny, `${money(beforeAny)} -> ${money(listed)}`);
-
-  const lid = st().deedSales.find((l) => l.mine).id;
-  await act("cancelDeedSale", { listingId: lid });
-  ok("cancelling restores the exact same price", resale("trailer") === beforeAny,
-    `${money(beforeAny)} -> ${money(resale("trailer"))}`);
-
-  // The reported bug: repeated list/cancel used to walk the price upward.
-  const cycle = [];
-  for (let i = 0; i < 4; i++) {
-    const listed2 = await act("listDeed", { deedId: spare.id, price: resale("trailer") });
-    if (listed2.error) { ok("cycle " + (i + 1) + " lists", false, listed2.error); break; }
-    const afterList = resale("trailer");
-    const id2 = st().deedSales.find((l) => l.mine).id;
-    await act("cancelDeedSale", { listingId: id2 });
-    cycle.push({ afterList, afterCancel: resale("trailer") });
-  }
-  const cancels = cycle.map((c) => c.afterCancel);
-  const lists = cycle.map((c) => c.afterList);
-  ok("list/cancel cycles never ratchet upward", cancels.every((v) => v === beforeAny),
-    cancels.map(money).join(" → "));
-  ok("every listing shows the same price", new Set(lists).size === 1, lists.map(money).join(" , "));
-
-  // Supply is the real shelf count, not a running counter.
-  await act("listDeed", { deedId: spare.id, price: resale("trailer") });
-  const shelf = st().deedSales.filter((l) => l.propId === "trailer").length;
-  const supply = st().propertyMarket.trailer.s;
-  ok("supply is the number actually on the shelf", Math.round(supply) === 100 + shelf * 6,
-    `supply ${Math.round(supply)} for ${shelf} listings`);
-
-  // Pushing hard still cannot drag resale away from the fixed agent price.
-  const other = st().deeds.find((d) => d.listed === null && d.id !== spare.id);
-  if (other) await act("buyProperty", { id: "trailer" });
-  for (let i = 0; i < 12; i++) {
-    const spareDeed = st().deeds.filter((d) => !d.listed && st().player.homeDeed !== d.id)[0];
-    if (!spareDeed) break;
-    await act("listDeed", { deedId: spareDeed.id, price: resale("trailer") });
-  }
-  const dropped = resale("trailer");
-  ok("resale never falls below 60% of the agent price", dropped >= anchor * 0.6 - 1,
-    money(dropped) + " vs floor " + money(anchor * 0.6));
-  ok("resale stays inside the resale band", dropped <= anchor * 1.9 && dropped >= anchor * 0.6,
-    money(dropped) + " in " + money(anchor * 0.6) + "–" + money(anchor * 1.9));
-
-  // Other sellers' deeds find buyers too.
-  const npcSale = st().deedSales.find((l) => !l.mine);
-  if (npcSale) {
-    npcSale.sellsAt = Date.now() - 1;
-    const priceBefore = resale(npcSale.propId);
-    await act("refresh");
-    ok("another seller's deed sells too", !st().deedSales.some((l) => l.id === npcSale.id));
-    ok("that sale moves the market", resale(npcSale.propId) !== priceBefore,
-      `${money(priceBefore)} -> ${money(resale(npcSale.propId))}`);
-  } else {
-    ok("another seller's deed is on the market", false, "no NPC deed listing");
-  }
 
   console.log(out.join("\n"));
   const failed = out.filter((x) => x.startsWith("FAIL"));

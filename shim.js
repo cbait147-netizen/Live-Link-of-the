@@ -597,34 +597,6 @@
     }
   ];
 
-  var PROPERTIES = [
-    // The agent sells outright and never rents: rent only exists between
-    // players (see the deed market page).
-    { id: "street", name: "The Street", buy: 0, happy: 100, blurb: "A doorway and a newspaper blanket." },
-    { id: "trailer", name: "Trailer Park", buy: 24000, happy: 165, blurb: "Thin walls, loud neighbours, real roof." },
-    { id: "apartment", name: "Riverside Apartment", buy: 180000, happy: 188, blurb: "Fourth floor, no lift, good locks." },
-    { id: "semi", name: "Semi-Detached", buy: 620000, happy: 275, energy: 5, blurb: "A garden you will never use." },
-    /* The six Torn houses that were missing. Prices and base happy are the
-       estate agency's fixed figures; the three most expensive keep their Torn
-       order above the old fortress and the island. */
-    { id: "detached", name: "Detached House", buy: 300000, happy: 500, blurb: "A driveway, a hedge, and neighbours who watch." },
-    { id: "beach", name: "Beach House", buy: 500000, happy: 650, blurb: "Salt on the windows and sand in the hall." },
-    { id: "chalet", name: "Chalet", buy: 750000, happy: 725, blurb: "Timber walls, a fireplace, and a very long road in." },
-    { id: "villa", name: "Hillside Villa", buy: 2400000, happy: 800, energy: 10, blurb: "Gates, cameras, and a pool nobody swims in." },
-    { id: "penthouse", name: "Glass Penthouse", buy: 9000000, happy: 1150, energy: 15, blurb: "The whole city below you, lit up and small." },
-    { id: "mansion", name: "Mansion", buy: 3000000, happy: 1725, blurb: "Twelve rooms and nobody to fill them." },
-    { id: "ranch", name: "Ranch", buy: 15000000, happy: 1925, blurb: "Land, fences, and a shooting range out back." },
-    { id: "palace", name: "Palace", buy: 65000000, happy: 2550, blurb: "Gold leaf, cold marble, and a staff that does not ask." },
-    { id: "castle", name: "Old Fortress", buy: 26000000, happy: 3475, energy: 20, life: 40, blurb: "Stone walls, cold halls, excellent privacy." },
-    { id: "island", name: "Private Island", buy: 90000000, happy: 5025, energy: 30, life: 80, travel: 0.3, blurb: "Airstrip, pilot, and nobody asking questions." }
-  ];
-
-  // M3: core/clock.js reads the happy ceiling from the registry. Until M15
-  // moves the agent's table, the shim hands its own rows up.
-  RC.registry.provide("properties", PROPERTIES.map(function (p) {
-    return { id: p.id, happy: p.happy, energy: p.energy || 0 };
-  }));
-
   var FACTIONS = [
     { id: "crew", name: "The Wrecking Crew", req: 1, blurb: "Street level muscle with a very short fuse.", perks: { gym: 0.03, crime: 0.02 } },
     { id: "syndicate", name: "Silent Syndicate", req: 3, blurb: "Quiet men, quiet money, quiet disappearances.", perks: { crime: 0.06, cash: 0.05 } },
@@ -3145,27 +3117,11 @@
       if (!ITEMS[id]) continue;
       stepPrice(s, id, Math.min(0.9, kp));
     }
-    if (!s.propertyMarket) return;
-    for (var pid in s.propertyMarket) {
-      if (!Object.prototype.hasOwnProperty.call(s.propertyMarket, pid)) continue;
-      var pm = s.propertyMarket[pid];
-      pm.d = halfLife(pm.d, PM_MID, hours, DEMAND_HALFLIFE);
-      pm.s = propSupply(s, pid);
-      if (!propDef(pid)) continue;
-      pm.p += (propTarget(s, pid) - pm.p) * Math.min(0.9, kp);
-    }
   }
   function uid(prefix) { return (prefix || "id") + "_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
   function npcName() { return pick(FIRST) + " " + pick(LAST); }
 
   /* ------------------------------------------------------------- derived math */
-
-  function property(s) {
-    var id = s.player.ownedProperty || s.player.property;
-    for (var i = 0; i < PROPERTIES.length; i++) if (PROPERTIES[i].id === id) return PROPERTIES[i];
-    return PROPERTIES[0];
-  }
-
 
   function bonus(s, key) {
     // M11: the merit slice is systems/merits.js's, through the util registry.
@@ -3645,9 +3601,7 @@
       var it = ITEMS[inv[i].id];
       v += (it ? itemPrice(s, inv[i].id) : 0) * inv[i].qty;
     }
-    for (var j = 0; j < (s.deeds || []).length; j++) {
-      if (propDef(s.deeds[j].propId)) v += propResalePrice(s, s.deeds[j].propId);
-    }
+    v += RC.property.netWorthValue(s);
     // The bank is part of what you are worth: the current account, every locked
     // deposit read out to its maturity payout, and - with a minus sign - what
     // you still owe. Leaving the debt out let borrowing raise your own credit
@@ -3658,308 +3612,6 @@
     return Math.round(v);
   }
 
-  /* ---------------------------------------------------------------- property
-     Deeds are tradable: you can own as many as you like, list them on the
-     player market, and rent them out. The estate agent's price (the "Buy"
-     column) is fixed for all time, and that is the anchor. What changes is the
-     resale price, which moves with supply and demand exactly like items do. */
-  var WEEK = 7 * 24 * HOUR;
-  var DEED_FEE = 0.04;   // estate agent's cut of every resale
-  var AGENT_BUYBACK = 0.8;  // instant exit: the agent pays 80% of the resale market
-  var PM_MID = 100;
-  var PROP_FLOOR = 0.6;        // resale never runs far from the agent's fixed ask
-  var PROP_CEIL = 1.9;
-  var PROP_ELASTICITY = 0.75;  // property is stickier than stock
-  var PM_SUPPLY_STEP = 6;      // each deed actually on the shelf adds this much supply
-  // A deed sale needs a buyer. Each property type has a small pool of them and
-  // a fresh one turns up every DEED_BUYER_EVERY, so a listing that is due but
-  // unwanted waits on the shelf instead of being paid out of thin air.
-  var DEED_BUYER_EVERY = 90 * MIN;
-  var DEED_BUYER_CAP = 6;
-  // Keeping a deed costs money every week, as a share of what it is worth. It
-  // is the only cost in the game that scales with a property portfolio.
-  var DEED_UPKEEP_WEEKLY = 0.006;
-  // Torn's daily house upkeep, as a share of what the house costs. Charged
-  // once a game day for the home the player actually lives in.
-  var UPKEEP_SHARE = 0.0004;
-
-  function propDef(id) {
-    for (var i = 0; i < PROPERTIES.length; i++) if (PROPERTIES[i].id === id) return PROPERTIES[i];
-    return null;
-  }
-  function propMarketOf(s, id) {
-    if (!s.propertyMarket) s.propertyMarket = {};
-    var m = s.propertyMarket[id], base = propDef(id);
-    if (!m) m = s.propertyMarket[id] = { d: PM_MID, s: PM_MID, p: base ? base.buy : 1 };
-    return m;
-  }
-  function propResalePrice(s, id) {
-    var base = propDef(id);
-    if (!base || !base.buy) return 0;
-    return Math.max(1, Math.round(propMarketOf(s, id).p));
-  }
-  function propFairWeekly(s, id) {
-    return Math.max(50, Math.round(propResalePrice(s, id) * 0.06));
-  }
-  // What the agent pays if you want out today: 80% of the resale market, and
-  // never more than 80% of the agent's own fixed price. The cap matters, because it
-  // means buying from the agent and instantly selling back is always a loss,
-  // so the buyback can never be farmed for profit.
-  function agentBuybackPrice(s, id) {
-    var base = propDef(id);
-    if (!base || !base.buy) return 0;
-    return Math.max(1, Math.round(Math.min(propResalePrice(s, id), base.buy) * AGENT_BUYBACK));
-  }
-  function propTarget(s, id) {
-    var base = propDef(id), m = propMarketOf(s, id);
-    if (!base) return 1;
-    var ratio = m.d / Math.max(1, m.s);
-    return base.buy * softKnee(Math.pow(ratio, PROP_ELASTICITY), PROP_FLOOR, PROP_CEIL);
-  }
-  // Supply is not a running tally: it is how many deeds of this type are
-  // actually on the shelf right now. Listing and withdrawing are therefore
-  // exactly reversible, and can never ratchet the price upwards.
-  function propSupply(s, id) {
-    var list = s.deedSales || [], n = 0;
-    for (var i = 0; i < list.length; i++) if (list[i].propId === id) n++;
-    return clamp(PM_MID + n * PM_SUPPLY_STEP, 20, 400);
-  }
-  // dir +1 a deed changed hands, -1 a deed went on the shelf, 0 it came off,
-  // -2 the agent bought one back.
-  // Only a sale is demand. Listing and withdrawing move nothing but the supply
-  // count, and the price is a pure function of supply while they happen, so a
-  // list/cancel round trip lands back on the exact same number.
-  function tradeProperty(s, id, dir, n, weight) {
-    var base = propDef(id);
-    if (!base) return 0;
-    var m = propMarketOf(s, id);
-    n = Math.max(1, n || 1);
-    var before = propTarget(s, id);
-    if (dir > 0) m.d = clamp(m.d + 5 * n * (weight === undefined ? 1 : weight), 30, 400);
-    // A buyback hands a deed back to the agent, so it undoes exactly the demand
-    // that buying it created. Buy-then-sell-back settles on a fixed price
-    // instead of walking the market upward.
-    else if (dir === -2) m.d = clamp(m.d - 5 * n, 30, 400);
-    m.s = propSupply(s, id);
-    var after = propTarget(s, id);
-    if (dir > 0 || dir === -2) m.p += (after - m.p) * 0.5;
-    // Bookkeeping moves the price by the same proportion fair value moved, so
-    // listing halves it by X% and cancelling puts exactly X% back.
-    else m.p = m.p * (after / Math.max(1, before));
-    m.p = clamp(m.p, base.buy * PROP_FLOOR, base.buy * PROP_CEIL);
-    return m.p;
-  }
-  function deedsOf(s) { if (!s.deeds) s.deeds = []; return s.deeds; }
-  function deedById(s, id) {
-    var list = deedsOf(s);
-    for (var i = 0; i < list.length; i++) if (list[i].id === id) return list[i];
-    return null;
-  }
-  function addDeed(s, propId, paid) {
-    var deed = {
-      id: uid("d"), propId: propId, paid: paid || 0, boughtAt: Date.now(),
-      tenant: null, listed: null, upkeepAt: Date.now() + WEEK
-    };
-    deedsOf(s).push(deed);
-    return deed;
-  }
-  // Who is looking to buy a deed of this type right now. The pool starts small
-  // and refills over time, so sales are limited by real demand rather than by
-  // a timer alone.
-  function deedBuyers(s, propId, now) {
-    if (!s.deedBuyers) s.deedBuyers = {};
-    now = now || Date.now();
-    var b = s.deedBuyers[propId];
-    if (!b) b = s.deedBuyers[propId] = { n: 2, at: now };
-    var fresh = Math.floor((now - b.at) / DEED_BUYER_EVERY);
-    if (fresh > 0) {
-      b.n = Math.min(DEED_BUYER_CAP, b.n + fresh);
-      b.at += fresh * DEED_BUYER_EVERY;
-    }
-    return b.n;
-  }
-  function spendDeedBuyer(s, propId) {
-    var b = s.deedBuyers && s.deedBuyers[propId];
-    if (b) b.n = Math.max(0, b.n - 1);
-  }
-  function findBy(arr, id) {
-    if (!arr) return null;
-    for (var i = 0; i < arr.length; i++) if (arr[i].id === id) return arr[i];
-    return null;
-  }
-  // How long an asking price takes to find a buyer: cheap sells fast, greedy
-  // sits for a week. Same idea for finding a tenant.
-  function saleDelay(s, propId, price) {
-    var fair = Math.max(1, propResalePrice(s, propId));
-    var ratio = price / fair;
-    if (ratio > 1.75) return WEEK;
-    return clamp(25 * Math.pow(ratio, 4.5), 6, 60 * 24 * 7) * MIN * rnd(0.7, 1.4);
-  }
-  function tenancyDelay(s, propId, weekly) {
-    var fair = Math.max(1, propFairWeekly(s, propId));
-    var ratio = weekly / fair;
-    if (ratio > 1.6) return WEEK;
-    return clamp(40 * Math.pow(ratio, 3.5), 10, 60 * 24 * 7) * MIN * rnd(0.7, 1.4);
-  }
-
-  function seedDeedMarket(s, now) {
-    var pool = [];
-    for (var i = 0; i < PROPERTIES.length; i++) if (PROPERTIES[i].buy > 0) pool.push(PROPERTIES[i].id);
-    if (!pool.length) return;
-    var fresh = function (l) { return l.mine || now - (l.createdAt || 0) < 10 * HOUR; };
-    s.deedSales = (s.deedSales || []).filter(fresh);
-    s.deedRents = (s.deedRents || []).filter(fresh);
-    var guard = 0;
-    while (s.deedSales.filter(function (l) { return !l.mine; }).length < 4 && guard++ < 8) {
-      var id = pick(pool), fair = propResalePrice(s, id);
-      var ask = Math.max(1, Math.round(fair * rnd(0.9, 1.12)));
-      s.deedSales.push({
-        id: uid("ds"), propId: id, price: ask,
-        sellerName: npcName(), mine: false, deedId: null, createdAt: now,
-        sellsAt: now + clamp(60 * Math.pow(ask / Math.max(1, fair), 10), 20, 8 * 60) * MIN * rnd(0.7, 1.4)
-      });
-    }
-    guard = 0;
-    while (s.deedRents.filter(function (l) { return !l.mine; }).length < 4 && guard++ < 8) {
-      var id2 = pick(pool), fair2 = propFairWeekly(s, id2);
-      s.deedRents.push({
-        id: uid("dr"), propId: id2, weekly: Math.max(1, Math.round(fair2 * rnd(0.85, 1.05))),
-        landlord: npcName(), mine: false, deedId: null, createdAt: now
-      });
-    }
-  }
-
-  // Runs on every tick, so rent falls due and listings sell while you are away.
-  function processPropertyHoldings(s) {
-    var now = Date.now(), p = s.player;
-    if (!s.deeds) s.deeds = [];
-    if (!s.deedSales) s.deedSales = [];
-    if (!s.deedRents) s.deedRents = [];
-
-    // Upkeep falls due every week for every deed you hold, home included.
-    var upkeep = 0;
-    for (var u = 0; u < s.deeds.length; u++) {
-      var ud = s.deeds[u];
-      if (!ud.upkeepAt) ud.upkeepAt = now + WEEK;
-      var uRounds = 0;
-      while (ud.upkeepAt <= now && uRounds < 8) {
-        uRounds++;
-        upkeep += Math.max(1, Math.round(propResalePrice(s, ud.propId) * DEED_UPKEEP_WEEKLY));
-        ud.upkeepAt += WEEK;
-      }
-    }
-    if (upkeep > 0) {
-      var unpaid = upkeep;
-      var fromPocket = Math.min(Math.max(0, p.cash), unpaid);
-      p.cash -= fromPocket;
-      unpaid -= fromPocket;
-      if (unpaid > 0) {
-        var kb = bankOf(s);
-        var fromAccount = Math.min(kb.balance, unpaid);
-        kb.balance = Math.round((kb.balance - fromAccount) * 100) / 100;
-        unpaid -= fromAccount;
-      }
-      var paidUp = upkeep - unpaid;
-      if (paidUp > 0) {
-        logEvent(s, "money", "Property upkeep paid: " + fmt(paidUp) + " for " + s.deeds.length +
-          " deed" + (s.deeds.length === 1 ? "" : "s") + ".");
-      }
-    }
-
-    for (var i = 0; i < s.deeds.length; i++) {
-      var d = s.deeds[i];
-      if (!d.tenant) continue;
-      var rounds = 0;
-      while (d.tenant && d.tenant.dueAt <= now && rounds < 40) {
-        rounds++;
-        p.cash += d.tenant.weekly;
-        d.tenant.dueAt += WEEK;
-        var dname = propDef(d.propId) ? propDef(d.propId).name : "your property";
-        logEvent(s, "money", "Weekly rent from " + d.tenant.name + ": " + fmt(d.tenant.weekly) + " for " + dname + ".");
-        if (Math.random() < 0.05) {
-          logEvent(s, "info", d.tenant.name + " gave notice and moved out of " + dname + ".");
-          d.tenant = null;
-        }
-      }
-    }
-
-    if (p.rentedDeed) {
-      var rounds2 = 0;
-      while (p.rentedDeed && p.rentedDeed.dueAt <= now && rounds2 < 40) {
-        rounds2++;
-        if (p.cash >= p.rentedDeed.weekly) {
-          p.cash -= p.rentedDeed.weekly;
-          p.rentedDeed.dueAt += WEEK;
-          logEvent(s, "money", "Weekly rent paid to " + p.rentedDeed.landlord + ": " + fmt(p.rentedDeed.weekly) + ".");
-        } else {
-          var rentedProp = p.rentedDeed.propId;
-          var rentedName = propDef(rentedProp) ? propDef(rentedProp).name : "the place";
-          var landlord = p.rentedDeed.landlord;
-          var ownerDeed = deedById(s, p.rentedDeed.deedId);
-          if (ownerDeed) ownerDeed.tenant = null;
-          p.rentedDeed = null;
-          if (p.property === rentedProp) p.property = "street";
-          logEvent(s, "bad", "You missed the weekly rent on " + rentedName + ". " + landlord + " changed the locks.");
-        }
-      }
-    }
-
-    for (var j = s.deedSales.length - 1; j >= 0; j--) {
-      var sale = s.deedSales[j];
-      if (!sale.mine || !(now >= sale.sellsAt)) continue;
-      var saleDef = propDef(sale.propId);
-      var oldDeed = deedById(s, sale.deedId);
-      if (!saleDef || !oldDeed) { s.deedSales.splice(j, 1); continue; }
-      // No buyer, no sale: the listing goes back in the queue at the same price.
-      if (deedBuyers(s, sale.propId, now) < 1) {
-        sale.sellsAt = now + DEED_BUYER_EVERY / 2;
-        continue;
-      }
-      s.deedSales.splice(j, 1);
-      spendDeedBuyer(s, sale.propId);
-      // Nobody pays more for a used deed than the agent charges for a new one,
-      // so a pumped resale price cannot be converted into cash.
-      var gross = Math.min(sale.price, saleDef.buy);
-      var fee = Math.round(gross * DEED_FEE);
-      p.cash += gross - fee;
-      s.deeds.splice(s.deeds.indexOf(oldDeed), 1);
-      if (p.homeDeed === oldDeed.id) {
-        p.homeDeed = null;
-        p.ownedProperty = null;
-        p.property = "street";
-      }
-      tradeProperty(s, sale.propId, 1, 1);
-      logEvent(s, "money", "Sold " + saleDef.name + " for " + fmt(gross) + " (agent fee " + fmt(fee) + ")." +
-        (gross < sale.price ? " The buyer would not go above the agent's " + fmt(saleDef.buy) + "." : ""));
-      checkAwards(s);
-    }
-
-    // Other sellers' deeds find buyers too, cheapest ask first, so an
-    // underpriced listing clears fast and a greedy one sits on the shelf.
-    var dueDeeds = s.deedSales.filter(function (l) { return !l.mine && now >= (l.sellsAt || 0); });
-    dueDeeds.sort(function (a, b) { return a.price - b.price || (a.createdAt || 0) - (b.createdAt || 0); });
-    for (var q = 0; q < dueDeeds.length && q < 1; q++) {
-      var bought = dueDeeds[q], at = s.deedSales.indexOf(bought);
-      if (at < 0) continue;
-      s.deedSales.splice(at, 1);
-      tradeProperty(s, bought.propId, 1, 1, 0.15);
-    }
-
-    for (var k = s.deedRents.length - 1; k >= 0; k--) {
-      var rent = s.deedRents[k];
-      if (!rent.mine || !(now >= rent.rentsAt)) continue;
-      var deed = deedById(s, rent.deedId);
-      s.deedRents.splice(k, 1);
-      if (!deed || deed.tenant) continue;
-      var tenantName = npcName();
-      deed.tenant = { name: tenantName, weekly: rent.weekly, dueAt: now + WEEK };
-      p.cash += rent.weekly;
-      var rentedOutName = propDef(deed.propId) ? propDef(deed.propId).name : "your property";
-      logEvent(s, "money", tenantName + " moved into " + rentedOutName + " and paid " + fmt(rent.weekly) + " up front.");
-    }
-
-    seedDeedMarket(s, now);
-  }
   /* -------------------------------------------------------------------- bank
      Rift City Mutual, in the shape a real bank has: a current account, a
      four fixed-term deposits that lock money away for a set number of weeks
@@ -3977,6 +3629,7 @@
        - a deposit is locked for its whole term and pays out automatically at
          maturity; breaking one early costs 2% of the principal and the profit. */
 
+  var WEEK = 7 * 24 * HOUR;
   var BANK_TRANSFER_FEE = 0.03;
   var BANK_TRANSFER_MIN = 25;
   var BANK_TERM_PENALTY = 0.02;
@@ -4214,10 +3867,6 @@
     for (var r = 0; r < s.rivals.length; r++) add(s.rivals[r].name);
     for (var h = 0; h < s.hof.length; h++) add(s.hof[h].name);
     for (var pr = 0; pr < s.prisoners.length; pr++) add(s.prisoners[pr].name);
-    for (var d = 0; d < s.deedSales.length; d++) add(s.deedSales[d].sellerName);
-    for (var t = 0; t < s.deedRents.length; t++) add(s.deedRents[t].landlord);
-    for (var dd = 0; dd < (s.deeds || []).length; dd++) if (s.deeds[dd].tenant) add(s.deeds[dd].tenant.name);
-    if (s.player.rentedDeed) add(s.player.rentedDeed.landlord);
     return out;
   }
 
@@ -4380,10 +4029,12 @@
     restockShops(s, now);
     restockDests(s, now);
     processListings(s);
-    processPropertyHoldings(s);
     processBank(s);
     // M3: core/clock.js runs the rest phases and the bars.
     RC.clock.regen(s, dt, now);
+    // M15: the house upkeep belongs to systems/property.js. The tick only hands
+    // the clock over; the module decides the day, the price and the debt.
+    RC.property.chargeUpkeep(s, dt, now);
     var p = s.player;
 
     // job points
@@ -4435,11 +4086,6 @@
       if (paid > 0) {
         bankTake(s, pool, paid);
         logEvent(s, "money", "Cost of living: " + fmt(paid) + " for rent, food and utilities.");
-      }
-      var up = Math.round((property(s).buy || 0) * UPKEEP_SHARE) * costDays;
-      if (up > 0 && p.cash >= up) {
-        p.cash -= up;
-        logEvent(s, "money", "Upkeep on " + property(s).name + ": " + fmt(up) + ".");
       }
     }
 
@@ -5016,8 +4662,10 @@
         education: null,
         courses: [],
         eduPerk: 0,
-        property: "street",
-        ownedProperty: null,
+        property: "shack",
+        ownedProperty: "shack",
+        upkeepOwed: 0,
+        upkeepDay: 0,
         faction: null,
         respect: 0,
         chain: 0,
@@ -5040,8 +4688,6 @@
         skills: { revive: 0, spy: 0, bust: 0, craft: 0 },
         awards: [],
         rentAcc: 0,
-        homeDeed: null,
-        rentedDeed: null,
         stats: { attacks: 0, won: 0, lost: 0, crimes: 0, crimeWins: 0, mugs: 0, busts: 0, trains: 0, work: 0, jailed: 0, meds: 0, travelled: 0, sold: 0 }
       },
       mission: { idx: 0, progress: 0 },
@@ -5054,11 +4700,6 @@
       market: {},
       destStock: {},
       merc: { coins: 0, sets: 0, gear: [], made: {}, equipped: { weapon: null, armor: null } },
-      propertyMarket: {},
-      propertyCatalog: PROPERTIES,
-      deeds: [],
-      deedSales: [],
-      deedRents: [],
       lastTick: now,
       targetsAt: 0,
       prisonersAt: 0
@@ -5161,34 +4802,7 @@
     if (typeof s.player.shiftAt !== "number") s.player.shiftAt = 0;
     seedWard(s, 2);
     restockDests(s);
-    if (!s.deeds) s.deeds = [];
-    if (!s.deedSales) s.deedSales = [];
-    if (!s.deedRents) s.deedRents = [];
-    if (!s.propertyMarket) s.propertyMarket = {};
-    if (!s.propertyCatalog) s.propertyCatalog = PROPERTIES;
-    if (s.player.reviveUntil === undefined) s.player.reviveUntil = 0;
-    if (s.player.homeDeed === undefined) s.player.homeDeed = null;
-    if (s.player.rentedDeed === undefined) s.player.rentedDeed = null;
-    s.player.rentAcc = 0;
-    // The agent used to rent homes by the hour. Any home a save is sitting in
-    // without a deed or a tenancy is handed back to the agent.
-    if (s.player.property && s.player.property !== "street" && !s.player.ownedProperty &&
-        !s.player.homeDeed && !s.player.rentedDeed) {
-      var oldHome = propDef(s.player.property);
-      s.player.property = "street";
-      logEvent(s, "info", "The estate agent stopped renting. You handed back the keys to " +
-        (oldHome ? oldHome.name : "your old place") + ".");
-    }
-    // A save from before deeds: the home you already own becomes your first deed.
-    if (!s.deeds.length && s.player.ownedProperty) {
-      var def = propDef(s.player.ownedProperty);
-      if (def && def.buy > 0) {
-        var deed = addDeed(s, def.id, def.buy);
-        s.player.homeDeed = deed.id;
-      } else {
-        s.player.ownedProperty = null;
-      }
-    }
+    RC.property.migrate(s);
     return s;
   }
 
@@ -6509,204 +6123,6 @@
       return {};
     },
 
-    // Moving out to the street. The agent does not rent any more, so there is
-    // no "move into" anything: you either buy the deed or rent from a player.
-    moveIn: function (s, a) {
-      var prop = null;
-      for (var i = 0; i < PROPERTIES.length; i++) if (PROPERTIES[i].id === a.id) prop = PROPERTIES[i];
-      if (!prop) fail("Unknown property.");
-      if (prop.id !== "street") {
-        fail("The agent does not rent. Buy the deed, or rent from another player.");
-      }
-      s.player.property = "street";
-      s.player.ownedProperty = null;
-      s.player.homeDeed = null;
-      s.player.rentedDeed = null;
-      s.player.rentAcc = 0;
-      logEvent(s, "info", "You moved out. Back on the street.");
-      return {};
-    },
-
-    // The estate agent's price is fixed forever; the resale market is what moves.
-    buyProperty: function (s, a) {
-      var prop = null;
-      for (var i = 0; i < PROPERTIES.length; i++) if (PROPERTIES[i].id === a.id) prop = PROPERTIES[i];
-      if (!prop || prop.buy <= 0) fail("That is not for sale.");
-      if (s.player.cash < prop.buy) fail("Not enough cash.");
-      s.player.cash -= prop.buy;
-      var deed = addDeed(s, prop.id, prop.buy);
-      s.player.property = prop.id;
-      s.player.ownedProperty = prop.id;
-      s.player.homeDeed = deed.id;
-      s.player.rentedDeed = null;
-      s.player.rentAcc = 0;
-      tradeProperty(s, prop.id, 1, 1);
-      logEvent(s, "good", "You bought " + prop.name + " for " + fmt(prop.buy) + ". The agent's price never moves. What you can resell it for does.");
-      addNews(s, "Deed changes hands", "Property records show " + s.player.name + " now owns " + prop.name + ". Neighbours are already complaining.");
-      checkAwards(s);
-      return { deedId: deed.id };
-    },
-
-    moveIntoDeed: function (s, a) {
-      var deed = deedById(s, a.deedId);
-      if (!deed) fail("You do not own that property.");
-      if (deed.tenant) fail("A tenant is living there.");
-      if (deed.listed) fail("Take it off the market first.");
-      var def = propDef(deed.propId);
-      if (!def) fail("Unknown property.");
-      s.player.property = def.id;
-      s.player.ownedProperty = def.id;
-      s.player.homeDeed = deed.id;
-      s.player.rentedDeed = null;
-      s.player.rentAcc = 0;
-      logEvent(s, "good", "Moved into your " + def.name + ".");
-      return {};
-    },
-
-    listDeed: function (s, a) {
-      var deed = deedById(s, a.deedId);
-      if (!deed) fail("You do not own that property.");
-      if (deed.listed) fail("That property is already on the market.");
-      if (deed.tenant) fail("A tenant lives there. End the tenancy first.");
-      if (s.player.homeDeed === deed.id) fail("You live here. Move somewhere else first.");
-      var def = propDef(deed.propId);
-      if (!def) fail("Unknown property.");
-      var price = Math.max(1, Math.floor(a.price || propResalePrice(s, deed.propId)));
-      var listing = {
-        id: uid("ds"), propId: deed.propId, price: price, sellerName: s.player.name,
-        mine: true, deedId: deed.id, createdAt: Date.now(),
-        sellsAt: Date.now() + saleDelay(s, deed.propId, price)
-      };
-      s.deedSales.unshift(listing);
-      deed.listed = { kind: "sale", listingId: listing.id, price: price };
-      tradeProperty(s, deed.propId, -1, 1);
-      logEvent(s, "money", "Listed " + def.name + " for " + fmt(price) + ". Resale prices move with supply and demand.");
-      return { listingId: listing.id, sellsAt: listing.sellsAt };
-    },
-
-    cancelDeedSale: function (s, a) {
-      var listing = findBy(s.deedSales, a.listingId);
-      if (!listing || !listing.mine) fail("That is not your listing.");
-      var deed = deedById(s, listing.deedId);
-      if (deed) deed.listed = null;
-      s.deedSales.splice(s.deedSales.indexOf(listing), 1);
-      tradeProperty(s, listing.propId, 0, 1);
-      logEvent(s, "info", "Took " + propDef(listing.propId).name + " off the market.");
-      return {};
-    },
-
-    // Instant exit, no waiting for a buyer: the agent takes the deed today for
-    // 80% of the resale market. Patient sellers list on the player market and
-    // keep the full price (less the 4% fee).
-    sellDeedToAgent: function (s, a) {
-      var deed = deedById(s, a.deedId);
-      if (!deed) fail("You do not own that property.");
-      if (deed.listed) fail("Take it off the market first.");
-      if (deed.tenant) fail("A tenant lives there. End the tenancy first.");
-      if (s.player.homeDeed === deed.id) fail("You live here. Move out first.");
-      var def = propDef(deed.propId);
-      if (!def) fail("Unknown property.");
-      var price = agentBuybackPrice(s, deed.propId);
-      s.deeds.splice(s.deeds.indexOf(deed), 1);
-      s.player.cash += price;
-      tradeProperty(s, deed.propId, -2, 1);
-      logEvent(s, "money", "Sold " + def.name + " back to the agent for " + fmt(price) + " (80% of the resale market).");
-      checkAwards(s);
-      return { price: price };
-    },
-
-    buyDeed: function (s, a) {
-      var listing = findBy(s.deedSales, a.listingId);
-      if (!listing) fail("That listing is gone.");
-      if (listing.mine) fail("That one is already yours.");
-      if (s.player.cash < listing.price) fail("Not enough cash.");
-      var def = propDef(listing.propId);
-      if (!def) fail("Unknown property.");
-      s.player.cash -= listing.price;
-      var deed = addDeed(s, listing.propId, listing.price);
-      s.deedSales.splice(s.deedSales.indexOf(listing), 1);
-      tradeProperty(s, listing.propId, 1, 1);
-      logEvent(s, "good", "Bought " + def.name + " from " + listing.sellerName + " for " + fmt(listing.price) + ".");
-      checkAwards(s);
-      return { deedId: deed.id };
-    },
-
-    rentOutDeed: function (s, a) {
-      var deed = deedById(s, a.deedId);
-      if (!deed) fail("You do not own that property.");
-      if (deed.listed) fail("That property is already on the market.");
-      if (deed.tenant) fail("Somebody already rents it.");
-      if (s.player.homeDeed === deed.id) fail("You live here. Move somewhere else first.");
-      var def = propDef(deed.propId);
-      if (!def) fail("Unknown property.");
-      var weekly = Math.max(1, Math.floor(a.weekly || propFairWeekly(s, deed.propId)));
-      var listing = {
-        id: uid("dr"), propId: deed.propId, weekly: weekly, landlord: s.player.name,
-        mine: true, deedId: deed.id, createdAt: Date.now(),
-        rentsAt: Date.now() + tenancyDelay(s, deed.propId, weekly)
-      };
-      s.deedRents.unshift(listing);
-      deed.listed = { kind: "rent", listingId: listing.id, weekly: weekly };
-      logEvent(s, "info", "Offered " + def.name + " at " + fmt(weekly) + " a week. Rent is due weekly.");
-      return { listingId: listing.id, rentsAt: listing.rentsAt };
-    },
-
-    cancelDeedRent: function (s, a) {
-      var listing = findBy(s.deedRents, a.listingId);
-      if (!listing || !listing.mine) fail("That is not your listing.");
-      var deed = deedById(s, listing.deedId);
-      if (deed) deed.listed = null;
-      s.deedRents.splice(s.deedRents.indexOf(listing), 1);
-      logEvent(s, "info", "Withdrew the rental on " + propDef(listing.propId).name + ".");
-      return {};
-    },
-
-    endTenancy: function (s, a) {
-      var deed = deedById(s, a.deedId);
-      if (!deed) fail("You do not own that property.");
-      if (!deed.tenant) fail("Nobody is renting it.");
-      logEvent(s, "info", deed.tenant.name + " was given notice and moved out of " + propDef(deed.propId).name + ".");
-      deed.tenant = null;
-      return {};
-    },
-
-    rentDeed: function (s, a) {
-      var listing = findBy(s.deedRents, a.listingId);
-      if (!listing) fail("That rental is gone.");
-      if (listing.mine) fail("That one is yours.");
-      var def = propDef(listing.propId);
-      if (!def) fail("Unknown property.");
-      if (s.player.cash < listing.weekly) fail("You need the first week up front: " + fmt(listing.weekly) + ".");
-      var now = Date.now();
-      s.player.cash -= listing.weekly;
-      s.player.property = def.id;
-      s.player.ownedProperty = null;
-      s.player.homeDeed = null;
-      s.player.rentAcc = 0;
-      s.player.rentedDeed = {
-        deedId: listing.deedId, propId: def.id, weekly: listing.weekly,
-        dueAt: now + WEEK, landlord: listing.landlord
-      };
-      var deed = deedById(s, listing.deedId);
-      if (deed) {
-        deed.tenant = { name: s.player.name, weekly: listing.weekly, dueAt: now + WEEK };
-        deed.listed = null;
-      }
-      s.deedRents.splice(s.deedRents.indexOf(listing), 1);
-      logEvent(s, "good", "Renting " + def.name + " from " + listing.landlord + " for " + fmt(listing.weekly) + " a week, first week paid.");
-      return {};
-    },
-
-    payRent: function (s) {
-      var r = s.player.rentedDeed;
-      if (!r) fail("You are not renting from anyone.");
-      if (s.player.cash < r.weekly) fail("Not enough cash for the next week.");
-      s.player.cash -= r.weekly;
-      r.dueAt = Math.max(Date.now(), r.dueAt) + WEEK;
-      logEvent(s, "money", "Paid a week ahead: " + fmt(r.weekly) + " to " + r.landlord + ".");
-      return {};
-    },
-
     startTravel: function (s, a) {
       var b = busy(s);
       if (b) fail(b);
@@ -6718,7 +6134,7 @@
       if (!dest) fail("Unknown destination.");
       if (s.player.cash < TRAVEL_COST) fail("Tickets cost " + fmt(TRAVEL_COST) + ".");
       s.player.cash -= TRAVEL_COST;
-      var mins = dest.minutes * (1 - (property(s).travel || 0));
+      var mins = dest.minutes;
       s.player.travel = { dest: dest.id, phase: "outbound", endsAt: Date.now() + mins * MIN, bag: [] };
       logEvent(s, "info", "Booked a flight to " + dest.name + ".");
       return {};
@@ -6728,7 +6144,7 @@
       if (!s.player.travel || s.player.travel.phase !== "abroad") fail("You are not abroad.");
       var dest = null;
       for (var i = 0; i < DESTS.length; i++) if (DESTS[i].id === s.player.travel.dest) dest = DESTS[i];
-      var mins = (dest ? dest.minutes : 10) * (1 - (property(s).travel || 0));
+      var mins = dest ? dest.minutes : 10;
       s.player.travel.phase = "inbound";
       s.player.travel.endsAt = Date.now() + mins * MIN;
       logEvent(s, "info", "Flying home. Wheels up.");
@@ -7920,408 +7336,6 @@
     new MutationObserver(inject).observe(document.documentElement, { childList: true, subtree: true });
   } else {
     setInterval(inject, 800);
-  }
-})();
-
-/* === Deed market ===
-   The estate agent page sells you one home at a fixed price; a Deed market panel
-   there opens this page, which adds the rest of the property game: every deed
-   you own, a resale market driven by supply and demand, and weekly rentals
-   between players. It is plain DOM mounted into the page slot the app renders
-   for the deedmarket route, so it survives every React re-render; actions go
-   through the same /api/action pipeline as everything else. */
-(function () {
-  var tab = "mine";
-  var mounted = false;
-  var panel = null;
-
-  function st() { return window.__rift && window.__rift.state; }
-
-  function money(n) { return "$" + Math.round(n || 0).toLocaleString("en-US"); }
-  function short(n) {
-    var a = Math.abs(n || 0);
-    if (a >= 1e9) return "$" + (n / 1e9).toFixed(2) + "b";
-    if (a >= 1e6) return "$" + (n / 1e6).toFixed(2) + "m";
-    if (a >= 10000) return "$" + Math.round(n / 1000) + "k";
-    return money(n);
-  }
-  function esc(v) {
-    return String(v == null ? "" : v).replace(/[&<>"]/g, function (c) {
-      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c];
-    });
-  }
-  function def(id) {
-    var s = st();
-    if (!s) return null;
-    var list = s.propertyCatalog || [];
-    for (var i = 0; i < list.length; i++) if (list[i].id === id) return list[i];
-    return null;
-  }
-  function market(id) { var s = st(); return s && s.propertyMarket ? s.propertyMarket[id] : null; }
-  function resale(id) {
-    var m = market(id);
-    if (!m) { var d = def(id); return d ? d.buy : 0; }
-    return Math.max(1, Math.round(m.p));
-  }
-  function fairWeekly(id) { return Math.max(50, Math.round(resale(id) * 0.06)); }
-  // Mirrors agentBuybackPrice() on the server: 80% of market, capped at 80% of
-  // the agent's fixed price.
-  function agentBuyback(id) {
-    var d = def(id);
-    if (!d || !d.buy) return 0;
-    return Math.max(1, Math.round(Math.min(resale(id), d.buy) * 0.8));
-  }
-  function when(ts) {
-    var ms = ts - Date.now();
-    if (ms <= 0) return "due now";
-    var d = Math.floor(ms / 86400000);
-    var h = Math.floor((ms % 86400000) / 3600000);
-    var m = Math.floor((ms % 3600000) / 60000);
-    return "in " + (d > 0 ? d + "d " : "") + (h > 0 ? h + "h" : m + "m");
-  }
-  function signed(n) { return (n >= 0 ? "+" : "\u2212") + short(Math.abs(n)); }
-
-  function deedRow(s, d) {
-    var info = def(d.propId) || { name: d.propId, buy: 0, happy: 0 };
-    var home = s.player.homeDeed === d.id;
-    var tags = "";
-    if (home) tags += '<span class="tag">You live here</span>';
-    if (d.listed) tags += '<span class="tag">' + (d.listed.kind === "sale" ? "For sale" : "For rent") + "</span>";
-    if (d.tenant) tags += '<span class="tag">Tenant</span>';
-
-    var val = resale(d.propId);
-    var diff = val - (d.paid || 0);
-    var buyback = agentBuyback(d.propId);
-    var meta = [
-      "Agent sells " + short(info.buy),
-      "agent buys back " + money(buyback) + " today",
-      "resale now " + short(val) + " (" + signed(diff) + " vs what you paid)",
-      d.tenant
-        ? "Rented to " + esc(d.tenant.name) + " · " + money(d.tenant.weekly) + "/wk · next payment " + when(d.tenant.dueAt)
-        : d.listed && d.listed.kind === "rent"
-          ? "Offered at " + money(d.listed.weekly) + "/wk"
-          : d.listed
-            ? "On the market at " + money(d.listed.price)
-            : "Empty · fair rent " + money(fairWeekly(d.propId)) + "/wk"
-    ].join(" · ");
-
-    var side = "";
-    if (d.listed) {
-      side += '<button class="btn btn-sm btn-ghost" data-act="' +
-        (d.listed.kind === "sale" ? "cancelDeedSale" : "cancelDeedRent") +
-        '" data-listing="' + d.listed.listingId + '">Cancel listing</button>';
-    } else if (d.tenant) {
-      side += '<button class="btn btn-sm btn-ghost" data-act="endTenancy" data-deed="' + d.id + '">End tenancy</button>';
-    } else if (home) {
-      side += '<button class="btn btn-sm btn-ghost" data-act="moveOut">Move out</button>';
-    } else {
-      side += '<button class="btn btn-sm btn-dark" data-act="moveIntoDeed" data-deed="' + d.id + '">Live here</button>';
-      side += '<input class="input rift-num" type="number" min="1" data-field="sale" value="' + val + '" aria-label="Asking price">';
-      side += '<button class="btn btn-sm btn-ghost" data-act="listDeed" data-deed="' + d.id + '">List for sale</button>';
-      side += '<input class="input rift-num" type="number" min="1" data-field="weekly" value="' + fairWeekly(d.propId) + '" aria-label="Weekly rent">';
-      side += '<button class="btn btn-sm btn-ghost" data-act="rentOutDeed" data-deed="' + d.id + '">Offer for rent</button>';
-      side += '<button class="btn btn-sm btn-gold" data-act="sellDeedToAgent" data-deed="' + d.id + '" title="Sell today for 80% of the resale market">Sell now · ' + short(buyback) + "</button>";
-    }
-
-    return '<div class="row">' +
-      '<div class="row-main">' +
-        '<div class="row-title">' + esc(info.name) + " " + tags + "</div>" +
-        '<div class="row-meta">' + meta + "</div>" +
-      "</div>" +
-      '<div class="row-side">' + side + "</div>" +
-    "</div>";
-  }
-
-  // The deed you own for this property type, if it is free to move into.
-  function freeDeedFor(s, propId) {
-    var deeds = s.deeds || [];
-    for (var i = 0; i < deeds.length; i++) {
-      var d = deeds[i];
-      if (d.propId === propId && !d.tenant && !d.listed) return d;
-    }
-    return null;
-  }
-
-  function myTenancyRow(s) {
-    var r = s.player.rentedDeed;
-    if (!r) return "";
-    var info = def(r.propId) || { name: r.propId };
-    return '<div class="row row-active">' +
-      '<div class="row-main">' +
-        '<div class="row-title">' + esc(info.name) + ' <span class="tag">You rent this</span></div>' +
-        '<div class="row-meta">Landlord ' + esc(r.landlord) + " · " + money(r.weekly) +
-          "/wk · next payment " + when(r.dueAt) + " · no agent rent while you live here</div>" +
-      "</div>" +
-      '<div class="row-side">' +
-        '<button class="btn btn-sm btn-ghost" data-act="payRent">Pay a week</button>' +
-        '<button class="btn btn-sm btn-ghost" data-act="moveOut">Move out</button>' +
-      "</div>" +
-    "</div>";
-  }
-
-  function mineTab(s) {
-    var deeds = s.deeds || [];
-    var rows = myTenancyRow(s);
-    for (var i = 0; i < deeds.length; i++) rows += deedRow(s, deeds[i]);
-    if (!deeds.length) {
-      rows += '<div class="row"><div class="row-main">' +
-        '<div class="row-title">No deeds yet</div>' +
-        '<div class="row-meta">Buy from the estate agents page. The agent price never moves. You can own as many as you like and resell them.</div>' +
-        "</div></div>";
-    }
-    return rows;
-  }
-
-  function saleTab(s) {
-    var list = s.deedSales || [], rows = "";
-    for (var i = 0; i < list.length; i++) {
-      var l = list[i], info = def(l.propId) || { name: l.propId, buy: 0 };
-      var owned = freeDeedFor(s, l.propId);
-      var living = owned && s.player.homeDeed === owned.id;
-      var moveBtn = living
-        ? '<button class="btn btn-sm btn-ghost" disabled title="You already live here">Move in</button>'
-        : owned
-          ? '<button class="btn btn-sm btn-dark" data-act="moveIntoDeed" data-deed="' + owned.id + '">Move in</button>'
-          : '<button class="btn btn-sm btn-ghost" disabled title="' + (l.mine
-            ? "Take it off the market first"
-            : "You need to own a deed for this property to move in") + '">Move in</button>';
-      var side = (l.mine
-        ? '<button class="btn btn-sm btn-ghost" data-act="cancelDeedSale" data-listing="' + l.id + '">Cancel</button>'
-        : '<button class="btn btn-sm btn-gold" data-act="buyDeed" data-listing="' + l.id + '">Buy ' + short(l.price) + "</button>") + moveBtn;
-      rows += '<div class="row">' +
-        '<div class="row-main">' +
-          '<div class="row-title">' + esc(info.name) + (l.mine ? ' <span class="tag">Yours</span>' : "") + "</div>" +
-          '<div class="row-meta">Seller ' + esc(l.sellerName) + " · asking " + money(l.price) +
-            " · agent price " + short(info.buy) + " · resale market " + short(resale(l.propId)) + "</div>" +
-        "</div>" +
-        '<div class="row-side">' + side + "</div>" +
-      "</div>";
-    }
-    if (!rows) rows = '<div class="row"><div class="row-main"><div class="row-title">Nothing listed</div>' +
-      '<div class="row-meta">List a deed from My deeds. A buyer turns up about every 90 minutes, and an ask at the market price fills first.</div></div></div>';
-    return rows;
-  }
-
-  function rentTab(s) {
-    var list = s.deedRents || [], rows = "";
-    for (var i = 0; i < list.length; i++) {
-      var l = list[i], info = def(l.propId) || { name: l.propId, buy: 0, happy: 0 };
-      var side = l.mine
-        ? '<button class="btn btn-sm btn-ghost" data-act="cancelDeedRent" data-listing="' + l.id + '">Cancel</button>'
-        : '<button class="btn btn-sm btn-gold" data-act="rentDeed" data-listing="' + l.id + '">Rent ' + money(l.weekly) + "/wk</button>";
-      rows += '<div class="row">' +
-        '<div class="row-main">' +
-          '<div class="row-title">' + esc(info.name) + (l.mine ? ' <span class="tag">Yours</span>' : "") + "</div>" +
-          '<div class="row-meta">Landlord ' + esc(l.landlord) + " · " + money(l.weekly) + "/wk · market rent " +
-            money(fairWeekly(l.propId)) + "/wk</div>" +
-        "</div>" +
-        '<div class="row-side">' + side + "</div>" +
-      "</div>";
-    }
-    if (!rows) rows = '<div class="row"><div class="row-main"><div class="row-title">Nothing to rent</div>' +
-      '<div class="row-meta">Offer a deed from My deeds. A tenant pays the first week up front, then every 7 days.</div></div></div>';
-    return rows;
-  }
-
-  function summary(s) {
-    var deeds = s.deeds || [], value = 0, income = 0;
-    for (var i = 0; i < deeds.length; i++) {
-      value += resale(deeds[i].propId);
-      if (deeds[i].tenant) income += deeds[i].tenant.weekly;
-    }
-    var out = s.player.rentedDeed ? s.player.rentedDeed.weekly : 0;
-    return '<div class="rift-sum">' +
-      "<div><span class=\"eyebrow\">Deeds</span><strong>" + deeds.length + "</strong></div>" +
-      "<div><span class=\"eyebrow\">Portfolio value</span><strong>" + short(value) + "</strong></div>" +
-      "<div><span class=\"eyebrow\">Rent in</span><strong>" + (income ? money(income) + "/wk" : "—") + "</strong></div>" +
-      "<div><span class=\"eyebrow\">Rent out</span><strong>" + (out ? money(out) + "/wk" : "—") + "</strong></div>" +
-    "</div>";
-  }
-
-  function paint() {
-    var s = st();
-    var root = panel;
-    if (!root || !root.isConnected || !s) return;
-
-    var tabs = root.querySelector("#rift-prop-tabs");
-    var defs = [["mine", "My deeds"], ["sale", "For sale"], ["rent", "For rent"]];
-    var tabHtml = "";
-    for (var i = 0; i < defs.length; i++) {
-      tabHtml += '<button class="btn btn-sm ' + (tab === defs[i][0] ? "btn-dark" : "btn-ghost") +
-        '" data-tab="' + defs[i][0] + '">' + defs[i][1] + "</button>";
-    }
-    tabs.innerHTML = tabHtml;
-
-    root.querySelector("#rift-prop-sum").innerHTML = summary(s);
-    root.querySelector("#rift-prop-list").innerHTML =
-      tab === "sale" ? saleTab(s) : tab === "rent" ? rentTab(s) : mineTab(s);
-  }
-
-  function msg(text, bad) {
-    var box = document.getElementById("rift-prop-msg");
-    if (!box) return;
-    box.textContent = text || "";
-    box.className = "rift-msg" + (bad ? " is-bad" : "");
-    box.style.display = text ? "block" : "none";
-    if (text) {
-      clearTimeout(msg.timer);
-      msg.timer = setTimeout(function () { box.style.display = "none"; }, 6000);
-    }
-  }
-
-  function run(action, payload) {
-    var body = { action: action };
-    for (var k in payload) if (payload[k] !== undefined && payload[k] !== null) body[k] = payload[k];
-    msg("Working…", false);
-    window.fetch("/api/action", {
-      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body)
-    }).then(function (r) { return r.json(); }).then(function (res) {
-      if (res && res.error) { msg(res.error, true); return; }
-      paint();
-      msg(doneText(action), false);
-      // Let the app itself pick up the new cash and residence.
-      try { window.dispatchEvent(new Event("visibilitychange")); } catch (e) {}
-    }).catch(function () { msg("That did not go through.", true); });
-  }
-
-  function doneText(action) {
-    switch (action) {
-      case "listDeed": return "Listed. Buyers will find it when the price is right.";
-      case "buyDeed": return "Deed bought.";
-      case "cancelDeedSale": return "Taken off the market.";
-      case "rentOutDeed": return "Offered for rent. Rent is due weekly.";
-      case "rentDeed": return "First week paid up front.";
-      case "endTenancy": return "Tenant has moved out.";
-      case "payRent": return "Paid a week ahead.";
-      case "moveIntoDeed": return "Moved in.";
-      case "sellDeedToAgent": return "Sold to the agent. Cash is in hand.";
-      case "moveOut": return "You are back on the street.";
-      default: return "Done.";
-    }
-  }
-
-  function numberIn(row, field, fallback) {
-    var input = row && row.querySelector('[data-field="' + field + '"]');
-    var n = input ? Number(input.value) : NaN;
-    return isFinite(n) && n >= 1 ? Math.floor(n) : fallback;
-  }
-
-  function mount() {
-    if (mounted || !document.body) return;
-    mounted = true;
-
-    var style = document.createElement("style");
-    style.id = "rift-prop-style";
-    style.textContent = [
-      "#rift-prop{display:block;}",
-      "#rift-prop .rift-tabs{display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap;}",
-      "#rift-prop .rift-tabs .btn{flex:1;min-width:90px;}",
-      "#rift-prop .rift-sum{display:flex;gap:18px;flex-wrap:wrap;padding:10px 12px;margin-bottom:12px;",
-      "  border:1px solid rgba(255,107,44,.3);border-radius:0;background:rgba(255,107,44,.07);}",
-      "#rift-prop .rift-sum strong{display:block;font-family:var(--font-form);font-size:18px;color:var(--ink);}",
-      "#rift-prop .rift-num{width:104px;padding:6px 8px;font-size:13px;}",
-      "#rift-prop .row{padding:11px 0;gap:10px;}",
-      "#rift-prop .row-side{gap:6px;}",
-      "@media(max-width:620px){",
-      "  #rift-prop .row{flex-direction:column;align-items:stretch;}",
-      "  #rift-prop .row-side{justify-content:flex-start;}",
-      "  #rift-prop .rift-num{width:92px;}",
-      "}",
-      "#rift-prop .rift-msg{display:none;margin:0 0 10px;padding:8px 10px;border-radius:0;font-size:12.5px;",
-      "  background:rgba(120,200,140,.12);border:1px solid rgba(120,200,140,.35);color:#cfe9d6;}",
-      "#rift-prop .rift-msg.is-bad{background:rgba(163,32,28,.1);border-color:rgba(163,32,28,.4);color:var(--stamp);}",
-      "#rift-prop .rift-foot{margin-top:12px;}",
-      "#rift-deed-link .panel-body .btn{width:100%;margin-top:10px;}",
-      "#rift-deed-link .panel-body .note{margin:0;}"
-    ].join("\n");
-    document.head.appendChild(style);
-
-    panel = document.createElement("div");
-    panel.id = "rift-prop";
-    panel.innerHTML = '<section class="panel">' +
-      '<header class="panel-head"><div><h2 class="panel-title">Deed market</h2>' +
-      '<p class="panel-sub">Deeds change hands here: buy, sell or rent a place straight from the listings.</p></div>' +
-      '<div class="panel-right"><button type="button" class="btn btn-sm btn-ghost" data-back="property">← Properties</button></div></header>' +
-      '<div class="panel-body">' +
-        '<div class="rift-msg" id="rift-prop-msg"></div>' +
-        '<div class="rift-sum" id="rift-prop-sum"></div>' +
-        '<div class="rift-tabs" id="rift-prop-tabs"></div>' +
-        '<div class="rows" id="rift-prop-list"></div>' +
-        '<p class="note rift-foot">Agent prices never move and the agent does not rent: rent is only between players. Resale prices and rents follow supply and demand. Selling now is instant and pays 80% of the resale market (never more than 80% of the agent price); list on the player market if you can wait for the full price. Rent is due weekly, so pay up or the landlord changes the locks.</p>' +
-      '</div>' +
-    '</section>';
-
-    // The Properties tab holds a small Deed market panel with a single button;
-    // the market itself is a page of its own. Each mounts into the slot the app
-    // renders for that page and nowhere else: no floating button, no drawer.
-    var launcher = document.createElement("section");
-    launcher.className = "panel";
-    launcher.id = "rift-deed-link";
-    launcher.innerHTML =
-      '<header class="panel-head"><div><h2 class="panel-title">Deed market</h2>' +
-      '<p class="panel-sub">Where deeds are bought, sold and rented between players.</p></div></header>' +
-      '<div class="panel-body">' +
-        '<p class="note">Agent prices are fixed for all time; the deed market is where prices move. Open it for the deeds you own, the deeds for sale and the places offered for rent.</p>' +
-        '<button type="button" class="btn btn-gold" data-open-market="1">Open the deed market →</button>' +
-      '</div>';
-
-    function go(route) {
-      if (typeof window.__riftCityGo === "function") window.__riftCityGo(route);
-    }
-
-    launcher.addEventListener("click", function (e) {
-      if (!e.target.closest || !e.target.closest("[data-open-market]")) return;
-      e.preventDefault();
-      go("deedmarket");
-    });
-
-    function syncMount() {
-      var propHost = document.getElementById("rift-prop-page");
-      if (propHost && launcher.parentNode !== propHost) propHost.appendChild(launcher);
-      var deedHost = document.getElementById("rift-deed-page");
-      if (deedHost && panel.parentNode !== deedHost) {
-        deedHost.appendChild(panel);
-        paint();
-      }
-    }
-    syncMount();
-    setInterval(syncMount, 300);
-    if (window.MutationObserver) {
-      new window.MutationObserver(syncMount).observe(document.body, { childList: true, subtree: true });
-    }
-
-    panel.addEventListener("click", function (e) {
-      var back = e.target.closest && e.target.closest("[data-back]");
-      if (back) { e.preventDefault(); go(back.getAttribute("data-back")); return; }
-
-      var tabBtn = e.target.closest && e.target.closest("[data-tab]");
-      if (tabBtn) { tab = tabBtn.getAttribute("data-tab"); paint(); return; }
-
-      var btn = e.target.closest && e.target.closest("[data-act]");
-      if (!btn) return;
-      e.preventDefault();
-      var act = btn.getAttribute("data-act");
-      var row = btn.closest(".row");
-      var payload = {};
-      var listing = btn.getAttribute("data-listing");
-      var deed = btn.getAttribute("data-deed");
-      var up = btn.getAttribute("data-up");
-      if (listing) payload.listingId = listing;
-      if (deed) payload.deedId = deed;
-      if (up) payload.id = up;
-      if (act === "listDeed") payload.price = numberIn(row, "sale", undefined);
-      if (act === "rentOutDeed") payload.weekly = numberIn(row, "weekly", undefined);
-      if (act === "moveOut") { run("moveIn", { id: "street" }); return; }
-      run(act, payload);
-    });
-
-    paint();
-  }
-
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", mount);
-  } else {
-    mount();
   }
 })();
 
