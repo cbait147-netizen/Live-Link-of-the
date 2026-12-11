@@ -53,15 +53,43 @@
   }
 
   /* One key on the save, and it holds only what this module owns. No deed name
-     is read or written here. */
+     is read or written here. A landlord may let several houses at once, and a
+     tenant holds one lease, so contracts is a list. */
   function bag(s) {
     if (!s.rental || typeof s.rental !== "object") {
-      s.rental = { offers: [], contract: null, arrears: 0, debts: [], chargedDay: 0 };
+      s.rental = { offers: [], contracts: [], arrears: {}, debts: [], chargedDay: 0 };
     }
     if (!Array.isArray(s.rental.offers)) s.rental.offers = [];
     if (!Array.isArray(s.rental.debts)) s.rental.debts = [];
-    if (s.rental.contract === undefined) s.rental.contract = null;
+    if (!Array.isArray(s.rental.contracts)) {
+      // A save from the single-lease shape keeps its one contract.
+      var old = s.rental.contract;
+      s.rental.contracts = old ? [old] : [];
+    }
+    if (typeof s.rental.arrears === "number") {
+      var n = s.rental.arrears, first = s.rental.contracts[0];
+      s.rental.arrears = {};
+      if (first && n) s.rental.arrears[first.id] = n;
+    }
+    if (!s.rental.arrears || typeof s.rental.arrears !== "object") s.rental.arrears = {};
+    delete s.rental.contract;
     return s.rental;
+  }
+
+  function contractsOf(s) { return bag(s).contracts; }
+
+  /* The lease a person holds as tenant, if any: one is all a person can live
+     under. */
+  function tenantContract(s, id) {
+    var who = id == null ? s.player.id : id, list = contractsOf(s);
+    for (var i = 0; i < list.length; i++) if (list[i] && list[i].tenantId === who) return list[i];
+    return null;
+  }
+
+  function letContract(s, propertyId) {
+    var list = contractsOf(s);
+    for (var i = 0; i < list.length; i++) if (list[i] && list[i].propertyId === propertyId) return list[i];
+    return null;
   }
 
   RC.save.onInit(bag);
@@ -116,6 +144,13 @@
     if (!propertyId) throw new util.Fail("There is no such property.");
     var landlordId = body.landlordId || s.player.id;
     if (!landlordId) throw new util.Fail("An offer needs a landlord.");
+    // A house may only be let by the person who owns it, and never the house
+    // they live in.
+    if (landlordId === s.player.id) {
+      if (!RC.property.ownedRow(s, propertyId)) throw new util.Fail("You do not own that house.");
+      if (RC.property.isResidence(s, propertyId)) throw new util.Fail("You cannot rent the house you live in.");
+    }
+    if (letContract(s, propertyId)) throw new util.Fail("That house is already let.");
     var text = body.text != null ? String(body.text) : "";
     var o = {
       id: newId(),
@@ -139,12 +174,16 @@
   */
   function accept(s, offerId, tenantId) {
     var r = bag(s);
-    if (r.contract) throw new util.Fail("You already hold a lease.");
     var o = null, i;
     for (i = 0; i < r.offers.length; i++) if (r.offers[i] && r.offers[i].id === offerId) o = r.offers[i];
     if (!o) throw new util.Fail("That offer is gone.");
     var tenant = tenantId || o.tenantId || s.player.id;
     if (tenant === o.landlordId) throw new util.Fail("You cannot rent your own house.");
+    if (tenant === s.player.id && RC.property.ownedRow(s, o.propertyId)) {
+      throw new util.Fail("You already own that house.");
+    }
+    if (tenantContract(s, tenant)) throw new util.Fail("You already hold a lease.");
+    if (letContract(s, o.propertyId)) throw new util.Fail("That house is already let.");
     var now = RC.env.now();
     if (tenant === s.player.id && (s.player.cash || 0) < o.price) {
       throw new util.Fail("Not enough cash for the whole rent.");
@@ -162,8 +201,8 @@
       upgrades: Object.freeze(o.upgrades.slice())
     });
     r.offers = r.offers.filter(function (x) { return !x || x.id !== o.id; });
-    r.contract = contract;
-    r.arrears = 0;
+    r.contracts.push(contract);
+    r.arrears[contract.id] = 0;
     r.chargedDay = RC.clock.dayKey(now);
     var row = RC.property.propertyById(contract.propertyId);
     note(s, (tenant === s.player.id ? "You leased the " : "You let the ") +
@@ -186,11 +225,12 @@
     return accept(s, o.id, s.player.id);
   }
 
-  /* The player as landlord, letting the house they live in to a bot tenant. */
+  /* The player as landlord, letting a house they own and do not live in. */
   function rentToBot(s, body) {
     body = body || {};
     var want = RC.property.fromLegacyId(body.propertyId != null ? body.propertyId : body.property);
-    if (!want || want !== s.player.ownedProperty) throw new util.Fail("You can only let the house you live in.");
+    if (!want || !RC.property.ownedRow(s, want)) throw new util.Fail("You do not own that house.");
+    if (RC.property.isResidence(s, want)) throw new util.Fail("You cannot rent the house you live in.");
     var o = offer(s, {
       propertyId: want,
       price: body.price,
@@ -213,7 +253,7 @@
     throw new util.Fail("A lease cannot be changed or cancelled after it is accepted.");
   }
 
-  function contractOf(s) { return bag(s).contract; }
+  function contractOf(s) { return tenantContract(s, s.player.id); }
 
   /* ------------------------------------------------------------- the charges
      The rent is paid up front, so a day costs the tenant no rent. The house's
@@ -223,11 +263,13 @@
   */
   function chargeUpkeep(s, dt, now) {
     if (now == null) now = RC.env.now();
-    var r = bag(s);
-    var c = r.contract;
+    var r = bag(s), list = r.contracts, i, c;
+    for (i = 0; i < list.length; i++) {
+      c = list[i];
+      if (c && now >= c.endsAt) { settle(s, c, now); i--; }
+    }
+    c = tenantContract(s, s.player.id);
     if (!c) return 0;
-    if (now >= c.endsAt) { end(s, now); return 0; }
-    if (c.tenantId !== s.player.id) return 0;
     var row = RC.property.propertyById(c.propertyId);
     if (!row || !row.upkeep) return 0;
     var day = RC.clock.dayKey(now);
@@ -237,29 +279,42 @@
       s.player.cash -= row.upkeep;
       return row.upkeep;
     }
-    r.arrears = (r.arrears || 0) + row.upkeep;
+    r.arrears[c.id] = (r.arrears[c.id] || 0) + row.upkeep;
     return 0;
   }
 
   RC.clock.onTick(chargeUpkeep);
 
-  function end(s, now) {
+  /* One lease's end: what is still owed becomes a debt on the tenant, and the
+     house goes back to its landlord. */
+  function settle(s, c, now) {
     var r = bag(s);
-    var c = r.contract;
-    if (!c) return null;
-    if (now == null) now = RC.env.now();
-    if (now < c.endsAt) throw new util.Fail("A lease cannot be changed or cancelled after it is accepted.");
-    var owed = Math.round(r.arrears || 0);
+    var idx = r.contracts.indexOf(c);
+    if (idx < 0) return 0;
+    var owed = Math.round(r.arrears[c.id] || 0);
     if (owed > 0) {
       r.debts.push({ id: newId(), tenantId: c.tenantId, amount: owed, at: now });
       note(s, "The lease ended. " + money(owed) + " of unpaid upkeep is now a debt on the tenant.");
     } else {
       note(s, "The lease ended at 03:30 and nothing is owed.");
     }
-    r.contract = null;
-    r.arrears = 0;
-    r.chargedDay = 0;
-    return { ok: true, ended: c.id, debt: owed };
+    delete r.arrears[c.id];
+    r.contracts.splice(idx, 1);
+    return owed;
+  }
+
+  function end(s, now) {
+    if (now == null) now = RC.env.now();
+    var r = bag(s), ended = [], debt = 0, list = r.contracts.slice(), i, c;
+    for (i = 0; i < list.length; i++) {
+      c = list[i];
+      if (!c) continue;
+      if (now < c.endsAt) throw new util.Fail("A lease cannot be changed or cancelled after it is accepted.");
+      debt += settle(s, c, now);
+      ended.push(c.id);
+    }
+    if (!ended.length) return null;
+    return { ok: true, ended: ended, debt: debt };
   }
 
   /* ------------------------------------------------------------- the tenant
@@ -269,12 +324,11 @@
   */
   function happyOf(s, id) {
     var r = bag(s);
-    var c = r.contract;
+    var c = tenantContract(s, id == null ? s.player.id : id);
     if (!c) return 0;
-    if (id != null && c.tenantId !== id) return 0;
     var row = RC.property.propertyById(c.propertyId);
     if (!row) return 0;
-    var owed = Math.max(0, r.arrears || 0);
+    var owed = Math.max(0, r.arrears[c.id] || 0);
     if (!row.cost || owed <= 0.1 * row.cost) return row.happy;
     var reduction = (owed - 0.1 * row.cost) / row.cost * 2.5;
     var share = Math.min(1, Math.max(0, reduction));
@@ -283,10 +337,8 @@
 
   /* Torn locks the vault for the tenant for the length of the lease. */
   function vaultLocked(s, id) {
-    var c = bag(s).contract;
-    if (!c) return false;
-    var who = id == null ? s.player.id : id;
-    return c.tenantId === who && RC.env.now() < c.endsAt;
+    var c = tenantContract(s, id == null ? s.player.id : id);
+    return !!c && RC.env.now() < c.endsAt;
   }
 
   RC.actions.register("rentOffer", function (s, body) {
@@ -317,6 +369,8 @@
     cancel: cancel,
     amend: amend,
     end: end,
+    contractsOf: contractsOf,
+    tenantContract: tenantContract,
     chargeUpkeep: chargeUpkeep,
     happyOf: happyOf,
     vaultLocked: vaultLocked,

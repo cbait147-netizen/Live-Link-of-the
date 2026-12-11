@@ -55,7 +55,8 @@ function refuses(fn) {
   expect("the bot landlord is an id like any player's",
     c.landlordId === rentals().BOT_LANDLORD && c.tenantId === t.player.id,
     c.landlordId + " -> " + c.tenantId);
-  expect("the offer is gone once it is accepted", t.rental.offers.length === 0 && !!t.rental.contract);
+  expect("the offer is gone once it is accepted",
+    t.rental.offers.length === 0 && rentals().contractsOf(t).length === 1);
   expect("the contract carries the eight agreed fields",
     Object.keys(c).sort().join(",") === "endsAt,id,landlordId,price,propertyId,startAt,tenantId,upgrades",
     Object.keys(c).join(", "));
@@ -71,8 +72,8 @@ function refuses(fn) {
   expect("the lease cannot end before its day", !!noEarly && noEarly.name === "Fail", noEarly && noEarly.message);
 
   // ---- the term ----------------------------------------------------------
-  const long = refuses(() => rentals().offer(t, { propertyId: "villa", price: 1000, days: 101 }));
-  const none = refuses(() => rentals().offer(t, { propertyId: "villa", price: 1000, days: 0 }));
+  const long = refuses(() => rentals().offer(t, { propertyId: "castle", price: 1000, days: 101, landlordId: "player-two" }));
+  const none = refuses(() => rentals().offer(t, { propertyId: "castle", price: 1000, days: 0, landlordId: "player-two" }));
   expect("a lease of more than 100 days is refused", !!long && /100 days/.test(long.message), long && long.message);
   expect("a lease of no days is refused", !!none && none.name === "Fail", none && none.message);
   const edge = save().newGame();
@@ -95,14 +96,14 @@ function refuses(fn) {
 
   // ---- the happy cut -----------------------------------------------------
   // Villa: cost 1,250,000, 400 happy, 350 upkeep. Below a tenth of cost: full.
-  t.rental.arrears = 125000;
+  t.rental.arrears[c.id] = 125000;
   expect("arrears at a tenth of the cost leave the happy alone", rentals().happyOf(t) === 400,
     rentals().happyOf(t));
-  t.rental.arrears = 200000;
+  t.rental.arrears[c.id] = 200000;
   expect("past a tenth, Torn's formula cuts the happy",
     rentals().happyOf(t) === Math.round(400 - 400 * ((200000 - 125000) / 1250000 * 2.5)),
     rentals().happyOf(t) + " of 400");
-  t.rental.arrears = 5000000;
+  t.rental.arrears[c.id] = 5000000;
   expect("the cut never goes below zero happy", rentals().happyOf(t) === 0, rentals().happyOf(t));
 
   // ---- the day's upkeep, never a daily rent ------------------------------
@@ -115,9 +116,10 @@ function refuses(fn) {
     rentals().chargeUpkeep(t, 0, Date.now()) === 0 && t.player.cash === 99650, "$" + t.player.cash);
 
   // ---- arrears at the end become a debt ----------------------------------
-  t.rental.arrears = 5000;
+  t.rental.arrears[c.id] = 5000;
   const done = rentals().end(t, c.endsAt);
-  expect("the lease ends at 03:30 and stops", !!done && t.rental.contract === null, String(t.rental.contract));
+  expect("the lease ends at 03:30 and stops",
+    !!done && rentals().contractsOf(t).length === 0, String(rentals().contractsOf(t).length));
   expect("what is still owed at the end becomes a debt on the tenant",
     t.rental.debts.length === 1 && t.rental.debts[0].amount === 5000 &&
       t.rental.debts[0].tenantId === t.player.id,
@@ -135,18 +137,26 @@ function refuses(fn) {
 
   // ---- the player as landlord --------------------------------------------
   const v = save().newGame();
-  v.player.ownedProperty = "villa";
-  v.player.property = "villa";
+  v.player.owned = [
+    { propertyId: "shack", upgrades: [], upkeepOwed: 0, since: 0 },
+    { propertyId: "villa", upgrades: [], upkeepOwed: 0, since: 0 }
+  ];
+  v.player.residence = "shack";
+  v.player.property = "shack";
+  v.player.ownedProperty = "shack";
   v.player.cash = 0;
   const letOut = rentals().rentToBot(v, { propertyId: "villa", price: 30000, days: 30 });
-  expect("the player can let the house they live in to a bot",
+  expect("the player can let a second house to a bot",
     letOut.landlordId === v.player.id && letOut.tenantId === rentals().BOT_TENANT && v.player.cash === 30000,
     letOut.tenantId + ", $" + v.player.cash);
   expect("a bot tenant's upkeep is not the player's bill",
     rentals().chargeUpkeep(v, 0, Date.now()) === 0 && v.player.cash === 30000, "$" + v.player.cash);
-  const wrongHouse = refuses(() => rentals().rentToBot(save().newGame(), { propertyId: "villa", price: 100, days: 3 }));
-  expect("a player cannot let a house they do not live in", !!wrongHouse && wrongHouse.name === "Fail",
+  const wrongHouse = refuses(() => rentals().rentToBot(v, { propertyId: "shack", price: 100, days: 3 }));
+  expect("a player cannot let the house they live in", !!wrongHouse && /live in/.test(wrongHouse.message),
     wrongHouse && wrongHouse.message);
+  const notOwned = refuses(() => rentals().rentToBot(v, { propertyId: "castle", price: 100, days: 3 }));
+  expect("a player cannot let a house they do not own", !!notOwned && /do not own/.test(notOwned.message),
+    notOwned && notOwned.message);
 
   // ---- its own keys only -------------------------------------------------
   const deedNames = ["deeds", "deedSales", "deedRents", "propertyMarket", "propertyCatalog"];

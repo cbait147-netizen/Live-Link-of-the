@@ -3,9 +3,10 @@
  * The houses, what each one is worth in happiness, the upkeep that comes with
  * it, and the price the estate agent pays for it.
  *
- * Owns:  PROPERTIES, OLD_IDS, propertyById, fromLegacyId, ownedProperty, home,
- *        comfortOf, buyProperty, sellProperty, chargeUpkeep, migrate,
- *        netWorthValue, and the "buyProperty" and "sellProperty" actions.
+ * Owns:  PROPERTIES, OLD_IDS, propertyById, fromLegacyId, ownedRows, ownedRow,
+ *        residenceId, residenceRow, ownedProperty, home, moveIn, buyProperty,
+ *        sellProperty, comfortOf, chargeUpkeep, migrate, netWorthValue, and
+ *        the "buyProperty", "sellProperty" and "moveIn" actions.
  * Needs: RC.util, RC.clock, RC.actions.
  * Exposes: RC.property, and registers the table so clock.property() reads it.
  *
@@ -38,10 +39,10 @@
  *   - the Shack is the free default home and cannot be bought or sold.
  * Source: https://wiki.torn.com/wiki/Property
  *
- * Not Torn: the id of a property (ours), and the rule that a player owns one
- * home at a time. Torn now lets a player own several; this city keeps the one
- * home it has always had, so buying a new home sells the old one back to the
- * agent at its value in the same action.
+ * Not Torn: the id of a property (ours), and the residence. Torn lets a player
+ * own several houses; this city does too, and names one of them the residence:
+ * the house the player sleeps in, whose happy sets the bar. The rest can be
+ * let to a tenant, and one house is never both the home and the let.
  *
  * Torn's lease is between two players, paid up front, with no daily fee to
  * the landlord. The city has no player-to-player lease action any more: the
@@ -141,12 +142,52 @@
     return propertyById(id) ? id : (OLD_IDS[id] || null);
   }
 
-  function ownedProperty(s) {
-    var row = propertyById(s.player.ownedProperty);
-    return row || PROPERTIES[0];
+  var SHACK = PROPERTIES[0].id;
+
+  /* A player owns a list of houses: {propertyId, upgrades, upkeepOwed, since}.
+     One of them is the residence, the house they sleep in. The rest can be let
+     or left empty, and none of them is lost when another is bought. */
+  function ownedRows(s) {
+    var p = s.player;
+    if (!Array.isArray(p.owned)) p.owned = [];
+    return p.owned;
   }
 
-  function home(s) { return ownedProperty(s); }
+  function ownedRow(s, id) {
+    var want = fromLegacyId(id), rows = ownedRows(s), i;
+    if (!want) return null;
+    for (i = 0; i < rows.length; i++) if (rows[i] && rows[i].propertyId === want) return rows[i];
+    return null;
+  }
+
+  function residenceId(s) {
+    var row = ownedRow(s, s.player.residence);
+    if (row) return row.propertyId;
+    var rows = ownedRows(s);
+    return rows.length && rows[0] ? rows[0].propertyId : SHACK;
+  }
+
+  function residenceRow(s) { return propertyById(residenceId(s)) || PROPERTIES[0]; }
+
+  /* Older screens read the home as a row and as an id. Both mean the residence
+     now, and both are kept in step with it. */
+  function ownedProperty(s) { return residenceRow(s); }
+  function home(s) { return residenceRow(s); }
+
+  function addOwned(s, id, now) {
+    var row = { propertyId: id, upgrades: [], upkeepOwed: 0, since: now == null ? RC.env.now() : now };
+    ownedRows(s).push(row);
+    return row;
+  }
+
+  function syncHome(s) {
+    var id = residenceId(s);
+    s.player.property = id;
+    s.player.ownedProperty = id;
+    return id;
+  }
+
+  function isResidence(s, id) { return residenceId(s) === fromLegacyId(id); }
 
   function money(n) { return "$" + Math.round(n || 0).toLocaleString("en-US"); }
 
@@ -163,70 +204,99 @@
   /* Torn: unpaid fees cut the happy once they pass a tenth of the house's
      original cost, by 2.5% of the cost for every further 1% owed. */
   function comfortOf(s) {
-    var p = ownedProperty(s);
-    var owed = Math.max(0, s.player.upkeepOwed || 0);
+    var p = residenceRow(s);
+    var entry = ownedRow(s, p.id);
+    var owed = Math.max(0, (entry && entry.upkeepOwed) || 0);
     if (!p.cost || owed <= 0.1 * p.cost) return p.happy;
     var reduction = (owed - 0.1 * p.cost) / p.cost * 2.5;
     var share = Math.min(1, Math.max(0, reduction));
     return Math.round(p.happy * (1 - share));
   }
 
+  /* Buying adds a row. It never sells or replaces another house, and it does
+     not move the player in: the residence changes only by asking. */
   function buyProperty(s, id) {
     var row = propertyById(fromLegacyId(id));
     if (!row) throw new util.Fail("There is no such property.");
     if (!row.cost) throw new util.Fail("The Shack is the city's free bed. There is nothing to buy.");
-    if (s.player.ownedProperty === row.id) throw new util.Fail("You already live there.");
+    if (ownedRow(s, row.id)) throw new util.Fail("You already own that house.");
     if ((s.player.cash || 0) < row.cost) throw new util.Fail("Not enough cash for that house.");
     s.player.cash -= row.cost;
-    var old = propertyById(s.player.ownedProperty);
-    var sold = 0;
-    if (old && old.value) { sold = Math.max(0, old.value - (s.player.upkeepOwed || 0)); s.player.cash += sold; }
-    s.player.upkeepOwed = 0;
-    s.player.ownedProperty = row.id;
-    s.player.property = row.id;
-    note(s, "You bought the " + row.name + " for " + money(row.cost) + ". The agent's price never moves." +
-      (sold ? " Your old place sold back for " + money(sold) + "." : ""));
-    return { ok: true, property: row.id, cost: row.cost, sold: sold };
+    addOwned(s, row.id, RC.env.now());
+    if (ownedRows(s).length === 1) s.player.residence = row.id;
+    syncHome(s);
+    note(s, "You bought the " + row.name + " for " + money(row.cost) + ". The agent's price never moves.");
+    return { ok: true, property: row.id, cost: row.cost, owned: ownedRows(s).length };
   }
 
-  function sellProperty(s) {
-    var row = propertyById(s.player.ownedProperty);
-    if (!row) throw new util.Fail("You do not own a property.");
+  /* Selling removes one row. The house the player lives in cannot go: they
+     have to move first. */
+  function sellProperty(s, id) {
+    var want = id != null ? fromLegacyId(id) : residenceId(s);
+    var row = propertyById(want);
+    if (!row) throw new util.Fail("There is no such property.");
     if (!row.value) throw new util.Fail("The estate agent will not buy the Shack.");
-    var owed = Math.max(0, s.player.upkeepOwed || 0);
+    var entry = ownedRow(s, want);
+    if (!entry) throw new util.Fail("You do not own that house.");
+    if (entry.propertyId === residenceId(s)) {
+      throw new util.Fail("Move into another house before selling the one you live in.");
+    }
+    var owed = Math.max(0, entry.upkeepOwed || 0);
     var paid = Math.max(0, row.value - owed);
     s.player.cash += paid;
-    s.player.upkeepOwed = 0;
-    s.player.ownedProperty = PROPERTIES[0].id;
-    s.player.property = PROPERTIES[0].id;
+    var rows = ownedRows(s), i;
+    for (i = 0; i < rows.length; i++) if (rows[i] === entry) { rows.splice(i, 1); break; }
+    syncHome(s);
     note(s, "Sold the " + row.name + " back to the estate agent for " + money(paid) +
       (owed ? ", after " + money(owed) + " of unpaid upkeep was deducted" : "") + ".");
     return { ok: true, sold: row.id, value: paid, deducted: owed };
   }
 
-  /* Torn charges upkeep once a day. Money in the pocket pays it; what is left
-     over stays as a debt until it is paid or the house is sold. */
+  /* The one way the residence moves. */
+  function moveIn(s, id) {
+    var entry = ownedRow(s, id);
+    if (!entry) throw new util.Fail("You do not own that house.");
+    var lets = s.rental && Array.isArray(s.rental.contracts) ? s.rental.contracts : [];
+    for (var i = 0; i < lets.length; i++) {
+      if (lets[i] && lets[i].propertyId === entry.propertyId && lets[i].landlordId === s.player.id) {
+        throw new util.Fail("A tenant is living there. The lease has to run out first.");
+      }
+    }
+    if (residenceId(s) === entry.propertyId) return { ok: true, residence: entry.propertyId, moved: false };
+    s.player.residence = entry.propertyId;
+    syncHome(s);
+    var row = propertyById(entry.propertyId);
+    note(s, "You moved into the " + (row ? row.name : "house") + ".");
+    return { ok: true, residence: entry.propertyId, moved: true };
+  }
+
+  /* Torn charges upkeep once a day. Every owned house is billed, not only the
+     one the player sleeps in: money in the pocket pays it, and what is left
+     over stays as that house's own debt until it is paid or the house is sold.
+     A tenant's bill for the house they rent is the lease's own charge. */
   function chargeUpkeep(s, dt, now) {
     if (now == null) now = RC.env.now();
-    var row = propertyById(s.player.ownedProperty);
-    if (!row || !row.upkeep) return 0;
     var day = RC.clock.dayKey(now);
     if (s.player.upkeepDay === day) return 0;
     s.player.upkeepDay = day;
-    var paid = 0;
-    if ((s.player.cash || 0) >= row.upkeep) {
-      s.player.cash -= row.upkeep;
-      paid = row.upkeep;
-    } else {
-      s.player.upkeepOwed = (s.player.upkeepOwed || 0) + row.upkeep;
-      return 0;
-    }
-    var owed = s.player.upkeepOwed || 0;
-    if (owed > 0) {
-      var pay = Math.min(owed, s.player.cash || 0);
-      s.player.cash -= pay;
-      s.player.upkeepOwed = owed - pay;
-      paid += pay;
+    var rows = ownedRows(s), paid = 0, i, entry, row, owed, pay;
+    for (i = 0; i < rows.length; i++) {
+      entry = rows[i];
+      row = propertyById(entry && entry.propertyId);
+      if (!row || !row.upkeep) continue;
+      if ((s.player.cash || 0) >= row.upkeep) {
+        s.player.cash -= row.upkeep;
+        paid += row.upkeep;
+      } else {
+        entry.upkeepOwed = (entry.upkeepOwed || 0) + row.upkeep;
+      }
+      owed = entry.upkeepOwed || 0;
+      if (owed > 0 && (s.player.cash || 0) > 0) {
+        pay = Math.min(owed, s.player.cash);
+        s.player.cash -= pay;
+        entry.upkeepOwed = owed - pay;
+        paid += pay;
+      }
     }
     return paid;
   }
@@ -235,45 +305,73 @@
      rest phase: it waits for the bars to settle, then bills the day once. */
   RC.clock.onTickRest(chargeUpkeep);
 
-  /* A save from the deed market keeps the home it lived in and loses the rest.
-     Nothing is paid for the lost deeds: each one is written to the log with
-     the value it had at the agency. */
+  /* Every deed becomes a row in owned. The deed the player lived in becomes
+     the residence. No house is removed, nothing is sold and nothing is paid
+     for: a deed was a house before this lift and is the same house after it.
+     The deed-market keys themselves are dropped once. */
   function migrate(s) {
     if (!s || !s.player) return s;
-    // The hook runs on every load. One lift is enough: the flag says the deed
-    // era is already gone, so a second load touches nothing.
-    if (s.deedEraCleared) return s;
-    var p = s.player;
+    var p = s.player, i, id, deed;
     var deeds = Array.isArray(s.deeds) ? s.deeds : [];
-    var homeDeed = null, i;
+    var homeId = null;
     for (i = 0; i < deeds.length; i++) {
-      if (deeds[i] && deeds[i].id != null && deeds[i].id === p.homeDeed) homeDeed = deeds[i];
+      deed = deeds[i];
+      if (deed && deed.id != null && deed.id === p.homeDeed) homeId = fromLegacyId(deed.propId);
     }
-    var owned = fromLegacyId(p.ownedProperty);
-    if (!owned && homeDeed) owned = fromLegacyId(homeDeed.propId);
-    if (!owned) owned = fromLegacyId(p.property) || PROPERTIES[0].id;
-    if (p.rentedDeed) {
-      var rented = propertyById(fromLegacyId(p.rentedDeed.propId));
-      note(s, "The lease on the " + (rented ? rented.name : "property") + " ended when the deed market closed.");
+    if (!homeId) homeId = fromLegacyId(p.ownedProperty) || fromLegacyId(p.property);
+
+    if (!Array.isArray(p.owned)) {
+      var seen = {}, rows = [], when = typeof s.migratedAt === "number" ? s.migratedAt : RC.env.now();
+      for (i = 0; i < deeds.length; i++) {
+        id = deeds[i] && fromLegacyId(deeds[i].propId);
+        if (!id || seen[id]) continue;
+        seen[id] = true;
+        rows.push({ propertyId: id, upgrades: [], upkeepOwed: 0, since: when });
+      }
+      if (!homeId) homeId = rows.length ? rows[0].propertyId : SHACK;
+      if (!seen[homeId]) {
+        seen[homeId] = true;
+        rows.push({ propertyId: homeId, upgrades: [], upkeepOwed: 0, since: when });
+      }
+      // The old single-home debt passes to the house the player lived in.
+      var owed = Math.max(0, p.upkeepOwed || 0);
+      if (owed > 0) {
+        for (i = 0; i < rows.length; i++) if (rows[i].propertyId === homeId) rows[i].upkeepOwed = owed;
+      }
+      p.owned = rows;
     }
-    for (i = 0; i < deeds.length; i++) {
-      var d = deeds[i];
-      if (!d || d === homeDeed) continue;
-      var row = propertyById(fromLegacyId(d.propId));
-      note(s, (row ? row.name : "A property") + " deed removed from your records. It was worth " +
-        money(row ? row.value : 0) + " at the agency. No compensation was paid.");
+
+    if (!s.deedEraCleared) {
+      if (p.rentedDeed) {
+        var rented = propertyById(fromLegacyId(p.rentedDeed.propId));
+        note(s, "The lease on the " + (rented ? rented.name : "property") + " ended when the deed market closed.");
+      }
+      if (deeds.length) note(s, "Every deed you held is now a house you own. Nothing was sold and nothing was lost.");
+      delete s.deeds;
+      delete s.deedSales;
+      delete s.deedRents;
+      delete s.propertyMarket;
+      delete s.propertyCatalog;
+      delete p.homeDeed;
+      delete p.rentedDeed;
+      delete p.rentAcc;
+      s.deedEraCleared = true;
     }
-    p.ownedProperty = owned;
-    p.property = owned;
-    delete s.deeds;
-    delete s.deedSales;
-    delete s.deedRents;
-    delete s.propertyMarket;
-    delete s.propertyCatalog;
-    delete p.homeDeed;
-    delete p.rentedDeed;
-    delete p.rentAcc;
-    s.deedEraCleared = true;
+
+    // A list that lost a row to a bad edit gets the free bed back, never an
+    // empty city. Every row is checked against the table.
+    if (!Array.isArray(p.owned) || !p.owned.length) {
+      p.owned = [{ propertyId: SHACK, upgrades: [], upkeepOwed: 0, since: RC.env.now() }];
+    }
+    for (i = 0; i < p.owned.length; i++) {
+      var entry = p.owned[i];
+      if (!entry || !propertyById(entry.propertyId)) { p.owned.splice(i, 1); i--; continue; }
+      if (!Array.isArray(entry.upgrades)) entry.upgrades = [];
+      if (typeof entry.upkeepOwed !== "number") entry.upkeepOwed = 0;
+      if (typeof entry.since !== "number") entry.since = RC.env.now();
+    }
+    if (!ownedRow(s, p.residence)) p.residence = homeId && ownedRow(s, homeId) ? homeId : p.owned[0].propertyId;
+    syncHome(s);
     return s;
   }
 
@@ -282,8 +380,12 @@
   RC.save.onMigrate(migrate);
 
   function netWorthValue(s) {
-    var row = propertyById(s.player.ownedProperty);
-    return row ? row.value : 0;
+    var rows = ownedRows(s), total = 0, row;
+    for (var i = 0; i < rows.length; i++) {
+      row = propertyById(rows[i] && rows[i].propertyId);
+      if (row && row.value) total += row.value;
+    }
+    return total;
   }
 
   /* clock.property() asks the registry for this table, so the ceiling and the
@@ -295,15 +397,27 @@
   RC.actions.register("buyProperty", function (s, body) {
     return buyProperty(s, body.property != null ? body.property : body.id);
   });
-  RC.actions.register("sellProperty", function (s) { return sellProperty(s); });
+  RC.actions.register("sellProperty", function (s, body) {
+    return sellProperty(s, body && body.property != null ? body.property : (body && body.id));
+  });
+  RC.actions.register("moveIn", function (s, body) {
+    return moveIn(s, body && (body.property != null ? body.property : body.id));
+  });
 
   RC.property = {
     PROPERTIES: PROPERTIES,
     OLD_IDS: OLD_IDS,
     propertyById: propertyById,
     fromLegacyId: fromLegacyId,
+    ownedRows: ownedRows,
+    ownedRow: ownedRow,
+    residenceId: residenceId,
+    residenceRow: residenceRow,
     ownedProperty: ownedProperty,
     home: home,
+    isResidence: isResidence,
+    addOwned: addOwned,
+    moveIn: moveIn,
     comfortOf: comfortOf,
     buyProperty: buyProperty,
     sellProperty: sellProperty,

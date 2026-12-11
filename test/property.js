@@ -86,33 +86,68 @@ const expect = (label, ok, extra) => results.push((ok ? "PASS " : "FAIL ") + lab
   expect("the registry serves each row's happy, all 44", happyWrong.length === 0,
     happyWrong.map((r) => r.id).slice(0, 3).join(", ") || "44 rows match");
   const ceilingWrong = rows().filter((r) =>
-    w.RC.clock.comfort({ player: { ownedProperty: r.id, upkeepOwed: 0 } }) !== r.happy);
+    w.RC.clock.comfort({ player: { owned: [{ propertyId: r.id, upkeepOwed: 0 }], residence: r.id } }) !== r.happy);
   expect("the happy ceiling is the row's happy for every id", ceilingWrong.length === 0,
     ceilingWrong.map((r) => r.id).slice(0, 3).join(", ") || "44 ids meet the clock");
 
-  // ---- buying and selling ------------------------------------------------
-  p().cash = 100000;
-  p().ownedProperty = "shack";
+  // ---- owning several houses ---------------------------------------------
+  const owned = () => p().owned;
+  const ownedIds = () => owned().map((e) => e.propertyId).join(",");
+  p().cash = 200000;
+  p().owned = [{ propertyId: "shack", upgrades: [], upkeepOwed: 0, since: 0 }];
+  p().residence = "shack";
   p().property = "shack";
+  p().ownedProperty = "shack";
   p().upkeepDay = w.RC.clock.dayKey(Date.now());
   let r = await act("buyProperty", { property: "trailer" });
-  expect("buyProperty reads body.property", !r.error && p().ownedProperty === "trailer",
-    r.error || p().ownedProperty);
-  expect("buying pays the agent's price", p().cash === 95000, "$" + p().cash);
+  expect("buying adds a row to owned", !r.error && ownedIds() === "shack,trailer", r.error || ownedIds());
+  expect("buying pays the agent's price", p().cash === 195000, "$" + p().cash);
+  expect("buying does not move you in", p().residence === "shack", p().residence);
   r = await act("buyProperty", { id: "apartment" });
-  expect("buyProperty reads body.id too", !r.error && p().ownedProperty === "apartment",
-    r.error || p().ownedProperty);
-  expect("the old home sells back at its value", p().cash === 95000 - 25000 + 3750, "$" + p().cash);
+  expect("a third house is a third row", !r.error && owned().length === 3, ownedIds());
+  r = await act("buyProperty", { id: "trailer" });
+  expect("buying the same house twice is refused", !!r.error, r.error);
+
+  r = await act("moveIn", { property: "apartment" });
+  expect("moveIn sets the residence", !r.error && p().residence === "apartment", r.error || p().residence);
+  expect("the happy bar follows the residence", w.RC.clock.comfort(st()) === 125, w.RC.clock.comfort(st()));
+  expect("moving in keeps every owned house", ownedIds() === "shack,trailer,apartment", ownedIds());
+
   const cashBeforeSale = p().cash;
-  r = await act("sellProperty");
-  expect("selling to the agent pays the row's value",
-    !r.error && r.result && r.result.value === 18750 && p().cash === cashBeforeSale + 18750,
-    r.error || ("$" + (r.result && r.result.value) + ", cash " + cashBeforeSale + " -> " + p().cash));
-  expect("selling sends you back to the Shack",
-    p().ownedProperty === "shack" && p().property === "shack", p().ownedProperty);
+  r = await act("sellProperty", { id: "trailer" });
+  expect("selling removes one row", !r.error && ownedIds() === "shack,apartment", r.error || ownedIds());
+  expect("selling pays the row's value", p().cash === cashBeforeSale + 3750, "$" + (p().cash - cashBeforeSale));
+  r = await act("sellProperty", { id: "apartment" });
+  expect("the house you live in cannot be sold",
+    !!r.error && /Move into another house/.test(r.error || r.message || ""),
+    r.error || r.message);
+
+  // ---- three houses, one home, two let -----------------------------------
+  p().owned = [
+    { propertyId: "shack", upgrades: [], upkeepOwed: 0, since: 0 },
+    { propertyId: "villa", upgrades: [], upkeepOwed: 0, since: 0 },
+    { propertyId: "apartment", upgrades: [], upkeepOwed: 0, since: 0 }
+  ];
+  p().residence = "shack";
+  p().cash = 0;
+  w.RC.rentals.rentToBot(st(), { propertyId: "villa", price: 9000, days: 10, tenantId: "bot_tenant_a" });
+  w.RC.rentals.rentToBot(st(), { propertyId: "apartment", price: 4000, days: 5, tenantId: "bot_tenant_b" });
+  expect("two of three houses can be let at once",
+    w.RC.rentals.contractsOf(st()).length === 2 && p().cash === 13000,
+    w.RC.rentals.contractsOf(st()).length + " leases, $" + p().cash);
+  expect("the lets leave the residence alone", p().residence === "shack" && owned().length === 3,
+    p().residence + ", " + ownedIds());
+  const rentHome = (() => { try { w.RC.rentals.rentToBot(st(), { propertyId: "shack", price: 100, days: 2 }); return null; } catch (e) { return e; } })();
+  expect("the house you live in cannot be let", !!rentHome && /live in/.test(rentHome.message),
+    rentHome && rentHome.message);
+  const notMine = (() => { try { w.RC.rentals.rentToBot(st(), { propertyId: "castle", price: 100, days: 2 }); return null; } catch (e) { return e; } })();
+  expect("a house you do not own cannot be let", !!notMine && /do not own/.test(notMine.message),
+    notMine && notMine.message);
+
+  p().cash = 200000;
   r = await act("buyProperty", { id: "semi" });
-  expect("the fourteen old ids still buy the Torn row", !r.error && p().ownedProperty === "semi_detached_house",
-    r.error || p().ownedProperty);
+  expect("the fourteen old ids still buy the Torn row", !r.error && !!prop().ownedRow(st(), "semi_detached_house"),
+    r.error || ownedIds());
 
   const oldIds = {
     street: "shack", trailer: "trailer", apartment: "apartment", semi: "semi_detached_house",
@@ -124,28 +159,33 @@ const expect = (label, ok, extra) => results.push((ok ? "PASS " : "FAIL ") + lab
   expect("all fourteen old ids name a Torn row", missed.length === 0,
     missed.join(", ") || "14 of 14 translated");
 
-  // ---- upkeep, once a day ------------------------------------------------
-  p().ownedProperty = "villa";
+  // ---- upkeep on every owned house, once a day ---------------------------
+  p().owned = [
+    { propertyId: "shack", upgrades: [], upkeepOwed: 0, since: 0 },
+    { propertyId: "villa", upgrades: [], upkeepOwed: 0, since: 0 },
+    { propertyId: "apartment", upgrades: [], upkeepOwed: 0, since: 0 }
+  ];
+  p().residence = "villa";
   p().property = "villa";
   p().cash = 100000;
-  p().upkeepOwed = 0;
   p().upkeepDay = w.RC.clock.dayKey(Date.now());
   const paidSameDay = prop().chargeUpkeep(st(), 0, Date.now());
   expect("a second charge on the same day is refused", paidSameDay === 0 && p().cash === 100000,
     "$" + p().cash);
   p().upkeepDay = 0;
   const paid = prop().chargeUpkeep(st(), 0, Date.now());
-  expect("one day at the villa charges the row's 350 upkeep", paid === 350 && p().cash === 99650,
+  expect("every owned house is billed once a day", paid === 375 && p().cash === 99625,
     "$" + paid + ", cash $" + p().cash);
   expect("a repeat call the same day charges nothing", prop().chargeUpkeep(st(), 0, Date.now()) === 0,
     "$" + p().cash);
 
   // Torn: the happy falls once unpaid fees pass a tenth of the cost.
-  p().upkeepOwed = 200000;
-  expect("unpaid upkeep cuts the happy by Torn's formula",
+  prop().ownedRows(st()).forEach((e) => { e.upkeepOwed = 0; });
+  prop().ownedRow(st(), "villa").upkeepOwed = 200000;
+  expect("unpaid upkeep on the residence cuts the happy by Torn's formula",
     prop().comfortOf(st()) === Math.round(400 - 400 * Math.min(1, (200000 - 125000) / 1250000 * 2.5)),
     prop().comfortOf(st()) + " of 400 happy");
-  p().upkeepOwed = 0;
+  prop().ownedRow(st(), "villa").upkeepOwed = 0;
   expect("a paid-up house gives its full happy", prop().comfortOf(st()) === 400, prop().comfortOf(st()));
 
   // ---- a save from the deed market ---------------------------------------
@@ -166,18 +206,20 @@ const expect = (label, ok, extra) => results.push((ok ? "PASS " : "FAIL ") + lab
     events: []
   };
   prop().migrate(saved);
-  expect("the home deed becomes the owned house", saved.player.ownedProperty === "semi_detached_house",
-    saved.player.ownedProperty);
+  const kept = saved.player.owned.map((e) => e.propertyId).sort().join(",");
+  expect("every deed becomes an owned house",
+    kept === "private_island,semi_detached_house,villa", kept);
+  expect("the home deed becomes the residence", saved.player.residence === "semi_detached_house",
+    saved.player.residence);
   expect("deeds and the deed market leave the save",
     saved.deeds === undefined && saved.deedSales === undefined && saved.deedRents === undefined &&
       saved.propertyMarket === undefined && saved.propertyCatalog === undefined &&
       saved.player.homeDeed === undefined,
     Object.keys(saved).join(", "));
-  const lost = saved.events.filter((e) => /No compensation was paid/.test(e.text));
-  expect("each extra deed is logged with its value, and none is paid for",
-    lost.length === 2 && /Private Island/.test(lost.map((e) => e.text).join(" ")) &&
-      /375,000,000/.test(lost.map((e) => e.text).join(" ")) && saved.player.cash === 5000,
-    lost.map((e) => e.text).join(" | "));
+  expect("no house is removed and none is paid for",
+    saved.player.owned.length === 3 && saved.player.cash === 5000 &&
+      saved.events.filter((e) => /removed|compensation/i.test(e.text)).length === 0,
+    saved.player.owned.length + " houses, cash $" + saved.player.cash);
 
   // ---- the load hook, and only once --------------------------------------
   const saveKey = w.RC.save.SAVE_KEY;
@@ -199,33 +241,36 @@ const expect = (label, ok, extra) => results.push((ok ? "PASS " : "FAIL ") + lab
   const loaded = w.RC.save.load();
   const topKeys = Object.keys(loaded);
   const playerKeys = Object.keys(loaded.player);
-  expect("a current save holding the old ids is lifted on load",
-    loaded.player.ownedProperty === "semi_detached_house" && loaded.deedEraCleared === true,
-    loaded.player.ownedProperty + ", cleared " + loaded.deedEraCleared);
+  const loadedIds = loaded.player.owned.map((e) => e.propertyId).sort().join(",");
+  expect("a save holding the old deed ids is lifted on load",
+    loadedIds === "private_island,semi_detached_house,villa" && loaded.player.residence === "semi_detached_house" &&
+      loaded.deedEraCleared === true,
+    loadedIds + ", home " + loaded.player.residence);
   expect("no deed key is left on the loaded save",
     ["deeds", "deedSales", "deedRents", "propertyMarket", "propertyCatalog"].every((k) => topKeys.indexOf(k) < 0) &&
       ["homeDeed", "rentedDeed", "rentAcc"].every((k) => playerKeys.indexOf(k) < 0),
     topKeys.join(", "));
-  const lifted = loaded.events.filter((e) => /No compensation was paid/.test(e.text));
-  expect("the spare deeds are logged with their value and nothing is paid",
-    lifted.length === 2 && /375,000,000/.test(lifted.map((e) => e.text).join(" ")) && loaded.player.cash === 7000,
-    lifted.map((e) => e.text).join(" | "));
+  const lostDeeds = loaded.events.filter((e) => /removed|compensation/i.test(e.text));
+  expect("no deed is logged as lost and nothing is paid",
+    lostDeeds.length === 0 && loaded.player.owned.length === 3 && loaded.player.cash === 7000,
+    lostDeeds.map((e) => e.text).join(" | ") || "three houses kept, cash $" + loaded.player.cash);
   const stored = JSON.parse(w.localStorage.getItem(saveKey));
   expect("the clean save is written back", stored.deedEraCleared === true && stored.deeds === undefined,
     Object.keys(stored).join(", "));
   const again = w.RC.save.load();
-  expect("a second load clears nothing new",
-    again.deedEraCleared === true && again.events.length === 2 &&
-      again.player.ownedProperty === "semi_detached_house",
-    again.events.length + " events, " + again.player.ownedProperty);
+  expect("a second load keeps the same three houses",
+    again.deedEraCleared === true && again.events.length === 1 && again.player.owned.length === 3 &&
+      again.player.residence === "semi_detached_house",
+    again.player.owned.length + " houses, " + again.events.length + " events");
 
   // ---- no deed is made ---------------------------------------------------
   const fresh = w.RC.save.newGame();
-  expect("a new game starts in the Shack with no deeds",
-    fresh.player.ownedProperty === "shack" && fresh.player.property === "shack" &&
+  expect("a new game owns the Shack and lives in it",
+    fresh.player.owned.length === 1 && fresh.player.owned[0].propertyId === "shack" &&
+      fresh.player.residence === "shack" &&
       fresh.deeds === undefined && fresh.deedSales === undefined && fresh.deedRents === undefined &&
       fresh.propertyMarket === undefined && fresh.propertyCatalog === undefined,
-    String(fresh.player.ownedProperty));
+    String(fresh.player.residence));
   p().cash = 100000;
   await act("buyProperty", { id: "trailer" });
   expect("buying a house makes no deed", st().deeds === undefined && p().homeDeed === undefined,

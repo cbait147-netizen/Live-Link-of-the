@@ -52,7 +52,12 @@
 
   function property(s) {
     var list = RC.registry.get("properties") || [];
-    var id = s.player.ownedProperty || s.player.property;
+    // The ceiling comes from the house the player lives in, not from the first
+    // house they own.
+    var api = RC.property;
+    var id = api && typeof api.residenceId === "function"
+      ? api.residenceId(s)
+      : (s.player.ownedProperty || s.player.property);
     for (var i = 0; i < list.length; i++) if (list[i].id === id) return list[i];
     return list[0] || { id: "street", happy: 100, energy: 0 };
   }

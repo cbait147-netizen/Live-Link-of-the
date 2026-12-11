@@ -79,11 +79,14 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   expect("course completes on time", p().courses.indexOf("bio1340") !== -1, JSON.stringify(p().courses));
 
   // Property: M15, Torn's rows, and the deed actions are gone.
-  r = await act("moveIn", { id: "street" });
-  expect("the deed actions are gone", !!r.error, r.error);
+  r = await act("buyDeed", { id: "semi" });
+  expect("the deed actions are gone", !!r.error, r.error || "buyDeed answered");
   p().cash = 200000;
   r = await act("buyProperty", { id: "semi_detached_house_fully" });
-  expect("buyProperty", !r.error && p().ownedProperty === "semi_detached_house_fully", r.error);
+  expect("buyProperty", !r.error && !!w.RC.property.ownedRow(st(), "semi_detached_house_fully"), r.error);
+  r = await act("moveIn", { id: "semi_detached_house_fully" });
+  expect("moveIn moves the player in", !r.error && p().residence === "semi_detached_house_fully",
+    r.error || p().residence);
 
   // Phase 1: Torn's clock. 5 energy every 15 minutes, 1 nerve every 5, and the
   // happy bar fills to the property figure instead of decaying.
@@ -220,18 +223,19 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   // Houses: M15, Torn's 44 rows, and the module charges upkeep once a day.
   expect("the estate agent lists forty-four homes", w.RC.property.PROPERTIES.length === 44,
     w.RC.property.PROPERTIES.length);
-  const homeBefore = { property: p().property, ownedProperty: p().ownedProperty };
+  const homeBefore = { owned: p().owned, residence: p().residence, property: p().property };
+  st().player.owned = [{ propertyId: "villa", upgrades: [], upkeepOwed: 0, since: 0 }];
+  st().player.residence = "villa";
   st().player.property = "villa";
-  st().player.ownedProperty = "villa";
   st().player.upkeepDay = 0;
-  st().player.upkeepOwed = 0;
   st().player.costAcc = 0;
   p().cash = 5000;
   const upBefore = p().cash;
   await act("refresh");
   expect("a day at the villa charges the row's 350 upkeep", p().cash === upBefore - 350,
     upBefore + " -> " + p().cash);
-  st().player.ownedProperty = homeBefore.ownedProperty;
+  st().player.owned = homeBefore.owned;
+  st().player.residence = homeBefore.residence;
   st().player.property = homeBefore.property;
 
   // Items
