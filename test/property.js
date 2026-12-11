@@ -179,6 +179,46 @@ const expect = (label, ok, extra) => results.push((ok ? "PASS " : "FAIL ") + lab
       /375,000,000/.test(lost.map((e) => e.text).join(" ")) && saved.player.cash === 5000,
     lost.map((e) => e.text).join(" | "));
 
+  // ---- the load hook, and only once --------------------------------------
+  const saveKey = w.RC.save.SAVE_KEY;
+  const era = {
+    saveVersion: w.RC.save.SAVE_VERSION,
+    player: { name: "Deed Era", cash: 7000, ownedProperty: "semi", property: "semi", homeDeed: "d1" },
+    deeds: [
+      { id: "d1", propId: "semi" },
+      { id: "d2", propId: "island" },
+      { id: "d3", propId: "villa" }
+    ],
+    deedSales: [{ id: "ds1" }],
+    deedRents: [{ id: "dr1" }],
+    propertyMarket: { semi: { p: 1 } },
+    propertyCatalog: [{ id: "semi" }],
+    events: []
+  };
+  w.localStorage.setItem(saveKey, JSON.stringify(era));
+  const loaded = w.RC.save.load();
+  const topKeys = Object.keys(loaded);
+  const playerKeys = Object.keys(loaded.player);
+  expect("a current save holding the old ids is lifted on load",
+    loaded.player.ownedProperty === "semi_detached_house" && loaded.deedEraCleared === true,
+    loaded.player.ownedProperty + ", cleared " + loaded.deedEraCleared);
+  expect("no deed key is left on the loaded save",
+    ["deeds", "deedSales", "deedRents", "propertyMarket", "propertyCatalog"].every((k) => topKeys.indexOf(k) < 0) &&
+      ["homeDeed", "rentedDeed", "rentAcc"].every((k) => playerKeys.indexOf(k) < 0),
+    topKeys.join(", "));
+  const lifted = loaded.events.filter((e) => /No compensation was paid/.test(e.text));
+  expect("the spare deeds are logged with their value and nothing is paid",
+    lifted.length === 2 && /375,000,000/.test(lifted.map((e) => e.text).join(" ")) && loaded.player.cash === 7000,
+    lifted.map((e) => e.text).join(" | "));
+  const stored = JSON.parse(w.localStorage.getItem(saveKey));
+  expect("the clean save is written back", stored.deedEraCleared === true && stored.deeds === undefined,
+    Object.keys(stored).join(", "));
+  const again = w.RC.save.load();
+  expect("a second load clears nothing new",
+    again.deedEraCleared === true && again.events.length === 2 &&
+      again.player.ownedProperty === "semi_detached_house",
+    again.events.length + " events, " + again.player.ownedProperty);
+
   // ---- no deed is made ---------------------------------------------------
   const fresh = w.RC.save.newGame();
   expect("a new game starts in the Shack with no deeds",

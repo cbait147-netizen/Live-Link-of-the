@@ -239,6 +239,9 @@
      the value it had at the agency. */
   function migrate(s) {
     if (!s || !s.player) return s;
+    // The hook runs on every load. One lift is enough: the flag says the deed
+    // era is already gone, so a second load touches nothing.
+    if (s.deedEraCleared) return s;
     var p = s.player;
     var deeds = Array.isArray(s.deeds) ? s.deeds : [];
     var homeDeed = null, i;
@@ -269,8 +272,13 @@
     delete p.homeDeed;
     delete p.rentedDeed;
     delete p.rentAcc;
+    s.deedEraCleared = true;
     return s;
   }
+
+  /* save.js loads before this module, so the hook is registered here, on the
+     save ladder's own list, and not inside save.js. */
+  RC.save.onMigrate(migrate);
 
   function netWorthValue(s) {
     var row = propertyById(s.player.ownedProperty);

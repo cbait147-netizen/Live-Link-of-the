@@ -38,6 +38,16 @@
   function onInit(fn) { initHooks.push(fn); return fn; }
   function onMigrate(fn) { migrateHooks.push(fn); return fn; }
 
+  /* The hooks lift a system out of an old save. They run inside the version
+     ladder and on every load, so a hook must guard itself: a save it has
+     already lifted is left alone. A hook returns the save it was given. */
+  function runMigrateHooks(s, from) {
+    for (var i = 0; i < migrateHooks.length; i++) {
+      try { migrateHooks[i](s, from); } catch (e) { if (global.console) console.error("migrate hook " + i + " failed", e); }
+    }
+    return s;
+  }
+
   /* ---------------------------------------------------------------- new game
      The base player is what every system expects to find: the four battle
      stats, the bars, the wallet and the empty containers. A system's own
@@ -147,9 +157,7 @@
       s.migratedAt = Date.now();
     }
 
-    for (var i = 0; i < migrateHooks.length; i++) {
-      try { migrateHooks[i](s, from); } catch (e) { if (global.console) console.error("migrate hook " + i + " failed", e); }
-    }
+    runMigrateHooks(s, from);
     return s;
   }
 
@@ -228,6 +236,12 @@
         save(s);
         if (fromOld) { try { global.localStorage.removeItem(SAVE_KEY_V2); } catch (e) {} }
       }
+      // The ladder above only runs for an old save. A hook that lifts a removed
+      // system has to run on a save that is already current, so every load runs
+      // the hooks once and writes the result back: the next load reads a save
+      // that is already clean, and the guard inside each hook does nothing.
+      runMigrateHooks(s, s.saveVersion || SAVE_VERSION);
+      save(s);
       if (stripRemoved(s)) save(s);
       return s;
     } catch (e) {
@@ -257,6 +271,7 @@
     SAVE_VERSION: SAVE_VERSION,
     onInit: onInit,
     onMigrate: onMigrate,
+    runMigrateHooks: runMigrateHooks,
     newGame: newGame,
     migrate: migrate,
     stripRemoved: stripRemoved,
