@@ -9,6 +9,12 @@
    Issue #42 pins the tape too: the market's draws come from the tape's start, so
    the same save on two wall-clock days only fills one book if it opens one tape.
 
+   The walk used to default to a full week, 1,209,600 steps in jsdom between the
+   two runs: about two minutes of silence before the first line of output, which
+   reads as a hang. Six hours of tape still fills around a hundred trades, which
+   is plenty to catch a wall-clock stamp, and the full week is still one flag
+   away.
+
    Usage: DESK_STEPS=604800 node test/desk-repro.js */
 const fs = require("fs");
 const path = require("path");
@@ -16,7 +22,7 @@ const { JSDOM, VirtualConsole } = require("jsdom");
 const root = path.join(__dirname, "..");
 const read = (f) => fs.readFileSync(path.join(root, f), "utf8");
 
-const STEPS = +(process.env.DESK_STEPS || 7 * 24 * 3600);
+const STEPS = +(process.env.DESK_STEPS || 6 * 3600);
 const SEED = +(process.env.SEED || 7);
 const RISK = +(process.env.RISK || 10);
 const DAY = 24 * 3600 * 1000;
@@ -115,7 +121,7 @@ async function book(clock) {
   const a = await book(1800000000000);
   const b = await book(1800000000000 + 37 * 3600 * 1000 + 17 * 60 * 1000);
 
-  ok("both runs walked the same week of tape", a.steps === b.steps && a.steps >= STEPS,
+  ok("both runs walked the same tape", a.steps === b.steps && a.steps >= STEPS,
     a.steps + " / " + b.steps + " steps");
   ok("and started their tapes on a day boundary", a.tapeFrom % DAY === 0 && b.tapeFrom % DAY === 0,
     new Date(a.tapeFrom).toISOString().slice(0, 10) + " / " + new Date(b.tapeFrom).toISOString().slice(0, 10));

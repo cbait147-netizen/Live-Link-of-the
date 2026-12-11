@@ -299,8 +299,13 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
     JSON.stringify(dest("xanax")));
   st().destStock.xanax.qty = 0;
   expect("an empty day sells nothing", dest("xanax").have === 0, JSON.stringify(dest("xanax")));
-  expect("and says the wait is until tomorrow", dest("xanax").nextMs > 60 * 60000,
-    dest("xanax").nextMs + "ms");
+  // The table turns at midnight, so the wait is however long is left of today.
+  // The old floor of an hour failed whenever the suite ran in the last hour of
+  // the day, which sits inside midnight's own window and is not a bug.
+  const untilMidnight = 24 * 3600000 - (Date.now() % (24 * 3600000));
+  expect("and says the wait is until tomorrow",
+    dest("xanax").nextMs > 0 && Math.abs(dest("xanax").nextMs - untilMidnight) < 5 * 60000,
+    dest("xanax").nextMs + "ms, midnight in " + untilMidnight + "ms");
   st().destStock.xanax.at -= 24 * 3600000;
   expect("the next day restocks the table", dest("xanax").have === 100,
     JSON.stringify(dest("xanax")));

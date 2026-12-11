@@ -124,7 +124,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   };
 
   const stateOf = () => {
-    try { return JSON.parse(w.localStorage.getItem("riftcity.save.v2")); } catch (e) { return null; }
+    try { return JSON.parse(w.localStorage.getItem("riftcity.save.v3")); } catch (e) { return null; }
   };
 
   const s0 = stateOf();
@@ -231,18 +231,25 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const s5 = stateOf();
   check("can take a job", s5 && !!s5.player.job, s5 && s5.player.job ? s5.player.job.id : "none");
 
-  // 5. The page loads the shim from its head, before there is a body to watch.
-  //    Booted that way the shim has to survive the wait: an observer registered
-  //    on a null body throws, and every block after it in the file never runs -
-  //    which is how the red held-cash badge and the ward went missing on the
-  //    live site while every test here still passed.
+  // 5. The page loads every script from its head, before there is a body to
+  //    watch. Booted that way the shim has to survive the wait: an observer
+  //    registered on a null body throws, and every block after it in the file
+  //    never runs - which is how the red held-cash badge and the ward went
+  //    missing on the live site while every test here still passed.
+  //    shim.js now reads RC at load time, so it is no longer the only script in
+  //    the head: the walk below runs index.html's own list, in its own order.
   {
     const early = [];
     const earlyVc = new VirtualConsole();
     earlyVc.on("jsdomError", (e) => early.push(String((e && e.message) || e)));
-    const shimSource = fs.readFileSync(path.join(root, "shim.js"), "utf8");
+    const headScripts = require("./load").scripts().map((file) => {
+      let at = path.join(root, file);
+      if (file === "figure.js" && !fs.existsSync(at)) at = path.join(root, "src", "figure.js");
+      const src = fs.readFileSync(at, "utf8").replace(/<\/script/gi, "<\\/script");
+      return "<script>" + src + "<\/script>";
+    }).join("\n");
     const head = new JSDOM(
-      `<!doctype html><html><head><script>${shimSource}<\/script></head><body><div id="root"></div></body></html>`,
+      `<!doctype html><html><head>${headScripts}</head><body><div id="root"></div></body></html>`,
       { url: "http://localhost:3000/", runScripts: "dangerously", pretendToBeVisual: true, virtualConsole: earlyVc }
     );
     await wait(600);
@@ -252,24 +259,27 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     head.window.close();
   }
 
-  // 4c. the crime list trades bigger money for worse odds, and no two jobs
-  //     offer the same chance of getting away with it.
+  // 4c. Crimes 2.0 draws its odds from one base rate and the player's crime
+  //     skill, and the page no longer prints the figure at all: the shim hides
+  //     the app's own "55% success" span and leaves payout, experience and jail
+  //     risk on the row. The hidden figures still have to be the engine's own.
   {
     await go("Crimes");
     await wait(250);
-    const rows = Array.from(w.document.querySelectorAll(".row"));
-    const odds = rows.map((row) => {
-      const span = Array.from(row.querySelectorAll("span")).find((t) => /% success/.test(t.textContent));
-      return span ? parseInt(span.textContent, 10) : null;
-    }).filter((n) => typeof n === "number");
-    check("every crime has its own odds, easiest first",
-      odds.length === 10 && odds[0] > odds[9] && odds.every((n, i) => i === 0 || n <= odds[i - 1]),
-      odds.join(", "));
-    const engine = Object.keys(w.__rift.crimeOdds()).map((id) => w.__rift.crimeOdds()[id].chance);
-    check("the crime list quotes the odds the engine rolls",
-      JSON.stringify(engine) === JSON.stringify(odds), engine.join(", "));
-    check("and the hard jobs pay far more than they used to",
-      rows.length === 10 && /176,000/.test(rows[9].textContent), rows.length ? rows[9].textContent.slice(0, 80) : "no rows");
+    const odds = Object.keys(w.__rift.crimeOdds());
+    const spans = Array.from(w.document.querySelectorAll(".row-meta > span"))
+      .filter((s) => /^\d+(?:[.,]\d+)?% success$/.test(s.textContent.trim()));
+    check("the crime page stops printing the success figure",
+      spans.length >= odds.length && spans.every((s) => s.style.display === "none"),
+      spans.length + " figures, " + spans.filter((s) => s.style.display !== "none").length + " still shown");
+    const engine = odds.map((id) => w.__rift.crimeOdds()[id].chance);
+    const shown = spans.map((s) => parseInt(s.textContent, 10));
+    check("every figure it hides is the odds the engine rolls",
+      engine.length === 13 && shown.every((n) => engine.indexOf(n) >= 0),
+      engine.join(", "));
+    check("and the page lists the thirteen released crimes",
+      odds.length === 13 && w.RC.crimes.CRIMES.length === 13,
+      odds.length + " odds, " + w.RC.crimes.CRIMES.length + " crimes");
   }
 
   // 5a. the jail screen is a bare list: a name, the clock under it, and the two
@@ -321,8 +331,9 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   //     four counters exist on every player and only ever go up.
   {
     const rift = w.__rift;
-    check("the four skills are declared",
-      (rift.skills.list || []).map((k) => k.id).join(",") === "revive,spy,bust,craft",
+    // M13 added the crime skill, so the quiet counters are five, not four.
+    check("the five skills are declared",
+      (rift.skills.list || []).map((k) => k.id).join(",") === "revive,crime,spy,bust,craft",
       (rift.skills.list || []).map((k) => k.id).join(","));
     const before = rift.skills.all();
     // Bust may already be above nothing: the run above commits a crime, and a

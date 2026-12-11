@@ -57,7 +57,9 @@ async function boot(seed) {
   // different books. Frozen, the same seed walks the same tape to the dollar.
   let clock = 1800000000000;
   w.Date.now = () => clock;
-  w.eval(read("shim.js"));
+  // The page now boots as index.html lists it: shim.js first, then every rift
+  // module, because the shim reads RC at load time. test/load reads that list.
+  require(path.join(root, "test", "load"))(w);
   w.eval(read("assets/index-CIV6y_VA.js"));
   await new Promise((r) => setTimeout(r, 300));
   const doc = w.document;

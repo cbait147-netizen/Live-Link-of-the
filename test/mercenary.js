@@ -368,8 +368,10 @@ const merc = () => w.__rift.mercenary;
   // Issue #30: the red tier was raised to 70 so a full set clears the best
   // ordinary armour (the single Exo-Frame at 60) by 16.7%. The cut it is worth
   // is still capped at 60%.
+  // Each commissioned piece carries its own 0.00-5.00 roll (QUALITY_ROLL), so a
+  // full suit reads 70 plus up to 5 percent, never below the tier.
   ok("a full red suit is the whole tier: 70 armour, 60% off every hit",
-    Math.abs(suit - 70) < 0.2 && w.__rift.fight.armour() === 60,
+    suit >= 70 && suit <= 73.6 && w.__rift.fight.armour() === 60,
     suit + " armour, " + w.__rift.fight.armour() + "% cut");
   ok("armour no longer adds a percentage to the trained stats",
     merc().bonus().defense === 0 && merc().bonus().dexterity === 0,
@@ -380,7 +382,7 @@ const merc = () => w.__rift.mercenary;
   // suit is the case that used to throw and leave the page with only its header.
   click($$("#rift-armory-page [data-tab]").find((b) => b.textContent.trim() === "Armory"));
   await wait(150);
-  ok("the page still paints with a suit on", /Equipped: 70 armour rating/.test(page()) &&
+  ok("the page still paints with a suit on", /Equipped: 7[0-3](\.\d+)? armour rating/.test(page()) &&
     $$("#rift-armory-page .rift-card").length === 5, page().slice(0, 120));
 
   // one ring per slot: a second helmet takes the first one off

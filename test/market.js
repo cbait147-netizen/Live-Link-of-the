@@ -90,15 +90,20 @@ const mult = (id) => {
   ok("the screen is called Marketplace", /Marketplace/.test(w.document.body.textContent), w.document.body.textContent.slice(0, 60));
   ok("no sell-to-shops section in the market",
     !tabs.some((t) => /sell/i.test(t)) && !/Sell to shops/.test(w.document.body.textContent), tabs.join(", "));
-  // ---- the Shops tab is a directory of six counters, not a wall of stock
+  // ---- the Shops tab is a directory of every counter in the city, not a wall
+  //      of stock. The list is read from the same catalog the server builds, so
+  //      a counter added or renamed there cannot quietly drop off the tab.
   const shopsTab = Array.from(w.document.querySelectorAll("button")).find((b) => /^shops$/i.test(b.textContent.trim()));
   if (shopsTab) shopsTab.dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
   await wait(250);
   const cardTexts = () => Array.from(w.document.querySelectorAll(".shop-card")).map((c) => c.textContent);
-  const counterNames = ["Weapon Shop", "Armor Shop", "Drugs", "Boosters", "Medical", "Temp Shop"];
-  ok("the shops tab lists the six counters as boxes",
-    counterNames.every((n) => cardTexts().some((t) => t.indexOf(n) === 0)),
-    cardTexts().join(" | ").slice(0, 160));
+  // Weapon Shop and Armor Shop are the two lane counters; the catalog holds the
+  // fourteen named district shops, so the tab carries all sixteen boxes.
+  const catalog = w.RC.shops.SHOPS.map((s) => s.name);
+  ok("the shops tab lists every counter in the city as a box",
+    cardTexts().length === catalog.length + 2 &&
+      ["Weapon Shop", "Armor Shop"].concat(catalog).every((n) => cardTexts().some((t) => t.indexOf(n) === 0)),
+    cardTexts().length + " boxes of " + (catalog.length + 2) + ": " + cardTexts().join(" | ").slice(0, 200));
   ok("the old city shop shelves are gone from the tab",
     !/Bits 'n' Bobs|Buy 1|Buy 5/.test(w.document.body.textContent));
   const openCounter = (name) => {
@@ -392,19 +397,38 @@ const mult = (id) => {
   openCounter("Medical");
   await wait(220);
   ok("medical is one page with no tabs", laneTabs().length === 0, laneTabs().join(","));
+  // The counter's boxes carry the name and the lane tag; the item's own window
+  // is where the description is printed, so the promise is read there.
+  const medCard = Array.from(w.document.querySelectorAll(".shop-card")).find((c) => /Small First Aid Kit/.test(c.textContent));
+  if (medCard) medCard.dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
+  await wait(250);
   ok("medical covers hospital time and life points",
-    /hospital time/i.test(w.document.body.textContent) && /life points/i.test(w.document.body.textContent));
+    /hospital time/i.test(modalText()) && /life/i.test(modalText()), modalText().slice(0, 160));
+  if (w.document.querySelector(".modal-scrim")) {
+    const close = Array.from(w.document.querySelectorAll(".modal button")).find((b) => /close/i.test(b.textContent));
+    if (close) { close.dispatchEvent(new w.MouseEvent("click", { bubbles: true })); await wait(150); }
+  }
 
   ok("the medical counter stocks the four medical items",
     ["Small First Aid Kit", "First Aid Kit", "Morphine", "Blood Bag"]
       .every((n) => cardTexts().some((t) => t.indexOf(n) >= 0)),
     cardTexts().join(" | ").slice(0, 160));
+  // Every counter in the catalog opens from its own box. There is no empty
+  // counter any more, so the old "no stock yet" step had nothing to stand on;
+  // this walks the whole directory instead and leaves none of it unchecked.
   backToShops();
-  await wait(180);
-  openCounter("Boosters");
-  await wait(220);
-  ok("an empty counter still says so", /no stock yet/i.test(w.document.body.textContent) &&
-    /Items will be added later/i.test(w.document.body.textContent));
+  await wait(250);
+  let openedCounters = 0;
+  for (const name of catalog) {
+    openCounter(name);
+    await wait(200);
+    const onCounter = !/Fourteen named counters across the districts/.test(w.document.body.textContent);
+    if (onCounter) openedCounters++;
+    backToShops();
+    await wait(180);
+  }
+  ok("every counter in the city opens from its box",
+    openedCounters === catalog.length, openedCounters + "/" + catalog.length + " opened");
 
   // ---- the shelf the counter enforces is still the shelf the shim keeps
   st().shopStock["Drugs"].beer = 0;
@@ -499,7 +523,7 @@ const mult = (id) => {
     cheap.error || flip.error || `margin ${margin} on ${Math.round(base * 0.4)} paid`);
 
   // ---- persistence and drift
-  const saved = JSON.parse(w.localStorage.getItem("riftcity.save.v2"));
+  const saved = JSON.parse(w.localStorage.getItem("riftcity.save.v3"));
   ok("market state is saved", !!saved.market && typeof saved.market.beer === "object" && saved.market.beer.p > 0);
   w.__rift.reload();
   ok("prices survive a reload", Math.abs(mult("beer") - saved.prices.beer) < 0.001, "x" + mult("beer").toFixed(3));
