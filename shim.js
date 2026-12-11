@@ -6970,6 +6970,30 @@
     // sells for cash, the shares at the tape, the bank and its deposits at
     // their full maturity payout, less what is still owed.
     netWorth: function () { return netWorth(state); },
+    // The estate agent's rows come from property.js, so the price the page
+    // prints is the price the action charges: one table, one number.
+    properties: function () {
+      var list = (window.RC && window.RC.property && window.RC.property.PROPERTIES) || [];
+      var icon = {
+        Shack: "\ud83d\uded6", Trailer: "\ud83d\ude90", Apartment: "\ud83c\udfe2",
+        "Semi-Detached House": "\ud83c\udfe1", "Detached House": "\ud83c\udfe0",
+        "Beach House": "\ud83c\udfd6", Chalet: "\ud83c\udfd4", Villa: "\ud83c\udfdb",
+        Penthouse: "\ud83c\udf03", Mansion: "\ud83c\udfd8", Ranch: "\ud83e\udd20",
+        Palace: "\ud83c\udfef", Castle: "\ud83c\udff0", "Private Island": "\ud83c\udfdd"
+      };
+      return list.map(function (r) {
+        return {
+          id: r.id,
+          name: r.name,
+          buy: r.cost,
+          happy: r.happy,
+          icon: (r.id === "shack" ? icon.Shack : icon[r.name]) || "\ud83c\udfe0",
+          blurb: r.upkeep
+            ? "Upkeep $" + r.upkeep + " a day. " + r.tier + "."
+            : "The city's free bed. " + r.tier + "."
+        };
+      });
+    },
     // Issue #46: the Job Centre prints the wage the engine really pays, and the
     // row knows when the next shift is due.
     jobPay: function () {

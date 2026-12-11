@@ -168,13 +168,26 @@
 
   function propertyById(id) { return BY_ID[id] || null; }
 
-  /* The short old ids win over the Standard rows that share their name: the
-     city's "trailer" was the upgraded trailer, and its number was the upgraded
-     number. A current id is only read as itself when it is not an old name. */
+  /* A save from the deed market names a house by an old id, and the old game
+     gave that name the upgraded house's numbers. Only the lift reads a name
+     this way.
+
+     The short old ids win over the Standard rows that share their name: the
+     city's "trailer" was the upgraded trailer. */
   function fromLegacyId(id) {
     if (id == null) return null;
     if (Object.prototype.hasOwnProperty.call(OLD_IDS, id)) return OLD_IDS[id];
     return propertyById(id) ? id : null;
+  }
+
+  /* The estate agent's rows carry their own id, and so does every row bought
+     from them. A live action reads a row that exists as itself, so the price
+     the page prints is the price the action charges; only a name the table no
+     longer has is read as an old one. */
+  function resolveId(id) {
+    if (id == null) return null;
+    if (propertyById(id)) return id;
+    return OLD_IDS[id] || null;
   }
 
   var SHACK = PROPERTIES[0].id;
@@ -189,13 +202,30 @@
   }
 
   function ownedRow(s, id) {
-    var want = fromLegacyId(id), rows = ownedRows(s), i;
+    var want = resolveId(id), rows = ownedRows(s), i;
     if (!want) return null;
     for (i = 0; i < rows.length; i++) if (rows[i] && rows[i].propertyId === want) return rows[i];
     return null;
   }
 
+  /* The house a tenant lives in under a lease that is still running. The lease
+     is read from RC.rentals at call time, so this file loads before that one
+     and still sees it. */
+  function leasedHome(s) {
+    var rent = RC.rentals;
+    if (!rent || typeof rent.tenantContract !== "function") return null;
+    if (!s || !s.player) return null;
+    var c = rent.tenantContract(s, s.player.id);
+    if (!c) return null;
+    if (typeof c.endsAt === "number" && RC.env.now() >= c.endsAt) return null;
+    return propertyById(c.propertyId) ? c : null;
+  }
+
+  /* While a lease runs, the rented house is the residence: the bar is its
+     happy, not the happy of a house the player owns but does not sleep in. */
   function residenceId(s) {
+    var leased = leasedHome(s);
+    if (leased) return leased.propertyId;
     var row = ownedRow(s, s.player.residence);
     if (row) return row.propertyId;
     var rows = ownedRows(s);
@@ -222,7 +252,7 @@
     return id;
   }
 
-  function isResidence(s, id) { return residenceId(s) === fromLegacyId(id); }
+  function isResidence(s, id) { return residenceId(s) === resolveId(id); }
 
   function money(n) { return "$" + Math.round(n || 0).toLocaleString("en-US"); }
 
@@ -239,6 +269,11 @@
   /* Torn: unpaid fees cut the happy once they pass a tenth of the house's
      original cost, by 2.5% of the cost for every further 1% owed. */
   function comfortOf(s) {
+    // A tenant's bar is the leased house's happy, cut by the lease's own
+    // arrears. rentals.happyOf owns that figure; this is the one reader.
+    if (leasedHome(s) && RC.rentals && typeof RC.rentals.happyOf === "function") {
+      return Math.max(0, RC.rentals.happyOf(s));
+    }
     var p = residenceRow(s);
     var entry = ownedRow(s, p.id);
     var happy = happyOf(entry, p);
@@ -252,7 +287,7 @@
   /* Buying adds a row. It never sells or replaces another house, and it does
      not move the player in: the residence changes only by asking. */
   function buyProperty(s, id) {
-    var row = propertyById(fromLegacyId(id));
+    var row = propertyById(resolveId(id));
     if (!row) throw new util.Fail("There is no such property.");
     if (!row.cost) throw new util.Fail("The Shack is the city's free bed. There is nothing to buy.");
     if (ownedRow(s, row.id)) throw new util.Fail("You already own that house.");
@@ -268,7 +303,7 @@
   /* Selling removes one row. The house the player lives in cannot go: they
      have to move first. */
   function sellProperty(s, id) {
-    var want = id != null ? fromLegacyId(id) : residenceId(s);
+    var want = id != null ? resolveId(id) : residenceId(s);
     var row = propertyById(want);
     if (!row) throw new util.Fail("There is no such property.");
     if (!row.value) throw new util.Fail("The estate agent will not buy the Shack.");
@@ -276,6 +311,11 @@
     if (!entry) throw new util.Fail("You do not own that house.");
     if (entry.propertyId === residenceId(s)) {
       throw new util.Fail("Move into another house before selling the one you live in.");
+    }
+    // A house with a tenant in it stays: the lease has to end first, the same
+    // rule that stops the owner moving into a house they have let.
+    if (RC.rentals && typeof RC.rentals.letContract === "function" && RC.rentals.letContract(s, entry.propertyId)) {
+      throw new util.Fail("A tenant is living there. The lease has to run out before you sell it.");
     }
     var owed = Math.max(0, entry.upkeepOwed || 0);
     var paid = Math.max(0, row.value - owed);
@@ -453,8 +493,10 @@
     OLD_IDS: OLD_IDS,
     propertyById: propertyById,
     fromLegacyId: fromLegacyId,
+    resolveId: resolveId,
     ownedRows: ownedRows,
     ownedRow: ownedRow,
+    leasedHome: leasedHome,
     residenceId: residenceId,
     residenceRow: residenceRow,
     ownedProperty: ownedProperty,

@@ -100,8 +100,8 @@ const expect = (label, ok, extra) => results.push((ok ? "PASS " : "FAIL ") + lab
   p().ownedProperty = "shack";
   p().upkeepDay = w.RC.clock.dayKey(Date.now());
   let r = await act("buyProperty", { property: "trailer" });
-  expect("buying adds a row to owned", !r.error && ownedIds() === "shack,trailer_fully", r.error || ownedIds());
-  expect("buying pays the agent's price", p().cash === 192500, "$" + p().cash);
+  expect("buying adds a row to owned", !r.error && ownedIds() === "shack,trailer", r.error || ownedIds());
+  expect("buying pays the agent's price", p().cash === 195000, "$" + p().cash);
   expect("buying does not move you in", p().residence === "shack", p().residence);
   r = await act("buyProperty", { id: "apartment" });
   expect("a third house is a third row", !r.error && owned().length === 3, ownedIds());
@@ -109,14 +109,14 @@ const expect = (label, ok, extra) => results.push((ok ? "PASS " : "FAIL ") + lab
   expect("buying the same house twice is refused", !!r.error, r.error);
 
   r = await act("moveIn", { property: "apartment" });
-  expect("moveIn sets the residence", !r.error && p().residence === "apartment_fully", r.error || p().residence);
-  expect("the happy bar follows the residence", w.RC.clock.comfort(st()) === 188, w.RC.clock.comfort(st()));
-  expect("moving in keeps every owned house", ownedIds() === "shack,trailer_fully,apartment_fully", ownedIds());
+  expect("moveIn sets the residence", !r.error && p().residence === "apartment", r.error || p().residence);
+  expect("the happy bar follows the residence", w.RC.clock.comfort(st()) === 125, w.RC.clock.comfort(st()));
+  expect("moving in keeps every owned house", ownedIds() === "shack,trailer,apartment", ownedIds());
 
   const cashBeforeSale = p().cash;
   r = await act("sellProperty", { id: "trailer" });
-  expect("selling removes one row", !r.error && ownedIds() === "shack,apartment_fully", r.error || ownedIds());
-  expect("selling pays the row's value", p().cash === cashBeforeSale + 5625, "$" + (p().cash - cashBeforeSale));
+  expect("selling removes one row", !r.error && ownedIds() === "shack,apartment", r.error || ownedIds());
+  expect("selling pays the row's value", p().cash === cashBeforeSale + 3750, "$" + (p().cash - cashBeforeSale));
   r = await act("sellProperty", { id: "apartment" });
   expect("the house you live in cannot be sold",
     !!r.error && /Move into another house/.test(r.error || r.message || ""),
@@ -140,6 +140,9 @@ const expect = (label, ok, extra) => results.push((ok ? "PASS " : "FAIL ") + lab
   const rentHome = (() => { try { w.RC.rentals.rentToBot(st(), { propertyId: "shack", price: 100, days: 2 }); return null; } catch (e) { return e; } })();
   expect("the house you live in cannot be let", !!rentHome && /live in/.test(rentHome.message),
     rentHome && rentHome.message);
+  const sellLet = (() => { try { prop().sellProperty(st(), "villa_fully"); return null; } catch (e) { return e; } })();
+  expect("a house with a tenant cannot be sold",
+    !!sellLet && /tenant/i.test(sellLet.message), sellLet && sellLet.message);
   const notMine = (() => { try { w.RC.rentals.rentToBot(st(), { propertyId: "castle", price: 100, days: 2 }); return null; } catch (e) { return e; } })();
   expect("a house you do not own cannot be let", !!notMine && /do not own/.test(notMine.message),
     notMine && notMine.message);
@@ -293,6 +296,76 @@ const expect = (label, ok, extra) => results.push((ok ? "PASS " : "FAIL ") + lab
   await act("buyProperty", { id: "trailer" });
   expect("buying a house makes no deed", st().deeds === undefined && p().homeDeed === undefined,
     "no deeds on the save");
+
+  // ---- the estate page ---------------------------------------------------
+  p().owned = [
+    { propertyId: "shack", upgrades: [], upkeepOwed: 0, since: 0 },
+    { propertyId: "villa_fully", upgrades: [], upkeepOwed: 0, since: 0 }
+  ];
+  p().residence = "shack";
+  p().property = "shack";
+  p().ownedProperty = "shack";
+  const bridgeRows = (w.__rift.properties && w.__rift.properties()) || [];
+  const bridgeWrong = rows().filter((r) => {
+    const b = bridgeRows.filter((x) => x.id === r.id)[0];
+    return !b || b.buy !== r.cost || b.happy !== r.happy;
+  });
+  expect("the page's rows carry the engine's cost and happy, all 44",
+    bridgeRows.length === 44 && bridgeWrong.length === 0,
+    bridgeWrong.map((r) => r.id).slice(0, 3).join(", ") || "44 rows match the table");
+
+  // A page booted on a save that already holds two houses: one owned house is
+  // the home, the other offers Move in, and every price is the table's.
+  const page = new JSDOM(`<!doctype html><html><body><div id="root"></div></body></html>`, {
+    url: "http://localhost:3000/", runScripts: "outside-only", pretendToBeVisual: true, virtualConsole: vc
+  });
+  const w2 = page.window;
+  w2.Response = w2.Response || Response;
+  w2.fetch = () => Promise.reject(new Error("off"));
+  w2.scrollTo = () => {};
+  w2.matchMedia = w2.matchMedia || (() => ({ matches: false, addListener() {}, removeListener() {} }));
+  const carried = w.RC.save.newGame();
+  carried.player.name = "Estate Save";
+  carried.player.cash = 200000;
+  carried.player.owned = [
+    { propertyId: "shack", upgrades: [], upkeepOwed: 0, since: 0 },
+    { propertyId: "villa_fully", upgrades: [], upkeepOwed: 0, since: 0 }
+  ];
+  carried.player.residence = "shack";
+  carried.player.property = "shack";
+  carried.player.ownedProperty = "shack";
+  w2.localStorage.setItem(saveKey, JSON.stringify(carried));
+  require("./load")(w2);
+  w2.eval(fs.readFileSync(path.join(root, "assets/index-CIV6y_VA.js"), "utf8"));
+  await wait(500);
+  const nav2 = Array.from(w2.document.querySelectorAll(".sb-nav .nav-item"))
+    .find((b) => b.textContent.trim() === "Properties");
+  if (nav2) { nav2.dispatchEvent(new w2.MouseEvent("click", { bubbles: true })); await wait(300); }
+  const rows2 = Array.from(w2.document.querySelectorAll(".row"));
+  const row2 = (name, extra) => rows2.filter((r) => {
+    const t = r.querySelector(".row-title");
+    return !!t && t.textContent.indexOf(name) >= 0 && (!extra || extra.test(r.textContent || ""));
+  })[0];
+  const trailer2 = row2("Trailer", /Standard Houses/);
+  const trailerShown = trailer2 ? (trailer2.textContent.match(/Buy ([$][\d,.]+m?)/) || [])[1] : null;
+  expect("the estate page prints the trailer's own 5,000",
+    trailerShown === "$5,000", trailer2 ? trailer2.textContent.slice(0, 100) : "no row");
+  const villa2 = row2("Villa", /Owned/);
+  expect("an owned house reads Owned and offers Move in",
+    !!villa2 && /Owned/.test(villa2.textContent) && /Move in/.test(villa2.textContent) &&
+      !/Buy/.test(villa2.textContent),
+    villa2 ? villa2.textContent.slice(0, 120) : "no row");
+  const shack2 = row2("Shack", /Owned/);
+  expect("the house you live in offers no Move in",
+    !!shack2 && /Owned/.test(shack2.textContent) && !/Move in/.test(shack2.textContent) &&
+      !/Buy/.test(shack2.textContent),
+    shack2 ? shack2.textContent.slice(0, 120) : "no row");
+  const moveBtn = villa2 ? Array.from(villa2.querySelectorAll("button"))
+    .find((b) => b.textContent.trim() === "Move in") : null;
+  if (moveBtn) { moveBtn.dispatchEvent(new w2.MouseEvent("click", { bubbles: true })); await wait(500); }
+  expect("Move in on an owned house changes the residence",
+    w2.__rift.state.player.residence === "villa_fully",
+    String(w2.__rift.state.player.residence));
 
   expect("no render errors", errors.length === 0, errors[0]);
   console.log(results.join("\n"));

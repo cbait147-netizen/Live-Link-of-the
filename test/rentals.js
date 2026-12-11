@@ -50,7 +50,7 @@ function refuses(fn) {
   // ---- the rent, paid once, up front -------------------------------------
   const t = save().newGame();
   t.player.cash = 200000;
-  const c = rentals().rentFromBot(t, { propertyId: "villa", price: 50000, days: 10, upgrades: ["garage", "vault"] });
+  const c = rentals().rentFromBot(t, { propertyId: "villa_fully", price: 50000, days: 10, upgrades: ["garage", "vault"] });
   expect("the tenant pays the whole price at once", t.player.cash === 150000, "$" + t.player.cash);
   expect("the bot landlord is an id like any player's",
     c.landlordId === rentals().BOT_LANDLORD && c.tenantId === t.player.id,
@@ -84,8 +84,8 @@ function refuses(fn) {
     ((new Date(hundred.endsAt) - hundred.startAt) / day).toFixed(2) + " days");
 
   const ends = new Date(c.endsAt);
-  expect("every lease ends at 03:30", ends.getHours() === 3 && ends.getMinutes() === 30,
-    ends.getHours() + ":" + ends.getMinutes());
+  expect("every lease ends at 03:30, game time", ends.getUTCHours() === 3 && ends.getUTCMinutes() === 30,
+    ends.getUTCHours() + ":" + ends.getUTCMinutes());
   expect("the end is after the days that were paid for", c.endsAt >= c.startAt + 10 * day,
     ((c.endsAt - c.startAt) / day).toFixed(2) + " days");
 
@@ -106,6 +106,18 @@ function refuses(fn) {
     rentals().happyOf(t) + " of 800");
   t.rental.arrears[c.id] = 5000000;
   expect("the cut never goes below zero happy", rentals().happyOf(t) === 0, rentals().happyOf(t));
+
+  // ---- the leased house is the tenant's home ------------------------------
+  t.rental.arrears[c.id] = 0;
+  expect("the leased house becomes the tenant's residence",
+    w.RC.property.residenceId(t) === "villa_fully", w.RC.property.residenceId(t));
+  expect("the tenant's bar is the leased house's happy, not the owned shack's",
+    w.RC.clock.comfort(t) === 800, w.RC.clock.comfort(t));
+  t.rental.arrears[c.id] = 400000;
+  expect("the clock reads the lease's own happy cut",
+    w.RC.clock.comfort(t) === rentals().happyOf(t) && w.RC.clock.comfort(t) < 800,
+    w.RC.clock.comfort(t) + " = " + rentals().happyOf(t));
+  t.rental.arrears[c.id] = 0;
 
   // ---- the day's upkeep, never a daily rent ------------------------------
   t.player.cash = 100000;
@@ -146,7 +158,7 @@ function refuses(fn) {
   v.player.property = "shack";
   v.player.ownedProperty = "shack";
   v.player.cash = 0;
-  const letOut = rentals().rentToBot(v, { propertyId: "villa", price: 30000, days: 30 });
+  const letOut = rentals().rentToBot(v, { propertyId: "villa_fully", price: 30000, days: 30 });
   expect("the player can let a second house to a bot",
     letOut.landlordId === v.player.id && letOut.tenantId === rentals().BOT_TENANT && v.player.cash === 30000,
     letOut.tenantId + ", $" + v.player.cash);

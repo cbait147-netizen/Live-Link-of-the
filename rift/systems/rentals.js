@@ -140,7 +140,7 @@
   function offer(s, body) {
     var r = bag(s);
     body = body || {};
-    var propertyId = RC.property.fromLegacyId(body.propertyId != null ? body.propertyId : body.property);
+    var propertyId = RC.property.resolveId(body.propertyId != null ? body.propertyId : body.property);
     if (!propertyId) throw new util.Fail("There is no such property.");
     var landlordId = body.landlordId || s.player.id;
     if (!landlordId) throw new util.Fail("An offer needs a landlord.");
@@ -228,7 +228,7 @@
   /* The player as landlord, letting a house they own and do not live in. */
   function rentToBot(s, body) {
     body = body || {};
-    var want = RC.property.fromLegacyId(body.propertyId != null ? body.propertyId : body.property);
+    var want = RC.property.resolveId(body.propertyId != null ? body.propertyId : body.property);
     if (!want || !RC.property.ownedRow(s, want)) throw new util.Fail("You do not own that house.");
     if (RC.property.isResidence(s, want)) throw new util.Fail("You cannot rent the house you live in.");
     var o = offer(s, {
@@ -371,6 +371,7 @@
     end: end,
     contractsOf: contractsOf,
     tenantContract: tenantContract,
+    letContract: letContract,
     chargeUpkeep: chargeUpkeep,
     happyOf: happyOf,
     vaultLocked: vaultLocked,
