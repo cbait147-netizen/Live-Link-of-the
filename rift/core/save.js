@@ -21,6 +21,7 @@
   var SAVE_KEY = "riftcity.save.v3";
   var SAVE_KEY_V2 = "riftcity.save.v2";
   var SAVE_KEY_BACKUP = "riftcity.save.v2.backup";
+  var SAVE_KEY_BACKUP_V3 = "riftcity.save.v3.backup";
   var SAVE_KEY_PAGE = "riftcity.page";
   var SAVE_VERSION = 5;
 
@@ -283,7 +284,7 @@
      the last screen have ever written leave together, so an older save cannot
      come back through the v2 fallback in load(). */
   function clearStorage() {
-    var keys = [SAVE_KEY, SAVE_KEY_V2, SAVE_KEY_BACKUP, SAVE_KEY_PAGE];
+    var keys = [SAVE_KEY, SAVE_KEY_V2, SAVE_KEY_BACKUP, SAVE_KEY_BACKUP_V3, SAVE_KEY_PAGE];
     for (var i = 0; i < keys.length; i++) {
       try { global.localStorage.removeItem(keys[i]); } catch (e) {}
     }
@@ -302,16 +303,20 @@
   function load() {
     try {
       if (resetAsked()) { clearStorage(); return null; }
-      var raw = global.localStorage.getItem(SAVE_KEY), fromOld = false;
-      if (!raw) { raw = global.localStorage.getItem(SAVE_KEY_V2); fromOld = !!raw; }
+      var raw = global.localStorage.getItem(SAVE_KEY), fromOld = false, backupKey = SAVE_KEY_BACKUP_V3;
+      if (!raw) {
+        raw = global.localStorage.getItem(SAVE_KEY_V2);
+        fromOld = !!raw;
+        backupKey = SAVE_KEY_BACKUP;
+      }
       if (!raw) return null;
       var s = JSON.parse(raw);
       if (!s || !s.player) return null;
-      // Keep the v2 text before the ladder rewrites it. The key is written once
-      // and never removed, so a bad migration still has the original to read.
-      if (fromOld) {
-        try { if (!global.localStorage.getItem(SAVE_KEY_BACKUP)) global.localStorage.setItem(SAVE_KEY_BACKUP, raw); } catch (e) {}
-      }
+      // Keep the text as it arrived on the key the player travelled from, before
+      // any hook lifts it and before this load writes over it. The backup is
+      // written once and never removed, so a bad lift still has the original to
+      // read.
+      try { if (!global.localStorage.getItem(backupKey)) global.localStorage.setItem(backupKey, raw); } catch (e) {}
       if (fromOld || !s.saveVersion || s.saveVersion < SAVE_VERSION) {
         migrate(s);
         save(s);
@@ -348,6 +353,8 @@
   RC.save = {
     SAVE_KEY: SAVE_KEY,
     SAVE_KEY_V2: SAVE_KEY_V2,
+    SAVE_KEY_BACKUP: SAVE_KEY_BACKUP,
+    SAVE_KEY_BACKUP_V3: SAVE_KEY_BACKUP_V3,
     SAVE_KEY_PAGE: SAVE_KEY_PAGE,
     SAVE_VERSION: SAVE_VERSION,
     newId: newId,

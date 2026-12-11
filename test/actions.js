@@ -224,15 +224,15 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   expect("the estate agent lists forty-four homes", w.RC.property.PROPERTIES.length === 44,
     w.RC.property.PROPERTIES.length);
   const homeBefore = { owned: p().owned, residence: p().residence, property: p().property };
-  st().player.owned = [{ propertyId: "villa", upgrades: [], upkeepOwed: 0, since: 0 }];
-  st().player.residence = "villa";
-  st().player.property = "villa";
+  st().player.owned = [{ propertyId: "villa_fully", upgrades: [], upkeepOwed: 0, since: 0 }];
+  st().player.residence = "villa_fully";
+  st().player.property = "villa_fully";
   st().player.upkeepDay = 0;
   st().player.costAcc = 0;
   p().cash = 5000;
   const upBefore = p().cash;
   await act("refresh");
-  expect("a day at the villa charges the row's 350 upkeep", p().cash === upBefore - 350,
+  expect("a day in the upgraded villa charges the row's 350 upkeep", p().cash === upBefore - 350,
     upBefore + " -> " + p().cash);
   st().player.owned = homeBefore.owned;
   st().player.residence = homeBefore.residence;

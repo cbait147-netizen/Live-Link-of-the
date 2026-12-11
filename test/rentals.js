@@ -95,14 +95,15 @@ function refuses(fn) {
     rentals().vaultLocked(t, c.landlordId) === false, "open");
 
   // ---- the happy cut -----------------------------------------------------
-  // Villa: cost 1,250,000, 400 happy, 350 upkeep. Below a tenth of cost: full.
-  t.rental.arrears[c.id] = 125000;
-  expect("arrears at a tenth of the cost leave the happy alone", rentals().happyOf(t) === 400,
+  // The upgraded villa: cost 2,404,000, 800 happy, 350 upkeep. Below a tenth of
+  // cost the happy is whole.
+  t.rental.arrears[c.id] = 240400;
+  expect("arrears at a tenth of the cost leave the happy alone", rentals().happyOf(t) === 800,
     rentals().happyOf(t));
-  t.rental.arrears[c.id] = 200000;
+  t.rental.arrears[c.id] = 400000;
   expect("past a tenth, Torn's formula cuts the happy",
-    rentals().happyOf(t) === Math.round(400 - 400 * ((200000 - 125000) / 1250000 * 2.5)),
-    rentals().happyOf(t) + " of 400");
+    rentals().happyOf(t) === Math.round(800 - 800 * ((400000 - 240400) / 2404000 * 2.5)),
+    rentals().happyOf(t) + " of 800");
   t.rental.arrears[c.id] = 5000000;
   expect("the cut never goes below zero happy", rentals().happyOf(t) === 0, rentals().happyOf(t));
 
@@ -139,7 +140,7 @@ function refuses(fn) {
   const v = save().newGame();
   v.player.owned = [
     { propertyId: "shack", upgrades: [], upkeepOwed: 0, since: 0 },
-    { propertyId: "villa", upgrades: [], upkeepOwed: 0, since: 0 }
+    { propertyId: "villa_fully", upgrades: [], upkeepOwed: 0, since: 0 }
   ];
   v.player.residence = "shack";
   v.player.property = "shack";

@@ -111,24 +111,55 @@
   ];
 
   /* The fourteen ids the city used before the table was Torn's. A screen or a
-     save that still sends one of these buys, shows or migrates the Torn row of
-     the same name. */
+     save that still sends one of these buys, shows or migrates the fully
+     upgraded row of the same name: the old game gave a deed the numbers of the
+     upgraded house, so the lift does not drop anyone to the Standard row. */
   var OLD_IDS = {
     street: 'shack',
-    trailer: 'trailer',
-    apartment: 'apartment',
-    semi: 'semi_detached_house',
-    detached: 'detached_house',
-    beach: 'beach_house',
-    chalet: 'chalet',
-    villa: 'villa',
-    penthouse: 'penthouse',
-    mansion: 'mansion',
-    ranch: 'ranch',
-    palace: 'palace',
-    castle: 'castle',
-    island: 'private_island'
+    trailer: 'trailer_fully',
+    apartment: 'apartment_fully',
+    semi: 'semi_detached_house_fully',
+    detached: 'detached_house_fully',
+    beach: 'beach_house_fully',
+    chalet: 'chalet_fully',
+    villa: 'villa_fully',
+    penthouse: 'penthouse_fully',
+    mansion: 'mansion_fully',
+    ranch: 'ranch_fully',
+    palace: 'palace_fully',
+    castle: 'castle_fully',
+    island: 'private_island_fully'
   };
+
+  /* The old table printed the upgraded house and the upgraded house with staff
+     under the same *_fully id, and the later row won: a player who held one saw
+     the staffed happy. The lift keeps that exact number on the row it makes, so
+     no one's bar drops when the save moves to Torn's table. */
+  var LEGACY_HAPPY = {
+    trailer_fully: 165,
+    apartment_fully: 188,
+    semi_detached_house_fully: 275,
+    detached_house_fully: 500,
+    beach_house_fully: 650,
+    chalet_fully: 725,
+    villa_fully: 800,
+    penthouse_fully: 1150,
+    mansion_fully: 1725,
+    ranch_fully: 1925,
+    palace_fully: 2550,
+    castle_fully: 3475,
+    private_island_fully: 5025
+  };
+
+  function legacyHappy(id) {
+    return Object.prototype.hasOwnProperty.call(LEGACY_HAPPY, id) ? LEGACY_HAPPY[id] : null;
+  }
+
+  /* A house lifts with the happy it had. A row made by the lift can carry that
+     number; a row bought in the city reads its table row. */
+  function happyOf(entry, row) {
+    return entry && typeof entry.happy === "number" ? entry.happy : row.happy;
+  }
 
   var BY_ID = {};
   (function () {
@@ -137,9 +168,13 @@
 
   function propertyById(id) { return BY_ID[id] || null; }
 
+  /* The short old ids win over the Standard rows that share their name: the
+     city's "trailer" was the upgraded trailer, and its number was the upgraded
+     number. A current id is only read as itself when it is not an old name. */
   function fromLegacyId(id) {
     if (id == null) return null;
-    return propertyById(id) ? id : (OLD_IDS[id] || null);
+    if (Object.prototype.hasOwnProperty.call(OLD_IDS, id)) return OLD_IDS[id];
+    return propertyById(id) ? id : null;
   }
 
   var SHACK = PROPERTIES[0].id;
@@ -206,11 +241,12 @@
   function comfortOf(s) {
     var p = residenceRow(s);
     var entry = ownedRow(s, p.id);
+    var happy = happyOf(entry, p);
     var owed = Math.max(0, (entry && entry.upkeepOwed) || 0);
-    if (!p.cost || owed <= 0.1 * p.cost) return p.happy;
+    if (!p.cost || owed <= 0.1 * p.cost) return happy;
     var reduction = (owed - 0.1 * p.cost) / p.cost * 2.5;
     var share = Math.min(1, Math.max(0, reduction));
-    return Math.round(p.happy * (1 - share));
+    return Math.round(happy * (1 - share));
   }
 
   /* Buying adds a row. It never sells or replaces another house, and it does
@@ -322,16 +358,22 @@
 
     if (!Array.isArray(p.owned)) {
       var seen = {}, rows = [], when = typeof s.migratedAt === "number" ? s.migratedAt : RC.env.now();
+      var liftRow = function (want) {
+        var entry = { propertyId: want, upgrades: [], upkeepOwed: 0, since: when };
+        var had = legacyHappy(want);
+        if (had != null) entry.happy = had;
+        return entry;
+      };
       for (i = 0; i < deeds.length; i++) {
         id = deeds[i] && fromLegacyId(deeds[i].propId);
         if (!id || seen[id]) continue;
         seen[id] = true;
-        rows.push({ propertyId: id, upgrades: [], upkeepOwed: 0, since: when });
+        rows.push(liftRow(id));
       }
       if (!homeId) homeId = rows.length ? rows[0].propertyId : SHACK;
       if (!seen[homeId]) {
         seen[homeId] = true;
-        rows.push({ propertyId: homeId, upgrades: [], upkeepOwed: 0, since: when });
+        rows.push(liftRow(homeId));
       }
       // The old single-home debt passes to the house the player lived in.
       var owed = Math.max(0, p.upkeepOwed || 0);
@@ -350,6 +392,7 @@
       delete s.deeds;
       delete s.deedSales;
       delete s.deedRents;
+      delete s.deedBuyers;
       delete s.propertyMarket;
       delete s.propertyCatalog;
       delete p.homeDeed;
@@ -369,6 +412,7 @@
       if (!Array.isArray(entry.upgrades)) entry.upgrades = [];
       if (typeof entry.upkeepOwed !== "number") entry.upkeepOwed = 0;
       if (typeof entry.since !== "number") entry.since = RC.env.now();
+      if (entry.happy !== undefined && typeof entry.happy !== "number") delete entry.happy;
     }
     if (!ownedRow(s, p.residence)) p.residence = homeId && ownedRow(s, homeId) ? homeId : p.owned[0].propertyId;
     syncHome(s);
@@ -418,6 +462,8 @@
     isResidence: isResidence,
     addOwned: addOwned,
     moveIn: moveIn,
+    LEGACY_HAPPY: LEGACY_HAPPY,
+    legacyHappy: legacyHappy,
     comfortOf: comfortOf,
     buyProperty: buyProperty,
     sellProperty: sellProperty,

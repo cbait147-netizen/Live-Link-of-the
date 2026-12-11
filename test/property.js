@@ -100,8 +100,8 @@ const expect = (label, ok, extra) => results.push((ok ? "PASS " : "FAIL ") + lab
   p().ownedProperty = "shack";
   p().upkeepDay = w.RC.clock.dayKey(Date.now());
   let r = await act("buyProperty", { property: "trailer" });
-  expect("buying adds a row to owned", !r.error && ownedIds() === "shack,trailer", r.error || ownedIds());
-  expect("buying pays the agent's price", p().cash === 195000, "$" + p().cash);
+  expect("buying adds a row to owned", !r.error && ownedIds() === "shack,trailer_fully", r.error || ownedIds());
+  expect("buying pays the agent's price", p().cash === 192500, "$" + p().cash);
   expect("buying does not move you in", p().residence === "shack", p().residence);
   r = await act("buyProperty", { id: "apartment" });
   expect("a third house is a third row", !r.error && owned().length === 3, ownedIds());
@@ -109,14 +109,14 @@ const expect = (label, ok, extra) => results.push((ok ? "PASS " : "FAIL ") + lab
   expect("buying the same house twice is refused", !!r.error, r.error);
 
   r = await act("moveIn", { property: "apartment" });
-  expect("moveIn sets the residence", !r.error && p().residence === "apartment", r.error || p().residence);
-  expect("the happy bar follows the residence", w.RC.clock.comfort(st()) === 125, w.RC.clock.comfort(st()));
-  expect("moving in keeps every owned house", ownedIds() === "shack,trailer,apartment", ownedIds());
+  expect("moveIn sets the residence", !r.error && p().residence === "apartment_fully", r.error || p().residence);
+  expect("the happy bar follows the residence", w.RC.clock.comfort(st()) === 188, w.RC.clock.comfort(st()));
+  expect("moving in keeps every owned house", ownedIds() === "shack,trailer_fully,apartment_fully", ownedIds());
 
   const cashBeforeSale = p().cash;
   r = await act("sellProperty", { id: "trailer" });
-  expect("selling removes one row", !r.error && ownedIds() === "shack,apartment", r.error || ownedIds());
-  expect("selling pays the row's value", p().cash === cashBeforeSale + 3750, "$" + (p().cash - cashBeforeSale));
+  expect("selling removes one row", !r.error && ownedIds() === "shack,apartment_fully", r.error || ownedIds());
+  expect("selling pays the row's value", p().cash === cashBeforeSale + 5625, "$" + (p().cash - cashBeforeSale));
   r = await act("sellProperty", { id: "apartment" });
   expect("the house you live in cannot be sold",
     !!r.error && /Move into another house/.test(r.error || r.message || ""),
@@ -125,13 +125,13 @@ const expect = (label, ok, extra) => results.push((ok ? "PASS " : "FAIL ") + lab
   // ---- three houses, one home, two let -----------------------------------
   p().owned = [
     { propertyId: "shack", upgrades: [], upkeepOwed: 0, since: 0 },
-    { propertyId: "villa", upgrades: [], upkeepOwed: 0, since: 0 },
-    { propertyId: "apartment", upgrades: [], upkeepOwed: 0, since: 0 }
+    { propertyId: "villa_fully", upgrades: [], upkeepOwed: 0, since: 0 },
+    { propertyId: "apartment_fully", upgrades: [], upkeepOwed: 0, since: 0 }
   ];
   p().residence = "shack";
   p().cash = 0;
-  w.RC.rentals.rentToBot(st(), { propertyId: "villa", price: 9000, days: 10, tenantId: "bot_tenant_a" });
-  w.RC.rentals.rentToBot(st(), { propertyId: "apartment", price: 4000, days: 5, tenantId: "bot_tenant_b" });
+  w.RC.rentals.rentToBot(st(), { propertyId: "villa_fully", price: 9000, days: 10, tenantId: "bot_tenant_a" });
+  w.RC.rentals.rentToBot(st(), { propertyId: "apartment_fully", price: 4000, days: 5, tenantId: "bot_tenant_b" });
   expect("two of three houses can be let at once",
     w.RC.rentals.contractsOf(st()).length === 2 && p().cash === 13000,
     w.RC.rentals.contractsOf(st()).length + " leases, $" + p().cash);
@@ -146,14 +146,14 @@ const expect = (label, ok, extra) => results.push((ok ? "PASS " : "FAIL ") + lab
 
   p().cash = 200000;
   r = await act("buyProperty", { id: "semi" });
-  expect("the fourteen old ids still buy the Torn row", !r.error && !!prop().ownedRow(st(), "semi_detached_house"),
+  expect("the fourteen old ids still buy the Torn row", !r.error && !!prop().ownedRow(st(), "semi_detached_house_fully"),
     r.error || ownedIds());
 
   const oldIds = {
-    street: "shack", trailer: "trailer", apartment: "apartment", semi: "semi_detached_house",
-    detached: "detached_house", beach: "beach_house", chalet: "chalet", villa: "villa",
-    penthouse: "penthouse", mansion: "mansion", ranch: "ranch", palace: "palace",
-    castle: "castle", island: "private_island"
+    street: "shack", trailer: "trailer_fully", apartment: "apartment_fully", semi: "semi_detached_house_fully",
+    detached: "detached_house_fully", beach: "beach_house_fully", chalet: "chalet_fully", villa: "villa_fully",
+    penthouse: "penthouse_fully", mansion: "mansion_fully", ranch: "ranch_fully", palace: "palace_fully",
+    castle: "castle_fully", island: "private_island_fully"
   };
   const missed = Object.keys(oldIds).filter((old) => prop().fromLegacyId(old) !== oldIds[old]);
   expect("all fourteen old ids name a Torn row", missed.length === 0,
@@ -162,11 +162,11 @@ const expect = (label, ok, extra) => results.push((ok ? "PASS " : "FAIL ") + lab
   // ---- upkeep on every owned house, once a day ---------------------------
   p().owned = [
     { propertyId: "shack", upgrades: [], upkeepOwed: 0, since: 0 },
-    { propertyId: "villa", upgrades: [], upkeepOwed: 0, since: 0 },
-    { propertyId: "apartment", upgrades: [], upkeepOwed: 0, since: 0 }
+    { propertyId: "villa_fully", upgrades: [], upkeepOwed: 0, since: 0 },
+    { propertyId: "apartment_fully", upgrades: [], upkeepOwed: 0, since: 0 }
   ];
-  p().residence = "villa";
-  p().property = "villa";
+  p().residence = "villa_fully";
+  p().property = "villa_fully";
   p().cash = 100000;
   p().upkeepDay = w.RC.clock.dayKey(Date.now());
   const paidSameDay = prop().chargeUpkeep(st(), 0, Date.now());
@@ -181,12 +181,13 @@ const expect = (label, ok, extra) => results.push((ok ? "PASS " : "FAIL ") + lab
 
   // Torn: the happy falls once unpaid fees pass a tenth of the cost.
   prop().ownedRows(st()).forEach((e) => { e.upkeepOwed = 0; });
-  prop().ownedRow(st(), "villa").upkeepOwed = 200000;
+  prop().ownedRow(st(), "villa_fully").upkeepOwed = 400000;
+  const villaRow = prop().propertyById("villa_fully");
   expect("unpaid upkeep on the residence cuts the happy by Torn's formula",
-    prop().comfortOf(st()) === Math.round(400 - 400 * Math.min(1, (200000 - 125000) / 1250000 * 2.5)),
-    prop().comfortOf(st()) + " of 400 happy");
-  prop().ownedRow(st(), "villa").upkeepOwed = 0;
-  expect("a paid-up house gives its full happy", prop().comfortOf(st()) === 400, prop().comfortOf(st()));
+    prop().comfortOf(st()) === Math.round(villaRow.happy - villaRow.happy * Math.min(1, (400000 - 0.1 * villaRow.cost) / villaRow.cost * 2.5)),
+    prop().comfortOf(st()) + " of " + villaRow.happy + " happy");
+  prop().ownedRow(st(), "villa_fully").upkeepOwed = 0;
+  expect("a paid-up house gives its full happy", prop().comfortOf(st()) === 800, prop().comfortOf(st()));
 
   // ---- a save from the deed market ---------------------------------------
   const saved = {
@@ -207,12 +208,13 @@ const expect = (label, ok, extra) => results.push((ok ? "PASS " : "FAIL ") + lab
   };
   prop().migrate(saved);
   const kept = saved.player.owned.map((e) => e.propertyId).sort().join(",");
-  expect("every deed becomes an owned house",
-    kept === "private_island,semi_detached_house,villa", kept);
-  expect("the home deed becomes the residence", saved.player.residence === "semi_detached_house",
+  expect("every deed becomes a fully upgraded house",
+    kept === "private_island_fully,semi_detached_house_fully,villa_fully", kept);
+  expect("the home deed becomes the residence", saved.player.residence === "semi_detached_house_fully",
     saved.player.residence);
   expect("deeds and the deed market leave the save",
     saved.deeds === undefined && saved.deedSales === undefined && saved.deedRents === undefined &&
+      saved.deedBuyers === undefined &&
       saved.propertyMarket === undefined && saved.propertyCatalog === undefined &&
       saved.player.homeDeed === undefined,
     Object.keys(saved).join(", "));
@@ -223,45 +225,61 @@ const expect = (label, ok, extra) => results.push((ok ? "PASS " : "FAIL ") + lab
 
   // ---- the load hook, and only once --------------------------------------
   const saveKey = w.RC.save.SAVE_KEY;
+  const backupKey = w.RC.save.SAVE_KEY_BACKUP_V3;
+  w.localStorage.removeItem(backupKey);
   const era = {
-    saveVersion: w.RC.save.SAVE_VERSION,
-    player: { name: "Deed Era", cash: 7000, ownedProperty: "semi", property: "semi", homeDeed: "d1" },
+    saveVersion: 3,
+    player: { name: "Deed Era", cash: 7000, ownedProperty: "villa", property: "villa", homeDeed: "d1", upkeepOwed: 0 },
     deeds: [
-      { id: "d1", propId: "semi" },
-      { id: "d2", propId: "island" },
-      { id: "d3", propId: "villa" }
+      { id: "d1", propId: "villa" },
+      { id: "d2", propId: "island" }
     ],
     deedSales: [{ id: "ds1" }],
     deedRents: [{ id: "dr1" }],
-    propertyMarket: { semi: { p: 1 } },
-    propertyCatalog: [{ id: "semi" }],
+    deedBuyers: [{ id: "db1" }],
+    propertyMarket: { villa: { p: 1 } },
+    propertyCatalog: [{ id: "villa" }],
     events: []
   };
-  w.localStorage.setItem(saveKey, JSON.stringify(era));
+  const eraText = JSON.stringify(era);
+  w.localStorage.setItem(saveKey, eraText);
   const loaded = w.RC.save.load();
   const topKeys = Object.keys(loaded);
   const playerKeys = Object.keys(loaded.player);
   const loadedIds = loaded.player.owned.map((e) => e.propertyId).sort().join(",");
-  expect("a save holding the old deed ids is lifted on load",
-    loadedIds === "private_island,semi_detached_house,villa" && loaded.player.residence === "semi_detached_house" &&
+  expect("a v3 save holding the old deed ids is lifted on load",
+    loadedIds === "private_island_fully,villa_fully" && loaded.player.residence === "villa_fully" &&
       loaded.deedEraCleared === true,
     loadedIds + ", home " + loaded.player.residence);
+  expect("the old happy is kept: the villa still gives 800",
+    w.RC.property.comfortOf(loaded) === 800, w.RC.property.comfortOf(loaded) + " happy");
+  expect("the highest old houses keep their old happy too",
+    w.RC.property.comfortOf(Object.assign({}, loaded, {
+      player: Object.assign({}, loaded.player, {
+        owned: [{ propertyId: "palace_fully", upgrades: [], upkeepOwed: 0, happy: 2550, since: 0 }],
+        residence: "palace_fully"
+      })
+    })) === 2550, "palace 2550");
   expect("no deed key is left on the loaded save",
-    ["deeds", "deedSales", "deedRents", "propertyMarket", "propertyCatalog"].every((k) => topKeys.indexOf(k) < 0) &&
+    ["deeds", "deedSales", "deedRents", "deedBuyers", "propertyMarket", "propertyCatalog"].every((k) => topKeys.indexOf(k) < 0) &&
       ["homeDeed", "rentedDeed", "rentAcc"].every((k) => playerKeys.indexOf(k) < 0),
     topKeys.join(", "));
   const lostDeeds = loaded.events.filter((e) => /removed|compensation/i.test(e.text));
   expect("no deed is logged as lost and nothing is paid",
-    lostDeeds.length === 0 && loaded.player.owned.length === 3 && loaded.player.cash === 7000,
-    lostDeeds.map((e) => e.text).join(" | ") || "three houses kept, cash $" + loaded.player.cash);
+    lostDeeds.length === 0 && loaded.player.owned.length === 2 && loaded.player.cash === 7000,
+    lostDeeds.map((e) => e.text).join(" | ") || "two houses kept, cash $" + loaded.player.cash);
+  expect("the raw v3 text is in the backup, exactly as it arrived",
+    w.localStorage.getItem(backupKey) === eraText, "backup " + (w.localStorage.getItem(backupKey) || "missing"));
   const stored = JSON.parse(w.localStorage.getItem(saveKey));
   expect("the clean save is written back", stored.deedEraCleared === true && stored.deeds === undefined,
     Object.keys(stored).join(", "));
   const again = w.RC.save.load();
-  expect("a second load keeps the same three houses",
-    again.deedEraCleared === true && again.events.length === 1 && again.player.owned.length === 3 &&
-      again.player.residence === "semi_detached_house",
+  expect("a second load keeps the same two houses",
+    again.deedEraCleared === true && again.events.length === 1 && again.player.owned.length === 2 &&
+      again.player.residence === "villa_fully",
     again.player.owned.length + " houses, " + again.events.length + " events");
+  expect("a second load does not write over the backup",
+    w.localStorage.getItem(backupKey) === eraText, "backup kept");
 
   // ---- no deed is made ---------------------------------------------------
   const fresh = w.RC.save.newGame();
