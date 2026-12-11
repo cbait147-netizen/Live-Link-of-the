@@ -71,29 +71,50 @@
     { id: 'search_for_cash', name: 'Search For Cash', category: 'Theft', enhancer: "'Glasses'", uniqueOutcomes: 34,
       subcrimes: [{ name: 'Search the Trash', req: null, nerve: 2 }, { name: 'Search the Subway', req: null, nerve: 2 }, { name: 'Search the Junkyard', req: null, nerve: 2 }, { name: 'Search the Beach', req: 'a Metal Detector', nerve: 2 }, { name: 'Search the Cemetery', req: 'a Cemetery Key', nerve: 2 }, { name: 'Search the Fountain', req: 'level 75 crime skill', nerve: 2 }] },
     { id: 'bootlegging', name: 'Bootlegging', category: 'Counterfeiting', enhancer: "'High-Speed Drive'", uniqueOutcomes: 4,
-      subcrimes: [{ name: 'Copy DVDs', req: 'a Personal Computer, Laptop or Gold Laptop', nerve: 2 }, { name: 'Sell counterfeit DVDs', req: 'in stock DVDs', nerve: 5 }, { name: 'Set up online store', req: 'level 50, completion of the "CMT2230 Web Design and Development" Education course and a computer', nerve: 10 }] },
+      subcrimes: [{ name: 'Copy DVDs', req: 'a Personal Computer, Laptop or Gold Laptop', nerve: 2 }, { name: 'Sell counterfeit DVDs', req: 'in stock DVDs', nerve: 5 }, { name: 'Set up online store', req: 'level 50, completion of the "CMT2230 Web Design and Development" Education course and a computer', nerve: 10 }, { name: 'Collect funds', nerve: 1 }] },
     { id: 'graffiti', name: 'Graffiti', category: 'Vandalism', enhancer: "'Paint Mask'", uniqueOutcomes: 41,
       subcrimes: [{ name: 'East Side', req: null, nerve: 3 }, { name: 'West Side', req: null, nerve: 3 }, { name: 'North Side', req: null, nerve: 3 }, { name: 'Residental District', req: null, nerve: 3 }, { name: 'Red-Light District', req: null, nerve: 3 }, { name: 'Financial District', req: null, nerve: 3 }, { name: 'City Centre', req: null, nerve: 3 }] },
     { id: 'shoplifting', name: 'Shoplifting', category: 'Theft', enhancer: "'Mountain Bike'", uniqueOutcomes: 58,
       subcrimes: [{ name: "Sally's Sweet Shop", req: null, nerve: 4 }, { name: "Bits 'n' Bobs", req: null, nerve: 4 }, { name: 'TC Clothing', req: null, nerve: 4 }, { name: 'Super Store', req: null, nerve: 4 }, { name: 'Pharmacy', req: null, nerve: 4 }, { name: 'Cyber Force', req: null, nerve: 4 }, { name: 'Jewelry Store', req: null, nerve: 4 }, { name: "Big Al's Gun Shop", req: null, nerve: 4 }] },
+    /* Pickpocketing has no subcrimes on its page: it has 22 target types and
+       every attempt costs the five nerve the page prints. The targets stand in
+       for the subcrimes here so a click has one to run.
+       https://wiki.torn.com/wiki/Pickpocketing */
     { id: 'pickpocketing', name: 'Pickpocketing', category: 'Theft', enhancer: "'Cut-Throat Razor'", uniqueOutcomes: 22, nerve: 5,
-      subcrimes: [] },
+      subcrimes: [{ name: 'Businessman', nerve: 5 }, { name: 'Businesswoman', nerve: 5 }, { name: 'Classy Lady', nerve: 5 },
+        { name: 'Cyclist', nerve: 5 }, { name: 'Drunk Man', nerve: 5 }, { name: 'Drunk Woman', nerve: 5 },
+        { name: 'Elderly Man', nerve: 5 }, { name: 'Elderly Woman', nerve: 5 }, { name: 'Gang Member', nerve: 5 },
+        { name: 'Homeless Person', nerve: 5 }, { name: 'Jogger', nerve: 5 }, { name: 'Junkie', nerve: 5 },
+        { name: 'Laborer', nerve: 5 }, { name: 'Mobster', nerve: 5 }, { name: 'Police Officer', nerve: 5 },
+        { name: 'Postal Worker', nerve: 5 }, { name: 'Rich Kid', nerve: 5 }, { name: 'Sex Worker', nerve: 5 },
+        { name: 'Student', nerve: 5 }, { name: 'Thug', nerve: 5 }, { name: 'Young Man', nerve: 5 },
+        { name: 'Young Woman', nerve: 5 }] },
+    /* https://wiki.torn.com/wiki/Card_Skimming */
     { id: 'card_skimming', name: 'Card Skimming', category: 'Fraud', enhancer: "'Duct Tape'", uniqueOutcomes: 0, nerve: 6,
-      subcrimes: [] },
+      subcrimes: [{ name: 'Install', nerve: 6 }, { name: 'Sell details', nerve: 6 }, { name: 'Recover', nerve: 4 }] },
+    /* https://wiki.torn.com/wiki/Burglary */
     { id: 'burglary', name: 'Burglary', category: 'Theft', enhancer: "'Flashlight'", uniqueOutcomes: 34, nerve: 6,
-      subcrimes: [] },
-    { id: 'hustling', name: 'Hustling', category: 'Fraud', enhancer: "'Megaphone'", uniqueOutcomes: 0, nerve: 2,
-      subcrimes: [] },
+      subcrimes: [{ name: 'Scouting', nerve: 3 }, { name: 'Focused Scouting', nerve: 9 },
+        { name: 'Casing', nerve: 2 }, { name: 'Burglarize', nerve: 6 }] },
+    /* https://wiki.torn.com/wiki/Hustling */
+    { id: 'hustling', name: 'Hustling', category: 'Fraud', enhancer: "'Megaphone'", uniqueOutcomes: 0, nerve: 4,
+      subcrimes: [{ name: 'Gather', nerve: 4 }, { name: 'Games', nerve: 2 }] },
+    /* https://wiki.torn.com/wiki/Disposal */
     { id: 'disposal', name: 'Disposal', category: 'Illicit Services', enhancer: "'Latex Gloves'", uniqueOutcomes: 0, nerve: 6,
-      subcrimes: [] },
+      subcrimes: [{ name: 'Abandoning', nerve: 6 }, { name: 'Burying', nerve: 8 }, { name: 'Burning', nerve: 10 },
+        { name: 'Sinking', nerve: 12 }, { name: 'Dissolving', nerve: 14 }] },
+    /* https://wiki.torn.com/wiki/Cracking */
     { id: 'cracking', name: 'Cracking', category: 'Cybercrime', enhancer: "'Office Chair'", uniqueOutcomes: 0, nerve: 7,
-      subcrimes: [] },
+      subcrimes: [{ name: 'Brute-Forcing', nerve: 7 }, { name: 'Cracking', nerve: 5 }] },
     { id: 'forgery', name: 'Forgery', category: 'Counterfeiting', enhancer: "'Magnifying Glass'", uniqueOutcomes: 0,
       subcrimes: [{ name: "Driver's License", req: null, nerve: 5 }, { name: 'Parking Permit', req: null, nerve: 5 }, { name: 'Concert Ticket', req: null, nerve: 5 }, { name: 'Collection Bucket', req: null, nerve: 5 }, { name: 'Diploma', req: null, nerve: 5 }, { name: 'Birth Certificate', req: null, nerve: 5 }, { name: 'License Plate', req: null, nerve: 5 }, { name: 'Ordination Certificate', req: null, nerve: 5 }, { name: 'Court Order', req: null, nerve: 5 }, { name: 'Skeleton Key', req: null, nerve: 5 }, { name: 'Prescription', req: null, nerve: 5 }, { name: 'Travel Visa', req: null, nerve: 5 }, { name: 'ID Badge', req: null, nerve: 5 }, { name: 'Medical License', req: null, nerve: 5 }, { name: 'Bank Check', req: null, nerve: 5 }, { name: 'Police Badge', req: null, nerve: 5 }, { name: 'ATM Key', req: null, nerve: 5 }, { name: 'Passport', req: null, nerve: 5 }, { name: 'Government Contract', req: null, nerve: 5 }] },
+    /* https://wiki.torn.com/wiki/Scamming */
     { id: 'scamming', name: 'Scamming', category: 'Fraud', enhancer: "'Ergonomic Keyboard'", uniqueOutcomes: 0, nerve: 8,
-      subcrimes: [] },
+      subcrimes: [{ name: 'Farm emails', nerve: 8 }, { name: 'Concern', nerve: 3 }] },
+    /* https://wiki.torn.com/wiki/Arson */
     { id: 'arson', name: 'Arson', category: 'Vandalism', enhancer: "'Windproof Lighter'", uniqueOutcomes: 16, nerve: 3,
-      subcrimes: [] },
+      subcrimes: [{ name: 'Breach', nerve: 3 }, { name: 'Place', nerve: 5 }, { name: 'Ignite', nerve: 5 },
+        { name: 'Stoke', nerve: 5 }, { name: 'Dampen', nerve: 5 }, { name: 'Collect', nerve: 2 }] },
   ];
 
   var BY_ID = {};
@@ -143,6 +164,12 @@
     return true;
   }
 
+  /* The old crime page's rows send {id} and no sub. Its Bootlegging row prints
+     three nerve, so a sub-less Bootlegging attempt pays the three it printed
+     instead of the two its first subcrime costs: the row and the charge agree.
+     The other old rows print the same number their first subcrime lists. */
+  var PAGE_NERVE = { bootlegging: 3 };
+
   /* Every attempt costs nerve, whatever it rolls: the cost is on the subcrime,
      or on the crime when it has no subcrimes here. The page prints these
      numbers, and a player without enough nerve cannot start. */
@@ -161,7 +188,7 @@
     if (!requirementMet(s, sub)) throw new util.Fail("You do not have what that one needs.");
 
     var pl = s.player;
-    var cost = nerveCost(crime, sub);
+    var cost = subIndex == null && PAGE_NERVE[crime.id] != null ? PAGE_NERVE[crime.id] : nerveCost(crime, sub);
     if (cost > 0 && (pl.nerve || 0) < cost) {
       throw new util.Fail("That crime costs " + cost + " nerve and you have " + Math.floor(pl.nerve || 0) + ".");
     }

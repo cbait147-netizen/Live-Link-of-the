@@ -514,10 +514,7 @@
      pieces are ratings too, so neither is touched. */
   function itemArmor(it, piece) {
     var v = gearStat(it, "armor", piece);
-    // The graded counter armour is written on the armory's own scale (a coat is
-    // 7.2, a red coat 17.5), so it is read as it stands. Only a bridged piece
-    // with no grade keeps the old 1.5-4.8 to 15-48 lift.
-    if (it && it.cat === "armor" && !it.quality && v > 0 && v < 10) v = Math.round(v * 10 * 100) / 100;
+    if (it && it.cat === "armor" && v > 0 && v < 10) v = Math.round(v * 10 * 100) / 100;
     return v;
   }
 

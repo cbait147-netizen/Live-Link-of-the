@@ -33,7 +33,31 @@ const post = async (action, extra) => {
   // ---- the table ----------------------------------------------------------
   expect("thirteen crimes", C.CRIMES.length === 13, C.CRIMES.length + " crimes");
   const subs = C.CRIMES.reduce((n, c) => n + (c.subcrimes || []).length, 0);
-  expect("forty-three subcrimes", subs === 43, subs + " subcrimes");
+  expect("ninety subcrimes", subs === 90, subs + " subcrimes");
+  const nerveOf = (crime, name) => {
+    const c = C.crimeById(crime), s = (c.subcrimes || []).find((x) => x.name === name);
+    return s ? s.nerve : null;
+  };
+  const wiki = [
+    ["card_skimming", "Install", 6], ["card_skimming", "Sell details", 6], ["card_skimming", "Recover", 4],
+    ["burglary", "Scouting", 3], ["burglary", "Focused Scouting", 9], ["burglary", "Casing", 2],
+    ["burglary", "Burglarize", 6],
+    ["hustling", "Gather", 4], ["hustling", "Games", 2],
+    ["disposal", "Abandoning", 6], ["disposal", "Burying", 8], ["disposal", "Burning", 10],
+    ["disposal", "Sinking", 12], ["disposal", "Dissolving", 14],
+    ["cracking", "Brute-Forcing", 7], ["cracking", "Cracking", 5],
+    ["arson", "Breach", 3], ["arson", "Place", 5], ["arson", "Ignite", 5],
+    ["arson", "Stoke", 5], ["arson", "Dampen", 5], ["arson", "Collect", 2],
+    ["scamming", "Farm emails", 8], ["scamming", "Concern", 3],
+    ["bootlegging", "Collect funds", 1]
+  ];
+  const wrong = wiki.filter((r) => nerveOf(r[0], r[1]) !== r[2]);
+  expect("every wiki nerve cost is the number its page prints", wrong.length === 0,
+    wrong.map((r) => r[0] + "/" + r[1] + " " + nerveOf(r[0], r[1]) + " not " + r[2]).join(", ") || wiki.length + " rows");
+  expect("pickpocketing runs on its twenty-two targets at five nerve",
+    C.crimeById("pickpocketing").subcrimes.length === 22 &&
+      C.crimeById("pickpocketing").subcrimes.every((s) => s.nerve === 5),
+    C.crimeById("pickpocketing").subcrimes.length + " targets");
   expect("eight categories, six of them released",
     C.CATEGORIES.length === 8 && C.CATEGORIES.indexOf("Theft") === 0,
     C.CATEGORIES.join(", "));
@@ -115,6 +139,40 @@ const post = async (action, extra) => {
   expect("an old page id reaches its crime",
     translated.status === 200 && translated.body.result && translated.body.result.crime === "shoplifting",
     translated.status + " " + JSON.stringify(translated.body.result || translated.body.error));
+
+  // The old page sends {id} and no sub. Each row prints a nerve cost, and the
+  // charge has to be the number the row printed.
+  const printed = { searchcash: 2, copymedia: 3, shoplift: 4, pickpocket: 5 };
+  for (const id of Object.keys(printed)) {
+    s.player.nerve = 100;
+    s.player.jailUntil = 0;
+    done = tape();
+    const direct = C.attempt(s, C.PAGE_IDS[id] || id, null);
+    done();
+    const spent = 100 - s.player.nerve;
+    expect("the old " + id + " row charges the " + printed[id] + " nerve it prints",
+      !!direct && spent === printed[id], "spent " + spent + " " + (direct && direct.outcome));
+    s.player.nerve = 100;
+    s.player.jailUntil = 0;
+    done = tape();
+    const res = await post("crime", { id });
+    done();
+    expect("the old " + id + " row reaches a subcrime through the action door",
+      res.status === 200 && !!res.body.result && !/subcrime/.test(res.body.error || ""),
+      res.status + " " + (res.body.error || (res.body.result && res.body.result.outcome)));
+  }
+  {
+    // Every click that reaches the engine has a subcrime to run.
+    const dead = ["pickpocket", "pickpocketing", "copymedia", "bootlegging", "searchcash", "search_for_cash",
+      "shoplift", "shoplifting", "card_skimming", "burglary", "hustling", "disposal", "cracking", "arson",
+      "scamming", "forgery", "graffiti"];
+    const missing = [];
+    for (const id of dead) {
+      const crime = C.crimeById(C.PAGE_IDS[id] || id);
+      if (!crime || !C.subcrimeFor(crime, null)) missing.push(id);
+    }
+    expect("every crime a page can click has a subcrime to run", missing.length === 0, missing.join(", ") || dead.length + " ids");
+  }
 
   r = await post("crime", { crime: "shoplift", sub: 0 });
   expect("an old id is refused by name, not as an unknown action",

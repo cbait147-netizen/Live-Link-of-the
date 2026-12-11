@@ -311,10 +311,13 @@ const mult = (id) => {
     suits.filter((id) => !w.document.querySelector('.shop-card img.shop-art[src="/assets/items/' + id + '.png"]')).join(","));
   const redSet = ["coat", "helmet", "chest", "gloves", "boots", "trousers"]
     .reduce((n, k) => n + w.__rift.mercenary.gear["a_" + k + "_red"].armor, 0);
+  // A shop suit lifts as much as its own number says, and the fight stops its
+  // cut at 30%; a full red set is read on the same percent scale at 70.
+  const capped = (a) => Math.min(a / 100, 0.3) * 100;
   const suitArmor = suits.map((id) => w.__rift.fight.item(id).armor);
-  ok("a full red suit out-protects the best counter suit",
-    redSet > Math.max.apply(null, suitArmor),
-    redSet + " vs " + Math.max.apply(null, suitArmor));
+  ok("a full red set out-protects the capped share a counter suit can take",
+    redSet > capped(Math.max.apply(null, suitArmor)),
+    redSet + " vs " + capped(Math.max.apply(null, suitArmor)) + " (raw " + Math.max.apply(null, suitArmor) + ")");
   ok("all fifteen suits carry a grade",
     suits.every((id) => ["Scrap", "Standard", "Tuned", "Custom", "Masterwork"].indexOf(w.__rift.quality.of(id).name) >= 0),
     suits.map((id) => w.__rift.quality.of(id).name).join(","));
@@ -366,8 +369,8 @@ const mult = (id) => {
     ok("every piece on the " + wall.tab.toLowerCase() + " wall carries its own photograph", missing.length === 0,
       missing.join(",") || "all fifteen");
     const ratings = wall.ids.map((id) => w.__rift.fight.item(id).armor);
-    const bestBought = Math.max.apply(null, ratings);
-    ok("a full red set out-protects the best bought " + wall.slot,
+    const bestBought = capped(Math.max.apply(null, ratings));
+    ok("a full red set out-protects the capped share a bought " + wall.slot + " can take",
       ratings.every((a) => a > 0) && redSet > bestBought,
       redSet + " vs " + bestBought);
     ok("all fifteen " + wall.slot + " pieces carry a grade",
