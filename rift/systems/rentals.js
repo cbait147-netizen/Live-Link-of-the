@@ -1,0 +1,324 @@
+/* M23 - systems/rentals.js
+ *
+ * The lease: a landlord and a tenant who are both players, a price paid once
+ * at the start, a term of at most 100 days, and an end at 03:30.
+ *
+ * Owns:  MAX_DAYS, END_HOUR, END_MIN, BOT_LANDLORD, BOT_TENANT, offer, accept,
+ *        rentFromBot, rentToBot, cancel, amend, end, chargeUpkeep, happyOf,
+ *        vaultLocked, contractOf, and the "rent*" actions.
+ * Needs: RC.util, RC.save, RC.clock, RC.property, RC.actions.
+ * Exposes: RC.rentals.
+ *
+ * Torn numbers, from the wiki:
+ *   - the landlord sets the price and the term; the rent is paid in full when
+ *     the tenant accepts, and neither side can change or end the lease after
+ *     that;
+ *   - a lease runs for at most 100 days;
+ *   - the tenant does not get the vault.
+ * Source: https://wiki.torn.com/wiki/Property
+ *
+ * Not Torn: the exact hour a lease ends. Our clock ends every lease at 03:30,
+ * so a landlord and a tenant read the same deadline, and the end never lands
+ * in the middle of a play day. There is no deposit, no commission, no daily
+ * rent and no eviction from the city's side.
+ *
+ * One city, one player: the other side of a lease is a bot with an id of its
+ * own, the same shape as a player's. The engine reads both sides only as ids,
+ * so nothing here assumes a bot: two player ids make a valid lease too.
+ */
+
+(function (global) {
+  "use strict";
+
+  var RC = global.RC = global.RC || {};
+  var util = RC.util;
+
+  var MAX_DAYS = 100;
+  var END_HOUR = 3;
+  var END_MIN = 30;
+  var BOT_LANDLORD = "bot_landlord";
+  var BOT_TENANT = "bot_tenant";
+
+  function newId() { return RC.save.newId(); }
+
+  function money(n) { return "$" + Math.round(n || 0).toLocaleString("en-US"); }
+
+  function note(s, text) {
+    if (!s.events) s.events = [];
+    s.events.unshift({
+      id: "rn_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+      kind: "info", text: text, at: Date.now()
+    });
+    if (s.events.length > 120) s.events.length = 120;
+  }
+
+  /* One key on the save, and it holds only what this module owns. No deed name
+     is read or written here. */
+  function bag(s) {
+    if (!s.rental || typeof s.rental !== "object") {
+      s.rental = { offers: [], contract: null, arrears: 0, debts: [], chargedDay: 0 };
+    }
+    if (!Array.isArray(s.rental.offers)) s.rental.offers = [];
+    if (!Array.isArray(s.rental.debts)) s.rental.debts = [];
+    if (s.rental.contract === undefined) s.rental.contract = null;
+    return s.rental;
+  }
+
+  RC.save.onInit(bag);
+
+  /* ---------------------------------------------------------------- the term
+     A term is a whole number of days, one to a hundred. The end is the 03:30
+     after startAt plus the term, so the lease never ends before the days the
+     tenant paid for.
+  */
+  function daysOf(days) {
+    var n = Math.floor(Number(days));
+    if (!(n >= 1)) throw new util.Fail("A lease runs for at least one day.");
+    if (n > MAX_DAYS) throw new util.Fail("A lease cannot run past " + MAX_DAYS + " days.");
+    return n;
+  }
+
+  function endsAt(startAt, days) {
+    var t = (startAt || Date.now()) + days * util.DAY;
+    var d = new Date(t);
+    d.setHours(END_HOUR, END_MIN, 0, 0);
+    if (d.getTime() < t) d.setDate(d.getDate() + 1);
+    return d.getTime();
+  }
+
+  function priceOf(v) {
+    var n = Math.floor(Number(v));
+    if (!(n > 0)) throw new util.Fail("A rent has a price above zero.");
+    return n;
+  }
+
+  function upgradesOf(list) {
+    if (list == null) return [];
+    if (!Array.isArray(list)) throw new util.Fail("A lease's upgrades are a list of ids.");
+    var out = [], i, u;
+    for (i = 0; i < list.length; i++) {
+      u = list[i];
+      if (typeof u !== "string" || !u) throw new util.Fail("An upgrade id is a name.");
+      if (out.indexOf(u) < 0) out.push(u);
+    }
+    return out;
+  }
+
+  /* ---------------------------------------------------------------- the offer
+     The landlord names the house, the price, the term and the upgrades. The
+     offer is just a record: nothing moves until a tenant accepts.
+  */
+  function offer(s, body) {
+    var r = bag(s);
+    body = body || {};
+    var propertyId = RC.property.fromLegacyId(body.propertyId != null ? body.propertyId : body.property);
+    if (!propertyId) throw new util.Fail("There is no such property.");
+    var landlordId = body.landlordId || s.player.id;
+    if (!landlordId) throw new util.Fail("An offer needs a landlord.");
+    var text = body.text != null ? String(body.text) : "";
+    var o = {
+      id: newId(),
+      propertyId: propertyId,
+      landlordId: landlordId,
+      tenantId: body.tenantId || null,
+      price: priceOf(body.price),
+      days: daysOf(body.days),
+      upgrades: upgradesOf(body.upgrades),
+      text: text,
+      createdAt: Date.now()
+    };
+    r.offers.push(o);
+    return o;
+  }
+
+  /* ----------------------------------------------------------------- the deal
+     Accepting is the only moment money moves, and it moves once: the tenant
+     pays the whole price, the landlord receives it. The contract is frozen, so
+     no later step can edit it.
+  */
+  function accept(s, offerId, tenantId) {
+    var r = bag(s);
+    if (r.contract) throw new util.Fail("You already hold a lease.");
+    var o = null, i;
+    for (i = 0; i < r.offers.length; i++) if (r.offers[i] && r.offers[i].id === offerId) o = r.offers[i];
+    if (!o) throw new util.Fail("That offer is gone.");
+    var tenant = tenantId || o.tenantId || s.player.id;
+    if (tenant === o.landlordId) throw new util.Fail("You cannot rent your own house.");
+    var now = Date.now();
+    if (tenant === s.player.id && (s.player.cash || 0) < o.price) {
+      throw new util.Fail("Not enough cash for the whole rent.");
+    }
+    if (tenant === s.player.id) s.player.cash -= o.price;
+    if (o.landlordId === s.player.id) s.player.cash += o.price;
+    var contract = Object.freeze({
+      id: newId(),
+      propertyId: o.propertyId,
+      landlordId: o.landlordId,
+      tenantId: tenant,
+      price: o.price,
+      startAt: now,
+      endsAt: endsAt(now, o.days),
+      upgrades: Object.freeze(o.upgrades.slice())
+    });
+    r.offers = r.offers.filter(function (x) { return !x || x.id !== o.id; });
+    r.contract = contract;
+    r.arrears = 0;
+    r.chargedDay = RC.clock.dayKey(now);
+    var row = RC.property.propertyById(contract.propertyId);
+    note(s, (tenant === s.player.id ? "You leased the " : "You let the ") +
+      (row ? row.name : "property") + " for " + money(contract.price) + ", paid in full up front. " +
+      "The lease cannot be changed or ended by either side.");
+    return contract;
+  }
+
+  /* The player as tenant, with a bot landlord. */
+  function rentFromBot(s, body) {
+    body = body || {};
+    var o = offer(s, {
+      propertyId: body.propertyId != null ? body.propertyId : body.property,
+      price: body.price,
+      days: body.days,
+      upgrades: body.upgrades,
+      text: body.text,
+      landlordId: body.landlordId || BOT_LANDLORD
+    });
+    return accept(s, o.id, s.player.id);
+  }
+
+  /* The player as landlord, letting the house they live in to a bot tenant. */
+  function rentToBot(s, body) {
+    body = body || {};
+    var want = RC.property.fromLegacyId(body.propertyId != null ? body.propertyId : body.property);
+    if (!want || want !== s.player.ownedProperty) throw new util.Fail("You can only let the house you live in.");
+    var o = offer(s, {
+      propertyId: want,
+      price: body.price,
+      days: body.days,
+      upgrades: body.upgrades,
+      text: body.text,
+      landlordId: s.player.id,
+      tenantId: body.tenantId || BOT_TENANT
+    });
+    return accept(s, o.id, o.tenantId);
+  }
+
+  /* Torn: once the tenant accepts, neither side can change the lease or walk
+     away from it. There is no early exit, so these two only ever refuse. */
+  function cancel() {
+    throw new util.Fail("A lease cannot be changed or cancelled after it is accepted.");
+  }
+
+  function amend() {
+    throw new util.Fail("A lease cannot be changed or cancelled after it is accepted.");
+  }
+
+  function contractOf(s) { return bag(s).contract; }
+
+  /* ------------------------------------------------------------- the charges
+     The rent is paid up front, so a day costs the tenant no rent. The house's
+     own daily upkeep still falls on the tenant while they live there; what
+     cannot be paid is arrears, and arrears at the end of the term become a
+     debt on the tenant.
+  */
+  function chargeUpkeep(s, dt, now) {
+    if (now == null) now = Date.now();
+    var r = bag(s);
+    var c = r.contract;
+    if (!c) return 0;
+    if (now >= c.endsAt) { end(s, now); return 0; }
+    if (c.tenantId !== s.player.id) return 0;
+    var row = RC.property.propertyById(c.propertyId);
+    if (!row || !row.upkeep) return 0;
+    var day = RC.clock.dayKey(now);
+    if (r.chargedDay === day) return 0;
+    r.chargedDay = day;
+    if ((s.player.cash || 0) >= row.upkeep) {
+      s.player.cash -= row.upkeep;
+      return row.upkeep;
+    }
+    r.arrears = (r.arrears || 0) + row.upkeep;
+    return 0;
+  }
+
+  RC.clock.onTick(chargeUpkeep);
+
+  function end(s, now) {
+    var r = bag(s);
+    var c = r.contract;
+    if (!c) return null;
+    if (now == null) now = Date.now();
+    if (now < c.endsAt) throw new util.Fail("A lease cannot be changed or cancelled after it is accepted.");
+    var owed = Math.round(r.arrears || 0);
+    if (owed > 0) {
+      r.debts.push({ id: newId(), tenantId: c.tenantId, amount: owed, at: now });
+      note(s, "The lease ended. " + money(owed) + " of unpaid upkeep is now a debt on the tenant.");
+    } else {
+      note(s, "The lease ended at 03:30 and nothing is owed.");
+    }
+    r.contract = null;
+    r.arrears = 0;
+    r.chargedDay = 0;
+    return { ok: true, ended: c.id, debt: owed };
+  }
+
+  /* ------------------------------------------------------------- the tenant
+     The house the tenant lives in gives its happy, cut by Torn's property
+     formula once the arrears pass a tenth of the house's cost. The figure is
+     what is owed, the same one property.comfortOf reads for an owner.
+  */
+  function happyOf(s, id) {
+    var r = bag(s);
+    var c = r.contract;
+    if (!c) return 0;
+    if (id != null && c.tenantId !== id) return 0;
+    var row = RC.property.propertyById(c.propertyId);
+    if (!row) return 0;
+    var owed = Math.max(0, r.arrears || 0);
+    if (!row.cost || owed <= 0.1 * row.cost) return row.happy;
+    var reduction = (owed - 0.1 * row.cost) / row.cost * 2.5;
+    var share = Math.min(1, Math.max(0, reduction));
+    return Math.round(row.happy * (1 - share));
+  }
+
+  /* Torn locks the vault for the tenant for the length of the lease. */
+  function vaultLocked(s, id) {
+    var c = bag(s).contract;
+    if (!c) return false;
+    var who = id == null ? s.player.id : id;
+    return c.tenantId === who && Date.now() < c.endsAt;
+  }
+
+  RC.actions.register("rentOffer", function (s, body) {
+    return { ok: true, offer: offer(s, body) };
+  });
+  RC.actions.register("rentAccept", function (s, body) {
+    return { ok: true, contract: accept(s, body.offerId || body.offer || body.id, body.tenantId) };
+  });
+  RC.actions.register("rentFromBot", function (s, body) {
+    return { ok: true, contract: rentFromBot(s, body) };
+  });
+  RC.actions.register("rentToBot", function (s, body) {
+    return { ok: true, contract: rentToBot(s, body) };
+  });
+  RC.actions.register("rentCancel", function () { return cancel(); });
+
+  RC.rentals = {
+    MAX_DAYS: MAX_DAYS,
+    END_HOUR: END_HOUR,
+    END_MIN: END_MIN,
+    BOT_LANDLORD: BOT_LANDLORD,
+    BOT_TENANT: BOT_TENANT,
+    endsAt: endsAt,
+    offer: offer,
+    accept: accept,
+    rentFromBot: rentFromBot,
+    rentToBot: rentToBot,
+    cancel: cancel,
+    amend: amend,
+    end: end,
+    chargeUpkeep: chargeUpkeep,
+    happyOf: happyOf,
+    vaultLocked: vaultLocked,
+    contractOf: contractOf
+  };
+})(typeof window !== "undefined" ? window : globalThis);

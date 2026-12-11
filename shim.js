@@ -4644,6 +4644,7 @@
     var now = Date.now();
     var s = {
       player: {
+        id: RC.save.newId(),
         name: "",
         level: 1,
         xp: 0,
@@ -4687,7 +4688,6 @@
         meritSpent: {},
         skills: { revive: 0, spy: 0, bust: 0, craft: 0 },
         awards: [],
-        rentAcc: 0,
         stats: { attacks: 0, won: 0, lost: 0, crimes: 0, crimeWins: 0, mugs: 0, busts: 0, trains: 0, work: 0, jailed: 0, meds: 0, travelled: 0, sold: 0 }
       },
       mission: { idx: 0, progress: 0 },
@@ -4730,7 +4730,7 @@
       for (var i = 0; s.merc && s.merc.gear && i < s.merc.gear.length; i++) {
         if (typeof s.merc.gear[i].roll !== "number") s.merc.gear[i].roll = 0;
       }
-      s.saveVersion = 3;
+      s.saveVersion = RC.save.SAVE_VERSION;
       s.migratedAt = Date.now();
     }
     return s;
@@ -4778,7 +4778,9 @@
       s.player.equipSlots = { primary: null, secondary: null, melee: null, temporary: null, helmet: null, chest: null, hands: null, legs: null, feet: null };
     }
     if (typeof s.player.donator !== "boolean") s.player.donator = false;
-    s.saveVersion = 3;
+    // v4: one player id, made once and kept. A save from before it gets one here.
+    if (!s.player.id) s.player.id = RC.save.newId();
+    s.saveVersion = RC.save.SAVE_VERSION;
     // Agent contracts: a board per week, a balance of credits, and the one
     // contract the player is working on.
     if (typeof s.player.credits !== "number") s.player.credits = 0;

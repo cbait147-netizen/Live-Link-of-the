@@ -4,7 +4,7 @@
  * place where a module adds its own slice to a fresh game.
  *
  * Owns:  SAVE_KEY, SAVE_KEY_V2, SAVE_VERSION, state, setState, newGame,
- *        migrate, load, save, reset, onInit, onMigrate, dropItem.
+ *        migrate, load, save, reset, onInit, onMigrate, dropItem, newId.
  * Needs: RC.util only (for the Fail type and money formatting in messages).
  * Exposes: RC.save. Every later module registers an onInit hook to add its
  *          own save fields, so this file never names a system.
@@ -22,7 +22,7 @@
   var SAVE_KEY_V2 = "riftcity.save.v2";
   var SAVE_KEY_BACKUP = "riftcity.save.v2.backup";
   var SAVE_KEY_PAGE = "riftcity.page";
-  var SAVE_VERSION = 3;
+  var SAVE_VERSION = 4;
 
   var state = null;
   var initHooks = [];
@@ -35,6 +35,18 @@
      save. Neither is called before the module that registered it has loaded,
      because a fresh game is only built at boot.
   */
+  /* A player's own id, made once and kept for good. Torn gives every player an
+     id; this city has one player, but a lease names two sides by id, so the
+     player needs one from their first moment. */
+  function newId() {
+    var c = global.crypto;
+    if (c && typeof c.randomUUID === "function") {
+      try { return c.randomUUID(); } catch (e) {}
+    }
+    var part = function () { return Math.random().toString(36).slice(2, 10); };
+    return part() + "-" + part() + "-" + part() + "-" + part();
+  }
+
   function onInit(fn) { initHooks.push(fn); return fn; }
   function onMigrate(fn) { migrateHooks.push(fn); return fn; }
 
@@ -57,6 +69,7 @@
     return {
       saveVersion: SAVE_VERSION,
       player: {
+        id: null,
         name: "",
         level: 1,
         xp: 0,
@@ -102,7 +115,6 @@
         addiction: {},
         skills: { revive: 0, spy: 0, bust: 0, craft: 0 },
         awards: [],
-        rentAcc: 0,
         happyQuarter: 0,
         stats: { attacks: 0, won: 0, lost: 0, crimes: 0, crimeWins: 0, mugs: 0, busts: 0, trains: 0, work: 0, jailed: 0, meds: 0, travelled: 0, sold: 0 }
       },
@@ -127,6 +139,8 @@
     for (var i = 0; i < initHooks.length; i++) {
       try { initHooks[i](s); } catch (e) { if (global.console) console.error("init hook " + i + " failed", e); }
     }
+    // A fresh game is born with an id, not given one by a later load.
+    if (!s.player.id) s.player.id = newId();
     return s;
   }
 
@@ -154,6 +168,15 @@
       if (!p.skills || typeof p.skills !== "object") p.skills = { revive: 0, spy: 0, bust: 0, craft: 0 };
       if (!p.meritSpent || typeof p.meritSpent !== "object") p.meritSpent = {};
       s.saveVersion = 3;
+      s.migratedAt = Date.now();
+    }
+
+    // v4 gives the player an id. One save, one id: a save that already has one
+    // keeps it, so a lease that names this player still names them after the
+    // lift.
+    if (from < 4) {
+      if (!p.id) p.id = newId();
+      s.saveVersion = 4;
       s.migratedAt = Date.now();
     }
 
@@ -269,6 +292,7 @@
     SAVE_KEY_V2: SAVE_KEY_V2,
     SAVE_KEY_PAGE: SAVE_KEY_PAGE,
     SAVE_VERSION: SAVE_VERSION,
+    newId: newId,
     onInit: onInit,
     onMigrate: onMigrate,
     runMigrateHooks: runMigrateHooks,
