@@ -86,21 +86,62 @@ expect("South Africa standard costs $40,000 and takes 282 minutes",
   expect("its clock is the WLT column", r.minutes === 107, String(r.minutes));
 }
 
-// ---- 4. Business Class uses a ticket, unless a 10* Lingerie Store ----------
+// ---- 4. Business Class always uses a ticket -------------------------------
 {
   const s = fresh();
   expect("Business Class without a ticket is refused",
     refusal(() => T.fly(s, "canada_toronto", "business")) === "Business Class needs a Business Class Ticket.");
-  inv(s, T.TICKET_ID, 1);
-  const r = T.fly(s, "canada_toronto", "business");
-  expect("with a ticket the flight books", r.ok && r.minutes === 12, String(r.minutes));
-  expect("and the ticket is used", RC.items.invCount(s, T.TICKET_ID) === 0);
-  expect("the seat lifts the base to 15", r.capacity === 15, String(r.capacity));
+  expect("and nothing is booked", s.player.travel === null);
 
   const free = fresh({ company: { type: "lingerie_store", stars: 10 } });
-  const f = T.fly(free, "canada_toronto", "business");
-  expect("a 10* Lingerie Store flies Business Class with no ticket", f.ok && f.ticket === false);
-  expect("and a 10* Lingerie Store keeps its 3* two slots too", f.capacity === 17, String(f.capacity));
+  expect("a 10* Lingerie Store gets no free Business Class flight",
+    refusal(() => T.fly(free, "canada_toronto", "business")) === "Business Class needs a Business Class Ticket.");
+  expect("and no trip is booked for it", free.player.travel === null);
+
+  inv(s, T.TICKET_ID, 2);
+  const r = T.fly(s, "canada_toronto", "business");
+  expect("with a ticket the flight books", r.ok && r.minutes === 12, String(r.minutes));
+  expect("one ticket is used per flight", RC.items.invCount(s, T.TICKET_ID) === 1,
+    String(RC.items.invCount(s, T.TICKET_ID)));
+  expect("the seat lifts the base to 15", r.capacity === 15, String(r.capacity));
+
+  const seat = fresh({ company: { type: "lingerie_store", stars: 10 } });
+  inv(seat, T.TICKET_ID, 1);
+  const f = T.fly(seat, "canada_toronto", "business");
+  expect("a 10* Lingerie Store flies with a bought ticket", f.ok && f.ticket === true);
+  expect("and the ticket is gone after it", RC.items.invCount(seat, T.TICKET_ID) === 0);
+  expect("its 3* two slots still count", f.capacity === 17, String(f.capacity));
+}
+
+// ---- 4b. the 10* Lingerie Store buys the ticket with job points -----------
+{
+  const plain = fresh();
+  expect("only a 10* Lingerie Store buys with job points",
+    refusal(() => T.buyBusinessTicket(plain)) ===
+    "Only a 10* Lingerie Store buys a ticket with job points.");
+  const nine = fresh({ company: { type: "lingerie_store", stars: 9 }, job: { points: 10 } });
+  expect("nine stars are refused too", refusal(() => T.buyBusinessTicket(nine)) !== null);
+
+  const poor = fresh({ company: { type: "lingerie_store", stars: 10 }, job: { points: 0 } });
+  expect("no job points, no ticket",
+    refusal(() => T.buyBusinessTicket(poor)) === "You do not have enough job points for a ticket.");
+  expect("and the inventory stays empty", RC.items.invCount(poor, T.TICKET_ID) === 0);
+  expect("and the flight is still refused",
+    refusal(() => T.fly(poor, "canada_toronto", "business")) ===
+    "Business Class needs a Business Class Ticket.");
+
+  const rich = fresh({ company: { type: "lingerie_store", stars: 10 }, job: { points: 3 } });
+  const bought = T.buyBusinessTicket(rich);
+  expect("a ticket costs one job point", bought.ok && bought.cost === 1 && rich.player.job.points === 2,
+    String(rich.player.job.points));
+  expect("and it lands in the inventory", RC.items.invCount(rich, T.TICKET_ID) === 1);
+  const flown = T.fly(rich, "canada_toronto", "business");
+  expect("the bought ticket takes the flight", flown.ok && RC.items.invCount(rich, T.TICKET_ID) === 0);
+  expect("and the clock is the Business column", flown.minutes === 12, String(flown.minutes));
+  T.buyBusinessTicket(rich);
+  T.buyBusinessTicket(rich);
+  expect("two tickets use the last two points", rich.player.job.points === 0, String(rich.player.job.points));
+  expect("and a third ticket is refused", refusal(() => T.buyBusinessTicket(rich)) !== null);
 }
 
 // ---- 5. the airstrip is required and flies at 70% --------------------------
@@ -157,7 +198,7 @@ expect("South Africa standard costs $40,000 and takes 282 minutes",
   expect("a 10* Cruise Line adds 2 and 3, so 5", T.capacity(s) === 18, String(T.capacity(s)));
   s.player.company = null;
 
-  s.faction = { branches: [{ id: "excursion", slot: 1, setAt: 0 }] };
+  s.faction = { branches: [{ id: "excursion", slot: 1, setAt: 0, upgrades: 10 }] };
   expect("Excursion adds its ten slots", T.capacity(s) === 23, String(T.capacity(s)));
   s.faction = null;
 
@@ -175,17 +216,37 @@ expect("South Africa standard costs $40,000 and takes 282 minutes",
 
   /* The full stack: 15 base, 3 suitcase, 5 cruise, 10 Excursion, 10 book = 43. */
   const full = fresh({ wlt: true });
-  full.faction = { branches: [{ id: "excursion", slot: 1, setAt: 0 }] };
+  full.faction = { branches: [{ id: "excursion", slot: 1, setAt: 0, upgrades: 10 }] };
   full.player.company = { type: "cruise_line", stars: 10 };
   inv(full, "large_suitcase", 1);
   T.readTravelBook(full, NOW);
   expect("the full stack sits on the cap of 43", T.capacity(full) === 43, String(T.capacity(full)));
 }
 
+// ---- 7b. Excursion is one slot per upgrade, capped at ten -----------------
+{
+  const s = fresh();
+  s.faction = { branches: [{ id: "excursion", slot: 1, setAt: 0 }] };
+  expect("a running Excursion with no upgrade adds nothing", T.capacity(s) === 10, String(T.capacity(s)));
+  s.faction.branches[0].upgrades = 1;
+  expect("one upgrade is one slot", T.capacity(s) === 11, String(T.capacity(s)));
+  s.faction.branches[0].upgrades = 4;
+  expect("four upgrades are four slots", T.capacity(s) === 14, String(T.capacity(s)));
+  s.faction.branches[0].upgrades = ["a", "b", "c", "d", "e"];
+  expect("a list of upgrades counts its rows", T.capacity(s) === 15, String(T.capacity(s)));
+  s.faction.branches[0].upgrades = 12;
+  expect("the ten-slot maximum caps it", T.capacity(s) === 20, String(T.capacity(s)));
+  s.faction.branchUpgrades = { travel_capacity: 7 };
+  s.faction.branches[0].upgrades = undefined;
+  expect("the branch record is read when the row has no count", T.capacity(s) === 17, String(T.capacity(s)));
+  s.faction = { branches: [{ id: "steadfast", slot: 1, setAt: 0, upgrades: 10 }] };
+  expect("another branch gives no travel slots", T.capacity(s) === 10, String(T.capacity(s)));
+}
+
 // ---- 8. Tourism Day doubles, flowers and plushies do not -------------------
 {
   const s = fresh({ wlt: true });
-  s.faction = { branches: [{ id: "excursion", slot: 1, setAt: 0 }] };
+  s.faction = { branches: [{ id: "excursion", slot: 1, setAt: 0, upgrades: 10 }] };
   s.player.company = { type: "cruise_line", stars: 10 };
   inv(s, "large_suitcase", 1);
   T.readTravelBook(s, NOW);
@@ -196,7 +257,7 @@ expect("South Africa standard costs $40,000 and takes 282 minutes",
   expect("and the plain day stays 43", normal === 43, String(normal));
 
   const flower = fresh({ wlt: true });
-  flower.faction = { branches: [{ id: "excursion", slot: 1, setAt: 0 }] };
+  flower.faction = { branches: [{ id: "excursion", slot: 1, setAt: 0, upgrades: 10 }] };
   flower.player.company = { type: "flower_shop", stars: 7 };
   inv(flower, "large_suitcase", 1);
   T.readTravelBook(flower, NOW);
@@ -292,6 +353,11 @@ expect("South Africa standard costs $40,000 and takes 282 minutes",
   expect("the fly action books the flight", r.ok === true && !!s.player.travel, JSON.stringify(r).slice(0, 80));
   const home = RC.actions.apply(s, { a: "travelReturn" });
   expect("the travelReturn action books the way home", home.ok === true && s.player.travel.direction === "back");
+
+  const shop = fresh({ company: { type: "lingerie_store", stars: 10 }, job: { points: 2 } });
+  const buy = RC.actions.apply(shop, { a: "buyBusinessTicket" });
+  expect("the buyBusinessTicket action makes a ticket", buy.ok === true &&
+    RC.items.invCount(shop, T.TICKET_ID) === 1 && shop.player.job.points === 1, JSON.stringify(buy));
 }
 
 console.log(results.join("\n"));

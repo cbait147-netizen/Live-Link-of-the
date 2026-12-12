@@ -16,8 +16,9 @@
  *   - A flyer must be level 15.
  *   - "Flights using the WLT benefit are always free. WLT flights show as
  *     'Private' on the Travel Agent page."
- *   - "Flights in Business Class always use 1x Business Class Ticket, unless
- *     you work in a 10* Lingerie Store."
+ *   - "Flights in Business Class always use 1x Business Class Ticket." The
+ *     page adds that a 10* Lingerie Store flies free; that free seat is not
+ *     granted here (see Ours).
  *   - An airstrip flight is 70% of the standard time (the table's own column).
  *   - "There is a variance of 3% on flight times."
  *   - Carrying items: base 10; 15 with an Airstrip, the WLT benefit or a
@@ -40,6 +41,15 @@
  *
  * Ours, not Torn's, and marked as ours wherever it shows:
  *   - The id of a destination, of a suitcase and of the ticket.
+ *   - Business Class never comes free, even in a 10* Lingerie Store. The shop
+ *     lets the player buy a ticket with job points instead: one job point per
+ *     ticket, from `player.job.points`. A flight still uses the ticket, and no
+ *     seat is ever booked without one.
+ *   - The Excursion branch is read per upgrade owned, one slot each, and the
+ *     row's maximum of 10 caps it. The count is the running branch row's
+ *     `upgrades` (a number or a list) or `faction.branchUpgrades.travel_capacity`.
+ *     No system in the city awards a branch upgrade yet, so a running Excursion
+ *     reads 0 until one does.
  *   - The return leg. The wiki says the flight time is per direction but
  *     prints no return fare, so a return leg costs half the standard fare,
  *     rounded, and is read from the same speed column of the destination the
@@ -105,6 +115,9 @@
 
   /* Ours: a return leg costs half the standard fare. */
   var RETURN_SHARE = 0.5;
+
+  /* Ours: one job point buys one Business Class Ticket in a 10* Lingerie Store. */
+  var TICKET_JOB_POINTS = 1;
 
   var SUITCASES = [
     { id: "small_suitcase", name: "Small Suitcase", items: 1, cost: 2000000 },
@@ -186,14 +199,32 @@
     return 0;
   }
 
-  function businessFree(s) { return companyStars(s, "lingerie_store") >= 10; }
+  /* Ours: the 10* Lingerie Store buys the ticket with job points. */
+  function canBuyTicket(s) { return companyStars(s, "lingerie_store") >= 10; }
 
-  /* Ours: the Excursion branch is set as a whole tree at its maximum, so a
-     running Excursion is the ten slots. */
+  function jobPoints(s) {
+    var j = s.player.job;
+    var n = j && typeof j.points === "number" ? j.points : s.player.jobPoints;
+    return typeof n === "number" ? n : 0;
+  }
+
+  /* Ours: one slot per upgrade owned in the running Excursion branch, up to the
+     row's maximum of 10. No system awards a branch upgrade yet, so a running
+     branch with no upgrades reads zero. */
   function excursionSlots(s) {
-    var list = (s.faction && s.faction.branches) || [], i;
-    for (i = 0; i < list.length; i++) if (list[i] && list[i].id === "excursion") return EXCURSION_MAX;
-    return 0;
+    var f = s.faction, list = (f && f.branches) || [], i, row = null, n = 0;
+    for (i = 0; i < list.length; i++) if (list[i] && list[i].id === "excursion") row = list[i];
+    if (!row) return 0;
+    if (Array.isArray(row.upgrades)) n = row.upgrades.length;
+    else if (typeof row.upgrades === "number") n = row.upgrades;
+    else {
+      var map = (f && f.branchUpgrades) || {};
+      var have = map.travel_capacity;
+      n = typeof have === "number" ? have : (have ? 1 : 0);
+    }
+    n = Math.floor(n);
+    if (!(n > 0)) return 0;
+    return Math.min(n, EXCURSION_MAX);
   }
 
   /* Ours: the travel book is a dated flag. No shop in the city sells it yet. */
@@ -321,18 +352,37 @@
 
   function countryOf(s) { return s.player.country || "Torn"; }
 
-  /* WLT flights are free and private; a Business Class seat costs a ticket
-     unless the flyer runs a 10* Lingerie Store. */
+  /* WLT flights are free and private. A Business Class seat always needs one
+     ticket, bought or otherwise: no company makes the seat free. */
   function priceOf(s, dest, speed) {
     if (speed === "wlt") return { cost: 0, ticket: false, label: "Private" };
     var ticket = false;
-    if (speed === "business" && !businessFree(s)) {
-      if (RC.items.invCount(s, TICKET_ID) < 1) {
+    if (speed === "business") {
+      if (!RC.items || typeof RC.items.invCount !== "function" || RC.items.invCount(s, TICKET_ID) < 1) {
         throw new util.Fail("Business Class needs a Business Class Ticket.");
       }
       ticket = true;
     }
     return { cost: flightCost(dest), ticket: ticket, label: speed === "business" ? "Business Class" : "Standard" };
+  }
+
+  /* Ours: the 10* Lingerie Store turns job points into a ticket. The ticket is
+     an ordinary item, so the flight uses it like any other. */
+  function buyBusinessTicket(s) {
+    if (!canBuyTicket(s)) {
+      throw new util.Fail("Only a 10* Lingerie Store buys a ticket with job points.");
+    }
+    var points = jobPoints(s);
+    if (points < TICKET_JOB_POINTS) {
+      throw new util.Fail("You do not have enough job points for a ticket.");
+    }
+    if (s.player.job && typeof s.player.job.points === "number") {
+      s.player.job.points = points - TICKET_JOB_POINTS;
+    } else {
+      s.player.jobPoints = points - TICKET_JOB_POINTS;
+    }
+    if (RC.items && typeof RC.items.invAdd === "function") RC.items.invAdd(s, TICKET_ID, 1);
+    return { ok: true, ticket: TICKET_ID, cost: TICKET_JOB_POINTS, points: jobPoints(s) };
   }
 
   function fly(s, id, speed, now) {
@@ -442,6 +492,7 @@
 
   RC.actions.register("fly", function (s, body) { return fly(s, body.to, body.speed); });
   RC.actions.register("travelReturn", function (s) { return travelReturn(s); });
+  RC.actions.register("buyBusinessTicket", function (s) { return buyBusinessTicket(s); });
 
   RC.travel = {
     DESTS: DESTS,
@@ -456,6 +507,10 @@
     TOURISM_CAPACITY: TOURISM_CAPACITY,
     RETURN_SHARE: RETURN_SHARE,
     TICKET_ID: TICKET_ID,
+    TICKET_JOB_POINTS: TICKET_JOB_POINTS,
+    jobPoints: jobPoints,
+    canBuyTicket: canBuyTicket,
+    buyBusinessTicket: buyBusinessTicket,
     BOOK_ID: BOOK_ID,
     destById: destById,
     hasAirstrip: hasAirstrip,
