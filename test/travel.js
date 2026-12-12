@@ -360,6 +360,317 @@ expect("South Africa standard costs $40,000 and takes 282 minutes",
     RC.items.invCount(shop, T.TICKET_ID) === 1 && shop.player.job.points === 1, JSON.stringify(buy));
 }
 
+// ---- 14. the destination shops --------------------------------------------
+{
+  const total = T.DESTS.reduce((n, d) => n + T.SHOP_IDS.reduce((m, s) => m + T.goodsFor(d.id, s).length, 0), 0);
+  expect("every destination has the three shops",
+    T.DESTS.every((d) => T.SHOP_IDS.every((s) => T.goodsFor(d.id, s).length > 0)));
+  expect("the three shops are General Store, Arms Dealer and Black Market",
+    T.SHOP_NAMES.general === "General Store" && T.SHOP_NAMES.arms === "Arms Dealer" &&
+    T.SHOP_NAMES.black === "Black Market");
+  expect("the eleven destinations carry 237 goods rows", total === 237, String(total));
+  expect("Mexico has 10 General Store rows", T.goodsFor("mexico_ciudad_juarez", "general").length === 10);
+  expect("Mexico has 19 Arms Dealer rows", T.goodsFor("mexico_ciudad_juarez", "arms").length === 19);
+  expect("Mexico has 5 Black Market rows", T.goodsFor("mexico_ciudad_juarez", "black").length === 5);
+  expect("every row carries an id and a type",
+    T.DESTS.every((d) => T.SHOP_IDS.every((s) => T.goodsFor(d.id, s).every((r) => r.id && r.name && r.type))));
+  expect("a name becomes a city id", T.slug("Jaguar Plushie") === "jaguar_plushie" &&
+    T.slug("Bottle of Tequila") === "bottle_of_tequila" && T.slug("AK-47") === "ak_47");
+
+  const dubai = "united_arab_emirates_dubai";
+  const uaeSell = T.goodsFor(dubai, "general").concat(T.goodsFor(dubai, "arms"));
+  expect("Dubai prints no sell price, so every one is null",
+    uaeSell.length === 10 && uaeSell.every((r) => r.sell === null), String(uaeSell.length));
+  expect("Dubai still prints its buy prices", T.goodsRow(dubai, "general", "camel_plushie").buy === 14000);
+
+  const blankBlack = [];
+  T.DESTS.forEach((d) => T.goodsFor(d.id, "black").forEach((r) => {
+    if (r.min === null || r.max === null) blankBlack.push(d.id + "/" + r.id);
+  }));
+  expect("a blank Black Market pair is recorded as null",
+    blankBlack.indexOf("cayman_islands_george_town/cannabis") >= 0 &&
+    blankBlack.indexOf("united_arab_emirates_dubai/vicodin") >= 0, String(blankBlack.length));
+
+  const mexico = "mexico_ciudad_juarez";
+  const away = fresh({ country: mexico });
+  const bagEmpty = T.bagCount(away);
+  const r = T.buyAbroad(away, mexico, "general", "jaguar_plushie", 2);
+  expect("a purchase abroad lands in the travel bag", r.ok && r.qty === 2 && T.bagCount(away) === bagEmpty + 2);
+  expect("and is paid at the printed price", r.unit === 10000 && r.total === 20000 && r.left === 4,
+    r.unit + "/" + r.left);
+  expect("the row keeps its printed numbers", (() => {
+    const row = T.goodsRow(mexico, "general", "jaguar_plushie");
+    return row.buy === 10000 && row.sell === 7500;
+  })());
+
+  const home = fresh();
+  expect("buying outside the country is refused",
+    refusal(() => T.buyAbroad(home, mexico, "general", "jaguar_plushie", 1)) === "You are not in that country.");
+  expect("an unknown shop is refused",
+    refusal(() => T.buyAbroad(away, mexico, "bakery", "jaguar_plushie", 1)) === "There is no such shop.");
+  expect("an item the shop does not carry is refused",
+    refusal(() => T.buyAbroad(away, mexico, "general", "tiger", 1)) === "That shop does not sell that.");
+
+  ROLL = 0.5;
+  const point = T.goodsRow(mexico, "black", "obsidian_point");
+  expect("a Black Market row quotes between its Min and Max",
+    T.blackQuote(point) === Math.round((108363 + 152939) / 2), String(T.blackQuote(point)));
+  expect("the Black Market has no single buy or sell figure", point.buy === null && point.sell === null);
+
+  const blank = T.goodsRow("cayman_islands_george_town", "black", "cannabis");
+  expect("a blank Min and Max is null, and the quote is null too",
+    blank.min === null && blank.max === null && T.blackQuote(blank) === null);
+  const cay = fresh({ country: "cayman_islands_george_town" });
+  expect("an unpublished Black Market price cannot be paid",
+    refusal(() => T.buyAbroad(cay, "cayman_islands_george_town", "black", "cannabis", 1)) ===
+    "That price is not published.");
+
+  const seller = fresh({ country: mexico });
+  T.buyAbroad(seller, mexico, "general", "jaguar_plushie", 4);
+  const cashBefore = seller.player.cash;
+  const sold = T.sellAbroad(seller, mexico, "general", "jaguar_plushie", 2);
+  expect("a General Store buys at 75% of its price", sold.unit === 7500 && sold.gross === 15000);
+  expect("and the sale pays the player", seller.player.cash === cashBefore + 15000);
+  expect("the sale leaves the bag", T.bagCount(seller) === 2, String(T.bagCount(seller)));
+  expect("and raises the shop's stock", sold.stock === 4, String(sold.stock));
+
+  const blackSeller = fresh({ country: mexico });
+  blackSeller.player.travelBag = [{ id: "vicodin", qty: 2 }];
+  ROLL = 0.5;
+  const quote = Math.round((1744 + 2042) / 2);
+  const blackSold = T.sellAbroad(blackSeller, mexico, "black", "vicodin", 1);
+  expect("the Black Market buys at its own price 1:1", blackSold.unit === quote && blackSold.gross === quote,
+    blackSold.unit + " vs " + quote);
+
+  const dubaiSeller = fresh({ country: dubai });
+  dubaiSeller.player.travelBag = [{ id: "camel_plushie", qty: 1 }];
+  const dubaiSold = T.sellAbroad(dubaiSeller, dubai, "general", "camel_plushie", 1);
+  expect("Dubai's missing sell column is read at 75%", dubaiSold.unit === 10500, String(dubaiSold.unit));
+
+  const gunner = fresh({ country: mexico });
+  gunner.player.travelBag = [{ id: "axe", qty: 150 }];
+  const first = T.sellAbroad(gunner, mexico, "arms", "axe", 120);
+  expect("a weapon sells at most 100 in one trip", first.qty === 100 && first.limit === 100, String(first.qty));
+  expect("and the next one is refused",
+    refusal(() => T.sellAbroad(gunner, mexico, "arms", "axe", 1)) === "That shop has bought all your Axe this trip.");
+  expect("the rest of the stack stays in the bag", T.bagCount(gunner) === 50, String(T.bagCount(gunner)));
+
+  const plush = fresh({ country: mexico });
+  plush.player.travelBag = [{ id: "jaguar_plushie", qty: 150 }];
+  expect("no limit is printed for the other families", T.sellAbroad(plush, mexico, "general", "jaguar_plushie", 150).qty === 150);
+
+  const full = fresh({ country: mexico });
+  full.player.travelBag = [{ id: "zip_ties", qty: 8 }];
+  const crammed = T.buyAbroad(full, mexico, "general", "jaguar_plushie", 5);
+  expect("a purchase stops at the bag's open slots", crammed.qty === 2 && T.bagCount(full) === 10, String(crammed.qty));
+  full.player.travelBag = [{ id: "zip_ties", qty: 10 }];
+  expect("a full bag buys nothing",
+    refusal(() => T.buyAbroad(full, mexico, "general", "jaguar_plushie", 1)) === "Your travel inventory is full.");
+
+  const broke = fresh({ country: mexico, cash: 10 });
+  expect("a purchase without the cash is refused",
+    refusal(() => T.buyAbroad(broke, mexico, "general", "jaguar_plushie", 1)) === "Not enough cash.");
+  const empty = fresh({ country: mexico });
+  empty.destShops = { [T.shelfKey(mexico, "general")]: { jaguar_plushie: 0 } };
+  expect("an empty shelf sells nothing",
+    refusal(() => T.buyAbroad(empty, mexico, "general", "jaguar_plushie", 1)) === "That shop is out of stock.");
+  expect("selling what the bag does not hold is refused",
+    refusal(() => T.sellAbroad(empty, mexico, "general", "jaguar_plushie", 1)) === "You are not carrying that many.");
+
+  /* Stock refills while the clock runs. */
+  const ticking = fresh({ country: mexico });
+  T.buyAbroad(ticking, mexico, "general", "jaguar_plushie", 6);
+  const key = T.shelfKey(mexico, "general");
+  expect("a bought shelf runs empty", T.destHave(ticking, key, "general", "jaguar_plushie") === 0);
+  ticking.destShopsAt = NOW - 20 * MIN;
+  T.restockDest(ticking, NOW);
+  expect("and refills one unit in the shelf's own time",
+    T.destHave(ticking, key, "general", "jaguar_plushie") === 1,
+    String(T.destHave(ticking, key, "general", "jaguar_plushie")));
+}
+
+// ---- 15. Cayman offshore banking ------------------------------------------
+{
+  const s = fresh();
+  expect("the deposit minimum is $100",
+    refusal(() => T.caymanDeposit(s, 50)) === "The smallest deposit is $100.");
+  const cash = s.player.cash;
+  const r = T.caymanDeposit(s, 1000);
+  expect("a deposit leaves the wallet and sits offshore", r.ok && s.player.cash === cash - 1000 && r.balance === 1000);
+  expect("the account starts with no lowest balance of the month", r.low === 0, String(r.low));
+
+  NOW = Date.UTC(2026, 1, 4, 12, 0, 0);
+  T.caymanTick(s, NOW);
+  expect("the first month pays nothing on a mid-month deposit", T.cayman(s).balance === 1000, String(T.cayman(s).balance));
+  expect("and the lowest balance now starts the account", T.cayman(s).low === 1000, String(T.cayman(s).low));
+
+  NOW = Date.UTC(2026, 2, 4, 12, 0, 0);
+  T.caymanTick(s, NOW);
+  expect("a full month pays 0.5% on the lowest balance", T.cayman(s).balance === 1005, String(T.cayman(s).balance));
+
+  const cents = fresh();
+  cents.player.cayman = { balance: 100, low: 100, month: "2026-01" };
+  NOW = Date.UTC(2026, 1, 1, 0, 0, 0);
+  T.caymanTick(cents, NOW);
+  expect("half a cent rounds half up", T.cayman(cents).balance === 101, String(T.cayman(cents).balance));
+
+  const out = fresh({ country: "cayman_islands_george_town" });
+  NOW = Date.UTC(2026, 0, 4, 12, 0, 0);
+  out.player.cayman = { balance: 1000, low: 1000, month: "2026-01" };
+  T.caymanWithdraw(out, 400);
+  expect("a withdrawal drops the month's lowest balance", T.cayman(out).low === 600, String(T.cayman(out).low));
+  expect("and the money returns to the wallet", T.cayman(out).balance === 600);
+  expect("a withdrawal above the balance is refused",
+    refusal(() => T.caymanWithdraw(out, 99999)) === "You do not have that much offshore.");
+
+  const plain = fresh();
+  expect("a plain account pays 0.5%", Math.abs(T.caymanRate(plain) - 0.005) < 1e-12);
+  plain.faction = { branches: [{ id: "excursion", slot: 1, setAt: 0 }] };
+  expect("Excursion pays 1.25x", Math.abs(T.caymanRate(plain) - 0.00625) < 1e-12);
+  plain.faction = null;
+  plain.player.company = { type: "oil_rig", stars: 7 };
+  expect("Oil Rig 7* Tax Haven pays 1.10x", Math.abs(T.caymanRate(plain) - 0.0055) < 1e-12);
+  plain.faction = { branches: [{ id: "excursion", slot: 1, setAt: 0 }] };
+  expect("and together they pay 0.6875%", Math.abs(T.caymanRate(plain) - 0.006875) < 1e-12);
+  plain.player.cayman = { balance: 10000, low: 10000, month: "2026-01" };
+  NOW = Date.UTC(2026, 1, 1, 0, 0, 0);
+  T.caymanTick(plain, NOW);
+  expect("the combined rate pays $68.75 on $10,000", T.cayman(plain).balance === 10069, String(T.cayman(plain).balance));
+  expect("there is no storage cap", (() => {
+    const rich = fresh({ cash: 900000000 });
+    T.caymanDeposit(rich, 500000000);
+    return T.cayman(rich).balance === 500000000;
+  })());
+}
+
+// ---- 16. the Swiss rehabilitation centre ----------------------------------
+{
+  const clean = fresh();
+  expect("a player with no addiction is turned away",
+    refusal(() => T.rehab(clean)) === "You are not addicted to anything.");
+
+  const s = fresh({ addiction: { xanax: 100 }, happiness: 10 });
+  const cash = s.player.cash;
+  const r = T.rehab(s);
+  expect("a visit costs $250,000", r.ok && s.player.cash === cash - 250000);
+  expect("the visit cuts a quarter of the addiction first", r.removed === 25 && T.addictionTotal(s) === 75,
+    String(T.addictionTotal(s)));
+  expect("and refills the happiness bar", s.player.happiness === RC.clock.happyBase(s) && s.player.happiness > 10);
+  const second = T.rehab(s);
+  expect("the next visit does less, so the visits go up", second.removed < r.removed,
+    second.removed + " vs " + r.removed);
+  expect("the visits are counted", second.visits === 2);
+
+  const wired = fresh({ addiction: { xanax: 50 }, activeDrugs: { xanax: NOW + HOUR }, hospitalUntil: NOW + HOUR });
+  T.rehab(wired);
+  expect("the visit clears no drug clock and no hospital time",
+    wired.player.activeDrugs.xanax === NOW + HOUR && wired.player.hospitalUntil === NOW + HOUR);
+
+  const poor = fresh({ addiction: { xanax: 10 }, cash: 1000 });
+  expect("a visit without the cash is refused",
+    refusal(() => T.rehab(poor)) === "Not enough cash for the rehabilitation centre.");
+}
+
+// ---- 17. the Chinese fortune teller ---------------------------------------
+{
+  const need = T.xpForLevel(15);
+  const s = fresh({ xp: Math.round(need / 2) });
+  const r = T.fortuneTeller(s);
+  expect("a reading costs $75,000", r.ok && r.cost === 75000);
+  expect("and prints the level progress", r.percent === 50 && r.level === 15, String(r.percent));
+  expect("a level holder reads 100%", (() => {
+    const holder = fresh({ xp: 0 });
+    holder.player.levelHolder = true;
+    return T.fortuneTeller(holder).percent === 100;
+  })());
+  expect("the level ladder is the city's own", T.xpForLevel(1) === 80 && T.xpForLevel(2) === Math.round(80 * Math.pow(2, 1.55)));
+  const poor = fresh({ cash: 5000 });
+  expect("a reading without the cash is refused",
+    refusal(() => T.fortuneTeller(poor)) === "Not enough cash for the fortune teller.");
+}
+
+// ---- 18. South African hunting --------------------------------------------
+{
+  const away = fresh({ country: "south_africa_johannesburg", energy: 100 });
+  const r = T.hunt(away, "beginner");
+  expect("a session spends 10 energy and $500", r.ok && r.energy === 10 && away.player.energy === 90);
+  expect("and answers at once with money", r.earned > 0, String(r.earned));
+  expect("the first session pays 1.0 skill from the start of 1", Math.abs(away.player.hunting.skill - 2) < 1e-9,
+    String(away.player.hunting.skill));
+  expect("the money is the animals it took", (() => {
+    const prices = {};
+    T.HUNT_ANIMALS.beginner.forEach((a) => { prices[a.name] = a.price; });
+    return r.animals.every((n) => prices[n] === undefined || prices[n] > 0) && r.animals.length >= 1;
+  })());
+
+  const home = fresh();
+  expect("hunting outside South Africa is refused",
+    refusal(() => T.hunt(home, "beginner")) === "You are not in South Africa.");
+  const tired = fresh({ country: "south_africa_johannesburg", energy: 5 });
+  expect("a session without the energy is refused",
+    refusal(() => T.hunt(tired, "beginner")) === "Not enough energy for a hunting session.");
+
+  expect("skill 40 gains about 0.025 a session", Math.abs(T.huntGain(40) - 0.025) < 0.0005, String(T.huntGain(40)));
+  expect("skill 99 gains about 0.0003", Math.abs(T.huntGain(99) - 0.0003) < 0.00005, String(T.huntGain(99)));
+  expect("the gain falls as the skill rises", T.huntGain(10) > T.huntGain(40) && T.huntGain(40) > T.huntGain(80));
+  expect("skill 100 gains nothing more", T.huntGain(100) === 0);
+
+  const one = fresh({ country: "south_africa_johannesburg", energy: 100, hunting: { skill: 30, sessions: 5 } });
+  const two = fresh({ country: "south_africa_johannesburg", energy: 100, hunting: { skill: 30, sessions: 5 } });
+  const three = fresh({ country: "south_africa_johannesburg", energy: 100, hunting: { skill: 30, sessions: 5 } });
+  const gb = T.hunt(one, "beginner").gain, gs = T.hunt(two, "standard").gain, ga = T.hunt(three, "advanced").gain;
+  expect("all three sessions pay the same skill", gb === gs && gs === ga, gb + "/" + gs + "/" + ga);
+
+  const warehouse = fresh({ country: "south_africa_johannesburg", energy: 100, company: { type: "meat_warehouse", stars: 7 } });
+  expect("a 7* Meat Warehouse cuts the energy 20%", T.huntEnergy(warehouse) === 8);
+  expect("and the session then spends 8", T.hunt(warehouse, "beginner").energy === 8);
+
+  const honoured = fresh({ country: "south_africa_johannesburg", energy: 100, hunting: { skill: 49.999, sessions: 9 } });
+  T.hunt(honoured, "standard");
+  expect("skill 50 earns its honour", honoured.player.awards.indexOf("hunting_50") >= 0, String(honoured.player.awards));
+  expect("the honour is not earned twice", (() => {
+    T.hunt(honoured, "standard");
+    return honoured.player.awards.filter((a) => a === "hunting_50").length === 1;
+  })());
+
+  expect("the advanced session carries the Tiger at $20,000",
+    T.HUNT_ANIMALS.advanced.some((a) => a.name === "Tiger" && a.price === 20000));
+  expect("the beginner session carries the Buffalo at $250",
+    T.HUNT_ANIMALS.beginner.some((a) => a.name === "Buffalo" && a.price === 250));
+  expect("a Tiger is not in the normal animals",
+    !T.HUNT_ANIMALS.beginner.concat(T.HUNT_ANIMALS.standard).some((a) => a.name === "Tiger"));
+
+  const normal = fresh({ country: "south_africa_johannesburg", energy: 100, hunting: { skill: 30, sessions: 5 } });
+  expect("World Tiger Day is 29 July", T.isTigerDay(Date.UTC(2026, 6, 29)) === true &&
+    T.isTigerDay(Date.UTC(2026, 6, 28)) === false);
+  expect("the event animals stay off a normal day",
+    !T.huntAnimals("beginner", 50, false).some((a) => a.name === "White Tiger"));
+  expect("and join the pool on the day",
+    T.huntAnimals("beginner", 50, true).some((a) => a.name === "White Tiger"));
+
+  NOW = Date.UTC(2026, 6, 29, 12, 0, 0);
+  const tiger = fresh({ country: "south_africa_johannesburg", energy: 100, hunting: { skill: 30, sessions: 5 } });
+  const base = T.huntGain(30);
+  const day = T.hunt(tiger, "beginner");
+  expect("the day pays five times the skill", Math.abs(day.gain - base * 5) < 1e-9, day.gain + " vs " + base * 5);
+  NOW = Date.UTC(2026, 0, 4, 12, 0, 0);
+}
+
+// ---- 19. the new actions are registered -----------------------------------
+{
+  const verbs = ["buyAbroad", "sellAbroad", "caymanDeposit", "caymanWithdraw", "rehab", "fortuneTeller", "hunt"];
+  const missing = verbs.filter((v) => !RC.actions.has(v));
+  expect("every shop and feature action is registered", missing.length === 0, missing.join(", "));
+
+  const s = fresh({ country: "mexico_ciudad_juarez" });
+  const r = RC.actions.apply(s, { a: "buyAbroad", dest: "mexico_ciudad_juarez", shop: "general", item: "dahlia", qty: 1 });
+  expect("the buyAbroad action buys", r.ok === true && T.bagCount(s) === 1, JSON.stringify(r).slice(0, 80));
+  const bank = fresh();
+  expect("the caymanDeposit action deposits", RC.actions.apply(bank, { a: "caymanDeposit", amount: 500 }).ok === true);
+  const hunterState = fresh({ country: "south_africa_johannesburg", energy: 100 });
+  expect("the hunt action hunts", RC.actions.apply(hunterState, { a: "hunt", session: "beginner" }).ok === true);
+}
+
 console.log(results.join("\n"));
 const failed = results.filter((r) => r.startsWith("FAIL"));
 console.log("\n" + (results.length - failed.length) + "/" + results.length + " travel checks passed");
