@@ -142,6 +142,32 @@
  *     player in Switzerland, the Chinese fortune teller needs the player in
  *     China, and a Cayman deposit or withdrawal needs the player in the Cayman
  *     Islands. The monthly interest is paid wherever the player stands.
+ *   - A pilot on the airstrip: an airstrip with a pilot hired on it flies free,
+ *     out and back. With the airstrip and no pilot the fare is paid as usual.
+ *     Torn prints no pilot, and the city has no staff system for a house, so
+ *     the pilot is a flag on the house that owns the airstrip, set by the
+ *     setPilot action at no cost.
+ *   - The Detective Agency watchlist slows a flight 25%. Torn prints the
+ *     watchlist and no figure, so the 25% is ours.
+ *   - A fight is by country: only a player in the same country can be hit, and
+ *     a player with no action for 168 hours is hiding out and off the list. A
+ *     mission target still shows, first and marked. Abroad, a weapon or an
+ *     armour must be in the travel bag to be used.
+ *   - The laptop, the CD, the toilet paper, the stink bomb and the dog poop are
+ *     not used abroad, and only the Resupply Box, the Greater Arca Fortunae and
+ *     the Lesser Arca Fortunae open there.
+ *   - The hospital abroad offers four choices: wait, revive, medicine from the
+ *     bag, or medicine from another player in the same country. The revive is
+ *     free here; Torn prints no price for a revive abroad.
+ *   - Two players in the same country send each other items and cash, and the
+ *     receiver needs the room in the bag.
+ *   - The six travel honours are Mile High Club at 100 flights, Cascado at 50
+ *     trips to Mexico, Tourist at 7 days in the air, Mule at 100 items brought
+ *     home, Souvenir at one souvenir bought, and International at 100 fights
+ *     abroad. The counters live in player.travelStats.
+ *   - The clothing worn takes no slot, so it never needs room in the bag.
+ *   - The return leg at half the standard fare is ours; see the return leg
+ *     above.
  */
 
 (function (global) {
@@ -182,6 +208,22 @@
   var TICKET_ID = "business_class_ticket";
   var BOOK_ID = "smuggling_for_beginners";
   var AIRSTRIP_ID = "airstrip";
+  var PILOT_ID = "pilot";
+
+  /* Ours: the watchlist slows a flight 25%, a player hides out after 168 hours
+     with no action, and the six travel awards are these counts. */
+  var WATCHLIST_SLOW = 0.25;
+  var HIDING_AFTER = 168 * util.HOUR;
+  var AWARD_MILE_HIGH = 100;
+  var AWARD_CASCADO = 50;
+  var AWARD_TOURIST_MS = 7 * util.DAY;
+  var AWARD_MULE = 100;
+  var AWARD_INTERNATIONAL = 100;
+
+  /* Ours: these stay in the bag abroad and are never used there, and only
+     these three supply packs open on a trip. */
+  var BLOCKED_ABROAD = ["laptop", "cd", "toilet_paper", "stink_bomb", "dog_poop"];
+  var PACKS_ABROAD = ["resupply_box", "greater_arca_fortunae", "lesser_arca_fortunae"];
 
   /* Ours: a return leg costs half the standard fare. */
   var RETURN_SHARE = 0.5;
@@ -815,6 +857,8 @@
     shelfOf(s, key, shop, itemId)[itemId] = Math.max(0, stocked - qty);
     pricePush(s, row, true, now);
     bagAdd(s, itemId, qty);
+    /* Ours: a souvenir counts towards the Souvenir honour. */
+    if (/souvenir/i.test(row.type || "") || /souvenir/i.test(row.name || "")) noteSouvenir(s, qty);
     return { ok: true, dest: destId, shop: shop, item: itemId, name: row.name,
       qty: qty, unit: unit, total: total, left: destHave(s, key, shop, itemId),
       slots: bagCount(s) };
@@ -859,6 +903,7 @@
   /* Ours: a feature is used in the country it belongs to. Interest is the
      exception: it is paid wherever the player stands on the first of a month. */
   var CAYMAN_ID = "cayman_islands_george_town";
+  var MEXICO_ID = "mexico_ciudad_juarez";
   var SWISS_ID = "switzerland_zurich";
   var CHINA_ID = "china_beijing";
   var CAYMAN_BRANCH = 1.25;
@@ -1118,6 +1163,303 @@
       skill: h.skill, animals: taken, earned: money, honors: earned, tigerDay: tigerDay };
   }
 
+  /* ======================================================= away from home
+     Everything below reads the country the player stands in. `isAway` is the
+     plain question: a country of record that is not Torn and no leg in the air.
+     It is not the Destinations table, because a player may stand in a country
+     the table does not sell a ticket to. */
+
+  function isAway(s) { return !s.player.travel && countryOf(s) !== "Torn"; }
+
+  function countryOfActor(t) {
+    if (!t) return "Torn";
+    if (t.player) return countryOf(t);
+    return t.country || "Torn";
+  }
+
+  function actorCash(t) { return (t && t.player ? t.player.cash : t.cash) || 0; }
+
+  /* --------------------------------------------- the attack list by country
+     Ours: a fight is a local thing. A player can hit only a player in the same
+     country, and a player with no action for 168 hours is hiding out. A mission
+     target still shows, at the top of the list, and is marked. */
+  function lastActionOf(t) {
+    var p = t && t.player ? t.player : t;
+    if (!p) return 0;
+    return Math.max(p.lastActionAt || 0, p.lastSeenAt || 0);
+  }
+
+  function hidingOut(t, now) {
+    var last = lastActionOf(t);
+    if (!(last > 0)) return false;
+    return nowOf(now) - last > HIDING_AFTER;
+  }
+
+  function isMissionTarget(s, t) {
+    if (!t) return false;
+    if (t.missionTarget === true) return true;
+    var list = s.player.missionTargets;
+    return !!(Array.isArray(list) && list.indexOf(t.id) >= 0);
+  }
+
+  function sameCountry(s, t) {
+    if (!t) return false;
+    if (s.player.travel) return false;
+    var there = t.player ? t.player.travel : t.travel;
+    if (there) return false;
+    return countryOf(s) === countryOfActor(t);
+  }
+
+  function canAttack(s, target, now) {
+    if (!target) throw new util.Fail("There is no such player.");
+    if (!sameCountry(s, target)) throw new util.Fail("You can only attack a player in the same country.");
+    if (hidingOut(target, now) && !isMissionTarget(s, target)) {
+      throw new util.Fail("That player is hiding out.");
+    }
+    return true;
+  }
+
+  /* The list the attack screen shows: only the players in this country, with
+     the mission targets first and marked. */
+  function attackList(s, rows, now) {
+    var out = [], missions = [], i, t, mission, hiding;
+    rows = rows || [];
+    for (i = 0; i < rows.length; i++) {
+      t = rows[i];
+      if (!t || !sameCountry(s, t)) continue;
+      mission = isMissionTarget(s, t);
+      hiding = hidingOut(t, now);
+      if (hiding && !mission) continue;
+      var row = { id: t.id, name: t.name || t.id, country: countryOfActor(t),
+        missionTarget: mission, hiding: hiding };
+      if (mission) missions.push(row); else out.push(row);
+    }
+    return missions.concat(out);
+  }
+
+  /* ------------------------------------------------ the gear on the plane
+     Torn: abroad, a weapon or an armour must be in the travel bag to be used.
+     The bag is the only kit the player has with them. */
+  function bagGear(s, type) {
+    var bag = bagOf(s), out = [], i, row, item;
+    for (i = 0; i < bag.length; i++) {
+      row = goodsRowByItem(bag[i].id);
+      item = itemRow(bag[i].id);
+      var rowType = row ? row.type : (item && item.type);
+      if (rowType === type) out.push(bag[i].id);
+    }
+    return out;
+  }
+
+  function itemRow(id) {
+    if (RC.items && typeof RC.items.itemById === "function") return RC.items.itemById(id);
+    return null;
+  }
+
+  /* An id may sit in a shop table of any destination; the first row of that id
+     carries its family. */
+  function goodsRowByItem(id) {
+    var destId, shop, i, rows;
+    for (destId in DEST_INDEX) {
+      if (!Object.prototype.hasOwnProperty.call(DEST_INDEX, destId)) continue;
+      for (shop in DEST_INDEX[destId]) {
+        if (!Object.prototype.hasOwnProperty.call(DEST_INDEX[destId], shop)) continue;
+        rows = DEST_INDEX[destId][shop];
+        if (rows[id]) return rows[id];
+      }
+    }
+    return null;
+  }
+
+  function bagWeapon(s) { return bagGear(s, "Primary")[0] || bagGear(s, "Secondary")[0] || bagGear(s, "Melee")[0] || null; }
+  function bagArmour(s) { return bagGear(s, "Defensive")[0] || null; }
+
+  /* The kit a fight may use. At home it is the equipped set; abroad it is what
+     the bag holds, and nothing else. */
+  function fightGear(s) {
+    if (!isAway(s)) return { abroad: false, weapon: s.player.equipped && s.player.equipped.weapon || null, armour: null };
+    return { abroad: true, weapon: bagWeapon(s), armour: bagArmour(s) };
+  }
+
+  /* -------------------------------------------- what the bag cannot do abroad
+     Ours: the laptop, the CD, the toilet paper, the stink bomb and the dog poop
+     are not used abroad. A supply pack opens abroad only if it is one of the
+     three the page names. */
+  function blockedAbroad(id) {
+    var key = String(id == null ? "" : id).toLowerCase();
+    return BLOCKED_ABROAD.indexOf(key) >= 0;
+  }
+
+  function canUseAbroad(s, id) {
+    if (!isAway(s)) return true;
+    if (blockedAbroad(id)) return false;
+    return !!bagRow(s, id);
+  }
+
+  function openPackAbroad(s, id) {
+    if (!isAway(s)) return { ok: true, abroad: false };
+    if (PACKS_ABROAD.indexOf(String(id || "").toLowerCase()) < 0) {
+      throw new util.Fail("That supply pack does not open abroad.");
+    }
+    if (!bagRow(s, id)) throw new util.Fail("You are not carrying that pack.");
+    return { ok: true, abroad: true, pack: id };
+  }
+
+  /* ------------------------------------------------- the hospital abroad
+     Ours: abroad a patient waits, is revived, uses medicine from the bag, or a
+     player in the same country sends medicine. The city has no ward abroad, so
+     the four choices are reported here and the three the player drives are the
+     actions. */
+  function hospitalAbroad(s, now) {
+    var at = nowOf(now), until = s.player.hospitalUntil || 0;
+    if (!isAway(s) || until <= at) return null;
+    var bag = bagOf(s), meds = [], i, item;
+    for (i = 0; i < bag.length; i++) {
+      item = itemRow(bag[i].id);
+      if (item && item.type === "medical") meds.push(bag[i].id);
+    }
+    return { until: until, waitMs: until - at, revive: true, medicine: meds, gift: true };
+  }
+
+  function reviveAbroad(s, now) {
+    var at = nowOf(now);
+    if (!isAway(s)) throw new util.Fail("You are not abroad.");
+    if (!((s.player.hospitalUntil || 0) > at)) throw new util.Fail("You are not in hospital.");
+    s.player.hospitalUntil = 0;
+    return { ok: true, revived: true, cash: s.player.cash || 0 };
+  }
+
+  function medicineCut(s, id) {
+    var item = itemRow(id);
+    if (!item || item.type !== "medical") throw new util.Fail("That is not medicine.");
+    return (item.minutes || 0) * util.MIN;
+  }
+
+  function useMedicineAbroad(s, id, now) {
+    var at = nowOf(now);
+    if (!isAway(s)) throw new util.Fail("You are not abroad.");
+    if (!((s.player.hospitalUntil || 0) > at)) throw new util.Fail("You are not in hospital.");
+    if (!bagRow(s, id)) throw new util.Fail("You are not carrying that medicine.");
+    var cut = medicineCut(s, id);
+    bagTake(s, id, 1);
+    s.player.hospitalUntil = Math.max(at, s.player.hospitalUntil - cut);
+    return { ok: true, item: id, cutMs: cut, until: s.player.hospitalUntil };
+  }
+
+  function sendMedicine(s, to, id, now) {
+    var at = nowOf(now);
+    if (!to) throw new util.Fail("There is no such player.");
+    if (!isAway(s)) throw new util.Fail("You are not abroad.");
+    if (countryOf(s) !== countryOfActor(to)) throw new util.Fail("That player is not in your country.");
+    var patient = to.player || to;
+    if (!((patient.hospitalUntil || 0) > at)) throw new util.Fail("That player is not in hospital.");
+    if (!bagRow(s, id)) throw new util.Fail("You are not carrying that medicine.");
+    var cut = medicineCut(s, id);
+    bagTake(s, id, 1);
+    patient.hospitalUntil = Math.max(at, (patient.hospitalUntil || 0) - cut);
+    return { ok: true, to: to.id || null, item: id, cutMs: cut };
+  }
+
+  /* ------------------------------------- items and cash to a player abroad
+     Ours: two players in the same country send each other items and cash. The
+     receiver needs the room in the bag. */
+  function sendAbroad(s, to, opts, now) {
+    opts = opts || {};
+    if (!to) throw new util.Fail("There is no such player.");
+    if (s.player.travel) throw new util.Fail("You are in the air.");
+    if (countryOf(s) !== countryOfActor(to)) throw new util.Fail("That player is not in your country.");
+    var out = { ok: true, cash: 0, item: null, qty: 0 };
+    if (opts.cash != null) {
+      var amount = Math.floor(opts.cash);
+      if (!(amount > 0)) throw new util.Fail("There is nothing to send.");
+      if ((s.player.cash || 0) < amount) throw new util.Fail("Not enough cash.");
+      s.player.cash -= amount;
+      var theirs = to.player || to;
+      theirs.cash = (theirs.cash || 0) + amount;
+      out.cash = amount;
+    }
+    if (opts.item) {
+      var qty = Math.max(1, Math.floor(opts.qty || 1)), carried = bagRow(s, opts.item);
+      if (!carried || carried.qty < qty) throw new util.Fail("You are not carrying that many.");
+      var box = { player: to.player || to };
+      var room = capacity(box, now) - bagCount(box);
+      if (room <= 0) throw new util.Fail("That player has no room for it.");
+      if (qty > room) qty = room;
+      bagTake(s, opts.item, qty);
+      bagAdd(box, opts.item, qty);
+      out.item = opts.item;
+      out.qty = qty;
+    }
+    return out;
+  }
+
+  /* ------------------------------------------------------- the travel awards
+     Ours: Torn's travel honours, read from six counters on the player. */
+  function travelStats(s) {
+    var p = s.player, st = p.travelStats;
+    if (!st || typeof st !== "object") st = p.travelStats = {};
+    var keys = ["flights", "mexico", "airMs", "imported", "souvenirs", "abroadAttacks"], i;
+    for (i = 0; i < keys.length; i++) if (typeof st[keys[i]] !== "number") st[keys[i]] = 0;
+    return st;
+  }
+
+  var TRAVEL_AWARDS = [
+    { id: "mile_high_club", name: "Mile High Club", of: "flights", need: AWARD_MILE_HIGH },
+    { id: "cascado", name: "Cascado", of: "mexico", need: AWARD_CASCADO },
+    { id: "tourist", name: "Tourist", of: "airMs", need: AWARD_TOURIST_MS },
+    { id: "mule", name: "Mule", of: "imported", need: AWARD_MULE },
+    { id: "souvenir", name: "Souvenir", of: "souvenirs", need: 1 },
+    { id: "international", name: "International", of: "abroadAttacks", need: AWARD_INTERNATIONAL }
+  ];
+
+  function checkTravelAwards(s) {
+    var p = s.player, st = travelStats(s), earned = [], i, a;
+    p.awards = Array.isArray(p.awards) ? p.awards : [];
+    for (i = 0; i < TRAVEL_AWARDS.length; i++) {
+      a = TRAVEL_AWARDS[i];
+      if (st[a.of] < a.need) continue;
+      if (p.awards.indexOf(a.id) >= 0) continue;
+      p.awards.push(a.id);
+      earned.push(a.id);
+    }
+    return earned;
+  }
+
+  function noteFlight(s, destId, mins) {
+    var st = travelStats(s);
+    st.flights += 1;
+    st.airMs += Math.max(0, Math.round((mins || 0) * util.MIN));
+    if (destId === MEXICO_ID) st.mexico += 1;
+    return checkTravelAwards(s);
+  }
+
+  function noteSouvenir(s, qty) {
+    travelStats(s).souvenirs += Math.max(1, qty || 1);
+    return checkTravelAwards(s);
+  }
+
+  function noteImported(s, qty) {
+    if (!(qty > 0)) return [];
+    travelStats(s).imported += qty;
+    return checkTravelAwards(s);
+  }
+
+  /* A fight abroad counts towards International. */
+  function noteAttackAbroad(s) {
+    if (!isAway(s)) return [];
+    travelStats(s).abroadAttacks += 1;
+    return checkTravelAwards(s);
+  }
+
+  /* Torn: the clothing worn takes no slot, so the bag never carries it. */
+  function wornList(s) {
+    var p = s.player;
+    if (!Array.isArray(p.worn)) p.worn = [];
+    return p.worn;
+  }
+
+  function isWorn(s, id) { return wornList(s).indexOf(id) >= 0; }
+
   RC.clock.onTick(function (s, dt, now) {
     restockDest(s, now);
     caymanTick(s, now);
@@ -1298,10 +1640,12 @@
   function takeItem(s, id, qty, now, speed) {
     var n = Math.max(1, Math.round(qty || 1));
     if (!s.player.travel) throw new util.Fail("You are not at the airport.");
-    if (bannedItem(id)) throw new util.Fail("You cannot take that on a flight.");
+    /* Torn: the clothing worn takes no slot, so it never needs room. */
+    var worn = isWorn(s, id);
+    if (!worn && bannedItem(id)) throw new util.Fail("You cannot take that on a flight.");
     var room = capacity(s, now, speed) - bagCount(s);
-    if (room <= 0) throw new util.Fail("Your travel inventory is full.");
-    if (n > room) n = room;
+    if (!worn && room <= 0) throw new util.Fail("Your travel inventory is full.");
+    if (!worn && n > room) n = room;
     if (RC.items && typeof RC.items.invTake === "function") RC.items.invTake(s, id, n);
     var bag = bagOf(s), i;
     for (i = 0; i < bag.length; i++) {
@@ -1323,9 +1667,10 @@
 
   /* Torn: 3% either way. The flight is booked to the minute, so the roll is
      rounded after it is applied. */
-  function timedMinutes(dest, speed) {
+  function timedMinutes(dest, speed, s) {
     var base = flightMinutes(dest, speed);
     var factor = 1 + (rnd() * 2 - 1) * VARIANCE;
+    if (s) factor *= 1 + watchlistSlow(s);
     return Math.max(1, Math.round(base * factor));
   }
 
@@ -1335,6 +1680,8 @@
      ticket, bought or otherwise: no company makes the seat free. */
   function priceOf(s, dest, speed) {
     if (speed === "wlt") return { cost: 0, ticket: false, label: "Private" };
+    /* Ours: an airstrip with a pilot on it flies free. */
+    if (speed === "airstrip" && airstripFree(s)) return { cost: 0, ticket: false, label: "Private" };
     var ticket = false;
     if (speed === "business") {
       if (!RC.items || typeof RC.items.invCount !== "function" || RC.items.invCount(s, TICKET_ID) < 1) {
@@ -1344,6 +1691,55 @@
     }
     return { cost: flightCost(dest), ticket: ticket, label: speed === "business" ? "Business Class" : "Standard" };
   }
+
+  /* -------------------------------------------------- the airstrip and pilot
+     Ours: an airstrip with a pilot on it flies free, both legs. The wiki says
+     nothing about a pilot, and the city has no staff system for a property, so
+     the pilot is a flag on the house that owns the airstrip. */
+  function residenceRow(s) {
+    var rows = ownedRows(s), home = s.player.residence, i;
+    for (i = 0; i < rows.length; i++) {
+      if (home != null && rows[i] && rows[i].propertyId !== home) continue;
+      if (upgradeNames(rows[i]).indexOf(AIRSTRIP_ID) >= 0) return rows[i];
+    }
+    return null;
+  }
+
+  function hasPilot(s) {
+    var row = residenceRow(s);
+    if (row) {
+      if (row.pilot === true) return true;
+      if (row.staff && row.staff.pilot) return true;
+      if (upgradeNames(row).indexOf(PILOT_ID) >= 0) return true;
+    }
+    return s.player.pilot === true;
+  }
+
+  /* Ours: the pilot is hired on the airstrip itself and costs nothing here; the
+     city has no wage for a member of staff. */
+  function setPilot(s, on) {
+    var row = residenceRow(s);
+    if (!row && !hasAirstrip(s)) throw new util.Fail("You have no airstrip to staff.");
+    if (on === false) {
+      if (row) { delete row.pilot; if (row.staff) delete row.staff.pilot; }
+      s.player.pilot = false;
+      return { ok: true, pilot: false };
+    }
+    if (row) row.pilot = true; else s.player.pilot = true;
+    return { ok: true, pilot: true, free: airstripFree(s) };
+  }
+
+  function airstripFree(s) { return hasAirstrip(s) && hasPilot(s); }
+
+  /* ---------------------------------------------------------- the watchlist
+     Ours: a Detective Agency watchlist slows a flight. The wiki prints the
+     watchlist but no slowdown, so the 25% here is the city's own figure. */
+  function hasWatchlist(s) {
+    if (s.player.watchlist === true) return true;
+    return companyStars(s, "detective_agency") >= 1;
+  }
+
+  function watchlistSlow(s) { return hasWatchlist(s) ? WATCHLIST_SLOW : 0; }
 
   /* Ours: the 10* Lingerie Store turns job points into a ticket. The ticket is
      an ordinary item, so the flight uses it like any other. */
@@ -1378,7 +1774,7 @@
     if ((s.player.cash || 0) < deal.cost) throw new util.Fail("Not enough cash for that flight.");
     if (deal.ticket) RC.items.invTake(s, TICKET_ID, 1);
     s.player.cash -= deal.cost;
-    var mins = timedMinutes(dest, speed);
+    var mins = timedMinutes(dest, speed, s);
     s.player.travel = {
       to: id,
       speed: speed,
@@ -1391,6 +1787,8 @@
     };
     s.player.travelBag = [];
     s.player.travelSells = {};
+    s.player.lastActionAt = at;
+    noteFlight(s, id, mins);
     return { ok: true, to: id, minutes: mins, cost: deal.cost, ticket: deal.ticket,
       label: deal.label, landsAt: s.player.travel.landsAt, capacity: capacity(s, at, speed) };
   }
@@ -1409,10 +1807,10 @@
     var dest = destById(t.to);
     if (!dest) throw new util.Fail("There is no such destination.");
     var speed = SPEEDS[t.speed] ? t.speed : "standard";
-    var cost = Math.round(flightCost(dest) * RETURN_SHARE);
+    var cost = speed === "airstrip" && airstripFree(s) ? 0 : Math.round(flightCost(dest) * RETURN_SHARE);
     if ((s.player.cash || 0) < cost) throw new util.Fail("Not enough cash for that flight.");
     s.player.cash -= cost;
-    var mins = timedMinutes(dest, speed);
+    var mins = timedMinutes(dest, speed, s);
     s.player.travel = {
       to: s.player.travel.home || "Torn",
       speed: speed,
@@ -1445,11 +1843,13 @@
     }
     s.player.graceUntil = at + GRACE_MS;
     /* The bag stays with the player abroad, and comes home into the inventory. */
-    var bag = Array.isArray(t.bag) ? t.bag : [], b, q;
+    var bag = Array.isArray(t.bag) ? t.bag : [], b, q, brought = 0;
     if (t.direction === "back") {
       for (b = 0; b < bag.length; b++) {
+        /* Ours: the goods brought home count towards Mule. */
         q = Math.max(0, Math.round(bag[b].qty || 0));
         if (q > 0 && RC.items && typeof RC.items.invAdd === "function") RC.items.invAdd(s, bag[b].id, q);
+        brought += q;
       }
       s.player.travelBag = [];
     } else {
@@ -1462,7 +1862,8 @@
     s.player.travelLog = Array.isArray(s.player.travelLog) ? s.player.travelLog : [];
     s.player.travelLog.unshift({ from: from, to: arrived, at: at, direction: t.direction || "out" });
     if (s.player.travelLog.length > 20) s.player.travelLog.length = 20;
-    return { ok: true, landed: arrived, from: from, graceUntil: s.player.graceUntil };
+    var prizes = t.direction === "back" ? noteImported(s, brought) : [];
+    return { ok: true, landed: arrived, from: from, graceUntil: s.player.graceUntil, awards: prizes };
   }
 
   /* Torn: no one can hit a player who just landed for 15 seconds, and no one
@@ -1497,6 +1898,12 @@
   RC.actions.register("rehab", function (s) { return rehab(s); });
   RC.actions.register("fortuneTeller", function (s) { return fortuneTeller(s); });
   RC.actions.register("hunt", function (s, body) { return hunt(s, body.session); });
+  RC.actions.register("setPilot", function (s, body) { return setPilot(s, !body || body.on !== false); });
+  RC.actions.register("openPackAbroad", function (s, body) { return openPackAbroad(s, body.item); });
+  RC.actions.register("reviveAbroad", function (s) { return reviveAbroad(s); });
+  RC.actions.register("useMedicineAbroad", function (s, body) { return useMedicineAbroad(s, body.item); });
+  RC.actions.register("sendMedicine", function (s, body) { return sendMedicine(s, body.to, body.item); });
+  RC.actions.register("sendAbroad", function (s, body) { return sendAbroad(s, body.to, body); });
 
   RC.travel = {
     DESTS: DESTS,
@@ -1597,6 +2004,45 @@
     huntGain: huntGain,
     huntEnergy: huntEnergy,
     huntAnimals: huntAnimals,
-    hunt: hunt
+    hunt: hunt,
+    PILOT_ID: PILOT_ID,
+    residenceRow: residenceRow,
+    hasPilot: hasPilot,
+    setPilot: setPilot,
+    airstripFree: airstripFree,
+    WATCHLIST_SLOW: WATCHLIST_SLOW,
+    HIDING_AFTER: HIDING_AFTER,
+    hasWatchlist: hasWatchlist,
+    watchlistSlow: watchlistSlow,
+    isAway: isAway,
+    lastActionOf: lastActionOf,
+    hidingOut: hidingOut,
+    isMissionTarget: isMissionTarget,
+    sameCountry: sameCountry,
+    canAttack: canAttack,
+    attackList: attackList,
+    bagGear: bagGear,
+    bagWeapon: bagWeapon,
+    bagArmour: bagArmour,
+    fightGear: fightGear,
+    BLOCKED_ABROAD: BLOCKED_ABROAD,
+    PACKS_ABROAD: PACKS_ABROAD,
+    blockedAbroad: blockedAbroad,
+    canUseAbroad: canUseAbroad,
+    openPackAbroad: openPackAbroad,
+    hospitalAbroad: hospitalAbroad,
+    reviveAbroad: reviveAbroad,
+    useMedicineAbroad: useMedicineAbroad,
+    sendMedicine: sendMedicine,
+    sendAbroad: sendAbroad,
+    travelStats: travelStats,
+    TRAVEL_AWARDS: TRAVEL_AWARDS,
+    checkTravelAwards: checkTravelAwards,
+    noteFlight: noteFlight,
+    noteImported: noteImported,
+    noteSouvenir: noteSouvenir,
+    noteAttackAbroad: noteAttackAbroad,
+    wornList: wornList,
+    isWorn: isWorn
   };
 })(typeof window !== "undefined" ? window : globalThis);

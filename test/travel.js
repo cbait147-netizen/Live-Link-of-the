@@ -809,6 +809,233 @@ expect("South Africa standard costs $40,000 and takes 282 minutes",
   NOW = Date.UTC(2026, 0, 4, 12, 0, 0);
 }
 
+// ---- 25. the airstrip and its pilot ----------------------------------------
+{
+  ROLL = 0.5;
+  const bare = fresh();
+  expect("a pilot with no airstrip cannot be hired",
+    refusal(() => T.setPilot(bare)) === "You have no airstrip to staff.");
+
+  const s = fresh();
+  s.player.owned = [{ propertyId: "shack", upgrades: ["airstrip"], upkeepOwed: 0, since: 0 }];
+  s.player.residence = "shack";
+  expect("an airstrip with no pilot pays the fare", T.airstripFree(s) === false);
+  const paid = T.fly(s, "united_kingdom_london", "airstrip");
+  expect("and the flight costs the standard fare", paid.cost === 18000, String(paid.cost));
+
+  const boss = fresh();
+  boss.player.owned = [{ propertyId: "shack", upgrades: ["airstrip"], upkeepOwed: 0, since: 0 }];
+  boss.player.residence = "shack";
+  expect("the pilot is hired on the airstrip", T.setPilot(boss).pilot === true && T.hasPilot(boss) === true);
+  const cash = boss.player.cash;
+  const free = T.fly(boss, "united_kingdom_london", "airstrip");
+  expect("an airstrip with a pilot flies free", free.cost === 0 && boss.player.cash === cash, String(free.cost));
+  expect("and the seat shows as Private", free.label === "Private");
+  const home = T.travelReturn(boss);
+  expect("the leg home is free too", home.cost === 0 && boss.player.cash === cash, String(home.cost));
+
+  const sacked = fresh();
+  sacked.player.owned = [{ propertyId: "shack", upgrades: ["airstrip"], upkeepOwed: 0, since: 0, pilot: true }];
+  sacked.player.residence = "shack";
+  T.setPilot(sacked, false);
+  expect("no pilot, no free seat", T.airstripFree(sacked) === false);
+}
+
+// ---- 26. the Detective Agency watchlist slows the flight -------------------
+{
+  ROLL = 0.5;
+  const plain = fresh();
+  const watched = fresh({ company: { type: "detective_agency", stars: 1 } });
+  const mexicoDest = T.destById(MX);
+  expect("a watchlist slows the clock 25%", T.watchlistSlow(watched) === 0.25,
+    String(T.watchlistSlow(watched)));
+  expect("a plain flight keeps its clock", T.timedMinutes(mexicoDest, "standard", plain) === 24);
+  expect("and a watched one takes longer", T.timedMinutes(mexicoDest, "standard", watched) === 30,
+    String(T.timedMinutes(mexicoDest, "standard", watched)));
+}
+
+// ---- 27. a fight is by country --------------------------------------------
+{
+  const here = fresh({ country: MX });
+  const rows = [
+    { id: "near", name: "Near", country: MX, lastActionAt: NOW },
+    { id: "gone", name: "Gone", country: MX, lastActionAt: NOW - 200 * HOUR },
+    { id: "far", name: "Far", country: "japan_tokyo", lastActionAt: NOW },
+    { id: "job", name: "Job", country: MX, lastActionAt: NOW - 200 * HOUR, missionTarget: true }
+  ];
+  expect("only the same country is on the list", T.attackList(here, rows).every((r) => r.country === MX));
+  const list = T.attackList(here, rows);
+  expect("a player with no action for 168 hours is hiding out",
+    T.hidingOut(rows[1], NOW) === true && T.hidingOut(rows[0], NOW) === false);
+  expect("the hiding player is off the list", !list.some((r) => r.id === "gone"));
+  expect("a mission target is first and marked",
+    list[0].id === "job" && list[0].missionTarget === true, list.map((r) => r.id).join(","));
+
+  expect("a hit across countries is refused",
+    refusal(() => T.canAttack(here, rows[2])) === "You can only attack a player in the same country.");
+  expect("a hit on a hiding player is refused",
+    refusal(() => T.canAttack(here, rows[1])) === "That player is hiding out.");
+  expect("but a mission target can always be hit", T.canAttack(here, rows[3]) === true);
+  expect("and the local player can be hit", T.canAttack(here, rows[0]) === true);
+}
+
+// ---- 28. abroad the bag is the only kit -----------------------------------
+{
+  const s = fresh({ country: MX });
+  s.player.equipped = { weapon: "axe" };
+  s.player.travelBag = [{ id: "flak_jacket", qty: 1 }];
+  const gear = T.fightGear(s);
+  expect("the equipped weapon is not reachable abroad", gear.abroad === true && gear.weapon === null);
+  expect("the armour in the bag is", gear.armour === "flak_jacket", String(gear.armour));
+  s.player.travelBag.push({ id: "axe", qty: 1 });
+  expect("a weapon in the bag is used", T.fightGear(s).weapon === "axe", String(T.fightGear(s).weapon));
+
+  const home = fresh();
+  home.player.equipped = { weapon: "axe" };
+  expect("at home the equipped set is used",
+    T.fightGear(home).abroad === false && T.fightGear(home).weapon === "axe");
+}
+
+// ---- 29. what the bag cannot do abroad ------------------------------------
+{
+  const away = fresh({ country: MX });
+  expect("the laptop is not used abroad", T.canUseAbroad(away, "laptop") === false);
+  away.player.travelBag = [{ id: "laptop", qty: 1 }, { id: "resupply_box", qty: 1 }];
+  expect("carrying it does not help", T.canUseAbroad(away, "laptop") === false);
+  expect("the other blocked rows are shut too", ["cd", "toilet_paper", "stink_bomb", "dog_poop"]
+    .every((id) => T.canUseAbroad(away, id) === false));
+  expect("a Resupply Box opens abroad", T.openPackAbroad(away, "resupply_box").ok === true);
+  expect("a Greater Arca Fortunae opens abroad", (() => {
+    away.player.travelBag.push({ id: "greater_arca_fortunae", qty: 1 });
+    return T.openPackAbroad(away, "greater_arca_fortunae").ok === true;
+  })());
+  expect("another supply pack does not",
+    refusal(() => T.openPackAbroad(away, "dukes_safe")) === "That supply pack does not open abroad.");
+
+  const home = fresh();
+  expect("at home nothing is blocked", T.canUseAbroad(home, "laptop") === true);
+}
+
+// ---- 30. the hospital abroad ----------------------------------------------
+{
+  const patient = fresh({ country: MX, hospitalUntil: NOW + 4 * HOUR });
+  patient.player.travelBag = [{ id: "blood", qty: 1 }];
+  const view = T.hospitalAbroad(patient);
+  expect("the ward abroad offers the four choices",
+    view && view.waitMs === 4 * HOUR && view.revive === true && view.gift === true &&
+    view.medicine.indexOf("blood") >= 0, JSON.stringify(view && view.medicine));
+  T.useMedicineAbroad(patient, "blood");
+  expect("medicine from the bag cuts the time",
+    patient.player.hospitalUntil === NOW + 2 * HOUR, String(patient.player.hospitalUntil - NOW));
+  expect("medicine the bag does not hold is refused",
+    refusal(() => T.useMedicineAbroad(patient, "blood")) === "You are not carrying that medicine.");
+  expect("the revive clears the ward",
+    T.reviveAbroad(patient).revived === true && patient.player.hospitalUntil === 0);
+
+  const helper = fresh({ country: MX });
+  helper.player.travelBag = [{ id: "blood", qty: 1 }];
+  const hurt = { id: "patient", country: MX, hospitalUntil: NOW + 3 * HOUR };
+  T.sendMedicine(helper, hurt, "blood");
+  expect("a player in the same country sends medicine",
+    hurt.hospitalUntil === NOW + 3 * HOUR - 120 * MIN, String(hurt.hospitalUntil - NOW));
+  expect("medicine from another country is refused",
+    refusal(() => T.sendMedicine(fresh({ country: "japan_tokyo" }), hurt, "blood")) ===
+    "That player is not in your country.");
+  expect("medicine from home is refused",
+    refusal(() => T.sendMedicine(fresh(), hurt, "blood")) === "You are not abroad.");
+}
+
+// ---- 31. items and cash between two players abroad ------------------------
+{
+  const sender = fresh({ country: MX });
+  sender.player.travelBag = [{ id: "dahlia", qty: 3 }];
+  const receiver = { id: "friend", country: MX, cash: 0 };
+  const sent = T.sendAbroad(sender, receiver, { item: "dahlia", qty: 2, cash: 500 });
+  expect("two players in one country pass items and cash",
+    sent.qty === 2 && sent.cash === 500 && T.bagCount(sender) === 1, JSON.stringify(sent));
+  expect("and the receiver has them",
+    receiver.cash === 500 && receiver.travelBag[0].qty === 2);
+
+  const full = { id: "full", country: MX, cash: 0, travelBag: [{ id: "zip_ties", qty: 10 }] };
+  expect("a full bag on the receiver is refused",
+    refusal(() => T.sendAbroad(sender, full, { item: "dahlia", qty: 1 })) ===
+    "That player has no room for it.");
+  expect("cash sent to another country is refused",
+    refusal(() => T.sendAbroad(sender, { id: "x", country: "japan_tokyo", cash: 0 }, { cash: 10 })) ===
+    "That player is not in your country.");
+  expect("cash the player does not have is refused",
+    refusal(() => T.sendAbroad(fresh({ country: MX, cash: 10 }), receiver, { cash: 500 })) ===
+    "Not enough cash.");
+}
+
+// ---- 32. the six travel honours -------------------------------------------
+{
+  const flyer = fresh();
+  for (let i = 0; i < 100; i++) T.noteFlight(flyer, "canada_toronto", 0);
+  expect("100 flights earns Mile High Club", flyer.player.awards.indexOf("mile_high_club") >= 0,
+    String(flyer.player.awards));
+  expect("and it is not earned twice",
+    (T.noteFlight(flyer, "canada_toronto", 0).indexOf("mile_high_club") < 0));
+
+  const mex = fresh();
+  for (let i = 0; i < 50; i++) T.noteFlight(mex, MX, 0);
+  expect("50 trips to Mexico earns Cascado", mex.player.awards.indexOf("cascado") >= 0);
+  expect("49 trips do not", (() => {
+    const short = fresh();
+    for (let i = 0; i < 49; i++) T.noteFlight(short, MX, 0);
+    return short.player.awards.indexOf("cascado") < 0;
+  })());
+
+  const air = fresh();
+  T.noteFlight(air, "canada_toronto", 7 * 24 * 60);
+  expect("7 days in the air earns Tourist", air.player.awards.indexOf("tourist") >= 0,
+    String(air.player.travelStats.airMs));
+
+  const mule = fresh();
+  T.noteImported(mule, 99);
+  expect("99 items are not enough for Mule", mule.player.awards.indexOf("mule") < 0);
+  T.noteImported(mule, 1);
+  expect("100 items earns Mule", mule.player.awards.indexOf("mule") >= 0);
+
+  const shop = fresh();
+  T.noteSouvenir(shop, 1);
+  expect("one souvenir earns Souvenir", shop.player.awards.indexOf("souvenir") >= 0);
+
+  const vet = fresh({ country: MX });
+  for (let i = 0; i < 100; i++) T.noteAttackAbroad(vet);
+  expect("100 fights abroad earns International", vet.player.awards.indexOf("international") >= 0);
+  const homer = fresh();
+  T.noteAttackAbroad(homer);
+  expect("a fight at home does not count", !homer.player.travelStats ||
+    homer.player.travelStats.abroadAttacks === 0);
+
+  expect("the six honours are all there", T.TRAVEL_AWARDS.length === 6 &&
+    ["mile_high_club", "cascado", "tourist", "mule", "souvenir", "international"]
+      .every((id) => T.TRAVEL_AWARDS.some((a) => a.id === id)));
+}
+
+// ---- 33. the clothing worn takes no slot, and the return fare --------------
+{
+  const s = fresh();
+  s.player.travel = { to: MX, bag: [] };
+  s.player.travel.bag = [];
+  s.player.worn = ["trench_coat"];
+  inv(s, "trench_coat", 1);
+  for (let i = 0; i < 10; i++) s.player.travel.bag.push({ id: "zip_ties", qty: 1 });
+  T.takeItem(s, "trench_coat", 1);
+  expect("a full bag still takes the coat the player wears",
+    T.bagCount(s) === 11 && T.isWorn(s, "trench_coat") === true, String(T.bagCount(s)));
+  expect("but a full bag refuses anything else",
+    refusal(() => T.takeItem(s, "dahlia", 1)) === "Your travel inventory is full.");
+
+  const ret = fresh();
+  T.fly(ret, "united_kingdom_london", "standard");
+  const cash = ret.player.cash;
+  const home = T.travelReturn(ret);
+  expect("the leg home costs half the fare",
+    T.RETURN_SHARE === 0.5 && home.cost === 9000 && ret.player.cash === cash - 9000, String(home.cost));
+}
+
 console.log(results.join("\n"));
 const failed = results.filter((r) => r.startsWith("FAIL"));
 console.log("\n" + (results.length - failed.length) + "/" + results.length + " travel checks passed");
