@@ -87,7 +87,15 @@
      milestone. Torn publishes the step and not the milestones, so the rate is
      our own model and is marked as such in the plan. */
   function maxNerve(s) {
-    return 20 + util.meritSpent(s, "nerveBar") + Math.floor((s.player.crimeXp || 0) / 100) * 5;
+    return 20 + util.meritSpent(s, "nerveBar") + Math.floor((s.player.crimeXp || 0) / 100) * 5 +
+      specialNerve(s);
+  }
+
+  /* M18: a held company passive can print "10 maximum nerve", and it lifts the
+     top of the bar. */
+  function specialNerve(s) {
+    var api = RC.companies;
+    return api && typeof api.nerveBonus === "function" ? api.nerveBonus(s) : 0;
   }
 
   /* One key per play day, so every daily rule reads the same day. The game day
@@ -175,7 +183,7 @@
     /* Hard caps. */
     p.happiness = Math.min(p.happiness, HAPPY_TEMP_MAX);
     p.energy = Math.min(p.energy, ENERGY_STORAGE);
-    p.nerve = Math.min(p.nerve, 100 + util.meritSpent(s, "nerveBar"));
+    p.nerve = Math.min(p.nerve, 100 + util.meritSpent(s, "nerveBar") + specialNerve(s));
 
     return s;
   }

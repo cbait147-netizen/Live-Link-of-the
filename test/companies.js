@@ -213,7 +213,7 @@ expect("ranking gives 1 job point a star and the director's stats",
 expect("5 stars or more give the top director stats",
   C.directorStats(5) === 50 && C.directorStats(10) === 50 && C.directorStats(0) === 0);
 
-const sTrain = fresh({ stars: 3, trains: 2 });
+const sTrain = fresh({ stars: 3, trains: 2, employees: [employee({ seatedAt: NOW - 4 * DAY, lastActiveAt: NOW })] });
 const trainsBefore = sTrain.player.company.trains;
 const tr = act(sTrain, { a: "companyTrain", employeeId: "e1" });
 expect("a train gives 50 primary and 25 secondary",
@@ -225,13 +225,13 @@ expect("a train comes off the saved stock", sTrain.player.company.trains === tra
 const self = refusal(() => act(sTrain, { a: "companyTrain", employeeId: "director" }));
 expect("the director cannot train himself", !!self && /yourself/i.test(self.message),
   self && self.message);
-const broke = fresh({ trains: 2, balance: 100 });
+const broke = fresh({ trains: 2, balance: 100, employees: [employee({ seatedAt: NOW - 4 * DAY, lastActiveAt: NOW })] });
 const poor = refusal(() => act(broke, { a: "companyTrain", employeeId: "e1" }));
 expect("a week of wages and ads must stay in the balance", !!poor && /week/.test(poor.message),
   poor && poor.message);
 expect("weeklyReserve is seven days of wages and advertising", C.weeklyReserve(company({ adSpend: 100 })) === 7700,
   String(C.weeklyReserve(company({ adSpend: 100 }))));
-const empty = fresh({ trains: 0 });
+const empty = fresh({ stars: 3, trains: 0, employees: [employee({ seatedAt: NOW - 4 * DAY, lastActiveAt: NOW })] });
 const noTrain = refusal(() => act(empty, { a: "companyTrain", employeeId: "e1" }));
 expect("no saved train means no training", !!noTrain && /train/i.test(noTrain.message),
   noTrain && noTrain.message);
@@ -318,27 +318,32 @@ expect("the Private Security Firm's 10 star is 3 mission credits",
 
 // ---- 10. the job points ----------------------------------------------------
 const sPts = fresh({ stars: 3 });
-expect("a company pays one job point a star a day", C.dailyPoints(sPts, NOW) === 3,
+expect("a company starts with no job points", C.dailyPoints(sPts, NOW) === 0,
   String(C.dailyPoints(sPts, NOW)));
-C.spendCompanyPoints(sPts, NOW, 2, false);
-expect("spending takes the points from the pool", C.dailyPoints(sPts, NOW) === 1,
-  String(C.dailyPoints(sPts, NOW)));
+tick(sPts, at(18, 1));
+expect("the 18:00 report pays one job point a star into the store", C.dailyPoints(sPts) === 3,
+  String(C.dailyPoints(sPts)));
+C.spendCompanyPoints(sPts, at(18, 1), 2, false);
+expect("spending takes the points from the store", C.dailyPoints(sPts) === 1,
+  String(C.dailyPoints(sPts)));
 const sMoved = sPts;
 sMoved.player.company = company({ type: "pub", stars: 3 });
-expect("the points move to another company of the same type", C.dailyPoints(sMoved, NOW) === 1,
-  String(C.dailyPoints(sMoved, NOW)));
+expect("the points move to another company of the same type", C.dailyPoints(sMoved) === 1,
+  String(C.dailyPoints(sMoved)));
 sMoved.player.company = company({ type: "zoo", stars: 3 });
-expect("a company of another type has its own pool", C.dailyPoints(sMoved, NOW) === 3,
-  String(C.dailyPoints(sMoved, NOW)));
-const sReset = fresh({ stars: 4 });
-C.dailyPoints(sReset, NOW);
-C.spendCompanyPoints(sReset, NOW, 2, false);
-const nextMidnight = Date.UTC(2026, 0, 5, 0, 0, 0);
-expect("00:00 TCT resets the day's points to the stars", C.dailyPoints(sReset, nextMidnight) === 4,
-  String(C.dailyPoints(sReset, nextMidnight)));
+expect("a company of another type has its own store", C.dailyPoints(sMoved) === 0,
+  String(C.dailyPoints(sMoved)));
+const sAcc = fresh({ stars: 3 });
+tick(sAcc, at(18, 1));
+tick(sAcc, at(18, 2));
+expect("the points add up over the days and the star count never resets them",
+  C.dailyPoints(sAcc) === 6, String(C.dailyPoints(sAcc)));
+tick(sAcc, at(0, 3));
+expect("00:00 alone pays nothing; the points come with the report",
+  C.dailyPoints(sAcc) === 6, String(C.dailyPoints(sAcc)));
 
 const sEnergy = fresh({ stars: 1 });
-sEnergy.player.companyPoints = { pub: { points: 500, day: "2026-1-4", energy: 99 } };
+sEnergy.player.companyPoints = { pub: { points: 500, energy: 99, energyDay: "2026-1-4" } };
 const lastEnergy = C.spendCompanyPoints(sEnergy, NOW, 1, true);
 expect("an energy special may use the last of its 100 points a day",
   lastEnergy.ok === true && lastEnergy.energy === 100, String(lastEnergy.energy));
@@ -347,8 +352,20 @@ expect("an energy special is capped at 100 points a day", !!overEnergy && /100/.
   overEnergy && overEnergy.message);
 sEnergy.player.companyPoints.pub.energy = 0;
 const lunch = C.buySpecial(sEnergy, 1, NOW);
-expect("a 1 star special costs its points and reports its effect",
-  lunch.ok === true && lunch.cost === 1 && /energy/.test(lunch.effect), JSON.stringify(lunch));
+expect("a paid special costs its points and pays its effect",
+  lunch.ok === true && lunch.cost === 1 && lunch.granted === "energy" && lunch.gained === 3,
+  JSON.stringify(lunch));
+const sGrant = fresh({ stars: 1 });
+sGrant.player.energy = 10;
+sGrant.player.companyPoints = { pub: { points: 50, energy: 0, energyDay: "2026-1-4" } };
+const granted = C.buySpecial(sGrant, 1, NOW);
+expect("the paid special lands on the player and stays there",
+  granted.granted === "energy" && sGrant.player.energy === 13 &&
+  C.hasSpecial(sGrant, "pub", "Pub Lunch") && C.dailyPoints(sGrant) === 49,
+  JSON.stringify({ energy: sGrant.player.energy, points: C.dailyPoints(sGrant) }));
+sGrant.player.company = null;
+expect("the paid special is still on the player after he leaves",
+  C.hasSpecial(sGrant, "pub", "Pub Lunch") === true, "left");
 sEnergy.player.company.stars = 3;
 const passive = refusal(() => C.buySpecial(sEnergy, 3, NOW));
 expect("a passive special has nothing to buy", !!passive && /passive/i.test(passive.message),
@@ -372,17 +389,141 @@ expect("the Oil Rig's size stage 6 is 10% of 10.5 billion times six",
 expect("there are six stages and no seventh",
   C.UPGRADE_STEPS === 6 && C.upgradePrice("candle_shop", "size", 7) === null);
 
-// ---- 12. the pages with no stock table ------------------------------------
-const noStock = C.COMPANIES_WITHOUT_STOCK_TABLE.filter((id) => C.hasStockTable(id));
-expect("twelve companies publish no stock table",
-  C.COMPANIES_WITHOUT_STOCK_TABLE.length === 12 && noStock.length === 0,
-  C.COMPANIES_WITHOUT_STOCK_TABLE.join(","));
+// ---- 12. the pages with no warehouse table --------------------------------
+const noStock = C.COMPANIES_WITHOUT_WAREHOUSE.filter((id) => C.hasWarehouseUpgrades(id));
+expect("twelve companies publish no warehouse upgrade table",
+  C.COMPANIES_WITHOUT_WAREHOUSE.length === 12 && noStock.length === 0,
+  C.COMPANIES_WITHOUT_WAREHOUSE.join(","));
 expect("the twelve are the ones the user listed",
-  C.COMPANIES_WITHOUT_STOCK_TABLE.join(",") ===
+  C.COMPANIES_WITHOUT_WAREHOUSE.join(",") ===
   "amusement_park,cruise_line,detective_agency,fitness_center,hair_salon,law_firm,logistics_management,nightclub,private_security_firm,property_broker,pub,television_network");
-expect("the other 27 keep their table",
-  C.COMPANY_TYPES.filter((t) => C.hasStockTable(t.id)).length === 27,
+expect("every company page prints a stock table",
+  C.COMPANY_TYPES.filter((t) => C.hasStockTable(t.id)).length === 39,
   String(C.COMPANY_TYPES.filter((t) => C.hasStockTable(t.id)).length));
+expect("a company with no warehouse table has no warehouse price",
+  C.upgradePrice("pub", "store", 1) === null && C.upgradePrice("candle_shop", "store", 1) === 25000,
+  String(C.upgradePrice("pub", "store", 1)));
+expect("the column header no longer claims the twelve have no stock table",
+  header.indexOf("print no Warehouse Upgrades table") !== -1 &&
+  header.indexOf("publish no stock table") === -1, "header");
+
+// ---- 13. the size ladder from each company page ---------------------------
+const badLadders = C.COMPANY_TYPES.filter((t) => {
+  const rows = C.sizeLadder(t.id);
+  return rows.length !== 6 || rows.some((n) => !(n > t.size));
+});
+expect("every company prints six size stages above its startup size", badLadders.length === 0,
+  badLadders.map((t) => t.id).join(","));
+expect("the Candle Shop goes 4 to 10 one at a time", C.sizeLadder("candle_shop").join(",") === "5,6,7,8,9,10",
+  C.sizeLadder("candle_shop").join(","));
+expect("the Oil Rig steps by three from 12 to 30", C.sizeLadder("oil_rig").join(",") === "15,18,21,24,27,30",
+  C.sizeLadder("oil_rig").join(","));
+expect("the Clothing Store page skips 9 as printed", C.sizeLadder("clothing_store").join(",") === "6,7,8,10,11,12",
+  C.sizeLadder("clothing_store").join(","));
+expect("the Cruise Line goes 6, 7, 9, 10, 12, 13, 15",
+  C.sizeLadder("cruise_line").join(",") === "7,9,10,12,13,15", C.sizeLadder("cruise_line").join(","));
+
+const sUp = fresh({ type: "pub", stars: 3 });
+expect("a company starts at its startup size and stage zero",
+  C.employeesAllowed(sUp.player.company) === 4 && C.stagesOf(sUp.player.company).size === 0,
+  String(C.employeesAllowed(sUp.player.company)));
+const up1 = act(sUp, { a: "companyUpgrade", kind: "size" });
+expect("companyUpgrade buys stage one and stores it on the company",
+  up1.ok === true && up1.stage === 1 && sUp.player.company.upgrades.size === 1 &&
+  up1.price === 125000 && sUp.player.company.balance === 1000000 - 125000,
+  JSON.stringify(up1));
+expect("stage one lifts the staff the company may hold",
+  C.employeesAllowed(sUp.player.company) === 5, String(C.employeesAllowed(sUp.player.company)));
+act(sUp, { a: "companyUpgrade", kind: "size" });
+const up3 = act(sUp, { a: "companyUpgrade", kind: "size" });
+expect("the second and third calls buy the next stages",
+  up3.ok === true && sUp.player.company.upgrades.size === 3 && up3.employees === 7,
+  JSON.stringify(up3));
+const noStore = refusal(() => act(sUp, { a: "companyUpgrade", kind: "store" }));
+expect("the Pub has no warehouse stage to buy", !!noStore && /warehouse/i.test(noStore.message),
+  noStore && noStore.message);
+const poorUp = fresh({ type: "pub", balance: 10 });
+const upPoor = refusal(() => act(poorUp, { a: "companyUpgrade", kind: "size" }));
+expect("an upgrade needs the company balance to cover it", !!upPoor && /balance/i.test(upPoor.message),
+  upPoor && upPoor.message);
+const sMax = fresh({ type: "pub", balance: 1e9 });
+for (let k = 0; k < 6; k++) act(sMax, { a: "companyUpgrade", kind: "size" });
+const upLast = refusal(() => act(sMax, { a: "companyUpgrade", kind: "size" }));
+expect("a sixth stage is the last and there is no seventh",
+  sMax.player.company.upgrades.size === 6 && !!upLast && /last stage/i.test(upLast.message),
+  upLast && upLast.message);
+
+// ---- 14. the specials do something ----------------------------------------
+expect("the effect sentence is read into a grant",
+  C.effectGrant("3 energy").kind === "energy" && C.effectGrant("+2 nerve").amount === 2 &&
+  C.effectGrant("50 happiness").kind === "happiness" && C.effectGrant("+25% speed").kind === "flag",
+  JSON.stringify(C.effectGrant("+25% speed")));
+
+const dialBad = fresh({ type: "candle_shop", employees: [employee({ position: "Chandler" })] });
+C.syncDialSpecials(dialBad.player.company);
+expect("a staff list with no dial rank leaves the dials off",
+  dialBad.player.company.specials.cleaner === false &&
+  dialBad.player.company.specials.manager === false &&
+  dialBad.player.company.specials.marketer === false,
+  JSON.stringify(dialBad.player.company.specials));
+const sClean = fresh({ type: "candle_shop", employees: [employee({ position: "Cleaner" })] });
+C.syncDialSpecials(sClean.player.company);
+expect("a Cleaner on the staff writes the environment flag",
+  sClean.player.company.specials.cleaner === true &&
+  C.environment(sClean.player.company) > C.environment(fresh({ type: "candle_shop" }).player.company),
+  JSON.stringify(sClean.player.company.specials));
+const sMark = fresh({ type: "pub", adSpend: 10000, employees: [employee({ position: "Promoter" })] });
+const plainMark = fresh({ type: "pub", adSpend: 10000, employees: [employee({ position: "Bartender" })] });
+C.syncDialSpecials(sMark.player.company);
+C.syncDialSpecials(plainMark.player.company);
+expect("a Marketer on the staff lifts advertising",
+  C.advertising(sMark.player.company) > C.advertising(plainMark.player.company),
+  C.advertising(sMark.player.company) + " vs " + C.advertising(plainMark.player.company));
+const sMgr = fresh({ type: "candle_shop", employees: [employee({ position: "Quality Control", work: { manual: 1200, intelligence: 600, endurance: 0 } })] });
+C.syncDialSpecials(sMgr.player.company);
+expect("a Manager on the staff writes the manager flag",
+  sMgr.player.company.specials.manager === true, JSON.stringify(sMgr.player.company.specials));
+
+const sPass = fresh({ type: "pub", stars: 3 });
+tick(sPass, at(18, 1));
+expect("a passive switches on by itself once the stars allow",
+  C.hasSpecial(sPass, "pub", "Drunken Master") === true, JSON.stringify(sPass.player.companySpecials));
+const passiveBefore = C.hasSpecial(sPass, "pub", "Drunken Master");
+sPass.player.company = null;
+expect("the passive stays on the player after he leaves the company",
+  passiveBefore === true && C.hasSpecial(sPass, "pub", "Drunken Master") === true, "left");
+const sLow = fresh({ type: "pub", stars: 1 });
+tick(sLow, at(18, 1));
+expect("no passive at a star the company has not reached",
+  C.hasSpecial(sLow, "pub", "Drunken Master") === false, "1 star");
+const sNerve = fresh({ type: "pub", stars: 10 });
+tick(sNerve, at(18, 1));
+expect("the nerve passive lifts the top of the nerve bar",
+  C.nerveBonus(sNerve) === 15 && RC.clock.maxNerve(sNerve) === 35,
+  C.nerveBonus(sNerve) + " / " + RC.clock.maxNerve(sNerve));
+const sFlag = fresh({ type: "pub", stars: 5 });
+sFlag.player.companyPoints = { pub: { points: 30, energy: 0, energyDay: "2026-1-4" } };
+const flag = C.buySpecial(sFlag, 5, NOW);
+expect("a special with no number in its sentence is kept as a named bonus",
+  flag.ok === true && flag.granted === "flag" && C.hasSpecial(sFlag, "pub", "Liquid Courage"),
+  JSON.stringify(flag));
+
+// ---- 15. the 72-hour lock --------------------------------------------------
+const sLock = fresh({ type: "pub", stars: 3, trains: 2, employees: [employee({ hiredAt: NOW - DAY, seatedAt: NOW - DAY })] });
+const lockedTrain = refusal(() => act(sLock, { a: "companyTrain", employeeId: "e1" }));
+expect("a new hire cannot train in the first 72 hours", !!lockedTrain && /72 hours/.test(lockedTrain.message),
+  lockedTrain && lockedTrain.message);
+sLock.player.companyPoints = { pub: { points: 50, energy: 0, energyDay: "2026-1-4" } };
+const lockedSpecial = refusal(() => act(sLock, { a: "companySpecial", stars: 1, employeeId: "e1" }));
+expect("a new hire cannot use a special in the first 72 hours",
+  !!lockedSpecial && /72 hours/.test(lockedSpecial.message), lockedSpecial && lockedSpecial.message);
+sLock.player.company.employees[0].hiredAt = NOW - 73 * HOUR;
+const freeTrain = act(sLock, { a: "companyTrain", employeeId: "e1" });
+expect("after 72 hours the same employee trains", freeTrain.ok === true,
+  JSON.stringify(freeTrain));
+const freeSpecial = C.buySpecial(sLock, 1, NOW, "e1");
+expect("after 72 hours the same employee uses a special", freeSpecial.ok === true,
+  JSON.stringify(freeSpecial));
 
 const failed = results.filter((r) => r.startsWith("FAIL"));
 console.log(results.join("\n"));

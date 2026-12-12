@@ -8,10 +8,13 @@
  *        employeeEffectiveness, trainerTrains, effPart, efficiencyFor,
  *        directorStats, ranking, starsFromGross, starCap, runReport,
  *        reportFor, weeklyReview, dayTick, companyTrain, weeklyReserve,
- *        positionsOf, specialsOf, specialAt, hasStockTable, upgradePrice,
- *        wageCap, clampWage, setWage, dailyPoints, spendCompanyPoints, and the
- *        "companyReport", "companyTrain", "companyWage" and
- *        "companySpecial" actions.
+ *        positionsOf, specialsOf, specialAt, hasStockTable, hasWarehouseUpgrades,
+ *        sizeLadder, employeesAllowed, upgradePrice, buyUpgrade, effectGrant,
+ *        grantEffect, ownedSpecials, activatePassives, specialBonus,
+ *        nerveBonus, isLocked, wageCap, clampWage, setWage, dailyPoints,
+ *        payPoints, spendCompanyPoints, buySpecial, and the "companyReport",
+ *        "companyTrain", "companyWage", "companySpecial" and
+ *        "companyUpgrade" actions.
  * Needs: RC.util, RC.clock, RC.actions, RC.save.
  * Exposes: RC.companies.
  *
@@ -20,7 +23,9 @@
  *     weekly income in its own type, whatever the ratings are.
  *   - The ranking is 0 to 10 stars, read from gross profit. A company can only
  *     reach a cap set by the gross revenue it has made over its lifetime, and
- *     the stars are reviewed every Sunday just after 18:00 TCT.
+ *     the stars are reviewed every Sunday just after 18:00 TCT. The wiki prints
+ *     that lifetime cap as widely believed, not as a confirmed rule, so it is
+ *     not a fact.
  *   - One star is one job point a day, for each employee and for the director.
  *   - The director gains 5 / 10 / 20 / 35 / 50 of every working stat a day at
  *     1 / 2 / 3 / 4 / 5 or more stars.
@@ -41,14 +46,22 @@
  *   - Each company hires its own five ranks or more, with a primary working
  *     stat, a secondary one that is half the primary, and the stats a day at
  *     that rank. Each company also has five job specials, one at 1, 3, 5, 7
- *     and 10 stars; the ones printed Passive cost no points and stay on the
- *     player after they leave.
- *   - A company pays one job point a day for each star, at 00:00 TCT. The
- *     points belong to the company type, so they move with the player, and no
- *     more than 100 of them a day may go on an energy special.
+ *     and 10 stars; the ones printed Passive cost no points, switch on by
+ *     themselves once the stars allow, and stay on the player after they
+ *     leave.
+ *   - The paid specials are kept on the player too, and each one does what its
+ *     sentence says: a number of energy, nerve or happiness lands at once, and
+ *     every other sentence is stored as a named bonus for the place that reads
+ *     it (see effectGrant below).
+ *   - The report pays one job point a day for each star, at about 18:00 TCT
+ *     with the report. The points add up in a store kept for each company
+ *     type, so they move with the player and the star count never resets them.
+ *     No more than 100 of them a day may go on an energy special.
  *   - A wage is at most 25,000,000.
- *   - A company has six size, staff room and warehouse stages. Stage k costs
- *     10%, 2.5% and 5% of the purchase price, times k.
+ *   - A company has six size, staff room and warehouse stages, and stage k
+ *     costs 10%, 2.5% and 5% of the purchase price, times k. The size stages
+ *     also print the employees the company may hold after each one; those
+ *     counts are in SIZE_LADDER, taken from each company page's own table.
  *   Source: https://wiki.torn.com/wiki/Company
  *           https://wiki.torn.com/wiki/Companies
  *           https://wiki.torn.com/wiki/Working_Stats
@@ -57,7 +70,10 @@
  * lifetime-revenue cap step, the exact weighting of the dials into a weekly
  * income, the wage share of gross, the business-course bonus, the addiction and
  * inactivity penalties, and the report layout. The pages print the shape of
- * each rule, not its arithmetic.
+ * each rule, not its arithmetic. Also ours, not Torn's: the week-of-wages and
+ * advertising condition on companyTrain, the reading of a special's effect
+ * sentence (which words become a grant and which become a stored bonus), and
+ * the 72-hour lock on a new employee.
  *
  * The wiki contradicts itself in three places, and the pages win over the
  * halving rule: the Detective Agency's Private Investigator has 22,500 of
@@ -66,11 +82,13 @@
  * 34 INT / 68 END. Those three are stored exactly as printed and marked in
  * SECONDARY_EXCEPTIONS.
  *
- * Twelve company pages publish no stock table: Amusement Park, Cruise Line,
- * Detective Agency, Fitness Center, Hair Salon, Law Firm, Logistics Management,
- * Nightclub, Private Security Firm, Property Broker, Pub and Television
- * Network. The companies still have a warehouse; only the page's table is
- * missing, so no cost is invented here.
+ * Twelve company pages print no Warehouse Upgrades table: Amusement Park,
+ * Cruise Line, Detective Agency, Fitness Center, Hair Salon, Law Firm, Logistics
+ * Management, Nightclub, Private Security Firm, Property Broker, Pub and
+ * Television Network. Every company page does print a stock table; on those
+ * twelve the items read "Cannot be ordered" or "N/A", which means the stock
+ * cannot be ordered, not that the table is missing. So no warehouse price is
+ * invented for those twelve here, and upgradePrice returns null for them.
  *
  * The 39 company types are the Companies List table at the end of
  * https://wiki.torn.com/wiki/Company, imported whole: name, purchase cost and
@@ -831,19 +849,71 @@
     pub: [1], restaurant: [1]
   };
 
-  /* The twelve company pages with no stock table. The company still has a
-     warehouse; the page does not publish its prices. */
-  var NO_STOCK_TABLE = [
+  /* The twelve company pages that print no Warehouse Upgrades table. Their
+     stock table is there; the items read "Cannot be ordered" or "N/A". */
+  var NO_WAREHOUSE_UPGRADES = [
     "amusement_park", "cruise_line", "detective_agency", "fitness_center",
     "hair_salon", "law_firm", "logistics_management", "nightclub",
     "private_security_firm", "property_broker", "pub", "television_network"
   ];
+
+  /* Torn: the six size stages of each company, as its own page prints them: the
+     employees the company may hold after that stage. The first row is the
+     startup size, which is COMPANY_TYPES[id].size; the six numbers here are the
+     stages after it, in order. The pages skip a number in places (Clothing
+     Store 8 to 10, Cruise Line 7 to 9, Farm 8 to 10, Software Corporation 8 to
+     10, Oil Rig steps by 3), and they are copied as printed. */
+  var SIZE_LADDER = {
+    adult_novelties: [5, 6, 7, 8, 9, 10],
+    amusement_park: [10, 12, 14, 16, 18, 20],
+    candle_shop: [5, 6, 7, 8, 9, 10],
+    car_dealership: [5, 6, 7, 8, 9, 10],
+    clothing_store: [6, 7, 8, 10, 11, 12],
+    cruise_line: [7, 9, 10, 12, 13, 15],
+    cyber_cafe: [5, 6, 7, 8, 9, 10],
+    detective_agency: [5, 6, 7, 8, 9, 10],
+    farm: [6, 7, 8, 10, 11, 12],
+    firework_stand: [5, 6, 7, 8, 9, 10],
+    fitness_center: [10, 12, 14, 16, 18, 20],
+    flower_shop: [5, 6, 7, 8, 9, 10],
+    furniture_store: [5, 6, 7, 8, 9, 10],
+    game_shop: [5, 6, 7, 8, 9, 10],
+    gas_station: [5, 6, 7, 8, 9, 10],
+    gents_strip_club: [5, 6, 7, 8, 9, 10],
+    grocery_store: [6, 7, 8, 10, 11, 12],
+    gun_shop: [5, 6, 7, 8, 9, 10],
+    hair_salon: [5, 6, 7, 8, 9, 10],
+    ladies_strip_club: [5, 6, 7, 8, 9, 10],
+    law_firm: [5, 6, 7, 8, 9, 10],
+    lingerie_store: [5, 6, 7, 8, 9, 10],
+    logistics_management: [7, 9, 10, 12, 13, 15],
+    meat_warehouse: [6, 7, 8, 10, 11, 12],
+    mechanic_shop: [5, 6, 7, 8, 9, 10],
+    mining_corporation: [10, 12, 14, 16, 18, 20],
+    music_store: [5, 6, 7, 8, 9, 10],
+    nightclub: [6, 7, 8, 10, 11, 12],
+    oil_rig: [15, 18, 21, 24, 27, 30],
+    private_security_firm: [7, 9, 10, 12, 13, 15],
+    property_broker: [5, 6, 7, 8, 9, 10],
+    pub: [5, 6, 7, 8, 9, 10],
+    restaurant: [5, 6, 7, 8, 9, 10],
+    software_corporation: [6, 7, 8, 10, 11, 12],
+    sweet_shop: [5, 6, 7, 8, 9, 10],
+    television_network: [10, 12, 14, 16, 18, 20],
+    theater: [7, 9, 10, 12, 13, 15],
+    toy_shop: [6, 7, 8, 10, 11, 12],
+    zoo: [7, 9, 10, 12, 13, 15]
+  };
 
   /* Torn: six stages of each upgrade, priced off the purchase price. */
   var UPGRADE_STEPS = 6;
   var UPGRADE_SHARE = { size: 0.10, staff: 0.025, store: 0.05 };
   var WAGE_CAP = 25000000;
   var DAILY_POINTS_CAP = 100;
+  /* Ours: a new hire cannot train or use a special for the first 72 hours. */
+  var HIRE_LOCK = 72 * util.HOUR;
+  /* The three dials the staff can lift. */
+  var DIAL_SPECIALS = { cleaner: true, manager: true, marketer: true };
 
   /* Build the two tables: the ranks sorted down by the primary requirement,
      and the specials as rows with a passive flag. */
@@ -927,16 +997,69 @@
     return false;
   }
 
-  function hasStockTable(id) { return NO_STOCK_TABLE.indexOf(id) === -1; }
+  /* Every company page prints a stock table. On twelve of them every item
+     reads "Cannot be ordered" or "N/A", so the table is there and the company
+     cannot order that stock; nothing about the table is missing. */
+  function hasStockTable(id) { return !!companyType(id); }
 
-  /* Torn: stage k of an upgrade costs its share of the purchase price, times k. */
+  /* Twelve pages print no Warehouse Upgrades table. */
+  function hasWarehouseUpgrades(id) { return NO_WAREHOUSE_UPGRADES.indexOf(id) === -1; }
+
+  /* The employees the company may hold after each size stage, as its page
+     prints them. Stage 0 is the startup size. */
+  function sizeLadder(id) { return (SIZE_LADDER[id] || []).slice(); }
+
+  /* Torn: stage k of an upgrade costs its share of the purchase price, times k.
+     The twelve pages with no warehouse table have no warehouse price. */
   function upgradePrice(companyId, kind, stage) {
     var t = companyType(companyId);
     var share = UPGRADE_SHARE[kind];
     if (!t || !share) return null;
+    if (kind === "store" && !hasWarehouseUpgrades(companyId)) return null;
     var k = Math.floor(stage || 0);
     if (k < 1 || k > UPGRADE_STEPS) return null;
     return Math.round(t.cost * share * k);
+  }
+
+  /* The stages a company has bought so far, one counter per kind. */
+  function stagesOf(company) {
+    company.upgrades = company.upgrades || {};
+    if (typeof company.upgrades.size !== "number") company.upgrades.size = 0;
+    if (typeof company.upgrades.staff !== "number") company.upgrades.staff = 0;
+    if (typeof company.upgrades.store !== "number") company.upgrades.store = 0;
+    return company.upgrades;
+  }
+
+  function employeesAllowed(company) {
+    var t = companyType(company.type);
+    if (!t) return 0;
+    var stage = stagesOf(company).size;
+    if (!stage) return t.size;
+    return (SIZE_LADDER[company.type] || [])[stage - 1] || t.size;
+  }
+
+  /* The next stage of one upgrade, paid out of the company balance. */
+  function buyUpgrade(s, kind) {
+    var c = s.player && s.player.company;
+    if (!c) throw new util.Fail("You do not run a company.");
+    if (!UPGRADE_SHARE[kind]) throw new util.Fail("That is not an upgrade.");
+    if (kind === "store" && !hasWarehouseUpgrades(c.type)) {
+      throw new util.Fail("That company page prints no warehouse upgrades.");
+    }
+    var up = stagesOf(c);
+    var stage = up[kind] + 1;
+    if (stage > UPGRADE_STEPS) throw new util.Fail("That upgrade is already at its last stage.");
+    var price = upgradePrice(c.type, kind, stage);
+    if (price == null) throw new util.Fail("That upgrade is not sold for this company.");
+    if ((c.balance || 0) < price) {
+      throw new util.Fail("The company balance cannot cover " + util.money(price) + ".");
+    }
+    c.balance -= price;
+    up[kind] = stage;
+    return {
+      ok: true, kind: kind, stage: stage, price: price, balance: c.balance,
+      employees: employeesAllowed(c)
+    };
   }
 
   /* Torn: a wage tops out at 25,000,000. */
@@ -954,42 +1077,55 @@
   }
 
   /* ------------------------------------------------------------ job points
-     Torn: a company pays one job point a day for each star at 00:00 TCT. The
-     pool belongs to the company type, so the points a player earns in one Candle
-     Shop are there in the next one. */
+     Torn: the daily report pays one job point a day for each star. The store
+     belongs to the company type, so the points a player earns in one Candle
+     Shop are there in the next one, and the star count never resets them: they
+     add up. */
   function pointsPool(s, type) {
     s.player.companyPoints = s.player.companyPoints || {};
     var pool = s.player.companyPoints[type];
     if (!pool || typeof pool !== "object") {
-      pool = s.player.companyPoints[type] = { points: 0, day: null, energy: 0 };
+      pool = s.player.companyPoints[type] = { points: 0, energy: 0, energyDay: null };
     }
     if (typeof pool.points !== "number") pool.points = 0;
     if (typeof pool.energy !== "number") pool.energy = 0;
+    if (pool.energyDay == null) pool.energyDay = null;
     return pool;
   }
 
-  function dailyPoints(s, now) {
-    var c = s.player && s.player.company;
-    if (!c) return 0;
-    if (now == null) now = RC.env.now();
-    var pool = pointsPool(s, c.type);
-    var day = RC.clock.dayKey(now);
-    if (pool.day !== day) {
-      pool.day = day;
-      pool.points = ranking(c.stars).jobPoints;
+  /* The energy count is the only part that starts again each day; it turns
+     with the report, at about 18:00 TCT, not at 00:00. */
+  function rollEnergyDay(pool, now) {
+    var day = RC.clock.dayKey(now == null ? RC.env.now() : now);
+    if (pool.energyDay !== day) {
+      pool.energyDay = day;
       pool.energy = 0;
     }
-    return pool.points;
+    return pool;
+  }
+
+  /* The report pays the stars into the store of the company type. */
+  function payPoints(s, c, stars, now) {
+    var pool = pointsPool(s, c.type);
+    pool.points += Math.max(0, Math.floor(stars || 0));
+    return rollEnergyDay(pool, now);
+  }
+
+  /* The points the player holds for the company type he works in. */
+  function dailyPoints(s) {
+    var c = s.player && s.player.company;
+    if (!c) return 0;
+    return pointsPool(s, c.type).points;
   }
 
   function spendCompanyPoints(s, now, cost, energy) {
     var c = s.player && s.player.company;
     if (!c) throw new util.Fail("You do not run a company.");
-    dailyPoints(s, now);
     var pool = pointsPool(s, c.type);
     var n = Math.max(0, Math.floor(cost || 0));
     if (pool.points < n) throw new util.Fail("You need " + n + " company points.");
     if (energy) {
+      rollEnergyDay(pool, now);
       if (pool.energy + n > DAILY_POINTS_CAP) {
         throw new util.Fail("Energy specials are capped at " + DAILY_POINTS_CAP + " company points a day.");
       }
@@ -999,18 +1135,151 @@
     return { ok: true, spent: n, points: pool.points, energy: pool.energy };
   }
 
-  /* A special is bought once the company holds its star and the pool holds its
-     points; a Passive one is always on and costs nothing. */
-  function buySpecial(s, stars, now) {
+  /* ------------------------------------------------------- the special effects
+     The page prints an effect as a sentence. This reads the sentence: a number
+     before energy, nerve or happiness is paid at once, a number before a
+     working stat is added to that stat, and every other sentence is kept on the
+     player as a named bonus, so the place that reads the thing it names can
+     find it (see specialBonus and nerveBonus). */
+  function effectGrant(text) {
+    var t = String(text || "").toLowerCase();
+    var m = /(\d[\d,]*)\s*(energy|nerve|happiness)/.exec(t);
+    if (m) return { kind: m[2], amount: parseInt(m[1].replace(/,/g, ""), 10) };
+    m = /^(\d[\d,]*)\s*(manual|intelligence|endurance)$/.exec(t.trim());
+    if (m) return { kind: "work", stat: m[2], amount: parseInt(m[1].replace(/,/g, ""), 10) };
+    if (/^\s*money\s*$/i.test(t)) return { kind: "money", amount: 1 };
+    return { kind: "flag", amount: 0 };
+  }
+
+  function grantEffect(s, grant) {
+    var p = s.player;
+    if (grant.kind === "energy") {
+      p.energy = Math.min(RC.clock.ENERGY_STORAGE, (p.energy || 0) + grant.amount);
+    } else if (grant.kind === "nerve") {
+      p.nerve = Math.min(100 + util.meritSpent(s, "nerveBar"), (p.nerve || 0) + grant.amount);
+    } else if (grant.kind === "happiness") {
+      p.happiness = (p.happiness || 0) + grant.amount;
+    } else if (grant.kind === "work") {
+      p.work = p.work || { manual: 0, intelligence: 0, endurance: 0 };
+      p.work[grant.stat] = (p.work[grant.stat] || 0) + grant.amount;
+    } else if (grant.kind === "money") {
+      p.money = (p.money || 0) + grant.amount;
+    }
+    return grant;
+  }
+
+  /* Every special the player has bought or been given, kept by company type. */
+  function ownedSpecials(s) {
+    s.player.companySpecials = s.player.companySpecials || {};
+    return s.player.companySpecials;
+  }
+
+  function ownSpecial(s, type, name, now) {
+    var store = ownedSpecials(s);
+    store[type] = store[type] || {};
+    var held = store[type][name];
+    if (!held) {
+      held = store[type][name] = { day: RC.clock.dayKey(now == null ? RC.env.now() : now), count: 0 };
+    }
+    held.count += 1;
+    return held;
+  }
+
+  function hasSpecial(s, type, name) {
+    var store = s.player.companySpecials;
+    return !!(store && store[type] && store[type][name]);
+  }
+
+  /* Every special the player holds, as its table row. */
+  function heldRows(s) {
+    var store = s.player && s.player.companySpecials, out = [], type, name, rows, i;
+    if (!store) return out;
+    for (type in store) {
+      if (!Object.prototype.hasOwnProperty.call(store, type)) continue;
+      rows = specialsOf(type);
+      for (i = 0; i < rows.length; i++) {
+        if (store[type][rows[i].name]) out.push(rows[i]);
+      }
+    }
+    return out;
+  }
+
+  /* The percentage a held special prints against a keyword: "25% enemy speed"
+     gives 25 for "speed". */
+  function specialBonus(s, keyword) {
+    var rows = heldRows(s), total = 0, i, m;
+    var re = new RegExp("(\\d+)\\s*%", "i");
+    for (i = 0; i < rows.length; i++) {
+      if (String(rows[i].effect).toLowerCase().indexOf(String(keyword).toLowerCase()) === -1) continue;
+      m = re.exec(rows[i].effect);
+      if (m) total += parseInt(m[1], 10);
+    }
+    return total;
+  }
+
+  /* The nerve a held passive adds to the top of the bar: "10 maximum nerve". */
+  function nerveBonus(s) {
+    var rows = heldRows(s), total = 0, i, m;
+    for (i = 0; i < rows.length; i++) {
+      if (!/maximum nerve/i.test(rows[i].effect)) continue;
+      m = /(\d+)/.exec(rows[i].effect);
+      if (m) total += parseInt(m[1], 10);
+    }
+    return total;
+  }
+
+  /* A Passive special costs nothing and switches on by itself once the company
+     holds its star. It stays on the player after he leaves the company. */
+  function activatePassives(s, company, now) {
+    var rows = specialsOf(company.type), stars = starCount(company.stars), i;
+    for (i = 0; i < rows.length; i++) {
+      if (!rows[i].passive || rows[i].stars > stars) continue;
+      if (!hasSpecial(s, company.type, rows[i].name)) ownSpecial(s, company.type, rows[i].name, now);
+    }
+    return storeOf(s, company.type);
+  }
+
+  function storeOf(s, type) { return ownedSpecials(s)[type] || {}; }
+
+  /* Ours, not Torn's: a new hire cannot train or use a special for 72 hours. */
+  function hiredAt(employee) {
+    return employee.hiredAt != null ? employee.hiredAt : employee.seatedAt;
+  }
+
+  function isLocked(employee, now) {
+    var at = hiredAt(employee);
+    if (at == null) return false;
+    if (now == null) now = RC.env.now();
+    return now - at < HIRE_LOCK;
+  }
+
+  function employeeNamed(company, id) {
+    var emps = company.employees || [], i;
+    for (i = 0; i < emps.length; i++) if (emps[i].id === id) return emps[i];
+    return null;
+  }
+
+  /* A special is bought once the company holds its star and the store holds
+     its points. The effect lands at once and the special stays on the player. */
+  function buySpecial(s, stars, now, employeeId) {
     var c = s.player && s.player.company;
     if (!c) throw new util.Fail("You do not run a company.");
+    if (now == null) now = RC.env.now();
     var row = specialAt(c.type, stars);
     if (!row) throw new util.Fail("That company has no special at " + stars + " stars.");
     if ((c.stars || 0) < row.stars) throw new util.Fail("Your company needs " + row.stars + " stars for that.");
     if (row.passive) throw new util.Fail("That special is passive. It is always on.");
+    if (employeeId != null) {
+      var emp = employeeNamed(c, employeeId);
+      if (!emp) throw new util.Fail("That employee is not on your staff.");
+      if (isLocked(emp, now)) throw new util.Fail(emp.name + " is still in the first 72 hours.");
+    }
     var paid = spendCompanyPoints(s, now, row.cost, isEnergySpecial(c.type, row.stars));
+    var grant = grantEffect(s, effectGrant(row.effect));
+    ownSpecial(s, c.type, row.name, now);
     return {
       ok: true, special: row.name, cost: row.cost, effect: row.effect,
+      granted: grant.kind, gained: grant.amount,
       points: paid.points, energySpent: paid.energy
     };
   }
@@ -1031,6 +1300,36 @@
     var total = 0, i;
     for (i = 0; i < employees.length; i++) total += clampDial(employees[i].effectiveness);
     return Math.round((total / employees.length) * 10) / 10;
+  }
+
+  /* The three dials below read a flag on the company. Something has to write
+     those flags: the staff who hold the Cleaner, Manager and Marketer ranks.
+     A cleaner with any effectiveness keeps the environment up, a manager lifts
+     the underperformers and a marketer makes the advertising budget go further.
+     The report writes the flags before it reads the dials. */
+  function dialOf(employee, type) {
+    var rows = positionsOf(type), i, key;
+    var pos = String(employee.position || "").toLowerCase();
+    for (i = 0; i < rows.length; i++) {
+      if (rows[i].name.toLowerCase() !== pos) continue;
+      key = String(rows[i].special || "").toLowerCase();
+      return DIAL_SPECIALS[key] ? key : null;
+    }
+    key = String(employee.special || "").toLowerCase();
+    return DIAL_SPECIALS[key] ? key : null;
+  }
+
+  function syncDialSpecials(company) {
+    var emps = company.employees || [], specials = company.specials || {}, i, key;
+    specials.cleaner = false;
+    specials.manager = false;
+    specials.marketer = false;
+    for (i = 0; i < emps.length; i++) {
+      key = dialOf(emps[i], company.type);
+      if (key) specials[key] = true;
+    }
+    company.specials = specials;
+    return specials;
   }
 
   /* Ours: the environment drifts down with staff and up with a cleaner. */
@@ -1122,7 +1421,9 @@
     return n;
   }
 
-  /* Torn: lifetime revenue caps the star a company can reach. */
+  /* The wiki prints this cap as widely believed, not as a confirmed rule, so it
+     is a model, not a fact: lifetime revenue lifts the star a company can
+     reach. */
   function starCap(lifetimeGross) {
     return util.clamp(1 + Math.floor(Math.max(0, lifetimeGross || 0) / CAP_STEP), 1, STAR_MAX);
   }
@@ -1161,6 +1462,11 @@
     var stars = starCount(c.stars);
     var wages = 0, income = 0;
 
+    /* The staff fill the three dials, and the passives the stars allow switch
+       on, before anything reads them. */
+    syncDialSpecials(c);
+    activatePassives(s, c, now);
+
     for (i = 0; i < emps.length; i++) {
       var e = emps[i];
       e.effectiveness = efficiencyFor(s, c, e, now);
@@ -1188,6 +1494,7 @@
     var extra = Math.floor(trainerTrains(c));
     c.trains = Math.min(TRAIN_CAP, (c.trains || 0) + stars + extra);
     c.points = (c.points || 0) + stars;
+    payPoints(s, c, stars, now);
 
     var ds = directorStats(stars);
     s.player.work = s.player.work || { manual: 0, intelligence: 0, endurance: 0 };
@@ -1235,10 +1542,10 @@
     var c = s.player && s.player.company;
     if (!c) throw new util.Fail("You do not run a company.");
     if (employeeId === "director") throw new util.Fail("You cannot train yourself.");
-    var emps = c.employees || [], emp = null, i;
-    for (i = 0; i < emps.length; i++) if (emps[i].id === employeeId) emp = emps[i];
+    var emp = employeeNamed(c, employeeId);
     if (!emp) throw new util.Fail("That employee is not on your staff.");
     if (emp.isDirector) throw new util.Fail("You cannot train yourself.");
+    if (isLocked(emp)) throw new util.Fail(emp.name + " is still in the first 72 hours and cannot train.");
     if ((c.trains || 0) < 1) throw new util.Fail("Your company has no trains saved.");
     var reserve = weeklyReserve(c);
     if ((c.balance || 0) < reserve) {
@@ -1283,6 +1590,13 @@
     if (typeof c.trains !== "number") c.trains = 0;
     if (typeof c.points !== "number") c.points = 0;
     if (!c.specials || typeof c.specials !== "object") c.specials = {};
+    stagesOf(c);
+    syncDialSpecials(c);
+    if (!s.player.companyPoints || typeof s.player.companyPoints !== "object") s.player.companyPoints = {};
+    for (var key in s.player.companyPoints) {
+      if (Object.prototype.hasOwnProperty.call(s.player.companyPoints, key)) pointsPool(s, key);
+    }
+    if (!s.player.companySpecials || typeof s.player.companySpecials !== "object") s.player.companySpecials = {};
     for (var i = 0; i < c.employees.length; i++) {
       var e = c.employees[i];
       if (!e.work || typeof e.work !== "object") e.work = { manual: 0, intelligence: 0, endurance: 0 };
@@ -1295,7 +1609,8 @@
   RC.actions.register("companyReport", function (s) { return reportFor(s); });
   RC.actions.register("companyTrain", function (s, body) { return companyTrain(s, body.employeeId); });
   RC.actions.register("companyWage", function (s, body) { return setWage(s, body.employeeId, body.wage); });
-  RC.actions.register("companySpecial", function (s, body) { return buySpecial(s, body.stars); });
+  RC.actions.register("companySpecial", function (s, body) { return buySpecial(s, body.stars, null, body.employeeId); });
+  RC.actions.register("companyUpgrade", function (s, body) { return buyUpgrade(s, body.kind); });
 
   RC.companies = {
     COMPANY_TYPES: COMPANY_TYPES,
@@ -1303,10 +1618,12 @@
     COMPANY_SPECIALS: COMPANY_SPECIALS,
     SECONDARY_EXCEPTIONS: SECONDARY_EXCEPTIONS,
     ENERGY_SPECIALS: ENERGY_SPECIALS,
-    COMPANIES_WITHOUT_STOCK_TABLE: NO_STOCK_TABLE,
+    COMPANIES_WITHOUT_WAREHOUSE: NO_WAREHOUSE_UPGRADES,
+    SIZE_LADDER: SIZE_LADDER,
     WAGE_CAP: WAGE_CAP,
     DAILY_POINTS_CAP: DAILY_POINTS_CAP,
     UPGRADE_STEPS: UPGRADE_STEPS,
+    HIRE_LOCK: HIRE_LOCK,
     companyType: companyType,
     positionsOf: positionsOf,
     positionNamed: positionNamed,
@@ -1314,11 +1631,27 @@
     specialAt: specialAt,
     isEnergySpecial: isEnergySpecial,
     hasStockTable: hasStockTable,
+    hasWarehouseUpgrades: hasWarehouseUpgrades,
+    sizeLadder: sizeLadder,
+    stagesOf: stagesOf,
+    employeesAllowed: employeesAllowed,
     upgradePrice: upgradePrice,
+    buyUpgrade: buyUpgrade,
+    syncDialSpecials: syncDialSpecials,
+    effectGrant: effectGrant,
+    grantEffect: grantEffect,
+    ownedSpecials: ownedSpecials,
+    heldRows: heldRows,
+    hasSpecial: hasSpecial,
+    activatePassives: activatePassives,
+    specialBonus: specialBonus,
+    nerveBonus: nerveBonus,
+    isLocked: isLocked,
     wageCap: wageCap,
     clampWage: clampWage,
     setWage: setWage,
     dailyPoints: dailyPoints,
+    payPoints: payPoints,
     spendCompanyPoints: spendCompanyPoints,
     buySpecial: buySpecial,
     SPECIAL_POSITIONS: SPECIAL_POSITIONS,
