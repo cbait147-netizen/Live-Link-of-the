@@ -32,8 +32,12 @@ const act = (s, body) => RC.actions.apply(s, body);
 const at = (h, dayOffset) => SUNDAY + (dayOffset || 0) * DAY + h * HOUR;
 
 function refusal(fn) {
-  const out = fn();
-  return out && out.ok === false ? out : null;
+  try {
+    const out = fn();
+    return out && out.ok === false ? out : null;
+  } catch (e) {
+    return e && e.message ? { ok: false, message: e.message } : null;
+  }
 }
 function tick(s, when) {
   s.lastTick = when - 60 * 1000;
@@ -238,6 +242,147 @@ expect("an old company keeps its star and gains the new fields",
   old.player.company.stars === 3 && Array.isArray(old.player.company.employees) &&
   old.player.company.balance === 0 && old.player.company.trains === 0,
   JSON.stringify(old.player.company));
+
+// ---- 7. the ranks ----------------------------------------------------------
+const noRanks = C.COMPANY_TYPES.filter((t) => C.positionsOf(t.id).length < 5);
+expect("every company has its ranks", noRanks.length === 0, noRanks.map((t) => t.id).join(","));
+expect("Candle Shop keeps its six printed ranks", C.positionsOf("candle_shop").length === 6,
+  String(C.positionsOf("candle_shop").length));
+expect("Cruise Line keeps its thirteen ranks", C.positionsOf("cruise_line").length === 13,
+  String(C.positionsOf("cruise_line").length));
+expect("Private Security Firm keeps its eleven ranks", C.positionsOf("private_security_firm").length === 11,
+  String(C.positionsOf("private_security_firm").length));
+const unsorted = [];
+C.COMPANY_TYPES.forEach((t) => {
+  const rows = C.positionsOf(t.id);
+  for (let i = 1; i < rows.length; i++) {
+    if (rows[i - 1].reqPrimary < rows[i].reqPrimary) unsorted.push(t.id + "/" + rows[i].name);
+  }
+});
+expect("every rank list runs down by the primary stat", unsorted.length === 0, unsorted.join("; "));
+const chandler = C.positionNamed("candle_shop", "Chandler");
+expect("the Chandler asks 4,500 MAN / 2,250 INT and gains 42 / 21",
+  chandler && chandler.reqPrimary === 4500 && chandler.primary === "MAN" &&
+  chandler.reqSecondary === 2250 && chandler.secondary === "INT" &&
+  chandler.gainPrimary === 42 && chandler.gainSecondary === 21,
+  chandler && JSON.stringify(chandler));
+
+// ---- 8. the halving rule and its three exceptions --------------------------
+const offHalf = [];
+C.COMPANY_TYPES.forEach((t) => {
+  C.positionsOf(t.id).forEach((p) => {
+    const ex = C.SECONDARY_EXCEPTIONS[t.id] && C.SECONDARY_EXCEPTIONS[t.id][p.name];
+    const want = ex != null ? ex : p.reqPrimary / 2;
+    if (p.reqSecondary !== want) offHalf.push(t.id + "/" + p.name + " " + p.reqSecondary + " vs " + want);
+  });
+});
+expect("the secondary stat is half the primary, with three exceptions", offHalf.length === 0, offHalf.join("; "));
+expect("the Detective Agency's Private Investigator has 22,500 secondary",
+  C.positionNamed("detective_agency", "Private Investigator").reqSecondary === 22500);
+expect("the Mining Corporation's Site Manager has 48,750 secondary",
+  C.positionNamed("mining_corporation", "Site Manager").reqSecondary === 48750);
+const liaison = C.positionNamed("private_security_firm", "Company Liaison");
+expect("the Company Liaison keeps the page's 57,500 INT / 115,000 END and 34 / 68",
+  liaison && liaison.primary === "INT" && liaison.reqPrimary === 57500 &&
+  liaison.secondary === "END" && liaison.reqSecondary === 115000 &&
+  liaison.gainPrimary === 34 && liaison.gainSecondary === 68,
+  liaison && JSON.stringify(liaison));
+
+// ---- 9. the five specials --------------------------------------------------
+const badLadder = C.COMPANY_TYPES.filter((t) => {
+  const rows = C.specialsOf(t.id);
+  return rows.length !== 5 || rows.map((r) => r.stars).join(",") !== "1,3,5,7,10";
+});
+expect("every company has five specials at 1, 3, 5, 7 and 10 stars", badLadder.length === 0,
+  badLadder.map((t) => t.id).join(","));
+const noPassive = C.COMPANY_TYPES.filter((t) => !C.specialsOf(t.id).some((r) => r.passive));
+expect("all but the Sweet Shop have a passive special; its page lists none",
+  noPassive.length === 1 && noPassive[0].id === "sweet_shop",
+  noPassive.map((t) => t.id).join(","));
+const paidNoCost = [];
+C.COMPANY_TYPES.forEach((t) => C.specialsOf(t.id).forEach((r) => {
+  if (!r.passive && !(r.cost > 0)) paidNoCost.push(t.id + "/" + r.name);
+  if (r.passive && r.cost !== null) paidNoCost.push(t.id + "/" + r.name + " passive with a cost");
+}));
+expect("a paid special prints its cost and a passive one prints none", paidNoCost.length === 0,
+  paidNoCost.join("; "));
+const warming = C.specialAt("candle_shop", 1);
+const meditation = C.specialAt("candle_shop", 10);
+expect("the Candle Shop's 1 star costs 1 and its 10 star costs 250",
+  warming && warming.name === "Warming Therapy" && warming.cost === 1 &&
+  meditation && meditation.cost === 250, JSON.stringify([warming, meditation]));
+expect("the Candle Shop's 3 star Illumination is passive",
+  C.specialAt("candle_shop", 3).passive === true && C.specialAt("candle_shop", 3).cost === null);
+expect("the Private Security Firm's 10 star is 3 mission credits",
+  /3 mission credits/i.test(C.specialAt("private_security_firm", 10).effect));
+
+// ---- 10. the job points ----------------------------------------------------
+const sPts = fresh({ stars: 3 });
+expect("a company pays one job point a star a day", C.dailyPoints(sPts, NOW) === 3,
+  String(C.dailyPoints(sPts, NOW)));
+C.spendCompanyPoints(sPts, NOW, 2, false);
+expect("spending takes the points from the pool", C.dailyPoints(sPts, NOW) === 1,
+  String(C.dailyPoints(sPts, NOW)));
+const sMoved = sPts;
+sMoved.player.company = company({ type: "pub", stars: 3 });
+expect("the points move to another company of the same type", C.dailyPoints(sMoved, NOW) === 1,
+  String(C.dailyPoints(sMoved, NOW)));
+sMoved.player.company = company({ type: "zoo", stars: 3 });
+expect("a company of another type has its own pool", C.dailyPoints(sMoved, NOW) === 3,
+  String(C.dailyPoints(sMoved, NOW)));
+const sReset = fresh({ stars: 4 });
+C.dailyPoints(sReset, NOW);
+C.spendCompanyPoints(sReset, NOW, 2, false);
+const nextMidnight = Date.UTC(2026, 0, 5, 0, 0, 0);
+expect("00:00 TCT resets the day's points to the stars", C.dailyPoints(sReset, nextMidnight) === 4,
+  String(C.dailyPoints(sReset, nextMidnight)));
+
+const sEnergy = fresh({ stars: 1 });
+sEnergy.player.companyPoints = { pub: { points: 500, day: "2026-1-4", energy: 99 } };
+const lastEnergy = C.spendCompanyPoints(sEnergy, NOW, 1, true);
+expect("an energy special may use the last of its 100 points a day",
+  lastEnergy.ok === true && lastEnergy.energy === 100, String(lastEnergy.energy));
+const overEnergy = refusal(() => C.spendCompanyPoints(sEnergy, NOW, 1, true));
+expect("an energy special is capped at 100 points a day", !!overEnergy && /100/.test(overEnergy.message),
+  overEnergy && overEnergy.message);
+sEnergy.player.companyPoints.pub.energy = 0;
+const lunch = C.buySpecial(sEnergy, 1, NOW);
+expect("a 1 star special costs its points and reports its effect",
+  lunch.ok === true && lunch.cost === 1 && /energy/.test(lunch.effect), JSON.stringify(lunch));
+sEnergy.player.company.stars = 3;
+const passive = refusal(() => C.buySpecial(sEnergy, 3, NOW));
+expect("a passive special has nothing to buy", !!passive && /passive/i.test(passive.message),
+  passive && passive.message);
+
+// ---- 11. the wage cap and the upgrades -------------------------------------
+const sWage = fresh();
+const rWage = act(sWage, { a: "companyWage", employeeId: "e1", wage: 30000000 });
+expect("a wage stops at 25,000,000", rWage.ok === true && sWage.player.company.employees[0].wage === 25000000,
+  String(sWage.player.company.employees[0].wage));
+expect("clampWage keeps a smaller wage", C.clampWage(1200) === 1200, String(C.clampWage(1200)));
+
+expect("the Candle Shop's size stage 1 is 50,000 and stage 6 is 300,000",
+  C.upgradePrice("candle_shop", "size", 1) === 50000 && C.upgradePrice("candle_shop", "size", 6) === 300000,
+  String(C.upgradePrice("candle_shop", "size", 6)));
+expect("a staff room stage 1 is 2.5% of the price and a warehouse stage 1 is 5%",
+  C.upgradePrice("candle_shop", "staff", 1) === 12500 && C.upgradePrice("candle_shop", "store", 1) === 25000,
+  C.upgradePrice("candle_shop", "staff", 1) + " / " + C.upgradePrice("candle_shop", "store", 1));
+expect("the Oil Rig's size stage 6 is 10% of 10.5 billion times six",
+  C.upgradePrice("oil_rig", "size", 6) === 6300000000, String(C.upgradePrice("oil_rig", "size", 6)));
+expect("there are six stages and no seventh",
+  C.UPGRADE_STEPS === 6 && C.upgradePrice("candle_shop", "size", 7) === null);
+
+// ---- 12. the pages with no stock table ------------------------------------
+const noStock = C.COMPANIES_WITHOUT_STOCK_TABLE.filter((id) => C.hasStockTable(id));
+expect("twelve companies publish no stock table",
+  C.COMPANIES_WITHOUT_STOCK_TABLE.length === 12 && noStock.length === 0,
+  C.COMPANIES_WITHOUT_STOCK_TABLE.join(","));
+expect("the twelve are the ones the user listed",
+  C.COMPANIES_WITHOUT_STOCK_TABLE.join(",") ===
+  "amusement_park,cruise_line,detective_agency,fitness_center,hair_salon,law_firm,logistics_management,nightclub,private_security_firm,property_broker,pub,television_network");
+expect("the other 27 keep their table",
+  C.COMPANY_TYPES.filter((t) => C.hasStockTable(t.id)).length === 27,
+  String(C.COMPANY_TYPES.filter((t) => C.hasStockTable(t.id)).length));
 
 const failed = results.filter((r) => r.startsWith("FAIL"));
 console.log(results.join("\n"));

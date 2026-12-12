@@ -3,11 +3,15 @@
  * A company's stars, its four dials, its special positions, its daily report
  * and its director's trains.
  *
- * Owns:  COMPANY_TYPES, SPECIAL_POSITIONS, DIALS, popularity, efficiency,
- *        environment, advertising, employeeEffectiveness, trainerTrains,
- *        effPart, efficiencyFor, directorStats, ranking, starsFromGross,
- *        starCap, runReport, reportFor, weeklyReview, dayTick, companyTrain,
- *        weeklyReserve, and the "companyReport" and "companyTrain" actions.
+ * Owns:  COMPANY_TYPES, POSITIONS, COMPANY_SPECIALS, SPECIAL_POSITIONS, DIALS,
+ *        popularity, efficiency, environment, advertising,
+ *        employeeEffectiveness, trainerTrains, effPart, efficiencyFor,
+ *        directorStats, ranking, starsFromGross, starCap, runReport,
+ *        reportFor, weeklyReview, dayTick, companyTrain, weeklyReserve,
+ *        positionsOf, specialsOf, specialAt, hasStockTable, upgradePrice,
+ *        wageCap, clampWage, setWage, dailyPoints, spendCompanyPoints, and the
+ *        "companyReport", "companyTrain", "companyWage" and
+ *        "companySpecial" actions.
  * Needs: RC.util, RC.clock, RC.actions, RC.save.
  * Exposes: RC.companies.
  *
@@ -34,6 +38,17 @@
  *     up, Manager lifts underperforming employees, Marketer makes the
  *     advertising budget go further, Secretary shows what each employee earns,
  *     Trainer generates the extra trains.
+ *   - Each company hires its own five ranks or more, with a primary working
+ *     stat, a secondary one that is half the primary, and the stats a day at
+ *     that rank. Each company also has five job specials, one at 1, 3, 5, 7
+ *     and 10 stars; the ones printed Passive cost no points and stay on the
+ *     player after they leave.
+ *   - A company pays one job point a day for each star, at 00:00 TCT. The
+ *     points belong to the company type, so they move with the player, and no
+ *     more than 100 of them a day may go on an energy special.
+ *   - A wage is at most 25,000,000.
+ *   - A company has six size, staff room and warehouse stages. Stage k costs
+ *     10%, 2.5% and 5% of the purchase price, times k.
  *   Source: https://wiki.torn.com/wiki/Company
  *           https://wiki.torn.com/wiki/Companies
  *           https://wiki.torn.com/wiki/Working_Stats
@@ -43,6 +58,19 @@
  * income, the wage share of gross, the business-course bonus, the addiction and
  * inactivity penalties, and the report layout. The pages print the shape of
  * each rule, not its arithmetic.
+ *
+ * The wiki contradicts itself in three places, and the pages win over the
+ * halving rule: the Detective Agency's Private Investigator has 22,500 of
+ * secondary, the Mining Corporation's Site Manager 48,750, and the Private
+ * Security Firm's Company Liaison prints 57,500 INT / 115,000 END with gains of
+ * 34 INT / 68 END. Those three are stored exactly as printed and marked in
+ * SECONDARY_EXCEPTIONS.
+ *
+ * Twelve company pages publish no stock table: Amusement Park, Cruise Line,
+ * Detective Agency, Fitness Center, Hair Salon, Law Firm, Logistics Management,
+ * Nightclub, Private Security Firm, Property Broker, Pub and Television
+ * Network. The companies still have a warehouse; only the page's table is
+ * missing, so no cost is invented here.
  *
  * The 39 company types are the Companies List table at the end of
  * https://wiki.torn.com/wiki/Company, imported whole: name, purchase cost and
@@ -112,6 +140,747 @@
 
   var DIALS = ["popularity", "efficiency", "effectiveness", "environment", "advertising"];
 
+  /* ------------------------------------------------------------- the ranks
+     One row per position, on the page's own figures: name, primary stat and
+     what it asks, secondary stat and what it asks, the two stats gained a day,
+     and the company special the rank carries. Sorted below by the primary
+     requirement, highest first. */
+  var POSITION_ROWS = {
+    adult_novelties: [
+      ["Human Resources", "INT", 12000, "END", 6000, 50, 25, "Trainer"],
+      ["Sexpert", "INT", 10000, "END", 5000, 49, 25, "None"],
+      ["Store Manager", "END", 8000, "INT", 4000, 47, 24, "Manager"],
+      ["Marketing Manager", "INT", 8000, "END", 4000, 47, 24, "Marketer"],
+      ["Receptionist", "END", 6000, "INT", 3000, 45, 23, "Secretary"],
+      ["Sales Assistant", "END", 4000, "MAN", 2000, 41, 21, "None"],
+      ["Cleaner", "MAN", 2000, "END", 1000, 36, 18, "Cleaner"]
+    ],
+    amusement_park: [
+      ["Inspector", "INT", 135000, "END", 67500, 70, 35, "Trainer"],
+      ["Manager", "END", 90000, "INT", 45000, 66, 33, "Manager"],
+      ["Marketer", "INT", 90000, "END", 45000, 66, 33, "Marketer"],
+      ["Security Guard", "MAN", 79000, "END", 39500, 65, 33, "None"],
+      ["Mechanic", "MAN", 67500, "INT", 33750, 64, 32, "None"],
+      ["Accountant", "END", 67500, "INT", 33750, 64, 32, "Secretary"],
+      ["Ride Attendant", "END", 45000, "INT", 22500, 61, 31, "None"],
+      ["Entertainer", "MAN", 34000, "END", 17000, 58, 29, "None"],
+      ["Ticket Agent", "END", 22500, "INT", 11250, 55, 28, "None"],
+      ["Janitor", "MAN", 22500, "END", 11250, 55, 28, "Cleaner"]
+    ],
+    car_dealership: [
+      ["Training Adviser", "INT", 63000, "END", 31500, 63, 32, "Trainer"],
+      ["Manager", "END", 42000, "INT", 21000, 60, 30, "Manager"],
+      ["Webmaster", "INT", 42000, "END", 21000, 60, 30, "Marketer"],
+      ["Receptionist", "END", 31500, "INT", 15750, 58, 29, "Secretary"],
+      ["Mechanic", "MAN", 26500, "END", 13250, 56, 28, "None"],
+      ["Sales Executive", "INT", 21000, "END", 10500, 55, 28, "None"],
+      ["Cleaner", "MAN", 10500, "END", 5250, 49, 25, "Cleaner"],
+      ["Sales Apprentice", "INT", 5500, "END", 2750, 44, 22, "None"]
+    ],
+    candle_shop: [
+      ["Chandler", "MAN", 4500, "INT", 2250, 42, 21, "None"],
+      ["Trainer", "INT", 4500, "END", 2250, 42, 21, "Trainer"],
+      ["Quality Control", "END", 3000, "INT", 1500, 39, 20, "Manager"],
+      ["Bookkeeper", "END", 2500, "INT", 1250, 38, 19, "Secretary"],
+      ["Salesperson", "END", 1500, "INT", 750, 34, 17, "None"],
+      ["Cleaner", "MAN", 1000, "END", 500, 30, 15, "Cleaner"]
+    ],
+    clothing_store: [
+      ["Line Manager", "INT", 6000, "END", 3000, 45, 23, "Trainer"],
+      ["Store Manager", "END", 4000, "INT", 2000, 41, 21, "Manager"],
+      ["Marketing Manager", "INT", 4000, "END", 2000, 41, 21, "Marketer"],
+      ["Accountant", "END", 3000, "INT", 1500, 39, 20, "Secretary"],
+      ["Security Guard", "MAN", 3000, "END", 1500, 39, 20, "None"],
+      ["Salesperson", "INT", 2000, "END", 1000, 36, 18, "None"],
+      ["Cashier", "END", 1500, "MAN", 750, 34, 17, "None"],
+      ["Cleaner", "MAN", 1000, "END", 500, 30, 15, "Cleaner"],
+      ["Sales Trainee", "INT", 500, "END", 250, 25, 13, "None"]
+    ],
+    cruise_line: [
+      ["Captain", "INT", 154500, "END", 77250, 71, 36, "None"],
+      ["First Officer", "INT", 105000, "END", 52500, 67, 34, "None"],
+      ["Doctor", "INT", 103000, "END", 51500, 67, 34, "None"],
+      ["Specialist", "INT", 90000, "END", 45000, 66, 33, "Trainer"],
+      ["Bosun", "END", 74000, "INT", 37000, 65, 33, "Manager"],
+      ["Marketer", "INT", 72000, "END", 36000, 64, 32, "Marketer"],
+      ["Chef", "INT", 64500, "END", 32250, 64, 32, "None"],
+      ["Engineer", "MAN", 54500, "INT", 27250, 62, 31, "None"],
+      ["Receptionist", "END", 42000, "INT", 21000, 60, 30, "Secretary"],
+      ["Steward", "END", 41500, "INT", 20750, 60, 30, "None"],
+      ["Bartender", "END", 38500, "MAN", 19250, 59, 30, "None"],
+      ["Deckhand", "MAN", 26000, "END", 13000, 56, 28, "Cleaner"],
+      ["Ticket Agent", "END", 26000, "INT", 13000, 56, 28, "None"]
+    ],
+    cyber_cafe: [
+      ["Teacher", "INT", 30000, "END", 15000, 57, 29, "Trainer"],
+      ["Manager", "END", 20000, "INT", 10000, 54, 27, "Manager"],
+      ["Marketer", "INT", 20000, "END", 10000, 54, 27, "Marketer"],
+      ["Administrator", "INT", 20000, "END", 10000, 54, 27, "None"],
+      ["Technician", "INT", 17500, "MAN", 8750, 53, 27, "None"],
+      ["Receptionist", "END", 15000, "INT", 7500, 52, 26, "Secretary"],
+      ["Cashier", "END", 10000, "INT", 5000, 49, 25, "None"],
+      ["Cleaner", "MAN", 5000, "END", 2500, 43, 22, "Cleaner"]
+    ],
+    detective_agency: [
+      ["Chief Investigator", "INT", 80000, "MAN", 40000, 65, 33, "None"],
+      ["Client Liaison", "INT", 62000, "END", 31000, 63, 32, "None"],
+      ["Intelligence Analyst", "INT", 58000, "END", 29000, 63, 32, "None"],
+      ["Surveillance", "INT", 52000, "MAN", 26000, 62, 31, "None"],
+      ["Private Investigator", "INT", 45500, "MAN", 22500, 61, 31, "None"],
+      ["Trainee Investigator", "INT", 28000, "MAN", 14000, 57, 29, "None"],
+      ["Secretary", "END", 25000, "MAN", 12500, 56, 28, "Secretary"]
+    ],
+    farm: [
+      ["Consultant", "INT", 55500, "END", 27750, 62, 31, "Trainer"],
+      ["Farm Manager", "END", 37000, "INT", 18500, 59, 30, "Manager"],
+      ["Bookkeeper", "END", 28000, "INT", 14000, 57, 29, "Secretary"],
+      ["Delivery Driver", "MAN", 23000, "END", 11500, 55, 28, "None"],
+      ["Dairy Farmer", "MAN", 23000, "END", 11500, 55, 28, "None"],
+      ["Herdsperson", "MAN", 18500, "END", 9250, 54, 27, "None"],
+      ["Retailer", "INT", 18500, "END", 9250, 54, 27, "None"],
+      ["Poultry Farmer", "MAN", 18500, "END", 9250, 54, 27, "None"],
+      ["Harvester", "MAN", 14000, "END", 7000, 51, 26, "None"]
+    ],
+    firework_stand: [
+      ["Pyrotechnician", "MAN", 3000, "INT", 1500, 39, 20, "None"],
+      ["Trainer", "INT", 3000, "END", 1500, 39, 20, "Trainer"],
+      ["Manager", "END", 2000, "INT", 1000, 36, 18, "Manager"],
+      ["Advertising Manager", "INT", 2000, "END", 1000, 36, 18, "Marketer"],
+      ["Bookkeeper", "END", 1500, "INT", 750, 34, 17, "Secretary"],
+      ["Salesperson", "END", 1000, "INT", 500, 30, 15, "None"],
+      ["Picker Packer", "MAN", 500, "END", 250, 25, 13, "None"]
+    ],
+    fitness_center: [
+      ["Manager", "END", 62000, "INT", 31000, 63, 32, "Manager"],
+      ["Marketer", "INT", 62000, "END", 31000, 63, 32, "Marketer"],
+      ["Nutritionist", "INT", 54500, "MAN", 27250, 62, 31, "None"],
+      ["Swimming Instructor", "END", 46500, "MAN", 23250, 61, 31, "None"],
+      ["Human Resources", "END", 46500, "INT", 23250, 61, 31, "Secretary"],
+      ["Fitness Instructor", "MAN", 46500, "END", 23250, 61, 31, "None"],
+      ["Lifeguard", "END", 39000, "MAN", 19500, 60, 30, "None"],
+      ["Personal Trainer", "MAN", 31000, "END", 15500, 58, 29, "None"],
+      ["Cleaner", "MAN", 15500, "END", 7750, 52, 26, "Cleaner"],
+      ["Receptionist", "END", 10000, "INT", 5000, 49, 25, "None"]
+    ],
+    flower_shop: [
+      ["Manager", "END", 2000, "INT", 1000, 36, 18, "Manager"],
+      ["Marketer", "INT", 2000, "END", 1000, 36, 18, "Marketer"],
+      ["Accountant", "END", 1500, "INT", 750, 34, 17, "Secretary"],
+      ["Florist", "END", 1000, "MAN", 500, 30, 15, "None"],
+      ["Arranger", "INT", 1000, "MAN", 500, 30, 15, "None"],
+      ["Apprentice", "END", 500, "MAN", 250, 25, 13, "None"],
+      ["Cleaner", "MAN", 500, "END", 250, 25, 13, "Cleaner"]
+    ],
+    furniture_store: [
+      ["Trainer", "INT", 19500, "END", 9750, 54, 27, "Trainer"],
+      ["Manager", "END", 13000, "INT", 6500, 51, 26, "Manager"],
+      ["Marketer", "INT", 13000, "END", 6500, 51, 26, "Marketer"],
+      ["Receptionist", "END", 10000, "INT", 5000, 49, 25, "Secretary"],
+      ["Delivery Driver", "MAN", 8000, "END", 4000, 47, 24, "None"],
+      ["Sales Clerk", "END", 6500, "INT", 3250, 45, 23, "None"],
+      ["Cleaner", "MAN", 3500, "END", 1750, 40, 20, "Cleaner"],
+      ["Apprentice", "END", 1500, "INT", 750, 34, 17, "None"]
+    ],
+    game_shop: [
+      ["Store Manager", "END", 6000, "INT", 3000, 45, 23, "Manager"],
+      ["Marketer", "INT", 6000, "END", 3000, 45, 23, "Marketer"],
+      ["Game Advisor", "INT", 4500, "END", 2250, 42, 21, "None"],
+      ["Accountant", "END", 4500, "INT", 2250, 42, 21, "Secretary"],
+      ["Clerk", "END", 3000, "MAN", 1500, 39, 20, "None"],
+      ["Cleaner", "MAN", 1500, "END", 750, 34, 17, "Cleaner"]
+    ],
+    gas_station: [
+      ["Trainer", "INT", 70500, "END", 35250, 64, 32, "Trainer"],
+      ["Manager", "END", 60000, "INT", 30000, 63, 32, "Manager"],
+      ["Marketer", "INT", 40000, "END", 20000, 60, 30, "Marketer"],
+      ["Attendant", "END", 26000, "INT", 13000, 56, 28, "None"],
+      ["Cleaner", "MAN", 17500, "END", 8750, 53, 27, "Cleaner"]
+    ],
+    gents_strip_club: [
+      ["Security", "MAN", 29000, "END", 14500, 57, 29, "None"],
+      ["Manager", "END", 29000, "INT", 14500, 57, 29, "Manager"],
+      ["Photographer", "INT", 29000, "END", 14500, 57, 29, "Marketer"],
+      ["Bookkeeper", "END", 22000, "INT", 11000, 55, 28, "Secretary"],
+      ["Stripper", "END", 14500, "MAN", 7250, 52, 26, "None"],
+      ["Cleaner", "MAN", 7500, "END", 3750, 46, 23, "Cleaner"]
+    ],
+    grocery_store: [
+      ["Trainer", "INT", 18000, "END", 9000, 53, 27, "Trainer"],
+      ["Manager", "END", 12000, "INT", 6000, 50, 25, "Manager"],
+      ["Marketer", "INT", 12000, "END", 6000, 50, 25, "Marketer"],
+      ["Accountant", "END", 9000, "INT", 4500, 48, 24, "Secretary"],
+      ["Delivery Driver", "MAN", 7500, "END", 3750, 46, 23, "None"],
+      ["Cashier", "END", 6000, "MAN", 3000, 45, 23, "None"],
+      ["Stock Clerk", "MAN", 4500, "END", 2250, 42, 21, "None"],
+      ["Cleaner", "MAN", 3000, "END", 1500, 39, 20, "Cleaner"],
+      ["Cart Attendant", "MAN", 3000, "END", 1500, 39, 20, "None"]
+    ],
+    gun_shop: [
+      ["Instructor", "INT", 22500, "END", 11250, 55, 28, "Trainer"],
+      ["Gunsmith", "MAN", 15000, "INT", 7500, 52, 26, "None"],
+      ["Manager", "END", 15000, "INT", 7500, 52, 26, "Manager"],
+      ["Marketer", "INT", 15000, "END", 7500, 52, 26, "Marketer"],
+      ["Bookkeeper", "END", 11500, "INT", 5750, 50, 25, "Secretary"],
+      ["Clerk", "END", 7500, "MAN", 3750, 46, 23, "None"],
+      ["Cleaner", "MAN", 4000, "END", 2000, 41, 21, "Cleaner"]
+    ],
+    hair_salon: [
+      ["Trainer", "INT", 4500, "END", 2250, 42, 21, "Trainer"],
+      ["Aesthetician", "INT", 4500, "END", 2250, 42, 21, "None"],
+      ["Senior Stylist", "MAN", 3000, "END", 1500, 39, 20, "Manager"],
+      ["Receptionist", "END", 2500, "INT", 1250, 38, 19, "Secretary"],
+      ["Colorist", "MAN", 2000, "END", 1000, 36, 18, "None"],
+      ["Stylist", "MAN", 1500, "END", 750, 34, 17, "None"],
+      ["Nail Technician", "END", 1500, "MAN", 750, 34, 17, "None"],
+      ["Shampooist", "MAN", 1000, "END", 500, 30, 15, "Cleaner"],
+      ["Apprentice", "MAN", 500, "END", 250, 25, 13, "None"]
+    ],
+    ladies_strip_club: [
+      ["Manager", "END", 33000, "INT", 16500, 58, 29, "Manager"],
+      ["Photographer", "INT", 33000, "END", 16500, 58, 29, "Marketer"],
+      ["Security", "MAN", 29000, "END", 14500, 57, 29, "None"],
+      ["Bookkeeper", "END", 25000, "INT", 12500, 56, 28, "Secretary"],
+      ["Male Stripper", "END", 14500, "MAN", 7250, 52, 26, "None"],
+      ["Cleaner", "MAN", 8500, "END", 4250, 47, 24, "Cleaner"]
+    ],
+    law_firm: [
+      ["Consultant", "INT", 33000, "END", 16500, 58, 29, "Trainer"],
+      ["Marketer", "INT", 22000, "END", 11000, 55, 28, "Marketer"],
+      ["Secretary", "END", 16500, "INT", 8250, 53, 27, "Secretary"],
+      ["Attorney", "INT", 11000, "END", 5500, 49, 25, "None"],
+      ["Cleaner", "MAN", 5500, "END", 2750, 44, 22, "Cleaner"],
+      ["Assistant", "END", 5500, "INT", 2750, 44, 22, "None"]
+    ],
+    lingerie_store: [
+      ["Human Resources", "INT", 13500, "END", 6750, 51, 26, "Trainer"],
+      ["Store Manager", "END", 9000, "INT", 4500, 48, 24, "Manager"],
+      ["Lingerie Model", "INT", 9000, "END", 4500, 48, 24, "Marketer"],
+      ["Salesperson", "END", 4500, "INT", 2250, 42, 21, "None"],
+      ["Cleaner", "MAN", 2500, "END", 1250, 38, 19, "Cleaner"],
+      ["Trainee", "END", 1000, "INT", 500, 30, 15, "None"]
+    ],
+    logistics_management: [
+      ["Procurement Manager", "INT", 140000, "END", 70000, 70, 35, "Marketer"],
+      ["Supply Chain Manager", "INT", 125000, "END", 62500, 69, 35, "Manager"],
+      ["Warehouse Manager", "INT", 115000, "END", 57500, 68, 34, "Cleaner"],
+      ["Shift Manager", "INT", 90000, "END", 45000, 66, 33, "Secretary"],
+      ["Transport Coordinator", "INT", 85000, "END", 42500, 66, 33, "None"],
+      ["Forklift Operator", "END", 60000, "MAN", 30000, 63, 32, "None"],
+      ["Driver", "END", 57500, "MAN", 28750, 63, 32, "None"],
+      ["Lumper", "MAN", 45000, "END", 22500, 61, 31, "None"]
+    ],
+    meat_warehouse: [
+      ["Supervisor", "INT", 37500, "END", 18750, 59, 30, "Trainer"],
+      ["Quality Controller", "INT", 25000, "MAN", 12500, 56, 28, "None"],
+      ["Manager", "END", 25000, "INT", 12500, 56, 28, "Manager"],
+      ["Assistant", "END", 19000, "INT", 9500, 54, 27, "Secretary"],
+      ["Butcher", "MAN", 12500, "END", 6250, 50, 25, "None"],
+      ["Retailer", "INT", 12500, "END", 6250, 50, 25, "None"],
+      ["Packer", "MAN", 9500, "END", 4750, 48, 24, "None"],
+      ["Cleaner", "MAN", 6500, "END", 3250, 45, 23, "Cleaner"],
+      ["Apprentice Butcher", "MAN", 3000, "END", 1500, 39, 20, "None"]
+    ],
+    mechanic_shop: [
+      ["Trainer", "INT", 25500, "END", 12750, 56, 28, "Trainer"],
+      ["Manager", "END", 17000, "INT", 8500, 53, 27, "Manager"],
+      ["Receptionist", "END", 13000, "INT", 6500, 51, 26, "Secretary"],
+      ["Technician", "MAN", 8500, "END", 4250, 47, 24, "None"],
+      ["Cleaner", "MAN", 4500, "END", 2250, 42, 21, "Cleaner"],
+      ["Apprentice Technician", "MAN", 2000, "END", 1000, 36, 18, "None"]
+    ],
+    mining_corporation: [
+      ["Site Manager", "INT", 97000, "END", 48750, 67, 34, "Manager"],
+      ["Safety Inspector", "INT", 95000, "MAN", 47500, 67, 34, "Cleaner"],
+      ["Sales Executive", "INT", 83000, "END", 41500, 66, 33, "None"],
+      ["Mine Engineer", "INT", 81000, "END", 40500, 65, 33, "None"],
+      ["Production Foreman", "END", 79000, "MAN", 39500, 65, 33, "None"],
+      ["Electrician", "END", 78000, "MAN", 39000, 65, 33, "None"],
+      ["Secretary", "END", 78000, "INT", 39000, 65, 33, "Secretary"],
+      ["Mill Operator", "MAN", 75000, "END", 37500, 65, 33, "None"]
+    ],
+    music_store: [
+      ["Trainer", "INT", 10500, "END", 5250, 49, 25, "Trainer"],
+      ["Musician", "INT", 9000, "MAN", 4500, 48, 24, "None"],
+      ["Supervisor", "END", 7000, "INT", 3500, 46, 23, "Manager"],
+      ["Bookkeeper", "END", 5500, "INT", 2750, 44, 22, "Secretary"],
+      ["Sales Assistant", "END", 3500, "INT", 1750, 40, 20, "None"],
+      ["Cleaner", "MAN", 2000, "END", 1000, 36, 18, "Cleaner"],
+      ["Sales Apprentice", "END", 1000, "INT", 500, 30, 15, "None"]
+    ],
+    nightclub: [
+      ["Trainer", "INT", 81000, "END", 40500, 65, 33, "Trainer"],
+      ["Manager", "END", 54000, "INT", 27000, 62, 31, "Manager"],
+      ["Promoter", "INT", 54000, "END", 27000, 62, 31, "Marketer"],
+      ["Bouncer", "MAN", 48000, "END", 24000, 61, 31, "None"],
+      ["Personal Assistant", "END", 40500, "INT", 20250, 60, 30, "Secretary"],
+      ["Disk-jockey", "INT", 40500, "END", 20250, 60, 30, "None"],
+      ["Bartender", "END", 27000, "MAN", 13500, 57, 29, "None"],
+      ["Barback", "END", 20500, "MAN", 10250, 54, 27, "None"],
+      ["Cleaner", "MAN", 13500, "END", 6750, 51, 26, "Cleaner"]
+    ],
+    oil_rig: [
+      ["Inspector", "INT", 225000, "END", 112500, 74, 37, "Trainer"],
+      ["Driller", "MAN", 150000, "INT", 75000, 70, 35, "None"],
+      ["Sales Executive", "INT", 131500, "END", 65750, 69, 35, "None"],
+      ["Secretary", "END", 112500, "INT", 56250, 68, 34, "Secretary"],
+      ["Motor Hand", "MAN", 112500, "INT", 56250, 68, 34, "None"],
+      ["Derrick Hand", "MAN", 94000, "END", 47000, 67, 34, "None"],
+      ["Roughneck", "MAN", 75000, "END", 37500, 65, 33, "Cleaner"]
+    ],
+    private_security_firm: [
+      ["Chief Strategist", "INT", 165000, "END", 82500, 71, 35, "None"],
+      ["Defence Consultant", "INT", 135000, "END", 67500, 70, 35, "Trainer"],
+      ["Team Leader", "MAN", 110000, "END", 55000, 68, 35, "Manager"],
+      ["Medic", "INT", 90000, "END", 45000, 66, 33, "None"],
+      ["Disposal Engineer", "INT", 85000, "END", 42500, 66, 33, "None"],
+      ["Comms Engineer", "INT", 85000, "END", 42500, 66, 33, "None"],
+      ["Spokesperson", "INT", 80000, "END", 40000, 65, 33, "Marketer"],
+      ["Reconnaissance", "MAN", 80000, "INT", 40000, 65, 33, "None"],
+      ["Armourer", "END", 80000, "MAN", 40000, 65, 33, "None"],
+      ["Security Contractor", "MAN", 70000, "END", 35000, 64, 32, "None"],
+      ["Company Liaison", "INT", 57500, "END", 115000, 34, 68, "Secretary"]
+    ],
+    property_broker: [
+      ["Broker Support", "INT", 4500, "END", 2250, 42, 21, "Trainer"],
+      ["Valuation Specialist", "INT", 3000, "END", 1500, 39, 20, "None"],
+      ["Team Manager", "END", 3000, "INT", 1500, 39, 20, "Manager"],
+      ["Graphic Designer", "INT", 3000, "END", 1500, 39, 20, "Marketer"],
+      ["Receptionist", "END", 2500, "INT", 1250, 38, 19, "Secretary"],
+      ["Property Broker", "END", 1500, "INT", 750, 34, 17, "None"],
+      ["Cleaner", "MAN", 1000, "END", 500, 30, 15, "Cleaner"],
+      ["Associate Broker", "END", 500, "INT", 250, 25, 13, "None"]
+    ],
+    pub: [
+      ["Trainer", "INT", 9000, "END", 4500, 48, 24, "Trainer"],
+      ["Bouncer", "MAN", 6000, "END", 3000, 45, 23, "None"],
+      ["Manager", "END", 6000, "INT", 3000, 45, 23, "Manager"],
+      ["Promoter", "INT", 6000, "END", 3000, 45, 23, "Marketer"],
+      ["Bookkeeper", "END", 4500, "INT", 2250, 42, 21, "Secretary"],
+      ["Bartender", "END", 3000, "MAN", 1500, 39, 20, "None"],
+      ["Waiter", "END", 3000, "MAN", 1500, 39, 20, "None"],
+      ["Cleaner", "MAN", 1500, "END", 750, 34, 17, "Cleaner"]
+    ],
+    restaurant: [
+      ["Head Chef", "END", 5000, "INT", 2500, 43, 22, "Manager"],
+      ["Sous Chef", "INT", 4000, "END", 2000, 41, 21, "Trainer"],
+      ["Head Waiter", "END", 4000, "INT", 2000, 41, 21, "Secretary"],
+      ["Chef", "INT", 3000, "MAN", 1500, 39, 20, "None"],
+      ["Waiter", "END", 2500, "MAN", 1250, 38, 19, "None"],
+      ["Line Cook", "INT", 2500, "MAN", 1250, 38, 19, "None"],
+      ["Kitchen Assistant", "MAN", 1500, "END", 750, 34, 17, "Cleaner"],
+      ["Apprentice Chef", "INT", 1500, "MAN", 750, 34, 17, "None"],
+      ["Dishwasher", "MAN", 1500, "END", 750, 34, 17, "None"]
+    ],
+    software_corporation: [
+      ["Consultant", "INT", 72000, "END", 36000, 64, 32, "Trainer"],
+      ["Lead Developer", "END", 48000, "INT", 24000, 61, 31, "Manager"],
+      ["Marketer", "INT", 48000, "END", 24000, 61, 31, "Marketer"],
+      ["Analyst", "END", 36000, "INT", 18000, 59, 30, "Secretary"],
+      ["Developer", "INT", 24000, "END", 12000, 56, 28, "None"],
+      ["Graphic Designer", "INT", 18000, "END", 9000, 53, 27, "None"],
+      ["Tester", "INT", 12000, "END", 6000, 50, 25, "None"],
+      ["Cleaner", "MAN", 12000, "END", 6000, 50, 25, "Cleaner"],
+      ["Apprentice", "INT", 6000, "END", 3000, 45, 23, "None"]
+    ],
+    sweet_shop: [
+      ["Manager", "END", 4000, "INT", 2000, 41, 21, "Manager"],
+      ["Marketer", "INT", 4000, "END", 2000, 41, 21, "Marketer"],
+      ["Bookkeeper", "END", 3000, "INT", 1500, 39, 20, "Secretary"],
+      ["Confectionist", "INT", 2500, "END", 1250, 38, 19, "None"],
+      ["Clerk", "END", 2000, "MAN", 1000, 36, 18, "None"],
+      ["Packager", "END", 1500, "MAN", 750, 34, 17, "None"],
+      ["Cleaner", "MAN", 1000, "END", 500, 30, 15, "Cleaner"]
+    ],
+    television_network: [
+      ["Attorney", "INT", 132000, "END", 66000, 69, 35, "None"],
+      ["Marketer", "INT", 132000, "END", 66000, 69, 35, "Marketer"],
+      ["Anchor", "INT", 132000, "END", 66000, 69, 35, "None"],
+      ["Writer", "INT", 115500, "END", 57750, 68, 34, "None"],
+      ["Producer", "INT", 99000, "END", 49500, 67, 34, "None"],
+      ["Secretary", "END", 99000, "INT", 49500, 67, 34, "Secretary"],
+      ["Reporter", "INT", 82500, "END", 41250, 66, 33, "None"],
+      ["Programmer", "INT", 66000, "END", 33000, 64, 32, "None"],
+      ["Camera Operator", "INT", 49500, "MAN", 24750, 61, 31, "None"],
+      ["Sales Executive", "END", 49500, "INT", 24750, 61, 31, "None"],
+      ["Cleaner", "MAN", 33000, "END", 16500, 58, 29, "Cleaner"],
+      ["Stagehand", "MAN", 33000, "END", 16500, 58, 29, "None"]
+    ],
+    theater: [
+      ["Manager", "END", 80000, "INT", 40000, 65, 33, "Manager"],
+      ["Marketing Manager", "INT", 80000, "END", 40000, 65, 33, "Marketer"],
+      ["Technician", "MAN", 60000, "INT", 30000, 63, 32, "None"],
+      ["Accountant", "END", 60000, "INT", 30000, 63, 32, "Secretary"],
+      ["Programmer", "INT", 50000, "END", 25000, 62, 31, "None"],
+      ["Ticketing Agent", "END", 20000, "INT", 10000, 54, 27, "None"],
+      ["Janitor", "MAN", 20000, "END", 10000, 54, 27, "Cleaner"],
+      ["Usher", "END", 20000, "MAN", 10000, 54, 27, "None"]
+    ],
+    toy_shop: [
+      ["Training Advisor", "INT", 15000, "END", 7500, 52, 26, "Trainer"],
+      ["Store Manager", "END", 10000, "INT", 5000, 49, 25, "Manager"],
+      ["Marketing Executive", "INT", 10000, "END", 5000, 49, 25, "Marketer"],
+      ["Office Clerk", "END", 7500, "INT", 3750, 46, 23, "Secretary"],
+      ["Sales Assistant", "END", 5000, "MAN", 2500, 43, 22, "None"],
+      ["Stock Clerk", "MAN", 4000, "END", 2000, 41, 21, "None"],
+      ["Cleaner", "MAN", 2500, "END", 1250, 38, 19, "Cleaner"]
+    ],
+    zoo: [
+      ["Consultant", "INT", 174000, "END", 87000, 72, 36, "Trainer"],
+      ["Manager", "END", 116000, "INT", 58000, 68, 34, "Manager"],
+      ["Photographer", "INT", 116000, "END", 58000, 68, 34, "Marketer"],
+      ["Veterinarian", "INT", 116000, "MAN", 58000, 68, 34, "None"],
+      ["Bookkeeper", "END", 87000, "INT", 43500, 66, 33, "Secretary"],
+      ["Animal Trainer", "INT", 72500, "MAN", 36250, 65, 33, "None"],
+      ["Zoo Keeper", "MAN", 58000, "END", 29000, 63, 32, "Cleaner"],
+      ["Aquarist", "END", 58000, "INT", 29000, 63, 32, "None"],
+      ["Cashier", "END", 29000, "INT", 14500, 57, 29, "None"],
+      ["Intern", "MAN", 14500, "END", 7250, 52, 26, "None"]
+    ]
+  };
+
+  /* Torn: the secondary stat is half the primary. The three rows the wiki
+     prints differently are stored as printed and listed here. */
+  var SECONDARY_EXCEPTIONS = {
+    detective_agency: { "Private Investigator": 22500 },
+    mining_corporation: { "Site Manager": 48750 },
+    private_security_firm: { "Company Liaison": 115000 }
+  };
+
+  /* The five job specials a company opens at 1 / 3 / 5 / 7 / 10 stars. A null
+     cost is a Passive: no points, and it stays after the player leaves. */
+  var SPECIAL_ROWS = {
+    adult_novelties: [
+      [1, "Blackmail", 1, "Money"],
+      [3, "Voyeur", 20, "An Erotic DVD"],
+      [5, "Party Supplies", 500, "A pack of Trojans"],
+      [7, "Bondage", null, "25% enemy speed reduction"],
+      [10, "Indecent", null, "100% bonus to Erotic DVDs"]
+    ],
+    amusement_park: [
+      [1, "Dauntless", 1, "+2 nerve"],
+      [3, "Free Ride", 10, "250 happiness for the target"],
+      [5, "Unflinching", null, "10 maximum nerve"],
+      [7, "Adrenaline Rush", null, "25% epinephrine effect and duration"],
+      [10, "Thrill Seeker", null, "10% crime exp and skill gain"]
+    ],
+    car_dealership: [
+      [1, "Test Drive", 5, "A racing point"],
+      [3, "Discount parts", null, "75% cost discount on car parts"],
+      [5, "Salesman", null, "Waive the anonymous item market listing fee"],
+      [7, "Two-Faced", null, "15% fraud crime exp and skill gain"],
+      [10, "Getaway car", null, "The escape button is always enabled"]
+    ],
+    candle_shop: [
+      [1, "Warming Therapy", 1, "50 happiness"],
+      [3, "Illumination", null, "+50% awareness"],
+      [5, "Calming Therapy", 1, "2 nerve"],
+      [7, "Reinvigorating Therapy", 1, "5 energy"],
+      [10, "Meditation", 250, "View someone's true level if they are level holding"]
+    ],
+    clothing_store: [
+      [1, "Fashion Show", 1, "Experience"],
+      [3, "Nine to five", 10, "100 endurance"],
+      [5, "Activewear", null, "+25% passive dexterity"],
+      [7, "Secret pockets", null, "+75% mug protection"],
+      [10, "Tailoring", null, "+20% armor bonus"]
+    ],
+    cruise_line: [
+      [1, "Bursar", 1, "25 casino tokens"],
+      [3, "Portage", null, "2 extra travel items"],
+      [5, "R&R", 1, "Drug addiction reduction"],
+      [7, "Destination Report", 1, "View stock analysis of all items in a chosen country"],
+      [10, "Freight", null, "3 extra travel items"]
+    ],
+    cyber_cafe: [
+      [1, "Ub3rg33k", null, "50% virus coding time reduction"],
+      [3, "Clone Data", 25, "A virus"],
+      [5, "Proxy Hacking", 25, "Cancel a target's virus programming"],
+      [7, "IP Tracing", 25, "View the list of anonymous bounties"],
+      [10, "Financial Phishing", 25, "View details of someone's investment account"]
+    ],
+    detective_agency: [
+      [1, "References", 2, "View someone's employment and faction history"],
+      [3, "Deputized", null, "Arrest those who meet the threshold after defeat"],
+      [5, "Friend or Foe", 100, "See who friended or blacklisted you"],
+      [7, "Watchlist", 50, "Extend a target's flight time by 1:30 to 2:00 hours"],
+      [10, "Most Wanted", 25, "View the people with the highest wanted rewards"]
+    ],
+    farm: [
+      [1, "Fulfillment", 1, "50 happiness"],
+      [3, "Animal Instinct", null, "25% hunting reward"],
+      [5, "Special K", 5, "Ketamine"],
+      [7, "Fertilizer", 100, "A Small Explosive Device"],
+      [10, "Early Riser", 1, "7 energy"]
+    ],
+    firework_stand: [
+      [1, "Audaciousness", 1, "+2 nerve"],
+      [3, "Illumination", null, "+50% awareness"],
+      [5, "Pyromania", null, "+25% flamethrower damage and +10 flamethrower accuracy"],
+      [7, "Explosives Expert", 5, "Random bomb parts (temporarily unavailable)"],
+      [10, "Inferno", 25, "Random incendiary ammunition for the equipped weapon"]
+    ],
+    fitness_center: [
+      [1, "Healthy Mind", 1, "30 minute education time reduction"],
+      [3, "Goal Oriented", null, "50% less happiness lost in the gym"],
+      [5, "Roid Rage", 1, "Strength"],
+      [7, "Athlete", null, "3% life regeneration per tick"],
+      [10, "Training Regime", null, "3% gym gains"]
+    ],
+    flower_shop: [
+      [1, "Rare Import", 3, "A special flower"],
+      [3, "Cultivation", null, "25% illegal production success and gain (temporarily unavailable)"],
+      [5, "Herbal Cleansing", 1, "Drug addiction reduction"],
+      [7, "Over Capacity", null, "Buy 5 extra special flowers abroad"],
+      [10, "Floral Contacts", 1, "View stock analysis of flowers in all countries"]
+    ],
+    furniture_store: [
+      [1, "Coffee Break", 1, "3 energy"],
+      [3, "Heavy Lifting", 1, "Strength"],
+      [5, "Removal", null, "15% theft crime exp and skill gain"],
+      [7, "Beefcake", null, "25% passive strength"],
+      [10, "Brute Force", null, "100% fist and kick damage"]
+    ],
+    game_shop: [
+      [1, "Ub3rg33k", null, "50% virus coding time reduction"],
+      [3, "Early Release", 100, "Money"],
+      [5, "Gamer", null, "100% console happiness"],
+      [7, "Power Levelling", 10, "View progress to the next level"],
+      [10, "Overpowered", 1, "1 nerve, 5 energy and 50 happiness"]
+    ],
+    gas_station: [
+      [1, "Molotov Cocktail", 3, "+1 molotov cocktail"],
+      [3, "Fueled", null, "+25% speed"],
+      [5, "Cauterize", null, "20% health regeneration, 10% chance a turn"],
+      [7, "Fireproof", null, "50% less burning damage taken"],
+      [10, "Blaze of Glory", null, "50% more burning damage dealt"]
+    ],
+    gents_strip_club: [
+      [1, "Happy Ending", 1, "+50 happiness"],
+      [3, "Dancer's Flair", null, "+25% passive dexterity"],
+      [5, "Supple", null, "+50% tyrosine effect and duration"],
+      [7, "Pilates", null, "+10% dexterity gym gains"],
+      [10, "No Touching", null, "1 in 4 chance to dodge a melee attack"]
+    ],
+    grocery_store: [
+      [1, "Bagged Down", 2, "A bag of candy"],
+      [3, "Fast Metabolism", null, "10% consumable cooldown"],
+      [5, "Bottled Up", 5, "A bottle of alcohol"],
+      [7, "Absorption", null, "10% consumable boost"],
+      [10, "Canned in", 12, "A can of premium energy drink"]
+    ],
+    gun_shop: [
+      [1, "Sales Discount", null, "20% discount on standard ammo"],
+      [3, "Surplus", 15, "Random special ammunition for the equipped weapon"],
+      [5, "Skilled Analysis", null, "Target equipment and ammo is always visible"],
+      [7, "Bandoleer", null, "1 extra clip for guns during attacks"],
+      [10, "Firearms Expert", null, "10% primary and secondary weapon damage"]
+    ],
+    hair_salon: [
+      [1, "Debate", 1, "Experience"],
+      [3, "Gossip", 10, "View someone's money on hand"],
+      [5, "Rumors", null, "Reduced enemy stealth"],
+      [7, "Cutting corners", 1, "30 minute education time reduction"],
+      [10, "Sweeney's Revenge", null, "20% slashing weapon damage"]
+    ],
+    ladies_strip_club: [
+      [1, "Hot Flush", 1, "+50 happiness"],
+      [3, "Hench", null, "+25% passive defense"],
+      [5, "Hormonal", null, "+50% serotonin effect and duration"],
+      [7, "Boxercise", null, "+10% defense gym gains"],
+      [10, "Hardbody", null, "30% melee damage mitigation"]
+    ],
+    law_firm: [
+      [1, "Bail Bondsman", null, "50% less bail cost"],
+      [3, "Background Check", 10, "View someone's stats"],
+      [5, "Closing Argument", null, "Bust more people at once"],
+      [7, "Loophole", null, "20% organised crime skill"],
+      [10, "Educated Decisions", null, "View the success chance of a bust"]
+    ],
+    lingerie_store: [
+      [1, "Nine to Five", 10, "100 endurance"],
+      [3, "Concealment", null, "2 extra travel items"],
+      [5, "Born Free", null, "+50% speed and dexterity without armor"],
+      [7, "Simp", null, "Waive all property upkeep and staff costs"],
+      [10, "Sex Appeal", null, "Free business class travel"]
+    ],
+    logistics_management: [
+      [1, "Efficiency", 1, "Speed"],
+      [3, "Organized", null, "Open mission contracts rise from 3 to 5"],
+      [5, "Repatriated", null, "Travel back to Torn from abroad while in hospital"],
+      [7, "Contraband", 50, "A large quantity of a foreign item"],
+      [10, "Logistics Report", 250, "A targeted company productivity boost"]
+    ],
+    meat_warehouse: [
+      [1, "Blood Thirst", 1, "+2 nerve"],
+      [3, "Blood Splatter", null, "50% reduction in crime penalty"],
+      [5, "Carnage", null, "10 maximum nerve"],
+      [7, "Huntsman", null, "25% hunting skill gain"],
+      [10, "Vampiric", null, "3% life regeneration per tick"]
+    ],
+    mechanic_shop: [
+      [1, "Machinist", 5, "A racing point"],
+      [3, "Discount Parts", null, "75% cost discount on car parts"],
+      [5, "Junkyard Dog", 10, "A random car"],
+      [7, "Refurbish", null, "Lose no car parts after a crash"],
+      [10, "Driver", null, "50% driving skill gain"]
+    ],
+    mining_corporation: [
+      [1, "Mining Boom", 20, "Random excavation equipment"],
+      [3, "Thirsty Work", null, "30% alcohol cooldown reduction"],
+      [5, "Rock Salt", 1, "Defense"],
+      [7, "Essential Salts", null, "10% maximum life"],
+      [10, "Preserved Meat", 25, "Boost current life to 150% of maximum"]
+    ],
+    music_store: [
+      [1, "Ambience", 1, "50 happiness"],
+      [3, "Well Tuned", null, "30% more gym experience"],
+      [5, "High-fidelity", null, "Reduced enemy stealth"],
+      [7, "Deafened", 10, "Maximum stealth"],
+      [10, "The Score", null, "+15% passive on all stats"]
+    ],
+    nightclub: [
+      [1, "Criminal Connections", 1, "Experience"],
+      [3, "Target Market", null, "+15% illicit service exp and skill gain"],
+      [5, "Suppression", 1, "Drug addiction reduction"],
+      [7, "Tolerance", null, "50% less chance of a drug overdose"],
+      [10, "Restraint", null, "Education is unaffected by drug addiction"]
+    ],
+    oil_rig: [
+      [1, "Danger Money", 1, "Money"],
+      [3, "Embargo", 50, "Halve a target's happiness"],
+      [5, "Oil Mogul", 3, "Reduce bank investment time by 1 hour"],
+      [7, "Tax Haven", null, "10% more Cayman Islands interest"],
+      [10, "Fat Cat", null, "50% more investment banking limit"]
+    ],
+    private_security_firm: [
+      [1, "Off the Grid", 20, "72 hour bounty protection"],
+      [3, "Tactical Breach", null, "+50% flash grenade intensity"],
+      [5, "Open Arsenal", 75, "A primary or secondary weapon"],
+      [7, "Regulation", null, "25% more full set armor mitigation"],
+      [10, "Mercenary", 1, "3 mission credits"]
+    ],
+    property_broker: [
+      [1, "Commission", 1, "Money"],
+      [3, "Job Satisfaction", 1, "50 happiness"],
+      [5, "Vendor", null, "Waive the anonymous item market listing fee"],
+      [7, "Insider Trading", 150, "A random property up to a Castle"],
+      [10, "Interior Connections", null, "10% less property upgrade cost"]
+    ],
+    pub: [
+      [1, "Pub Lunch", 1, "3 energy"],
+      [3, "Drunken Master", null, "10% melee weapon damage"],
+      [5, "Liquid Courage", 25, "Refill the nerve bar"],
+      [7, "Lightweight", null, "50% more bottle of alcohol boost"],
+      [10, "Buzzed", null, "+15 maximum nerve"]
+    ],
+    restaurant: [
+      [1, "Free Meals", 1, "3 energy"],
+      [3, "Butcher", null, "10% melee weapon damage"],
+      [5, "Flambayed", 50, "A flamethrower"],
+      [7, "Healthy Diet", null, "2% life regeneration per tick"],
+      [10, "Professional Metabolism", null, "25% consumable cooldown reduction"]
+    ],
+    software_corporation: [
+      [1, "Ub3rg33k", null, "50% virus coding time reduction"],
+      [3, "Proxy Hacking", 25, "Cancel a target's virus programming"],
+      [5, "Intricate Hack", 250, "Steal 1 to 3% of a company's funds"],
+      [7, "Hack the Planet", null, "15% cybercrime success and skill gain"],
+      [10, "Corporate Espionage", 50, "View a company's financial details"]
+    ],
+    sweet_shop: [
+      [1, "Sweet Tooth", 1, "50 happiness"],
+      [3, "Sugar Rush", 2, "A bag of candy"],
+      [5, "Gluttony", 10, "1,000 happiness"],
+      [7, "Energy Rush", 15, "A can of premium energy drink"],
+      [10, "Voracious", 30, "4,500 happiness"]
+    ],
+    television_network: [
+      [1, "Propaganda", 5, "1 faction respect"],
+      [3, "Scoop", null, "50% less newspaper advertising cost"],
+      [5, "Inside Story", 15, "View someone's stats and money"],
+      [7, "Bad Publicity", null, "25% more extortion success and skill gain (temporarily unavailable)"],
+      [10, "Press Pass", 25, "Special privileges"]
+    ],
+    theater: [
+      [1, "Stagecraft", 1, "Experience"],
+      [3, "Dramatics", 10, "Maximum stealth"],
+      [5, "Masked", null, "Cannot be targeted by spies"],
+      [7, "Twinlike", null, "15% counterfeiting crime exp and skill gain"],
+      [10, "Disguised", null, "Hidden travel status and destination"]
+    ],
+    toy_shop: [
+      [1, "Memory Lane", 1, "50 happiness"],
+      [3, "Jumble Sale", 3, "A special plushie"],
+      [5, "Gamer", null, "100% console happiness"],
+      [7, "Over Capacity", null, "Bring back 5 more plushies from abroad"],
+      [10, "Toy Importer", 1, "View stock analysis of plushies in all countries"]
+    ],
+    zoo: [
+      [1, "Fulfillment", 1, "50 happiness"],
+      [3, "Animal Instinct", null, "25% hunting reward"],
+      [5, "Special K", 5, "Ketamine"],
+      [7, "Eye of the Tiger", null, "70% awareness"],
+      [10, "Seasoned Poacher", null, "+3.00 accuracy"]
+    ]
+  };
+
+  /* Torn: an energy special is capped at 100 points a day, by company and
+     star. */
+  var ENERGY_SPECIALS = {
+    candle_shop: [7], farm: [10], furniture_store: [1], game_shop: [10],
+    pub: [1], restaurant: [1]
+  };
+
+  /* The twelve company pages with no stock table. The company still has a
+     warehouse; the page does not publish its prices. */
+  var NO_STOCK_TABLE = [
+    "amusement_park", "cruise_line", "detective_agency", "fitness_center",
+    "hair_salon", "law_firm", "logistics_management", "nightclub",
+    "private_security_firm", "property_broker", "pub", "television_network"
+  ];
+
+  /* Torn: six stages of each upgrade, priced off the purchase price. */
+  var UPGRADE_STEPS = 6;
+  var UPGRADE_SHARE = { size: 0.10, staff: 0.025, store: 0.05 };
+  var WAGE_CAP = 25000000;
+  var DAILY_POINTS_CAP = 100;
+
+  /* Build the two tables: the ranks sorted down by the primary requirement,
+     and the specials as rows with a passive flag. */
+  var POSITIONS = {};
+  var COMPANY_SPECIALS = {};
+  (function () {
+    var id, i, rows, out;
+    for (id in POSITION_ROWS) {
+      if (!Object.prototype.hasOwnProperty.call(POSITION_ROWS, id)) continue;
+      rows = POSITION_ROWS[id];
+      out = [];
+      for (i = 0; i < rows.length; i++) {
+        out.push({
+          name: rows[i][0],
+          primary: rows[i][1], reqPrimary: rows[i][2],
+          secondary: rows[i][3], reqSecondary: rows[i][4],
+          gainPrimary: rows[i][5], gainSecondary: rows[i][6],
+          special: rows[i][7]
+        });
+      }
+      out.sort(function (a, b) { return b.reqPrimary - a.reqPrimary; });
+      POSITIONS[id] = out;
+    }
+    for (id in SPECIAL_ROWS) {
+      if (!Object.prototype.hasOwnProperty.call(SPECIAL_ROWS, id)) continue;
+      rows = SPECIAL_ROWS[id];
+      out = [];
+      for (i = 0; i < rows.length; i++) {
+        out.push({
+          company: id, stars: rows[i][0], name: rows[i][1],
+          cost: rows[i][2], passive: rows[i][2] == null, effect: rows[i][3]
+        });
+      }
+      COMPANY_SPECIALS[id] = out;
+    }
+  })();
+
   var STAR_MAX = 10;
   /* Ours: the gross profit a company needs in a week for each star. */
   var STAR_STEPS = [5000, 15000, 40000, 90000, 200000, 400000, 750000, 1300000, 2200000, 3500000];
@@ -134,6 +903,116 @@
   function companyType(id) {
     for (var i = 0; i < COMPANY_TYPES.length; i++) if (COMPANY_TYPES[i].id === id) return COMPANY_TYPES[i];
     return null;
+  }
+
+  function positionsOf(id) { return POSITIONS[id] || []; }
+
+  function positionNamed(id, name) {
+    var rows = positionsOf(id), i;
+    for (i = 0; i < rows.length; i++) if (rows[i].name === name) return rows[i];
+    return null;
+  }
+
+  function specialsOf(id) { return COMPANY_SPECIALS[id] || []; }
+
+  function specialAt(id, stars) {
+    var rows = specialsOf(id), i;
+    for (i = 0; i < rows.length; i++) if (rows[i].stars === stars) return rows[i];
+    return null;
+  }
+
+  function isEnergySpecial(id, stars) {
+    var list = ENERGY_SPECIALS[id] || [];
+    for (var i = 0; i < list.length; i++) if (list[i] === stars) return true;
+    return false;
+  }
+
+  function hasStockTable(id) { return NO_STOCK_TABLE.indexOf(id) === -1; }
+
+  /* Torn: stage k of an upgrade costs its share of the purchase price, times k. */
+  function upgradePrice(companyId, kind, stage) {
+    var t = companyType(companyId);
+    var share = UPGRADE_SHARE[kind];
+    if (!t || !share) return null;
+    var k = Math.floor(stage || 0);
+    if (k < 1 || k > UPGRADE_STEPS) return null;
+    return Math.round(t.cost * share * k);
+  }
+
+  /* Torn: a wage tops out at 25,000,000. */
+  function wageCap() { return WAGE_CAP; }
+  function clampWage(v) { return util.clamp(Math.floor(v || 0), 0, WAGE_CAP); }
+
+  function setWage(s, employeeId, wage) {
+    var c = s.player && s.player.company;
+    if (!c) throw new util.Fail("You do not run a company.");
+    var emps = c.employees || [], emp = null, i;
+    for (i = 0; i < emps.length; i++) if (emps[i].id === employeeId) emp = emps[i];
+    if (!emp) throw new util.Fail("That employee is not on your staff.");
+    emp.wage = clampWage(wage);
+    return { ok: true, employee: emp.id, wage: emp.wage, cap: WAGE_CAP };
+  }
+
+  /* ------------------------------------------------------------ job points
+     Torn: a company pays one job point a day for each star at 00:00 TCT. The
+     pool belongs to the company type, so the points a player earns in one Candle
+     Shop are there in the next one. */
+  function pointsPool(s, type) {
+    s.player.companyPoints = s.player.companyPoints || {};
+    var pool = s.player.companyPoints[type];
+    if (!pool || typeof pool !== "object") {
+      pool = s.player.companyPoints[type] = { points: 0, day: null, energy: 0 };
+    }
+    if (typeof pool.points !== "number") pool.points = 0;
+    if (typeof pool.energy !== "number") pool.energy = 0;
+    return pool;
+  }
+
+  function dailyPoints(s, now) {
+    var c = s.player && s.player.company;
+    if (!c) return 0;
+    if (now == null) now = RC.env.now();
+    var pool = pointsPool(s, c.type);
+    var day = RC.clock.dayKey(now);
+    if (pool.day !== day) {
+      pool.day = day;
+      pool.points = ranking(c.stars).jobPoints;
+      pool.energy = 0;
+    }
+    return pool.points;
+  }
+
+  function spendCompanyPoints(s, now, cost, energy) {
+    var c = s.player && s.player.company;
+    if (!c) throw new util.Fail("You do not run a company.");
+    dailyPoints(s, now);
+    var pool = pointsPool(s, c.type);
+    var n = Math.max(0, Math.floor(cost || 0));
+    if (pool.points < n) throw new util.Fail("You need " + n + " company points.");
+    if (energy) {
+      if (pool.energy + n > DAILY_POINTS_CAP) {
+        throw new util.Fail("Energy specials are capped at " + DAILY_POINTS_CAP + " company points a day.");
+      }
+      pool.energy += n;
+    }
+    pool.points -= n;
+    return { ok: true, spent: n, points: pool.points, energy: pool.energy };
+  }
+
+  /* A special is bought once the company holds its star and the pool holds its
+     points; a Passive one is always on and costs nothing. */
+  function buySpecial(s, stars, now) {
+    var c = s.player && s.player.company;
+    if (!c) throw new util.Fail("You do not run a company.");
+    var row = specialAt(c.type, stars);
+    if (!row) throw new util.Fail("That company has no special at " + stars + " stars.");
+    if ((c.stars || 0) < row.stars) throw new util.Fail("Your company needs " + row.stars + " stars for that.");
+    if (row.passive) throw new util.Fail("That special is passive. It is always on.");
+    var paid = spendCompanyPoints(s, now, row.cost, isEnergySpecial(c.type, row.stars));
+    return {
+      ok: true, special: row.name, cost: row.cost, effect: row.effect,
+      points: paid.points, energySpent: paid.energy
+    };
   }
 
   function clampDial(v) { return util.clamp(v == null ? 0 : v, 0, 100); }
@@ -415,10 +1294,33 @@
 
   RC.actions.register("companyReport", function (s) { return reportFor(s); });
   RC.actions.register("companyTrain", function (s, body) { return companyTrain(s, body.employeeId); });
+  RC.actions.register("companyWage", function (s, body) { return setWage(s, body.employeeId, body.wage); });
+  RC.actions.register("companySpecial", function (s, body) { return buySpecial(s, body.stars); });
 
   RC.companies = {
     COMPANY_TYPES: COMPANY_TYPES,
+    POSITIONS: POSITIONS,
+    COMPANY_SPECIALS: COMPANY_SPECIALS,
+    SECONDARY_EXCEPTIONS: SECONDARY_EXCEPTIONS,
+    ENERGY_SPECIALS: ENERGY_SPECIALS,
+    COMPANIES_WITHOUT_STOCK_TABLE: NO_STOCK_TABLE,
+    WAGE_CAP: WAGE_CAP,
+    DAILY_POINTS_CAP: DAILY_POINTS_CAP,
+    UPGRADE_STEPS: UPGRADE_STEPS,
     companyType: companyType,
+    positionsOf: positionsOf,
+    positionNamed: positionNamed,
+    specialsOf: specialsOf,
+    specialAt: specialAt,
+    isEnergySpecial: isEnergySpecial,
+    hasStockTable: hasStockTable,
+    upgradePrice: upgradePrice,
+    wageCap: wageCap,
+    clampWage: clampWage,
+    setWage: setWage,
+    dailyPoints: dailyPoints,
+    spendCompanyPoints: spendCompanyPoints,
+    buySpecial: buySpecial,
     SPECIAL_POSITIONS: SPECIAL_POSITIONS,
     DIALS: DIALS,
     STAR_MAX: STAR_MAX,
