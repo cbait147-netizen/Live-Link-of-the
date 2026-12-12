@@ -7,7 +7,8 @@
  *        respectOf, addRespect, baseRespect, chainScale, groupMultiplier,
  *        hitRespect, bonusAt, chainCooldownMs, chainHit, loseRespect, maxChain,
  *        bestChain, CHALLENGES, challengeMet, heldForLong, buyUpgrade,
- *        inventoryOf, inventoryCount, addToArmory,
+ *        inventoryOf, inventoryCount, addToArmory, OC_TIERS, OC_SCENARIOS,
+ *        ocGenerate, ocJoin, ocLeave, ocAdvance, ocExecute, ocChance, ocDay,
  *        memberCap, rankOf, canRaid, factionsInGame, factionCreate,
  *        factionApply, factionAccept, factionDecline, factionWithdraw,
  *        factionLeave, factionDelete, territoryDay, transferLeadership,
@@ -40,6 +41,23 @@
  *     during the cooldown does not shorten it or touch the cooling chain.
  *   - A faction loses 25% of the respect an attacker gained when the attacker
  *     hits one of its members.
+ *   - Organized crime: the ladder is Organized Crime I at 1,412 respect, II at
+ *     4,719, III at 15,773, IV at 48,358 and V at 161,596. II asks for 5
+ *     completed crimes, III for 10, IV for 25 and V for 100. Each rank opens a
+ *     tier: I Introductory, II Simple, III Intermediate, IV Advanced, V
+ *     Elaborate.
+ *   - The scope pool starts at 25 and holds 100. It gains a point a day and a
+ *     generation spends 1, 2, 3, 4 or 5 by tier. A finished crime returns 2, 3,
+ *     4, 5 or 6. A generated crime lasts 7 days.
+ *   - Planning starts the moment a member joins, each member takes 24 hours, and
+ *     the turn then moves to the next member. Execution needs every member out
+ *     of hospital, not travelling and holding the item the role calls for.
+ *   - Materials are used up and tools are only needed. The payout is a
+ *     percentage from 0 to 100 with one decimal: the faction keeps its cut and
+ *     the members share the rest equally. Money goes to the faction or to the
+ *     member, item rewards are worth their market value and stay in the
+ *     faction's armory.
+ *     https://wiki.torn.com/wiki/Organized_Crime_2.0
  *   - A faction costs 1,000 for every faction already in the game, opens with
  *     5,000 respect, and seats 5 members before the capacity ladder.
  *   - A pending application lasts 72 hours, a new member is a Recruit for 72
@@ -141,7 +159,28 @@
  *     medical effectiveness), Voracity (booster cooldown, alcohol, candy,
  *     energy drink), Criminality (bust skill, bust nerve) and Suppression
  *     (passive defense and dexterity, escape).
- *   - Not modeled yet, out of M19's scope: the five Organized Crime tiers.
+ *   - The Organized Crimes page says a scenario has "four difficulty ranges"
+ *     while its own table lists five tiers. Ours: the five tiers are used, and
+ *     the four range line is recorded as a conflict, not dropped.
+ *   - The success rate of an organized crime is not published, except a figure
+ *     for Pet Project that the page marks "needs confirmation". Ours: the rate
+ *     is 0.85 - 0.12 x difficulty + the members' battle stats over 20,000 x
+ *     difficulty, held to 5-95 percent. It is this city's model.
+ *   - A finished crime returns its tier's scope whether it worked or not. The
+ *     page ties the reward to finishing the crime and says nothing about a
+ *     failed one.
+ *   - The faction keeps 50 percent by default, and the player is the only
+ *     member the city can pay, so the other seats' shares are not paid. The
+ *     members' share of an item's value comes out of the faction's money, and
+ *     the item stays in the armory; a short purse pays what it holds.
+ *   - Crime experience is 40 for each point of difficulty, the same for every
+ *     member and the same however long the member planned.
+ *   - The planning and execution steps inside a scenario are not published, so
+ *     a scenario here is its roles, its difficulty, its day count and its
+ *     rewards. Disorderly Conduct and Thou Shalt Not Steal publish no reward:
+ *     their rewards are null and no number is made up.
+ *   - The pages do not say which of these items is a material. Every role item
+ *     is a tool here and no scenario carries a material yet.
  */
 (function (global) {
   "use strict";
@@ -245,6 +284,13 @@
       { id: 'viii', name: 'VIII', value: 65, respect: 15773, challenge: 'Achieve a faction age of 75 days' },
       { id: 'ix', name: 'IX', value: 80, respect: 22265, challenge: 'Achieve a faction age of 100 days' },
       { id: 'x', name: 'X', value: 100, respect: 34258, challenge: 'Achieve a faction age of 150 days' }
+    ],
+    organized: [
+      { id: 'organized_i', name: 'Organized Crime I', value: 1, respect: 1412, challenge: 'N/A' },
+      { id: 'organized_ii', name: 'Organized Crime II', value: 2, respect: 4719, challenge: 'Complete 5 organized crimes' },
+      { id: 'organized_iii', name: 'Organized Crime III', value: 3, respect: 15773, challenge: 'Complete 10 organized crimes' },
+      { id: 'organized_iv', name: 'Organized Crime IV', value: 4, respect: 48358, challenge: 'Complete 25 organized crimes' },
+      { id: 'organized_v', name: 'Organized Crime V', value: 5, respect: 161596, challenge: 'Complete 100 organized crimes' }
     ],
     territory: [
       { id: 'territory_i', name: 'Territory I', value: 1, respect: 1295, challenge: 'N/A' },
@@ -382,7 +428,11 @@
     territory_xv: { kind: "territory", value: 14 },
     territory_xvi: { kind: "territory", value: 15 },
     territory_xvii: { kind: "territory", value: 16 },
-    laboratory: { kind: "members", value: 25 }
+    laboratory: { kind: "members", value: 25 },
+    organized_ii: { kind: "ocCompleted", value: 5 },
+    organized_iii: { kind: "ocCompleted", value: 10 },
+    organized_iv: { kind: "ocCompleted", value: 25 },
+    organized_v: { kind: "ocCompleted", value: 100 }
   };
 
   function round2(n) { return Math.round(n * 100) / 100; }
@@ -583,6 +633,7 @@
     if (c.kind === "age") return now - (f.createdAt || now) >= c.value * util.DAY;
     if (c.kind === "territory") return heldForLong(s, TERRITORY_HOLD_MS, now) >= c.value;
     if (c.kind === "members") return (f.members || []).length >= c.value;
+    if (c.kind === "ocCompleted") return ((f.oc && f.oc.completed) || 0) >= c.value;
     return true;
   }
 
@@ -1111,6 +1162,449 @@
 
   function armoryPoints(s) { return (s.faction && s.faction.armory && s.faction.armory.points) || 0; }
 
+  /* ------------------------------------------------------ organized crimes
+     s.faction.oc holds the scope pool, the completed count, the split, the
+     running crime and the log. */
+
+  var OC_SCOPE_START = 25;
+  var OC_SCOPE_MAX = 100;
+  var OC_SCOPE_PER_DAY = 1;
+  var OC_GENERATED_MS = 7 * util.DAY;
+  var OC_PLAN_MS = 24 * util.HOUR;
+  var OC_EXEC_WINDOW_MS = 60 * 1000;
+  var OC_DEFAULT_SPLIT = 50;
+  var OC_XP_PER_DIFFICULTY = 40;
+
+  /* Torn: the five tiers, the upgrade that opens each one, the scope a
+     generation costs and the scope a finished crime returns. */
+  var OC_TIERS = [
+    { id: "introductory", name: "Introductory", upgrade: "organized_i", scope: 1, reward: 2 },
+    { id: "simple", name: "Simple", upgrade: "organized_ii", scope: 2, reward: 3 },
+    { id: "intermediate", name: "Intermediate", upgrade: "organized_iii", scope: 3, reward: 4 },
+    { id: "advanced", name: "Advanced", upgrade: "organized_iv", scope: 4, reward: 5 },
+    { id: "elaborate", name: "Elaborate", upgrade: "organized_v", scope: 5, reward: 6 }
+  ];
+
+  /* The seven Introductory scenarios, as the page prints them. Two of them do
+     not publish a reward, and the steps inside a scenario are not published
+     for any of them: rewards: null and steps: null say so.
+     https://wiki.torn.com/wiki/Organized_Crime_2.0 */
+  var OC_SCENARIOS = [
+    { id: "first_aid_and_abet", name: "First Aid and Abet", tier: "introductory",
+      difficulty: 1, days: 3, members: 3,
+      roles: [{ role: "Picklock", item: "lockpicks" },
+        { role: "Decoy", item: "shaving_foam" },
+        { role: "Pickpocket", item: null }],
+      rewards: { money: null, respect: [20, 40], scope: null, items: [
+        { item: "morphine", min: 4, max: 26 },
+        { item: "box_of_medical_supplies", min: 1, max: 2 },
+        { oneOf: [{ item: "small_first_aid_kit", min: 2, max: 2 },
+          { item: "first_aid_kit", min: 3, max: 4 }] }
+      ] } },
+    { id: "mob_mentality", name: "Mob Mentality", tier: "introductory",
+      difficulty: 1, days: 4, members: 4,
+      roles: [{ role: "Looter", item: "jemmy" }, { role: "Looter", item: "jemmy" },
+        { role: "Looter", item: null }, { role: "Looter", item: null }],
+      rewards: { money: [673000, 1500000], respect: [30, 53], scope: null, items: [] } },
+    { id: "pet_project", name: "Pet Project", tier: "introductory",
+      difficulty: 1, days: 3, members: 3,
+      roles: [{ role: "Kidnapper", item: "dog_treats" },
+        { role: "Muscle", item: "net" },
+        { role: "Picklock", item: "lockpicks" }],
+      rewards: { money: [414000, 806000], respect: [19, 40], scope: null, items: [] } },
+    { id: "disorderly_conduct", name: "Disorderly Conduct", tier: "introductory",
+      difficulty: 2, days: 4, members: 4,
+      roles: [{ role: "Vandal", item: "spray_paint_pink" },
+        { role: "Arsonist", item: "molotov_cocktail" },
+        { role: "Muscle", item: "brick" },
+        { role: "Looter", item: "megaphone" }],
+      rewards: null },
+    { id: "thou_shalt_not_steal", name: "Thou Shalt Not Steal", tier: "introductory",
+      difficulty: 2, days: 3, members: 3,
+      roles: [{ role: "Picklock", item: "lockpicks" },
+        { role: "Pickpocket", item: "cell_phone" },
+        { role: "Thief", item: "cassock" }],
+      rewards: null },
+    { id: "cash_me_if_you_can", name: "Cash Me If You Can", tier: "introductory",
+      difficulty: 2, days: 3, members: 3,
+      roles: [{ role: "Thief", item: "id_badge" },
+        { role: "Thief", item: "atm_key" },
+        { role: "Lookout", item: null }],
+      rewards: { money: [829000, 1601000], respect: [25, 51], scope: null, items: [] } },
+    { id: "best_of_the_lot", name: "Best of the Lot", tier: "introductory",
+      difficulty: 2, days: 4, members: 4,
+      roles: [{ role: "Picklock", item: "lockpicks" },
+        { role: "Car Thief", item: null },
+        { role: "Muscle", item: null },
+        { role: "Impersonator", item: "police_badge" }],
+      rewards: { money: null, respect: [34, 69], scope: [2, 3], items: [
+        { oneOf: [{ item: "mercia_slr", min: 1, max: 1 },
+          { item: "echo_r8", min: 1, max: 1 },
+          { item: "lola_458", min: 1, max: 1 }] }
+      ] } }
+  ];
+
+  function ocOf(s) {
+    var f = s.faction || (s.faction = {});
+    f.oc = (f.oc && typeof f.oc === "object") ? f.oc : {};
+    if (f.oc.scope == null) f.oc.scope = OC_SCOPE_START;
+    if (f.oc.completed == null) f.oc.completed = 0;
+    if (f.oc.split == null) f.oc.split = OC_DEFAULT_SPLIT;
+    f.oc.log = Array.isArray(f.oc.log) ? f.oc.log : [];
+    return f.oc;
+  }
+
+  function ocTierById(id) {
+    var i;
+    for (i = 0; i < OC_TIERS.length; i++) if (OC_TIERS[i].id === id) return OC_TIERS[i];
+    return null;
+  }
+
+  function ocScenarioById(id) {
+    var i;
+    for (i = 0; i < OC_SCENARIOS.length; i++) if (OC_SCENARIOS[i].id === id) return OC_SCENARIOS[i];
+    return null;
+  }
+
+  /* Torn: a tier opens with its upgrade. */
+  function ocOpenTiers(s) {
+    var owned = (s.faction && s.faction.upgrades) || {}, out = [], i;
+    for (i = 0; i < OC_TIERS.length; i++) if (owned[OC_TIERS[i].upgrade]) out.push(OC_TIERS[i]);
+    return out;
+  }
+
+  function ocTierOpen(s, id) {
+    var open = ocOpenTiers(s), i;
+    for (i = 0; i < open.length; i++) if (open[i].id === id) return true;
+    return false;
+  }
+
+  /* Torn: a generated crime that is not finished after 7 days is gone. */
+  function ocExpire(s, now) {
+    var oc = s.faction && s.faction.oc;
+    if (!oc || !oc.active) return false;
+    if (now == null) now = RC.env.now();
+    if (now < oc.active.expiresAt) return false;
+    oc.log.push({ id: oc.active.id, scenario: oc.active.scenario, expiredAt: now });
+    oc.active = null;
+    return true;
+  }
+
+  /* Torn: a scenario of an open tier is drawn at random and costs its tier's
+     scope. */
+  function ocGenerate(s, now) {
+    if (!hasFaction(s)) throw new util.Fail("You are not in a faction.");
+    if (now == null) now = RC.env.now();
+    var oc = ocOf(s);
+    if (oc.active) throw new util.Fail("One organized crime runs at a time.");
+    var open = ocOpenTiers(s);
+    if (!open.length) throw new util.Fail("Buy Organized Crime I before you plan a crime.");
+    var pool = [], i, j;
+    for (i = 0; i < OC_SCENARIOS.length; i++) {
+      for (j = 0; j < open.length; j++) if (open[j].id === OC_SCENARIOS[i].tier) pool.push(OC_SCENARIOS[i]);
+    }
+    if (!pool.length) throw new util.Fail("That tier has no scenario yet.");
+    var pick = pool[Math.min(pool.length - 1, Math.floor(RC.env.rnd() * pool.length))];
+    var tier = ocTierById(pick.tier);
+    if ((oc.scope || 0) < tier.scope) {
+      throw new util.Fail("You need " + tier.scope + " scope to generate an " + tier.name + " crime.");
+    }
+    oc.scope -= tier.scope;
+    var rows = [], r;
+    for (r = 0; r < pick.roles.length; r++) {
+      rows.push({ index: r, role: pick.roles[r].role, item: pick.roles[r].item, member: null, planMs: 0 });
+    }
+    oc.active = {
+      id: RC.env.newId("oc"), scenario: pick.id, tier: pick.tier, name: pick.name,
+      generatedAt: now, expiresAt: now + OC_GENERATED_MS,
+      phase: "planning", step: -1, stepAt: now, paused: false, readyAt: 0, rows: rows
+    };
+    return { ok: true, crime: oc.active.id, scenario: pick.id, tier: pick.tier,
+      members: rows.length, scope: oc.scope, expiresAt: oc.active.expiresAt };
+  }
+
+  function ocNextFilled(a, from) {
+    var i, row;
+    for (i = from + 1; i < a.rows.length; i++) {
+      row = a.rows[i];
+      if (row.member && row.planMs < OC_PLAN_MS) return i;
+    }
+    return -1;
+  }
+
+  function ocFilled(a) {
+    var i, n = 0;
+    for (i = 0; i < a.rows.length; i++) if (a.rows[i].member) n += 1;
+    return n;
+  }
+
+  function ocAllPlanned(a) {
+    var i, row;
+    if (!a.rows.length) return false;
+    for (i = 0; i < a.rows.length; i++) {
+      row = a.rows[i];
+      if (!row.member || row.planMs < OC_PLAN_MS) return false;
+    }
+    return true;
+  }
+
+  /* Torn: each member plans for 24 hours, then the turn moves on. A group that
+     is not full and has no member after the current one pauses. */
+  function ocAdvance(s, now) {
+    var oc = s.faction && s.faction.oc, a = oc && oc.active;
+    if (!a || a.phase !== "planning") return a;
+    if (now == null) now = RC.env.now();
+    if (a.paused || a.step < 0) return a;
+    var guard = 0, row, next;
+    while (guard++ < 500) {
+      row = a.rows[a.step];
+      if (!row || !row.member) break;
+      if (now - a.stepAt < OC_PLAN_MS) break;
+      row.planMs += OC_PLAN_MS;
+      next = ocNextFilled(a, a.step);
+      a.stepAt += OC_PLAN_MS;
+      if (next < 0) {
+        if (ocAllPlanned(a)) {
+          a.phase = "ready";
+          a.readyAt = a.stepAt;
+          a.paused = false;
+        } else {
+          a.paused = true;
+          a.step = -1;
+        }
+        break;
+      }
+      a.step = next;
+    }
+    return a;
+  }
+
+  /* Torn: a member joins a free role, and a jailed member may join. Planning
+     starts at the moment of the first join. */
+  function ocJoin(s, index, memberId, now) {
+    if (!hasFaction(s)) throw new util.Fail("You are not in a faction.");
+    if (now == null) now = RC.env.now();
+    if (ocExpire(s, now)) throw new util.Fail("That crime expired.");
+    var oc = ocOf(s), a = oc.active;
+    if (!a) throw new util.Fail("There is no organized crime to join.");
+    if (a.phase !== "planning") throw new util.Fail("That crime is past planning.");
+    ocAdvance(s, now);
+    if (a.phase !== "planning") throw new util.Fail("That crime is past planning.");
+    var i, row = null;
+    for (i = 0; i < a.rows.length; i++) if (a.rows[i].index === Math.round(index)) row = a.rows[i];
+    if (!row) throw new util.Fail("That role is not on this crime.");
+    var id = memberId == null ? playerId(s) : String(memberId);
+    for (i = 0; i < a.rows.length; i++) {
+      if (a.rows[i].member === id) throw new util.Fail("That person already holds a role here.");
+    }
+    if (row.member) throw new util.Fail("That role is taken.");
+    row.member = id;
+    row.joinedAt = now;
+    if (a.step < 0) {
+      a.step = row.index;
+      a.stepAt = now;
+      a.paused = false;
+    }
+    return { ok: true, crime: a.id, role: row.role, member: id, filled: ocFilled(a),
+      members: a.rows.length, step: a.step };
+  }
+
+  /* Ours: a member who has not started leaves without a trace. A member who
+     has started hands the elapsed time to the next member in the queue; when
+     there is no next member the progress is lost and the crime pauses. */
+  function ocLeave(s, memberId, now) {
+    if (!hasFaction(s)) throw new util.Fail("You are not in a faction.");
+    if (now == null) now = RC.env.now();
+    var oc = ocOf(s), a = oc.active;
+    if (!a) throw new util.Fail("There is no organized crime to leave.");
+    ocAdvance(s, now);
+    var id = memberId == null ? playerId(s) : String(memberId);
+    var at = -1, i;
+    for (i = 0; i < a.rows.length; i++) if (a.rows[i].member === id) at = i;
+    if (at === -1) throw new util.Fail("That person is not on this crime.");
+    var row = a.rows[at];
+    var started = row.planMs > 0 || at === a.step;
+    if (!started) {
+      row.member = null;
+      return { ok: true, left: id, effect: "none", movedMs: 0, filled: ocFilled(a) };
+    }
+    var elapsed = row.planMs + (at === a.step ? Math.max(0, now - a.stepAt) : 0);
+    row.member = null;
+    row.planMs = 0;
+    var next = ocNextFilled(a, at);
+    if (next < 0) {
+      a.paused = true;
+      a.step = -1;
+      return { ok: true, left: id, effect: "lost", movedMs: 0, filled: ocFilled(a) };
+    }
+    a.step = next;
+    a.stepAt = now - elapsed;
+    a.paused = false;
+    return { ok: true, left: id, effect: "moved", movedMs: elapsed, to: a.rows[next].role };
+  }
+
+  /* Ours: what the published page does not give, worked out here. */
+  function ocChance(scenario, stats) {
+    var d = Math.max(1, (scenario && scenario.difficulty) || 1);
+    var fromStats = Math.min(0.35, (stats || 0) / (20000 * d));
+    return util.clamp(0.85 - 0.12 * d + fromStats, 0.05, 0.95);
+  }
+
+  /* Torn: every member must be out of hospital, not travelling, and hold the
+     item the role calls for. Only the player has those states in this city. */
+  function ocBlockers(s, now) {
+    var oc = s.faction && s.faction.oc, a = oc && oc.active, out = [], i, row;
+    if (!a) return ["there is no organized crime"];
+    if (now == null) now = RC.env.now();
+    if ((s.player.hospitalUntil || 0) > now) out.push("you are in hospital");
+    if (s.player.travel) out.push("you are travelling");
+    for (i = 0; i < a.rows.length; i++) {
+      row = a.rows[i];
+      if (!row.member) { out.push("the " + row.role + " seat is empty"); continue; }
+      if (row.item && (inventoryOf(s)[row.item] || 0) < 1) {
+        out.push("the faction holds no " + row.item.replace(/_/g, " "));
+      }
+    }
+    return out;
+  }
+
+  function ocItemValue(row) {
+    var price = 100;
+    if (RC.shops && RC.shops.priceOf) price = RC.shops.priceOf(row.item);
+    return Math.round(price) * Math.max(0, row.qty || 0);
+  }
+
+  /* Ours: the split is a percentage the faction keeps, and the members share
+     the rest equally. */
+  function ocSplit(s) {
+    var oc = ocOf(s);
+    return util.clamp(oc.split == null ? OC_DEFAULT_SPLIT : oc.split, 0, 100);
+  }
+
+  function ocSetSplit(s, split) {
+    if (!hasFaction(s)) throw new util.Fail("You are not in a faction.");
+    var v = Number(split);
+    if (!isFinite(v) || v < 0 || v > 100) throw new util.Fail("The faction's cut is between 0 and 100 percent.");
+    var oc = ocOf(s);
+    oc.split = Math.round(v * 10) / 10;
+    return { ok: true, split: oc.split };
+  }
+
+  /* The reward rows a success pays, rolled from the printed ranges. */
+  function ocRollReward(sc) {
+    var out = { money: 0, respect: 0, scope: 0, items: [] };
+    var rw = sc && sc.rewards;
+    if (!rw) return out;
+    if (rw.money) out.money = util.irnd(rw.money[0], rw.money[1]);
+    if (rw.respect) out.respect = util.irnd(rw.respect[0], rw.respect[1]);
+    if (rw.scope) out.scope = util.irnd(rw.scope[0], rw.scope[1]);
+    var rows = rw.items || [], i, row, pickRow;
+    for (i = 0; i < rows.length; i++) {
+      row = rows[i];
+      if (row.oneOf) {
+        pickRow = row.oneOf[Math.min(row.oneOf.length - 1, Math.floor(RC.env.rnd() * row.oneOf.length))];
+        out.items.push({ item: pickRow.item, qty: util.irnd(pickRow.min, pickRow.max) });
+      } else {
+        out.items.push({ item: row.item, qty: util.irnd(row.min, row.max) });
+      }
+    }
+    return out;
+  }
+
+  /* Torn: materials are spent and tools are only needed. Ours: the page does
+     not say which of these items is a material, so every role item is a tool
+     and no scenario carries a material. */
+  function ocSpend(s, sc) {
+    var spent = [], map = inventoryOf(s), rows = (sc && sc.materials) || [], i;
+    for (i = 0; i < rows.length; i++) {
+      map[rows[i]] = Math.max(0, (map[rows[i]] || 0) - 1);
+      spent.push(rows[i]);
+    }
+    return spent;
+  }
+
+  function ocPay(s, sc, reward, now) {
+    var f = s.faction, oc = ocOf(s), cut = ocSplit(s);
+    var a = oc.active, seats = Math.max(1, (a && a.rows.length) || 1);
+    var out = { respect: reward.respect, money: reward.money, items: reward.items,
+      factionMoney: 0, playerMoney: 0, itemValue: 0, itemCash: 0, split: cut };
+    addRespect(s, reward.respect);
+
+    var factionMoney = Math.round(reward.money * cut / 100);
+    var eachMoney = Math.round((reward.money - factionMoney) / seats);
+    f.vault = (f.vault || 0) + factionMoney;
+    s.player.cash = (s.player.cash || 0) + eachMoney;
+    out.factionMoney = factionMoney;
+    out.playerMoney = eachMoney;
+
+    var map = inventoryOf(s), i, value = 0;
+    for (i = 0; i < reward.items.length; i++) {
+      map[reward.items[i].item] = (map[reward.items[i].item] || 0) + reward.items[i].qty;
+      value += ocItemValue(reward.items[i]);
+    }
+    out.itemValue = value;
+
+    /* Ours: the items stay with the faction, and the members' share of their
+       market value comes out of the faction's money. */
+    var owed = Math.round(value * (100 - cut) / 100);
+    var paid = Math.min(owed, Math.max(0, f.vault || 0));
+    f.vault = (f.vault || 0) - paid;
+    s.player.cash = (s.player.cash || 0) + paid;
+    out.itemCash = paid;
+
+    s.player.crimeXp = (s.player.crimeXp || 0) + OC_XP_PER_DIFFICULTY * Math.max(1, sc.difficulty || 1);
+    out.xp = OC_XP_PER_DIFFICULTY * Math.max(1, sc.difficulty || 1);
+    return out;
+  }
+
+  /* Torn: after execution the crime is completed, whether it worked or not. */
+  function ocExecute(s, now) {
+    if (!hasFaction(s)) throw new util.Fail("You are not in a faction.");
+    if (now == null) now = RC.env.now();
+    if (ocExpire(s, now)) throw new util.Fail("That crime expired.");
+    var oc = ocOf(s), a = oc.active;
+    if (!a) throw new util.Fail("There is no organized crime to run.");
+    ocAdvance(s, now);
+    if (a.phase !== "ready") throw new util.Fail("The planning is not finished.");
+    if (now - a.readyAt >= OC_EXEC_WINDOW_MS) throw new util.Fail("The execution window closed.");
+    var blockers = ocBlockers(s, now);
+    if (blockers.length) throw new util.Fail("You cannot run it: " + blockers[0] + ".");
+
+    var sc = ocScenarioById(a.scenario), tier = ocTierById(a.tier);
+    var id = a.id, seatCount = a.rows.length;
+    var chance = ocChance(sc, util.battleTotal(s));
+    var success = RC.env.rnd() < chance;
+
+    ocSpend(s, sc);
+    var reward = success ? ocRollReward(sc) : { money: 0, respect: 0, scope: 0, items: [] };
+    var paidOut = success ? ocPay(s, sc, reward, now) : null;
+
+    oc.completed += 1;
+    oc.scope = Math.min(OC_SCOPE_MAX, (oc.scope || 0) + (tier ? tier.reward : 0));
+    oc.active = null;
+    var entry = { id: id, scenario: sc.id, success: success, at: now, chance: chance,
+      respect: reward.respect, scope: tier ? tier.reward : 0 };
+    oc.log.push(entry);
+    return { ok: true, crime: id, scenario: sc.id, success: success, chance: chance,
+      completed: oc.completed, members: seatCount, reward: reward, payout: paidOut,
+      scope: oc.scope };
+  }
+
+  /* The day: one more scope point, then the planning queue and the 7 days. */
+  function ocDay(s, now) {
+    if (!hasFaction(s)) return null;
+    if (now == null) now = RC.env.now();
+    var oc = ocOf(s);
+    var day = RC.clock.dayKey(now);
+    if (oc.lastScopeDay !== day) {
+      oc.scope = Math.min(OC_SCOPE_MAX, (oc.scope || 0) + OC_SCOPE_PER_DAY);
+      oc.lastScopeDay = day;
+    }
+    ocAdvance(s, now);
+    ocExpire(s, now);
+    return oc;
+  }
+
   /* Ours: the branch bonuses feed the one place that collects each kind of
      bonus already, so the systems that ask for it need no change beyond the
      stat-by-stat gym key. */
@@ -1124,6 +1618,7 @@
     if (!hasFaction(s)) return null;
     if (respectOf(s) <= 0) return collapse(s, now);
     transferLeadership(s, now);
+    ocDay(s, now);
     var report = territoryDay(s, now);
     touch(s, now);
     return report;
@@ -1144,6 +1639,11 @@
   RC.actions.register("factionBranchUnset", function (s, body) { return branchUnset(s, body.branch); });
   RC.actions.register("factionArmoryAdd", function (s, body) { return addToArmory(s, body.item, body.qty); });
   RC.actions.register("factionArmoryPoints", function (s, body) { return armoryDepositPoints(s, body.points); });
+  RC.actions.register("factionOcGenerate", function (s) { return ocGenerate(s); });
+  RC.actions.register("factionOcJoin", function (s, body) { return ocJoin(s, body.role, body.member); });
+  RC.actions.register("factionOcLeave", function (s, body) { return ocLeave(s, body.member); });
+  RC.actions.register("factionOcExecute", function (s) { return ocExecute(s); });
+  RC.actions.register("factionOcSplit", function (s, body) { return ocSetSplit(s, body.split); });
 
   RC.faction = {
     UPGRADES: UPGRADES,
@@ -1173,6 +1673,34 @@
     armoryAdd: armoryAdd,
     armoryDepositPoints: armoryDepositPoints,
     armoryPoints: armoryPoints,
+    OC_TIERS: OC_TIERS,
+    OC_SCENARIOS: OC_SCENARIOS,
+    OC_SCOPE_START: OC_SCOPE_START,
+    OC_SCOPE_MAX: OC_SCOPE_MAX,
+    OC_SCOPE_PER_DAY: OC_SCOPE_PER_DAY,
+    OC_GENERATED_MS: OC_GENERATED_MS,
+    OC_PLAN_MS: OC_PLAN_MS,
+    OC_EXEC_WINDOW_MS: OC_EXEC_WINDOW_MS,
+    OC_DEFAULT_SPLIT: OC_DEFAULT_SPLIT,
+    OC_XP_PER_DIFFICULTY: OC_XP_PER_DIFFICULTY,
+    ocOf: ocOf,
+    ocTierById: ocTierById,
+    ocScenarioById: ocScenarioById,
+    ocOpenTiers: ocOpenTiers,
+    ocTierOpen: ocTierOpen,
+    ocAdvance: ocAdvance,
+    ocExpire: ocExpire,
+    ocGenerate: ocGenerate,
+    ocJoin: ocJoin,
+    ocLeave: ocLeave,
+    ocChance: ocChance,
+    ocBlockers: ocBlockers,
+    ocExecute: ocExecute,
+    ocRollReward: ocRollReward,
+    ocSplit: ocSplit,
+    ocSetSplit: ocSetSplit,
+    ocItemValue: ocItemValue,
+    ocDay: ocDay,
     BONUS_HITS: BONUS_HITS,
     CHAIN_WINDOW_MS: CHAIN_WINDOW_MS,
     CHAIN_COOLDOWN_PER_HIT_MS: CHAIN_COOLDOWN_PER_HIT_MS,

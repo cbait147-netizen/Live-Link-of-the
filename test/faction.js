@@ -959,6 +959,318 @@ const DAYS = (n) => NOW + n * RC.util.DAY;
     refusal(() => F.factionDelete(both, NOW)) === "Empty the vault first.");
 }
 
+// ---- 33. the five Organized Crime ranks ------------------------------------
+function dice(list) {
+  let i = 0;
+  RC.env.provide(() => NOW, () => list[Math.min(i++, list.length - 1)]);
+}
+function steady() { RC.env.provide(() => NOW, () => 0.5); }
+{
+  const rows = F.UPGRADES.organized;
+  expect("the Organized Crime ladder has its five ranks", rows.length === 5, String(rows.length));
+  const ids = rows.map((r) => r.id).join(",");
+  expect("the ranks are I to V", ids === "organized_i,organized_ii,organized_iii,organized_iv,organized_v", ids);
+  const costs = rows.map((r) => r.respect).join(",");
+  expect("the ranks cost 1,412 to 161,596 respect",
+    costs === "1412,4719,15773,48358,161596", costs);
+  expect("rank I asks for no challenge", rows[0].challenge === "N/A");
+  expect("rank II asks for 5 crimes, III 10, IV 25 and V 100",
+    rows.slice(1).map((r) => r.challenge).join(" | ") ===
+    "Complete 5 organized crimes | Complete 10 organized crimes | Complete 25 organized crimes | Complete 100 organized crimes",
+    rows.slice(1).map((r) => r.challenge).join(" | "));
+  expect("the five challenges are checked",
+    [5, 10, 25, 100].every((n, i) => F.CHALLENGES[rows[i + 1].id].value === n));
+  const tiers = F.OC_TIERS.map((t) => t.id).join(",");
+  expect("the five tiers are on the list",
+    tiers === "introductory,simple,intermediate,advanced,elaborate", tiers);
+  expect("each rank opens its tier",
+    F.OC_TIERS.every((t, i) => t.upgrade === rows[i].id));
+  expect("a faction with no rank has no open tier", F.ocOpenTiers(fresh()).length === 0);
+  expect("rank I opens only Introductory",
+    F.ocOpenTiers(fresh({ upgrades: { organized_i: true } })).map((t) => t.id).join(",") === "introductory");
+  expect("all five ranks open all five tiers",
+    F.ocOpenTiers(fresh({ upgrades: { organized_i: true, organized_ii: true, organized_iii: true, organized_iv: true, organized_v: true } })).length === 5);
+}
+{
+  const s = created("Home", 100000).s;
+  s.faction.respect = 200000;
+  const no = refusal(() => F.buyUpgrade(s, "organized", "organized_ii", NOW));
+  expect("rank II is refused until five crimes are done",
+    no === "The challenge for that upgrade is not met: Complete 5 organized crimes.", String(no));
+  const three = created("Home", 100000).s;
+  three.faction.respect = 200000;
+  three.faction.oc = { scope: 25, completed: 4, split: 50, active: null, log: [] };
+  expect("four completed crimes are still short of five",
+    refusal(() => F.buyUpgrade(three, "organized", "organized_ii", NOW)) !== null);
+  three.faction.oc.completed = 5;
+  const yes = F.buyUpgrade(three, "organized", "organized_ii", NOW);
+  expect("the fifth crime opens rank II",
+    yes.ok === true && three.faction.upgrades.organized_ii === true &&
+    three.faction.respect === 200000 - 4719, String(three.faction.respect));
+  expect("and rank II opens the Simple tier", F.ocTierOpen(three, "simple") === true &&
+    F.ocTierOpen(three, "intermediate") === false);
+}
+
+// ---- 34. the scope pool ----------------------------------------------------
+{
+  const s = created("Home", 100000).s;
+  expect("a new faction starts with 25 scope", F.ocOf(s).scope === 25, String(F.ocOf(s).scope));
+  expect("the cap is 100", F.OC_SCOPE_MAX === 100);
+  F.ocDay(s, NOW);
+  expect("the day adds one point", F.ocOf(s).scope === 26, String(F.ocOf(s).scope));
+  F.ocDay(s, NOW + RC.util.HOUR);
+  expect("a second call the same day adds nothing", F.ocOf(s).scope === 26, String(F.ocOf(s).scope));
+  F.ocDay(s, NOW + RC.util.DAY);
+  expect("the next day adds another", F.ocOf(s).scope === 27, String(F.ocOf(s).scope));
+  const full = created("Home", 100000).s;
+  F.ocOf(full).scope = 100;
+  F.ocDay(full, NOW + 5 * RC.util.DAY);
+  expect("the pool stops at 100", F.ocOf(full).scope === 100, String(F.ocOf(full).scope));
+  const tiers = F.OC_TIERS.map((t) => t.scope + "/" + t.reward).join(",");
+  expect("the tiers cost 1-5 scope and return 2-6",
+    tiers === "1/2,2/3,3/4,4/5,5/6", tiers);
+}
+
+// ---- 35. generating a crime ------------------------------------------------
+const ocReady = (s, at) => {
+  const a = F.ocOf(s).active;
+  a.rows.forEach((row, i) => F.ocJoin(s, i, i === 0 ? "player" : "m" + i, at));
+  F.ocAdvance(s, at + a.rows.length * F.OC_PLAN_MS);
+  return a;
+};
+{
+  const s = fresh({ upgrades: { organized_i: true } });
+  steady();
+  const out = F.ocGenerate(s, NOW);
+  expect("a crime comes from the Introductory tier", out.tier === "introductory", out.tier);
+  expect("generating spends the tier's one scope", out.scope === 24, String(out.scope));
+  expect("a scenario is drawn from the seven", F.ocScenarioById(out.scenario) !== null, out.scenario);
+  expect("it lasts 7 days", out.expiresAt === NOW + 7 * RC.util.DAY, String((out.expiresAt - NOW) / RC.util.DAY));
+  expect("a second crime is refused while one runs",
+    refusal(() => F.ocGenerate(s, NOW)) !== null);
+  const none = fresh();
+  expect("no rank means no crime",
+    refusal(() => F.ocGenerate(none, NOW)) === "Buy Organized Crime I before you plan a crime.");
+  const short = fresh({ upgrades: { organized_i: true } });
+  F.ocOf(short).scope = 0;
+  expect("no scope means no crime",
+    refusal(() => F.ocGenerate(short, NOW)) === "You need 1 scope to generate an Introductory crime.");
+}
+{
+  const s = fresh({ upgrades: { organized_i: true } });
+  dice([0.99]);
+  const last = F.ocGenerate(s, NOW);
+  expect("a different roll draws a different scenario",
+    last.scenario === F.OC_SCENARIOS[F.OC_SCENARIOS.length - 1].id, last.scenario);
+  const all = [];
+  for (let r = 0; r < 7; r++) {
+    const t = fresh({ upgrades: { organized_i: true } });
+    dice([(r + 0.5) / 7]);
+    const g = F.ocGenerate(t, NOW);
+    all.push(F.ocScenarioById(g.scenario).tier);
+  }
+  expect("every generated crime comes from an open tier",
+    all.every((tier) => tier === "introductory"), all.join(","));
+  steady();
+}
+{
+  const s = fresh({ upgrades: { organized_i: true } });
+  F.ocGenerate(s, NOW);
+  expect("a crime still open before the seventh day stays",
+    F.ocExpire(s, NOW + 7 * RC.util.DAY - 1) === false && !!F.ocOf(s).active);
+  expect("on the seventh day it is gone",
+    F.ocExpire(s, NOW + 7 * RC.util.DAY) === true && F.ocOf(s).active === null);
+  expect("and the expiry is kept in the log", F.ocOf(s).log[0].expiredAt === NOW + 7 * RC.util.DAY);
+}
+
+// ---- 36. planning: 24 hours each, the queue and the pause ------------------
+{
+  const H = RC.util.HOUR;
+  const s = fresh({ upgrades: { organized_i: true } });
+  steady();
+  const g = F.ocGenerate(s, NOW);
+  const a = F.ocOf(s).active;
+  expect("the crime opens with an empty seat for every role",
+    a.rows.length === F.ocScenarioById(g.scenario).members && a.step === -1, String(a.rows.length));
+  s.player.jailUntil = NOW + 10 * H;
+  expect("a jailed member can join", F.ocJoin(s, 0, "player", NOW).ok === true);
+  expect("planning starts at the moment of the join", a.step === 0 && a.stepAt === NOW);
+  expect("a role cannot be taken twice", refusal(() => F.ocJoin(s, 0, "other", NOW)) !== null);
+  F.ocJoin(s, 1, "mate", NOW);
+  expect("an empty role is still open", a.paused === false);
+  F.ocAdvance(s, NOW + 23 * H);
+  expect("the first member is not done at 23 hours", a.rows[0].planMs === 0 && a.step === 0);
+  F.ocAdvance(s, NOW + 24 * H);
+  expect("at 24 hours the turn moves to the next member",
+    a.rows[0].planMs === 24 * H && a.step === 1, a.rows[0].planMs / H + " / " + a.step);
+  F.ocAdvance(s, NOW + 48 * H);
+  expect("with no member after it the crime pauses",
+    a.rows[1].planMs === 24 * H && a.paused === true && a.step === -1);
+  expect("and it is not ready", a.phase === "planning" && a.readyAt === 0);
+  F.ocJoin(s, 2, "third", NOW + 48 * H);
+  expect("a new member unpauses it from that moment",
+    a.paused === false && a.step === 2 && a.stepAt === NOW + 48 * H);
+}
+{
+  const H = RC.util.HOUR;
+  const s = fresh({ upgrades: { organized_i: true } });
+  steady();
+  F.ocGenerate(s, NOW);
+  const a = F.ocOf(s).active;
+  F.ocJoin(s, 0, "player", NOW);
+  F.ocJoin(s, 1, "mate", NOW);
+  const none = F.ocLeave(s, "mate", NOW + 1000);
+  expect("a member who has not started leaves with no effect",
+    none.effect === "none" && a.rows[1].member === null && a.step === 0, JSON.stringify(none));
+  F.ocAdvance(s, NOW + 24 * H);
+  expect("the queue pauses on the empty seat", a.paused === true && a.step === -1, String(a.step));
+  F.ocJoin(s, 1, "mate", NOW + 24 * H);
+  expect("and the new member takes the turn", a.step === 1, String(a.step));
+  const gone = F.ocLeave(s, "player", NOW + 30 * H);
+  expect("a member who started hands the elapsed time on",
+    gone.effect === "moved" && gone.movedMs === 24 * H, JSON.stringify(gone));
+  expect("and the next member starts with that head start",
+    a.step === 1 && a.stepAt === NOW + 30 * H - 24 * H, String((a.stepAt - NOW) / H));
+  const lone = fresh({ upgrades: { organized_i: true } });
+  F.ocGenerate(lone, NOW);
+  const la = F.ocOf(lone).active;
+  F.ocJoin(lone, 0, "player", NOW);
+  const lost = F.ocLeave(lone, "player", NOW + 2 * H);
+  expect("with no next member the progress is lost and the crime pauses",
+    lost.effect === "lost" && la.paused === true, JSON.stringify(lost));
+  expect("someone who is not on the crime cannot leave",
+    refusal(() => F.ocLeave(lone, "nobody", NOW)) !== null);
+}
+
+// ---- 37. execution: the three conditions and the window --------------------
+{
+  const s = fresh({ upgrades: { organized_i: true } });
+  steady();
+  F.ocGenerate(s, NOW);
+  const a = ocReady(s, NOW);
+  const readyAt = a.readyAt;
+  expect("a full group with every role planned is ready", a.phase === "ready", a.phase);
+  expect("the execution window is under a minute", F.OC_EXEC_WINDOW_MS === 60 * 1000);
+  expect("the window closed means no execution",
+    refusal(() => F.ocExecute(s, readyAt + F.OC_EXEC_WINDOW_MS)) === "The execution window closed.");
+  s.player.hospitalUntil = readyAt + RC.util.HOUR;
+  expect("a member in hospital stops it",
+    refusal(() => F.ocExecute(s, readyAt + 1000)) === "You cannot run it: you are in hospital.");
+  s.player.hospitalUntil = 0;
+  s.player.travel = { to: "mexico" };
+  expect("a member travelling stops it",
+    refusal(() => F.ocExecute(s, readyAt + 1000)) === "You cannot run it: you are travelling.");
+  s.player.travel = null;
+  const missing = refusal(() => F.ocExecute(s, readyAt + 1000));
+  expect("a missing role item stops it",
+    missing !== null && missing.indexOf("the faction holds no") !== -1, String(missing));
+  a.rows.forEach((row) => { if (row.item) F.addToArmory(s, row.item, 1); });
+  expect("with every item held, nothing stops it", F.ocBlockers(s, readyAt + 1000).length === 0,
+    F.ocBlockers(s, readyAt + 1000).join(", "));
+  const held = a.rows.filter((row) => !!row.item).map((row) => row.item);
+  const before = held.map((id) => s.faction.inventory[id]);
+  const out = F.ocExecute(s, readyAt + 1000);
+  expect("it runs inside the window", out.ok === true && out.crime === a.id, JSON.stringify(out).slice(0, 90));
+  expect("the crime moves to completed", F.ocOf(s).active === null && F.ocOf(s).completed === 1,
+    String(F.ocOf(s).completed));
+  expect("the tools stay in the armory",
+    held.every((id, i) => s.faction.inventory[id] === before[i]),
+    held.map((id) => s.faction.inventory[id]).join(","));
+}
+{
+  const s = fresh({ upgrades: { organized_i: true } });
+  steady();
+  F.ocGenerate(s, NOW);
+  const a = ocReady(s, NOW);
+  a.rows.forEach((row) => { if (row.item) F.addToArmory(s, row.item, 1); });
+  const early = fresh({ upgrades: { organized_i: true } });
+  F.ocGenerate(early, NOW);
+  expect("a crime in planning cannot run",
+    refusal(() => F.ocExecute(early, NOW)) === "The planning is not finished.");
+  const d1 = F.ocScenarioById("first_aid_and_abet");
+  const d2 = F.ocScenarioById("disorderly_conduct");
+  const plain = created("Home", 100000).s;
+  expect("the success rate falls as difficulty rises",
+    F.ocChance(d1, 0) > F.ocChance(d2, 0), F.ocChance(d1, 0) + " / " + F.ocChance(d2, 0));
+  expect("and battle stats lift it", F.ocChance(d2, 80000) > F.ocChance(d2, 0));
+  expect("the rate is held between 5 and 95 percent",
+    F.ocChance(d2, 0) > 0.05 && F.ocChance(d1, 1000000) <= 0.95, String(F.ocChance(d1, 1000000)));
+}
+{
+  const X = RC.util.HOUR;
+  const s = fresh({ upgrades: { organized_i: true } });
+  steady();
+  F.ocGenerate(s, NOW);
+  const a = ocReady(s, NOW);
+  a.rows.forEach((row) => { if (row.item) F.addToArmory(s, row.item, 1); });
+  dice([0.99]);
+  const out = F.ocExecute(s, a.readyAt + 1000);
+  expect("a failed crime still counts as completed",
+    out.success === false && F.ocOf(s).completed === 1, JSON.stringify(out).slice(0, 90));
+  expect("and pays no reward", out.reward.respect === 0 && out.reward.money === 0);
+  expect("but its tier's scope comes back either way",
+    F.ocOf(s).scope === 25 - 1 + 2, String(F.ocOf(s).scope));
+  const during = F.ocScenarioById("first_aid_and_abet").days;
+  expect("the scenario keeps its printed day count", during === 3 && Math.abs(X) > 0);
+}
+
+// ---- 38. the payout --------------------------------------------------------
+{
+  const s = fresh({ upgrades: { organized_i: true } });
+  F.ocOf(s).split = 100;
+  expect("the split holds to one decimal", F.ocSplit(s) === 100);
+  expect("a split over 100 is refused", refusal(() => F.ocSetSplit(s, 100.5)) !== null);
+  expect("and a negative split is refused", refusal(() => F.ocSetSplit(s, -1)) !== null);
+  expect("a split of 33.3 is kept", F.ocSetSplit(s, 33.3).split === 33.3);
+  s.player.cash = 0;
+  F.ocSetSplit(s, 50);
+  dice([0.2, 0]);
+  const g = F.ocGenerate(s, NOW);
+  expect("the roll picks Mob Mentality", g.scenario === "mob_mentality", g.scenario);
+  const a = ocReady(s, NOW);
+  a.rows.forEach((row) => { if (row.item) F.addToArmory(s, row.item, 1); });
+  const out = F.ocExecute(s, a.readyAt + 1000);
+  expect("a success pays money in the printed range",
+    out.success === true && out.reward.money === 673000, JSON.stringify(out.reward));
+  expect("and respect in the printed range", out.reward.respect === 30, String(out.reward.respect));
+  expect("the faction keeps half the money in its vault",
+    out.payout.factionMoney === 336500 && s.faction.vault === 336500, String(s.faction.vault));
+  expect("and each of the four members takes an equal share",
+    out.payout.playerMoney === 84125 && s.player.cash === 84125, String(s.player.cash));
+  expect("the respect goes to the faction", F.respectOf(s) === 30, String(F.respectOf(s)));
+  expect("the rank's crime experience is paid once",
+    out.payout.xp === F.OC_XP_PER_DIFFICULTY && s.player.crimeXp === F.OC_XP_PER_DIFFICULTY,
+    String(s.player.crimeXp));
+}
+{
+  const s = fresh({ upgrades: { organized_i: true } });
+  s.faction.vault = 100000;
+  s.player.cash = 0;
+  dice([0]);
+  F.ocGenerate(s, NOW);
+  const a = ocReady(s, NOW);
+  a.rows.forEach((row) => { if (row.item) F.addToArmory(s, row.item, 1); });
+  F.ocSetSplit(s, 0);
+  const out = F.ocExecute(s, a.readyAt + 1000);
+  expect("the roll picks First Aid and Abet", out.scenario === "first_aid_and_abet", out.scenario);
+  expect("a success pays the printed items",
+    out.reward.items.length === 3 && s.faction.inventory.morphine === 4 &&
+    s.faction.inventory.box_of_medical_supplies === 1, JSON.stringify(out.reward.items));
+  expect("the items stay in the faction armory",
+    s.faction.inventory.small_first_aid_kit === 2 && out.reward.items.length === 3);
+  expect("a full member split pays their item value from the faction's money",
+    out.payout.itemCash > 0 && s.player.cash === out.payout.itemCash && s.faction.vault === 100000 - out.payout.itemCash,
+    out.payout.itemCash + " / " + s.player.cash);
+  expect("and the respect lands at the low end of 20 to 40",
+    out.reward.respect === 20 && F.respectOf(s) === 20, String(out.reward.respect));
+}
+{
+  const s = fresh({ upgrades: { organized_i: true } });
+  expect("an item reward carries a market value",
+    F.ocItemValue({ item: "knife", qty: 3 }) === 3 * F.ocItemValue({ item: "knife", qty: 1 }) &&
+    F.ocItemValue({ item: "knife", qty: 1 }) > 0);
+}
+
 // ---- 28. the header records the conflict and the gaps ---------------------
 expect("the header declares the branch gaps",
   /Gaps, declared/.test(source));
