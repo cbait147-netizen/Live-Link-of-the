@@ -81,8 +81,9 @@
  *     (+25% mission credits and cash), MSG (free classified ads), TCI (+10%
  *     bank interest), TCM (+10% racing skill), WSU (10% shorter courses), WLT
  *     (private jet access), TGP (company advertising boost) and TCP (company
- *     sales boost). IIL (virus time), SYS (Advanced Firewall) and YAZ (free
- *     banner) have no system in this city yet, so they are read and not served.
+ *     sales boost). IIL (virus time), SYS (Advanced Firewall), MSG (classified
+ *     ads) and YAZ (free banner) have no system in this city yet, so they are
+ *     read and not served.
  *   - Stock Analyst is fifty completed sales. Torn prints "buy and sell shares
  *     actively" and no number.
  *   - Moneybags counts every dollar ever paid for shares.
