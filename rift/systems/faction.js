@@ -67,6 +67,11 @@
  *   - A hit over the chain cap keeps the chain at the cap, pays the hit
  *     respect at the cap's scale, and does not pay a bonus a second time. The
  *     page does not say what happens over the cap.
+ *   - A hit that takes the chain to its cap completes the chain. The hit pays
+ *     its own respect, and its bonus if the cap is a bonus hit. The chain then
+ *     drops to zero and cools for 6 seconds a hit, the same as a break. The
+ *     page says the chain ends at its maximum size and gives no order for the
+ *     payment and the cooldown.
  *   - The respect a faction loses is rounded down to a whole point.
  *   - The chain cooldown sits in s.faction.cooldownUntil as a timestamp.
  *   - A held territory pays 3 respect a day, paid once at 18:00 UTC with the
@@ -316,19 +321,36 @@
     f.chain = next;
     f.chainAt = stamp;
 
+    /* Ours: the hit that reaches the cap completes the chain. It pays first,
+       then the chain drops to zero and cools like a break. */
+    var completes = grew && next === cap;
+
     var bonus = grew ? bonusAt(next) : null;
+    if (bonus) addRespect(s, bonus.respect);
+    var detail = null;
+    if (!bonus) {
+      detail = hitRespect({
+        level: body.level, chain: next, mug: body.mug, war: body.war,
+        group: body.group, retaliation: body.retaliation,
+        fairFight: body.fairFight, overseas: body.overseas
+      });
+      addRespect(s, detail.respect);
+    }
+
+    if (completes) {
+      f.cooldownUntil = stamp + chainCooldownMs(next);
+      f.chain = 0;
+      return { ok: true, chain: 0, respect: bonus ? bonus.respect : detail.respect,
+        bonus: bonus ? bonus.hit : undefined, completed: true, cooling: true,
+        cooldownMs: chainCooldownMs(next), cooldownUntil: f.cooldownUntil,
+        total: respectOf(s), detail: detail };
+    }
+
     if (bonus) {
-      addRespect(s, bonus.respect);
       return { ok: true, chain: next, respect: bonus.respect, bonus: bonus.hit,
         cooling: false, cooldownUntil: 0, total: respectOf(s) };
     }
 
-    var detail = hitRespect({
-      level: body.level, chain: next, mug: body.mug, war: body.war,
-      group: body.group, retaliation: body.retaliation,
-      fairFight: body.fairFight, overseas: body.overseas
-    });
-    addRespect(s, detail.respect);
     return { ok: true, chain: next, respect: detail.respect, cooling: false,
       cooldownUntil: 0, total: respectOf(s), detail: detail };
   }

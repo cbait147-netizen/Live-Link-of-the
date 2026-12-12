@@ -202,7 +202,8 @@ const BONUS = [
     twentyFifth = hitAt(s, t);
     if (twentyFifth.chain !== n) break;
   }
-  expect("hit 25 pays its flat 20 respect", twentyFifth && twentyFifth.chain === 25 && twentyFifth.respect === 20,
+  expect("hit 25 pays its flat 20 respect and completes the chain",
+    twentyFifth && twentyFifth.respect === 20 && twentyFifth.completed === true,
     twentyFifth ? twentyFifth.chain + " / " + twentyFifth.respect : "no hit");
 }
 
@@ -210,7 +211,8 @@ const BONUS = [
 {
   const s = fresh({ upgrades: { chaining_i: true, chaining_viii: true }, chain: 2499, chainAt: NOW });
   const out = hitAt(s, NOW + 1000);
-  expect("hit 2,500 pays 1280 no matter the chain scale", out.chain === 2500 && out.respect === 1280,
+  expect("hit 2,500 pays 1280 no matter the chain scale",
+    out.completed === true && out.chain === 0 && out.respect === 1280,
     out.chain + " / " + out.respect);
   expect("and the scale at 2,500 would have been 1.60x", near(F.chainScale(2500), 1.5994, 0.0011),
     String(F.chainScale(2500)));
@@ -273,6 +275,41 @@ expect("Chaining V lifts the cap to 250", F.maxChain(fresh({ upgrades: { chainin
   expect("the next hit still pays, and still no bonus", again.respect === 1.25 && again.bonus === undefined,
     String(again.respect));
   expect("but the timer keeps moving", s.faction.chainAt === NOW + 2000);
+}
+
+// ---- 10b. a chain that reaches the cap cools like a broken one -------------
+{
+  const s = fresh({ chain: 9, chainAt: NOW });
+  const at = NOW + 1000;
+  const out = hitAt(s, at);
+  expect("the hit that reaches the cap still pays its bonus", out.respect === 10 && out.bonus === 10,
+    String(out.respect));
+  expect("and marks the chain complete", out.completed === true && out.chain === 0, String(out.chain));
+  expect("the chain drops to zero on the save", s.faction.chain === 0, String(s.faction.chain));
+  expect("the completion starts a cooldown of 6 seconds a hit",
+    out.cooldownMs === 60000 && s.faction.cooldownUntil === at + 60000,
+    String(s.faction.cooldownUntil - at));
+
+  const during = hitAt(s, at + 20000);
+  expect("a hit inside the completion cooldown pays as a single hit",
+    during.respect === 1.25 && during.cooling === true, String(during.respect));
+  expect("and does not touch the cooling chain", s.faction.chain === 0, String(s.faction.chain));
+  expect("and does not shorten the cooldown", s.faction.cooldownUntil === at + 60000,
+    String(s.faction.cooldownUntil - at));
+
+  const after = hitAt(s, at + 60000);
+  expect("a hit when that cooldown ends starts a new chain",
+    after.chain === 1 && after.cooling === false, String(after.chain));
+}
+{
+  const s = fresh({ upgrades: { chaining_ii: true }, chain: 24, chainAt: NOW });
+  const at = NOW + 2000;
+  const out = hitAt(s, at);
+  expect("a cap of 25 completes at 25 with its 20 respect",
+    out.completed === true && out.respect === 20, String(out.respect));
+  expect("and cools for 150 seconds, 6 seconds a hit",
+    s.faction.cooldownUntil === at + 150000 && out.cooldownMs === F.chainCooldownMs(25),
+    String(s.faction.cooldownUntil - at));
 }
 
 // ---- 11. losing 25% --------------------------------------------------------
