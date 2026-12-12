@@ -108,6 +108,13 @@
  *   - The shelf caps and refill times: General Store 6 and 20 minutes, Arms
  *     Dealer 3 and 45 minutes, Black Market 3 and 60 minutes. Torn publishes
  *     no shelf figure for a destination.
+ *   - The Black Market pays 60% of its current price, not the 1:1 it prints;
+ *     the General Store and the Arms Dealer keep the 75% they print. The 60%
+ *     is read from the same day's price, so a sale moves it like a buy does.
+ *   - Every item in the city trades between players, not only the drugs and
+ *     the contraband. A trade happens in the Item Market or in the player's
+ *     own Bazaar, and a direct gift carries any item between two players in
+ *     the same country. No family is left out.
  *   - Dubai's missing sell column is read at the 75% the other shops use.
  *   - A purchase abroad leaves the shop and lands in the travel bag, so the
  *     bag's capacity is the limit, as the page's carrying rule says.
@@ -599,6 +606,9 @@
   var WEAPON_TYPES = ["Primary", "Secondary", "Melee", "Defensive", "Temporary"];
   var SELL_LIMIT = 100;
   var FLOOR_SHARE = 0.75;
+  /* Ours: the Black Market pays 60% of its current price, the two fixed shops
+     the 75% they print. */
+  var BLACK_SHARE = 0.6;
 
   /* Ours: a destination shelf holds a rate, like a city counter. */
   var DEST_STOCK = {
@@ -666,11 +676,14 @@
     return row.buy == null ? null : row.buy;
   }
 
-  /* Ours: the Black Market buys at its own price 1:1, and Dubai prints no
+  /* Ours: the Black Market pays 60% of its current price, and Dubai prints no
      overseas sell price, so the 75% the other shops use fills the gap. */
   function baseSell(row) {
     if (!row) return null;
-    if (row.shop === "black") return baseBuy(row);
+    if (row.shop === "black") {
+      var middle = baseBuy(row);
+      return middle == null ? null : middle * BLACK_SHARE;
+    }
     if (row.sell != null) return row.sell;
     if (row.buy != null) return row.buy * FLOOR_SHARE;
     return null;
@@ -737,7 +750,9 @@
     var low = Math.ceil(base * (1 - PRICE_BAND)), high = Math.floor(base * (1 + PRICE_BAND));
     if (low > high) low = high;
     price = util.clamp(price, low, high);
-    if (row.shop === "black" && row.min != null && row.max != null) {
+    /* Ours: the printed Min and Max bound the market's own price, not the
+       60% it pays a player. */
+    if (side !== "sell" && row.shop === "black" && row.min != null && row.max != null) {
       price = util.clamp(price, row.min, row.max);
     }
     return Math.max(1, price);
@@ -865,8 +880,9 @@
   }
 
   /* ------------------------------------------------------------ sell abroad
-     The Black Market buys at its own price 1:1; every other shop at 75%. A
-     weapon or an armour is limited to 100 an item in one trip. */
+     Ours: the Black Market pays 60% of its current price, the General Store
+     and the Arms Dealer the 75% they print. A weapon or an armour is limited
+     to 100 an item in one trip. */
   function sellAbroad(s, destId, shop, itemId, qty, now) {
     qty = Math.max(1, Math.floor(qty || 1));
     if (!destById(destId)) throw new util.Fail("There is no such destination.");
@@ -1391,6 +1407,48 @@
       out.qty = qty;
     }
     return out;
+  }
+
+  /* ------------------------------------------------ trading between players
+     Ours: every item in the city trades between players, not only the drugs
+     and the contraband. A trade happens in the Item Market or in the player's
+     own Bazaar, and a direct gift carries any item between two players in the
+     same country (sendAbroad above). */
+  var TRADE_PLACES = { item_market: "Item Market", bazaar: "Bazaar" };
+
+  function tradePlace(place) {
+    var id = String(place || "").toLowerCase().replace(/[\s-]+/g, "_");
+    if (id === "market") id = "item_market";
+    if (!TRADE_PLACES[id]) throw new util.Fail("You can trade only in the item market or the bazaar.");
+    return id;
+  }
+
+  /* Ours: no family is left out. A destination row or a city item trades; only
+     an id the city does not know is refused. */
+  function tradeableItem(id) {
+    var row = goodsRowByItem(id);
+    if (row) return row;
+    return itemRow(id);
+  }
+
+  function playerTrade(s, place, itemId, qty, unitPrice, now) {
+    var where = tradePlace(place);
+    var row = tradeableItem(itemId);
+    if (!row) throw new util.Fail("No player trades that item.");
+    qty = Math.max(1, Math.floor(qty || 1));
+    if (!(RC.items.invCount(s, itemId) >= qty)) throw new util.Fail("You do not have that many.");
+    if (where === "bazaar" && !s.player.bazaar) throw new util.Fail("You do not own a bazaar.");
+    var price = Math.max(1, Math.floor(unitPrice || row.buy || row.price || 1));
+    RC.items.invTake(s, itemId, qty);
+    if (!Array.isArray(s.listings)) s.listings = [];
+    var listing = {
+      listingId: RC.env.newId("l"), sellerId: s.player.id, sellerName: s.player.name,
+      itemId: itemId, qty: qty, unitPrice: price, place: where, mine: true,
+      at: nowOf(now), sellsAt: 0
+    };
+    s.listings.push(listing);
+    return { ok: true, listingId: listing.listingId, place: where, placeName: TRADE_PLACES[where],
+      item: itemId, name: row.name, qty: qty, unitPrice: price, total: price * qty };
   }
 
   /* ------------------------------------------------------- the travel awards
@@ -1951,6 +2009,7 @@
     SELL_LIMIT: SELL_LIMIT,
     DEST_STOCK: DEST_STOCK,
     FLOOR_SHARE: FLOOR_SHARE,
+    BLACK_SHARE: BLACK_SHARE,
     goodsFor: goodsFor,
     goodsRow: goodsRow,
     slug: slug,
@@ -2035,6 +2094,10 @@
     useMedicineAbroad: useMedicineAbroad,
     sendMedicine: sendMedicine,
     sendAbroad: sendAbroad,
+    TRADE_PLACES: TRADE_PLACES,
+    tradePlace: tradePlace,
+    tradeableItem: tradeableItem,
+    playerTrade: playerTrade,
     travelStats: travelStats,
     TRAVEL_AWARDS: TRAVEL_AWARDS,
     checkTravelAwards: checkTravelAwards,

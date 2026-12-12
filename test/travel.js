@@ -448,8 +448,12 @@ expect("South Africa standard costs $40,000 and takes 282 minutes",
   ROLL = 0.5;
   const vicRow = T.goodsRow(mexico, "black", "vicodin");
   const blackUnit = T.priceNow(blackSeller, vicRow, "sell");
+  const blackBuy = T.priceNow(blackSeller, vicRow, "buy");
+  expect("the Black Market pays 60% of its price of the day",
+    Math.abs(blackUnit - blackBuy * 0.6) <= 1, blackUnit + " vs " + blackBuy);
   const blackSold = T.sellAbroad(blackSeller, mexico, "black", "vicodin", 1);
-  expect("the Black Market buys at its own price 1:1", blackSold.unit === blackUnit && blackSold.gross === blackUnit,
+  expect("and the sale pays that quote",
+    blackSold.unit === blackUnit && blackSold.gross === blackUnit,
     blackSold.unit + " vs " + blackUnit);
 
   const dubaiSeller = fresh({ country: dubai });
@@ -696,7 +700,9 @@ expect("South Africa standard costs $40,000 and takes 282 minutes",
   const point = T.goodsRow(MX, "black", "obsidian_point");
   const mid = (108363 + 152939) / 2;
   expect("the Black Market base is the middle of Min and Max",
-    T.baseBuy(point) === mid && T.baseSell(point) === mid, String(T.baseBuy(point)));
+    T.baseBuy(point) === mid && T.blackQuote(point) === mid, String(T.baseBuy(point)));
+  expect("and it pays 60% of that base",
+    T.baseSell(point) === mid * 0.6, String(T.baseSell(point)));
 
   const blank = T.goodsRow("cayman_islands_george_town", "black", "cannabis");
   expect("a blank pair has no base and so no price",
@@ -1034,6 +1040,88 @@ expect("South Africa standard costs $40,000 and takes 282 minutes",
   const home = T.travelReturn(ret);
   expect("the leg home costs half the fare",
     T.RETURN_SHARE === 0.5 && home.cost === 9000 && ret.player.cash === cash - 9000, String(home.cost));
+}
+
+// ---- 34. the shop shares, and every item trading between players -----------
+{
+  expect("the two fixed shops pay 75%, the Black Market 60%",
+    T.FLOOR_SHARE === 0.75 && T.BLACK_SHARE === 0.6, T.FLOOR_SHARE + "/" + T.BLACK_SHARE);
+
+  const plush = T.goodsRow(MX, "general", "jaguar_plushie");
+  const axeRow = T.goodsRow(MX, "arms", "axe");
+  expect("a General Store row pays its printed 75%",
+    T.baseSell(plush) === 7500 && T.baseSell(plush) === plush.buy * 0.75);
+  expect("an Arms Dealer row pays its printed 75%",
+    T.baseSell(axeRow) === 3150 && T.baseSell(axeRow) === axeRow.buy * 0.75);
+
+  const off = [];
+  T.DESTS.forEach((d) => ["general", "arms"].forEach((shop) =>
+    T.goodsFor(d.id, shop).forEach((r) => {
+      if (r.sell === null) return;
+      if (T.baseSell(r) !== r.sell || Math.abs(r.sell - r.buy * 0.75) > 1e-9) off.push(d.id + "/" + r.id);
+    })));
+  expect("every fixed shop row pays 75% of its price", off.length === 0, off.slice(0, 5).join(", "));
+
+  const blackRow = T.goodsRow(MX, "black", "vicodin");
+  expect("a Black Market row pays 60% of its base, not 1:1",
+    T.baseSell(blackRow) === T.baseBuy(blackRow) * 0.6,
+    T.baseSell(blackRow) + " vs " + T.baseBuy(blackRow));
+  const seller60 = fresh({ country: MX });
+  seller60.player.travelBag = [{ id: "vicodin", qty: 1 }];
+  const unit60 = T.priceNow(seller60, blackRow, "sell");
+  expect("and the sale stays below its Min, because 60% is our rule",
+    unit60 < blackRow.min, unit60 + " below " + blackRow.min);
+
+  const untradeable = [];
+  T.DESTS.forEach((d) => T.SHOP_IDS.forEach((shop) =>
+    T.goodsFor(d.id, shop).forEach((r) => { if (!T.tradeableItem(r.id)) untradeable.push(d.id + "/" + r.id); })));
+  expect("every one of the 237 destination goods trades between players",
+    untradeable.length === 0, untradeable.slice(0, 5).join(", "));
+  const cityIds = Object.keys(RC.items.ITEMS).map((k) => RC.items.ITEMS[k].id);
+  const cityBad = cityIds.filter((id) => !T.tradeableItem(id));
+  expect("and every city item does too",
+    cityIds.length > 0 && cityBad.length === 0, cityIds.length + ": " + cityBad.slice(0, 3).join(", "));
+  expect("only an id the city does not know is refused",
+    T.tradeableItem("no_such_item_here") === null);
+
+  expect("trading happens in the item market and the bazaar",
+    Object.keys(T.TRADE_PLACES).join("/") === "item_market/bazaar" &&
+    T.tradePlace("market") === "item_market" && T.tradePlace("Bazaar") === "bazaar");
+  expect("a shop is no place to trade with a player",
+    refusal(() => T.tradePlace("general_store")) ===
+    "You can trade only in the item market or the bazaar.");
+
+  const trader = fresh();
+  inv(trader, "jaguar_plushie", 3);
+  const market = T.playerTrade(trader, "item_market", "jaguar_plushie", 2, 9000);
+  expect("a destination item lists on the item market",
+    market.ok && market.place === "item_market" && market.qty === 2 &&
+    trader.listings.length === 1 && trader.listings[0].place === "item_market", JSON.stringify(market));
+  expect("and the items leave the bag", RC.items.invCount(trader, "jaguar_plushie") === 1);
+
+  const sellerB = fresh({ bazaar: true });
+  inv(sellerB, "axe", 1);
+  const baz = T.playerTrade(sellerB, "bazaar", "axe", 1, 5000);
+  expect("a weapon lists in the bazaar",
+    baz.ok && baz.placeName === "Bazaar" && sellerB.listings[0].place === "bazaar");
+  const noBazaar = fresh();
+  inv(noBazaar, "axe", 1);
+  expect("a bazaar needs to be owned",
+    refusal(() => T.playerTrade(noBazaar, "bazaar", "axe", 1, 5000)) === "You do not own a bazaar.");
+  expect("the player must hold the item",
+    refusal(() => T.playerTrade(fresh(), "item_market", "axe", 1, 5000)) ===
+    "You do not have that many.");
+  expect("nor can a stranger be listed",
+    refusal(() => T.playerTrade(fresh(), "item_market", "no_such_item_here", 1, 1)) ===
+    "No player trades that item.");
+
+  const sender = fresh({ country: MX });
+  sender.player.travelBag = [{ id: "axe", qty: 2 }];
+  const friend = { id: "friend", country: MX, cash: 0 };
+  const gift = T.sendAbroad(sender, friend, { item: "axe", qty: 1 });
+  expect("a weapon goes straight to a player in the same country",
+    gift.qty === 1 && friend.travelBag[0].id === "axe" && T.bagCount(sender) === 1,
+    JSON.stringify(gift));
 }
 
 console.log(results.join("\n"));
