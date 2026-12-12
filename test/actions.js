@@ -62,13 +62,26 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   await act("grantCash");
   expect("grantLevel raises level", p().level >= 16, "level " + p().level);
 
-  // Job loop
-  let r = await act("takeJob", { id: "grocery" });
-  expect("takeJob", !r.error, r.error);
+  // Job loop: M17, the interview hires at the first rank and the shift runs on
+  // the clock. The old work press is gone.
+  p().work = { manual: 2, intelligence: 2, endurance: 2 };
+  const answers = w.RC.jobs.questionsFor("army").map((q) => q.answer);
+  let r = await act("interview", { ladder: "army", answers: answers });
+  expect("interview", !r.error, r.error);
+  r = await act("takeJob", { ladder: "army" });
+  expect("takeJob", !r.error && !!p().job && p().job.ladder === "army", r.error || JSON.stringify(p().job));
+  const shiftBefore = p().cash;
+  p().costAcc = 0;
+  st().lastTick = Date.now();
+  p().job.lastShift = Date.now() - 25 * 60 * 60 * 1000;
+  await act("refresh");
+  expect("a day's shift pays from the clock",
+    p().cash === shiftBefore + 125 && p().job.points === 6,
+    "cash " + (p().cash - shiftBefore) + ", points " + p().job.points);
   r = await act("work");
-  expect("work pays a shift", !r.error && r.result.pay > 0, r.error || ("pay " + (r.result && r.result.pay)));
+  expect("work is no longer an action", !!r.error && /Unknown action/.test(r.error), r.error || "work answered");
   r = await act("quitJob");
-  expect("quitJob", !r.error, r.error);
+  expect("quitJob", !r.error && p().job === null, r.error);
 
   // Education: M14, the tree is the module's, so the head course is BIO1340.
   r = await act("enroll", { id: "bio1340" });
@@ -702,31 +715,27 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   expect("never the one you patched up today",
     !refilled.some((x) => x.id === "ward_a"), refilled.map((x) => x.name).join(", "));
 
-  // Daily payday: shifts bank wages and pay out once per game day.
+  // M17: the position's job points arrive once a day on the clock, not from a
+  // timer in the shim, and the second shift waits for the next day.
   await act("reset");
   await act("rename", { name: "Test Subject" });
   for (let i = 0; i < 16; i++) await act("grantLevel");
-  p().jobCooldownUntil = 0;
-  p().shiftAt = 0;
-  await act("takeJob", { id: "grocery" });
-  const payCashBefore = p().cash;
-  const owedFirst = p().wagesOwed;
-  r = await act("work");
-  const firstPay = r.result && r.result.pay;
-  expect("a shift banks its wage, not cash", !r.error && p().cash === payCashBefore && p().wagesOwed === owedFirst + firstPay, "cash " + p().cash + ", owed " + p().wagesOwed);
-  r = await act("work");
-  expect("one shift a day: the second press is refused", !!r.error && /One shift a day/.test(r.error), r.error || "no error");
-  expect("and the pool holds the one shift", p().wagesOwed === owedFirst + firstPay, "owed " + p().wagesOwed);
-  const payOwedBefore = p().wagesOwed;
-  // The city withholds a share of every payday: a tenth, plus a point for every
-  // three levels, capped at a quarter.
-  const taxRate = Math.min(0.25, 0.1 + 0.01 * Math.floor(p().level / 3));
-  const withheld = Math.round(payOwedBefore * taxRate);
-  p().payAt = Date.now() - 1000;
+  p().work = { manual: 2, intelligence: 2, endurance: 2 };
+  await act("interview", { ladder: "army", answers: w.RC.jobs.questionsFor("army").map((q) => q.answer) });
+  await act("takeJob", { ladder: "army" });
+  const pointsStart = p().job.points;
+  const payDayBefore = p().cash;
+  p().costAcc = 0;
+  st().lastTick = Date.now();
+  p().job.lastShift = Date.now() - 25 * 60 * 60 * 1000;
   await act("refresh");
-  expect("payday pays the pool, withholds the city tax and clears it",
-    p().cash === payCashBefore + payOwedBefore - withheld && p().wagesOwed === 0,
-    "cash " + p().cash + ", owed " + p().wagesOwed + ", withheld " + withheld);
+  expect("one shift adds the position's job points, not a timer's",
+    p().job.points === pointsStart + 1, pointsStart + " -> " + p().job.points);
+  p().job.lastShift = Date.now();
+  await act("refresh");
+  expect("the second shift waits for the next day",
+    p().job.points === pointsStart + 1 && p().cash === payDayBefore + 125,
+    "points " + p().job.points + ", cash " + (p().cash - payDayBefore));
 
   // County jail covers room and board: time inside neither bills rent nor
   // piles up a debt to collect the moment the player walks out.

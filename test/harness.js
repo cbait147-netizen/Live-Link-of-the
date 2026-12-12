@@ -234,9 +234,25 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   check("buying a listing moves an item", s4 && s4.player.inventory.length >= (s2 ? s2.player.inventory.length : 0));
 
   await go("Job Centre");
-  await clickText("Apply");
+  w.__rift.state.player.work = { manual: 2, intelligence: 2, endurance: 2 };
+  const applyBtn = w.document.querySelector('#rift-jobs [data-job="apply"]');
+  if (applyBtn) applyBtn.dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
+  await wait(150);
+  const applied = !!applyBtn;
+  const questions = Array.from(w.document.querySelectorAll("#rift-job-modal [data-job-answer]"));
+  check("Apply opens the three-question interview", applied && questions.length === 3,
+    questions.length + " questions");
+  if (questions.length === 3) {
+    const id = w.document.querySelector('#rift-job-modal [data-job="submit-interview"]').getAttribute("data-ladder");
+    const answers = w.RC.jobs.questionsFor(id);
+    questions.forEach((sel, i) => { sel.value = String(answers[i].answer); });
+    w.document.querySelector('#rift-job-modal [data-job="submit-interview"]')
+      .dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
+    await wait(500);
+  }
   const s5 = stateOf();
-  check("can take a job", s5 && !!s5.player.job, s5 && s5.player.job ? s5.player.job.id : "none");
+  check("the interview hires at the first rank", s5 && !!s5.player.job && s5.player.job.idx === 0,
+    s5 && s5.player.job ? s5.player.job.ladder + " #" + s5.player.job.idx : "none");
 
   // 5. The page loads every script from its head, before there is a body to
   //    watch. Booted that way the shim has to survive the wait: an observer

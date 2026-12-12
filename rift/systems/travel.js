@@ -79,6 +79,9 @@
   function land(s, now) {
     var t = s.player.travel;
     if (!t) return null;
+    /* A trip the old shim began has no landsAt. It keeps its own clock and
+       lands on the shim's tick, so this phase leaves it alone. */
+    if (t.landsAt == null) return null;
     if ((now || RC.env.now()) < t.landsAt) return null;
     s.player.country = t.to;
     s.player.travel = null;

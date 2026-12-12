@@ -10,6 +10,7 @@ const dom = new JSDOM(`<!doctype html><html><body></body></html>`, {
   url: "http://localhost:3000/", runScripts: "outside-only", pretendToBeVisual: true
 });
 const w = dom.window;
+w.Response = w.Response || Response;
 w.matchMedia = w.matchMedia || (() => ({ matches: false, addListener() {}, removeListener() {} }));
 w.scrollTo = () => {};
 
@@ -211,8 +212,44 @@ expect("the tick stamps the player as seen", idle.player.lastSeenAt === NOW + HO
 const fresh = save().newGame();
 expect("a new player is stamped seen", typeof fresh.player.lastSeenAt === "number");
 
-// ---- report ----------------------------------------------------------------
-const failed = results.filter(r => r.startsWith("FAIL"));
-console.log(results.join("\n"));
-console.log("\n" + (results.length - failed.length) + "/" + results.length + " passed");
-process.exit(failed.length ? 1 : 0);
+// ---- 7. the shim's door ----------------------------------------------------
+// The shim now owns no job verb of its own: every one of them answers through
+// RC.jobs, and the shim's tick runs RC.clock.tick instead of counting points.
+(async () => {
+  const post = (body) => w.fetch("/api/action", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify(body)
+  }).then((r) => r.json());
+
+  let ticks = 0;
+  const realClockTick = RC.clock.tick;
+  RC.clock.tick = function () { ticks++; return realClockTick.apply(this, arguments); };
+  let out = await post({ action: "rename", name: "Job Tester" });
+  expect("the shim's tick calls RC.clock.tick", ticks > 0 && !out.error, out.error || ticks + " clock ticks");
+
+  out = await post({ action: "work" });
+  expect("the shim keeps no work verb of its own", !!out.error && /Unknown action/.test(out.error), out.error);
+
+  w.__rift.state.player.work = { manual: 2, intelligence: 2, endurance: 2 };
+  out = await post({ action: "takeJob", ladder: "army" });
+  expect("takeJob through the shim is the module's, so it wants the interview",
+    !!out.error && /interview/i.test(out.error), out.error);
+
+  const qs = RC.jobs.questionsFor("army").map((q) => q.answer);
+  out = await post({ action: "interview", ladder: "army", answers: qs });
+  expect("the interview answers through the shim", !out.error, out.error);
+  out = await post({ action: "takeJob", ladder: "army" });
+  expect("and the hire lands on the module's state",
+    !out.error && w.__rift.state.player.job && w.__rift.state.player.job.ladder === "army",
+    out.error || JSON.stringify(w.__rift.state.player.job));
+  expect("a fresh hire holds five job points", !!out.result && out.result.points === 5,
+    out.result && String(out.result.points));
+  expect("the shim stamps the player as seen on its tick", typeof w.__rift.state.player.lastSeenAt === "number");
+  RC.clock.tick = realClockTick;
+
+  // ---- report ---------------------------------------------------------------
+  const failed = results.filter(r => r.startsWith("FAIL"));
+  console.log(results.join("\n"));
+  console.log("\n" + (results.length - failed.length) + "/" + results.length + " passed");
+  process.exit(failed.length ? 1 : 0);
+})();

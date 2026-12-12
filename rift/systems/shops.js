@@ -312,7 +312,9 @@
   }
 
   RC.clock.onTick(processListings);
-  RC.clock.onTick(restock);
+  /* A clock phase is handed (s, dt, now), so restock's own (s, now) is built
+     here rather than letting dt land in the now slot. */
+  RC.clock.onTick(function (s, dt, now) { restock(s, now); });
 
   RC.actions.register("buy", function (s, body) {
     return buy(s, body.shop, body.item, body.qty);

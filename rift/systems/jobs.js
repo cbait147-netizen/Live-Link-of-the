@@ -464,6 +464,32 @@
     if (!p) return s;
     if (typeof p.lastSeenAt !== "number") p.lastSeenAt = RC.env.now();
     if (!Array.isArray(p.passives)) p.passives = [];
+    /* A save from before M17 holds {id, rank} and a separate point counter.
+       The ladder and the position are renamed here; a job none of the six
+       ladders has is dropped rather than left pointing at nothing. */
+    var RENAMED = { grocery: "grocer" };
+    var old = p.job;
+    if (old && old.ladder == null) {
+      var id = RENAMED[old.id] || old.id;
+      var L = jobLadder(id);
+      if (!L) {
+        p.job = null;
+      } else {
+        var idx = Math.max(0, Math.min(L.positions.length - 1, old.rank || 0));
+        p.job = {
+          ladder: id,
+          idx: idx,
+          points: typeof old.points === "number" ? old.points : (p.jobPoints || START_POINTS),
+          hiredAt: old.hiredAt || RC.env.now(),
+          lastShift: 0
+        };
+        grantPassive(s, positionAt(L, idx));
+      }
+    }
+    delete p.jobPoints;
+    delete p.jobAcc;
+    delete p.jobCooldownUntil;
+    if (p.jobInterview && !p.jobInterview.ladder) p.jobInterview = null;
     return s;
   });
 

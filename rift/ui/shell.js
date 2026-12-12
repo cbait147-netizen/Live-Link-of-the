@@ -56,8 +56,10 @@
       chain: "السلسلة {chain}", difficulty: "الصعوبة: {level}"
     },
     jobs: {
-      title: "الشغل", work: "اشتغل وردية", pay: "الراتب {pay}",
-      points: "نقاط الشغل {points}", promote: "اترقى", next: "محتاج {points} نقطة"
+      title: "الشغل", pay: "الراتب {pay}",
+      points: "نقاط الشغل {points}", promote: "اترقى", next: "محتاج {points} نقطة",
+      interview: "قابلة الشغل", apply: "قدم", special: "السبشيال",
+      quit: "سيب الشغل", clock: "الوردية بتمشي مع اليوم، من غير زرار"
     },
     travel: {
       title: "السفر", fly: "اطير", minutes: "الرحلة {minutes} دقيقة",

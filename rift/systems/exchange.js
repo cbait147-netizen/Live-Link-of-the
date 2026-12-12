@@ -80,16 +80,19 @@
 
   /* The exchange walks itself on the clock, so a player who was away comes back
      to a market that moved while they were gone. */
+  /* The tape keeps its own key. `s.market` is the item market's row map (the
+     rows are objects), so the stock prices live in `s.tape` and the two walk
+     on the same clock without one writing a number over the other. */
   function tickStocks(s, dt, now) {
-    s.market = s.market || {};
+    s.tape = s.tape || {};
     var steps = Math.min(Math.floor((dt || 0) / STOCK_STEP_MS), STOCK_CATCHUP);
     if (steps <= 0) return 0;
     var i, st, p;
     for (i = 0; i < STOCKS.length; i++) {
       st = STOCKS[i];
-      p = s.market[st.id] || st.price;
+      p = s.tape[st.id] || st.price;
       for (var k = 0; k < steps; k++) p = priceStep(st, p);
-      s.market[st.id] = p;
+      s.tape[st.id] = p;
     }
     return steps;
   }
@@ -97,8 +100,8 @@
   function priceOf(s, id) {
     var st = stockById(id);
     if (!st) return 0;
-    s.market = s.market || {};
-    return s.market[id] || st.price;
+    s.tape = s.tape || {};
+    return s.tape[id] || st.price;
   }
 
   function holding(s, id) {
@@ -173,6 +176,21 @@
 
   RC.clock.onTick(tickStocks);
   RC.clock.onTick(payDividends);
+
+  /* A save from before the tape had its own key kept its prices as numbers in
+     `s.market`. They move across once, so nobody's book opens at a reset. */
+  RC.save.onMigrate(function (s) {
+    s.tape = s.tape || {};
+    if (!s.market) return s;
+    for (var i = 0; i < STOCKS.length; i++) {
+      var id = STOCKS[i].id;
+      if (typeof s.market[id] === "number") {
+        if (s.tape[id] == null) s.tape[id] = s.market[id];
+        delete s.market[id];
+      }
+    }
+    return s;
+  });
 
   RC.actions.register("stock", function (s, body) {
     return body.side === "sell" ? sell(s, body.stock, body.qty) : buy(s, body.stock, body.qty);

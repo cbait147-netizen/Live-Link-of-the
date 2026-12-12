@@ -723,7 +723,6 @@
   };
 
   var TRAVEL_COST = 1200, TRAVEL_CAP = 15, TRAVEL_LEVEL = 15, REHAB_COST = 8000;
-  var JOB_POINT_MAX = 20;
 
   /* ------------------------------------------------------------- mercenary
      Travel pays through the player market: you buy abroad at 68% of home
@@ -1001,10 +1000,6 @@
     var passed = Date.now() - (row.at || Date.now());
     return Math.max(0, cfg.every * MIN - (passed % (cfg.every * MIN)));
   }
-  // One shift's worth of points every 25 minutes, and a shift pays this share of
-  // the rank's listed wage. A job is steady income beside crime, not a mint.
-  var JOB_POINT_MS = 25 * MIN;
-  var JOB_PAY_SCALE = 0.6;
 
   /* ------------------------------------------------------------ the city's cut
      Money used to flow in and stay in: wages and crime paid out several times
@@ -3584,10 +3579,6 @@
 
 
 
-  // What the city withholds from a day's wages, as a share of the gross.
-  function wageTax(s) {
-    return Math.min(WAGE_TAX_MAX, WAGE_TAX_BASE + WAGE_TAX_STEP * Math.floor(s.player.level / 3));
-  }
   // Rent, food and the bills, per game day. A bigger name lives in a bigger
   // flat, so the bill follows the level rather than the wallet.
   function livingCost(s) {
@@ -4042,31 +4033,11 @@
     restockDests(s, now);
     processListings(s);
     processBank(s);
-    // M3: core/clock.js runs the rest phases and the bars.
-    RC.clock.regen(s, dt, now);
-    // M15: the house upkeep belongs to systems/property.js. The tick only hands
+    // M3: core/clock.js runs the phases and the bars, at the end of this
+    // function. M15: the house upkeep belongs to systems/property.js. The tick only hands
     // the clock over; the module decides the day, the price and the debt.
     RC.property.chargeUpkeep(s, dt, now);
     var p = s.player;
-
-    // job points
-    p.jobAcc = (p.jobAcc || 0) + dt;
-    while (p.jobAcc >= JOB_POINT_MS && p.jobPoints < JOB_POINT_MAX && p.job) {
-      p.jobAcc -= JOB_POINT_MS;
-      p.jobPoints += 1;
-    }
-    if (p.jobPoints >= JOB_POINT_MAX || !p.job) p.jobAcc = 0;
-
-    // Daily payday: wages banked by shifts are paid once a game day (24 real hours).
-    if (p.payAt && p.payAt <= now) {
-      p.payAt = 0;
-      if (p.wagesOwed > 0) {
-        var gross = p.wagesOwed, tax = Math.round(gross * wageTax(s));
-        p.cash += gross - tax;
-        logEvent(s, "money", "Payday: " + fmt(gross) + " in wages, " + fmt(tax) + " withheld for city tax.");
-      }
-      p.wagesOwed = 0;
-    }
 
     // Living costs: rent, food and the utilities the city never stops billing.
     // Charged once a game day, out of the current account first and then the
@@ -4150,6 +4121,13 @@
         logEvent(s, "info", "You landed back in Rift City. Your bag was stowed. Two points for the trip.");
       }
     }
+
+    /* M3: the clock runs its phases here, after the shim's own daily work, so
+       a module phase never finds a finish the shim's block has already
+       logged and cleared. M17: the job day is one of those phases, so the
+       shim hands the clock over instead of counting job points of its own. */
+    s.lastTick = now - dt;
+    RC.clock.tick(s, now);
 
     // The UI prices a course's progress bar from this number, so the reduction
     // the server actually applied and the one the bar draws can never differ.
@@ -4680,8 +4658,6 @@
         equipped: { weapon: "knife", armor: null },
         inventory: [{ id: "knife", qty: 1 }, { id: "sfak", qty: 1 }],
         job: null,
-        jobPoints: 5,
-        jobAcc: 0,
         work: { manual: 0, intelligence: 0, endurance: 0 },
         education: null,
         courses: [],
@@ -4824,10 +4800,6 @@
       skillsOf(s).revive = reviveTotal(kept) + (earned % 2);
       s.player.reviveScale = 2;
     }
-    // Daily payday: saves from before it have no wage pool or payday timer.
-    if (typeof s.player.wagesOwed !== "number") s.player.wagesOwed = 0;
-    if (typeof s.player.payAt !== "number") s.player.payAt = 0;
-    if (typeof s.player.shiftAt !== "number") s.player.shiftAt = 0;
     seedWard(s, 2);
     restockDests(s);
     RC.property.migrate(s);
@@ -6090,69 +6062,9 @@
       return { qty: qty, cost: total };
     },
 
-    work: function (s) {
-      var b = busy(s);
-      if (b) fail(b);
-      if (!s.player.job) fail("You do not have a job.");
-      if (s.player.jobPoints < 1) fail("No job points left. They come back over time.");
-      var shiftLeft = (s.player.shiftAt || 0) + 24 * HOUR - Date.now();
-      if (s.player.shiftAt && shiftLeft > 0) {
-        fail("One shift a day. The next one starts in " + Math.ceil(shiftLeft / HOUR) + "h.");
-      }
-      var def = null;
-      for (var i = 0; i < JOBS.length; i++) if (JOBS[i].id === s.player.job.id) def = JOBS[i];
-      if (!def) fail("Unknown job.");
-      var rank = def.ranks[s.player.job.rank] || def.ranks[0];
-      var pay = Math.round(rank.pay * JOB_PAY_SCALE * (1 + bonus(s, "work")));
-      // Wages are banked and paid out once a day, not handed over per shift.
-      s.player.shiftAt = Date.now();
-      s.player.wagesOwed = (s.player.wagesOwed || 0) + pay;
-      if (!s.player.payAt) s.player.payAt = Date.now() + 24 * HOUR;
-      s.player.jobPoints -= 1;
-      s.player.stats.work += 1;
-      missionAdd(s, "work", 1);
-      var gain = rank.gain;
-      s.player.work.manual += gain.manual * (1 + bonus(s, "work") * 0.5);
-      s.player.work.intelligence += gain.intelligence * (1 + bonus(s, "work") * 0.5);
-      s.player.work.endurance += gain.endurance * (1 + bonus(s, "work") * 0.5);
-      var totalWork = s.player.work.manual + s.player.work.intelligence + s.player.work.endurance;
-      var next = def.ranks[s.player.job.rank + 1];
-      var promoted = null;
-      if (next && totalWork >= next.promote) {
-        s.player.job.rank += 1;
-        promoted = def.ranks[s.player.job.rank].title;
-        logEvent(s, "good", "Promoted to " + promoted + " at " + def.name + ".");
-        if (def.id === "education" && s.player.job.rank >= 3) {
-          logEvent(s, "good", "The Principal's timetable stays with you: every course from now on runs 10% shorter.");
-        }
-      }
-      logEvent(s, "money", "Worked a shift at " + def.name + " for " + fmt(pay) + ". Paid out at your next payday.");
-      checkLevel(s);
-      checkAwards(s);
-      return { pay: pay, promoted: promoted };
-    },
-
-    takeJob: function (s, a) {
-      var def = null;
-      for (var i = 0; i < JOBS.length; i++) if (JOBS[i].id === a.id) def = JOBS[i];
-      if (!def) fail("Unknown job.");
-      if (s.player.level < def.req) fail("You need level " + def.req + ".");
-      if (s.player.jobCooldownUntil > Date.now()) {
-        var hours = Math.ceil((s.player.jobCooldownUntil - Date.now()) / HOUR);
-        fail("You quit a job recently. You can apply again in " + hours + "h.");
-      }
-      s.player.job = { id: def.id, rank: 0 };
-      s.player.jobPoints = Math.max(s.player.jobPoints, 5);
-      logEvent(s, "good", "Hired at " + def.name + " as " + def.ranks[0].title + ".");
-      return {};
-    },
-
-    quitJob: function (s) {
-      s.player.job = null;
-      s.player.jobCooldownUntil = Date.now() + 24 * HOUR;
-      logEvent(s, "info", "You quit your job.");
-      return {};
-    },
+    /* M17: the job verbs (interview, takeJob, quitJob, promote, jobSpecial)
+       belong to systems/jobs.js. They answer through RC.actions, so this file
+       keeps no second copy of them. */
 
     startTravel: function (s, a) {
       var b = busy(s);
@@ -7000,20 +6912,6 @@
             : "The city's free bed. " + r.tier + "."
         };
       });
-    },
-    // Issue #46: the Job Centre prints the wage the engine really pays, and the
-    // row knows when the next shift is due.
-    jobPay: function () {
-      var p = state && state.player, def = null, i;
-      if (!p || !p.job) return 0;
-      for (i = 0; i < JOBS.length; i++) if (JOBS[i].id === p.job.id) def = JOBS[i];
-      if (!def) return 0;
-      var rank = def.ranks[p.job.rank] || def.ranks[0];
-      return Math.round(rank.pay * JOB_PAY_SCALE * (1 + bonus(state, "work")));
-    },
-    shiftInMs: function () {
-      var p = state && state.player;
-      return p && p.shiftAt ? Math.max(0, p.shiftAt + 24 * HOUR - Date.now()) : 0;
     },
     // The market cards carry their own Buy button, so the pass needs the item
     // behind a card's printed name and the one call the dialog makes.
@@ -12008,34 +11906,9 @@
     box._t = setTimeout(function () { box.className = "rift-46-toast"; }, 3500);
   }
 
-  /* 1. Job Centre. The panel prints the rank's base wage; the engine pays 60%
-     of it. The figure becomes the one a shift really banks, and the shift
-     button says when the next one is due. */
-  function job() {
-    var r = api(), s = state();
-    if (!r || !s || !s.player || !s.player.job) return;
-    var pay = r.jobPay ? r.jobPay() : 0;
-    var box = document.querySelector(".job-pay strong");
-    if (box && pay > 0) {
-      var want = "$" + pay.toLocaleString("en-US");
-      if (txt(box) !== want) box.textContent = want;
-    }
-    var left = r.shiftInMs ? r.shiftInMs() : 0;
-    var buttons = document.querySelectorAll(".row-actions .btn, .row-actions button"), i, btn = null;
-    for (i = 0; i < buttons.length; i++) if (/^Work a shift$/i.test(txt(buttons[i]))) btn = buttons[i];
-    if (!btn) return;
-    if (left > 0) {
-      if (btn.getAttribute("data-rift-shift") !== "1") {
-        btn.setAttribute("data-rift-shift", "1");
-        btn.disabled = true;
-        btn.title = "One shift a day. The next one is in " + Math.ceil(left / 3600000) + "h.";
-      }
-    } else if (btn.getAttribute("data-rift-shift") === "1") {
-      btn.removeAttribute("data-rift-shift");
-      btn.disabled = false;
-      btn.removeAttribute("title");
-    }
-  }
+  /* 1. The Job Centre is no longer patched here: M17 gives the page its own
+     drawing, because the app's copy was built on the old table and its shift
+     button is gone. See the M17 block at the end of this file. */
 
   /* 2. Education. While one course runs, every other Study button is shut. */
   function study() {
@@ -12132,7 +12005,6 @@
 
   function paint() {
     styles();
-    job();
     study();
     buyButtons();
     sidebar();
@@ -12169,6 +12041,333 @@
         setTimeout(function () { queued = false; paint(); }, 50);
       }).observe(document.body, { childList: true, subtree: true });
     }
+  }
+
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
+  else boot();
+})();
+
+/* === M17: the Job Centre ===
+   systems/jobs.js owns the six ladders, the 41 positions, the interview and the
+   specials. The app's own job page was built on the old table (one rank, a
+   point timer, a Work a shift button), so it cannot print the module's figures.
+   This block draws the page from RC.jobs and talks to the same /api/action
+   door; while the Jobs page is open the app's own column is hidden, so no wage,
+   point or special has a second copy on the screen. */
+(function () {
+  "use strict";
+
+  var ID = "rift-jobs";
+  var HIDDEN = "data-rift-jobs-hidden";
+  var PASSIVE_NAMES = {
+    brain_surgeon: "Brain Surgeon (revive)",
+    principal: "Principal (10% shorter courses)",
+    federal_judge: "Federal Judge (+5% crime)"
+  };
+  var quiet = false;
+
+  function api() { return window.__rift; }
+  function state() { var r = api(); return (r && r.state) || null; }
+  function jobs() { return window.RC && window.RC.jobs; }
+  function txt(el) { return String((el && el.textContent) || "").trim(); }
+  function esc(v) {
+    return String(v == null ? "" : v).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+  function money(n) { return "$" + Math.round(n || 0).toLocaleString("en-US"); }
+
+  function onPage() {
+    var nav = document.querySelector(".sb-nav .nav-item.active, .mobile-nav .mnav-item.active");
+    return !!nav && /^(job centre|jobs)$/i.test(txt(nav));
+  }
+
+  function toast(message, bad) {
+    var box = document.getElementById("rift-46-toast");
+    if (!box) {
+      box = document.createElement("div");
+      box.id = "rift-46-toast";
+      document.body.appendChild(box);
+    }
+    box.className = "rift-46-toast is-up" + (bad ? " is-bad" : "");
+    box.textContent = message;
+    clearTimeout(box._t);
+    box._t = setTimeout(function () { box.className = "rift-46-toast"; }, 3500);
+  }
+
+  function styles() {
+    if (document.getElementById("rift-jobs-style")) return;
+    var st = document.createElement("style");
+    st.id = "rift-jobs-style";
+    st.textContent = [
+      "#rift-jobs{color:#f1e9d8;}",
+      "#rift-job-modal{color:#f1e9d8;}",
+      "#rift-job-modal .modal-head h3{color:#f1e9d8 !important;}",
+      "#rift-job-modal .btn-ghost{color:#f1e9d8;border-color:#443655;}",
+      "#rift-jobs .rift-job-q{display:grid;gap:6px;margin:0 0 12px;}",
+      "#rift-jobs .rift-job-q label{font-size:13px;color:var(--muted,#9d93a8);}",
+      "#rift-jobs select{width:100%;padding:8px;border-radius:6px;border:1px solid #443655;",
+      "  background:#1b1226;color:#f1e9d8;font-size:13px;}",
+      "#rift-jobs .row.is-current{border-color:var(--accent-2,#ffb347);}"
+    ].join("\n");
+    document.head.appendChild(st);
+  }
+
+  function send(body) {
+    return window.fetch("/api/action", {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify(body)
+    }).then(function (r) { return r.json(); });
+  }
+
+  function refresh() {
+    try { var r = api(); if (r && r.reload) r.reload(); } catch (e) {}
+    try { window.dispatchEvent(new Event("visibilitychange")); } catch (e) {}
+    paint();
+  }
+
+  /* ------------------------------------------------------------ the page */
+  function view() {
+    var s = state(), J = jobs();
+    if (!s || !J || !s.player) return '<div class="panel"><div class="panel-body muted">Reading the job centre...</div></div>';
+    var p = s.player, job = p.job, pos = job ? J.currentPosition(s) : null;
+    var html = '<section class="band"><div><span class="eyebrow">Job Centre</span>' +
+      '<h1 class="band-title">Work</h1>' +
+      '<p class="muted small">A shift is a day\u2019s work. The clock pays the wage, the stats and the job points once a day. There is no shift button and no energy cost.</p>' +
+      '</div></section>';
+
+    if (job && pos) {
+      var L = J.jobLadder(job.ladder);
+      var next = L ? J.positionAt(L, (job.idx || 0) + 1) : null;
+      var rows = '<div class="kv"><span>Job points</span><strong>' + (job.points || 0) + '</strong></div>' +
+        '<div class="kv"><span>One day\u2019s shift</span><strong>' + money(pos.pay) +
+          ' + M' + pos.gain[0] + ' / I' + pos.gain[1] + ' / E' + pos.gain[2] +
+          ' + ' + pos.points + ' point' + (pos.points === 1 ? "" : "s") + '</strong></div>' +
+        '<div class="kv"><span>Special</span><strong>' + esc(pos.specialText) + '</strong></div>' +
+        (next && next !== pos
+          ? '<div class="kv"><span>Promotion</span><strong>' + (pos.promo || 0) + ' points, then ' + esc(next.name) + '</strong></div>'
+          : '<div class="kv"><span>Promotion</span><strong>Top of the ladder</strong></div>');
+      var buttons = (next && next !== pos ? '<button class="btn" type="button" data-job="promote">Ask for a promotion</button>' : '') +
+        (pos.special && pos.special.kind !== "none" && pos.special.kind !== "passive"
+          ? '<button class="btn btn-primary" type="button" data-job="special">Special</button>' : '') +
+        '<button class="btn btn-ghost" type="button" data-job="quit">Quit</button>';
+      html += '<div class="panel"><div class="panel-body">' +
+        '<div class="row-title">' + esc(L ? L.name : job.ladder) + ' <span class="small muted">' + esc(pos.name) + '</span></div>' +
+        rows + '<div class="row-actions">' + buttons + '</div></div></div>';
+      var passives = J.passivesOf(s);
+      html += '<div class="panel"><div class="panel-body"><div class="row-title">Passive specials</div>' +
+        (passives.length
+          ? '<p class="small muted">' + passives.map(function (id) { return esc(PASSIVE_NAMES[id] || id); }).join(", ") +
+            '. They keep working after you leave the job.</p>'
+          : '<p class="small muted">None yet. The top rank of Medical, Education and Law leaves one with you.</p>') +
+        '</div></div>';
+    } else {
+      html += '<div class="panel"><div class="panel-body"><div class="row-title">No job</div>' +
+        '<p class="small muted">Pick a ladder below. Every hire starts at the first rank and needs a short interview.</p></div></div>';
+    }
+
+    html += '<div class="panel"><div class="panel-body"><div class="row-title">The six ladders</div><div class="rows">';
+    for (var i = 0; i < J.JOB_LADDERS.length; i++) {
+      var l = J.JOB_LADDERS[i], first = l.positions[0];
+      var cur = !!job && job.ladder === l.id;
+      html += '<div class="row' + (cur ? ' is-current' : '') + '"><div class="row-main">' +
+        '<div class="row-title">' + esc(l.name) + (cur ? ' <span class="small muted">current</span>' : '') + '</div>' +
+        '<div class="row-sub">Starts as ' + esc(first.name) + ' \u2014 needs M' + first.req[0] +
+          ' / I' + first.req[1] + ' / E' + first.req[2] + '</div>' +
+        '<div class="row-meta"><span>' + money(first.pay) + ' a shift</span>' +
+          '<span>' + first.points + ' job point' + (first.points === 1 ? "" : "s") + '</span>' +
+          '<span>' + l.positions.length + ' ranks</span></div>' +
+        '</div><div class="row-side">' +
+        (cur ? '<span class="small muted">Employed</span>'
+          : job ? '<span class="small muted">Quit first</span>'
+          : '<button class="btn btn-primary btn-sm" type="button" data-job="apply" data-ladder="' + esc(l.id) + '">Apply</button>') +
+        '</div></div>';
+    }
+    html += '</div></div></div>';
+    return html;
+  }
+
+  /* ------------------------------------------------------------ the dialogs */
+  function closeModal() {
+    var node = document.getElementById("rift-job-modal");
+    if (node && node.parentNode) node.parentNode.removeChild(node);
+  }
+
+  function modal(title, body) {
+    closeModal();
+    var wrap = document.createElement("div");
+    wrap.className = "modal-scrim";
+    wrap.id = "rift-job-modal";
+    wrap.innerHTML = '<div class="modal" role="dialog" aria-modal="true" aria-labelledby="rift-job-modal-title">' +
+      '<div class="modal-head"><h3 id="rift-job-modal-title">' + esc(title) + '</h3>' +
+      '<button class="modal-x" type="button" data-job="close" aria-label="Close">\u00d7</button></div>' +
+      '<div class="modal-body">' + body + '</div></div>';
+    document.body.appendChild(wrap);
+    var first = wrap.querySelector("select, button");
+    if (first && first.focus) first.focus();
+  }
+
+  function note(message) {
+    var box = document.getElementById("rift-job-note");
+    if (box) { box.textContent = message; box.className = "small is-bad"; }
+  }
+
+  function openInterview(ladderId) {
+    var J = jobs(), L = J && J.jobLadder(ladderId);
+    if (!L) return;
+    var qs = J.questionsFor(ladderId) || [];
+    var body = '<p class="muted small">Three questions. One wrong answer turns you away until tomorrow.</p>';
+    for (var i = 0; i < qs.length; i++) {
+      body += '<div class="rift-job-q"><label for="rift-job-q' + i + '">' + esc(qs[i].q) + '</label>' +
+        '<select id="rift-job-q' + i + '" data-job-answer="' + i + '"><option value="">Pick an answer</option>' +
+        qs[i].options.map(function (o, k) { return '<option value="' + k + '">' + esc(o) + '</option>'; }).join("") +
+        '</select></div>';
+    }
+    body += '<p class="small" id="rift-job-note"></p>' +
+      '<div class="row-actions"><button class="btn btn-primary" type="button" data-job="submit-interview" data-ladder="' + esc(ladderId) + '">Take the interview</button>' +
+      '<button class="btn btn-ghost" type="button" data-job="close">Cancel</button></div>';
+    modal("Interview \u2014 " + L.name, body);
+  }
+
+  function submitInterview(btn) {
+    var ladder = btn.getAttribute("data-ladder");
+    var selects = document.querySelectorAll("#rift-job-modal [data-job-answer]");
+    var answers = [], i;
+    for (i = 0; i < selects.length; i++) {
+      if (selects[i].value === "") { note("Answer all three questions."); return; }
+      answers.push(Number(selects[i].value));
+    }
+    btn.disabled = true;
+    send({ action: "interview", ladder: ladder, answers: answers }).then(function (res) {
+      if (res && res.error) { btn.disabled = false; note(res.error); return; }
+      return send({ action: "takeJob", ladder: ladder }).then(function (out) {
+        btn.disabled = false;
+        if (out && out.error) { note(out.error); return; }
+        var L = jobs().jobLadder(ladder);
+        closeModal();
+        refresh();
+        toast("Hired at " + (L ? L.name : ladder) + " as " + (out && out.result ? out.result.position : "the first rank") + ".");
+      });
+    }).catch(function () { btn.disabled = false; note("The city did not answer. Try again."); });
+  }
+
+  function openSpecial() {
+    var s = state(), J = jobs();
+    if (!s || !J) return;
+    var pos = J.currentPosition(s);
+    if (!pos || !pos.special || pos.special.kind === "none") return;
+    var sp = pos.special;
+    var passive = sp.kind === "passive";
+    var body = '<p>' + esc(pos.specialText) + '</p>' +
+      '<div class="kv"><span>Position</span><strong>' + esc(pos.name) + '</strong></div>' +
+      '<div class="kv"><span>Cost</span><strong>' + (passive ? "Passive, always on" : sp.cost + " job points") + '</strong></div>' +
+      '<p class="small muted">You have ' + ((s.player.job && s.player.job.points) || 0) + ' job points.</p>' +
+      '<p class="small" id="rift-job-note"></p>' +
+      '<div class="row-actions">' +
+      (passive ? '' : '<button class="btn btn-primary" type="button" data-job="buy-special">Spend ' + sp.cost + ' points</button>') +
+      '<button class="btn btn-ghost" type="button" data-job="close">Close</button></div>';
+    modal("Special \u2014 " + pos.name, body);
+  }
+
+  function buySpecial(btn) {
+    btn.disabled = true;
+    send({ action: "jobSpecial" }).then(function (res) {
+      btn.disabled = false;
+      if (res && res.error) { note(res.error); return; }
+      closeModal();
+      refresh();
+      toast(specialDone(res && res.result));
+    }).catch(function () { btn.disabled = false; note("The city did not answer. Try again."); });
+  }
+
+  function specialDone(out) {
+    if (!out) return "The special is paid for.";
+    if (out.money) return "The special paid " + money(out.money) + ".";
+    if (out.nerve) return "The special gave " + out.nerve + " nerve.";
+    if (out.tokens) return "The special gave " + out.tokens + " tokens.";
+    if (out.item) return "The special gave an item.";
+    if (out.weapon) return "The special gave a weapon.";
+    if (out.stat) return "The special added " + out.amount + " " + out.stat + ".";
+    return "The special is paid for.";
+  }
+
+  function run(body) {
+    send(body).then(function (res) {
+      if (res && res.error) { toast(res.error, true); return; }
+      refresh();
+    }).catch(function () { toast("The city did not answer. Try again.", true); });
+  }
+
+  /* ------------------------------------------------------------ the mount */
+  function hideApp(host) {
+    for (var i = 0; i < host.children.length; i++) {
+      var el = host.children[i];
+      if (el.id === ID) continue;
+      if (el.style.display !== "none") {
+        el.setAttribute(HIDDEN, "1");
+        el.style.display = "none";
+      }
+    }
+  }
+
+  function showApp(host) {
+    if (!host) return;
+    for (var i = 0; i < host.children.length; i++) {
+      var el = host.children[i];
+      if (el.getAttribute(HIDDEN) === "1") {
+        el.style.display = "";
+        el.removeAttribute(HIDDEN);
+      }
+    }
+  }
+
+  function paint() {
+    quiet = true;
+    var host = document.querySelector(".content");
+    var panel = document.getElementById(ID);
+    if (!onPage() || !host) {
+      if (panel && panel.parentNode) panel.parentNode.removeChild(panel);
+      showApp(host);
+      quiet = false;
+      return;
+    }
+    hideApp(host);
+    if (!panel) {
+      panel = document.createElement("div");
+      panel.id = ID;
+      panel.className = "stack";
+      host.appendChild(panel);
+    }
+    styles();
+    var html = view();
+    if (panel.innerHTML !== html) panel.innerHTML = html;
+    quiet = false;
+  }
+
+  function onClick(e) {
+    var t = e.target && e.target.closest ? e.target.closest("[data-job]") : null;
+    if (!t) return;
+    e.preventDefault();
+    var what = t.getAttribute("data-job");
+    if (what === "apply") openInterview(t.getAttribute("data-ladder"));
+    else if (what === "special") openSpecial();
+    else if (what === "promote") run({ action: "promote" });
+    else if (what === "quit") { closeModal(); run({ action: "quitJob" }); }
+    else if (what === "close") closeModal();
+    else if (what === "submit-interview") submitInterview(t);
+    else if (what === "buy-special") buySpecial(t);
+  }
+
+  function boot() {
+    document.addEventListener("click", onClick, true);
+    setInterval(paint, 900);
+    if (window.MutationObserver && document.body) {
+      new window.MutationObserver(function () {
+        if (quiet) return;
+        paint();
+      }).observe(document.body, { childList: true, subtree: true });
+    }
+    paint();
   }
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
