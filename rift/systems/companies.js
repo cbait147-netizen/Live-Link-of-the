@@ -8,6 +8,7 @@
  *        employeeEffectiveness, trainerTrains, effPart, efficiencyFor,
  *        directorStats, ranking, starsFromGross, starCap, runReport,
  *        reportFor, weeklyReview, dayTick, companyTrain, weeklyReserve,
+ *        standingsOf, recordStanding, standingOf, rankedStars, bestOfType,
  *        positionsOf, specialsOf, specialAt, hasStockTable, hasWarehouseUpgrades,
  *        sizeLadder, employeesAllowed, upgradePrice, buyUpgrade, effectGrant,
  *        grantEffect, ownedSpecials, activatePassives, specialBonus,
@@ -21,11 +22,18 @@
  * Torn numbers, with the page they came from:
  *   - Popularity is the company's weekly income as a percentage of the highest
  *     weekly income in its own type, whatever the ratings are.
- *   - The ranking is 0 to 10 stars, read from gross profit. A company can only
- *     reach a cap set by the gross revenue it has made over its lifetime, and
- *     the stars are reviewed every Sunday just after 18:00 TCT. The wiki prints
- *     that lifetime cap as widely believed, not as a confirmed rule, so it is
- *     not a fact.
+ *   - The ranking is 0 to 10 stars. The stars are reviewed every Sunday just
+ *     after 18:00 TCT against the other companies of the same type: the top
+ *     three in the week's gross profit gain a star, the bottom three lose one,
+ *     and the rest stay. A company can only reach a cap set by the gross
+ *     revenue it has made over its lifetime. The wiki prints that lifetime cap
+ *     as widely believed, not as a confirmed rule, so it is not a fact.
+ *   - Ours: a type with fewer than six companies has no standing to read, so
+ *     the review falls back to the gross steps and the lifetime cap, still one
+ *     star at most either way.
+ *   - Ours: the week's standings sit in s.world.companyStandings[type] as
+ *     {id, weekGross} rows, written by the Sunday tick before the review, and
+ *     popularity reads the best weekly income in the type from them.
  *   - One star is one job point a day, for each employee and for the director.
  *   - The director gains 5 / 10 / 20 / 35 / 50 of every working stat a day at
  *     1 / 2 / 3 / 4 / 5 or more stars.
@@ -954,6 +962,10 @@
   var STAR_MAX = 10;
   /* Ours: the gross profit a company needs in a week for each star. */
   var STAR_STEPS = [5000, 15000, 40000, 90000, 200000, 400000, 750000, 1300000, 2200000, 3500000];
+  /* Ours: a type needs this many companies before its ranking says anything. */
+  var STANDING_SIZE = 6;
+  /* Ours: the top and the bottom of the standing that move a star. */
+  var STANDING_MOVE = 3;
   /* Ours: each step of lifetime gross revenue lifts the star cap by one. */
   var CAP_STEP = 250000;
   /* Torn: the company day, and the Sunday review, turn at about 18:00 TCT. */
@@ -1428,7 +1440,90 @@
     return util.clamp(1 + Math.floor(Math.max(0, lifetimeGross || 0) / CAP_STEP), 1, STAR_MAX);
   }
 
-  /* Torn: every Sunday just after 18:00 TCT the stars move up or down. */
+  /* ------------------------------------------------------- the week's standing
+     Ours: the state holds no list of other companies, so the standings are the
+     table the ticks write into. The player's own row is written here; any
+     other row is a company of the same type that another part of the state
+     put in. Rank 1 is the highest gross profit of the week. */
+  function standingsOf(s, type) {
+    var world = s.world || (s.world = {});
+    var all = world.companyStandings || (world.companyStandings = {});
+    var rows = all[type] || (all[type] = []);
+    return rows;
+  }
+
+  function standingsSort(rows) {
+    rows.sort(function (a, b) {
+      if ((b.weekGross || 0) !== (a.weekGross || 0)) return (b.weekGross || 0) - (a.weekGross || 0);
+      return String(a.id) < String(b.id) ? -1 : String(a.id) > String(b.id) ? 1 : 0;
+    });
+    return rows;
+  }
+
+  function companyId(company) {
+    return String((company && company.id) || "player");
+  }
+
+  /* Ours: the player's row in the table of his own type, with this week's
+     gross profit. The table is sorted, so rank 1 is the best of the type. */
+  function recordStanding(s, company) {
+    if (!company || !company.type) return [];
+    var rows = standingsOf(s, company.type);
+    var id = companyId(company), row = null, i;
+    for (i = 0; i < rows.length; i++) if (String(rows[i].id) === id) { row = rows[i]; break; }
+    if (!row) { row = { id: id, weekGross: 0 }; rows.push(row); }
+    row.weekGross = Math.max(0, Math.round(company.weekGross || 0));
+    return standingsSort(rows);
+  }
+
+  function standingOf(s, company) {
+    var rows = recordStanding(s, company);
+    var id = companyId(company), i;
+    for (i = 0; i < rows.length; i++) {
+      if (String(rows[i].id) !== id) continue;
+      return { rows: rows, rank: i + 1, count: rows.length, best: rows.length ? rows[0].weekGross : 0 };
+    }
+    return { rows: rows, rank: rows.length + 1, count: rows.length, best: rows.length ? rows[0].weekGross : 0 };
+  }
+
+  /* Ours: one star at most in a review, never under 0 and never over the cap
+     or 10. */
+  function steppedStar(before, target, lifetimeGross) {
+    var n = starCount(before);
+    var top = Math.min(STAR_MAX, Math.max(n, starCap(lifetimeGross)));
+    var t = starCount(target);
+    if (t > n) return Math.min(n + 1, top);
+    if (t < n) return Math.max(n - 1, 0);
+    return n;
+  }
+
+  /* Ours: the star a company reaches from its place in the type. A type with
+     fewer than six companies falls back to the gross steps; both ways move one
+     star at most. */
+  function rankedStars(before, rank, count, weekGross, lifetimeGross) {
+    var n = starCount(before);
+    if (!count || count < STANDING_SIZE) {
+      return steppedStar(n, Math.min(starsFromGross(weekGross), starCap(lifetimeGross)), lifetimeGross);
+    }
+    if (rank <= STANDING_MOVE) {
+      var top = Math.min(STAR_MAX, Math.max(n, starCap(lifetimeGross)));
+      return Math.min(n + 1, top);
+    }
+    if (rank > count - STANDING_MOVE) return Math.max(n - 1, 0);
+    return n;
+  }
+
+  /* Torn: the best weekly income in the type, read from the standings. The
+     company's own gross is the floor, so a company that leads its type reads
+     100 per cent, not zero. */
+  function bestOfType(s, type, gross) {
+    var rows = standingsOf(s, type), best = 0, i;
+    for (i = 0; i < rows.length; i++) best = Math.max(best, rows[i].weekGross || 0);
+    return Math.max(best, Math.max(0, gross || 0));
+  }
+
+  /* Torn: every Sunday just after 18:00 TCT the stars move up or down. Ours:
+     the move is a place in the type, one star at most. */
   function weeklyReview(s, now) {
     var c = s.player && s.player.company;
     if (!c) return null;
@@ -1438,16 +1533,21 @@
     var d = new Date(now);
     if (d.getUTCDay() !== 0 || d.getUTCHours() < REPORT_HOUR) return null;
     var before = starCount(c.stars);
+    var place = standingOf(s, c);
     var target = before;
     /* A company with no staff and no takings has no form to judge, so it keeps
        its star instead of falling to nothing. */
     if ((c.employees || []).length || (c.weekGross || 0) > 0) {
-      target = Math.min(starsFromGross(c.weekGross || 0), starCap(c.gross || 0));
+      target = rankedStars(before, place.rank, place.count, c.weekGross || 0, c.gross || 0);
     }
     c.stars = target;
     c.weekGross = 0;
     c.lastStarWeek = day;
-    return { before: before, after: target, direction: target > before ? "up" : target < before ? "down" : "same" };
+    return {
+      before: before, after: target,
+      rank: place.rank, count: place.count,
+      direction: target > before ? "up" : target < before ? "down" : "same"
+    };
   }
 
   /* ------------------------------------------------------------- the report
@@ -1491,6 +1591,10 @@
     var gross = Math.round(income * (environment(c) / 100) * (1 + advertising(c) / 100));
     c.gross = (c.gross || 0) + gross;
     c.weekGross = (c.weekGross || 0) + gross;
+    /* The standings carry the week's gross for the Sunday review and the
+       popularity dial. */
+    recordStanding(s, c);
+    c.bestOfType = bestOfType(s, c.type, c.weekGross || 0);
     var extra = Math.floor(trainerTrains(c));
     c.trains = Math.min(TRAIN_CAP, (c.trains || 0) + stars + extra);
     c.points = (c.points || 0) + stars;
@@ -1664,6 +1768,14 @@
     TRAIN_PRIMARY: TRAIN_PRIMARY,
     TRAIN_SECONDARY: TRAIN_SECONDARY,
     popularity: popularity,
+    STANDING_SIZE: STANDING_SIZE,
+    STANDING_MOVE: STANDING_MOVE,
+    standingsOf: standingsOf,
+    recordStanding: recordStanding,
+    standingOf: standingOf,
+    steppedStar: steppedStar,
+    rankedStars: rankedStars,
+    bestOfType: bestOfType,
     efficiency: efficiency,
     environment: environment,
     advertising: advertising,

@@ -94,7 +94,7 @@ const sStar = fresh({ stars: 1, gross: 5e6, weekGross: 400000 });
 tick(sStar, at(17));
 expect("no review before 18:00 on a Sunday", sStar.player.company.stars === 1, String(sStar.player.company.stars));
 tick(sStar, at(18));
-expect("the Sunday 18:00 tick reviews the star up", sStar.player.company.stars === 6,
+expect("the Sunday 18:00 tick reviews the star up one step", sStar.player.company.stars === 2,
   String(sStar.player.company.stars));
 expect("the review records the week", sStar.player.company.lastStarWeek === "2026-1-4",
   sStar.player.company.lastStarWeek);
@@ -111,8 +111,83 @@ expect("a Monday tick reviews nothing", sWeekday.player.company.stars === 2,
 
 const sDown = fresh({ stars: 5, gross: 5e6, weekGross: 1000 });
 tick(sDown, at(18));
-expect("a poor week takes a star down on Sunday", sDown.player.company.stars === 0,
+expect("a poor week takes one star down on Sunday", sDown.player.company.stars === 4,
   String(sDown.player.company.stars));
+
+// ---- 2b. the weekly standing between companies of one type --------------
+/* Six rows make the type large enough for the ranking; the player's row is the
+   one with the id "player". */
+function ranked(over, others) {
+  const s = fresh(over);
+  const rows = others.map((g, i) => ({ id: "c" + (i + 1), weekGross: g }));
+  rows.push({ id: "player", weekGross: s.player.company.weekGross });
+  s.world = { companyStandings: { pub: rows } };
+  return s;
+}
+const top = ranked({ stars: 5, gross: 1e7, weekGross: 900000 }, [500000, 400000, 300000, 200000, 100000]);
+const topOut = C.weeklyReview(top, at(18));
+expect("the top three of the type gain a star", top.player.company.stars === 6 && topOut.rank === 1,
+  JSON.stringify(topOut));
+const bottom = ranked({ stars: 5, gross: 1e7, weekGross: 10000 }, [900000, 500000, 400000, 300000, 200000]);
+const bottomOut = C.weeklyReview(bottom, at(18));
+expect("the bottom three of the type lose a star", bottom.player.company.stars === 4 && bottomOut.rank === 6,
+  JSON.stringify(bottomOut));
+const mid = ranked({ stars: 5, gross: 1e7, weekGross: 250000 },
+  [900000, 500000, 400000, 300000, 200000, 150000, 100000]);
+const midOut = C.weeklyReview(mid, at(18));
+expect("the middle of the type keeps its star", mid.player.company.stars === 5 && midOut.rank === 5,
+  JSON.stringify(midOut));
+const jump = ranked({ stars: 5, gross: 1e7, weekGross: 900000 }, [1, 1, 1, 1, 1]);
+C.weeklyReview(jump, at(18));
+expect("a jump is still one star, not five", jump.player.company.stars === 6,
+  String(jump.player.company.stars));
+const topTen = ranked({ stars: 10, gross: 1e7, weekGross: 900000 }, [1, 1, 1, 1, 1]);
+C.weeklyReview(topTen, at(18));
+expect("a top place never goes over ten stars", topTen.player.company.stars === 10,
+  String(topTen.player.company.stars));
+const floor = ranked({ stars: 0, gross: 1e7, weekGross: 1 }, [900000, 1, 1, 1, 1]);
+C.weeklyReview(floor, at(18));
+expect("a bottom place never goes under zero stars", floor.player.company.stars === 0,
+  String(floor.player.company.stars));
+const capTop = ranked({ stars: 4, gross: 0, weekGross: 900000 }, [1, 1, 1, 1, 1]);
+C.weeklyReview(capTop, at(18));
+expect("a top place stops at the lifetime cap", capTop.player.company.stars === 4,
+  String(capTop.player.company.stars));
+const small = fresh({ stars: 4, gross: 1e7, weekGross: 2000000 });
+small.world = { companyStandings: { pub: [
+  { id: "c1", weekGross: 100 }, { id: "c2", weekGross: 200 },
+  { id: "c3", weekGross: 300 }, { id: "c4", weekGross: 400 },
+  { id: "player", weekGross: 2000000 }
+] } };
+const smallOut = C.weeklyReview(small, at(18));
+expect("a type with fewer than six companies falls back to the gross steps, one star at most",
+  small.player.company.stars === 5 && smallOut.count === 5, JSON.stringify(smallOut));
+
+expect("rankedStars reads a top place as one star up",
+  C.rankedStars(3, 2, 8, 900000, 1e7) === 4 && C.rankedStars(3, 4, 8, 1, 1e7) === 3 &&
+  C.rankedStars(3, 7, 8, 1, 1e7) === 2, "ranked");
+const sStand = fresh({ type: "pub", stars: 3, weekGross: 400000 });
+tick(sStand, at(18, 1));
+const rows = C.standingsOf(sStand, "pub");
+const ownRow = rows.filter((r) => r.id === "player")[0];
+expect("the 18:00 tick writes the week's gross into s.world.companyStandings",
+  Array.isArray(rows) && !!ownRow && ownRow.weekGross > 0 && typeof ownRow.id === "string",
+  JSON.stringify(rows));
+expect("the standings sit on the company type",
+  sStand.world && sStand.world.companyStandings && Array.isArray(sStand.world.companyStandings.pub), "world");
+expect("popularity reads a number, not zero",
+  sStand.player.company.report.popularity > 0 &&
+  C.bestOfType(sStand, "pub", 0) > 0,
+  String(sStand.player.company.report.popularity));
+const sLeader = fresh({ type: "pub", stars: 3 });
+sLeader.world = { companyStandings: { pub: [
+  { id: "c1", weekGross: 100000 }, { id: "c2", weekGross: 50000 }
+] } };
+const leadRep = C.runReport(sLeader, at(18, 1));
+expect("the best of the type comes from the standings and popularity is a number",
+  sLeader.player.company.bestOfType >= 100000 && leadRep.popularity > 0 &&
+  leadRep.popularity <= 100,
+  sLeader.player.company.bestOfType + " / " + leadRep.popularity);
 
 // ---- 3. the report at 18:00 and its snapshot -------------------------------
 const sRep = fresh({ stars: 2 });
@@ -524,6 +599,12 @@ expect("after 72 hours the same employee trains", freeTrain.ok === true,
 const freeSpecial = C.buySpecial(sLock, 1, NOW, "e1");
 expect("after 72 hours the same employee uses a special", freeSpecial.ok === true,
   JSON.stringify(freeSpecial));
+
+expect("the standings and the ranking are on the module",
+  typeof C.standingsOf === "function" && typeof C.recordStanding === "function" &&
+  typeof C.standingOf === "function" && typeof C.rankedStars === "function" &&
+  typeof C.bestOfType === "function" && C.STANDING_SIZE === 6 && C.STANDING_MOVE === 3,
+  "exports");
 
 const failed = results.filter((r) => r.startsWith("FAIL"));
 console.log(results.join("\n"));
