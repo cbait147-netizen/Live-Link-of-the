@@ -338,6 +338,9 @@
       total += REDUCTIONS.educationPrincipalJob;
     }
     if (s.player.wsuBlock) total += REDUCTIONS.wsuStockBlock;
+    // M17: the Principal's 10% is a passive now, kept in the player's own list
+    // so it outlives the job.
+    if (RC.jobs && RC.jobs.hasPassive(s, "principal")) total += REDUCTIONS.educationPrincipalJob;
     total += REDUCTIONS.meritPerLevel * RC.merits.levelOf(s, "eduLength");
     // Faction and course perks are deliberately not folded in here.
     return util.clamp(total, 0, 0.6);
