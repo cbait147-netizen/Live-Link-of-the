@@ -14,10 +14,14 @@
  *        grantEffect, ownedSpecials, activatePassives, specialBonus,
  *        nerveBonus, isLocked, wageCap, clampWage, setWage, dailyPoints,
  *        payPoints, spendCompanyPoints, buySpecial, companyApply, companyAccept,
- *        companyDecline, companyQuit, and the "companyReport",
- *        "companyTrain", "companyWage", "companySpecial", "companyUpgrade",
- *        "companyApply", "companyAccept", "companyDecline" and "companyQuit"
- *        actions.
+ *        companyDecline, companyQuit, STOCK, stockOf, stockItem, sellStock,
+ *        companyDeposit, companyWithdraw, companyOrderStock, companySetPrice,
+ *        companyFound, companySellToSystem, vaultOf, hackCompany, and the
+ *        "companyReport", "companyTrain", "companyWage", "companySpecial",
+ *        "companyUpgrade", "companyApply", "companyAccept", "companyDecline",
+ *        "companyQuit", "companyDeposit", "companyWithdraw",
+ *        "companyOrderStock", "companySetPrice", "companyFound" and
+ *        "companySellToSystem" actions.
  * Needs: RC.util, RC.clock, RC.actions, RC.save.
  * Exposes: RC.companies.
  *
@@ -77,13 +81,20 @@
  *           https://wiki.torn.com/wiki/Working_Stats
  *
  * Ours, not Torn's: the gross-profit thresholds for each star, the size of the
- * lifetime-revenue cap step, the exact weighting of the dials into a weekly
- * income, the wage share of gross, the business-course bonus, the addiction and
- * inactivity penalties, and the report layout. The pages print the shape of
- * each rule, not its arithmetic. Also ours, not Torn's: the week-of-wages and
- * advertising condition on companyTrain, the reading of a special's effect
- * sentence (which words become a grant and which become a stored bonus), and
- * the 72-hour lock on a new employee.
+ * lifetime-revenue cap step, the number of customers a day (five for each
+ * employee who serves, one sale each), the reading of the stock as the day's
+ * income, the advertising ceiling of 40 per cent and its 0.5 per place step,
+ * the point each of BUS2400, LAW2100 and TGP adds to that ceiling, the business-
+ * course bonus, the addiction and inactivity penalties, and the report layout.
+ * The pages print the shape of each rule, not its arithmetic. Also ours: the
+ * environment can cut the day's income to two thirds and no lower, the stock
+ * arrives at once when it is ordered, the vault moves cash with no fee, the
+ * Intricate Hack takes 1 to 3 per cent of a target's vault and pays it to the
+ * attacker, and the company sale price is three quarters of the purchase and
+ * the upgrades paid, a twentieth of the lifetime revenue, and the vault. Also
+ * ours: the week-of-wages and advertising condition on companyTrain, the
+ * reading of a special's effect sentence (which words become a grant and which
+ * become a stored bonus), and the 72-hour lock on a new employee.
  *
  * The wiki contradicts itself in three places, and the pages win over the
  * halving rule: the Detective Agency's Private Investigator has 22,500 of
@@ -157,6 +168,139 @@
     { id: 'toy_shop', name: 'Toy Shop', cost: 2000000, size: 5 },
     { id: 'zoo', name: 'Zoo', cost: 300000000, size: 6 }
   ];
+
+  /* Torn: each company page prints a Stock table of Name, Cost and RRP. A
+     cost written Cannot be ordered, N/A or ? is a service, so the row has no
+     wholesale price and cannot be ordered; the table is complete all the same.
+     A null cost below is one of those rows. */
+  var STOCK = {
+    adult_novelties: [
+      ["Blow Up Doll", 4, 29], ["Magazine", 4, 14], ["Lubricant", 6, 14], ["Condoms", 6, 10],
+      ["Whip", 7, 25], ["Handcuffs", 10, 22], ["Kama Sutra Book", 12, 42], ["Vibrator", 19, 75]
+    ],
+    amusement_park: [["Day Pass", null, 100]],
+    candle_shop: [
+      ["Tealight", 2, 4], ["Dinner Candle", 4, 10], ["Holder", 10, 80],
+      ["Pillar Candle", 12, 25], ["Scented Candle", 19, 40]
+    ],
+    car_dealership: [
+      ["Compact", 5000, 6750], ["Hatchback", 6500, 8000], ["Sedan", 9750, 12000],
+      ["Coupe", 10500, 12500], ["SUV", 12500, 15000], ["Sports Car", 29000, 35000],
+      ["Luxury Car", 82500, 99000]
+    ],
+    clothing_store: [
+      ["Sandals", 15, 45], ["Sweat Pants", 15, 50], ["Underwear", 15, 40], ["T-Shirt", 20, 65],
+      ["Shorts", 25, 80], ["Body Warmer", 33, 120], ["Jeans", 46, 150], ["Boots", 72, 200],
+      ["Polo Shirt", 86, 275], ["Chinos", 99, 300], ["Jacket", 140, 425],
+      ["Leather Shoes", 200, 600], ["Tuxedo", 697, 1250]
+    ],
+    cruise_line: [["Ticket", null, 3500]],
+    cyber_cafe: [["Per Hour", null, 25], ["Venue Hire", null, 1000], ["Computer Repair", null, 250]],
+    detective_agency: [
+      ["Private Surveillance Contract", null, 8500], ["Insurance Fraud Contract", null, 12000],
+      ["Corporate Surveillance Contract", null, 40000]
+    ],
+    farm: [
+      ["Bushel of Crops", null, 8], ["Sheep", null, 200], ["Cow", null, 900],
+      ["Gallon of Milk", null, 3], ["Chicken", null, 50], ["Box of Eggs", null, 5]
+    ],
+    firework_stand: [["Firework", null, 140]],
+    fitness_center: [["Membership Fee", null, 500]],
+    flower_shop: [
+      ["Card", 1, 8], ["Vase", 25, 120], ["Bouquet", 26, 115], ["Box of Chocolates", 28, 60],
+      ["Luxury Bouquet", 47, 650], ["Hamper", 50, 400]
+    ],
+    furniture_store: [
+      ["Dining Chair", 50, 200], ["Bedside Table", 100, 400], ["Coffee Table", 200, 600],
+      ["Entertainment Unit", 250, 800], ["Dining Table", 400, 1200], ["Display Cabinet", 450, 1400],
+      ["Bed", 450, 1450], ["Sofa", 600, 1800]
+    ],
+    game_shop: [
+      ["Handheld Game", 28, 49], ["PC Game", 46, 79], ["Controller", 55, 70],
+      ["Console Game", 58, 89], ["Handheld", 350, 490], ["Console", 545, 855]
+    ],
+    gas_station: [["Gasoline (Gallon)", 2, 5], ["Diesel (Gallon)", 3, 6]],
+    gents_strip_club: [
+      ["Admission", null, 10], ["Lap Dance", null, 30], ["Tips", null, 1], ["Special", null, 150]
+    ],
+    grocery_store: [
+      ["Fruit", 1, 4], ["Bread", 1, 3], ["Dairy", 1, 3], ["Vegetables", 2, 5],
+      ["Fish", 3, 8], ["Meat", 4, 12]
+    ],
+    gun_shop: [
+      ["Pistol", 250, 420], ["Hunting Rifle", 330, 600], ["Shotgun", 375, 650],
+      ["Submachine Gun", 510, 950], ["Assault Rifle", 745, 1300]
+    ],
+    hair_salon: [
+      ["Standard Treatment", null, 95], ["Full Treatment", null, 150], ["Luxury Treatment", null, 350]
+    ],
+    ladies_strip_club: [
+      ["Admission", null, 10], ["Lap Dance", null, 30], ["Tips", null, 1], ["Special", null, 150]
+    ],
+    law_firm: [["Per Hour", null, 1500]],
+    lingerie_store: [
+      ["Knickers", 4, 20], ["Stockings", 8, 32], ["Thong", 10, 48], ["Bra", 21, 64],
+      ["Suspenders", 30, 72], ["Corset", 40, 125]
+    ],
+    logistics_management: [
+      ["Local Logistics contract", null, 1800000], ["National Logistics contract", null, 8000000],
+      ["Global Logistics contract", null, 50000000]
+    ],
+    meat_warehouse: [["Meat", null, 15]],
+    mechanic_shop: [
+      ["Inspection", null, 200], ["Service", null, 250], ["Oil Change", null, 70],
+      ["Minor Repair", null, 300], ["Moderate Repair", null, 710], ["Major Repair", null, 1750],
+      ["Tyre", 30, 50]
+    ],
+    mining_corporation: [["Salt (ton)", null, 7500]],
+    music_store: [
+      ["Ukulele", 121, 260], ["Synthesizer", 280, 420], ["Violin", 389, 500], ["Flute", 499, 650],
+      ["Guitar", 691, 900], ["Drum Kit", 923, 1200], ["Saxophone", 1000, 1360],
+      ["Trumpet", 1311, 1680], ["Clarinet", 1692, 2200], ["Piano", 5400, 7000]
+    ],
+    nightclub: [
+      ["Entry Fee", null, 30], ["Beer", null, 15], ["Wine", null, 35], ["Cocktail", null, 45],
+      ["Shot", null, 6], ["Soft Drink", null, 7]
+    ],
+    oil_rig: [["Oil (Barrel)", null, 100]],
+    private_security_firm: [
+      ["Training Contract", null, 500000], ["Protection Contract", null, 3000000],
+      ["Engagement Contract", null, 10000000], ["Military Contract", null, 25000000]
+    ],
+    property_broker: [
+      ["Trailer Commission", null, 150], ["Apartment Commission", null, 750],
+      ["Semi-Detached Commission", null, 2250], ["Detached Commission", null, 9000],
+      ["Beach House Commission", null, 15000], ["Chalet Commission", null, 22500],
+      ["Villa Commission", null, 37500], ["Penthouse Commission", null, 60000],
+      ["Mansion Commission", null, 90000]
+    ],
+    pub: [
+      ["Beer", null, 8], ["Cider", null, 9], ["Wine", null, 25], ["Cocktail", null, 30],
+      ["Shot", null, 4], ["Soft Drink", null, 5], ["Coffee", null, 8]
+    ],
+    restaurant: [
+      ["Starter Course", null, 20], ["Main Course", null, 95], ["Dessert Course", null, 30],
+      ["Beverage", 1, 10], ["Bottle of Wine", 40, 100]
+    ],
+    software_corporation: [
+      ["Website", null, 9500], ["Application", null, 40000], ["Game", null, 67500]
+    ],
+    sweet_shop: [
+      ["Marshmallow Selection", 3, 50], ["Boiled Sweet Selection", 4, 60],
+      ["Jelly Selection", 5, 50], ["Caramel Selection", 5, 60],
+      ["Chocolate Selection", 8, 90], ["Liquorice Selection", 11, 90], ["Fudge Selection", 14, 120]
+    ],
+    television_network: [["Commercial Contract", null, 75000]],
+    theater: [["Ticket", null, 175]],
+    toy_shop: [
+      ["Jigsaw", 6, 26], ["Plushie Toy", 12, 36], ["Craft Set", 16, 49],
+      ["Action Figure", 17, 50], ["Board Game", 18, 59], ["Water Pistol", 22, 67],
+      ["Model Kit", 23, 70], ["Doll", 31, 92], ["RC Car", 40, 120],
+      ["RC Helicopter", 50, 125], ["Scooter", 90, 190], ["Bicycle", 112, 225],
+      ["Trampoline", 462, 975], ["Game Console", 545, 855], ["Playhouse", 625, 1250]
+    ],
+    zoo: [["Entry Fee", null, 75], ["Animal Feed", 1, 10], ["Souvenir", 2, 25]]
+  };
 
   var SPECIAL_POSITIONS = [
     { id: "cleaner", name: "Cleaner", effect: "Helps keep your environment up" },
@@ -922,6 +1066,15 @@
   var DAILY_POINTS_CAP = 100;
   /* Ours: a new hire cannot train or use a special for the first 72 hours. */
   var HIRE_LOCK = 72 * util.HOUR;
+  /* Ours: the environment can cut income to two thirds, a company serves five
+     customers a day for each employee, and advertising is capped at 40 per cent
+     for the leader of the type, 0.5 less for each place below it. The three
+     courses lift the cap by a point each. */
+  var ENV_FLOOR = 0.67;
+  var SERVE_PER_EMPLOYEE = 5;
+  var AD_CAP = 40;
+  var AD_STEP = 0.5;
+  var AD_COURSES = { bus2400: 1, law2100: 1, tgp: 1 };
   /* The three dials the staff can lift. */
   var DIAL_SPECIALS = { cleaner: true, manager: true, marketer: true };
 
@@ -1068,7 +1221,12 @@
     if ((c.balance || 0) < price) {
       throw new util.Fail("The company balance cannot cover " + util.money(price) + ".");
     }
+    /* Torn: the warehouse upgrades sit behind the BUS3130 course. */
+    if (kind === "store" && (s.player.courses || []).indexOf("bus3130") < 0) {
+      throw new util.Fail("The warehouse upgrades need the BUS3130 course first.");
+    }
     c.balance -= price;
+    c.upgradesPaid = (c.upgradesPaid || 0) + price;
     up[kind] = stage;
     return {
       ok: true, kind: kind, stage: stage, price: price, balance: c.balance,
@@ -1294,7 +1452,7 @@
      its points. The effect lands at once and the special stays on the player.
      Ours: in the first 72 hours nobody may use a company special, the player
      included, whether or not the call names an employee. */
-  function buySpecial(s, stars, now, employeeId) {
+  function buySpecial(s, stars, now, employeeId, targetId) {
     var c = s.player && s.player.company;
     if (!c) throw new util.Fail("You do not run a company.");
     if (now == null) now = RC.env.now();
@@ -1310,6 +1468,7 @@
       if (!emp) throw new util.Fail("That employee is not on your staff.");
       if (isLocked(emp, now)) throw new util.Fail(emp.name + " is still in the first 72 hours.");
     }
+    if (HACK_POINTS_SPECIALS[row.name]) return hackCompany(s, c, row, targetId, now);
     var paid = spendCompanyPoints(s, now, row.cost, isEnergySpecial(c.type, row.stars));
     var grant = grantEffect(s, effectGrant(row.effect));
     ownSpecial(s, c.type, row.name, now);
@@ -1486,6 +1645,166 @@
     return { ok: true, left: emp.id, name: emp.name, seats: c.employees.length };
   }
 
+  /* ------------------------------------------------------- the vault, the stock
+     Ours: the vault moves cash between the player and c.balance with no fee
+     (Torn prints no fee). Ordering stock is paid from c.balance and the
+     delivery is instant; Torn prints no delivery time. */
+  function companyDeposit(s, amount) {
+    var c = s.player && s.player.company;
+    if (!c) throw new util.Fail("You do not run a company.");
+    var n = Math.floor(amount || 0);
+    if (n < 1) throw new util.Fail("Give an amount to deposit.");
+    if ((s.player.cash || 0) < n) throw new util.Fail("You do not have " + util.money(n) + " on hand.");
+    s.player.cash -= n;
+    c.balance = (c.balance || 0) + n;
+    return { ok: true, deposited: n, cash: s.player.cash, balance: c.balance };
+  }
+
+  function companyWithdraw(s, amount) {
+    var c = s.player && s.player.company;
+    if (!c) throw new util.Fail("You do not run a company.");
+    var n = Math.floor(amount || 0);
+    if (n < 1) throw new util.Fail("Give an amount to withdraw.");
+    if ((c.balance || 0) < n) throw new util.Fail("The company vault holds only " + util.money(c.balance || 0) + ".");
+    c.balance -= n;
+    s.player.cash = (s.player.cash || 0) + n;
+    return { ok: true, withdrawn: n, cash: s.player.cash, balance: c.balance };
+  }
+
+  function stockOf(id) { return STOCK[id] || []; }
+
+  function stockItem(id, item) {
+    var rows = stockOf(id), i;
+    for (i = 0; i < rows.length; i++) if (rows[i][0] === item) return rows[i];
+    return null;
+  }
+
+  function companyOrderStock(s, item, qty) {
+    var c = s.player && s.player.company;
+    if (!c) throw new util.Fail("You do not run a company.");
+    var row = stockItem(c.type, item);
+    if (!row) throw new util.Fail("Your company does not stock " + item + ".");
+    if (row[1] == null) throw new util.Fail("That item cannot be ordered. The page prints no wholesale price.");
+    var n = Math.floor(qty || 0);
+    if (n < 1) throw new util.Fail("Give a quantity to order.");
+    var total = row[1] * n;
+    if ((c.balance || 0) < total) throw new util.Fail("The company balance cannot cover " + util.money(total) + ".");
+    c.balance -= total;
+    c.stock = c.stock || {};
+    c.stock[item] = (c.stock[item] || 0) + n;
+    return { ok: true, item: item, qty: n, paid: total, stock: c.stock[item], balance: c.balance };
+  }
+
+  function companySetPrice(s, item, price) {
+    var c = s.player && s.player.company;
+    if (!c) throw new util.Fail("You do not run a company.");
+    var row = stockItem(c.type, item);
+    if (!row) throw new util.Fail("Your company does not stock " + item + ".");
+    var p = Math.floor(price == null ? row[2] : price);
+    if (p < 0) throw new util.Fail("A price cannot be under zero.");
+    c.prices = c.prices || {};
+    c.prices[item] = p;
+    return { ok: true, item: item, price: p, rrp: row[2] };
+  }
+
+  /* Ours: one sale a customer, five customers a day for each employee who
+     serves, and the stock on the shelf is what the day can sell. A service row
+     with no wholesale price sells up to the same limit and is not deducted. */
+  function sellStock(company, staffCount) {
+    var rows = stockOf(company.type), prices = company.prices || {}, stock = company.stock || {};
+    var capacity = Math.max(0, staffCount || 0) * SERVE_PER_EMPLOYEE;
+    var units = 0, revenue = 0, sold = [], i, row, room, qty, price;
+    for (i = 0; i < rows.length && capacity > 0; i++) {
+      row = rows[i];
+      room = row[1] == null ? capacity : Math.min(capacity, Math.max(0, Math.floor(stock[row[0]] || 0)));
+      if (room <= 0) continue;
+      qty = room;
+      price = prices[row[0]] != null ? prices[row[0]] : row[2];
+      if (row[1] != null) stock[row[0]] = Math.max(0, (stock[row[0]] || 0) - qty);
+      capacity -= qty;
+      units += qty;
+      revenue += qty * Math.max(0, price);
+      sold.push({ item: row[0], qty: qty, price: price });
+    }
+    company.stock = stock;
+    return { units: units, revenue: revenue, rows: sold };
+  }
+
+  /* ------------------------------------------------------------ founding a
+     company, and selling one back. Ours: the sale price is three quarters of
+     the purchase and the upgrades paid, a twentieth of the lifetime revenue,
+     and all of the vault. */
+  function companyFound(s, type, now) {
+    if (now == null) now = RC.env.now();
+    if (s.player.company) throw new util.Fail("You already run a company. Sell it before you start another.");
+    if (levelOf(s) < LEVEL_TO_OWN) throw new util.Fail("You need level " + LEVEL_TO_OWN + " to own a company.");
+    var t = companyType(type);
+    if (!t) throw new util.Fail("That is not a company.");
+    if ((s.player.cash || 0) < t.cost) throw new util.Fail("You need " + util.money(t.cost) + " on hand.");
+    s.player.cash -= t.cost;
+    s.player.company = {
+      type: t.id, stars: 0, gross: 0, weekGross: 0, balance: 0, adSpend: 0,
+      trains: 0, points: 0, specials: {}, employees: [], stock: {}, prices: {},
+      applications: [], declined: {}, upgradesPaid: 0, foundedAt: now
+    };
+    return { ok: true, type: t.id, name: t.name, cost: t.cost, cash: s.player.cash };
+  }
+
+  function companySellToSystem(s) {
+    var c = s.player && s.player.company;
+    if (!c) throw new util.Fail("You do not run a company.");
+    var t = companyType(c.type);
+    var paid = (c.upgradesPaid || 0);
+    var amount = Math.round(
+      0.75 * ((t ? t.cost : 0) + paid) +
+      0.05 * Math.max(0, c.gross || 0) +
+      Math.max(0, c.balance || 0)
+    );
+    s.player.cash = (s.player.cash || 0) + amount;
+    s.player.company = null;
+    return { ok: true, type: t ? t.id : null, amount: amount, cash: s.player.cash };
+  }
+
+  /* ----------------------------------------------------------------- the hack
+     Ours: a company outside the player's own is a row in
+     s.world.companyVaults {id: {balance, gross, upgrades, stars, sys}}. The
+     Intricate Hack takes 1 to 3 per cent of that vault and the cash goes to the
+     attacker; a target under SYS protection fails with no point spent.
+     Corporate Espionage only reads the vault. */
+  var HACK_POINTS_SPECIALS = { "Intricate Hack": true, "Corporate Espionage": true };
+
+  function vaultOf(s, id) {
+    var map = (s.world && s.world.companyVaults) || {};
+    return map[id] || null;
+  }
+
+  function hackCompany(s, c, row, targetId, now) {
+    if (!targetId) throw new util.Fail("Pick a company to use that special on.");
+    var target = vaultOf(s, targetId);
+    if (!target) throw new util.Fail("That company is not on the market.");
+    if (String(targetId) === companyId(c)) throw new util.Fail("You cannot hack your own company.");
+    if (row.name === "Intricate Hack") {
+      if (target.sys) throw new util.Fail("That company is protected by SYS. The hack failed and no points were spent.");
+      var pct = 0.01 + RC.env.rnd() * 0.02;
+      if (pct > 0.03) pct = 0.03;
+      var paid = spendCompanyPoints(s, now, row.cost, false);
+      var amount = Math.round(Math.max(0, target.balance || 0) * pct);
+      target.balance = Math.max(0, (target.balance || 0) - amount);
+      s.player.cash = (s.player.cash || 0) + amount;
+      return {
+        ok: true, special: row.name, target: targetId, percent: Math.round(pct * 10000) / 100,
+        amount: amount, balance: target.balance, points: paid.points
+      };
+    }
+    var paid2 = spendCompanyPoints(s, now, row.cost, false);
+    return {
+      ok: true, special: row.name, target: targetId,
+      balance: Math.max(0, target.balance || 0), gross: Math.max(0, target.gross || 0),
+      upgrades: Math.max(0, target.upgrades || 0), stars: Math.max(0, target.stars || 0),
+      points: paid2.points
+    };
+  }
+
   function clampDial(v) { return util.clamp(v == null ? 0 : v, 0, 100); }
   function starCount(v) { return util.clamp(Math.floor(v || 0), 0, STAR_MAX); }
 
@@ -1542,10 +1861,17 @@
     return clampDial(base);
   }
 
-  function advertising(company) {
+  /* Ours: the spend buys a percentage, the Marketer lifts it, the courses add
+     a point each, and the place in the type sets the ceiling. */
+  function advertising(company, s) {
     var spend = company.adSpend || 0;
     var boost = company.specials && company.specials.marketer ? 1.25 : 1;
-    return clampDial(Math.sqrt(spend / 1000) * 8 * boost);
+    var done = (s && s.player && s.player.courses) || [], courses = 0, i;
+    for (i = 0; i < done.length; i++) courses += AD_COURSES[done[i]] || 0;
+    var cap = AD_CAP;
+    if (s) cap = util.clamp(AD_CAP - AD_STEP * (standingOf(s, company).rank - 1), 0, AD_CAP);
+    var raw = Math.sqrt(spend / 1000) * 8 * boost + courses;
+    return Math.round(Math.min(cap, Math.max(0, raw)) * 10) / 10;
   }
 
   /* Torn: one stat against its requirement. A match scores 45; more is worth a
@@ -1750,7 +2076,7 @@
     if (now == null) now = RC.env.now();
     var emps = c.employees || [], rows = [], i;
     var stars = starCount(c.stars);
-    var wages = 0, income = 0;
+    var wages = 0;
 
     /* The staff fill the three dials, and the passives the stars allow switch
        on, before anything reads them. */
@@ -1773,7 +2099,6 @@
       var paid = Math.min(owed, Math.max(0, c.balance || 0));
       c.balance = (c.balance || 0) - paid;
       wages += paid;
-      income += Math.round(paid * (e.effectiveness / 100) * 3);
       rows.push({
         id: e.id, name: e.name, position: e.position,
         effectiveness: e.effectiveness, gained: [gainP, gainS],
@@ -1781,7 +2106,12 @@
       });
     }
 
-    var gross = Math.round(income * (environment(c) / 100) * (1 + advertising(c) / 100));
+    /* Ours: the customers are the units sold, the takings are the units at
+       their price, and the takings land in the vault. */
+    var sales = sellStock(c, emps.length);
+    var envFactor = Math.max(ENV_FLOOR, environment(c) / 100);
+    var gross = Math.round(sales.revenue * envFactor * (1 + advertising(c, s) / 100));
+    c.balance = (c.balance || 0) + gross;
     c.gross = (c.gross || 0) + gross;
     c.weekGross = (c.weekGross || 0) + gross;
     /* The standings carry the week's gross for the Sunday review and the
@@ -1806,10 +2136,12 @@
       rows: rows,
       wages: wages,
       gross: gross,
+      customers: sales.units,
+      sold: sales.rows,
       popularity: popularity(gross, c.bestOfType || 0),
       efficiency: efficiency(emps),
       environment: environment(c),
-      advertising: advertising(c),
+      advertising: advertising(c, s),
       jobPoints: stars,
       directorStats: ds,
       trains: { saved: c.trains, made: stars + extra, extra: extra }
@@ -1889,6 +2221,9 @@
     if (!c.specials || typeof c.specials !== "object") c.specials = {};
     if (!Array.isArray(c.applications)) c.applications = [];
     if (!c.declined || typeof c.declined !== "object") c.declined = {};
+    if (!c.stock || typeof c.stock !== "object") c.stock = {};
+    if (!c.prices || typeof c.prices !== "object") c.prices = {};
+    if (typeof c.upgradesPaid !== "number") c.upgradesPaid = 0;
     if (!Array.isArray(s.player.companyApplications)) s.player.companyApplications = [];
     if (!s.player.companyDeclined || typeof s.player.companyDeclined !== "object") s.player.companyDeclined = {};
     stagesOf(c);
@@ -1910,12 +2245,18 @@
   RC.actions.register("companyReport", function (s) { return reportFor(s); });
   RC.actions.register("companyTrain", function (s, body) { return companyTrain(s, body.employeeId); });
   RC.actions.register("companyWage", function (s, body) { return setWage(s, body.employeeId, body.wage); });
-  RC.actions.register("companySpecial", function (s, body) { return buySpecial(s, body.stars, null, body.employeeId); });
+  RC.actions.register("companySpecial", function (s, body) { return buySpecial(s, body.stars, null, body.employeeId, body.targetId); });
   RC.actions.register("companyUpgrade", function (s, body) { return buyUpgrade(s, body.kind); });
   RC.actions.register("companyApply", function (s, body) { return companyApply(s, body.companyId, body.position); });
   RC.actions.register("companyAccept", function (s, body) { return companyAccept(s, body.applicantId, body.position); });
   RC.actions.register("companyDecline", function (s, body) { return companyDecline(s, body.applicantId); });
   RC.actions.register("companyQuit", function (s, body) { return companyQuit(s, body.employeeId); });
+  RC.actions.register("companyDeposit", function (s, body) { return companyDeposit(s, body.amount); });
+  RC.actions.register("companyWithdraw", function (s, body) { return companyWithdraw(s, body.amount); });
+  RC.actions.register("companyOrderStock", function (s, body) { return companyOrderStock(s, body.item, body.qty); });
+  RC.actions.register("companySetPrice", function (s, body) { return companySetPrice(s, body.item, body.price); });
+  RC.actions.register("companyFound", function (s, body) { return companyFound(s, body.type); });
+  RC.actions.register("companySellToSystem", function (s) { return companySellToSystem(s); });
 
   RC.companies = {
     COMPANY_TYPES: COMPANY_TYPES,
@@ -1961,6 +2302,22 @@
     payPoints: payPoints,
     spendCompanyPoints: spendCompanyPoints,
     buySpecial: buySpecial,
+    STOCK: STOCK,
+    stockOf: stockOf,
+    stockItem: stockItem,
+    sellStock: sellStock,
+    companyDeposit: companyDeposit,
+    companyWithdraw: companyWithdraw,
+    companyOrderStock: companyOrderStock,
+    companySetPrice: companySetPrice,
+    companyFound: companyFound,
+    companySellToSystem: companySellToSystem,
+    vaultOf: vaultOf,
+    hackCompany: hackCompany,
+    ENV_FLOOR: ENV_FLOOR,
+    SERVE_PER_EMPLOYEE: SERVE_PER_EMPLOYEE,
+    AD_CAP: AD_CAP,
+    AD_STEP: AD_STEP,
     APPLY_CAP: APPLY_CAP,
     LEVEL_TO_WORK: LEVEL_TO_WORK,
     LEVEL_TO_OWN: LEVEL_TO_OWN,

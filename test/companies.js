@@ -199,8 +199,11 @@ const rep = sRep.player.company.report;
 expect("the 18:00 tick writes the report", !!rep && rep.day === "2026-1-5", rep && rep.day);
 expect("the report pays a wage", !!rep && rep.wages === 1000 && rep.rows[0].paid === 1000,
   rep && String(rep.wages));
-expect("the wage leaves the company balance", sRep.player.company.balance === 1000000 - 1000,
+expect("the wage leaves the company balance and the day's takings land in it",
+  sRep.player.company.balance === 1000000 - 1000 + rep.gross && rep.gross > 0,
   String(sRep.player.company.balance));
+expect("the customers are the units sold", rep.customers === 5 && rep.sold.length === 1,
+  rep.customers + " / " + JSON.stringify(rep.sold));
 expect("the report hands out one job point per star", !!rep && rep.rows[0].points === 2 &&
   sRep.player.company.employees[0].points === 2, rep && String(rep.rows[0].points));
 expect("the director earns his stars' stats", sRep.player.work.manual === beforeWork + 10,
@@ -730,6 +733,140 @@ expect("an employee can quit", left.ok === true && sHire.player.company.employee
 const quitAct = refusal(() => act(sHire, { a: "companyQuit" }));
 expect("the companyQuit action is registered and refuses the director",
   !!quitAct && /director/i.test(quitAct.message), quitAct && quitAct.message);
+
+// ---- 18. the vault, the stock, the sales, founding, selling and the hack ----
+expect("every company type has its stock table",
+  C.COMPANY_TYPES.every((t) => C.stockOf(t.id).length > 0), "stock");
+expect("the Pub's beer cannot be ordered, so it has no wholesale price",
+  C.stockItem("pub", "Beer")[1] === null && C.stockItem("pub", "Beer")[2] === 8, "pub");
+expect("the Candle Shop tealight is 2 wholesale and 4 RRP",
+  C.stockItem("candle_shop", "Tealight")[1] === 2 && C.stockItem("candle_shop", "Tealight")[2] === 4, "candle");
+expect("a question mark cost is a service row too",
+  C.stockItem("private_security_firm", "Training Contract")[1] === null, "psf");
+
+const sVault = fresh({ type: "candle_shop" });
+sVault.player.cash = 100000;
+const dep = C.companyDeposit(sVault, 40000);
+expect("a deposit moves cash into the vault", dep.ok === true && sVault.player.cash === 60000 &&
+  sVault.player.company.balance === 1000000 + 40000, sVault.player.cash + " / " + sVault.player.company.balance);
+const wed = C.companyWithdraw(sVault, 25000);
+expect("a withdrawal moves the vault back to cash", wed.ok === true && sVault.player.cash === 85000 &&
+  sVault.player.company.balance === 1015000, sVault.player.cash + " / " + sVault.player.company.balance);
+expect("the vault refuses more than it holds",
+  !!refusal(() => C.companyWithdraw(sVault, 5000000)), "over");
+expect("a deposit needs the cash on hand",
+  !!refusal(() => C.companyDeposit(sVault, 500000)), "cash");
+
+const sShop = fresh({ type: "candle_shop" });
+const badOrder = refusal(() => C.companyOrderStock(sShop, "No Such Candle", 1));
+expect("an item the page does not stock cannot be ordered", !!badOrder, badOrder && badOrder.message);
+const beforeBalance = sShop.player.company.balance;
+const ord = C.companyOrderStock(sShop, "Tealight", 10);
+expect("an order pays qty times the wholesale cost",
+  ord.ok === true && ord.paid === 20 && sShop.player.company.balance === beforeBalance - 20 &&
+  sShop.player.company.stock.Tealight === 10, JSON.stringify(ord));
+const setP = C.companySetPrice(sShop, "Tealight", 6);
+expect("a price can be set above the RRP", setP.ok === true && sShop.player.company.prices.Tealight === 6, JSON.stringify(setP));
+expect("a service item cannot be ordered",
+  !!refusal(() => C.companyOrderStock(fresh({ type: "pub" }), "Beer", 1)), "service");
+
+const shopRep = C.runReport(sShop, NOW);
+expect("the report sells five units for the one employee",
+  shopRep.customers === 5 && shopRep.sold[0].qty === 5 && shopRep.sold[0].price === 6, JSON.stringify(shopRep.sold));
+expect("the sold units leave the shelf", sShop.player.company.stock.Tealight === 5,
+  String(sShop.player.company.stock.Tealight));
+expect("the takings are the units at their price, times the environment and advertising",
+  shopRep.gross === Math.round(30 * (C.environment(sShop.player.company) / 100) *
+    (1 + C.advertising(sShop.player.company, sShop) / 100)), String(shopRep.gross));
+
+const sFlat = fresh({ type: "candle_shop", employees: new Array(17).fill(0).map((_, i) => employee({ id: "e" + i, name: "E" + i })) });
+C.companyOrderStock(sFlat, "Tealight", 200);
+expect("a crowded company drops the environment under two thirds",
+  C.environment(sFlat.player.company) < 67, String(C.environment(sFlat.player.company)));
+const flatRep = C.runReport(sFlat, NOW);
+const flatRevenue = flatRep.sold.reduce((sum, r) => sum + r.qty * r.price, 0);
+expect("the environment floor keeps two thirds of the takings",
+  flatRep.gross === Math.round(flatRevenue * 0.67 * (1 + C.advertising(sFlat.player.company, sFlat) / 100)) &&
+  C.ENV_FLOOR === 0.67, flatRep.gross + " / " + flatRevenue);
+
+const sAd = fresh({ type: "candle_shop", adSpend: 1000000000, weekGross: 1000000 });
+sAd.world = { companyStandings: { candle_shop: [{ id: "r1", weekGross: 900000 }, { id: "r2", weekGross: 800000 }] } };
+expect("the leader of the type is capped at 40 per cent", C.advertising(sAd.player.company, sAd) === 40,
+  String(C.advertising(sAd.player.company, sAd)));
+sAd.player.company.weekGross = 850000;
+sAd.world.companyStandings.candle_shop.push({ id: "r3", weekGross: 700000 });
+expect("the next place is capped 0.5 lower", C.advertising(sAd.player.company, sAd) === 39.5,
+  String(C.advertising(sAd.player.company, sAd)));
+sAd.player.courses = ["bus2400", "law2100"];
+sAd.player.company.adSpend = 1000;
+expect("BUS2400 and LAW2100 lift the advertising",
+  C.advertising(sAd.player.company, sAd) === 10, String(C.advertising(sAd.player.company, sAd)));
+
+const sWh = fresh({ type: "candle_shop" });
+const noCourse = refusal(() => C.buyUpgrade(sWh, "store"));
+expect("a warehouse upgrade needs BUS3130", !!noCourse && /BUS3130/.test(noCourse.message), noCourse && noCourse.message);
+sWh.player.courses = ["bus3130"];
+const wh = C.buyUpgrade(sWh, "store");
+expect("with BUS3130 the warehouse stage is sold", wh.ok === true && sWh.player.company.upgrades.store === 1,
+  JSON.stringify(wh));
+expect("the paid upgrades add up for the sale price", sWh.player.company.upgradesPaid > 0,
+  String(sWh.player.company.upgradesPaid));
+
+const sFound = fresh({ type: "candle_shop" });
+sFound.player.company = null;
+sFound.player.level = 9;
+sFound.player.cash = 600000;
+expect("level 9 cannot found a company",
+  !!refusal(() => C.companyFound(sFound, "candle_shop")), "level");
+sFound.player.level = 10;
+sFound.player.cash = 100;
+expect("founding needs the cash", !!refusal(() => C.companyFound(sFound, "candle_shop")), "cash");
+sFound.player.cash = 600000;
+const founded = C.companyFound(sFound, "candle_shop");
+const newCo = sFound.player.company;
+expect("founding takes the cost and leaves an empty company",
+  founded.ok === true && sFound.player.cash === 100000 && newCo.balance === 0 && newCo.stars === 0 &&
+  newCo.employees.length === 0 && Object.keys(newCo.stock).length === 0, JSON.stringify(founded));
+expect("a second company is refused",
+  !!refusal(() => C.companyFound(sFound, "pub")), "twice");
+
+const sSell = fresh({ type: "candle_shop", stars: 2, gross: 1000000, balance: 50000, upgradesPaid: 100000 });
+sSell.player.cash = 1000;
+const soldCo = C.companySellToSystem(sSell);
+expect("the sale price is three quarters of the cost and upgrades, a twentieth of the revenue, and the vault",
+  soldCo.amount === Math.round(0.75 * (500000 + 100000) + 0.05 * 1000000 + 50000) &&
+  sSell.player.cash === 1000 + soldCo.amount && sSell.player.company === null,
+  JSON.stringify(soldCo));
+
+const sHack = fresh({ type: "software_corporation", stars: 5 });
+sHack.player.cash = 0;
+sHack.player.companyPoints = { software_corporation: { points: 300, energy: 0, energyDay: "2026-1-4" } };
+sHack.world = { companyVaults: {
+  rival: { balance: 1000000, gross: 4000000, upgrades: 250000, stars: 6, sys: false },
+  guarded: { balance: 5000000, sys: true }
+} };
+const hacked = C.buySpecial(sHack, 5, NOW, null, "rival");
+expect("the Intricate Hack takes 1 to 3 per cent of the target vault",
+  hacked.ok === true && hacked.amount === 20000 && sHack.player.cash === 20000 &&
+  sHack.world.companyVaults.rival.balance === 980000, JSON.stringify(hacked));
+expect("the hack costs its 250 points", C.dailyPoints(sHack, "software_corporation") === 50,
+  String(C.dailyPoints(sHack, "software_corporation")));
+sHack.player.companyPoints.software_corporation.points = 300;
+const blocked = refusal(() => C.buySpecial(sHack, 5, NOW, null, "guarded"));
+expect("an SYS-protected target fails without spending a point",
+  !!blocked && /SYS/.test(blocked.message) && C.dailyPoints(sHack, "software_corporation") === 300 &&
+  sHack.world.companyVaults.guarded.balance === 5000000, blocked && blocked.message);
+expect("a hack needs a target",
+  !!refusal(() => C.buySpecial(sHack, 5, NOW)), "target");
+expect("the player cannot hack his own company",
+  !!refusal(() => C.buySpecial(sHack, 5, NOW, null, "player")), "own");
+
+sHack.player.company.stars = 10;
+sHack.player.companyPoints.software_corporation.points = 60;
+const spy = C.buySpecial(sHack, 10, NOW, null, "rival");
+expect("Corporate Espionage returns the target's vault, revenue, upgrades and stars",
+  spy.ok === true && spy.balance === 980000 && spy.gross === 4000000 && spy.upgrades === 250000 &&
+  spy.stars === 6 && C.dailyPoints(sHack, "software_corporation") === 10, JSON.stringify(spy));
 
 const failed = results.filter((r) => r.startsWith("FAIL"));
 console.log(results.join("\n"));
