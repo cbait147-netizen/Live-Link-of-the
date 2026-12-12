@@ -606,6 +606,45 @@ expect("the standings and the ranking are on the module",
   typeof C.bestOfType === "function" && C.STANDING_SIZE === 6 && C.STANDING_MOVE === 3,
   "exports");
 
+// ---- 16. the player's own 72 hours and a new hire's points ---------------
+const sPlayerNew = fresh({ type: "pub", stars: 3, hiredAt: NOW - HOUR,
+  employees: [employee({ hiredAt: NOW - 4 * DAY, seatedAt: NOW - 4 * DAY })] });
+sPlayerNew.player.companyPoints = { pub: { points: 10, energy: 0, energyDay: "2026-1-4" } };
+const namedLocked = refusal(() => C.buySpecial(sPlayerNew, 1, NOW, "e1"));
+expect("the player's first 72 hours stop a special aimed at an old employee",
+  !!namedLocked && /72 hours/.test(namedLocked.message), namedLocked && namedLocked.message);
+
+expect("playerLocked reads the company's hire date",
+  C.playerLocked(company({ hiredAt: NOW - HOUR }), NOW) === true &&
+  C.playerLocked(company({ hiredAt: NOW - 73 * HOUR }), NOW) === false &&
+  C.playerLocked(company(), NOW) === false, "lock");
+
+const sNew = fresh({ type: "pub", stars: 3, hiredAt: NOW - HOUR,
+  employees: [employee({ hiredAt: NOW - HOUR, seatedAt: NOW - HOUR })] });
+sNew.player.companyPoints = { pub: { points: 50, energy: 0, energyDay: "2026-1-4" } };
+const noAim = refusal(() => C.buySpecial(sNew, 1, NOW));
+expect("a new hire cannot use a special that names nobody",
+  !!noAim && /72 hours/.test(noAim.message), noAim && noAim.message);
+expect("the refusal leaves the special store whole", C.dailyPoints(sNew) === 50,
+  String(C.dailyPoints(sNew)));
+
+tick(sNew, at(18, 1));
+tick(sNew, at(18, 2));
+expect("a new hire still earns his points in the first 72 hours",
+  sNew.player.company.employees[0].points === 6, String(sNew.player.company.employees[0].points));
+expect("the new hire's points add to the company store too", C.dailyPoints(sNew) === 56,
+  String(C.dailyPoints(sNew)));
+
+sNew.player.company.hiredAt = NOW - 73 * HOUR;
+sNew.player.company.employees[0].hiredAt = NOW - 73 * HOUR;
+const afterLock = C.buySpecial(sNew, 1, NOW);
+expect("after 72 hours the same hire uses an unaimed special", afterLock.ok === true,
+  JSON.stringify(afterLock));
+expect("the points made in the 72 hours are still all there",
+  sNew.player.company.employees[0].points === 6 &&
+  C.dailyPoints(sNew) === 56 - afterLock.cost,
+  sNew.player.company.employees[0].points + " / " + C.dailyPoints(sNew));
+
 const failed = results.filter((r) => r.startsWith("FAIL"));
 console.log(results.join("\n"));
 console.log("\n" + (results.length - failed.length) + "/" + results.length + " passed");

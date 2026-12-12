@@ -1265,6 +1265,23 @@
     return now - at < HIRE_LOCK;
   }
 
+  /* Ours: the player who runs the company is held to the same 72 hours. His
+     own clock starts when he takes the company, kept as c.hiredAt. A company
+     with no hire date recorded is not new, so it is not locked. */
+  function playerHiredAt(company) {
+    if (!company) return null;
+    if (company.hiredAt != null) return company.hiredAt;
+    if (company.startedAt != null) return company.startedAt;
+    return null;
+  }
+
+  function playerLocked(company, now) {
+    var at = playerHiredAt(company);
+    if (at == null) return false;
+    if (now == null) now = RC.env.now();
+    return now - at < HIRE_LOCK;
+  }
+
   function employeeNamed(company, id) {
     var emps = company.employees || [], i;
     for (i = 0; i < emps.length; i++) if (emps[i].id === id) return emps[i];
@@ -1272,7 +1289,9 @@
   }
 
   /* A special is bought once the company holds its star and the store holds
-     its points. The effect lands at once and the special stays on the player. */
+     its points. The effect lands at once and the special stays on the player.
+     Ours: in the first 72 hours nobody may use a company special, the player
+     included, whether or not the call names an employee. */
   function buySpecial(s, stars, now, employeeId) {
     var c = s.player && s.player.company;
     if (!c) throw new util.Fail("You do not run a company.");
@@ -1281,6 +1300,9 @@
     if (!row) throw new util.Fail("That company has no special at " + stars + " stars.");
     if ((c.stars || 0) < row.stars) throw new util.Fail("Your company needs " + row.stars + " stars for that.");
     if (row.passive) throw new util.Fail("That special is passive. It is always on.");
+    if (playerLocked(c, now)) {
+      throw new util.Fail("You are still in the first 72 hours of running this company, so no company special can be used yet.");
+    }
     if (employeeId != null) {
       var emp = employeeNamed(c, employeeId);
       if (!emp) throw new util.Fail("That employee is not on your staff.");
@@ -1576,6 +1598,9 @@
       e.work[e.primary] = (e.work[e.primary] || 0) + gainP;
       e.work[e.secondary] = (e.work[e.secondary] || 0) + gainS;
       e.points = (e.points || 0) + stars;
+      /* Ours: a new hire's points add up from the first day. The 72-hour lock
+         holds back training and specials, never the points, and nothing
+         resets them when the lock ends. */
       var owed = Math.max(0, e.wage || 0);
       var paid = Math.min(owed, Math.max(0, c.balance || 0));
       c.balance = (c.balance || 0) - paid;
@@ -1751,6 +1776,8 @@
     specialBonus: specialBonus,
     nerveBonus: nerveBonus,
     isLocked: isLocked,
+    playerHiredAt: playerHiredAt,
+    playerLocked: playerLocked,
     wageCap: wageCap,
     clampWage: clampWage,
     setWage: setWage,
