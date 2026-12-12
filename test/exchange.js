@@ -563,6 +563,21 @@ const DESK = ["APLX", "MCRS", "GOGL", "AMZNX", "METO", "TSLO", "NVDO", "TSMX", "
     ok("and the price follows the base", Math.abs(E.priceOf(eco, "LAG") / quiet - 2) < 0.001,
       (E.priceOf(eco, "LAG") / quiet).toFixed(6));
 
+    const small = w.RC.save.newGame();
+    small.player.cash = 1000000000000;
+    const bigBase = E.baseOf(small, "LAG");
+    small.player.cash = 0;
+    ok("a smaller economy gives a smaller base", E.baseOf(small, "LAG") < bigBase,
+      bigBase + " -> " + E.baseOf(small, "LAG"));
+
+    const holder = w.RC.save.newGame();
+    holder.stocks.ticker = true; holder.player.cash = 1000000000;
+    const money0 = E.moneyInGame(holder);
+    E.buy(holder, "LAG");
+    ok("a share position counts as money in the game",
+      Math.abs(E.moneyInGame(holder) / money0 - 1) < 0.01,
+      (E.moneyInGame(holder) / money0).toFixed(6));
+
     const mover = w.RC.save.newGame();
     mover.stocks.ticker = true; mover.player.cash = 1000000000;
     const beforeBuy = E.priceOf(mover, "LAG");
@@ -686,6 +701,17 @@ const DESK = ["APLX", "MCRS", "GOGL", "AMZNX", "METO", "TSLO", "NVDO", "TSMX", "
     E.buy(ben, "TCI"); E.heldOf(ben, "TCI").openedAt = at - 8 * D;
     ok("TCP, TGP and TCI read as 10% each",
       E.bonus(ben, "TCP") === 0.10 && E.bonus(ben, "TGP") === 0.10 && E.bonus(ben, "TCI") === 0.10);
+    const ratePlain = w.__rift.bank.rate("term", plain);
+    const rateTci = w.__rift.bank.rate("term", ben);
+    ok("TCI lifts the bank's own weekly rate by 10%, in the number",
+      ratePlain > 0 && Math.abs(rateTci / ratePlain - 1.10) < 1e-9,
+      (ratePlain * 100).toFixed(4) + "% -> " + (rateTci * 100).toFixed(4) + "%");
+    const unwired = ["IIL", "SYS", "MSG", "YAZ"];
+    ok("IIL, SYS, MSG and YAZ wait for a module and are marked so",
+      unwired.every((c) => E.UNWIRED.includes(c)) && E.UNWIRED.length === 4 &&
+      unwired.every((c) => E.BONUS_SIZE[c] > 0), E.UNWIRED.join(","));
+    ok("the old \"stock\" action still reaches the market",
+      w.RC.actions.has("stock") && w.RC.actions.has("marketBuy") && w.RC.actions.has("marketSell"));
     ok("TGP lifts the company's advertising figure",
       w.RC.companies.advertising({ adSpend: 100000 }, ben) >
       w.RC.companies.advertising({ adSpend: 100000 }, plain));

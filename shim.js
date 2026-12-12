@@ -7006,6 +7006,9 @@
       value: function (pos) { return bankPositionValue(state, pos); },
       payout: function (pos) { return bankPayout(pos, state); },
       people: function () { return bankPeople(state); },
+      /* M22: the weekly rate a plan pays, with the TCI block counted. Reads the
+         state handed to it so a test can price a save of its own. */
+      rate: function (planId, s) { var p = bankPlan(planId); return p ? bankRate(s || state, p) : 0; },
       accountDaily: BANK_ACCOUNT_DAILY,
       fightMug: FIGHT_MUG_PCT
     },

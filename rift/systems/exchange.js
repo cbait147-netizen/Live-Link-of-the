@@ -9,8 +9,8 @@
  *        addImpact, priceStep, tickPrices, blockShares,
  *        nextBlock, buyTicker, hasTicker, buy, sell, heldOf, holdings, valueOf,
  *        cron, payoutsOf, collect, bonus, bonuses, checkAwards, the ten AWARDS,
- *        and the "marketTicker", "marketBuy", "marketSell" and "marketCollect"
- *        actions.
+ *        UNWIRED, and the "marketTicker", "marketBuy", "marketSell",
+ *        "marketCollect" and "stock" actions.
  * Needs: RC.util, RC.clock, RC.actions, RC.points, RC.items, RC.property
  *        (each read at call time, guarded).
  * Exposes: RC.exchange.
@@ -69,7 +69,9 @@
  *     ECONOMY_FLOAT, the $1,000,000,000,000 the market starts against. Double
  *     the money and the base doubles; shrink it and the base shrinks. The money
  *     counted is cash on hand, the bank balance and its locked principal, the
- *     company vault and every faction vault.
+ *     company vault, every faction vault, and the market value of the shares
+ *     held in this market. A share position is priced against the base the cash
+ *     alone sets, so counting it never feeds back into its own base.
  *   - The impact of a trade: a buy adds IMPACT_PER_BLOCK of pressure for each
  *     first block's worth of shares, up to 5% a trade, and a sell takes the same
  *     away. Pressure halves every day (1,440 minutes) and never drives a price
@@ -95,9 +97,13 @@
  *     (+25% mission credits and cash), MSG (free classified ads), TCI (+10%
  *     bank interest), TCM (+10% racing skill), WSU (10% shorter courses), WLT
  *     (private jet access), TGP (company advertising boost) and TCP (company
- *     sales boost). IIL (virus time), SYS (Advanced Firewall), MSG (classified
- *     ads) and YAZ (free banner) have no system in this city yet, so they are
- *     read and not served.
+ *     sales boost, and TCI reads through the bank's own rate function).
+ *     IIL (virus time), SYS (Advanced Firewall), MSG (classified ads) and YAZ
+ *     (free banner) have no system in this city yet: they are NOT served. They
+ *     are listed in UNWIRED and wait for their own module; no page prints them
+ *     as working.
+ *   - "stock" is the old name of a market trade and is kept as an alias of
+ *     "marketBuy" and "marketSell", so an old caller reaches the same path.
  *   - Stock Analyst is fifty completed sales. Torn prints "buy and sell shares
  *     actively" and no number.
  *   - Moneybags counts every dollar ever paid for shares.
@@ -227,10 +233,10 @@
   /* ------------------------------------------------------------------ the tape */
   function amount(v) { return typeof v === "number" && isFinite(v) ? v : 0; }
 
-  /* Ours: the money the game holds. The float is the city's own money, so a
-     fresh game opens at the printed prices and a player's own purse moves the
-     base a little. */
-  function moneyInGame(s) {
+  /* Ours: the money the game holds in cash and in bank accounts, without the
+     shares. The float is the city's own money, so a fresh game opens at the
+     printed prices and a player's own purse moves the base a little. */
+  function cashInGame(s) {
     var total = ECONOMY_FLOAT, i;
     if (!s || typeof s !== "object") return total;
     var p = s.player || {};
@@ -247,6 +253,32 @@
       for (i = 0; i < s.factions.length; i++) total += amount(s.factions[i].vault);
     }
     return total;
+  }
+
+  /* Ours: the base the cash alone sets. A share position is worth something
+     too, so it is read against this base and never against its own base, which
+     would loop. */
+  function cashBaseOf(s, st) {
+    return Math.max(0.01, st.price * cashInGame(s) / ECONOMY_FLOAT);
+  }
+
+  /* Ours: what the held shares are worth, so the market value of a position
+     counts as money in the game as well as a bank balance does. */
+  function sharesInGame(s) {
+    var x = stateOf(s), total = 0;
+    for (var i = 0; i < STOCKS.length; i++) {
+      var st = STOCKS[i], h = x.held[st.id];
+      if (!h || !h.qty) continue;
+      var w = amount(x.walk[st.id]) || 1;
+      total += h.qty * cashBaseOf(s, st) * w * pressFactor(amount(x.pressure[st.id]));
+    }
+    return total;
+  }
+
+  /* Ours: the money the game holds: every purse and vault above, plus the
+     market value of the shares. */
+  function moneyInGame(s) {
+    return cashInGame(s) + sharesInGame(s);
   }
 
   /* Ours: the base is the printed price times the money in the game over the
@@ -272,7 +304,7 @@
   function walkOf(s, st) {
     var x = stateOf(s), w = x.walk[st.id];
     if (typeof w === "number" && isFinite(w) && w > 0) return w;
-    var p = x.prices[st.id], base = baseOf(s, st);
+    var p = x.prices[st.id], base = cashBaseOf(s, st);
     w = typeof p === "number" && p > 0 && base > 0 ? p / base : 1;
     x.walk[st.id] = w;
     return w;
@@ -714,9 +746,22 @@
   RC.actions.register("marketBuy", function (s, body) { return buy(s, body.stock); });
   RC.actions.register("marketSell", function (s, body) { return sell(s, body.stock, body.qty); });
   RC.actions.register("marketCollect", function (s, body) { return collect(s, body.stock); });
+  /* Ours: "stock" is the older name of a market trade, kept so a caller that
+     still posts it reaches the same path. A body with a quantity sells; a body
+     without one buys the next block. */
+  RC.actions.register("stock", function (s, body) {
+    body = body || {};
+    if (body.qty != null || body.side === "sell") return sell(s, body.stock, body.qty);
+    return buy(s, body.stock);
+  });
+
+  /* Ours: the passive codes whose system is not in this city yet. They are read
+     and not served, and they wait here until their module exists. */
+  var UNWIRED = ["IIL", "SYS", "MSG", "YAZ"];
 
   RC.exchange = {
     STOCKS: STOCKS,
+    UNWIRED: UNWIRED,
     MINUTE: MINUTE,
     TICKER_POINTS: TICKER_POINTS,
     SELL_FEE: SELL_FEE,
