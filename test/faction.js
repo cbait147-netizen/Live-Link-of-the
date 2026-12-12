@@ -785,6 +785,180 @@ const running = (id) => {
     refusal(() => F.armoryDepositPoints(s, 50)) !== null);
 }
 
+// ---- 29. the 25% loss on the real hit path ---------------------------------
+{
+  const plain = fresh({ respect: 1000 });
+  const open = hitAt(plain, NOW + 1000, { level: 100, fairFight: 3 });
+  expect("a hit on nobody's member takes nothing from the faction",
+    open.respect === 4.5 && open.lost === undefined && plain.faction.respect === 1004.5,
+    open.respect + " / " + plain.faction.respect);
+
+  const s = fresh({ respect: 1000 });
+  const out = hitAt(s, NOW + 1000, { level: 100, fairFight: 3, member: true });
+  expect("a hit on a member loses 25% of the gain",
+    out.respect === 4.5 && out.lost === 1, out.respect + " / " + out.lost);
+  expect("and the faction's respect drops with it",
+    s.faction.respect === 1003.5, String(s.faction.respect));
+  expect("the loss is reported in the hit's total", out.total === 1003.5, String(out.total));
+
+  const raid = fresh({ respect: 1000 });
+  const inRaid = hitAt(raid, NOW + 1000, { level: 100, war: true, member: true, raid: true });
+  expect("a raid takes the whole hit, not a quarter",
+    inRaid.respect === 3 && inRaid.lost === 3, inRaid.respect + " / " + inRaid.lost);
+  expect("so the faction is back where it started", raid.faction.respect === 1000,
+    String(raid.faction.respect));
+
+  const left = fresh({ respect: 2 });
+  hitAt(left, NOW + 1000, { level: 100, war: true, member: true, raid: true });
+  expect("a raid loss never takes the respect below zero", left.faction.respect === 2,
+    String(left.faction.respect));
+
+  const door = fresh({ respect: 1000 });
+  const viaAction = RC.actions.apply(door, { a: "factionHit", won: true, level: 100, war: true, member: true, raid: true });
+  expect("the factionHit action carries the member and raid flags",
+    viaAction.lost === 3 && door.faction.respect === 1000, JSON.stringify(viaAction).slice(0, 90));
+}
+
+// ---- 30. the printed challenges --------------------------------------------
+const DAYS = (n) => NOW + n * RC.util.DAY;
+{
+  const missing = [];
+  ["armory", "chaining", "capacity", "territory"].forEach((group) => {
+    F.UPGRADES[group].forEach((up) => {
+      if (up.challenge !== "N/A" && !F.CHALLENGES[up.id]) missing.push(up.id);
+    });
+  });
+  expect("every printed challenge has a check behind it", missing.length === 0, missing.join(", "));
+}
+{
+  const s = created("Home", 100000).s;
+  s.faction.respect = 5000;
+  const no = refusal(() => F.buyUpgrade(s, "chaining", "chaining_ii", NOW));
+  expect("a chain of 10 is needed before Chaining II",
+    no === "The challenge for that upgrade is not met: Achieve a chain of 10.", String(no));
+  expect("and the respect is untouched when the challenge fails",
+    s.faction.respect === 5000 && !s.faction.upgrades.chaining_ii, String(s.faction.respect));
+  s.faction.bestChain = 10;
+  const yes = F.buyUpgrade(s, "chaining", "chaining_ii", NOW);
+  expect("with a chain of 10 it goes through", yes.ok === true && s.faction.upgrades.chaining_ii === true,
+    JSON.stringify(yes).slice(0, 90));
+
+  const reached = fresh({ upgrades: { chaining_i: true }, chain: 9, chainAt: NOW });
+  hitAt(reached, NOW + 1000);
+  expect("a hit on the real path records the best chain", F.bestChain(reached) === 10,
+    String(F.bestChain(reached)));
+  expect("so the challenge still holds once the chain drops to zero",
+    reached.faction.chain === 0 && F.challengeMet(reached, "chaining_ii", NOW + 2000) === true);
+}
+{
+  const s = created("Home", 100000).s;
+  s.faction.respect = 5000;
+  const no = refusal(() => F.buyUpgrade(s, "capacity", "iii", DAYS(9)));
+  expect("Capacity III needs a faction 10 days old",
+    no === "The challenge for that upgrade is not met: Achieve a faction age of 10 days.", String(no));
+  const yes = F.buyUpgrade(s, "capacity", "iii", DAYS(10));
+  expect("on day 10 it goes through", yes.ok === true && s.faction.upgrades.iii === true);
+  expect("Capacity IV still waits for 20 days",
+    F.challengeMet(s, "iv", DAYS(10)) === false && F.challengeMet(s, "iv", DAYS(20)) === true);
+}
+{
+  const s = created("Home", 100000).s;
+  s.faction.respect = 5000;
+  s.faction.territories = [{ id: "a", since: NOW }];
+  const no = refusal(() => F.buyUpgrade(s, "territory", "territory_ii", DAYS(2)));
+  expect("one territory must be held for 3 days",
+    no === "The challenge for that upgrade is not met: Hold 1 territory for 3 days.", String(no));
+  expect("on the third day it counts", F.challengeMet(s, "territory_ii", DAYS(3)) === true);
+  const yes = F.buyUpgrade(s, "territory", "territory_ii", DAYS(3));
+  expect("and the block is bought", yes.ok === true && s.faction.blocks === 2, String(s.faction.blocks));
+  expect("two territories are still needed for III",
+    F.challengeMet(s, "territory_iii", DAYS(3)) === false);
+  s.faction.territories.push({ id: "b", since: NOW });
+  expect("and with two held three days it is met",
+    F.challengeMet(s, "territory_iii", DAYS(3)) === true);
+  const stamped = created("Home", 100000).s;
+  stamped.faction.territories = ["a", "b"];
+  expect("a territory with no stamp does not count",
+    F.heldForLong(stamped, F.TERRITORY_HOLD_MS, DAYS(30)) === 0 &&
+    F.challengeMet(stamped, "territory_ii", DAYS(30)) === false);
+}
+{
+  const s = created("Home", 100000).s;
+  s.faction.respect = 200000;
+  const no = refusal(() => F.buyUpgrade(s, "armory", "laboratory", NOW));
+  expect("the Laboratory needs 25 members",
+    no === "The challenge for that upgrade is not met: Acquire 25 faction members.", String(no));
+  for (let i = 0; i < 23; i++) crew(s, [{ id: "m" + i }]);
+  expect("24 members are still short", F.challengeMet(s, "laboratory", NOW) === false);
+  crew(s, [{ id: "last" }]);
+  const yes = F.buyUpgrade(s, "armory", "laboratory", NOW);
+  expect("with 25 members it goes through",
+    yes.ok === true && s.faction.upgrades.laboratory === true && s.faction.respect === 200000 - 105027,
+    String(s.faction.respect));
+  const plain = created("Home", 100000).s;
+  expect("a row with no challenge is free to buy",
+    F.challengeMet(plain, "territory_i", NOW) === true && F.challengeMet(plain, "nothing", NOW) === true);
+}
+
+// ---- 31. the faction inventory ---------------------------------------------
+{
+  const { s } = created("Home", 100000);
+  F.addToArmory(s, "knife", 60000);
+  F.addToArmory(s, "bat", 40000);
+  expect("the items live in s.faction.inventory",
+    s.faction.inventory.knife === 60000 && s.faction.inventory.bat === 40000,
+    JSON.stringify(s.faction.inventory));
+  expect("and the count adds every item up", F.inventoryCount(s) === 100000 &&
+    F.armoryItemCount(s) === 100000, String(F.inventoryCount(s)));
+  const over = refusal(() => F.addToArmory(s, "knife", 1));
+  expect("one over the cap is refused with the page's message",
+    over === "This action will cause the faction's inventory to be over the maximum item limit of 100,000",
+    String(over));
+  expect("and the inventory did not move", F.inventoryCount(s) === 100000 &&
+    s.faction.inventory.knife === 60000);
+  expect("armoryAdd is the same function", F.armoryAdd === F.addToArmory);
+}
+{
+  const { s } = created("Home", 100000);
+  s.faction.armory = { items: { knife: 7 }, points: 3 };
+  expect("an older save's armory items move to the inventory",
+    F.inventoryCount(s) === 7 && s.faction.inventory.knife === 7 &&
+    s.faction.armory.items === undefined, JSON.stringify(s.faction.inventory));
+  expect("and its points stay where they are", F.armoryPoints(s) === 3, String(F.armoryPoints(s)));
+  const noFaction = RC.save.newGame();
+  expect("a player with no faction cannot add an item",
+    refusal(() => F.addToArmory(noFaction, "knife", 1)) !== null);
+}
+{
+  const { s } = created("Home", 100000);
+  s.player.points = 5;
+  s.player.cash = -5;
+  const no = RC.actions.apply(s, { a: "factionArmoryPoints", points: 2 });
+  expect("the point deposit action refuses a negative balance",
+    no.ok === false && no.why === "refused" &&
+    no.message === "You cannot deposit points while your balance is negative." &&
+    s.player.points === 5 && F.armoryPoints(s) === 0, JSON.stringify(no));
+}
+
+// ---- 32. deleting with a full armory ---------------------------------------
+{
+  const { s } = created("Home", 100000);
+  s.faction.respect = 1000;
+  F.addToArmory(s, "knife", 5);
+  const no = refusal(() => F.factionDelete(s, NOW));
+  expect("a faction holding items cannot be deleted",
+    no === "Empty the faction armory first." && !!s.faction, String(no));
+  s.faction.inventory = {};
+  expect("with the armory empty it goes",
+    F.factionDelete(s, NOW).ok === true && s.faction === null);
+  const both = created("Home", 100000).s;
+  both.faction.respect = 1000;
+  both.faction.vault = 10;
+  F.addToArmory(both, "knife", 1);
+  expect("the vault is still checked first",
+    refusal(() => F.factionDelete(both, NOW)) === "Empty the vault first.");
+}
+
 // ---- 28. the header records the conflict and the gaps ---------------------
 expect("the header declares the branch gaps",
   /Gaps, declared/.test(source));

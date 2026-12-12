@@ -6,7 +6,9 @@
  *        MUG, RETALIATION, WAR, OVERSEAS, FAIR_FIGHT_MIN, FAIR_FIGHT_MAX,
  *        respectOf, addRespect, baseRespect, chainScale, groupMultiplier,
  *        hitRespect, bonusAt, chainCooldownMs, chainHit, loseRespect, maxChain,
- *        buyUpgrade, memberCap, rankOf, canRaid, factionsInGame, factionCreate,
+ *        bestChain, CHALLENGES, challengeMet, heldForLong, buyUpgrade,
+ *        inventoryOf, inventoryCount, addToArmory,
+ *        memberCap, rankOf, canRaid, factionsInGame, factionCreate,
  *        factionApply, factionAccept, factionDecline, factionWithdraw,
  *        factionLeave, factionDelete, territoryDay, transferLeadership,
  *        collapse, dayTick, territoriesHeld, and the faction actions.
@@ -99,6 +101,23 @@
  *     "This action will cause the faction's inventory to be over the maximum item limit of 100,000".
  *   - A player with a negative money balance cannot deposit points.
  *   Source: https://wiki.torn.com/wiki/Faction#Special_Branches
+ *
+ * Ours, on the respect loss, the challenges and the inventory:
+ *   - The 25% loss is taken inside chainHit. A hit whose body marks the target
+ *     as one of the faction's members (member: true) takes 25% of the respect
+ *     the hit paid off the faction, and a raid hit (raid: true) takes all of
+ *     it. The city has no attack screen, so the caller passes the flag.
+ *   - A challenge is checked from the printed text, and the value sits in
+ *     CHALLENGES. A chain of 10, 25, ... is the best chain the faction has
+ *     reached; an age of 10, 20, ... days is now minus createdAt; a territory
+ *     held 3 days counts the rows in s.faction.territories whose since stamp is
+ *     at least 3 days old, and a row without a stamp does not count; the
+ *     Laboratory needs 25 members on the roster.
+ *   - The faction's items live in s.faction.inventory, item id to quantity.
+ *     An older save that kept them in s.faction.armory.items is moved over when
+ *     the inventory is read. Points stay in s.faction.armory.points.
+ *   - A faction that still holds items cannot be deleted, the same as one that
+ *     still holds money in its vault.
  *
  * Ours, on the special branches:
  *   - A branch is set whole, at the maximum of every row in its tree, because
@@ -321,6 +340,51 @@
   /* Torn: a faction inventory holds 100,000 items. */
   var ARMORY_ITEM_CAP = 100000;
 
+  /* Torn: a territory must be held 3 days before it counts as a challenge. */
+  var TERRITORY_HOLD_MS = 3 * util.DAY;
+
+  /* Ours: the challenge each ladder row prints, read as data. The printed text
+     stays on the row and is the message a refusal quotes. */
+  var CHALLENGES = {
+    chaining_ii: { kind: "chain", value: 10 },
+    chaining_iii: { kind: "chain", value: 25 },
+    chaining_iv: { kind: "chain", value: 50 },
+    chaining_v: { kind: "chain", value: 100 },
+    chaining_vi: { kind: "chain", value: 250 },
+    chaining_vii: { kind: "chain", value: 500 },
+    chaining_viii: { kind: "chain", value: 1000 },
+    chaining_ix: { kind: "chain", value: 2500 },
+    chaining_x: { kind: "chain", value: 5000 },
+    chaining_xi: { kind: "chain", value: 10000 },
+    chaining_xii: { kind: "chain", value: 25000 },
+    chaining_xiii: { kind: "chain", value: 50000 },
+    iii: { kind: "age", value: 10 },
+    iv: { kind: "age", value: 20 },
+    v: { kind: "age", value: 30 },
+    vi: { kind: "age", value: 40 },
+    vii: { kind: "age", value: 50 },
+    viii: { kind: "age", value: 75 },
+    ix: { kind: "age", value: 100 },
+    x: { kind: "age", value: 150 },
+    territory_ii: { kind: "territory", value: 1 },
+    territory_iii: { kind: "territory", value: 2 },
+    territory_iv: { kind: "territory", value: 3 },
+    territory_v: { kind: "territory", value: 4 },
+    territory_vi: { kind: "territory", value: 5 },
+    territory_vii: { kind: "territory", value: 6 },
+    territory_viii: { kind: "territory", value: 7 },
+    territory_ix: { kind: "territory", value: 8 },
+    territory_x: { kind: "territory", value: 9 },
+    territory_xi: { kind: "territory", value: 10 },
+    territory_xii: { kind: "territory", value: 11 },
+    territory_xiii: { kind: "territory", value: 12 },
+    territory_xiv: { kind: "territory", value: 13 },
+    territory_xv: { kind: "territory", value: 14 },
+    territory_xvi: { kind: "territory", value: 15 },
+    territory_xvii: { kind: "territory", value: 16 },
+    laboratory: { kind: "members", value: 25 }
+  };
+
   function round2(n) { return Math.round(n * 100) / 100; }
 
   /* 100000 prints as 100,000 in the page's own message. */
@@ -386,9 +450,10 @@
   }
 
   /* Torn: a faction loses 25% of the respect an attacker gained. Ours: the
-     loss is rounded down to a whole point. */
-  function loseRespect(s, gained) {
-    var loss = Math.floor((gained || 0) * 0.25);
+     loss is rounded down to a whole point, and a raid takes the whole hit. */
+  function loseRespect(s, gained, opts) {
+    var rate = (opts && opts.raid) ? 1 : 0.25;
+    var loss = Math.floor((gained || 0) * rate);
     addRespect(s, -loss);
     return loss;
   }
@@ -397,6 +462,16 @@
      allows. A hit after the window breaks the chain into its cooldown. */
   function chainHit(s, hit, now) {
     var body = (hit && typeof hit === "object") ? hit : { won: hit !== false };
+
+    /* Ours: a hit that lands on one of the faction's own members takes 25% of
+       what it paid off the faction, or all of it during a raid. */
+    function answer(out) {
+      if (body.member && out.respect > 0) {
+        out.lost = loseRespect(s, out.respect, { raid: body.raid });
+        out.total = respectOf(s);
+      }
+      return out;
+    }
     s.faction = s.faction || { respect: 0, chain: 0, chainAt: 0, cooldownUntil: 0, upgrades: {}, blocks: 0 };
     var f = s.faction;
     f.chain = f.chain || 0;
@@ -414,16 +489,16 @@
        and the cooldown alone. */
     if (stamp < f.cooldownUntil) {
       if (!body.won) {
-        return { ok: true, chain: 0, respect: 0, cooling: true, cooldownUntil: f.cooldownUntil, total: respectOf(s) };
+        return answer({ ok: true, chain: 0, respect: 0, cooling: true, cooldownUntil: f.cooldownUntil, total: respectOf(s) });
       }
       var single = hitRespect(body);
       addRespect(s, single.respect);
-      return { ok: true, chain: 0, respect: single.respect, cooling: true,
-        cooldownUntil: f.cooldownUntil, total: respectOf(s), detail: single };
+      return answer({ ok: true, chain: 0, respect: single.respect, cooling: true,
+        cooldownUntil: f.cooldownUntil, total: respectOf(s), detail: single });
     }
 
     if (!body.won) {
-      return { ok: true, chain: f.chain, respect: 0, cooling: false, cooldownUntil: 0, total: respectOf(s) };
+      return answer({ ok: true, chain: f.chain, respect: 0, cooling: false, cooldownUntil: 0, total: respectOf(s) });
     }
 
     var cap = maxChain(s);
@@ -431,6 +506,7 @@
     var grew = next > f.chain;
     f.chain = next;
     f.chainAt = stamp;
+    f.bestChain = Math.max(f.bestChain || 0, next);
 
     /* Ours: the hit that reaches the cap completes the chain. It pays first,
        then the chain drops to zero and cools like a break. */
@@ -451,19 +527,19 @@
     if (completes) {
       f.cooldownUntil = stamp + chainCooldownMs(next);
       f.chain = 0;
-      return { ok: true, chain: 0, respect: bonus ? bonus.respect : detail.respect,
+      return answer({ ok: true, chain: 0, respect: bonus ? bonus.respect : detail.respect,
         bonus: bonus ? bonus.hit : undefined, completed: true, cooling: true,
         cooldownMs: chainCooldownMs(next), cooldownUntil: f.cooldownUntil,
-        total: respectOf(s), detail: detail };
+        total: respectOf(s), detail: detail });
     }
 
     if (bonus) {
-      return { ok: true, chain: next, respect: bonus.respect, bonus: bonus.hit,
-        cooling: false, cooldownUntil: 0, total: respectOf(s) };
+      return answer({ ok: true, chain: next, respect: bonus.respect, bonus: bonus.hit,
+        cooling: false, cooldownUntil: 0, total: respectOf(s) });
     }
 
-    return { ok: true, chain: next, respect: detail.respect, cooling: false,
-      cooldownUntil: 0, total: respectOf(s), detail: detail };
+    return answer({ ok: true, chain: next, respect: detail.respect, cooling: false,
+      cooldownUntil: 0, total: respectOf(s), detail: detail });
   }
 
   function maxChain(s) {
@@ -475,7 +551,42 @@
     return best;
   }
 
-  function buyUpgrade(s, group, id) {
+  /* Ours: the best chain the faction has reached, kept on the save so the
+     chaining challenge still holds after the chain drops to zero. */
+  function bestChain(s) {
+    var f = s.faction || {};
+    return Math.max(f.bestChain || 0, f.chain || 0);
+  }
+
+  /* Ours: a territory row counts once its since stamp is old enough. A row
+     without one does not count. */
+  function heldForLong(s, ms, now) {
+    var rows = (s.faction && s.faction.territories) || [], n = 0, i, row, since;
+    if (!Array.isArray(rows)) return 0;
+    if (now == null) now = RC.env.now();
+    for (i = 0; i < rows.length; i++) {
+      row = rows[i];
+      if (!row || typeof row !== "object") continue;
+      since = row.since != null ? row.since : row.at;
+      if (since == null) continue;
+      if (now - since >= ms) n += 1;
+    }
+    return n;
+  }
+
+  function challengeMet(s, id, now) {
+    var c = CHALLENGES[id];
+    if (!c) return true;
+    var f = s.faction || {};
+    if (now == null) now = RC.env.now();
+    if (c.kind === "chain") return bestChain(s) >= c.value;
+    if (c.kind === "age") return now - (f.createdAt || now) >= c.value * util.DAY;
+    if (c.kind === "territory") return heldForLong(s, TERRITORY_HOLD_MS, now) >= c.value;
+    if (c.kind === "members") return (f.members || []).length >= c.value;
+    return true;
+  }
+
+  function buyUpgrade(s, group, id, now) {
     var list = UPGRADES[group];
     if (!list) throw new util.Fail("There is no such upgrade group.");
     var up = null, i;
@@ -484,6 +595,9 @@
     s.faction = s.faction || { respect: 0, upgrades: {}, blocks: 0 };
     s.faction.upgrades = s.faction.upgrades || {};
     if (s.faction.upgrades[id]) throw new util.Fail("You already have that one.");
+    if (!challengeMet(s, id, now)) {
+      throw new util.Fail("The challenge for that upgrade is not met: " + up.challenge + ".");
+    }
     if (respectOf(s) < up.respect) throw new util.Fail("You need " + up.respect + " respect for that.");
     s.faction.respect -= up.respect;
     s.faction.upgrades[id] = true;
@@ -739,6 +853,7 @@
       throw new util.Fail("A faction over 100,000 respect cannot be deleted.");
     }
     if ((f.vault || 0) > 0) throw new util.Fail("Empty the vault first.");
+    if (inventoryCount(s) > 0) throw new util.Fail("Empty the faction armory first.");
     var list = factionsInGame(s), i;
     for (i = 0; i < list.length; i++) if (list[i].id === f.id) list.splice(i, 1);
     var id = f.id;
@@ -930,37 +1045,54 @@
   function branchNerve(s) { return branchBonus(s, "nerve"); }
 
   /* ------------------------------------------------------------ faction armory
-     s.faction.armory holds {items: {itemId: qty}, points: 0}. */
+     s.faction.inventory is item id to quantity, and s.faction.armory holds the
+     deposited points. */
 
   function armoryOf(s) {
     var f = s.faction;
     f.armory = (f.armory && typeof f.armory === "object") ? f.armory : {};
-    f.armory.items = (f.armory.items && typeof f.armory.items === "object") ? f.armory.items : {};
     f.armory.points = f.armory.points || 0;
     return f.armory;
   }
 
-  function armoryItemCount(s) {
-    var items = (s.faction && s.faction.armory && s.faction.armory.items) || {}, n = 0, k;
-    for (k in items) if (Object.prototype.hasOwnProperty.call(items, k)) n += Math.max(0, items[k] || 0);
+  /* Ours: an older save kept the items in armory.items. They move over once. */
+  function inventoryOf(s) {
+    var f = s.faction || (s.faction = {}), k;
+    if (!f.inventory || typeof f.inventory !== "object") {
+      f.inventory = {};
+      var old = (f.armory && f.armory.items) || {};
+      for (k in old) if (Object.prototype.hasOwnProperty.call(old, k)) f.inventory[k] = old[k];
+    }
+    if (f.armory && f.armory.items) delete f.armory.items;
+    return f.inventory;
+  }
+
+  function inventoryCount(s) {
+    var map = inventoryOf(s), n = 0, k;
+    for (k in map) if (Object.prototype.hasOwnProperty.call(map, k)) n += Math.max(0, map[k] || 0);
     return n;
   }
 
+  /* The old name for the item count, kept for the pages that read it. */
+  function armoryItemCount(s) { return inventoryCount(s); }
+
   /* Torn: an item that takes the inventory over 100,000 is refused with the
      page's own message. */
-  function armoryAdd(s, itemId, qty) {
+  function addToArmory(s, itemId, qty) {
     if (!hasFaction(s)) throw new util.Fail("You are not in a faction.");
     var n = Math.round(qty == null ? 1 : qty);
     if (!(n > 0)) throw new util.Fail("Add at least one item.");
     var id = String(itemId == null ? "" : itemId).trim();
     if (!id) throw new util.Fail("Name the item.");
-    if (armoryItemCount(s) + n > ARMORY_ITEM_CAP) {
+    if (inventoryCount(s) + n > ARMORY_ITEM_CAP) {
       throw new util.Fail("This action will cause the faction's inventory to be over the maximum item limit of " + thousands(ARMORY_ITEM_CAP));
     }
-    var a = armoryOf(s);
-    a.items[id] = (a.items[id] || 0) + n;
-    return { ok: true, item: id, qty: a.items[id], total: armoryItemCount(s), cap: ARMORY_ITEM_CAP };
+    var map = inventoryOf(s);
+    map[id] = (map[id] || 0) + n;
+    return { ok: true, item: id, qty: map[id], total: inventoryCount(s), cap: ARMORY_ITEM_CAP };
   }
+
+  var armoryAdd = addToArmory;
 
   /* Torn: a player with a negative money balance cannot deposit points. */
   function armoryDepositPoints(s, qty) {
@@ -1010,7 +1142,7 @@
   RC.actions.register("factionDelete", function (s) { return factionDelete(s); });
   RC.actions.register("factionBranch", function (s, body) { return branchSet(s, body.branch, body.slot); });
   RC.actions.register("factionBranchUnset", function (s, body) { return branchUnset(s, body.branch); });
-  RC.actions.register("factionArmoryAdd", function (s, body) { return armoryAdd(s, body.item, body.qty); });
+  RC.actions.register("factionArmoryAdd", function (s, body) { return addToArmory(s, body.item, body.qty); });
   RC.actions.register("factionArmoryPoints", function (s, body) { return armoryDepositPoints(s, body.points); });
 
   RC.faction = {
@@ -1021,6 +1153,14 @@
     BRANCH_LOCK_MS: BRANCH_LOCK_MS,
     BRANCH_SLOT_UNLOCK: BRANCH_SLOT_UNLOCK,
     ARMORY_ITEM_CAP: ARMORY_ITEM_CAP,
+    TERRITORY_HOLD_MS: TERRITORY_HOLD_MS,
+    CHALLENGES: CHALLENGES,
+    challengeMet: challengeMet,
+    heldForLong: heldForLong,
+    bestChain: bestChain,
+    inventoryOf: inventoryOf,
+    inventoryCount: inventoryCount,
+    addToArmory: addToArmory,
     branchById: branchById,
     branchCost: branchCost,
     ownedUpgradeCount: ownedUpgradeCount,
