@@ -13,9 +13,11 @@
  *        sizeLadder, employeesAllowed, upgradePrice, buyUpgrade, effectGrant,
  *        grantEffect, ownedSpecials, activatePassives, specialBonus,
  *        nerveBonus, isLocked, wageCap, clampWage, setWage, dailyPoints,
- *        payPoints, spendCompanyPoints, buySpecial, and the "companyReport",
- *        "companyTrain", "companyWage", "companySpecial" and
- *        "companyUpgrade" actions.
+ *        payPoints, spendCompanyPoints, buySpecial, companyApply, companyAccept,
+ *        companyDecline, companyQuit, and the "companyReport",
+ *        "companyTrain", "companyWage", "companySpecial", "companyUpgrade",
+ *        "companyApply", "companyAccept", "companyDecline" and "companyQuit"
+ *        actions.
  * Needs: RC.util, RC.clock, RC.actions, RC.save.
  * Exposes: RC.companies.
  *
@@ -1318,6 +1320,172 @@
     };
   }
 
+  /* ------------------------------------------------------------------ hiring
+     Torn: a company page lists its ranks and an Apply button, the director
+     accepts or declines, and an employee can quit. Ours: the player's own
+     applications sit in s.player.companyApplications, and the ones his company
+     receives sit in c.applications. Each row is {id, name, companyId,
+     position, at}. Ten pending applications at most, each one lasts 72 hours,
+     and a row keeps cancelled, accepted or declined as a time stamp. */
+  var APPLY_CAP = 10;
+  var LEVEL_TO_WORK = 3;
+  var LEVEL_TO_OWN = 10;
+  var STAT_NAME = { MAN: "manual", INT: "intelligence", END: "endurance" };
+
+  function statName(code) {
+    var key = STAT_NAME[code];
+    return key || String(code == null ? "" : code).toLowerCase();
+  }
+
+  function levelOf(s) { return (s.player && s.player.level) || 1; }
+
+  function pendingApplications(list, now) {
+    var out = [], i, row;
+    list = list || [];
+    if (now == null) now = RC.env.now();
+    for (i = 0; i < list.length; i++) {
+      row = list[i];
+      if (!row || row.cancelled || row.accepted || row.declined) continue;
+      if (now - (row.at || 0) >= HIRE_LOCK) continue;
+      out.push(row);
+    }
+    return out;
+  }
+
+  function applicantNamed(company, id) {
+    var rows = (company && company.applications) || [], i;
+    for (i = 0; i < rows.length; i++) {
+      if (!rows[i] || rows[i].cancelled || rows[i].accepted || rows[i].declined) continue;
+      if (rows[i].id === id) return rows[i];
+    }
+    return null;
+  }
+
+  /* The player sends an application to one company's rank. */
+  function companyApply(s, companyId, position, now) {
+    var c = s.player && s.player.company;
+    if (now == null) now = RC.env.now();
+    var id = companyId || (c && c.type);
+    if (!id) throw new util.Fail("Pick a company to apply to.");
+    if (!companyType(id)) throw new util.Fail("That is not a company.");
+    if (c && c.type === id) throw new util.Fail("You already run this company.");
+    if (levelOf(s) < LEVEL_TO_WORK) throw new util.Fail("You need level " + LEVEL_TO_WORK + " to work in a company.");
+    var pos = positionNamed(id, position);
+    if (!pos) throw new util.Fail("That company has no " + position + " position.");
+    var list = s.player.companyApplications || [];
+    var open = pendingApplications(list, now), i;
+    for (i = 0; i < open.length; i++) {
+      if (open[i].companyId === id) throw new util.Fail("You already have a pending application there.");
+    }
+    var wait = (s.player.companyDeclined || {})[id];
+    if (wait != null && now - wait < HIRE_LOCK) {
+      throw new util.Fail("That company turned you down. You can apply there again after 72 hours.");
+    }
+    if (open.length >= APPLY_CAP) throw new util.Fail("You may hold " + APPLY_CAP + " pending applications at a time.");
+    s.player.companyApplications = open;
+    var row = { id: "player", name: (s.player.name || "You"), companyId: id, position: pos.name, at: now };
+    s.player.companyApplications.push(row);
+    return { ok: true, company: id, position: pos.name, at: now, expires: now + HIRE_LOCK,
+      pending: s.player.companyApplications.length };
+  }
+
+  /* The director takes a person on: the seat is filled, hiredAt is written, and
+     the person's other pending applications are cancelled. */
+  function companyAccept(s, applicantId, position, now) {
+    var c = s.player && s.player.company;
+    if (!c) throw new util.Fail("You do not run a company.");
+    if (levelOf(s) < LEVEL_TO_OWN) throw new util.Fail("You need level " + LEVEL_TO_OWN + " to run a company.");
+    if (now == null) now = RC.env.now();
+    var row = applicantNamed(c, applicantId);
+    if (!row) throw new util.Fail("That person has not applied to your company.");
+    if (now - (row.at || 0) >= HIRE_LOCK) throw new util.Fail("That application ran out after 72 hours.");
+    var pos = positionNamed(c.type, position == null ? row.position : position);
+    if (!pos) throw new util.Fail("That company has no " + position + " position.");
+    c.employees = c.employees || [];
+    if (c.employees.length >= employeesAllowed(c)) {
+      throw new util.Fail("Your company has no free seat. Upgrade the size first.");
+    }
+    var cancelled = 0, i, o;
+    var rows = c.applications || [];
+    for (i = 0; i < rows.length; i++) {
+      o = rows[i];
+      if (!o || o === row || o.cancelled || o.accepted || o.declined) continue;
+      if (o.id !== row.id) continue;
+      o.cancelled = now;
+      cancelled += 1;
+    }
+    var mine = s.player.companyApplications || [];
+    for (i = 0; i < mine.length; i++) {
+      o = mine[i];
+      if (!o || o.cancelled || o.accepted || o.declined) continue;
+      if (o.id !== row.id) continue;
+      o.cancelled = now;
+      cancelled += 1;
+    }
+    s.player.companyApplications = pendingApplications(mine, now);
+    var emp = {
+      id: row.id,
+      name: row.name || row.id,
+      position: pos.name,
+      primary: statName(pos.primary),
+      secondary: statName(pos.secondary),
+      reqPrimary: pos.reqPrimary,
+      reqSecondary: pos.reqSecondary,
+      work: row.work && typeof row.work === "object" ? row.work : { manual: 0, intelligence: 0, endurance: 0 },
+      wage: row.wage != null ? row.wage : 0,
+      seatedAt: now,
+      lastActiveAt: now,
+      hiredAt: now,
+      addiction: 0,
+      effectiveness: 0,
+      points: 0,
+      trains: 0
+    };
+    row.accepted = now;
+    c.employees.push(emp);
+    return { ok: true, employee: emp.id, name: emp.name, position: emp.position,
+      hiredAt: now, cancelled: cancelled, seats: c.employees.length };
+  }
+
+  /* The director turns a person down. That person cannot apply again for 72
+     hours; the player's own wait is kept by company type. */
+  function companyDecline(s, applicantId, now) {
+    var c = s.player && s.player.company;
+    if (!c) throw new util.Fail("You do not run a company.");
+    if (levelOf(s) < LEVEL_TO_OWN) throw new util.Fail("You need level " + LEVEL_TO_OWN + " to run a company.");
+    if (now == null) now = RC.env.now();
+    var row = applicantNamed(c, applicantId);
+    if (!row) throw new util.Fail("That person has not applied to your company.");
+    row.declined = now;
+    c.declined = c.declined || {};
+    c.declined[row.id] = now;
+    var target = row.companyId || c.type;
+    if (row.id === "player") {
+      s.player.companyDeclined = s.player.companyDeclined || {};
+      s.player.companyDeclined[target] = now;
+    }
+    return { ok: true, declined: row.id, company: target, until: now + HIRE_LOCK };
+  }
+
+  /* An employee leaves by himself. Torn keeps no Quit Job link for the
+     director, so the director cannot quit his own company. */
+  function companyQuit(s, employeeId) {
+    var c = s.player && s.player.company;
+    if (!c) throw new util.Fail("You do not run a company.");
+    if (employeeId == null || employeeId === "director" || employeeId === "player") {
+      throw new util.Fail("You are the director. The director cannot quit.");
+    }
+    var emp = employeeNamed(c, employeeId);
+    if (!emp) throw new util.Fail("That employee is not on your staff.");
+    if (emp.isDirector) throw new util.Fail("The director cannot quit.");
+    var keep = [], i;
+    for (i = 0; i < (c.employees || []).length; i++) {
+      if (c.employees[i] !== emp) keep.push(c.employees[i]);
+    }
+    c.employees = keep;
+    return { ok: true, left: emp.id, name: emp.name, seats: c.employees.length };
+  }
+
   function clampDial(v) { return util.clamp(v == null ? 0 : v, 0, 100); }
   function starCount(v) { return util.clamp(Math.floor(v || 0), 0, STAR_MAX); }
 
@@ -1719,6 +1887,10 @@
     if (typeof c.trains !== "number") c.trains = 0;
     if (typeof c.points !== "number") c.points = 0;
     if (!c.specials || typeof c.specials !== "object") c.specials = {};
+    if (!Array.isArray(c.applications)) c.applications = [];
+    if (!c.declined || typeof c.declined !== "object") c.declined = {};
+    if (!Array.isArray(s.player.companyApplications)) s.player.companyApplications = [];
+    if (!s.player.companyDeclined || typeof s.player.companyDeclined !== "object") s.player.companyDeclined = {};
     stagesOf(c);
     syncDialSpecials(c);
     if (!s.player.companyPoints || typeof s.player.companyPoints !== "object") s.player.companyPoints = {};
@@ -1740,6 +1912,10 @@
   RC.actions.register("companyWage", function (s, body) { return setWage(s, body.employeeId, body.wage); });
   RC.actions.register("companySpecial", function (s, body) { return buySpecial(s, body.stars, null, body.employeeId); });
   RC.actions.register("companyUpgrade", function (s, body) { return buyUpgrade(s, body.kind); });
+  RC.actions.register("companyApply", function (s, body) { return companyApply(s, body.companyId, body.position); });
+  RC.actions.register("companyAccept", function (s, body) { return companyAccept(s, body.applicantId, body.position); });
+  RC.actions.register("companyDecline", function (s, body) { return companyDecline(s, body.applicantId); });
+  RC.actions.register("companyQuit", function (s, body) { return companyQuit(s, body.employeeId); });
 
   RC.companies = {
     COMPANY_TYPES: COMPANY_TYPES,
@@ -1785,6 +1961,15 @@
     payPoints: payPoints,
     spendCompanyPoints: spendCompanyPoints,
     buySpecial: buySpecial,
+    APPLY_CAP: APPLY_CAP,
+    LEVEL_TO_WORK: LEVEL_TO_WORK,
+    LEVEL_TO_OWN: LEVEL_TO_OWN,
+    pendingApplications: pendingApplications,
+    applicantNamed: applicantNamed,
+    companyApply: companyApply,
+    companyAccept: companyAccept,
+    companyDecline: companyDecline,
+    companyQuit: companyQuit,
     SPECIAL_POSITIONS: SPECIAL_POSITIONS,
     DIALS: DIALS,
     STAR_MAX: STAR_MAX,

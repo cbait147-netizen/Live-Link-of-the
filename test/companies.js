@@ -645,6 +645,92 @@ expect("the points made in the 72 hours are still all there",
   C.dailyPoints(sNew) === 56 - afterLock.cost,
   sNew.player.company.employees[0].points + " / " + C.dailyPoints(sNew));
 
+// ---- 17. hiring: apply, accept, decline, quit, and the levels -------------
+const pubPos = C.positionsOf("pub")[0].name;
+const casinoPos = C.positionsOf("adult_novelties")[0].name;
+
+const sLevel = fresh();
+sLevel.player.level = 2;
+const young = refusal(() => C.companyApply(sLevel, "adult_novelties", casinoPos, NOW));
+expect("a level 2 player cannot apply to a company", !!young && /level 3/.test(young.message), young && young.message);
+sLevel.player.level = 3;
+const applied = C.companyApply(sLevel, "adult_novelties", casinoPos, NOW);
+expect("a level 3 player can apply", applied.ok === true && applied.position === casinoPos, JSON.stringify(applied));
+
+const sCapApps = fresh();
+sCapApps.player.level = C.LEVEL_TO_WORK;
+const pool = C.COMPANY_TYPES.filter((t) => t.id !== "pub").slice(0, 11);
+let added = 0;
+pool.forEach((t, i) => {
+  if (i >= 10) return;
+  try { C.companyApply(sCapApps, t.id, C.positionsOf(t.id)[0].name, NOW); added += 1; } catch (e) { /* counted below */ }
+});
+expect("ten pending applications are allowed",
+  added === 10 && C.pendingApplications(sCapApps.player.companyApplications, NOW).length === 10, String(added));
+const over = refusal(() => C.companyApply(sCapApps, pool[10].id, C.positionsOf(pool[10].id)[0].name, NOW));
+expect("the eleventh pending application is refused", !!over && /10 pending/.test(over.message), over && over.message);
+
+const sExp = fresh();
+sExp.player.level = 3;
+C.companyApply(sExp, "adult_novelties", casinoPos, NOW);
+expect("an application is still pending at 71 hours",
+  C.pendingApplications(sExp.player.companyApplications, NOW + 71 * HOUR).length === 1);
+expect("an application ends after 72 hours",
+  C.pendingApplications(sExp.player.companyApplications, NOW + 73 * HOUR).length === 0);
+const againAfter = C.companyApply(sExp, "adult_novelties", casinoPos, NOW + 73 * HOUR);
+expect("the player can apply again after 72 hours", againAfter.ok === true, JSON.stringify(againAfter));
+
+const sHire = fresh({ type: "pub" });
+sHire.player.level = 9;
+sHire.player.company.applications = [
+  { id: "player", name: "Cody", position: pubPos, at: NOW - HOUR }
+];
+const tooYoung = refusal(() => C.companyAccept(sHire, "player", pubPos, NOW));
+expect("a level 9 player cannot run the hiring", !!tooYoung && /level 10/.test(tooYoung.message), tooYoung && tooYoung.message);
+
+sHire.player.level = 10;
+sHire.player.company.applications = [
+  { id: "player", name: "Cody", position: pubPos, at: NOW - HOUR },
+  { id: "p2", name: "Bo", position: pubPos, at: NOW - HOUR }
+];
+sHire.player.companyApplications = [
+  { id: "player", companyId: "adult_novelties", position: casinoPos, at: NOW - HOUR },
+  { id: "player", companyId: "car_dealership", position: "any", at: NOW - HOUR }
+];
+const acc = C.companyAccept(sHire, "player", pubPos, NOW);
+expect("the director accepts an applicant", acc.ok === true && sHire.player.company.employees.length === 2,
+  JSON.stringify(acc));
+const hired = sHire.player.company.employees[1];
+expect("accept writes hiredAt on the employee", hired.hiredAt === NOW && hired.position === pubPos,
+  hired.hiredAt + " / " + hired.position);
+expect("the new hire is inside the 72-hour lock", C.isLocked(hired, NOW) === true);
+expect("accept clears the player's other pending applications",
+  C.pendingApplications(sHire.player.companyApplications, NOW).length === 0,
+  String(C.pendingApplications(sHire.player.companyApplications, NOW).length));
+expect("accept leaves another person's application pending",
+  !!C.applicantNamed(sHire.player.company, "p2"));
+
+const sNo = fresh();
+sNo.player.level = 10;
+sNo.player.company.applications = [
+  { id: "player", name: "Cody", position: casinoPos, companyId: "adult_novelties", at: NOW - HOUR }
+];
+const dec = C.companyDecline(sNo, "player", NOW);
+expect("the director declines an applicant", dec.ok === true && dec.company === "adult_novelties", JSON.stringify(dec));
+const wait = refusal(() => C.companyApply(sNo, "adult_novelties", casinoPos, NOW + HOUR));
+expect("a declined player waits 72 hours", !!wait && /72 hours/.test(wait.message), wait && wait.message);
+const later = C.companyApply(sNo, "adult_novelties", casinoPos, NOW + 73 * HOUR);
+expect("the wait ends after 72 hours", later.ok === true, JSON.stringify(later));
+
+const quit = refusal(() => C.companyQuit(sHire));
+expect("the director cannot quit", !!quit && /director/i.test(quit.message), quit && quit.message);
+const left = C.companyQuit(sHire, "e1");
+expect("an employee can quit", left.ok === true && sHire.player.company.employees.length === 1 &&
+  sHire.player.company.employees[0].id === "player", JSON.stringify(left));
+const quitAct = refusal(() => act(sHire, { a: "companyQuit" }));
+expect("the companyQuit action is registered and refuses the director",
+  !!quitAct && /director/i.test(quitAct.message), quitAct && quitAct.message);
+
 const failed = results.filter((r) => r.startsWith("FAIL"));
 console.log(results.join("\n"));
 console.log("\n" + (results.length - failed.length) + "/" + results.length + " passed");
