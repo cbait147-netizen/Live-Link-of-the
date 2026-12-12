@@ -169,18 +169,36 @@
  *   - A finished crime returns its tier's scope whether it worked or not. The
  *     page ties the reward to finishing the crime and says nothing about a
  *     failed one.
- *   - The faction keeps 50 percent by default, and the player is the only
- *     member the city can pay, so the other seats' shares are not paid. The
- *     members' share of an item's value comes out of the faction's money, and
- *     the item stays in the armory; a short purse pays what it holds.
- *   - Crime experience is 40 for each point of difficulty, the same for every
- *     member and the same however long the member planned.
+ *   - The faction keeps 50 percent by default. The rest of the money is split
+ *     equally over every filled seat, and every member of the crime takes one
+ *     share, not only the member who ran it. A member's share goes to that
+ *     member: the player's to s.player.cash, a bot's to its row in
+ *     s.faction.oc.states, and a roster member's to its row in s.faction.members.
+ *     An id in none of these keeps its share in s.faction.oc.unpaid, because
+ *     the city holds no purse for it.
+ *   - The members' share of an item reward's market value comes out of the
+ *     faction's money, one equal part for every member, and the item stays in
+ *     the armory; a short purse pays what it holds.
+ *   - Crime experience is 40 for each point of difficulty, and every member of
+ *     the crime takes it on a success, the same however long the member
+ *     planned.
  *   - The planning and execution steps inside a scenario are not published, so
  *     a scenario here is its roles, its difficulty, its day count and its
  *     rewards. Disorderly Conduct and Thou Shalt Not Steal publish no reward:
  *     their rewards are null and no number is made up.
- *   - The pages do not say which of these items is a material. Every role item
- *     is a tool here and no scenario carries a material yet.
+ *   - The pages do not say which of these items is a material. Ours, from the
+ *     command that closed the gap: these are materials and are used up at
+ *     execution: Shaving Foam, Dog Treats, Spray Paint Pink, Molotov Cocktail,
+ *     Brick, Cell Phone, ID Badge and ATM Key. These are tools and are only
+ *     needed: Lockpicks, Net, Megaphone, Cassock, Police Badge and Jemmy. One
+ *     material is spent for every role that calls for it, and a failed crime
+ *     spends them too.
+ *   - Ours, on the member's state at execution: the city holds the player's
+ *     state in s.player and a bot's in s.faction.oc.states[<id>], and it checks
+ *     both. A roster member's state is checked only when its row carries
+ *     hospitalUntil, travel or jailUntil. Any other member needs a shared
+ *     member state that this city does not have: such a member is not assumed
+ *     healthy, and ocExecute returns its id in unchecked.
  */
 (function (global) {
   "use strict";
@@ -1175,6 +1193,19 @@
   var OC_DEFAULT_SPLIT = 50;
   var OC_XP_PER_DIFFICULTY = 40;
 
+  /* Ours: the page prints a role's item and never says which item is a
+     material and which is a tool. A material is used up at execution; a tool
+     is only needed and stays in the armory. */
+  var OC_MATERIALS = {
+    shaving_foam: true, dog_treats: true, spray_paint_pink: true,
+    molotov_cocktail: true, brick: true, cell_phone: true, id_badge: true,
+    atm_key: true
+  };
+  var OC_TOOLS = {
+    lockpicks: true, net: true, megaphone: true, cassock: true,
+    police_badge: true, jemmy: true
+  };
+
   /* Torn: the five tiers, the upgrade that opens each one, the scope a
      generation costs and the scope a finished crime returns. */
   var OC_TIERS = [
@@ -1456,8 +1487,17 @@
     var oc = s.faction && s.faction.oc, a = oc && oc.active, out = [], i, row;
     if (!a) return ["there is no organized crime"];
     if (now == null) now = RC.env.now();
-    if ((s.player.hospitalUntil || 0) > now) out.push("you are in hospital");
-    if (s.player.travel) out.push("you are travelling");
+    /* Ours: every member whose state this city holds is checked. A member
+       whose state is elsewhere is not assumed healthy; ocUnchecked names it. */
+    for (i = 0; i < a.rows.length; i++) {
+      row = a.rows[i];
+      if (!row.member) continue;
+      var st = ocMemberState(s, row.member);
+      if (!st) continue;
+      var who = row.member === playerId(s) ? "you" : ((memberNamed(s.faction, row.member) || {}).name || row.member);
+      if ((st.hospitalUntil || 0) > now) out.push(who === "you" ? "you are in hospital" : who + " is in hospital");
+      if (st.travel) out.push(who === "you" ? "you are travelling" : who + " is travelling");
+    }
     for (i = 0; i < a.rows.length; i++) {
       row = a.rows[i];
       if (!row.member) { out.push("the " + row.role + " seat is empty"); continue; }
@@ -1511,11 +1551,26 @@
     return out;
   }
 
-  /* Torn: materials are spent and tools are only needed. Ours: the page does
-     not say which of these items is a material, so every role item is a tool
-     and no scenario carries a material. */
+  /* Torn: materials are spent and tools are only needed. Ours: which item is
+     which, because the page prints the item and not its kind. One material is
+     spent for every role that calls for it; a tool stays. */
+  function ocItemKind(item) {
+    if (OC_MATERIALS[item]) return "material";
+    if (OC_TOOLS[item]) return "tool";
+    return null;
+  }
+
+  function ocMaterials(sc) {
+    var roles = (sc && sc.roles) || [], out = [], i, item;
+    for (i = 0; i < roles.length; i++) {
+      item = roles[i].item;
+      if (item && OC_MATERIALS[item]) out.push(item);
+    }
+    return out;
+  }
+
   function ocSpend(s, sc) {
-    var spent = [], map = inventoryOf(s), rows = (sc && sc.materials) || [], i;
+    var spent = [], map = inventoryOf(s), rows = ocMaterials(sc), i;
     for (i = 0; i < rows.length; i++) {
       map[rows[i]] = Math.max(0, (map[rows[i]] || 0) - 1);
       spent.push(rows[i]);
@@ -1523,37 +1578,108 @@
     return spent;
   }
 
+  /* Ours: the city holds the player and its own bots. The player's state is
+     s.player, a bot's state is s.faction.oc.states[<id>], and a roster member
+     has one only when its row carries the fields. Any other member's state is
+     not in this city, so this returns null for it. */
+  function ocMemberState(s, id) {
+    if (!id) return null;
+    if (id === playerId(s)) return s.player;
+    var oc = s.faction && s.faction.oc;
+    var bot = oc && oc.states && oc.states[id];
+    if (bot && typeof bot === "object") return bot;
+    var row = memberNamed(s.faction, id);
+    if (row && (row.hospitalUntil != null || row.travel != null || row.jailUntil != null)) return row;
+    return null;
+  }
+
+  function ocUnchecked(s) {
+    var a = s.faction && s.faction.oc && s.faction.oc.active, out = [], i, row;
+    if (!a) return out;
+    for (i = 0; i < a.rows.length; i++) {
+      row = a.rows[i];
+      if (row.member && !ocMemberState(s, row.member)) out.push(row.member);
+    }
+    return out;
+  }
+
+  /* Ours: a member's own record takes the share when the member is not the
+     player: a bot's state, or the roster row. An id in neither keeps its money
+     and its experience in s.faction.oc.unpaid, because the city cannot pay it. */
+  function ocCredit(s, id, money, xp) {
+    var oc = ocOf(s), bot, row;
+    if (id === playerId(s)) {
+      s.player.cash = (s.player.cash || 0) + money;
+      s.player.crimeXp = (s.player.crimeXp || 0) + xp;
+      return "player";
+    }
+    bot = oc.states && oc.states[id];
+    if (bot && typeof bot === "object") {
+      bot.cash = (bot.cash || 0) + money;
+      bot.crimeXp = (bot.crimeXp || 0) + xp;
+      return "bot";
+    }
+    row = memberNamed(s.faction, id);
+    if (row) {
+      row.cash = (row.cash || 0) + money;
+      row.crimeXp = (row.crimeXp || 0) + xp;
+      return "roster";
+    }
+    oc.unpaid = (oc.unpaid && typeof oc.unpaid === "object") ? oc.unpaid : {};
+    var held = oc.unpaid[id] || (oc.unpaid[id] = { money: 0, xp: 0 });
+    held.money += money;
+    held.xp += xp;
+    return "unpaid";
+  }
+
   function ocPay(s, sc, reward, now) {
-    var f = s.faction, oc = ocOf(s), cut = ocSplit(s);
-    var a = oc.active, seats = Math.max(1, (a && a.rows.length) || 1);
+    var f = s.faction, cut = ocSplit(s);
+    var a = ocOf(s).active, seats = Math.max(1, (a && a.rows.length) || 1);
+    var xpEach = OC_XP_PER_DIFFICULTY * Math.max(1, sc.difficulty || 1);
     var out = { respect: reward.respect, money: reward.money, items: reward.items,
-      factionMoney: 0, playerMoney: 0, itemValue: 0, itemCash: 0, split: cut };
+      factionMoney: 0, playerMoney: 0, itemValue: 0, itemCash: 0, split: cut,
+      xp: xpEach, shares: [] };
     addRespect(s, reward.respect);
 
     var factionMoney = Math.round(reward.money * cut / 100);
     var eachMoney = Math.round((reward.money - factionMoney) / seats);
     f.vault = (f.vault || 0) + factionMoney;
-    s.player.cash = (s.player.cash || 0) + eachMoney;
     out.factionMoney = factionMoney;
-    out.playerMoney = eachMoney;
 
-    var map = inventoryOf(s), i, value = 0;
+    var map = inventoryOf(s), i, value = 0, row, id;
     for (i = 0; i < reward.items.length; i++) {
       map[reward.items[i].item] = (map[reward.items[i].item] || 0) + reward.items[i].qty;
       value += ocItemValue(reward.items[i]);
     }
     out.itemValue = value;
 
-    /* Ours: the items stay with the faction, and the members' share of their
-       market value comes out of the faction's money. */
-    var owed = Math.round(value * (100 - cut) / 100);
-    var paid = Math.min(owed, Math.max(0, f.vault || 0));
-    f.vault = (f.vault || 0) - paid;
-    s.player.cash = (s.player.cash || 0) + paid;
-    out.itemCash = paid;
+    /* Every filled seat is a member of the crime, and every member takes an
+       equal share. The faction keeps its cut, and the items stay with it. */
+    var parts = [], seen = {};
+    for (i = 0; i < a.rows.length; i++) {
+      row = a.rows[i];
+      id = row.member;
+      if (!id || seen[id]) continue;
+      seen[id] = true;
+      parts.push({ member: id, money: eachMoney, xp: xpEach, itemCash: 0 });
+    }
 
-    s.player.crimeXp = (s.player.crimeXp || 0) + OC_XP_PER_DIFFICULTY * Math.max(1, sc.difficulty || 1);
-    out.xp = OC_XP_PER_DIFFICULTY * Math.max(1, sc.difficulty || 1);
+    /* Ours: the members' share of the item reward's market value comes out of
+       the faction's money, and a short purse pays what it holds. */
+    var owed = Math.round(value * (100 - cut) / 100);
+    var eachItem = Math.round(owed / seats), paid;
+    for (i = 0; i < parts.length; i++) {
+      paid = Math.min(eachItem, Math.max(0, f.vault || 0));
+      f.vault = (f.vault || 0) - paid;
+      parts[i].itemCash = paid;
+      out.itemCash += paid;
+    }
+
+    for (i = 0; i < parts.length; i++) {
+      parts[i].to = ocCredit(s, parts[i].member, parts[i].money + parts[i].itemCash, parts[i].xp);
+      if (parts[i].member === playerId(s)) out.playerMoney = parts[i].money;
+      out.shares.push(parts[i]);
+    }
     return out;
   }
 
@@ -1575,7 +1701,8 @@
     var chance = ocChance(sc, util.battleTotal(s));
     var success = RC.env.rnd() < chance;
 
-    ocSpend(s, sc);
+    var spent = ocSpend(s, sc);
+    var unchecked = ocUnchecked(s);
     var reward = success ? ocRollReward(sc) : { money: 0, respect: 0, scope: 0, items: [] };
     var paidOut = success ? ocPay(s, sc, reward, now) : null;
 
@@ -1587,7 +1714,7 @@
     oc.log.push(entry);
     return { ok: true, crime: id, scenario: sc.id, success: success, chance: chance,
       completed: oc.completed, members: seatCount, reward: reward, payout: paidOut,
-      scope: oc.scope };
+      materials: spent, unchecked: unchecked, scope: oc.scope };
   }
 
   /* The day: one more scope point, then the planning queue and the 7 days. */
@@ -1683,7 +1810,14 @@
     OC_EXEC_WINDOW_MS: OC_EXEC_WINDOW_MS,
     OC_DEFAULT_SPLIT: OC_DEFAULT_SPLIT,
     OC_XP_PER_DIFFICULTY: OC_XP_PER_DIFFICULTY,
+    OC_MATERIALS: OC_MATERIALS,
+    OC_TOOLS: OC_TOOLS,
     ocOf: ocOf,
+    ocItemKind: ocItemKind,
+    ocMaterials: ocMaterials,
+    ocSpend: ocSpend,
+    ocMemberState: ocMemberState,
+    ocUnchecked: ocUnchecked,
     ocTierById: ocTierById,
     ocScenarioById: ocScenarioById,
     ocOpenTiers: ocOpenTiers,

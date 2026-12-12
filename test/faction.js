@@ -1033,8 +1033,8 @@ function steady() { RC.env.provide(() => NOW, () => 0.5); }
 
 // ---- 35. generating a crime ------------------------------------------------
 const ocReady = (s, at) => {
-  const a = F.ocOf(s).active;
-  a.rows.forEach((row, i) => F.ocJoin(s, i, i === 0 ? "player" : "m" + i, at));
+  const a = F.ocOf(s).active, me = s.player.id || "player";
+  a.rows.forEach((row, i) => F.ocJoin(s, i, i === 0 ? me : "m" + i, at));
   F.ocAdvance(s, at + a.rows.length * F.OC_PLAN_MS);
   return a;
 };
@@ -1173,8 +1173,13 @@ const ocReady = (s, at) => {
   expect("it runs inside the window", out.ok === true && out.crime === a.id, JSON.stringify(out).slice(0, 90));
   expect("the crime moves to completed", F.ocOf(s).active === null && F.ocOf(s).completed === 1,
     String(F.ocOf(s).completed));
+  const mats = held.filter((id) => F.ocItemKind(id) === "material");
+  const tools = held.filter((id) => F.ocItemKind(id) === "tool");
+  expect("the materials are spent by one",
+    mats.length > 0 && mats.every((id) => s.faction.inventory[id] === 0),
+    mats.map((id) => id + "=" + s.faction.inventory[id]).join(","));
   expect("the tools stay in the armory",
-    held.every((id, i) => s.faction.inventory[id] === before[i]),
+    tools.every((id) => s.faction.inventory[id] === before[held.indexOf(id)]),
     held.map((id) => s.faction.inventory[id]).join(","));
 }
 {
@@ -1258,9 +1263,11 @@ const ocReady = (s, at) => {
     s.faction.inventory.box_of_medical_supplies === 1, JSON.stringify(out.reward.items));
   expect("the items stay in the faction armory",
     s.faction.inventory.small_first_aid_kit === 2 && out.reward.items.length === 3);
-  expect("a full member split pays their item value from the faction's money",
-    out.payout.itemCash > 0 && s.player.cash === out.payout.itemCash && s.faction.vault === 100000 - out.payout.itemCash,
-    out.payout.itemCash + " / " + s.player.cash);
+  const eachItem = Math.round(out.payout.itemValue / 3);
+  expect("each member's item value comes out of the faction's money",
+    out.payout.shares.length === 3 && s.player.cash === eachItem &&
+    s.faction.vault === 100000 - eachItem * 3,
+    eachItem + " / " + s.player.cash + " / " + s.faction.vault);
   expect("and the respect lands at the low end of 20 to 40",
     out.reward.respect === 20 && F.respectOf(s) === 20, String(out.reward.respect));
 }
@@ -1269,6 +1276,113 @@ const ocReady = (s, at) => {
   expect("an item reward carries a market value",
     F.ocItemValue({ item: "knife", qty: 3 }) === 3 * F.ocItemValue({ item: "knife", qty: 1 }) &&
     F.ocItemValue({ item: "knife", qty: 1 }) > 0);
+}
+
+// ---- 39. every member takes a share and the experience ---------------------
+{
+  const s = fresh({ upgrades: { organized_i: true } });
+  s.faction.vault = 0;
+  s.player.cash = 0;
+  s.faction.members = [s.player.id || "player", "m1", "m2", "m3"].map((id, i) =>
+    ({ id: id, name: "Mate " + i, rank: i === 0 ? "Leader" : "Member", joinedAt: NOW, recruitedAt: NOW, lastActiveAt: NOW }));
+  dice([0.2, 0]);
+  const g = F.ocGenerate(s, NOW);
+  expect("the roll picks Mob Mentality for the shares", g.scenario === "mob_mentality", g.scenario);
+  const a = ocReady(s, NOW);
+  a.rows.forEach((row) => { if (row.item) F.addToArmory(s, row.item, 1); });
+  const out = F.ocExecute(s, a.readyAt + 1000);
+  expect("the crime succeeds for the share test", out.success === true, String(out.chance));
+  expect("every filled seat is in the shares", out.payout.shares.length === 4,
+    String(out.payout.shares.length));
+  expect("the faction keeps its cut of the money",
+    out.payout.factionMoney === 336500 && s.faction.vault === 336500, String(s.faction.vault));
+  expect("each member takes an equal money share",
+    out.payout.shares.every((row) => row.money === 84125),
+    out.payout.shares.map((row) => row.money).join(","));
+  expect("the player takes its own share", s.player.cash === 84125, String(s.player.cash));
+  expect("a roster member takes its share on its row",
+    s.faction.members.slice(1).every((row) => row.cash === 84125),
+    s.faction.members.map((row) => row.cash).join(","));
+  expect("every member takes the crime experience",
+    s.player.crimeXp === 40 && s.faction.members.slice(1).every((row) => row.crimeXp === 40),
+    s.faction.members.map((row) => row.crimeXp).join(","));
+  expect("and nothing is left unpaid", !F.ocOf(s).unpaid, JSON.stringify(F.ocOf(s).unpaid));
+}
+{
+  const s = fresh({ upgrades: { organized_i: true } });
+  dice([0.2, 0]);
+  F.ocGenerate(s, NOW);
+  const a = ocReady(s, NOW);
+  a.rows.forEach((row) => { if (row.item) F.addToArmory(s, row.item, 1); });
+  s.player.cash = 0;
+  const out = F.ocExecute(s, a.readyAt + 1000);
+  expect("an id in no purse keeps its share marked unpaid",
+    out.payout.shares.length === 4 && F.ocOf(s).unpaid.m1.money === 84125 &&
+    F.ocOf(s).unpaid.m1.xp === 40 && F.ocOf(s).unpaid.m2.money === 84125 &&
+    s.player.cash === 84125 && s.player.crimeXp === 40,
+    JSON.stringify(F.ocOf(s).unpaid));
+}
+
+// ---- 40. materials are spent, tools stay ----------------------------------
+{
+  const items = new Set();
+  F.OC_SCENARIOS.forEach((sc) => sc.roles.forEach((r) => { if (r.item) items.add(r.item); }));
+  const mats = Object.keys(F.OC_MATERIALS), tools = Object.keys(F.OC_TOOLS);
+  expect("the seven scenarios name 14 items", items.size === 14, String(items.size));
+  expect("the eight materials are the printed ones", mats.length === 8 && mats.every((id) => items.has(id)), mats.join(","));
+  expect("the six tools are the printed ones", tools.length === 6 && tools.every((id) => items.has(id)), tools.join(","));
+  expect("and no item is both", mats.every((id) => !F.OC_TOOLS[id]));
+  expect("the kinds read back", F.ocItemKind("brick") === "material" && F.ocItemKind("jemmy") === "tool" &&
+    F.ocItemKind("morphine") === null);
+  expect("First Aid and Abet carries Shaving Foam as its material",
+    F.ocMaterials(F.ocScenarioById("first_aid_and_abet")).join(",") === "shaving_foam");
+  expect("Mob Mentality carries no material", F.ocMaterials(F.ocScenarioById("mob_mentality")).length === 0);
+}
+{
+  const s = fresh({ upgrades: { organized_i: true } });
+  dice([0.5, 0]);
+  const g = F.ocGenerate(s, NOW);
+  expect("the half roll picks Disorderly Conduct", g.scenario === "disorderly_conduct", g.scenario);
+  const a = ocReady(s, NOW);
+  const mats = F.ocMaterials(F.ocScenarioById(g.scenario));
+  const tools = F.ocScenarioById(g.scenario).roles.map((r) => r.item).filter((id) => id && F.OC_TOOLS[id]);
+  mats.forEach((id) => F.addToArmory(s, id, 2));
+  tools.forEach((id) => F.addToArmory(s, id, 1));
+  const out = F.ocExecute(s, a.readyAt + 1000);
+  expect("the crime runs for the materials test", out.success === true, String(out.chance));
+  expect("each material falls by one", mats.length === 3 && mats.every((id) => s.faction.inventory[id] === 1),
+    mats.map((id) => id + "=" + s.faction.inventory[id]).join(","));
+  expect("the tool is untouched", tools.every((id) => s.faction.inventory[id] === 1),
+    tools.map((id) => id + "=" + s.faction.inventory[id]).join(","));
+  expect("and the result names what was spent", out.materials.join(",") === mats.join(","), out.materials.join(","));
+}
+
+// ---- 41. the member state at execution ------------------------------------
+{
+  const s = fresh({ upgrades: { organized_i: true } });
+  s.faction.members = ["m1", "m2", "m3"].map((id, i) =>
+    ({ id: id, name: "Mate " + (i + 1), rank: "Member", joinedAt: NOW, recruitedAt: NOW, lastActiveAt: NOW }));
+  dice([0.2]);
+  F.ocGenerate(s, NOW);
+  const a = ocReady(s, NOW);
+  a.rows.forEach((row) => { if (row.item) F.addToArmory(s, row.item, 2); });
+  const at = a.readyAt + 1000;
+  const clean = F.ocBlockers(s, at).join(" | ");
+  expect("members with no state here do not block", clean === "", clean);
+  expect("and they are named unchecked", F.ocUnchecked(s).length === 3, F.ocUnchecked(s).join(","));
+  F.ocOf(s).states = { m1: { hospitalUntil: at + RC.util.HOUR }, m2: { travel: { to: "mexico" } } };
+  const blocked = F.ocBlockers(s, at);
+  expect("a local member in hospital blocks", blocked.indexOf("Mate 1 is in hospital") !== -1, blocked.join(", "));
+  expect("a local member travelling blocks", blocked.indexOf("Mate 2 is travelling") !== -1, blocked.join(", "));
+  expect("only the member with no state stays unchecked", F.ocUnchecked(s).join(",") === "m3", F.ocUnchecked(s).join(","));
+  F.ocOf(s).states.m1.hospitalUntil = 0;
+  F.ocOf(s).states.m2.travel = null;
+  s.player.hospitalUntil = at + RC.util.HOUR;
+  const hurt = F.ocBlockers(s, at);
+  expect("the player's own state still blocks", hurt.indexOf("you are in hospital") !== -1, hurt.join(", "));
+  s.player.hospitalUntil = 0;
+  const out = F.ocExecute(s, at);
+  expect("the run reports the member it could not check", out.unchecked.join(",") === "m3", out.unchecked.join(","));
 }
 
 // ---- 28. the header records the conflict and the gaps ---------------------
