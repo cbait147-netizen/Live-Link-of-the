@@ -5,7 +5,8 @@
  * benefits other systems read.
  *
  * Owns:  STOCKS, MINUTE, TICKER_POINTS, SELL_FEE, ANNUAL_DRIFT, PACK_CASH,
- *        stateOf, stockById, priceOf, baseOf, priceStep, tickPrices, blockShares,
+ *        stateOf, stockById, priceOf, baseOf, moneyInGame, pressureOf, walkOf,
+ *        addImpact, priceStep, tickPrices, blockShares,
  *        nextBlock, buyTicker, hasTicker, buy, sell, heldOf, holdings, valueOf,
  *        cron, payoutsOf, collect, bonus, bonuses, checkAwards, the ten AWARDS,
  *        and the "marketTicker", "marketBuy", "marketSell" and "marketCollect"
@@ -59,8 +60,21 @@
  *     0.2% and 2%, printed in its row. The high block sizes reach 2%. Torn says
  *     the market is volatile and prints no figure, so the coefficient is ours.
  *   - The walk itself: a uniform roll in [-1, 1] times the coefficient, plus the
- *     annual drift divided across the minutes of a year. There is no ceiling
- *     and no floor but one cent: a stock can double in a month or halve.
+ *     annual drift divided across the minutes of a year. There is no ceiling,
+ *     and no floor but zero: a stock can double in a month or halve.
+ *   - Torn prints the 10% a year and says nothing about how a minute is drawn,
+ *     so the mechanism below is our design and not Torn's: the market price is
+ *     the stock's base times a walk, and the base follows the city's money.
+ *   - The base: the printed price scaled by the money in the game over
+ *     ECONOMY_FLOAT, the $1,000,000,000,000 the market starts against. Double
+ *     the money and the base doubles; shrink it and the base shrinks. The money
+ *     counted is cash on hand, the bank balance and its locked principal, the
+ *     company vault and every faction vault.
+ *   - The impact of a trade: a buy adds IMPACT_PER_BLOCK of pressure for each
+ *     first block's worth of shares, up to 5% a trade, and a sell takes the same
+ *     away. Pressure halves every day (1,440 minutes) and never drives a price
+ *     below a tenth of its base, so a trade lifts or drops the price for a
+ *     while and the price finds its base again on its own.
  *   - A block purchase adds that block's shares to the position; the next block
  *     costs twice the shares of the one before. Selling shares does not lower
  *     the block count until the position is sold out, when the ladder starts
@@ -105,6 +119,13 @@
   var MCS_BLOCK_CAP = 10;
   var CATCHUP_MINUTES = 7 * 24 * 60;
   var HISTORY_STEPS = 90;
+  /* Ours: the money the market starts against, the size of a trade's push and
+     how long that push lasts. */
+  var ECONOMY_FLOAT = 1000000000000;
+  var IMPACT_PER_BLOCK = 0.01;
+  var IMPACT_CAP = 0.05;
+  var IMPACT_HALF_LIFE = 1440;
+  var IMPACT_DECAY = Math.pow(0.5, 1 / IMPACT_HALF_LIFE);
   var TICKER_KEY = "stockTicker";
 
   /* The thirty-five stocks. `block` is the shares of the first block, `vol` the
@@ -185,6 +206,8 @@
     if (typeof x.at !== "number") x.at = RC.env.now();
     if (!x.held || typeof x.held !== "object") x.held = {};
     if (!x.history || typeof x.history !== "object") x.history = {};
+    if (!x.walk || typeof x.walk !== "object") x.walk = {};
+    if (!x.pressure || typeof x.pressure !== "object") x.pressure = {};
     if (x.cronDay === undefined) x.cronDay = null;
     if (!Array.isArray(x.awards)) x.awards = [];
     var st = x.stats;
@@ -202,24 +225,89 @@
   RC.save.onInit(function (s) { stateOf(s); });
 
   /* ------------------------------------------------------------------ the tape */
-  function baseOf(stock) { return stock.price; }
+  function amount(v) { return typeof v === "number" && isFinite(v) ? v : 0; }
+
+  /* Ours: the money the game holds. The float is the city's own money, so a
+     fresh game opens at the printed prices and a player's own purse moves the
+     base a little. */
+  function moneyInGame(s) {
+    var total = ECONOMY_FLOAT, i;
+    if (!s || typeof s !== "object") return total;
+    var p = s.player || {};
+    total += amount(p.cash);
+    if (p.company) total += amount(p.company.balance);
+    var b = s.bank;
+    if (b) {
+      total += amount(b.balance);
+      if (Array.isArray(b.positions)) {
+        for (i = 0; i < b.positions.length; i++) total += amount(b.positions[i].principal);
+      }
+    }
+    if (Array.isArray(s.factions)) {
+      for (i = 0; i < s.factions.length; i++) total += amount(s.factions[i].vault);
+    }
+    return total;
+  }
+
+  /* Ours: the base is the printed price times the money in the game over the
+     float, so the base moves with the economy, up or down. */
+  function baseOf(s, stock) {
+    var st = typeof stock === "string" ? stockById(stock) : stock;
+    if (!st) return 0;
+    var base = st.price * moneyInGame(s) / ECONOMY_FLOAT;
+    return Math.max(0.01, Math.round(base * 1000000) / 1000000);
+  }
+
+  function pressureOf(s, id) {
+    var st = stockById(id);
+    if (!st) return 0;
+    return amount(stateOf(s).pressure[st.id]);
+  }
+
+  /* A trade never drives the price below a tenth of its base. */
+  function pressFactor(pr) { return Math.max(0.1, 1 + pr); }
+
+  /* The walk is the part of the price the random steps own: its state, or the
+     last price read back against the base on a save from before the walk. */
+  function walkOf(s, st) {
+    var x = stateOf(s), w = x.walk[st.id];
+    if (typeof w === "number" && isFinite(w) && w > 0) return w;
+    var p = x.prices[st.id], base = baseOf(s, st);
+    w = typeof p === "number" && p > 0 && base > 0 ? p / base : 1;
+    x.walk[st.id] = w;
+    return w;
+  }
 
   function priceOf(s, id) {
     var st = stockById(id);
     if (!st) return 0;
-    var x = stateOf(s), p = x.prices[st.id];
-    return typeof p === "number" && p > 0 ? p : baseOf(st);
+    var x = stateOf(s);
+    var price = baseOf(s, st) * walkOf(s, st) * pressFactor(amount(x.pressure[st.id]));
+    return Math.max(0.01, Math.round(price * 1000000) / 1000000);
   }
 
   /* One minute of the walk: the annual drift spread across a year's minutes, a
-     uniform roll inside the stock's own coefficient, and one cent as the only
-     floor. No ceiling: high volatility can double a price. */
+     uniform roll inside the stock's own coefficient. No ceiling, so a hot stock
+     can double in a month; the only floor keeps the walk above zero. */
   function priceStep(stock, price, rnd) {
     var r = rnd || RC.env.rnd;
     var noise = (r() * 2 - 1) * stock.vol;
     var next = price * (1 + DRIFT_PER_MINUTE + noise);
-    /* Six places, so the rounding never biases a minute's small drift. */
-    return Math.max(0.01, Math.round(next * 1000000) / 1000000);
+    /* The walk keeps every place: a minute's drift is far smaller than the
+       sixth place a price is printed with. */
+    return Math.max(1e-9, next);
+  }
+
+  /* Ours: a trade pushes the price by its size against the stock's first block,
+     up for a buy and down for a sell, up to IMPACT_CAP a trade. */
+  function addImpact(s, stock, shares, dir) {
+    var st = typeof stock === "string" ? stockById(stock) : stock;
+    if (!st) return 0;
+    var x = stateOf(s);
+    var units = Math.max(0, shares || 0) / blockShares(st, 1);
+    var move = Math.min(IMPACT_CAP, units * IMPACT_PER_BLOCK);
+    x.pressure[st.id] = amount(x.pressure[st.id]) + dir * move;
+    return x.pressure[st.id];
   }
 
   function tickPrices(s, dt, now) {
@@ -228,15 +316,20 @@
     var steps = Math.floor(Math.min(dt || 0, CATCHUP_MINUTES * MINUTE) / MINUTE);
     if (steps <= 0) { return 0; }
     for (var i = 0; i < STOCKS.length; i++) {
-      var st = STOCKS[i], p = priceOf(s, st.id);
-      if (!Array.isArray(x.history[st.id])) x.history[st.id] = [p];
+      var st = STOCKS[i], w = walkOf(s, st);
+      var base = baseOf(s, st), pr = amount(x.pressure[st.id]);
+      if (!Array.isArray(x.history[st.id])) x.history[st.id] = [priceOf(s, st.id)];
       var hist = x.history[st.id];
       for (var k = 0; k < steps; k++) {
-        p = priceStep(st, p, null);
-        hist.push(p);
+        w = priceStep(st, w, null);
+        pr *= IMPACT_DECAY;
+        hist.push(Math.max(0.01, Math.round(base * w * pressFactor(pr) * 1000000) / 1000000));
       }
       if (hist.length > HISTORY_STEPS) hist.splice(0, hist.length - HISTORY_STEPS);
-      x.prices[st.id] = p;
+      x.walk[st.id] = w;
+      x.pressure[st.id] = Math.abs(pr) < 1e-9 ? 0 : pr;
+      x.prices[st.id] = Math.max(0.01,
+        Math.round(base * w * pressFactor(x.pressure[st.id]) * 1000000) / 1000000);
     }
     x.at = now;
     return steps;
@@ -339,6 +432,7 @@
     }
     merge(h);
     x.stats.invested += next.cost;
+    addImpact(s, st, next.shares, 1);
     checkAwards(s);
     return {
       ok: true, stock: st.id, block: next.block, shares: next.shares,
@@ -369,6 +463,7 @@
       if (lot.qty <= 0) h.lots.pop();
     }
     s.player.cash += proceeds;
+    addImpact(s, st, qty, -1);
     merge(h);
     if (h.qty === 0) {
       h.blocks = 0;
@@ -599,7 +694,7 @@
       return {
         id: st.id, ticker: st.ticker,
         block: st.block, type: st.type, cycle: st.cycle,
-        price: priceOf(s, st.id), base: baseOf(st), vol: st.vol,
+        price: priceOf(s, st.id), base: baseOf(s, st), vol: st.vol,
         label: st.label, bonus: st.bonus || null,
         hist: historyOf(s, st.id),
         blocks: h.blocks || 0, qty: h.qty || 0,
@@ -627,14 +722,22 @@
     SELL_FEE: SELL_FEE,
     ANNUAL_DRIFT: ANNUAL_DRIFT,
     DRIFT_PER_MINUTE: DRIFT_PER_MINUTE,
+    ECONOMY_FLOAT: ECONOMY_FLOAT,
+    IMPACT_PER_BLOCK: IMPACT_PER_BLOCK,
+    IMPACT_CAP: IMPACT_CAP,
+    IMPACT_DECAY: IMPACT_DECAY,
     PACK_CASH: PACK_CASH,
     MCS_BLOCK_CAP: MCS_BLOCK_CAP,
     AWARDS: AWARDS,
     BONUS_SIZE: BONUS_SIZE,
     stateOf: stateOf,
     stockById: stockById,
+    moneyInGame: moneyInGame,
     baseOf: baseOf,
     priceOf: priceOf,
+    walkOf: walkOf,
+    pressureOf: pressureOf,
+    addImpact: addImpact,
     priceStep: priceStep,
     tickPrices: tickPrices,
     historyOf: historyOf,

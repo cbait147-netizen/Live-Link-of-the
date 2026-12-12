@@ -548,6 +548,52 @@ const DESK = ["APLX", "MCRS", "GOGL", "AMZNX", "METO", "TSLO", "NVDO", "TSMX", "
       (month * 100).toFixed(0) + "%");
     roll = 0.5;
 
+    // the economy sets the base, and a trade moves the price for a while
+    const eco = w.RC.save.newGame();
+    eco.player.cash = 1000000;
+    const base0 = E.baseOf(eco, "LAG");
+    const quiet = E.priceOf(eco, "LAG");
+    ok("a stock's base is its printed price against the city's money",
+      Math.abs(base0 / E.stockById("LAG").price - 1) < 0.00001 && Math.abs(quiet - base0) < 0.01,
+      base0 + " vs " + E.stockById("LAG").price);
+    eco.player.cash += E.moneyInGame(eco);
+    ok("doubling the money in the game doubles the base",
+      Math.abs(E.baseOf(eco, "LAG") / base0 - 2) < 0.000001,
+      (E.baseOf(eco, "LAG") / base0).toFixed(9));
+    ok("and the price follows the base", Math.abs(E.priceOf(eco, "LAG") / quiet - 2) < 0.001,
+      (E.priceOf(eco, "LAG") / quiet).toFixed(6));
+
+    const mover = w.RC.save.newGame();
+    mover.stocks.ticker = true; mover.player.cash = 1000000000;
+    const beforeBuy = E.priceOf(mover, "LAG");
+    E.buy(mover, "LAG");
+    const press0 = E.pressureOf(mover, "LAG");
+    ok("a buy lifts the price for a while",
+      E.priceOf(mover, "LAG") > beforeBuy && press0 > 0 && press0 <= E.IMPACT_CAP,
+      beforeBuy + " -> " + E.priceOf(mover, "LAG"));
+    E.sell(mover, "LAG", 375000);
+    ok("a sell takes the push down", E.pressureOf(mover, "LAG") < press0,
+      (E.pressureOf(mover, "LAG") * 100).toFixed(2) + "%");
+    E.sell(mover, "LAG", 375000);
+    ok("a bought block and a sold block cancel the push",
+      Math.abs(E.pressureOf(mover, "LAG")) < 1e-9 &&
+      Math.abs(E.priceOf(mover, "LAG") - E.baseOf(mover, "LAG")) < 0.01,
+      String(E.priceOf(mover, "LAG")) + " vs base " + E.baseOf(mover, "LAG"));
+
+    const decay = w.RC.save.newGame();
+    decay.stocks.ticker = true; decay.player.cash = 1000000000;
+    E.buy(decay, "LAG");
+    const lift0 = E.pressureOf(decay, "LAG");
+    E.tickPrices(decay, 24 * 60 * 60 * 1000);
+    ok("the lift of a buy halves in a day",
+      Math.abs(E.pressureOf(decay, "LAG") / lift0 - 0.5) < 0.001,
+      (E.pressureOf(decay, "LAG") / lift0).toFixed(4));
+    E.tickPrices(decay, 7 * 24 * 60 * 60 * 1000);
+    const home = E.priceOf(decay, "LAG"), homeBase = E.baseOf(decay, "LAG");
+    ok("and the price returns to its base on its own",
+      Math.abs(home / homeBase - 1) < 0.005 && Math.abs(E.pressureOf(decay, "LAG")) < 0.0001,
+      (home / homeBase).toFixed(6));
+
     // the trading gates
     const gate = (setup) => { const c = w.RC.save.newGame(); c.player.cash = 1e9; c.stocks.ticker = true; setup(c); try { E.buy(c, "ASS"); return null; } catch (e) { return e.message; } };
     ok("no trade from a hospital bed", gate((c) => { c.player.hospitalUntil = at + HOUR; }) === "You cannot trade from a hospital bed.");
@@ -556,7 +602,7 @@ const DESK = ["APLX", "MCRS", "GOGL", "AMZNX", "METO", "TSLO", "NVDO", "TSMX", "
 
     // the payouts, the cron and the 24 hour window
     const pay = w.RC.save.newGame();
-    pay.player.cash = 1e12; pay.stocks.ticker = true;
+    pay.player.cash = 1e15; pay.stocks.ticker = true;
     E.buy(pay, "FHG");
     const h = E.heldOf(pay, "FHG");
     ok("an active block starts its 7 day count when it is bought",
@@ -582,13 +628,13 @@ const DESK = ["APLX", "MCRS", "GOGL", "AMZNX", "METO", "TSLO", "NVDO", "TSMX", "
       h.ready === false && h.dueAt === at + 7 * D, String(h.dueAt - at));
     // a block bought mid-cycle does not reset the count
     const mid = w.RC.save.newGame();
-    mid.player.cash = 1e12; mid.stocks.ticker = true;
+    mid.player.cash = 1e15; mid.stocks.ticker = true;
     E.buy(mid, "FHG");
     const due0 = E.heldOf(mid, "FHG").dueAt;
     E.buy(mid, "FHG");
     ok("a second block does not reset the cycle", E.heldOf(mid, "FHG").dueAt === due0);
     const collector = w.RC.save.newGame();
-    collector.player.cash = 1e12; collector.stocks.ticker = true;
+    collector.player.cash = 1e15; collector.stocks.ticker = true;
     E.buy(collector, "FHG"); E.buy(collector, "FHG");
     at = E.heldOf(collector, "FHG").dueAt + HOUR;
     E.cron(collector, at);
@@ -598,14 +644,14 @@ const DESK = ["APLX", "MCRS", "GOGL", "AMZNX", "METO", "TSLO", "NVDO", "TSMX", "
 
     // the passive benefits, and the modules that serve them
     const ben = w.RC.save.newGame();
-    ben.player.cash = 1e12; ben.player.level = 20; ben.player.points = 1000;
+    ben.player.cash = 1e15; ben.player.level = 20; ben.player.points = 1000;
     ben.stocks.ticker = true;
     ok("a passive block is silent until seven days pass",
       (E.buy(ben, "WLT"), E.bonus(ben, "WLT") === 0));
     E.heldOf(ben, "WLT").openedAt = at - 8 * D;
     ok("and pays after them", E.bonus(ben, "WLT") > 0 && E.bonuses(ben).includes("WLT"));
     const traveller = w.RC.save.newGame();
-    traveller.player.cash = 1e12; traveller.player.level = 20; traveller.stocks.ticker = true;
+    traveller.player.cash = 1e15; traveller.player.level = 20; traveller.stocks.ticker = true;
     E.buy(traveller, "WLT"); E.heldOf(traveller, "WLT").openedAt = at - 8 * D;
     const jet = w.RC.travel.fly(traveller, "mexico_ciudad_juarez", "wlt", at);
     ok("WLT opens the private jet in travel", jet.ok === true && jet.cost === 0, "cost " + jet.cost);
