@@ -1030,9 +1030,21 @@ expect("South Africa standard costs $40,000 and takes 282 minutes",
   for (let i = 0; i < 10; i++) s.player.travel.bag.push({ id: "zip_ties", qty: 1 });
   T.takeItem(s, "trench_coat", 1);
   expect("a full bag still takes the coat the player wears",
-    T.bagCount(s) === 11 && T.isWorn(s, "trench_coat") === true, String(T.bagCount(s)));
+    T.isWorn(s, "trench_coat") === true && T.bagOf(s).some((r) => r.id === "trench_coat"),
+    JSON.stringify(T.bagOf(s)));
+  expect("the coat takes no slot: the count stays 10 of 10",
+    T.bagCount(s) === 10 && T.capacity(s) === 10, T.bagCount(s) + "/" + T.capacity(s));
   expect("but a full bag refuses anything else",
     refusal(() => T.takeItem(s, "dahlia", 1)) === "Your travel inventory is full.");
+  expect("and a second coat is not free",
+    refusal(() => T.takeItem(s, "trench_coat", 1)) === "Your travel inventory is full.");
+
+  const awayNow = fresh({ country: MX });
+  awayNow.player.worn = ["trench_coat"];
+  awayNow.player.travelBag = [{ id: "trench_coat", qty: 1 }, { id: "zip_ties", qty: 10 }];
+  expect("the worn coat adds no room abroad", T.bagCount(awayNow) === 10, String(T.bagCount(awayNow)));
+  expect("a purchase with no room is refused, even with the coat on",
+    refusal(() => T.buyAbroad(awayNow, MX, "general", "jaguar_plushie", 1)) === "Your travel inventory is full.");
 
   const ret = fresh();
   T.fly(ret, "united_kingdom_london", "standard");

@@ -70,8 +70,10 @@
  *     nothing reads them yet.
  *   - `from` on the trip is read when the player lands: the leg goes into
  *     player.travelLog, the last 20 legs.
- *   - The city has no worn clothing item, so there is nothing to exempt from a
- *     slot. Weapons and armour are ordinary inventory rows and take a slot.
+ *   - The player's worn set is `player.worn`, a list of item ids. One piece per
+ *     worn id takes no slot: bagCount skips it, and taking it into a full bag
+ *     is allowed. Every other item in the bag counts.
+ *   - Weapons and armour are ordinary inventory rows and take a slot.
  *
  * Destination shops and features, all from each country's own wiki page:
  *   https://wiki.torn.com/wiki/Mexico          (and the ten other countries)
@@ -1663,9 +1665,15 @@
     return s.player.travelBag;
   }
 
+  /* Ours: the count is the bag's own items. The piece the player wears is in
+     the bag and is skipped, one piece per worn id. */
   function bagCount(s) {
-    var bag = bagOf(s), n = 0, i;
-    for (i = 0; i < bag.length; i++) n += Math.max(0, bag[i].qty || 0);
+    var bag = bagOf(s), n = 0, i, q;
+    for (i = 0; i < bag.length; i++) {
+      q = Math.max(0, bag[i].qty || 0);
+      if (q > 0 && isWorn(s, bag[i].id)) q -= 1;
+      n += q;
+    }
     return n;
   }
 
@@ -1702,8 +1710,11 @@
     var worn = isWorn(s, id);
     if (!worn && bannedItem(id)) throw new util.Fail("You cannot take that on a flight.");
     var room = capacity(s, now, speed) - bagCount(s);
-    if (!worn && room <= 0) throw new util.Fail("Your travel inventory is full.");
-    if (!worn && n > room) n = room;
+    /* Ours: one worn piece goes in with no slot, but only if the bag does not
+       hold it yet. The count already skips it once it is there. */
+    if (worn && !bagRow(s, id)) room += 1;
+    if (room <= 0) throw new util.Fail("Your travel inventory is full.");
+    if (n > room) n = room;
     if (RC.items && typeof RC.items.invTake === "function") RC.items.invTake(s, id, n);
     var bag = bagOf(s), i;
     for (i = 0; i < bag.length; i++) {
