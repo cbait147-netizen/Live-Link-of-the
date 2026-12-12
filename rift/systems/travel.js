@@ -1559,10 +1559,11 @@
     return s.player.airstrip === true;
   }
 
-  /* Ours: the WLT benefit is a stock market block, and the city's exchange does
-     not sell one yet, so only the flag is read. */
+  /* Torn: the WLT benefit is the stock market's WLT block. The flag is kept for
+     an old save, and the exchange is asked while a block is held (M22). */
   function hasWlt(s) {
-    return s.player.wlt === true || !!(s.player.benefits && s.player.benefits.wlt);
+    if (s.player.wlt === true || !!(s.player.benefits && s.player.benefits.wlt)) return true;
+    return !!(RC.exchange && RC.exchange.bonus(s, "WLT") > 0);
   }
 
   /* Ours: a company perk belongs to the company the player runs. */

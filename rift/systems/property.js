@@ -291,13 +291,16 @@
     if (!row) throw new util.Fail("There is no such property.");
     if (!row.cost) throw new util.Fail("The Shack is the city's free bed. There is nothing to buy.");
     if (ownedRow(s, row.id)) throw new util.Fail("You already own that house.");
-    if ((s.player.cash || 0) < row.cost) throw new util.Fail("Not enough cash for that house.");
-    s.player.cash -= row.cost;
+    /* M22: the ELT stock benefit takes 10% off the price. */
+    var off = RC.exchange && RC.exchange.bonus(s, "ELT") > 0 ? 0.10 : 0;
+    var price = Math.round(row.cost * (1 - off));
+    if ((s.player.cash || 0) < price) throw new util.Fail("Not enough cash for that house.");
+    s.player.cash -= price;
     addOwned(s, row.id, RC.env.now());
     if (ownedRows(s).length === 1) s.player.residence = row.id;
     syncHome(s);
-    note(s, "You bought the " + row.name + " for " + money(row.cost) + ". The agent's price never moves.");
-    return { ok: true, property: row.id, cost: row.cost, owned: ownedRows(s).length };
+    note(s, "You bought the " + row.name + " for " + money(price) + ". The agent's price never moves.");
+    return { ok: true, property: row.id, cost: price, list: row.cost, owned: ownedRows(s).length };
   }
 
   /* Selling removes one row. The house the player lives in cannot go: they
@@ -508,6 +511,15 @@
     legacyHappy: legacyHappy,
     comfortOf: comfortOf,
     buyProperty: buyProperty,
+    /* M22: the HRG stock benefit hands over a house nobody is living in. */
+    grantProperty: function (s, id) {
+      var row = propertyById(resolveId(id));
+      if (!row || !row.cost || ownedRow(s, row.id)) return null;
+      addOwned(s, row.id, RC.env.now());
+      if (ownedRows(s).length === 1) s.player.residence = row.id;
+      syncHome(s);
+      return row.id;
+    },
     sellProperty: sellProperty,
     chargeUpkeep: chargeUpkeep,
     migrate: migrate,

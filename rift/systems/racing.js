@@ -767,7 +767,8 @@
     if (points > 0) { r.points += points; r.held += points; }
 
     /* Ours: the skill gain. */
-    var gain = raceSkillGain(race.laps, race.entries.length, place, race.kind === "official", hasStockBlock(s));
+    var gain = raceSkillGain(race.laps, race.entries.length, place, race.kind === "official", hasStockBlock(s),
+      !!(RC.exchange && RC.exchange.bonus(s, "TCM") > 0));
     var before = r.skill;
     r.skill = Math.min(SKILL_CAP, Math.round((r.skill + gain) * 100) / 100);
     gain = Math.round((r.skill - before) * 100) / 100;
@@ -819,17 +820,20 @@
   }
 
   /* Ours: the skill one race adds. */
-  function raceSkillGain(laps, racers, place, official, stock) {
+  function raceSkillGain(laps, racers, place, official, stock, tcm) {
     var lap = Math.max(1, Math.min(100, Math.floor(laps || 1)));
     var field = Math.max(1, Math.min(100, Math.floor(racers || 1)));
     var factor = PLACE_FACTOR[Math.max(1, Math.min(6, Math.floor(place || 6))) - 1];
     var gain = RACE_SKILL * Math.sqrt(lap) * (field / OFFICIAL_SIZE) * factor;
     if (official) gain *= 2;
     if (stock) gain *= 1.1;
+    /* M22: the TCM stock benefit adds 10% on top. */
+    if (tcm) gain *= 1.1;
     return Math.round(gain * 1000) / 1000;
   }
 
   /* Ours: the Torn City Motors Stock block. */
+  /* Torn: the Torn City Motors block pays 10% more racing skill. */
   function hasStockBlock(s) {
     var p = s.player;
     if (p.tornCityMotors || p.tcmStock) return true;

@@ -435,6 +435,231 @@ const DESK = ["APLX", "MCRS", "GOGL", "AMZNX", "METO", "TSLO", "NVDO", "TSMX", "
     }
   }
 
+  /* =======================================================================
+     M22: the thirty-five Torn stocks in systems/exchange.js. Everything below
+     reads that module alone, on a state of its own and a clock of its own, so
+     the synthetic desk above keeps its seeded tape. */
+  {
+    const E = w.RC.exchange;
+    const D = 24 * HOUR;
+    let at = Date.UTC(2026, 0, 4, 12, 0, 0), roll = 0.5;
+    w.RC.env.provide(() => at, () => roll);
+
+    const TICKERS = ["ASS", "BAG", "CNC", "EWM", "ELT", "EVL", "FHG", "GRN", "CBD", "HRG", "IIL", "IOU",
+      "IST", "LAG", "LOS", "LSC", "MCS", "MSG", "MUN", "PRN", "PTS", "SYM", "SYS", "TCP", "TMI", "TGP",
+      "TCT", "TSB", "TCC", "THS", "TCI", "TCM", "WSU", "WLT", "YAZ"];
+    const s = w.RC.save.newGame();
+    s.player.points = 500;
+    s.player.cash = 1000000000000000;
+    s.player.level = 1;
+
+    // the sheet
+    ok("M22 lists thirty-five stocks", E.STOCKS.length === 35, String(E.STOCKS.length));
+    ok("M22 carries every printed ticker", TICKERS.every((t) => E.stockById(t)),
+      TICKERS.filter((t) => !E.stockById(t)).join(","));
+    ok("M22 reads the printed first blocks, types and cycles",
+      E.stockById("ASS").block === 1000000 && E.stockById("FHG").block === 2000000 &&
+      E.stockById("PTS").block === 10000000 && E.stockById("ELT").type === "Passive" &&
+      E.stockById("CNC").cycle === 31 && E.stockById("FHG").cycle === 7, "FHG/A 7d");
+    ok("M22 opens at the agreed prices",
+      E.stockById("ASS").price === 359 && E.stockById("TSB").price === 1165 &&
+      E.stockById("YAZ").price === 52 && E.stockById("PTS").price === 80);
+    ok("every stock has a fixed coefficient between 0.2% and 2%",
+      E.STOCKS.every((st) => st.vol >= 0.002 && st.vol <= 0.02),
+      E.STOCKS.map((st) => st.vol * 100).filter((v) => v === 2).length + " at 2%");
+
+    // the ticker
+    const noTicker = (() => { try { E.buy(s, "FHG"); return null; } catch (e) { return e.message; } })();
+    ok("M22 refuses a trade without the Stock Ticker",
+      noTicker === "You need a Stock Ticker to trade.", noTicker);
+    const p0 = s.player.points;
+    const tick = E.buyTicker(s);
+    ok("the Stock Ticker costs 50 points, at any level",
+      tick.ok === true && s.player.points === p0 - 50 && E.hasTicker(s) && s.player.level === 1,
+      "points " + s.player.points);
+    ok("and is bought once",
+      (() => { try { E.buyTicker(s); return false; } catch (e) { return e.message === "You already hold a Stock Ticker."; } })());
+
+    // the blocks: each one doubles the one before
+    const cash0 = s.player.cash;
+    const b1 = E.buy(s, "FHG");
+    ok("the first block is 2,000,000 shares at the tape price",
+      b1.shares === 2000000 && Math.abs(b1.cost - 2000000 * b1.price) < 1,
+      b1.shares + " @ " + b1.price);
+    ok("buying carries no tax", s.player.cash === cash0 - b1.cost, String(s.player.cash - cash0));
+    const b2 = E.buy(s, "FHG"), b3 = E.buy(s, "FHG");
+    ok("the second block is twice the shares", b2.shares === 4000000, String(b2.shares));
+    ok("and the third twice again", b3.shares === 8000000, String(b3.shares));
+    ok("the position merges into one holding", E.heldOf(s, "FHG").qty === 14000000 &&
+      E.heldOf(s, "FHG").blocks === 3, String(E.heldOf(s, "FHG").qty));
+    ok("the merged position carries an average price", E.heldOf(s, "FHG").avg > 0,
+      String(E.heldOf(s, "FHG").avg));
+
+    // MCS stops at ten blocks
+    for (let i = 0; i < 10; i++) { try { E.buy(s, "MCS"); } catch (e) {} }
+    const mcsLeft = (() => { try { E.buy(s, "MCS"); return null; } catch (e) { return e.message; } })();
+    ok("MCS stops at ten blocks", mcsLeft === "MCS stops at 10 blocks.", mcsLeft);
+
+    // the sale: 0.1%, newest first
+    const hFhg = E.heldOf(s, "FHG");
+    const newest = hFhg.lots[hFhg.lots.length - 1].price;
+    const before = s.player.cash;
+    const sale = E.sell(s, "FHG", 2000000);
+    ok("selling charges 0.1% and nothing else",
+      Math.abs(sale.fee - Math.round(sale.gross * 0.001 * 100) / 100) < 0.011 &&
+      Math.abs((s.player.cash - before) - (sale.gross - sale.fee)) < 0.02,
+      "fee " + sale.fee);
+    ok("the newest purchase is sold first", Math.abs(sale.basis - 2000000 * newest) < 1,
+      sale.basis + " vs " + 2000000 * newest);
+    ok("the rest of the position stays", E.heldOf(s, "FHG").qty === 12000000,
+      String(E.heldOf(s, "FHG").qty));
+
+    // a minute of the tape, and the coefficient
+    const fhg = E.stockById("FHG");
+    const start = E.priceOf(s, "FHG");
+    let worst = 0;
+    for (let i = 0; i < 500; i++) {
+      const next = E.priceStep(fhg, 100, w.Math.random);
+      worst = Math.max(worst, Math.abs(next / 100 - 1));
+    }
+    ok("a minute's move stays inside the stock's own coefficient",
+      worst <= fhg.vol + 0.0002, (worst * 100).toFixed(3) + "% vs " + (fhg.vol * 100) + "%");
+    const stepped = E.tickPrices(s, 60 * 1000);
+    ok("the tape steps once a minute", stepped === 1 && E.priceOf(s, "FHG") !== start,
+      "steps " + stepped + ", " + start + " -> " + E.priceOf(s, "FHG"));
+    ok("and not for half a minute", E.tickPrices(s, 30 * 1000) === 0);
+
+    // a year of flat rolls is the 10% drift, and a hot stock can double
+    const flat = w.RC.save.newGame();
+    for (let i = 0; i < 53; i++) E.tickPrices(flat, 7 * 24 * HOUR);
+    const year = E.priceOf(flat, "TCT") / E.stockById("TCT").price;
+    ok("a quiet year grows the price by about 10%", Math.abs(year - 1.1) < 0.002,
+      (year * 100).toFixed(2) + "%");
+    roll = 0.75;
+    const move = w.RC.save.newGame();
+    E.tickPrices(move, 60 * 1000);
+    ok("one minute moves a price inside the coefficient",
+      E.priceOf(move, "FHG") !== E.stockById("FHG").price, String(E.priceOf(move, "FHG")));
+    roll = 1;
+    const hot = w.RC.save.newGame();
+    E.tickPrices(hot, 30 * 24 * HOUR);
+    const month = E.priceOf(hot, "PTS") / E.stockById("PTS").price;
+    ok("a hot stock can double in a month, with no ceiling", month > 2,
+      (month * 100).toFixed(0) + "%");
+    roll = 0.5;
+
+    // the trading gates
+    const gate = (setup) => { const c = w.RC.save.newGame(); c.player.cash = 1e9; c.stocks.ticker = true; setup(c); try { E.buy(c, "ASS"); return null; } catch (e) { return e.message; } };
+    ok("no trade from a hospital bed", gate((c) => { c.player.hospitalUntil = at + HOUR; }) === "You cannot trade from a hospital bed.");
+    ok("no trade from a cell", gate((c) => { c.player.jailUntil = at + HOUR; }) === "You cannot trade from a cell.");
+    ok("no trade while travelling", gate((c) => { c.player.travel = { to: "hawaii_honolulu" }; }) === "You cannot trade while you are travelling.");
+
+    // the payouts, the cron and the 24 hour window
+    const pay = w.RC.save.newGame();
+    pay.player.cash = 1e12; pay.stocks.ticker = true;
+    E.buy(pay, "FHG");
+    const h = E.heldOf(pay, "FHG");
+    ok("an active block starts its 7 day count when it is bought",
+      h.dueAt === at + 7 * D, String(h.dueAt - at));
+    at += 7 * D + HOUR;
+    E.cron(pay, at);
+    ok("the midnight cron marks the payout ready", h.ready === true && h.claimBy === at + D,
+      "ready " + h.ready);
+    const cashBefore = pay.player.cash;
+    const got = E.collect(pay, "FHG");
+    ok("collecting pays the block and restarts the count",
+      got.ok === true && pay.player.cash === cashBefore + E.PACK_CASH && h.dueAt === at + 7 * D,
+      "cash +" + (pay.player.cash - cashBefore));
+    ok("a payout cannot be collected twice",
+      (() => { try { E.collect(pay, "FHG"); return false; } catch (e) { return e.message === "That payout is not ready yet."; } })());
+    // a missed 24 hour window delays the next payout instead of deleting it
+    at = h.dueAt + HOUR;
+    E.cron(pay, at);
+    ok("a matured payout is ready again", h.ready === true);
+    at += 2 * D;
+    E.cron(pay, at);
+    ok("a missed window restarts the count, the payout is not lost",
+      h.ready === false && h.dueAt === at + 7 * D, String(h.dueAt - at));
+    // a block bought mid-cycle does not reset the count
+    const mid = w.RC.save.newGame();
+    mid.player.cash = 1e12; mid.stocks.ticker = true;
+    E.buy(mid, "FHG");
+    const due0 = E.heldOf(mid, "FHG").dueAt;
+    E.buy(mid, "FHG");
+    ok("a second block does not reset the cycle", E.heldOf(mid, "FHG").dueAt === due0);
+    const collector = w.RC.save.newGame();
+    collector.player.cash = 1e12; collector.stocks.ticker = true;
+    E.buy(collector, "FHG"); E.buy(collector, "FHG");
+    at = E.heldOf(collector, "FHG").dueAt + HOUR;
+    E.cron(collector, at);
+    const two = E.collect(collector, "FHG");
+    ok("a payout pays once for every block held", two.granted.cash === 2 * E.PACK_CASH,
+      String(two.granted.cash));
+
+    // the passive benefits, and the modules that serve them
+    const ben = w.RC.save.newGame();
+    ben.player.cash = 1e12; ben.player.level = 20; ben.player.points = 1000;
+    ben.stocks.ticker = true;
+    ok("a passive block is silent until seven days pass",
+      (E.buy(ben, "WLT"), E.bonus(ben, "WLT") === 0));
+    E.heldOf(ben, "WLT").openedAt = at - 8 * D;
+    ok("and pays after them", E.bonus(ben, "WLT") > 0 && E.bonuses(ben).includes("WLT"));
+    const traveller = w.RC.save.newGame();
+    traveller.player.cash = 1e12; traveller.player.level = 20; traveller.stocks.ticker = true;
+    E.buy(traveller, "WLT"); E.heldOf(traveller, "WLT").openedAt = at - 8 * D;
+    const jet = w.RC.travel.fly(traveller, "mexico_ciudad_juarez", "wlt", at);
+    ok("WLT opens the private jet in travel", jet.ok === true && jet.cost === 0, "cost " + jet.cost);
+    E.buy(ben, "IST"); E.heldOf(ben, "IST").openedAt = at - 8 * D;
+    const course = w.RC.education.COURSES.find((c) => c.fee > 0 && c.req.length === 0);
+    ben.player.education = null;
+    const beforeCash = ben.player.cash;
+    const en = w.RC.education.enroll(ben, course.id);
+    ok("IST makes a course free", en.ok === true && ben.player.cash === beforeCash,
+      "$" + (beforeCash - ben.player.cash));
+    E.buy(ben, "WSU"); E.heldOf(ben, "WSU").openedAt = at - 8 * D;
+    const slow = w.RC.save.newGame(); slow.player.level = 20;
+    const withWsu = w.RC.education.remainingDays(ben, course);
+    const without = w.RC.education.remainingDays(slow, course);
+    ok("WSU shortens a course by 10%", withWsu != null && withWsu < without,
+      withWsu + " vs " + without);
+    E.buy(ben, "TCM"); E.heldOf(ben, "TCM").openedAt = at - 8 * D;
+    ok("TCM adds 10% racing skill in that module",
+      w.RC.racing.raceSkillGain(4, 6, 2, true, false, true) > w.RC.racing.raceSkillGain(4, 6, 2, true, false, false));
+    E.buy(ben, "ELT"); E.heldOf(ben, "ELT").openedAt = at - 8 * D;
+    const house = w.RC.property.PROPERTIES.find((r) => r.cost === 25000);
+    const plain = w.RC.save.newGame();
+    plain.player.cash = 1e9;
+    const paid1 = w.RC.property.buyProperty(plain, house.id).cost;
+    const paid2 = w.RC.property.buyProperty(ben, house.id).cost;
+    ok("ELT takes 10% off a house", paid2 === Math.round(paid1 * 0.9),
+      paid2 + " vs " + paid1);
+    E.buy(ben, "LOS"); E.heldOf(ben, "LOS").openedAt = at - 8 * D;
+    ok("LOS reads as 25% more mission pay", E.bonus(ben, "LOS") === 0.25);
+    E.buy(ben, "TCP"); E.heldOf(ben, "TCP").openedAt = at - 8 * D;
+    E.buy(ben, "TGP"); E.heldOf(ben, "TGP").openedAt = at - 8 * D;
+    E.buy(ben, "TCI"); E.heldOf(ben, "TCI").openedAt = at - 8 * D;
+    ok("TCP, TGP and TCI read as 10% each",
+      E.bonus(ben, "TCP") === 0.10 && E.bonus(ben, "TGP") === 0.10 && E.bonus(ben, "TCI") === 0.10);
+    ok("TGP lifts the company's advertising figure",
+      w.RC.companies.advertising({ adSpend: 100000 }, ben) >
+      w.RC.companies.advertising({ adSpend: 100000 }, plain));
+
+    // the awards
+    const awards = w.RC.save.newGame();
+    awards.player.cash = 1e12; awards.stocks.ticker = true;
+    E.buy(awards, "TCT");
+    const st8 = E.stateOf(awards).stats;
+    st8.invested = 100000000; st8.collected = 100; st8.bestSale = 100000000;
+    st8.sales = 50; st8.profit = 1000000000;
+    const won = E.checkAwards(awards);
+    ok("the ten awards are registered", E.AWARDS.length === 10, String(E.AWARDS.length));
+    ok("Moneybags, Dividend, City Slicker, Tendies and Stock Analyst land",
+      ["moneybags", "dividend", "city_slicker", "tendies", "stock_analyst"].every((id) => won.includes(id)),
+      won.join(","));
+    ok("Bullish lands on a billion of profit, and an award is given once",
+      won.includes("bullish") && E.checkAwards(awards).length === 0);
+  }
+
   console.log(out.join("\n"));
   const failed = out.filter((l) => l.startsWith("FAIL")).length;
   console.log("\n" + (out.length - failed) + "/" + out.length + " exchange checks passed");

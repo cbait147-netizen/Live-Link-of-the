@@ -338,6 +338,8 @@
       total += REDUCTIONS.educationPrincipalJob;
     }
     if (s.player.wsuBlock) total += REDUCTIONS.wsuStockBlock;
+    // M22: the WSU stock benefit, read from the exchange while it is held.
+    if (RC.exchange && RC.exchange.bonus(s, "WSU") > 0) total += REDUCTIONS.wsuStockBlock;
     // M17: the Principal's 10% is a passive now, kept in the player's own list
     // so it outlives the job.
     if (RC.jobs && RC.jobs.hasPassive(s, "principal")) total += REDUCTIONS.educationPrincipalJob;
@@ -364,10 +366,11 @@
         throw new util.Fail("That course needs " + c.req[i].toUpperCase() + " first.");
       }
     }
-    if (c.fee != null && !s.player.istBlock && (s.player.cash || 0) < c.fee) {
+    var freeSeat = !!s.player.istBlock || !!(RC.exchange && RC.exchange.bonus(s, "IST") > 0);
+    if (c.fee != null && !freeSeat && (s.player.cash || 0) < c.fee) {
       throw new util.Fail("Not enough cash for that course.");
     }
-    if (c.fee != null && !s.player.istBlock) s.player.cash -= c.fee;
+    if (c.fee != null && !freeSeat) s.player.cash -= c.fee;
     var days = remainingDays(s, c);
     s.player.education = { id: id, endsAt: RC.env.now() + days * util.DAY, days: days };
     return { ok: true, course: id, days: days, reduction: reductionFor(s) };

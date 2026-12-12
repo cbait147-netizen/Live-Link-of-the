@@ -309,8 +309,10 @@
     if (!m.done) throw new util.Fail("That contract is not finished yet.");
     var level = Math.max(0, Math.min(DIFFICULTIES.length - 1, m.level | 0));
     var pay = payOf(m.id);
-    var credits = Math.round(pay.credits * CREDITS_FOR[level]);
-    var money = Math.round(pay.money * MONEY_FOR[level]);
+    /* M22: the LOS stock benefit pays 25% more on both. */
+    var los = 1 + (RC.exchange && RC.exchange.bonus(s, "LOS") > 0 ? 0.25 : 0);
+    var credits = Math.round(pay.credits * CREDITS_FOR[level] * los);
+    var money = Math.round(pay.money * MONEY_FOR[level] * los);
     s.player.credits = (s.player.credits || 0) + credits;
     s.player.cash = (s.player.cash || 0) + money;
     shift(s, m.agent, STANDING_GAIN);

@@ -3762,13 +3762,19 @@
     if (!plan) return 0;
     now = now || Date.now();
     var weeks = clamp((now - pos.openedAt) / WEEK, 0, bankTerm(pos, plan));
-    return Math.round(pos.principal * Math.pow(1 + plan.weekly, weeks));
+    return Math.round(pos.principal * Math.pow(1 + bankRate(s, plan), weeks));
   }
 
-  function bankPayout(pos) {
+  /* M22: the TCI stock block adds 10% to the bank's rate while it is held. */
+  function bankRate(s, plan) {
+    var up = s && window.RC && RC.exchange && RC.exchange.bonus(s, "TCI") > 0 ? 0.10 : 0;
+    return plan.weekly * (1 + up);
+  }
+
+  function bankPayout(pos, s) {
     var plan = bankPlan(pos.plan);
     if (!plan) return 0;
-    return Math.round(pos.principal * Math.pow(1 + plan.weekly, bankTerm(pos, plan)));
+    return Math.round(pos.principal * Math.pow(1 + bankRate(s, plan), bankTerm(pos, plan)));
   }
 
   function bankInvested(s) {
@@ -3783,7 +3789,7 @@
   // not told they lost the interest they have not collected yet.
   function bankWealthAtMaturity(s) {
     var b = bankOf(s), total = b.balance;
-    for (var i = 0; i < b.positions.length; i++) total += bankPayout(b.positions[i]);
+    for (var i = 0; i < b.positions.length; i++) total += bankPayout(b.positions[i], s);
     return total;
   }
 
@@ -3845,7 +3851,7 @@
       var pos = b.positions[j], plan = bankPlan(pos.plan);
       if (!plan) continue;
       if (pos.maturesAt && pos.maturesAt <= now) {
-        var payout = bankPayout(pos);
+        var payout = bankPayout(pos, s);
         b.balance = Math.round((b.balance + payout) * 100) / 100;
         bankTx(s, "good", plan.name + " matured", payout);
         logEvent(s, "good", plan.name + " matured: " + fmt(payout) + " paid into your account, " +
@@ -6701,8 +6707,8 @@
       b.positions.push(pos);
       bankTx(s, "in", plan.name + " (" + plan.lock + " weeks)", amount);
       logEvent(s, "money", "Locked " + fmt(amount) + " in a " + plan.name + " for " + plan.lock +
-        " weeks. It pays " + fmt(bankPayout(pos)) + " when it matures.");
-      return { positionId: pos.id, maturesAt: pos.maturesAt, payout: bankPayout(pos) };
+        " weeks. It pays " + fmt(bankPayout(pos, s)) + " when it matures.");
+      return { positionId: pos.id, maturesAt: pos.maturesAt, payout: bankPayout(pos, s) };
     },
 
     bankDivest: function (s, a) {
@@ -6716,7 +6722,7 @@
         payout = Math.round(pos.principal * (1 - BANK_TERM_PENALTY));
         note = "Broke the " + plan.name + " early: the profit is forfeited and 2% of the principal is charged.";
       } else {
-        payout = bankPayout(pos);
+        payout = bankPayout(pos, s);
         note = plan.name + " closed at maturity for " + fmt(payout) + ".";
       }
       b.positions = b.positions.filter(function (p) { return p.id !== pos.id; });
@@ -6998,7 +7004,7 @@
       plan: function (id) { return bankPlan(id); },
       invested: function () { return bankInvested(state); },
       value: function (pos) { return bankPositionValue(state, pos); },
-      payout: function (pos) { return bankPayout(pos); },
+      payout: function (pos) { return bankPayout(pos, state); },
       people: function () { return bankPeople(state); },
       accountDaily: BANK_ACCOUNT_DAILY,
       fightMug: FIGHT_MUG_PCT

@@ -1871,6 +1871,8 @@
     var cap = AD_CAP;
     if (s) cap = util.clamp(AD_CAP - AD_STEP * (standingOf(s, company).rank - 1), 0, AD_CAP);
     var raw = Math.sqrt(spend / 1000) * 8 * boost + courses;
+    /* M22: the TGP stock benefit raises the advertising ceiling by 10%. */
+    if (s && RC.exchange && RC.exchange.bonus(s, "TGP") > 0) cap *= 1.10;
     return Math.round(Math.min(cap, Math.max(0, raw)) * 10) / 10;
   }
 
@@ -2110,7 +2112,9 @@
        their price, and the takings land in the vault. */
     var sales = sellStock(c, emps.length);
     var envFactor = Math.max(ENV_FLOOR, environment(c) / 100);
-    var gross = Math.round(sales.revenue * envFactor * (1 + advertising(c, s) / 100));
+    /* M22: the TCP stock benefit lifts the day's takings by 10%. */
+    var tcp = RC.exchange && RC.exchange.bonus(s, "TCP") > 0 ? 1.10 : 1;
+    var gross = Math.round(sales.revenue * envFactor * (1 + advertising(c, s) / 100) * tcp);
     c.balance = (c.balance || 0) + gross;
     c.gross = (c.gross || 0) + gross;
     c.weekGross = (c.weekGross || 0) + gross;
