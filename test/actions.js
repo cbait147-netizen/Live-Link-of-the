@@ -871,13 +871,21 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   r = await act("buyBazaar");
   expect("and cannot be bought twice", !!r.error, r.error);
 
+  /* The licence has one path: this verb forwards to systems/racing.js, so it
+     needs a car first and charges the same 50 points. */
   p().points = 60; p().racingLicense = false;
   r = await act("buyRacingLicense");
-  expect("the racing licence costs 50 points",
-    !r.error && p().points === 10 && p().racingLicense === true, r.error || "points " + p().points);
-  p().points = 0; p().racingLicense = false;
+  expect("the racing licence is not sold without a car",
+    !!r.error && r.error.indexOf("car") !== -1 && p().points === 60 && !p().racingLicense,
+    r.error || "points " + p().points);
+  w.RC.racing.buyCar(st(), "bedford_racer");
   r = await act("buyRacingLicense");
-  expect("a sink refuses a balance it cannot cover",
+  expect("the racing licence costs 50 points once a car is owned",
+    !r.error && p().points === 10 && p().racingLicense === true && st().racing.license === true,
+    r.error || "points " + p().points);
+  p().points = 0;
+  r = await act("buyRacingLicense");
+  expect("the licence is bought once",
     !!r.error && p().points === 0, r.error);
 
   // The store's catalogue is empty until content lands, so the suite prices one

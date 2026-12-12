@@ -140,6 +140,32 @@ expect("every tune id is unique", new Set(R.TUNES.map((t) => t.id)).size === 49)
   expect("the cost is the Points Building's 50",
     R.LICENSE_POINTS === 50 && RC.points.POINT_COST.racingLicense === 50);
 }
+{
+  /* One path only: the city build's old licence verb forwards to this licence,
+     so it takes the same car rule, the same 50 points and the same words. */
+  const s = fresh();
+  const noCar = RC.actions.apply(s, { a: "buyRacingLicense" });
+  expect("the city's licence verb refuses without a car, like this one",
+    noCar.ok === false && noCar.message === "You need a car before you can take out a licence." &&
+    s.player.points === 1000 && !s.racing.license,
+    noCar.message || noCar.why);
+  R.buyCar(s, "bedford_racer");
+  const bought = RC.actions.apply(s, { a: "buyRacingLicense" });
+  expect("and buys the one licence for the same 50 points",
+    bought.ok === true && s.racing.license === true && s.player.racingLicense === true &&
+    s.player.points === 950,
+    bought.message || "points " + s.player.points);
+  const again = RC.actions.apply(s, { a: "buyRacingLicense" });
+  expect("and says the same thing a second time",
+    again.ok === false && again.message === "You already hold a racing licence.",
+    again.message || again.why);
+  const poor = fresh({ points: 10 });
+  R.buyCar(poor, "bedford_racer");
+  expect("the one licence path refuses a balance it cannot cover",
+    refusal(() => R.license(poor)) === "You do not have enough points." &&
+    poor.racing.license === false && poor.player.points === 10,
+    String(poor.player.points));
+}
 
 // ---- 5. the five classes --------------------------------------------------
 {
@@ -349,6 +375,26 @@ expect("every tune id is unique", new Set(R.TUNES.map((t) => t.id)).size === 49)
     "place " + res.place + " points " + res.points);
   expect("the win is counted on the player", s.racing.wins === 1);
   expect("and on the car", (s.racing.winsByCar.mine || 0) === 1);
+}
+
+// ---- 10b. the travel gate ------------------------------------------------
+{
+  const s = fresh({ level: 15 });
+  const car = R.buyCar(s, "bedford_racer").car;
+  R.license(s);
+  R.enlist(s, car.key);
+  R.startOfficial(s, "uptown");
+  expect("the city's travel path refuses a flight during a race",
+    refusal(() => RC.travel.fly(s, "mexico_ciudad_juarez", "standard", NOW)) ===
+      "You cannot travel during a race.");
+  expect("and no trip is booked", s.player.travel == null && !R.canTravel(s));
+  NOW += HOUR;
+  R.resolveRace(s);
+  const gone = RC.travel.fly(s, "mexico_ciudad_juarez", "standard", NOW);
+  expect("the same flight goes through once the race is over",
+    R.canTravel(s) === true && gone.ok === true && s.player.travel &&
+    s.player.travel.to === "mexico_ciudad_juarez",
+    gone && s.player.travel ? s.player.travel.to : "no trip");
 }
 
 // ---- 11. the crash -------------------------------------------------------

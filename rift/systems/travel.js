@@ -1834,6 +1834,11 @@
     var dest = destById(id);
     if (!dest) throw new util.Fail("There is no such destination.");
     if (s.player.travel) throw new util.Fail("You are already in the air.");
+    /* M21: a player in a race stays in the city. The racing module owns the
+       rule, so this path only asks it. */
+    if (RC.racing && typeof RC.racing.canTravel === "function" && !RC.racing.canTravel(s)) {
+      throw new util.Fail("You cannot travel during a race.");
+    }
     if ((s.player.level || 1) < MIN_LEVEL) throw new util.Fail("You are too new to fly.");
     speed = SPEEDS[speed] ? speed : "standard";
     if (speed === "airstrip" && !hasAirstrip(s)) {
@@ -1870,6 +1875,9 @@
     var t = s.player.travel;
     if (!t) throw new util.Fail("You are not abroad.");
     if (t.direction === "back") throw new util.Fail("You are already on the way home.");
+    if (RC.racing && typeof RC.racing.canTravel === "function" && !RC.racing.canTravel(s)) {
+      throw new util.Fail("You cannot travel during a race.");
+    }
     if ((s.player.hospitalUntil || 0) > at && companyStars(s, "logistics_management") < 5) {
       throw new util.Fail("You cannot fly home: you are in hospital.");
     }

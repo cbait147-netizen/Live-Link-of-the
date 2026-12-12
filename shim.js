@@ -5380,7 +5380,6 @@
   var REFILL_COST = RC.points.POINT_COST.refillEnergy;   // a full energy bar
   var REFILL_PER_DAY = 1;
   var BAZAAR_COST = RC.points.POINT_COST.bazaar;
-  var RACING_LICENSE = RC.points.POINT_COST.racingLicense;
   var STORE_FORMS = 5;             // product forms an offer can be shaped as
   var STORE_STEPS = 8;             // steps one purchase walks to delivery
   var POINTS_LOG_MAX = 500;
@@ -5488,13 +5487,6 @@
     logEvent(s, "good", "Bazaar opened for " + BAZAAR_COST + " points.");
     return { bazaar: true };
   }
-  function buyRacingLicense(s) {
-    if (s.player.racingLicense) return fail("You already hold a racing licence.");
-    if (!pointsSpend(s, RACING_LICENSE, "racing licence")) return fail("Not enough points.");
-    s.player.racingLicense = true;
-    logEvent(s, "good", "Racing licence bought for " + RACING_LICENSE + " points.");
-    return { racingLicense: true };
-  }
 
   /* ------------------------------------------------------------------ actions */
   var ACTIONS = {
@@ -5539,7 +5531,6 @@
     },
     storeBuy: function (s, a) { return storeBuy(s, a.offerId, a.formId); },
     buyBazaar: function (s) { return buyBazaar(s); },
-    buyRacingLicense: function (s) { return buyRacingLicense(s); },
 
     /* The header's End course button: the course on the calendar is done now.
        The tick that follows every action is what completes it, so the reward,
@@ -7214,8 +7205,14 @@
       store: { forms: STORE_FORMS, steps: STORE_STEPS, offers: STORE_OFFERS },
       refill: function () { return refillEnergy(state); },
       bazaar: function () { return buyBazaar(state); },
-      license: function () { return buyRacingLicense(state); },
-      cost: { refill: REFILL_COST, bazaar: BAZAAR_COST, license: RACING_LICENSE },
+      license: function () {
+        if (!RC.racing || typeof RC.racing.license !== "function") {
+          return fail("The racing licence is not open in this city.");
+        }
+        return RC.racing.license(state);
+      },
+      cost: { refill: REFILL_COST, bazaar: BAZAAR_COST,
+        license: (RC.racing && RC.racing.LICENSE_POINTS) || RC.points.POINT_COST.racingLicense },
       perDay: REFILL_PER_DAY,
       marketCap: POINT_MARKET_CAP,
       priceUsd: POINT_PRICE_USD

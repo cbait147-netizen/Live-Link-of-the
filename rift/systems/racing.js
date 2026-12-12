@@ -94,8 +94,13 @@
  *     of its printed price, and the points are not discounted.
  *   - The refund is a cheque row on the player (s.racing.cheques). The city has
  *     no bank instrument yet, so claiming the cheque pays it into the wallet.
- *   - `inRace` and `canTravel` are exposed here. The city's travel system does
- *     not read them yet, so no flight is refused for a race.
+ *   - `inRace` and `canTravel` are exposed here. The city's travel path reads
+ *     `canTravel` before it books a flight and refuses one with "You cannot
+ *     travel during a race."
+ *   - The licence is sold here only, through `license` and the `raceLicense`
+ *     action. The city build's old verb, `buyRacingLicense`, is registered here
+ *     as a second name for the same call, so it takes the same car rule, the
+ *     same 50 points and the same messages.
  *   - The state keys: s.racing holds the licence, the two point counters, the
  *     skill, the cars, the enlisted car, the race and the cheques.
  *   - The award ids.
@@ -933,12 +938,14 @@
   }
 
   /* ------------------------------------------------------------- the travel gate
-     Torn: no travel in a race. The travel system does not read this yet. */
+     Torn: no travel in a race. RC.travel reads this before it books a flight. */
   function inRace(s) { return !!stateOf(s).race; }
   function canTravel(s) { return !inRace(s); }
 
   /* ---------------------------------------------------------------- the actions */
   RC.actions.register("raceLicense", function (s) { return license(s); });
+  /* The city build's old licence verb, kept as a name for the one licence. */
+  RC.actions.register("buyRacingLicense", function (s) { return license(s); });
   RC.actions.register("raceBuyCar", function (s, body) { return buyCar(s, body.car); });
   RC.actions.register("raceNameCar", function (s, body) { return nameCar(s, body.key, body.name); });
   RC.actions.register("raceEnlist", function (s, body) { return enlist(s, body.key); });
