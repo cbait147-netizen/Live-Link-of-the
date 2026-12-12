@@ -6,8 +6,10 @@
  *        MUG, RETALIATION, WAR, OVERSEAS, FAIR_FIGHT_MIN, FAIR_FIGHT_MAX,
  *        respectOf, addRespect, baseRespect, chainScale, groupMultiplier,
  *        hitRespect, bonusAt, chainCooldownMs, chainHit, loseRespect, maxChain,
- *        buyUpgrade, holdTerritory, and the "factionHit" and "factionUpgrade"
- *        actions.
+ *        buyUpgrade, memberCap, rankOf, canRaid, factionsInGame, factionCreate,
+ *        factionApply, factionAccept, factionDecline, factionWithdraw,
+ *        factionLeave, factionDelete, territoryDay, transferLeadership,
+ *        collapse, dayTick, territoriesHeld, and the faction actions.
  * Needs: RC.util, RC.clock, RC.actions.
  * Exposes: RC.faction.
  *
@@ -36,6 +38,20 @@
  *     during the cooldown does not shorten it or touch the cooling chain.
  *   - A faction loses 25% of the respect an attacker gained when the attacker
  *     hits one of its members.
+ *   - A faction costs 1,000 for every faction already in the game, opens with
+ *     5,000 respect, and seats 5 members before the capacity ladder.
+ *   - A pending application lasts 72 hours, a new member is a Recruit for 72
+ *     hours and then takes the faction's default rank, and a refused or
+ *     withdrawn application blocks a new one for 72 hours.
+ *   - A faction seats 5 members, then 10, 15, 20, 25, 30, 40, 50, 65, 80 and
+ *     100 down the capacity ladder.
+ *   - A leader who is away for 30 days passes the leadership to the co-leader,
+ *     else to the longest-active member of the last 24 hours.
+ *   - A faction needs 10 members to declare a raid, attack or claim a
+ *     territory.
+ *   - A faction at zero respect is destroyed and its members are removed.
+ *   - The leader cannot leave until the faction is deleted, and a faction over
+ *     100,000 respect or with a non-empty vault cannot be deleted.
  *   Source: https://wiki.torn.com/wiki/Chain and
  *           https://wiki.torn.com/wiki/Faction
  *
@@ -53,8 +69,22 @@
  *     page does not say what happens over the cap.
  *   - The respect a faction loses is rounded down to a whole point.
  *   - The chain cooldown sits in s.faction.cooldownUntil as a timestamp.
- *   - A held block pays 3 respect an hour, and what a challenge is worth is
- *     not modeled. Torn publishes the ladders and their costs.
+ *   - A held territory pays 3 respect a day, paid once at 18:00 UTC with the
+ *     day's report. Torn says the payment is daily and per territory, by the
+ *     territory's own stats, and prints no figure; 3 is ours. The count is the
+ *     territories actually held, not the licence cap. What a challenge is
+ *     worth is not modeled.
+ *   - The city holds no rival factions, so the creation price counts the
+ *     factions in s.factions and starts at zero.
+ *   - The city has one player, so a member's leave is applied by member id,
+ *     and is refused for the leader.
+ *   - The city keeps one activity stamp per member, so "the longest active in
+ *     the last 24 hours" is read as the member whose stamp is the earliest one
+ *     still inside the window. The old leader drops to the default rank; the
+ *     page does not say what happens to it.
+ *   - Leadership transfer and the territory payment run in the 18:00 tick.
+ *   - Not modeled yet, out of M19's scope: the five Organized Crime tiers, and
+ *     six of the eight special branches.
  */
 (function (global) {
   "use strict";
@@ -92,8 +122,32 @@
     { hit: 100000, respect: 40960, cooldownMs: 10000 * util.MIN }
   ];
 
-  /* Ours: a held block pays this per hour. */
-  var RESPECT_PER_BLOCK_HOUR = 3;
+  /* Torn: the faction day turns at about 18:00 TCT, like the company day. */
+  var REPORT_DAY_HOUR = 18;
+  /* Ours: a held territory pays this a day. Torn says daily and per territory
+     and prints no figure. */
+  var RESPECT_PER_TERRITORY_DAY = 3;
+
+  /* Torn: a faction costs 1,000 for every faction already in the game, opens
+     with 5,000 respect and seats 5 members. */
+  var CREATE_BASE = 1000;
+  var STARTING_RESPECT = 5000;
+  var BASE_MEMBER_CAP = 5;
+
+  /* Torn: ten pending applications at most, each one 72 hours, a Recruit for
+     72 hours, and a 72-hour wait after a refusal or a withdrawal. */
+  var APPLY_CAP = 10;
+  var APPLY_MS = 72 * util.HOUR;
+  var RECRUIT_MS = 72 * util.HOUR;
+
+  /* Torn: the leader who is away 30 days hands over, and 10 members are needed
+     to raid, attack or claim a territory. */
+  var LEADER_IDLE_MS = 30 * util.DAY;
+  var ACTIVE_WINDOW_MS = 24 * util.HOUR;
+  var MIN_RAID_MEMBERS = 10;
+  var DELETE_RESPECT_CAP = 100000;
+
+  var RANKS = { LEADER: "Leader", CO_LEADER: "Co-Leader", RECRUIT: "Recruit", MEMBER: "Member" };
 
   var UPGRADES = {
     armory: [
@@ -304,25 +358,360 @@
     return { ok: true, upgrade: id, respect: s.faction.respect, value: up.value };
   }
 
-  /* Ours: a held block pays its respect per hour, on the clock. */
-  function holdTerritory(s, dt) {
-    s.faction = s.faction || {};
-    var blocks = s.faction.blocks || 0;
-    if (!blocks) return 0;
-    var pay = (blocks * RESPECT_PER_BLOCK_HOUR * (dt || 0)) / util.HOUR;
-    s.faction.respectFloat = (s.faction.respectFloat || 0) + pay;
-    var whole = Math.floor(s.faction.respectFloat);
-    if (whole > 0) {
-      s.faction.respectFloat -= whole;
-      addRespect(s, whole);
-    }
-    return whole;
+  /* ------------------------------------------------------------- the faction
+     The player's faction lives in s.faction, and every faction in the city has
+     a line in s.factions so the creation price can count them. */
+  function playerId(s) { return (s.player && s.player.id) || "player"; }
+  function playerName(s) { return (s.player && s.player.name) || "You"; }
+  function hasFaction(s) { return !!(s.faction && s.faction.name); }
+
+  function factionsInGame(s) {
+    if (!Array.isArray(s.factions)) s.factions = [];
+    return s.factions;
   }
 
-  RC.clock.onTick(function (s, dt) { holdTerritory(s, dt); });
+  function factionNamed(list, id) {
+    for (var i = 0; i < list.length; i++) if (list[i].id === id) return list[i];
+    return null;
+  }
+
+  function memberNamed(f, id) {
+    var rows = (f && f.members) || [], i;
+    for (i = 0; i < rows.length; i++) if (rows[i].id === id) return rows[i];
+    return null;
+  }
+
+  /* Torn: the capacity ladder, from 5 before the first upgrade. */
+  function memberCap(s) {
+    var list = UPGRADES.capacity, best = BASE_MEMBER_CAP, i;
+    var owned = (s.faction && s.faction.upgrades) || {};
+    for (i = 0; i < list.length; i++) {
+      if (owned[list[i].id]) best = Math.max(best, list[i].value);
+    }
+    return best;
+  }
+
+  /* Torn: a new member is a Recruit for 72 hours, then takes the faction's
+     default rank. The leader is always the leader. */
+  function rankOf(f, member, now) {
+    if (!member) return null;
+    if (f && member.id === f.leaderId) return RANKS.LEADER;
+    if (member.rank === RANKS.CO_LEADER || member.rank === RANKS.LEADER) return member.rank;
+    if (now == null) now = RC.env.now();
+    var at = member.recruitedAt != null ? member.recruitedAt : member.joinedAt;
+    if (at != null && now - at < RECRUIT_MS) return RANKS.RECRUIT;
+    if (member.rank && member.rank !== RANKS.RECRUIT) return member.rank;
+    return (f && f.defaultRank) || RANKS.MEMBER;
+  }
+
+  function touch(s, now) {
+    var f = s.faction;
+    if (!hasFaction(s)) return;
+    var me = memberNamed(f, playerId(s));
+    if (me) me.lastActiveAt = now;
+  }
+
+  function newMember(id, name, now, rank) {
+    return {
+      id: id, name: name, rank: rank || RANKS.MEMBER,
+      joinedAt: now, recruitedAt: now, lastActiveAt: now
+    };
+  }
+
+  /* Torn: 1,000 for every faction already in the city, 5,000 respect to open,
+     and 5 seats. A player who is already in a faction cannot make one. */
+  function factionCreate(s, name, now) {
+    if (now == null) now = RC.env.now();
+    if (hasFaction(s)) throw new util.Fail("You are already in a faction.");
+    name = String(name == null ? "" : name).trim();
+    if (!name) throw new util.Fail("Give the faction a name.");
+    var list = factionsInGame(s), i;
+    for (i = 0; i < list.length; i++) {
+      if (list[i].name === name) throw new util.Fail("That faction name is taken.");
+    }
+    var cost = CREATE_BASE * list.length;
+    if ((s.player.cash || 0) < cost) {
+      throw new util.Fail("A faction costs " + util.money(cost) + " with " + list.length + " in the city.");
+    }
+    s.player.cash -= cost;
+    var f = s.faction || {};
+    f.id = f.id || RC.env.newId("f");
+    f.name = name;
+    f.leaderId = playerId(s);
+    f.respect = STARTING_RESPECT;
+    f.chain = f.chain || 0;
+    f.chainAt = f.chainAt || 0;
+    f.cooldownUntil = f.cooldownUntil || 0;
+    f.upgrades = f.upgrades || {};
+    f.blocks = f.blocks || 0;
+    f.territories = Array.isArray(f.territories) ? f.territories : [];
+    f.vault = f.vault || 0;
+    f.defaultRank = f.defaultRank || RANKS.MEMBER;
+    f.members = [newMember(playerId(s), playerName(s), now, RANKS.LEADER)];
+    f.applications = Array.isArray(f.applications) ? f.applications : [];
+    f.declined = f.declined || {};
+    f.createdAt = now;
+    f.lastTerritoryDay = null;
+    f.report = null;
+    s.faction = f;
+    list.push({ id: f.id, name: f.name, leaderId: f.leaderId, createdAt: now });
+    return { ok: true, faction: f.id, name: f.name, cost: cost, respect: f.respect,
+      members: f.members.length, cap: memberCap(s) };
+  }
+
+  /* Ours: a row keeps pending, accepted, declined or cancelled, and an
+     application older than 72 hours is no longer pending. */
+  function pendingApplications(list, now) {
+    var out = [], i, row;
+    list = list || [];
+    if (now == null) now = RC.env.now();
+    for (i = 0; i < list.length; i++) {
+      row = list[i];
+      if (!row || row.cancelled || row.accepted || row.declined) continue;
+      if (now - (row.at || 0) >= APPLY_MS) continue;
+      out.push(row);
+    }
+    return out;
+  }
+
+  function applicantNamed(f, id, now) {
+    var rows = (f && f.applications) || [], i;
+    if (now == null) now = RC.env.now();
+    for (i = 0; i < rows.length; i++) {
+      if (!rows[i] || rows[i].cancelled || rows[i].accepted || rows[i].declined) continue;
+      if (rows[i].id !== id) continue;
+      if (now - (rows[i].at || 0) >= APPLY_MS) return null;
+      return rows[i];
+    }
+    return null;
+  }
+
+  /* The player applies to a faction in the city. A member cannot apply, ten
+     pending rows at most, and a refusal or a withdrawal blocks 72 hours. */
+  function factionApply(s, factionId, now) {
+    if (now == null) now = RC.env.now();
+    if (hasFaction(s)) throw new util.Fail("Leave your faction first.");
+    var list = factionsInGame(s);
+    var id = factionId;
+    if (!id && list.length === 1) id = list[0].id;
+    var target = factionNamed(list, id);
+    if (!target) throw new util.Fail("That faction is not in the city.");
+    var mine = pendingApplications(s.player.factionApplications, now), i;
+    for (i = 0; i < mine.length; i++) {
+      if (mine[i].factionId === id) throw new util.Fail("You already have a pending application there.");
+    }
+    var wait = (s.player.factionDeclined || {})[id];
+    if (wait != null && now - wait < APPLY_MS) {
+      throw new util.Fail("That faction turned you down. You can apply there again after 72 hours.");
+    }
+    if (mine.length >= APPLY_CAP) {
+      throw new util.Fail("You may hold " + APPLY_CAP + " pending applications at a time.");
+    }
+    var row = { id: playerId(s), name: playerName(s), factionId: id, at: now };
+    s.player.factionApplications = mine;
+    s.player.factionApplications.push(row);
+    return { ok: true, faction: id, at: now, expires: now + APPLY_MS, pending: mine.length };
+  }
+
+  /* The leader takes an applicant on. The applicant's other pending rows are
+     cancelled, and the seat must be free. */
+  function factionAccept(s, applicantId, now) {
+    if (now == null) now = RC.env.now();
+    if (!hasFaction(s)) throw new util.Fail("You do not run a faction.");
+    var f = s.faction;
+    if (f.leaderId !== playerId(s)) throw new util.Fail("Only the leader can accept a member.");
+    var row = applicantNamed(f, applicantId, now);
+    if (!row) throw new util.Fail("That person has not applied to your faction.");
+    f.members = f.members || [];
+    var cap = memberCap(s);
+    if (f.members.length >= cap) throw new util.Fail("Your faction has no free seat. Upgrade the capacity first.");
+    var cancelled = 0, i, o;
+    var rows = f.applications || [];
+    for (i = 0; i < rows.length; i++) {
+      o = rows[i];
+      if (!o || o === row || o.cancelled || o.accepted || o.declined) continue;
+      if (o.id !== row.id) continue;
+      o.cancelled = now;
+      cancelled += 1;
+    }
+    var mine = s.player.factionApplications || [];
+    for (i = 0; i < mine.length; i++) {
+      o = mine[i];
+      if (!o || o.cancelled || o.accepted || o.declined) continue;
+      if (o.id !== row.id) continue;
+      o.cancelled = now;
+      cancelled += 1;
+    }
+    s.player.factionApplications = pendingApplications(mine, now);
+    row.accepted = now;
+    var member = newMember(row.id, row.name || row.id, now, f.defaultRank || RANKS.MEMBER);
+    f.members.push(member);
+    return { ok: true, member: member.id, name: member.name, rank: RANKS.RECRUIT,
+      recruitedAt: now, cancelled: cancelled, seats: f.members.length, cap: cap };
+  }
+
+  /* The leader turns a person down. That person waits 72 hours. */
+  function factionDecline(s, applicantId, now) {
+    if (now == null) now = RC.env.now();
+    if (!hasFaction(s)) throw new util.Fail("You do not run a faction.");
+    var f = s.faction;
+    if (f.leaderId !== playerId(s)) throw new util.Fail("Only the leader can decline a member.");
+    var row = applicantNamed(f, applicantId, now);
+    if (!row) throw new util.Fail("That person has not applied to your faction.");
+    row.declined = now;
+    f.declined = f.declined || {};
+    f.declined[row.id] = now;
+    return { ok: true, declined: row.id, faction: f.id, until: now + APPLY_MS };
+  }
+
+  /* The player takes an application back. The 72-hour wait starts now. */
+  function factionWithdraw(s, factionId, now) {
+    if (now == null) now = RC.env.now();
+    var mine = s.player.factionApplications || [], i, row = null;
+    for (i = 0; i < mine.length; i++) {
+      if (!mine[i] || mine[i].cancelled || mine[i].accepted || mine[i].declined) continue;
+      if (factionId != null && mine[i].factionId !== factionId) continue;
+      row = mine[i];
+      break;
+    }
+    if (!row) throw new util.Fail("You have no pending application there.");
+    row.cancelled = now;
+    s.player.factionDeclined = s.player.factionDeclined || {};
+    s.player.factionDeclined[row.factionId] = now;
+    s.player.factionApplications = pendingApplications(mine, now);
+    return { ok: true, withdrew: row.factionId, until: now + APPLY_MS };
+  }
+
+  /* A member leaves. The leader cannot leave until the faction is deleted. */
+  function factionLeave(s, memberId, now) {
+    if (now == null) now = RC.env.now();
+    if (!hasFaction(s)) throw new util.Fail("You are not in a faction.");
+    var f = s.faction;
+    var id = memberId == null ? playerId(s) : memberId;
+    if (id === f.leaderId) throw new util.Fail("The leader cannot leave. Delete the faction first.");
+    var rows = f.members || [], i, at = -1;
+    for (i = 0; i < rows.length; i++) if (rows[i].id === id) at = i;
+    if (at === -1) throw new util.Fail("That person is not in your faction.");
+    rows.splice(at, 1);
+    return { ok: true, left: id, members: rows.length };
+  }
+
+  /* Torn: the leader deletes the faction, and only while it is small. */
+  function factionDelete(s, now) {
+    if (now == null) now = RC.env.now();
+    if (!hasFaction(s)) throw new util.Fail("You are not in a faction.");
+    var f = s.faction;
+    if (f.leaderId !== playerId(s)) throw new util.Fail("Only the leader can delete the faction.");
+    if (respectOf(s) > DELETE_RESPECT_CAP) {
+      throw new util.Fail("A faction over 100,000 respect cannot be deleted.");
+    }
+    if ((f.vault || 0) > 0) throw new util.Fail("Empty the vault first.");
+    var list = factionsInGame(s), i;
+    for (i = 0; i < list.length; i++) if (list[i].id === f.id) list.splice(i, 1);
+    var id = f.id;
+    s.faction = null;
+    return { ok: true, deleted: id };
+  }
+
+  /* Torn: a faction at zero respect is destroyed and its members are removed. */
+  function collapse(s, now) {
+    if (!hasFaction(s)) return null;
+    if (respectOf(s) > 0) return null;
+    var f = s.faction, id = f.id, seats = (f.members || []).length;
+    var list = factionsInGame(s), i;
+    for (i = 0; i < list.length; i++) if (list[i].id === id) list.splice(i, 1);
+    s.faction = null;
+    return { ok: true, destroyed: id, members: seats, at: now == null ? RC.env.now() : now };
+  }
+
+  /* Torn: a leader away for 30 days hands over to the co-leader, else to the
+     longest-active member of the last 24 hours. */
+  function transferLeadership(s, now) {
+    if (!hasFaction(s)) return null;
+    if (now == null) now = RC.env.now();
+    var f = s.faction;
+    var leader = memberNamed(f, f.leaderId);
+    if (!leader) return null;
+    if (now - (leader.lastActiveAt || 0) <= LEADER_IDLE_MS) return null;
+    var rows = f.members || [], i, pick = null, best = null;
+    for (i = 0; i < rows.length; i++) {
+      if (rows[i].id === f.leaderId) continue;
+      if (rankOf(f, rows[i], now) !== RANKS.CO_LEADER) continue;
+      if (!pick || (rows[i].joinedAt || 0) < (pick.joinedAt || 0)) pick = rows[i];
+    }
+    if (!pick) {
+      for (i = 0; i < rows.length; i++) {
+        if (rows[i].id === f.leaderId) continue;
+        var seen = rows[i].lastActiveAt || 0;
+        if (now - seen > ACTIVE_WINDOW_MS) continue;
+        if (!best || seen < best) { pick = rows[i]; best = seen; }
+      }
+    }
+    if (!pick) return null;
+    var from = f.leaderId;
+    leader.rank = f.defaultRank || RANKS.MEMBER;
+    pick.rank = RANKS.LEADER;
+    f.leaderId = pick.id;
+    return { ok: true, from: from, to: pick.id, at: now };
+  }
+
+  /* Ours: the territories actually held, not the licence cap. A territory is a
+     row in s.faction.territories. */
+  function territoriesHeld(s) {
+    var list = (s.faction && s.faction.territories) || [];
+    return Array.isArray(list) ? list.length : 0;
+  }
+
+  /* Ours: one daily payment at 18:00 UTC, 3 respect for each held territory,
+     kept as the day's report. */
+  function territoryDay(s, now) {
+    if (!hasFaction(s)) return null;
+    if (now == null) now = RC.env.now();
+    var f = s.faction;
+    if (new Date(now).getUTCHours() < REPORT_DAY_HOUR) return null;
+    var day = RC.clock.dayKey(now);
+    if (f.lastTerritoryDay === day) return null;
+    var held = territoriesHeld(s);
+    var gained = held * RESPECT_PER_TERRITORY_DAY;
+    f.lastTerritoryDay = day;
+    if (gained) addRespect(s, gained);
+    f.report = { day: day, at: now, held: held, respect: gained, total: respectOf(s) };
+    return f.report;
+  }
+
+  /* Torn: 10 members are needed to raid, attack or claim a territory. */
+  function canRaid(s) {
+    return !!s.faction && Array.isArray(s.faction.members) && s.faction.members.length >= MIN_RAID_MEMBERS;
+  }
+
+  function raidReady(s) {
+    if (!canRaid(s)) {
+      throw new util.Fail("A faction needs " + MIN_RAID_MEMBERS + " members to raid, attack or claim a territory.");
+    }
+    return true;
+  }
+
+  function dayTick(s, now) {
+    if (now == null) now = RC.env.now();
+    if (!hasFaction(s)) return null;
+    if (respectOf(s) <= 0) return collapse(s, now);
+    transferLeadership(s, now);
+    var report = territoryDay(s, now);
+    touch(s, now);
+    return report;
+  }
+
+  RC.clock.onTick(function (s, dt, now) { dayTick(s, now); });
 
   RC.actions.register("factionHit", function (s, body) { return chainHit(s, body); });
   RC.actions.register("factionUpgrade", function (s, body) { return buyUpgrade(s, body.group, body.upgrade); });
+  RC.actions.register("factionCreate", function (s, body) { return factionCreate(s, body.name); });
+  RC.actions.register("factionApply", function (s, body) { return factionApply(s, body.faction); });
+  RC.actions.register("factionAccept", function (s, body) { return factionAccept(s, body.applicant); });
+  RC.actions.register("factionDecline", function (s, body) { return factionDecline(s, body.applicant); });
+  RC.actions.register("factionWithdraw", function (s, body) { return factionWithdraw(s, body.faction); });
+  RC.actions.register("factionLeave", function (s, body) { return factionLeave(s, body.member); });
+  RC.actions.register("factionDelete", function (s) { return factionDelete(s); });
 
   RC.faction = {
     UPGRADES: UPGRADES,
@@ -335,7 +724,19 @@
     OVERSEAS: OVERSEAS,
     FAIR_FIGHT_MIN: FAIR_FIGHT_MIN,
     FAIR_FIGHT_MAX: FAIR_FIGHT_MAX,
-    RESPECT_PER_BLOCK_HOUR: RESPECT_PER_BLOCK_HOUR,
+    REPORT_DAY_HOUR: REPORT_DAY_HOUR,
+    RESPECT_PER_TERRITORY_DAY: RESPECT_PER_TERRITORY_DAY,
+    CREATE_BASE: CREATE_BASE,
+    STARTING_RESPECT: STARTING_RESPECT,
+    BASE_MEMBER_CAP: BASE_MEMBER_CAP,
+    APPLY_CAP: APPLY_CAP,
+    APPLY_MS: APPLY_MS,
+    RECRUIT_MS: RECRUIT_MS,
+    LEADER_IDLE_MS: LEADER_IDLE_MS,
+    ACTIVE_WINDOW_MS: ACTIVE_WINDOW_MS,
+    MIN_RAID_MEMBERS: MIN_RAID_MEMBERS,
+    DELETE_RESPECT_CAP: DELETE_RESPECT_CAP,
+    RANKS: RANKS,
     respectOf: respectOf,
     addRespect: addRespect,
     baseRespect: baseRespect,
@@ -348,6 +749,24 @@
     loseRespect: loseRespect,
     maxChain: maxChain,
     buyUpgrade: buyUpgrade,
-    holdTerritory: holdTerritory
+    memberCap: memberCap,
+    rankOf: rankOf,
+    hasFaction: hasFaction,
+    factionsInGame: factionsInGame,
+    factionCreate: factionCreate,
+    factionApply: factionApply,
+    factionAccept: factionAccept,
+    factionDecline: factionDecline,
+    factionWithdraw: factionWithdraw,
+    factionLeave: factionLeave,
+    factionDelete: factionDelete,
+    pendingApplications: pendingApplications,
+    territoriesHeld: territoriesHeld,
+    territoryDay: territoryDay,
+    transferLeadership: transferLeadership,
+    collapse: collapse,
+    dayTick: dayTick,
+    canRaid: canRaid,
+    raidReady: raidReady
   };
 })(typeof window !== "undefined" ? window : globalThis);

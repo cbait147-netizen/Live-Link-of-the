@@ -30,6 +30,7 @@ RC.env.provide(() => NOW, () => 0.5);
 
 function faction(over) {
   return Object.assign({
+    name: "Rift", leaderId: "player",
     respect: 0, chain: 0, chainAt: 0, cooldownUntil: 0, upgrades: {}, blocks: 0
   }, over);
 }
@@ -305,6 +306,293 @@ expect("Chaining V lifts the cap to 250", F.maxChain(fresh({ upgrades: { chainin
 // ---- 13. the dead constant is gone ----------------------------------------
 expect("RESPECT_WIN is gone from the module", source.indexOf("RESPECT_WIN") === -1);
 expect("and is not exported", typeof F.RESPECT_WIN === "undefined");
+
+// ---- 14. the daily territory respect ---------------------------------------
+{
+  const DAY = RC.util.DAY, HOUR = RC.util.HOUR;
+  const s = fresh({ blocks: 5, territories: ["a", "b"] });
+  const at17 = Date.UTC(2026, 0, 4, 17, 0, 0);
+  const at18 = Date.UTC(2026, 0, 4, 18, 0, 0);
+  expect("no territory respect is paid before 18:00", F.territoryDay(s, at17) === null && s.faction.respect === 0);
+  const first = F.territoryDay(s, at18);
+  expect("two held territories pay 6 respect once a day at 18:00",
+    first && first.held === 2 && first.respect === 6 && s.faction.respect === 6,
+    first ? first.held + " / " + first.respect + " / " + s.faction.respect : "no report");
+  expect("the payment counts the territories held, not the licence cap",
+    first.held === 2 && s.faction.blocks === 5, first.held + " of " + s.faction.blocks);
+  expect("a second call the same day pays nothing",
+    F.territoryDay(s, at18 + 60 * 1000) === null && s.faction.respect === 6, String(s.faction.respect));
+  expect("the payment is kept as the day's report",
+    s.faction.report && s.faction.report.day === "2026-1-4" && s.faction.report.total === 6,
+    JSON.stringify(s.faction.report).slice(0, 90));
+  const next = F.territoryDay(s, at18 + DAY);
+  expect("the next day pays again", next && next.respect === 6 && s.faction.respect === 12,
+    next ? String(next.respect) + " / " + s.faction.respect : "no report");
+  const none = fresh({ blocks: 5 });
+  const empty = F.territoryDay(none, at18);
+  expect("a licence with no held territory pays nothing",
+    empty && empty.held === 0 && empty.respect === 0 && none.faction.respect === 0);
+  const clocked = fresh({ respect: 100, territories: ["a", "b", "c"] });
+  RC.clock.tick(clocked, at18);
+  expect("the 18:00 clock tick pays the territories", clocked.faction.respect === 109, String(clocked.faction.respect));
+  RC.clock.tick(clocked, at18 + 60 * 1000);
+  expect("and the later tick the same day pays nothing more", clocked.faction.respect === 109, String(clocked.faction.respect));
+  expect("the hourly payment is gone", typeof F.holdTerritory === "undefined" &&
+    source.indexOf("RESPECT_PER_BLOCK_HOUR") === -1);
+}
+
+// ---- 15. making a faction --------------------------------------------------
+const refusal = (fn) => { try { fn(); return null; } catch (e) { return (e && e.message) || String(e); } };
+const created = (name, cash, now) => {
+  const s = RC.save.newGame();
+  s.player.cash = cash == null ? 100000 : cash;
+  const out = F.factionCreate(s, name || "Rift Wolves", now == null ? NOW : now);
+  return { s, out };
+};
+{
+  const { s, out } = created("Rift Wolves", 2500);
+  expect("the first faction in an empty city costs nothing", out.cost === 0, String(out.cost));
+  expect("it opens with 5,000 respect", s.faction.respect === 5000, String(s.faction.respect));
+  expect("and five seats", out.cap === 5 && F.memberCap(s) === 5, String(out.cap));
+  expect("the player leads it", s.faction.leaderId === s.player.id &&
+    F.rankOf(s.faction, s.faction.members[0]) === "Leader", s.faction.leaderId);
+  expect("the new faction joins the city list", F.factionsInGame(s).length === 1);
+  expect("a player already in a faction cannot make another",
+    refusal(() => F.factionCreate(s, "Second", NOW)) !== null);
+  expect("a faction needs a name",
+    (() => { const b = RC.save.newGame(); return refusal(() => F.factionCreate(b, "  ", NOW)); })() !== null);
+}
+{
+  const s = RC.save.newGame();
+  s.player.cash = 5000;
+  s.factions = [{ id: "f1", name: "One" }, { id: "f2", name: "Two" }];
+  const out = F.factionCreate(s, "Three", NOW);
+  expect("a faction costs 1,000 for every faction already in the city",
+    out.cost === 2000 && s.player.cash === 3000, out.cost + " / " + s.player.cash);
+  const again = RC.save.newGame();
+  again.player.cash = 1000;
+  again.factions = [{ id: "f1", name: "One" }, { id: "f2", name: "Two" }];
+  expect("the price is refused when the cash is short",
+    refusal(() => F.factionCreate(again, "Three", NOW)) !== null && again.faction === undefined);
+  const named = RC.save.newGame();
+  named.factions = [{ id: "f1", name: "One" }];
+  expect("an existing faction name cannot be taken",
+    refusal(() => F.factionCreate(named, "One", NOW)) !== null);
+}
+{
+  const s = RC.save.newGame();
+  const out = RC.actions.apply(s, { a: "factionCreate", name: "Door" });
+  expect("the factionCreate action makes a faction", out.ok === true && s.faction.name === "Door",
+    JSON.stringify(out).slice(0, 90));
+  expect("and no level is required for it", s.player.level === 1 && out.ok === true);
+}
+
+// ---- 16. applications ------------------------------------------------------
+function applicant(f, id, at) {
+  f.applications = f.applications || [];
+  f.applications.push({ id: id, name: id, factionId: f.id, at: at == null ? NOW : at });
+  return f.applications[f.applications.length - 1];
+}
+{
+  const s = RC.save.newGame();
+  s.factions = [{ id: "f2", name: "Other", leaderId: "bot", createdAt: NOW },
+    { id: "f3", name: "Third", leaderId: "bot", createdAt: NOW }];
+  const out = F.factionApply(s, "f2", NOW);
+  expect("the player applies to another faction", out.ok === true && s.player.factionApplications.length === 1,
+    JSON.stringify(out).slice(0, 90));
+  expect("the application lasts 72 hours", out.expires === NOW + F.APPLY_MS, String(out.expires - NOW));
+  expect("a second application to the same faction is refused",
+    refusal(() => F.factionApply(s, "f2", NOW + 1000)) !== null);
+  const table = [];
+  for (let i = 0; i < 10; i++) table.push({ id: "p" + i, factionId: "x" + i, at: NOW });
+  s.player.factionApplications = table;
+  expect("ten pending applications are the most a player may hold",
+    refusal(() => F.factionApply(s, "f3", NOW + 1000)) !== null);
+  const expired = RC.save.newGame();
+  expired.player.factionApplications = [{ id: "player", factionId: "f2", at: NOW - 73 * RC.util.HOUR }];
+  expired.factions = [{ id: "f2", name: "Other", leaderId: "bot" }];
+  const after = F.factionApply(expired, "f2", NOW);
+  expect("an application older than 72 hours is not pending",
+    after.ok === true && after.pending === 1, String(after.pending));
+}
+{
+  const { s } = created("Home", 100000);
+  applicant(s.faction, "p2");
+  applicant(s.faction, "p2");
+  s.faction.applications[1].factionId = "f9";
+  s.player.factionApplications = [{ id: "p2", factionId: "f9", at: NOW }];
+  const out = F.factionAccept(s, "p2", NOW + 1000);
+  expect("the leader takes an applicant on", out.ok === true && s.faction.members.length === 2,
+    JSON.stringify(out).slice(0, 90));
+  expect("a new member joins as a Recruit", out.rank === "Recruit" &&
+    F.rankOf(s.faction, s.faction.members[1], NOW + 1000) === "Recruit", String(out.rank));
+  expect("the join is stamped", s.faction.members[1].recruitedAt === NOW + 1000);
+  expect("accepting cancels the applicant's other applications",
+    out.cancelled === 2 && s.faction.applications[1].cancelled === NOW + 1000 &&
+    s.player.factionApplications.length === 0, String(out.cancelled));
+  expect("the same application cannot be accepted twice",
+    refusal(() => F.factionAccept(s, "p2", NOW + 2000)) !== null);
+}
+{
+  const { s } = created("Home", 100000);
+  applicant(s.faction, "old", NOW - 73 * RC.util.HOUR);
+  expect("an application that ran out after 72 hours cannot be accepted",
+    refusal(() => F.factionAccept(s, "old", NOW)) !== null);
+  applicant(s.faction, "bo");
+  const down = F.factionDecline(s, "bo", NOW + 500);
+  expect("the leader declines a person", down.ok === true && s.faction.applications[1].declined === NOW + 500);
+  expect("and that person waits 72 hours", down.until === NOW + 500 + F.APPLY_MS);
+  const guest = RC.save.newGame();
+  guest.factions = [{ id: "f2", name: "Other" }];
+  guest.player.factionApplications = [{ id: "player", factionId: "f2", at: NOW }];
+  const back = F.factionWithdraw(guest, "f2", NOW + 1000);
+  expect("the player can withdraw an application", back.ok === true && guest.player.factionApplications.length === 0);
+  expect("withdrawing blocks a new application for 72 hours",
+    refusal(() => F.factionApply(guest, "f2", NOW + 2000)) !== null);
+  expect("and the block lifts after 72 hours",
+    F.factionApply(guest, "f2", NOW + 1000 + F.APPLY_MS).ok === true);
+}
+
+// ---- 17. the Recruit window ------------------------------------------------
+{
+  const { s } = created("Home", 100000);
+  applicant(s.faction, "rookie");
+  F.factionAccept(s, "rookie", NOW);
+  const m = s.faction.members[1];
+  const H = RC.util.HOUR;
+  expect("a member is a Recruit for 71 hours", F.rankOf(s.faction, m, NOW + 71 * H) === "Recruit");
+  expect("and at 72 hours takes the faction's default rank", F.rankOf(s.faction, m, NOW + 72 * H) === "Member",
+    F.rankOf(s.faction, m, NOW + 72 * H));
+  expect("the founder is not a Recruit", F.rankOf(s.faction, s.faction.members[0], NOW) === "Leader");
+  const custom = created("Custom", 100000).s;
+  custom.faction.defaultRank = "Soldier";
+  applicant(custom.faction, "soldier");
+  F.factionAccept(custom, "soldier", NOW);
+  expect("a default rank of its own is used after the window",
+    F.rankOf(custom.faction, custom.faction.members[1], NOW + 73 * H) === "Soldier",
+    F.rankOf(custom.faction, custom.faction.members[1], NOW + 73 * H));
+}
+
+// ---- 18. the member cap ----------------------------------------------------
+expect("a faction with no capacity upgrade seats 5", F.memberCap(fresh()) === 5, String(F.memberCap(fresh())));
+expect("Capacity I lifts it to 10", F.memberCap(fresh({ upgrades: { i: true } })) === 10);
+expect("Capacity V lifts it to 30", F.memberCap(fresh({ upgrades: { i: true, ii: true, iii: true, iv: true, v: true } })) === 30);
+expect("Capacity X lifts it to 100", F.memberCap(fresh({ upgrades: { x: true } })) === 100);
+{
+  const { s } = created("Home", 100000);
+  for (let i = 0; i < 4; i++) applicant(s.faction, "p" + i);
+  for (let i = 0; i < 4; i++) F.factionAccept(s, "p" + i, NOW);
+  expect("five members fill the first five seats", s.faction.members.length === 5);
+  applicant(s.faction, "sixth");
+  expect("the sixth is refused until the capacity is bought",
+    refusal(() => F.factionAccept(s, "sixth", NOW)) !== null);
+  s.faction.upgrades.i = true;
+  expect("Capacity I opens the sixth seat", F.factionAccept(s, "sixth", NOW).ok === true &&
+    s.faction.members.length === 6);
+}
+
+// ---- 19. leaving -----------------------------------------------------------
+{
+  const { s } = created("Home", 100000);
+  applicant(s.faction, "p2");
+  F.factionAccept(s, "p2", NOW);
+  const out = F.factionLeave(s, "p2", NOW + 1000);
+  expect("a member can leave", out.ok === true && s.faction.members.length === 1, JSON.stringify(out).slice(0, 80));
+  expect("the leader cannot leave before the faction is deleted",
+    refusal(() => F.factionLeave(s, s.player.id, NOW)) !== null);
+  expect("someone who is not a member cannot leave",
+    refusal(() => F.factionLeave(s, "nobody", NOW)) !== null);
+}
+
+// ---- 20. deleting ----------------------------------------------------------
+{
+  const { s } = created("Home", 100000);
+  s.faction.respect = 150000;
+  expect("a faction over 100,000 respect cannot be deleted",
+    refusal(() => F.factionDelete(s, NOW)) !== null && !!s.faction);
+  s.faction.respect = 100000;
+  s.faction.vault = 50;
+  expect("a faction with money in the vault cannot be deleted",
+    refusal(() => F.factionDelete(s, NOW)) !== null);
+  s.faction.vault = 0;
+  const out = F.factionDelete(s, NOW);
+  expect("a faction at 100,000 respect with an empty vault is deleted",
+    out.ok === true && s.faction === null && F.factionsInGame(s).length === 0, JSON.stringify(out).slice(0, 80));
+}
+
+// ---- 21. zero respect destroys the faction ---------------------------------
+{
+  const { s } = created("Home", 100000);
+  applicant(s.faction, "p2");
+  F.factionAccept(s, "p2", NOW);
+  s.faction.respect = 0;
+  const out = F.dayTick(s, NOW);
+  expect("a faction at zero respect is destroyed", out && out.destroyed && s.faction === null,
+    JSON.stringify(out).slice(0, 80));
+  expect("and its members are removed with it", out.members === 2 && F.factionsInGame(s).length === 0,
+    String(out.members));
+  const alive = created("Home", 100000).s;
+  const before = alive.faction.respect;
+  const kept = F.collapse(alive, NOW);
+  expect("a faction with respect stands", kept === null && alive.faction.respect === before);
+}
+
+// ---- 22. leadership transfer -----------------------------------------------
+function crew(s, rows) {
+  s.faction.members = s.faction.members || [];
+  rows.forEach((r) => s.faction.members.push(Object.assign({
+    id: r.id, name: r.id, rank: r.rank || "Member",
+    joinedAt: r.joinedAt == null ? NOW : r.joinedAt,
+    recruitedAt: r.joinedAt == null ? NOW : r.joinedAt,
+    lastActiveAt: r.lastActiveAt == null ? NOW : r.lastActiveAt
+  }, r)));
+  return s;
+}
+{
+  const { s } = created("Home", 100000);
+  const D = RC.util.DAY;
+  s.faction.members[0].lastActiveAt = NOW - 31 * D;
+  crew(s, [{ id: "co", rank: "Co-Leader", lastActiveAt: NOW }]);
+  const out = F.transferLeadership(s, NOW);
+  expect("a leader away 30 days hands over to the co-leader",
+    out && out.to === "co" && s.faction.leaderId === "co", JSON.stringify(out).slice(0, 80));
+  expect("and the old leader drops to the default rank",
+    s.faction.members[0].rank === "Member" && F.rankOf(s.faction, s.faction.members[1]) === "Leader");
+}
+{
+  const { s } = created("Home", 100000);
+  const D = RC.util.DAY;
+  s.faction.members[0].lastActiveAt = NOW - 31 * D;
+  crew(s, [{ id: "old", lastActiveAt: NOW - 20 * RC.util.HOUR },
+    { id: "fresh", lastActiveAt: NOW - 2 * RC.util.HOUR }]);
+  const out = F.transferLeadership(s, NOW);
+  expect("with no co-leader the longest-active member in 24 hours takes over",
+    out && out.to === "old", out ? out.to : "no transfer");
+}
+{
+  const { s } = created("Home", 100000);
+  const D = RC.util.DAY;
+  s.faction.members[0].lastActiveAt = NOW - 10 * D;
+  crew(s, [{ id: "co", rank: "Co-Leader", lastActiveAt: NOW }]);
+  expect("a leader away under 30 days keeps the lead", F.transferLeadership(s, NOW) === null);
+}
+{
+  const { s } = created("Home", 100000);
+  s.faction.members[0].lastActiveAt = NOW - 31 * RC.util.DAY;
+  crew(s, [{ id: "quiet", lastActiveAt: NOW - 25 * RC.util.HOUR }]);
+  expect("and nobody active in 24 hours means no transfer", F.transferLeadership(s, NOW) === null);
+}
+
+// ---- 23. the raid gate -----------------------------------------------------
+{
+  const { s } = created("Home", 100000);
+  for (let i = 0; i < 8; i++) crew(s, [{ id: "m" + i }]);
+  expect("nine members cannot raid", s.faction.members.length === 9 && F.canRaid(s) === false);
+  expect("and the raid is refused with a reason", refusal(() => F.raidReady(s)) !== null);
+  crew(s, [{ id: "tenth" }]);
+  expect("ten members can raid", F.canRaid(s) === true && F.raidReady(s) === true);
+  expect("an empty faction cannot raid", F.canRaid(RC.save.newGame()) === false);
+}
 
 console.log(results.join("\n"));
 const failed = results.filter((r) => r.startsWith("FAIL"));
