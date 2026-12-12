@@ -1,19 +1,68 @@
 /* M23 - systems/events.js
  *
- * The city's event calendar, and the multiplier every paying system reads.
+ * The player's event log and the city's seasonal calendar.
  *
- * Owns:  EVENTS, eventMult, onEvent, activeEvents, addEvent, endEvent.
- * Needs: RC.util, RC.clock.
+ * Owns:  TYPES, CALENDAR, RULES, append, entries, copyEntry, shareEntry,
+ *        unreadCount, markRead, eventById, slotOf, assignSlot, ruleStart,
+ *        windowsOf, activeEvents, eventMult, bazaarPrice, attackEnergyCut,
+ *        bloodCut, hospitalScale, anniversaryLetter.
+ * Needs: RC.util, RC.clock, RC.save.
  * Exposes: RC.events.
  *
- * Torn numbers: none. Torn runs seasonal events on its own calendar and
- * publishes what each one does when it runs; it publishes no standing table of
- * them. Our table is empty on purpose and stays empty until an event is written
- * down here with its own numbers, so no system ever reads a multiplier that
- * nobody decided.
+ * Torn numbers, with the page each came from:
+ *   - The event time slot is assigned when the account is made: a random time
+ *     between 10:00 and 16:00 TCT in 15 minute steps, and a slot event still
+ *     runs 48 hours from that start.
+ *     https://wiki.torn.com/wiki/Calendar
+ *   - The events that do not use the slot are Awareness Week, Weekend Road
+ *     Trip, Employee Appreciation Day, Torn Anniversary and Black Friday.
+ *     https://wiki.torn.com/wiki/Calendar
+ *   - Each event's own effect and its date rule are printed on its page; the
+ *     calendar page lists the date of each one for the running year.
+ *   - Christmas Town runs 19 to 31 December. Easter is not on the calendar:
+ *     its date comes from its own page, which is the first Sunday after the
+ *     first full moon on or after 21 March.
+ *   - The five login awards: Christmas in Torn (25 December), Trick or Treat
+ *     (31 October), Torniversary (15 November), Tornication (14 February),
+ *     Resolution (1 January). https://wiki.torn.com/wiki/Awards
  *
- * Ours, not Torn's: the shape of an event (id, name, from, until, mult, note)
- * and the rule that a multiplier is a plain number the event carries.
+ * Ours, not Torn's, and marked as ours:
+ *   - Awareness Week's figure. Torn prints "a temporary increase in awareness"
+ *     and no number, so this city uses +10% and records it here. Nothing in
+ *     this build reads it yet, because the crimes module has no awareness
+ *     factor: it is a stand-in value, not a served effect.
+ *   - The log's shape (id, type, at, text, link, seen, from), its paging, its
+ *     full-word search and its share text. Torn's event log prints a feed and
+ *     nothing is published about how it stores one.
+ *   - Each event's window is computed from a rule, not a fixed date. The rules
+ *     below are the wiki's wording: "first Friday of March" is the first Friday
+ *     in March; the Friday events start the Thursday before at 12:00 and run 48
+ *     hours, which is the three-day window the wiki describes.
+ *   - The 48 hour length of Awareness Week. Torn's page prints a week; the plan
+ *     for this city says every event runs 48 hours, and that is what it does.
+ *     Black Friday keeps its own 24 hours, and Torn Anniversary its own day, as
+ *     their pages print.
+ *   - Torn Anniversary's letter cooldown is 15 minutes, at most 10 presses of
+ *     each letter, and each letter's own effect. The "N" press heals 25% and
+ *     takes 100 minutes off a hospital stay.
+ *   - An event's multiplier is a plain number in its row and multiplies the
+ *     figure the serving module already pays. No event makes a module pay less.
+ *   - 420 Day's overdose multiplier ignores every faction bonus that lowers the
+ *     overdose chance, as the wiki states. No overdose roll exists in this
+ *     build, so the multiplier is carried and not read.
+ *
+ * Who writes the log: items (a drug taken), crimes (a landed theft), travel
+ * (the tiger day and the tourism room are read there), racing (a finished race),
+ * faction (an Organized Crime), and the shim's own fight (an attack, a break
+ * away, a rival who slips away), bazaar (a bought listing), museum (the set's
+ * points) and hospital (Slash Wednesday).
+ *
+ * Declared missing, not served: this city has no trade-accept screen, no jail
+ * smuggling action and no bounty system, so the "trade", "smuggle" and "bounty"
+ * types are declared and nothing can write one yet. The Events page in the
+ * bundled UI still prints the old shim feed; the new log is served through the
+ * window.__rift.events bridge and the sidebar count, and the screen itself
+ * waits for its own order.
  */
 (function (global) {
   "use strict";
@@ -21,65 +70,475 @@
   var RC = global.RC = global.RC || {};
   var util = RC.util;
 
-  /* Nothing is running. An entry looks like:
-     { id: "xmas", name: "Christmas", from: "12-20", until: "12-27", mult: 2,
-       applies: ["candy"], note: "candy pays double" }
-     The dates are month-day in the player's own clock, so the city celebrates
-     when the player does. */
-  var EVENTS = [];
+  var MIN = 60 * 1000;
+  var HOUR = 60 * MIN;
+  var DAY = 24 * HOUR;
 
-  var hooks = [];
+  /* ------------------------------------------------------------- the log
+     One list on the player. Every module appends to it and there is no delete
+     and no cap anywhere in this file: the list only grows. `type` is one of the
+     keys below, `at` is the moment, `text` is the printed line and `link` is the
+     screen the line opens, when the type has one. */
+  var TYPES = {
+    fight: { label: "Attack", link: "fight" },
+    escape: { label: "Escape", link: "fight" },
+    bazaar: { label: "Bazaar purchase", link: "market" },
+    theft: { label: "Theft", link: "crimes" },
+    trade: { label: "Trade accepted", link: "market" },
+    smuggle: { label: "Jail smuggling", link: "jail" },
+    bounty: { label: "Bounty on you", link: "newspaper" },
+    oc: { label: "Organized Crime", link: "faction" },
+    drug: { label: "Drug taken", link: "items" },
+    race: { label: "Race", link: "travel" },
+    travel: { label: "Travel", link: "travel" },
+    company: { label: "Company", link: "jobs" },
+    crime: { label: "Crime", link: "crimes" },
+    casino: { label: "Casino", link: "casino" },
+    note: { label: "Note", link: null }
+  };
 
-  function onEvent(fn) { hooks.push(fn); return fn; }
+  function logOf(s) {
+    if (!Array.isArray(s.eventLog)) s.eventLog = [];
+    return s.eventLog;
+  }
 
-  function activeEvents(s, now) {
-    var d = new Date(now == null ? RC.env.now() : now);
-    var md = ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2);
-    var out = [], i, e;
-    for (i = 0; i < EVENTS.length; i++) {
-      e = EVENTS[i];
-      if (e.from <= md && md <= e.until) out.push(e);
+  function seenOf(s) {
+    if (!s.eventSeen || typeof s.eventSeen !== "object") s.eventSeen = { at: 0, id: null };
+    return s.eventSeen;
+  }
+
+  /* Append one line. There is no limit and no way to remove one. */
+  function append(s, type, text, opts) {
+    opts = opts || {};
+    var def = TYPES[type] || TYPES.note;
+    var at = typeof opts.at === "number" ? opts.at : RC.env.now();
+    /* Ours: the log's own counter, so writing a line never takes a roll away
+       from a game action. */
+    s.eventSeq = (typeof s.eventSeq === "number" ? s.eventSeq : 0) + 1;
+    var entry = {
+      id: "ev" + s.eventSeq,
+      type: TYPES[type] ? type : "note",
+      at: at,
+      text: String(text == null ? "" : text),
+      link: opts.link || def.link || null,
+      seen: false,
+      from: opts.from || null
+    };
+    if (opts.data && typeof opts.data === "object") entry.data = opts.data;
+    logOf(s).push(entry);
+    return entry;
+  }
+
+  /* Whole-word search: every word in the query must stand alone in the text.
+     "mug" does not match "mugged"; "mugged" does. */
+  function wholeWords(text, q) {
+    var hay = String(text || "").toLowerCase();
+    var words = String(q || "").toLowerCase().trim().split(/\s+/).filter(Boolean);
+    if (!words.length) return true;
+    for (var i = 0; i < words.length; i++) {
+      var w = words[i], from = 0, hit = false;
+      while (true) {
+        var at = hay.indexOf(w, from);
+        if (at < 0) break;
+        var before = at === 0 ? "" : hay.charAt(at - 1);
+        var after = at + w.length >= hay.length ? "" : hay.charAt(at + w.length);
+        if (!/[a-z0-9]/.test(before) && !/[a-z0-9]/.test(after)) { hit = true; break; }
+        from = at + 1;
+      }
+      if (!hit) return false;
+    }
+    return true;
+  }
+
+  function ordered(s) {
+    var rows = logOf(s).slice();
+    /* Chronological, newest first. The id breaks a tie inside one millisecond,
+       so paging never loses or repeats a row. */
+    rows.sort(function (a, b) {
+      if (a.at !== b.at) return b.at - a.at;
+      return a.id < b.id ? 1 : a.id > b.id ? -1 : 0;
+    });
+    return rows;
+  }
+
+  /* Paging, a date range and a word search. `offset` is the row to start at in
+     the filtered list, so a screen can load the next page as it scrolls. */
+  function entries(s, opts) {
+    opts = opts || {};
+    var from = typeof opts.from === "number" ? opts.from : null;
+    var to = typeof opts.to === "number" ? opts.to : null;
+    var q = opts.q || "";
+    var limit = Math.max(1, Math.min(200, opts.limit || 40));
+    var offset = Math.max(0, opts.offset || 0);
+    var all = ordered(s), kept = [], i, e;
+    for (i = 0; i < all.length; i++) {
+      e = all[i];
+      if (opts.type && e.type !== opts.type) continue;
+      if (from != null && e.at < from) continue;
+      if (to != null && e.at > to) continue;
+      if (!wholeWords(e.text, q)) continue;
+      kept.push(e);
+    }
+    var rows = kept.slice(offset, offset + limit);
+    return {
+      rows: rows,
+      total: kept.length,
+      offset: offset,
+      hasMore: offset + rows.length < kept.length,
+      unread: unreadCount(s)
+    };
+  }
+
+  /* A copy carries the line, its type and its time: the same text every time. */
+  function copyEntry(s, id) {
+    var e = findEntry(s, id);
+    if (!e) throw new util.Fail("There is no such event.");
+    return "[" + stamp(e.at) + "] " + (TYPES[e.type] || TYPES.note).label + ": " + e.text;
+  }
+
+  /* Send one line to another player. This city runs one save, so the sent line
+     is handed back as the message the other player receives, and the sender is
+     named on it. */
+  function shareEntry(s, id, to) {
+    var e = findEntry(s, id);
+    if (!e) throw new util.Fail("There is no such event.");
+    var who = String(to || "").trim();
+    if (!who) throw new util.Fail("Say who to send it to.");
+    var from = (s.player && s.player.name) || "A player";
+    var text = from + " sent you an event: [" + stamp(e.at) + "] " +
+      (TYPES[e.type] || TYPES.note).label + ": " + e.text;
+    return { ok: true, to: who, text: text };
+  }
+
+  function findEntry(s, id) {
+    var rows = logOf(s), i;
+    for (i = 0; i < rows.length; i++) if (rows[i].id === id) return rows[i];
+    return null;
+  }
+
+  function unreadCount(s) {
+    var rows = logOf(s), n = 0, i;
+    for (i = 0; i < rows.length; i++) if (!rows[i].seen) n++;
+    return n;
+  }
+
+  function markRead(s) {
+    var rows = logOf(s), i;
+    for (i = 0; i < rows.length; i++) rows[i].seen = true;
+    var seen = seenOf(s);
+    seen.at = RC.env.now();
+    seen.id = rows.length ? rows[rows.length - 1].id : null;
+    return 0;
+  }
+
+  function stamp(at) {
+    var d = new Date(at);
+    function two(n) { return ("0" + n).slice(-2); }
+    return d.getUTCFullYear() + "-" + two(d.getUTCMonth() + 1) + "-" + two(d.getUTCDate()) +
+      " " + two(d.getUTCHours()) + ":" + two(d.getUTCMinutes());
+  }
+
+  /* ------------------------------------------------------------- the rules
+     A rule is one of:
+       { kind: "fixed", month, day, hour }         a printed day
+       { kind: "nth", month, weekday, nth, hour, back }
+                                                   the nth weekday, less `back`
+                                                   hours (a Thursday start for
+                                                   a Friday event)
+       { kind: "range", month, day, untilMonth, untilDay, hour }
+                                                   a printed span
+       { kind: "easter" }                          from Easter's own page
+     Weekday 0 is Sunday: 5 is Friday.
+     Ours: "first Friday after the 19th" is supported too, as
+       { kind: "after", month, day, weekday, hour }
+     because it is the wording the plan uses for a date rule. */
+  function ruleStart(rule, year, slotMin) {
+    var d, wd, add, start;
+    slotMin = slotMin || 0;
+    if (rule.kind === "fixed" || rule.kind === "range") {
+      start = Date.UTC(year, rule.month - 1, rule.day, rule.hour || 0, 0, 0);
+    } else if (rule.kind === "nth") {
+      d = new Date(Date.UTC(year, rule.month - 1, 1, rule.hour || 0, 0, 0));
+      wd = d.getUTCDay();
+      add = (rule.weekday - wd + 7) % 7;
+      start = d.getTime() + add * DAY + ((rule.nth || 1) - 1) * 7 * DAY - (rule.back || 0) * HOUR;
+    } else if (rule.kind === "after") {
+      d = new Date(Date.UTC(year, rule.month - 1, rule.day, rule.hour || 0, 0, 0));
+      wd = d.getUTCDay();
+      add = (rule.weekday - wd + 7) % 7;
+      if (add === 0) add = 7;
+      start = d.getTime() + add * DAY;
+    } else if (rule.kind === "easter") {
+      d = easterOf(year);
+      start = Date.UTC(year, d.month - 1, d.day, rule.hour || 0, 0, 0);
+    } else {
+      return null;
+    }
+    return start + slotMin * MIN;
+  }
+
+  /* Easter's own rule: the first Sunday after the first full moon on or after
+     21 March. Anonymous Gregorian computus. */
+  function easterOf(y) {
+    var a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4,
+      f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3),
+      h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4,
+      l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451),
+      month = Math.floor((h + l - 7 * m + 114) / 31), day = ((h + l - 7 * m + 114) % 31) + 1;
+    return { month: month, day: day };
+  }
+
+  /* The account's time slot: a random point from 10:00 to 16:00 TCT in 15
+     minute steps, fixed when the account is made. Ours: it is drawn from the
+     account's own creation stamp and name, so it never moves between loads. */
+  function slotOf(s) {
+    var p = s.player || {};
+    if (typeof s.eventSlot === "number") return s.eventSlot;
+    var seed = String(p.name || "player") + "|" + String(p.createdAt || p.created || s.createdAt || 0);
+    var h = 0, i;
+    for (i = 0; i < seed.length; i++) h = (h * 31 + seed.charCodeAt(i)) >>> 0;
+    s.eventSlot = h % 25;
+    return s.eventSlot;
+  }
+
+  function assignSlot(s) { return slotOf(s) * 15 * MIN + 10 * HOUR; }
+
+  /* --------------------------------------------------------- the calendar
+     Twenty entries. Christmas Town, Trick or Treat and Easter are on the
+     calendar as competitions: their date is here, their effects are not, and
+     they wait for the order that serves them. */
+  var CALENDAR = [
+    { id: "awareness", name: "Awareness Week", rule: { kind: "range", month: 1, day: 15, hour: 0 },
+      hours: 48, slot: false, mult: { awareness: 1.10 }, note: "Ours: awareness +10%" },
+    { id: "road_trip", name: "Weekend Road Trip", rule: { kind: "fixed", month: 1, day: 31, hour: 12 },
+      hours: 48, slot: false, mult: { racingPoints: 2, racingSkill: 2 } },
+    { id: "valentine", name: "Valentine's Day", rule: { kind: "fixed", month: 2, day: 13, hour: 0 },
+      hours: 48, slot: true, mult: {}, note: "Love Juice takes 15 energy off attacks and revives" },
+    { id: "employee", name: "Employee Appreciation Day",
+      rule: { kind: "nth", month: 3, weekday: 5, nth: 1, hour: 12, back: 24 },
+      hours: 48, slot: false, mult: { workStats: 3, jobPoints: 3 } },
+    { id: "st_patrick", name: "St Patrick's Day", rule: { kind: "fixed", month: 3, day: 16, hour: 0 },
+      hours: 48, slot: true, mult: { alcohol: 2 } },
+    { id: "easter", name: "Easter Egg Hunt", rule: { kind: "easter", hour: 0 },
+      hours: 48, slot: true, competition: true, mult: {} },
+    { id: "420", name: "420 Day", rule: { kind: "fixed", month: 4, day: 19, hour: 0 },
+      hours: 48, slot: true, mult: { cannabisNerve: 3, overdose: 5 } },
+    { id: "museum", name: "Museum Day", rule: { kind: "fixed", month: 5, day: 17, hour: 0 },
+      hours: 48, slot: true, mult: { museum: 1.10 } },
+    { id: "blood", name: "World Blood Donor Day", rule: { kind: "fixed", month: 6, day: 13, hour: 0 },
+      hours: 48, slot: true, mult: {} },
+    { id: "population", name: "World Population Day", rule: { kind: "fixed", month: 7, day: 10, hour: 0 },
+      hours: 48, slot: true, mult: { levelXp: 2, weaponXp: 2 } },
+    { id: "tiger", name: "World Tiger Day", rule: { kind: "fixed", month: 7, day: 28, hour: 0 },
+      hours: 48, slot: true, mult: { hunting: 5 } },
+    { id: "beer", name: "International Beer Day",
+      rule: { kind: "nth", month: 8, weekday: 5, nth: 1, hour: 12, back: 24 },
+      hours: 48, slot: true, mult: { beerNerve: 5 } },
+    { id: "tourism", name: "Tourism Day", rule: { kind: "fixed", month: 9, day: 26, hour: 0 },
+      hours: 48, slot: true, mult: { travelCapacity: 2 } },
+    { id: "caffeine", name: "CaffeineCon", rule: { kind: "fixed", month: 10, day: 14, hour: 0 },
+      hours: 48, slot: true, mult: { energyDrink: 2 } },
+    { id: "diabetes", name: "World Diabetes Day", rule: { kind: "fixed", month: 11, day: 13, hour: 0 },
+      hours: 48, slot: true, mult: { candyHappy: 3 } },
+    { id: "anniversary", name: "Torn Anniversary", rule: { kind: "fixed", month: 11, day: 15, hour: 0 },
+      hours: 24, slot: false, mult: {} },
+    { id: "black_friday", name: "Black Friday",
+      rule: { kind: "nth", month: 11, weekday: 5, nth: 4, hour: 0 },
+      hours: 24, slot: false, mult: {} },
+    { id: "slash", name: "Slash Wednesday", rule: { kind: "fixed", month: 12, day: 10, hour: 0 },
+      hours: 48, slot: true, mult: { hospital: 0.25 } },
+    { id: "christmas", name: "Christmas Town",
+      rule: { kind: "range", month: 12, day: 19, hour: 0 },
+      hours: 12 * 24, slot: false, competition: true, mult: {} },
+    { id: "trick_or_treat", name: "Trick or Treat",
+      rule: { kind: "range", month: 10, day: 25, hour: 0 },
+      hours: 7 * 24, slot: false, competition: true, mult: {} }
+  ];
+
+  var BY_ID = {};
+  (function () {
+    for (var i = 0; i < CALENDAR.length; i++) BY_ID[CALENDAR[i].id] = CALENDAR[i];
+  })();
+
+  function eventById(id) { return BY_ID[id] || null; }
+
+  /* Every window this event has in the year before, the year, and the year
+     after `at`, so a range that starts in December is found in January. */
+  function windowsOf(e, s, at) {
+    at = at == null ? RC.env.now() : at;
+    var year = new Date(at).getUTCFullYear(), out = [], y, start, slot;
+    slot = e.slot ? slotOf(s) * 15 * MIN : 0;
+    for (y = year - 1; y <= year + 1; y++) {
+      start = ruleStart(e.rule, y, 0);
+      if (start == null) continue;
+      /* A slot is added to the day's own start; it never moves the day. */
+      start += slot;
+      out.push({ start: start, end: start + e.hours * HOUR });
     }
     return out;
   }
 
-  /* The multiplier a system asks for by key, defaulting to 1 when nothing runs.
-     Nothing here can make a system pay less than its own number. */
-  function eventMult(s, key, now) {
-    var live = activeEvents(s, now), total = 1, i, e, j;
-    for (i = 0; i < live.length; i++) {
-      e = live[i];
-      if (!e.mult || e.mult <= 1) continue;
-      if (e.applies && e.applies.indexOf(key) < 0) continue;
-      total *= e.mult;
+  function windowAt(e, s, at) {
+    var all = windowsOf(e, s, at), i;
+    for (i = 0; i < all.length; i++) {
+      if (at >= all[i].start && at < all[i].end) return all[i];
     }
-    for (j = 0; j < hooks.length; j++) {
-      var extra = hooks[j](s, key, now);
-      if (typeof extra === "number" && isFinite(extra) && extra > 0) total *= extra;
+    return null;
+  }
+
+  function nextWindow(e, s, at) {
+    at = at == null ? RC.env.now() : at;
+    var all = windowsOf(e, s, at), best = null, i;
+    for (i = 0; i < all.length; i++) {
+      if (all[i].start <= at) continue;
+      if (!best || all[i].start < best.start) best = all[i];
+    }
+    return best;
+  }
+
+  function activeEvents(s, at) {
+    at = at == null ? RC.env.now() : at;
+    var out = [], i, w;
+    for (i = 0; i < CALENDAR.length; i++) {
+      w = windowAt(CALENDAR[i], s, at);
+      if (w) out.push({ id: CALENDAR[i].id, name: CALENDAR[i].name, from: w.start, until: w.end,
+        competition: !!CALENDAR[i].competition, mult: CALENDAR[i].mult });
+    }
+    return out;
+  }
+
+  /* The multiplier for a key, defaulting to 1. Events multiply each other and
+     nothing here can make a module pay less than its own figure. */
+  function eventMult(s, key, at) {
+    var live = activeEvents(s, at), total = 1, i, m;
+    for (i = 0; i < live.length; i++) {
+      m = live[i].mult && live[i].mult[key];
+      if (typeof m === "number" && isFinite(m) && m > 0) total *= m;
     }
     return total;
   }
 
-  function addEvent(e) {
-    if (!e || !e.id) throw new util.Fail("An event needs an id.");
-    for (var i = 0; i < EVENTS.length; i++) if (EVENTS[i].id === e.id) EVENTS[i] = e;
-    if (EVENTS.indexOf(e) < 0) EVENTS.push(e);
-    return e;
+  /* ---------------------------------------------------------- the effects
+     Each one is a multiplier or a figure a serving module reads. They do
+     nothing on their own; the module keeps its own rule and this only scales
+     it. */
+  function bazaarPrice(s, price, at) {
+    return isBlackFriday(s, at) ? 1 : price;
   }
 
-  function endEvent(id) {
-    for (var i = 0; i < EVENTS.length; i++) {
-      if (EVENTS[i].id === id) { EVENTS.splice(i, 1); return true; }
-    }
-    return false;
+  function isBlackFriday(s, at) {
+    var e = eventById("black_friday");
+    return !!windowAt(e, s, at == null ? RC.env.now() : at);
   }
+
+  function attackEnergyCut(s, at) {
+    var e = eventById("valentine");
+    return windowAt(e, s, at == null ? RC.env.now() : at) ? 15 : 0;
+  }
+
+  /* Blood Donor Day: 15% life and a 30 minute cooldown, or 30% and 60. */
+  function bloodCut(s, at) {
+    var e = eventById("blood");
+    var on = !!windowAt(e, s, at == null ? RC.env.now() : at);
+    return { lifePct: on ? 15 : 30, cooldownMin: on ? 30 : 60 };
+  }
+
+  /* Slash Wednesday takes three quarters off a hospital stay. The module that
+     sets the stay multiplies by this, and its own Fortitude and book cuts
+     multiply on top. */
+  function hospitalScale(s, at) {
+    return eventMult(s, "hospital", at);
+  }
+
+  /* Torn Anniversary: the four letters. Each press is 15 minutes after the one
+     before it and ten presses per letter. Returns the gain, or a reason. */
+  var LETTERS = {
+    T: { energy: 50 }, O: { nerve: 10 }, R: { happy: 500 },
+    N: { healPct: 25, hospitalMin: 100 }
+  };
+  function anniversaryLetter(s, letter, at) {
+    letter = String(letter || "").toUpperCase();
+    var give = LETTERS[letter];
+    if (!give) throw new util.Fail("There is no such letter.");
+    at = at == null ? RC.env.now() : at;
+    var e = eventById("anniversary");
+    if (!windowAt(e, s, at)) throw new util.Fail("The anniversary is not running.");
+    var st = s.anniversary;
+    if (!st || typeof st !== "object") st = s.anniversary = {};
+    if (!st.letters || typeof st.letters !== "object") st.letters = {};
+    var row = st.letters[letter] || (st.letters[letter] = { count: 0, nextAt: 0 });
+    if (row.count >= 10) throw new util.Fail("That letter has been pressed ten times.");
+    if (at < row.nextAt) throw new util.Fail("That letter is still cooling down.");
+    row.count += 1;
+    row.nextAt = at + 15 * MIN;
+    var p = s.player;
+    if (give.energy) p.energy = Math.min(1000, (p.energy || 0) + give.energy);
+    if (give.nerve) p.nerve = Math.min(100, (p.nerve || 0) + give.nerve);
+    if (give.happy) p.happiness = Math.min(1000, (p.happiness || 0) + give.happy);
+    if (give.healPct) {
+      var cap = util.maxLife(s);
+      p.life = Math.min(cap, (p.life || 0) + Math.round(cap * give.healPct / 100));
+      if (p.hospitalUntil > at) p.hospitalUntil = Math.max(at, p.hospitalUntil - give.hospitalMin * MIN);
+    }
+    return { ok: true, letter: letter, count: row.count, nextAt: row.nextAt };
+  }
+
+  /* The five login awards. One lands when a player logs in on the printed day,
+     once, and never again. https://wiki.torn.com/wiki/Awards */
+  var AWARDS = [
+    { id: "resolution", name: "Resolution", month: 1, day: 1 },
+    { id: "tornication", name: "Tornication", month: 2, day: 14 },
+    { id: "trick_or_treat", name: "Trick or Treat", month: 10, day: 31 },
+    { id: "torniversary", name: "Torniversary", month: 11, day: 15 },
+    { id: "christmas_in_torn", name: "Christmas in Torn", month: 12, day: 25 }
+  ];
+
+  function checkLoginAwards(s, at) {
+    at = at == null ? RC.env.now() : at;
+    var d = new Date(at), p = s.player, earned = [], i, a;
+    p.awards = Array.isArray(p.awards) ? p.awards : [];
+    for (i = 0; i < AWARDS.length; i++) {
+      a = AWARDS[i];
+      if (d.getUTCMonth() + 1 !== a.month || d.getUTCDate() !== a.day) continue;
+      if (p.awards.indexOf(a.id) >= 0) continue;
+      p.awards.push(a.id);
+      earned.push(a.id);
+    }
+    return earned;
+  }
+
+  RC.save.onInit(function (s) {
+    logOf(s); seenOf(s); slotOf(s);
+    try { checkLoginAwards(s); } catch (e) { /* a read never breaks on a badge */ }
+  });
 
   RC.events = {
-    EVENTS: EVENTS,
-    onEvent: onEvent,
+    TYPES: TYPES,
+    CALENDAR: CALENDAR,
+    LETTERS: LETTERS,
+    AWARDS: AWARDS,
+    checkLoginAwards: checkLoginAwards,
+    append: append,
+    entries: entries,
+    copyEntry: copyEntry,
+    shareEntry: shareEntry,
+    unreadCount: unreadCount,
+    markRead: markRead,
+    eventById: eventById,
+    slotOf: slotOf,
+    assignSlot: assignSlot,
+    ruleStart: ruleStart,
+    windowsOf: windowsOf,
+    windowAt: windowAt,
+    nextWindow: nextWindow,
     activeEvents: activeEvents,
     eventMult: eventMult,
-    addEvent: addEvent,
-    endEvent: endEvent
+    bazaarPrice: bazaarPrice,
+    attackEnergyCut: attackEnergyCut,
+    bloodCut: bloodCut,
+    hospitalScale: hospitalScale,
+    anniversaryLetter: anniversaryLetter,
+    wholeWords: wholeWords,
+    stamp: stamp
   };
 })(typeof window !== "undefined" ? window : globalThis);

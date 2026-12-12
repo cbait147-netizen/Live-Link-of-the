@@ -1155,9 +1155,10 @@
     if ((p.cash || 0) < HUNT_COST) throw new util.Fail("Not enough cash for a hunting session.");
     p.energy -= energy;
     p.cash -= HUNT_COST;
-    var tigerDay = isTigerDay(at);
+    /* M23: World Tiger Day multiplies the session's skill gain. */
+    var tigerDay = isTigerDay(at) || (RC.events ? RC.events.eventMult(s, "hunting", at) > 1 : false);
     var gain = h.sessions === 0 ? Math.min(1, HUNT_SKILL_MAX - h.skill) : huntGain(h.skill);
-    if (tigerDay) gain = gain * HUNT_TIGER_MULT;
+    if (tigerDay) gain = gain * (RC.events ? RC.events.eventMult(s, "hunting", at) : HUNT_TIGER_MULT);
     gain = Math.min(gain, HUNT_SKILL_MAX - h.skill);
     h.skill = Math.min(HUNT_SKILL_MAX, h.skill + gain);
     h.sessions += 1;
@@ -1647,7 +1648,9 @@
     var plushies = companyStars(s, "toy_shop") >= 7 ? PLUSHIE_SLOTS : 0;
     var book = bookActive(s, at) ? BOOK_ITEMS : 0;
     var plain = base + suitcaseSlots(s) + lingerie + cruiseSlots + excursionSlots(s) + book;
-    var tourism = isTourismDay(at);
+    /* M23: Tourism Day doubles the plain room; the company slots stay as they
+       are, as the travel page prints. */
+    var tourism = RC.events ? RC.events.eventMult(s, "travelCapacity", at) > 1 : isTourismDay(at);
     var total = (tourism ? plain * 2 : plain) + flowers + plushies;
     return Math.min(total, tourism ? TOURISM_CAPACITY : CAPACITY_CAP);
   }

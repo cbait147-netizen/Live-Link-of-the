@@ -1712,6 +1712,11 @@
     var entry = { id: id, scenario: sc.id, success: success, at: now, chance: chance,
       respect: reward.respect, scope: tier ? tier.reward : 0 };
     oc.log.push(entry);
+    /* M23: the choice in Organized Crime goes in the player's log. */
+    if (RC.events) {
+      RC.events.append(s, "oc", "Organized Crime " + sc.name + " " + (success ? "succeeded" : "failed") +
+        " for " + seatCount + " members.", { at: now, data: { crime: id, success: success } });
+    }
     return { ok: true, crime: id, scenario: sc.id, success: success, chance: chance,
       completed: oc.completed, members: seatCount, reward: reward, payout: paidOut,
       materials: spent, unchecked: unchecked, scope: oc.scope };

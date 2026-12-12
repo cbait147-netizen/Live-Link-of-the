@@ -271,16 +271,22 @@
     var p = s.player;
     var out = { ok: true, item: id, type: item.type };
 
+    /* M23: a live event scales the figure the item already pays. */
+    var ev = RC.events;
     if (item.type === "energy") {
       /* A drink stacks past the bar and stops at the 1,000 the wiki states. */
-      p.energy = Math.min(RC.clock.ENERGY_STORAGE, (p.energy || 0) + item.energy);
-      out.energy = item.energy;
+      var drink = item.energy * (ev ? ev.eventMult(s, "energyDrink", now) : 1);
+      p.energy = Math.min(RC.clock.ENERGY_STORAGE, (p.energy || 0) + drink);
+      out.energy = drink;
     } else if (item.type === "alcohol") {
-      p.nerve = Math.min(NERVE_GUARD, (p.nerve || 0) + item.nerve);
-      out.nerve = item.nerve;
+      var nerveGain = item.nerve * (ev ? ev.eventMult(s, "alcohol", now) : 1);
+      if (item.id === "bottle_of_beer" && ev) nerveGain = item.nerve * ev.eventMult(s, "beerNerve", now);
+      p.nerve = Math.min(NERVE_GUARD, (p.nerve || 0) + nerveGain);
+      out.nerve = nerveGain;
     } else if (item.type === "candy") {
-      p.happiness = Math.min(RC.clock.HAPPY_TEMP_MAX, (p.happiness || 0) + item.happy);
-      out.happy = item.happy;
+      var happyGain = item.happy * (ev ? ev.eventMult(s, "candyHappy", now) : 1);
+      p.happiness = Math.min(RC.clock.HAPPY_TEMP_MAX, (p.happiness || 0) + happyGain);
+      out.happy = happyGain;
     } else if (item.type === "medical") {
       var cap = util.maxLife(s);
       var heal = Math.round(cap * (item.lifePct / 100));
@@ -307,6 +313,8 @@
       var doseNerve = item.nerveMax
         ? item.nerveMin + dice() * (item.nerveMax - item.nerveMin)
         : (item.nerve || 0);
+      /* M23: 420 Day triples the nerve from Cannabis and nothing else. */
+      if (doseNerve && item.id === "cannabis" && ev) doseNerve *= ev.eventMult(s, "cannabisNerve", now);
       if (doseNerve) p.nerve = Math.min(NERVE_GUARD, (p.nerve || 0) + Math.round(doseNerve));
       p.addiction = p.addiction || {};
       p.addiction[item.id] = (p.addiction[item.id] || 0) + (item.addiction || 0);
@@ -323,6 +331,10 @@
 
     invTake(s, id, 1);
     if (cd > 0) addBooster(s, cd, now);
+    /* M23: eating a drug is an event in the player's own log. */
+    if (item.type === "drug" && RC.events) {
+      RC.events.append(s, "drug", "You took " + item.name + ".", { at: now, data: { item: id } });
+    }
     return out;
   }
 

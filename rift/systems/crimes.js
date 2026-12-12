@@ -244,6 +244,12 @@
       var cs = Math.round(3 * gain);
       pl.crimeXp = (pl.crimeXp || 0) + ce;
       pl.crimeSkill = Math.min(100, (pl.crimeSkill || 0) + cs / 10);
+      /* M23: a landed theft goes in the player's log, with the line its link opens. */
+      if (RC.events) {
+        RC.events.append(s, crime.category === "Theft" ? "theft" : "crime",
+          "You pulled off " + crime.name + " for $" + cash.toLocaleString("en-US") + ".",
+          { data: { crime: crimeId, cash: cash } });
+      }
       return { ok: true, outcome: "success", crime: crimeId, cash: cash, ce: ce, cs: cs,
         chain: pl.crimeChain, gain: Math.round(gain * 100) / 100 };
     }

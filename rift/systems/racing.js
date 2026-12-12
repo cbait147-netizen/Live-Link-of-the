@@ -764,11 +764,14 @@
     /* Torn: an official race pays 3, 2 and 1. A custom race pays no points. */
     var points = 0;
     if (race.kind === "official" && place >= 1 && place <= 3) points = 4 - place;
+    /* M23: Weekend Road Trip doubles the race points and the skill gain. */
+    if (points > 0 && RC.events) points = Math.round(points * RC.events.eventMult(s, "racingPoints"));
     if (points > 0) { r.points += points; r.held += points; }
 
     /* Ours: the skill gain. */
     var gain = raceSkillGain(race.laps, race.entries.length, place, race.kind === "official", hasStockBlock(s),
       !!(RC.exchange && RC.exchange.bonus(s, "TCM") > 0));
+    if (RC.events) gain *= RC.events.eventMult(s, "racingSkill");
     var before = r.skill;
     r.skill = Math.min(SKILL_CAP, Math.round((r.skill + gain) * 100) / 100);
     gain = Math.round((r.skill - before) * 100) / 100;
@@ -814,6 +817,10 @@
       rows: rows, crash: crash, payout: payout, cooldownUntil: r.cooldownUntil
     };
     r.race = null;
+    if (RC.events) {
+      RC.events.append(s, "race", "You finished " + (place ? "P" + place : "out") + " at " + track.name +
+        " in " + race.laps + " laps.", { data: { track: track.id, place: place, points: points } });
+    }
     var earned = checkAwards(s);
     if (earned.length) out.awards = earned;
     return out;

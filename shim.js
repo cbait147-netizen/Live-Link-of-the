@@ -4976,6 +4976,9 @@
     // brought to the fight is a point they had to land, so the bed is timed off
     // that, from an hour for a short scrap to ten for a war you lost at full.
     var stay = hospitalMs(Math.max(0, p.life));
+    /* M23: Slash Wednesday takes three quarters off the stay. Fortitude and
+       the book multiply on top in their own places. */
+    if (RC.events) stay = Math.round(stay * RC.events.hospitalScale(s));
     p.hospitalUntil = Date.now() + stay;
     p.life = 0;
     p.stats.lost += 1;
@@ -5131,6 +5134,8 @@
 
     p.energy -= ATTACK_ENERGY;
     p.stats.attacks += 1;
+    /* M23: the attack goes in the player's own log. */
+    if (RC.events) RC.events.append(s, "fight", "You attacked " + rival.name + ".", { data: { rival: rival.id } });
     fightLive = {
       rivalId: rival.id, round: 0, endsAt: 0,
       coverUntil: 0, theirCoverUntil: 0, critDmg: 0, theirCritDmg: 0,
@@ -5178,6 +5183,7 @@
           Math.round(odds * 100) + "%). Nothing won, nothing lost."]
       };
       logEvent(s, "info", "You slipped away from " + rival.name + ".");
+      if (RC.events) RC.events.append(s, "escape", "You slipped away from " + rival.name + ".");
       s.player.life = Math.max(1, Math.round(fightLive.hp));
       fightSay(escaped.lines[0]);
       var out = fightView(s, escaped);
@@ -5351,6 +5357,7 @@
         // They are gone, so nothing is settled: no mug, no hospital, and the
         // energy is simply spent on a fight that did not finish.
         logEvent(s, "info", rival.name + " slipped away from you.");
+        if (RC.events) RC.events.append(s, "escape", rival.name + " slipped away from you.");
         s.player.life = Math.max(1, Math.round(fightLive.hp));
         var gone = {
           win: false, escaped: true, rival: rival.name, cash: 0, mugged: 0, xp: 0, respect: 0,
@@ -5531,9 +5538,11 @@
       }
       if (seen.length < 5) fail("The museum wants five different collectibles.");
       for (var j = 0; j < seen.length; j++) takeItem(list, seen[j], 1);
-      pointsAdd(s, 10, "museum set");
-      logEvent(s, "good", "The museum bought a five-piece set for 10 points.");
-      return { points: 10 };
+      /* M23: Museum Day adds 10% to the set's points. */
+      var setPts = Math.round(10 * (RC.events ? RC.events.eventMult(s, "museum") : 1));
+      pointsAdd(s, setPts, "museum set");
+      logEvent(s, "good", "The museum bought a five-piece set for " + setPts + " points.");
+      return { points: setPts };
     },
     storeBuy: function (s, a) { return storeBuy(s, a.offerId, a.formId); },
     buyBazaar: function (s) { return buyBazaar(s); },
@@ -5716,6 +5725,7 @@
       p.chain = 0;
       if (a.hospital) {
         var stay = hospitalMs(Math.max(1, taken || hp));
+        if (RC.events) stay = Math.round(stay * RC.events.hospitalScale(s));
         p.hospitalUntil = Date.now() + stay;
         p.life = 0;
         var dropped = Math.round(p.cash * FIGHT_MUG_PCT);
@@ -6048,6 +6058,8 @@
       if (listing.mine) fail("That is yours.");
       var qty = clamp(Math.floor(a.qty || 1), 1, listing.qty);
       var total = listing.unitPrice * qty;
+      /* M23: Black Friday takes a bazaar listing down to $1 for the day. */
+      if (listing.place === "bazaar" && RC.events) total = RC.events.bazaarPrice(s, total);
       if (s.player.cash < total) fail("Not enough cash.");
       if (abroad(s)) fail("Your bag is with you, not your locker.");
       s.player.cash -= total;
@@ -6056,6 +6068,8 @@
       listing.qty -= qty;
       if (listing.qty <= 0) s.listings.splice(idx, 1);
       logEvent(s, "money", "Bought " + qty + "x " + ITEMS[listing.itemId].name + " from " + listing.sellerName + " for " + fmt(total) + ".");
+      if (RC.events) RC.events.append(s, "bazaar", "You bought " + qty + "x " + ITEMS[listing.itemId].name +
+        " from " + listing.sellerName + " for " + fmt(total) + ".", { data: { place: listing.place, item: listing.itemId } });
       return { qty: qty, cost: total };
     },
 
@@ -6862,6 +6876,16 @@
   // Small hook used by the test harness; the UI never reads it.
   window.__rift = {
     get state() { return state; },
+    /* M23: the event log, read from the player's one list. */
+    events: {
+      entries: function (opts) { return RC.events.entries(state, opts); },
+      copy: function (id) { return RC.events.copyEntry(state, id); },
+      share: function (id, to) { return RC.events.shareEntry(state, id, to); },
+      unread: function () { return RC.events.unreadCount(state); },
+      markRead: function () { return RC.events.markRead(state); },
+      active: function (at) { return RC.events.activeEvents(state, at); },
+      calendar: function () { return RC.events.CALENDAR; }
+    },
     // Every weapon and piece of armour is graded; the grade is the multiplier
     // its damage, accuracy and armour are read through.
     quality: {
@@ -8272,9 +8296,26 @@
      skipped, so a re-render can never leave a half-swapped glyph. */
   function paintIcons() {
     var i, nodes = document.querySelectorAll(".sb-nav .nav-item");
+    /* M23: the Events link in the sidebar carries the count of new events. */
+    var evState = null;
+    try { evState = window.__rift && window.__rift.state; } catch (e) { evState = null; }
+    var evCount = 0;
+    try { if (evState && RC.events) evCount = RC.events.unreadCount(evState); } catch (e2) { evCount = 0; }
     for (i = 0; i < nodes.length; i++) {
       var btn = nodes[i], svg = btn.querySelector("svg");
-      var key = ICON_NAV[String(btn.textContent || "").trim()];
+      var label = String(btn.textContent || "").trim();
+      if (label.indexOf("Events") === 0) {
+        var badge = btn.querySelector(".rf-event-count");
+        if (evCount > 0) {
+          if (!badge) { badge = document.createElement("span"); badge.className = "rf-event-count"; btn.appendChild(badge); }
+          badge.textContent = "(" + evCount + ")";
+          btn.classList.add("rf-has-events");
+        } else {
+          if (badge) badge.textContent = "";
+          btn.classList.remove("rf-has-events");
+        }
+      }
+      var key = ICON_NAV[label];
       if (!key || !svg || svg.getAttribute("data-rift-ic")) continue;
       svg.setAttribute("data-rift-ic", key);
       svg.setAttribute("fill", "none");
@@ -10988,7 +11029,12 @@
     if (document.getElementById("rift-held-style")) return;
     var st = document.createElement("style");
     st.id = "rift-held-style";
-    st.textContent = CSS;
+    /* M23: the new-event count on the sidebar's Events link. */
+    st.textContent = CSS +
+      ".rf-event-count{margin-left:6px;font-size:11px;font-weight:700;color:#ffc46b;}" +
+      ".sb-nav .nav-item.rf-has-events{color:#ffd79a;}" +
+      ".sb-nav .nav-item.rf-has-events .rf-event-count{background:#ff8a00;color:#0b0e12;" +
+      "border-radius:8px;padding:0 5px;}";
     (document.head || document.documentElement).appendChild(st);
   }
 
