@@ -3,7 +3,10 @@
    Business Class ticket and its Lingerie Store exception, the airstrip rule and
    its 70% clock, the 3% variance, the whole carrying rule with its cap and
    Tourism Day, dynamic capacity, the goods that cannot leave, and the return
-   leg with its hospital rule and its landing grace. */
+   leg with its hospital rule and its landing grace. It also checks the shops:
+   the base price of every row, the 10% band, the Black Market inside its Min
+   and Max, the stock and the trades moving the price, the daily roll, and the
+   country gate of each of the four destination features. */
 const fs = require("fs");
 const path = require("path");
 const { JSDOM } = require("jsdom");
@@ -26,6 +29,8 @@ const HOUR = RC.util.HOUR;
 const DAY = RC.util.DAY;
 const results = [];
 const expect = (label, ok, extra) => results.push((ok ? "PASS " : "FAIL ") + label + (extra ? " — " + extra : ""));
+const MX = "mexico_ciudad_juarez";
+const DXB = "united_arab_emirates_dubai";
 
 /* A fixed clock and a fixed roll, so every number here is a fact. */
 let NOW = Date.UTC(2026, 0, 4, 12, 0, 0);
@@ -394,9 +399,10 @@ expect("South Africa standard costs $40,000 and takes 282 minutes",
   const mexico = "mexico_ciudad_juarez";
   const away = fresh({ country: mexico });
   const bagEmpty = T.bagCount(away);
+  const want = T.priceNow(away, T.goodsRow(mexico, "general", "jaguar_plushie"), "buy");
   const r = T.buyAbroad(away, mexico, "general", "jaguar_plushie", 2);
   expect("a purchase abroad lands in the travel bag", r.ok && r.qty === 2 && T.bagCount(away) === bagEmpty + 2);
-  expect("and is paid at the printed price", r.unit === 10000 && r.total === 20000 && r.left === 4,
+  expect("and is paid at the price of the day", r.unit === want && r.total === want * 2 && r.left === 4,
     r.unit + "/" + r.left);
   expect("the row keeps its printed numbers", (() => {
     const row = T.goodsRow(mexico, "general", "jaguar_plushie");
@@ -427,25 +433,33 @@ expect("South Africa standard costs $40,000 and takes 282 minutes",
 
   const seller = fresh({ country: mexico });
   T.buyAbroad(seller, mexico, "general", "jaguar_plushie", 4);
+  const plushRow = T.goodsRow(mexico, "general", "jaguar_plushie");
+  const wantSell = T.priceNow(seller, plushRow, "sell");
   const cashBefore = seller.player.cash;
   const sold = T.sellAbroad(seller, mexico, "general", "jaguar_plushie", 2);
-  expect("a General Store buys at 75% of its price", sold.unit === 7500 && sold.gross === 15000);
-  expect("and the sale pays the player", seller.player.cash === cashBefore + 15000);
+  expect("a General Store buys at its own sell price for the day",
+    sold.unit === wantSell && sold.gross === wantSell * 2, sold.unit + " vs " + wantSell);
+  expect("and the sale pays the player", seller.player.cash === cashBefore + wantSell * 2);
   expect("the sale leaves the bag", T.bagCount(seller) === 2, String(T.bagCount(seller)));
   expect("and raises the shop's stock", sold.stock === 4, String(sold.stock));
 
   const blackSeller = fresh({ country: mexico });
   blackSeller.player.travelBag = [{ id: "vicodin", qty: 2 }];
   ROLL = 0.5;
-  const quote = Math.round((1744 + 2042) / 2);
+  const vicRow = T.goodsRow(mexico, "black", "vicodin");
+  const blackUnit = T.priceNow(blackSeller, vicRow, "sell");
   const blackSold = T.sellAbroad(blackSeller, mexico, "black", "vicodin", 1);
-  expect("the Black Market buys at its own price 1:1", blackSold.unit === quote && blackSold.gross === quote,
-    blackSold.unit + " vs " + quote);
+  expect("the Black Market buys at its own price 1:1", blackSold.unit === blackUnit && blackSold.gross === blackUnit,
+    blackSold.unit + " vs " + blackUnit);
 
   const dubaiSeller = fresh({ country: dubai });
   dubaiSeller.player.travelBag = [{ id: "camel_plushie", qty: 1 }];
+  const dubaiRow = T.goodsRow(dubai, "general", "camel_plushie");
+  const dubaiWant = T.priceNow(dubaiSeller, dubaiRow, "sell");
   const dubaiSold = T.sellAbroad(dubaiSeller, dubai, "general", "camel_plushie", 1);
-  expect("Dubai's missing sell column is read at 75%", dubaiSold.unit === 10500, String(dubaiSold.unit));
+  expect("Dubai's missing sell column is read at 75% of base",
+    T.baseSell(dubaiRow) === dubaiRow.buy * 0.75 && dubaiSold.unit === dubaiWant,
+    String(dubaiSold.unit));
 
   const gunner = fresh({ country: mexico });
   gunner.player.travelBag = [{ id: "axe", qty: 150 }];
@@ -491,7 +505,7 @@ expect("South Africa standard costs $40,000 and takes 282 minutes",
 
 // ---- 15. Cayman offshore banking ------------------------------------------
 {
-  const s = fresh();
+  const s = fresh({ country: "cayman_islands_george_town" });
   expect("the deposit minimum is $100",
     refusal(() => T.caymanDeposit(s, 50)) === "The smallest deposit is $100.");
   const cash = s.player.cash;
@@ -537,7 +551,7 @@ expect("South Africa standard costs $40,000 and takes 282 minutes",
   T.caymanTick(plain, NOW);
   expect("the combined rate pays $68.75 on $10,000", T.cayman(plain).balance === 10069, String(T.cayman(plain).balance));
   expect("there is no storage cap", (() => {
-    const rich = fresh({ cash: 900000000 });
+    const rich = fresh({ country: "cayman_islands_george_town", cash: 900000000 });
     T.caymanDeposit(rich, 500000000);
     return T.cayman(rich).balance === 500000000;
   })());
@@ -545,11 +559,11 @@ expect("South Africa standard costs $40,000 and takes 282 minutes",
 
 // ---- 16. the Swiss rehabilitation centre ----------------------------------
 {
-  const clean = fresh();
+  const clean = fresh({ country: "switzerland_zurich" });
   expect("a player with no addiction is turned away",
     refusal(() => T.rehab(clean)) === "You are not addicted to anything.");
 
-  const s = fresh({ addiction: { xanax: 100 }, happiness: 10 });
+  const s = fresh({ country: "switzerland_zurich", addiction: { xanax: 100 }, happiness: 10 });
   const cash = s.player.cash;
   const r = T.rehab(s);
   expect("a visit costs $250,000", r.ok && s.player.cash === cash - 250000);
@@ -561,12 +575,12 @@ expect("South Africa standard costs $40,000 and takes 282 minutes",
     second.removed + " vs " + r.removed);
   expect("the visits are counted", second.visits === 2);
 
-  const wired = fresh({ addiction: { xanax: 50 }, activeDrugs: { xanax: NOW + HOUR }, hospitalUntil: NOW + HOUR });
+  const wired = fresh({ country: "switzerland_zurich", addiction: { xanax: 50 }, activeDrugs: { xanax: NOW + HOUR }, hospitalUntil: NOW + HOUR });
   T.rehab(wired);
   expect("the visit clears no drug clock and no hospital time",
     wired.player.activeDrugs.xanax === NOW + HOUR && wired.player.hospitalUntil === NOW + HOUR);
 
-  const poor = fresh({ addiction: { xanax: 10 }, cash: 1000 });
+  const poor = fresh({ country: "switzerland_zurich", addiction: { xanax: 10 }, cash: 1000 });
   expect("a visit without the cash is refused",
     refusal(() => T.rehab(poor)) === "Not enough cash for the rehabilitation centre.");
 }
@@ -574,17 +588,17 @@ expect("South Africa standard costs $40,000 and takes 282 minutes",
 // ---- 17. the Chinese fortune teller ---------------------------------------
 {
   const need = T.xpForLevel(15);
-  const s = fresh({ xp: Math.round(need / 2) });
+  const s = fresh({ country: "china_beijing", xp: Math.round(need / 2) });
   const r = T.fortuneTeller(s);
   expect("a reading costs $75,000", r.ok && r.cost === 75000);
   expect("and prints the level progress", r.percent === 50 && r.level === 15, String(r.percent));
   expect("a level holder reads 100%", (() => {
-    const holder = fresh({ xp: 0 });
+    const holder = fresh({ country: "china_beijing", xp: 0 });
     holder.player.levelHolder = true;
     return T.fortuneTeller(holder).percent === 100;
   })());
   expect("the level ladder is the city's own", T.xpForLevel(1) === 80 && T.xpForLevel(2) === Math.round(80 * Math.pow(2, 1.55)));
-  const poor = fresh({ cash: 5000 });
+  const poor = fresh({ country: "china_beijing", cash: 5000 });
   expect("a reading without the cash is refused",
     refusal(() => T.fortuneTeller(poor)) === "Not enough cash for the fortune teller.");
 }
@@ -665,10 +679,134 @@ expect("South Africa standard costs $40,000 and takes 282 minutes",
   const s = fresh({ country: "mexico_ciudad_juarez" });
   const r = RC.actions.apply(s, { a: "buyAbroad", dest: "mexico_ciudad_juarez", shop: "general", item: "dahlia", qty: 1 });
   expect("the buyAbroad action buys", r.ok === true && T.bagCount(s) === 1, JSON.stringify(r).slice(0, 80));
-  const bank = fresh();
+  const bank = fresh({ country: "cayman_islands_george_town" });
   expect("the caymanDeposit action deposits", RC.actions.apply(bank, { a: "caymanDeposit", amount: 500 }).ok === true);
   const hunterState = fresh({ country: "south_africa_johannesburg", energy: 100 });
   expect("the hunt action hunts", RC.actions.apply(hunterState, { a: "hunt", session: "beginner" }).ok === true);
+}
+
+// ---- 20. the base price and the 10% band -----------------------------------
+{
+  ROLL = 0.5;
+  const plush = T.goodsRow(MX, "general", "jaguar_plushie");
+  expect("a fixed shop's base is the wiki price it prints",
+    T.baseBuy(plush) === 10000 && T.baseSell(plush) === 7500,
+    T.baseBuy(plush) + "/" + T.baseSell(plush));
+
+  const point = T.goodsRow(MX, "black", "obsidian_point");
+  const mid = (108363 + 152939) / 2;
+  expect("the Black Market base is the middle of Min and Max",
+    T.baseBuy(point) === mid && T.baseSell(point) === mid, String(T.baseBuy(point)));
+
+  const blank = T.goodsRow("cayman_islands_george_town", "black", "cannabis");
+  expect("a blank pair has no base and so no price",
+    T.baseBuy(blank) === null && T.baseSell(blank) === null &&
+    T.priceNow(fresh({ country: "cayman_islands_george_town" }), blank, "buy") === null);
+
+  const dubaiRow = T.goodsRow(DXB, "general", "camel_plushie");
+  expect("Dubai's missing sell column bases on 75% of its buy price",
+    T.baseSell(dubaiRow) === dubaiRow.buy * 0.75, String(T.baseSell(dubaiRow)));
+
+  const low = Math.ceil(10000 * (1 - T.PRICE_BAND)), high = Math.floor(10000 * (1 + T.PRICE_BAND));
+  const out = [];
+  for (let i = 0; i <= 20; i++) {
+    ROLL = i / 20;
+    const s = fresh({ country: MX });
+    s.destShops = { [T.shelfKey(MX, "general")]: { jaguar_plushie: i % 7 } };
+    const p = T.priceNow(s, plush, "buy");
+    if (p < low || p > high) out.push(ROLL + ":" + p);
+  }
+  expect("no price leaves 10% either side of the base", out.length === 0, out.join(", "));
+  ROLL = 0.5;
+}
+
+// ---- 21. the Black Market stays inside its Min and Max ---------------------
+{
+  const row = T.goodsRow(MX, "black", "vicodin");
+  const bad = [];
+  for (let i = 0; i <= 20; i++) {
+    ROLL = i / 20;
+    const s = fresh({ country: MX });
+    s.destShops = { [T.shelfKey(MX, "black")]: { vicodin: i % 4 } };
+    const p = T.priceNow(s, row, "buy");
+    if (p < row.min || p > row.max) bad.push(ROLL + ":" + p);
+  }
+  expect("a Black Market price never leaves its printed Min and Max", bad.length === 0, bad.join(", "));
+  ROLL = 0.5;
+}
+
+// ---- 22. stock and trades move the price at once ---------------------------
+{
+  ROLL = 0.5;
+  const key = T.shelfKey(MX, "general");
+  const row = T.goodsRow(MX, "general", "dahlia");
+  const shelf = fresh({ country: MX });
+  const priceFull = T.priceNow(shelf, row, "buy");
+  shelf.destShops[key].dahlia = 0;
+  const priceEmpty = T.priceNow(shelf, row, "buy");
+  expect("an empty shelf asks more than a full one", priceEmpty > priceFull,
+    priceFull + " → " + priceEmpty);
+  shelf.destShops[key].dahlia = 6;
+
+  const shopper = fresh({ country: MX });
+  const beforeBuy = T.priceNow(shopper, row, "buy");
+  T.buyAbroad(shopper, MX, "general", "dahlia", 3);
+  const afterBuy = T.priceNow(shopper, row, "buy");
+  expect("a buy raises the price at once", afterBuy > beforeBuy, beforeBuy + " → " + afterBuy);
+
+  const seller = fresh({ country: MX });
+  seller.player.travelBag = [{ id: "dahlia", qty: 3 }];
+  seller.destShops = { [key]: { dahlia: 3 } };
+  const beforeSell = T.priceNow(seller, row, "sell");
+  T.sellAbroad(seller, MX, "general", "dahlia", 3);
+  const afterSell = T.priceNow(seller, row, "sell");
+  expect("a sell lowers it at once", afterSell < beforeSell, beforeSell + " → " + afterSell);
+}
+
+// ---- 23. the price rolls once a day ----------------------------------------
+{
+  ROLL = 0;
+  const s = fresh({ country: MX });
+  const row = T.goodsRow(MX, "general", "dahlia");
+  const day1 = T.priceNow(s, row, "buy");
+  ROLL = 1;
+  NOW = NOW + DAY;
+  const day2 = T.priceNow(s, row, "buy");
+  expect("a new day moves the price", day2 !== day1, day1 + " → " + day2);
+  const again = T.priceNow(s, row, "buy");
+  expect("and the day's price then holds still", again === day2, again + " vs " + day2);
+  ROLL = 0.5;
+  NOW = Date.UTC(2026, 0, 4, 12, 0, 0);
+}
+
+// ---- 24. each feature belongs to its country ------------------------------
+{
+  const home = fresh({ addiction: { xanax: 10 }, xp: 10, cash: 10000000 });
+  expect("rehabilitation outside Switzerland is refused",
+    refusal(() => T.rehab(home)) === "You are not in Switzerland.");
+  expect("the fortune teller outside China is refused",
+    refusal(() => T.fortuneTeller(home)) === "You are not in China.");
+  expect("a deposit outside Cayman is refused",
+    refusal(() => T.caymanDeposit(home, 1000)) === "You are not in Cayman.");
+  expect("a withdrawal outside Cayman is refused",
+    refusal(() => T.caymanWithdraw(home, 100)) === "You are not in Cayman.");
+  expect("and none of it took the player's cash", home.player.cash === 10000000,
+    String(home.player.cash));
+
+  const swiss = fresh({ country: "switzerland_zurich", addiction: { xanax: 100 } });
+  expect("rehabilitation inside Switzerland works", T.rehab(swiss).ok === true);
+  const china = fresh({ country: "china_beijing", xp: 10 });
+  expect("the fortune teller inside China works", T.fortuneTeller(china).ok === true);
+  const cay = fresh({ country: "cayman_islands_george_town" });
+  expect("a Cayman deposit inside Cayman works", T.caymanDeposit(cay, 1000).ok === true);
+
+  const traveller = fresh({ country: "united_kingdom_london" });
+  traveller.player.cayman = { balance: 10000, low: 10000, month: "2026-01" };
+  NOW = Date.UTC(2026, 1, 1, 0, 0, 0);
+  T.caymanTick(traveller, NOW);
+  expect("the monthly interest is still paid outside Cayman",
+    T.cayman(traveller).balance === 10050, String(T.cayman(traveller).balance));
+  NOW = Date.UTC(2026, 0, 4, 12, 0, 0);
 }
 
 console.log(results.join("\n"));

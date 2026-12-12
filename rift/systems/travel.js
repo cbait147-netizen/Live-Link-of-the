@@ -130,6 +130,18 @@
  *     the event animals keep the two minimums it does print.
  *   - A player-to-player price abroad is not published, so no rule is added:
  *     the city's own item market stays the way shops.js has it.
+ *   - The prices move. Torn prints a price and a Min and Max, not a rate of
+ *     change, so the whole rule is ours: every row has a base (the printed
+ *     price, or the middle of the Black Market's Min and Max), the day's price
+ *     stays within 10% either side of that base, a Black Market price also
+ *     stays inside its printed Min and Max, a full shelf sits 6% under base
+ *     and an empty one 6% over, the day's roll moves 4%, and one trade pushes
+ *     the price 1%, capped at 6% and faded by half on a new day. A row with no
+ *     printed price has no base and cannot be bought or sold.
+ *   - The three country gates: the Swiss Rehabilitation Centre needs the
+ *     player in Switzerland, the Chinese fortune teller needs the player in
+ *     China, and a Cayman deposit or withdrawal needs the player in the Cayman
+ *     Islands. The monthly interest is paid wherever the player stands.
  */
 
 (function (global) {
@@ -600,23 +612,102 @@
 
   function isWeaponRow(row) { return !!row && WEAPON_TYPES.indexOf(row.type) >= 0; }
 
-  /* The Black Market prints a Min and a Max, not a price: the day's price is
-     the roll between them. A blank pair has no price at all. */
-  function blackQuote(row) {
-    if (!row || row.min == null || row.max == null) return null;
-    if (row.max <= row.min) return row.min;
-    return Math.round(row.min + rnd() * (row.max - row.min));
+  /* Ours: every row has a base price. A fixed shop's base is the wiki price it
+     prints. The Black Market's base is the middle of its Min and Max, and a
+     row whose pair is blank has no base, so it has no price at all. */
+  function baseBuy(row) {
+    if (!row) return null;
+    if (row.shop === "black") {
+      if (row.min == null || row.max == null) return null;
+      return (row.min + row.max) / 2;
+    }
+    return row.buy == null ? null : row.buy;
   }
 
-  function buyPriceOf(row) { return row.buy == null ? blackQuote(row) : row.buy; }
-
-  /* Ours: Dubai prints no overseas sell price, so the 75% the other shops use
-     fills the gap. The Black Market buys at its own price, 1:1. */
-  function sellPriceOf(row) {
+  /* Ours: the Black Market buys at its own price 1:1, and Dubai prints no
+     overseas sell price, so the 75% the other shops use fills the gap. */
+  function baseSell(row) {
     if (!row) return null;
-    if (row.shop === "black") return blackQuote(row);
-    if (row.sell != null) return Math.round(row.sell);
-    return Math.round(row.buy * FLOOR_SHARE);
+    if (row.shop === "black") return baseBuy(row);
+    if (row.sell != null) return row.sell;
+    if (row.buy != null) return row.buy * FLOOR_SHARE;
+    return null;
+  }
+
+  /* Ours: the old single quote of a Black Market row is the middle of its
+     printed range. A blank pair quotes nothing. */
+  function blackQuote(row) { return baseBuy(row); }
+
+  function buyPriceOf(row) { return baseBuy(row); }
+  function sellPriceOf(row) { return baseSell(row); }
+
+  /* Ours: the band and the weights of the price rule. The wiki prints no
+     percentage for a destination price, so every figure here is the city's
+     own choice. */
+  var PRICE_BAND = 0.10;      /* the price never leaves 10% either side of base */
+  var PRICE_DRIFT = 0.04;     /* the day's roll, a share of the base */
+  var PRICE_STOCK = 0.06;     /* a full shelf sits 6% under base, an empty one 6% over */
+  var PRICE_PUSH = 0.01;      /* one trade moves the price 1% */
+  var PRICE_PUSH_MAX = 0.06;  /* the push of the trades is capped */
+  var PRICE_FADE = 0.5;       /* a new day fades half of the push */
+
+  function dayKey(now) {
+    var d = new Date(nowOf(now));
+    return d.getUTCFullYear() + "-" + ("0" + (d.getUTCMonth() + 1)).slice(-2) +
+      "-" + ("0" + d.getUTCDate()).slice(-2);
+  }
+
+  /* Ours: the day's roll and the push of the trades since. The roll is drawn
+     once a UTC day, the first time the row is priced that day, so the price
+     of the day is the same for every look. */
+  function priceState(s, row, now) {
+    if (!s.destPrices) s.destPrices = {};
+    var key = shelfKey(row.dest, row.shop);
+    if (!s.destPrices[key]) s.destPrices[key] = {};
+    var map = s.destPrices[key], day = dayKey(now), st = map[row.id];
+    if (!st || typeof st !== "object") st = map[row.id] = { day: day, drift: rnd() * 2 - 1, push: 0 };
+    if (st.day !== day) {
+      st.day = day;
+      st.drift = rnd() * 2 - 1;
+      st.push = (typeof st.push === "number" ? st.push : 0) * PRICE_FADE;
+    }
+    if (typeof st.drift !== "number") st.drift = 0;
+    if (typeof st.push !== "number") st.push = 0;
+    return st;
+  }
+
+  /* Ours: the price at this moment. The stock pulls it up as it empties and
+     down as it fills, the day's roll moves it once a day, and the push of the
+     last trades is added. The answer never leaves the 10% band, and a Black
+     Market row never leaves its printed Min and Max. */
+  function priceNow(s, row, side, now) {
+    var base = side === "sell" ? baseSell(row) : baseBuy(row);
+    if (base == null) return null;
+    var at = nowOf(now), st = priceState(s, row, at);
+    var cap = (DEST_STOCK[row.shop] || DEST_STOCK.general).cap;
+    var stock = destHave(s, shelfKey(row.dest, row.shop), row.shop, row.id);
+    var ratio = cap > 0 ? util.clamp(stock / cap, 0, 1) : 1;
+    var stockTerm = (0.5 - ratio) * 2;
+    var push = util.clamp(st.push, -PRICE_PUSH_MAX, PRICE_PUSH_MAX);
+    var share = util.clamp(PRICE_DRIFT * st.drift + PRICE_STOCK * stockTerm + push,
+      -PRICE_BAND, PRICE_BAND);
+    var price = Math.round(base * (1 + share));
+    var low = Math.ceil(base * (1 - PRICE_BAND)), high = Math.floor(base * (1 + PRICE_BAND));
+    if (low > high) low = high;
+    price = util.clamp(price, low, high);
+    if (row.shop === "black" && row.min != null && row.max != null) {
+      price = util.clamp(price, row.min, row.max);
+    }
+    return Math.max(1, price);
+  }
+
+  /* Ours: a trade moves the row's price at once. A buy pushes it up and a sell
+     pushes it down, so the next customer sees the move. */
+  function pricePush(s, row, up, now) {
+    var st = priceState(s, row, nowOf(now));
+    var step = up ? PRICE_PUSH : -PRICE_PUSH;
+    st.push = util.clamp(st.push + step, -PRICE_PUSH_MAX, PRICE_PUSH_MAX);
+    return st.push;
   }
 
   function shelfKey(destId, shop) { return destId + "/" + shop; }
@@ -709,7 +800,7 @@
     var row = goodsRow(destId, shop, itemId);
     if (!row) throw new util.Fail("That shop does not sell that.");
     if (!abroad(s, destId)) throw new util.Fail("You are not in that country.");
-    var unit = buyPriceOf(row);
+    var unit = priceNow(s, row, "buy", now);
     if (unit == null) throw new util.Fail("That price is not published.");
     if (bannedItem(itemId)) throw new util.Fail("You cannot take that on a flight.");
     var key = shelfKey(destId, shop), stocked = destHave(s, key, shop, itemId);
@@ -722,6 +813,7 @@
     if ((s.player.cash || 0) < total) throw new util.Fail("Not enough cash.");
     s.player.cash -= total;
     shelfOf(s, key, shop, itemId)[itemId] = Math.max(0, stocked - qty);
+    pricePush(s, row, true, now);
     bagAdd(s, itemId, qty);
     return { ok: true, dest: destId, shop: shop, item: itemId, name: row.name,
       qty: qty, unit: unit, total: total, left: destHave(s, key, shop, itemId),
@@ -738,7 +830,7 @@
     var row = goodsRow(destId, shop, itemId);
     if (!row) throw new util.Fail("That shop does not buy that.");
     if (!abroad(s, destId)) throw new util.Fail("You are not in that country.");
-    var unit = sellPriceOf(row);
+    var unit = priceNow(s, row, "sell", now);
     if (unit == null) throw new util.Fail("That price is not published.");
     var carried = bagRow(s, itemId);
     var have = carried ? carried.qty : 0;
@@ -755,6 +847,7 @@
     if (isWeaponRow(row)) sells[key] = (sells[key] || 0) + qty;
     var cfg = DEST_STOCK[shop] || DEST_STOCK.general, shelf = shelfOf(s, shelfKey(destId, shop), shop, itemId);
     shelf[itemId] = Math.min(cfg.cap, shelf[itemId] + qty);
+    pricePush(s, row, false, now);
     return { ok: true, dest: destId, shop: shop, item: itemId, name: row.name,
       qty: qty, unit: unit, gross: gross, stock: destHave(s, shelfKey(destId, shop), shop, itemId),
       limit: isWeaponRow(row) ? SELL_LIMIT : null };
@@ -763,6 +856,11 @@
   /* --------------------------------------------------------- Cayman banking */
   var CAYMAN_MIN = 100;
   var CAYMAN_RATE = 0.005;
+  /* Ours: a feature is used in the country it belongs to. Interest is the
+     exception: it is paid wherever the player stands on the first of a month. */
+  var CAYMAN_ID = "cayman_islands_george_town";
+  var SWISS_ID = "switzerland_zurich";
+  var CHINA_ID = "china_beijing";
   var CAYMAN_BRANCH = 1.25;
   var CAYMAN_RIG = 1.10;
 
@@ -815,6 +913,7 @@
   }
 
   function caymanDeposit(s, amount, now) {
+    if (!abroad(s, CAYMAN_ID)) throw new util.Fail("You are not in Cayman.");
     amount = Math.floor(amount);
     if (!(amount >= CAYMAN_MIN)) throw new util.Fail("The smallest deposit is $100.");
     if ((s.player.cash || 0) < amount) throw new util.Fail("Not enough cash.");
@@ -827,6 +926,7 @@
   }
 
   function caymanWithdraw(s, amount, now) {
+    if (!abroad(s, CAYMAN_ID)) throw new util.Fail("You are not in Cayman.");
     amount = Math.floor(amount);
     var acc = cayman(s);
     caymanTick(s, now);
@@ -851,6 +951,7 @@
 
   function rehab(s, now) {
     var p = s.player;
+    if (!abroad(s, SWISS_ID)) throw new util.Fail("You are not in Switzerland.");
     if (!(addictionTotal(s) > 0)) throw new util.Fail("You are not addicted to anything.");
     if ((p.cash || 0) < REHAB_COST) throw new util.Fail("Not enough cash for the rehabilitation centre.");
     p.cash -= REHAB_COST;
@@ -886,6 +987,7 @@
 
   function fortuneTeller(s) {
     var p = s.player;
+    if (!abroad(s, CHINA_ID)) throw new util.Fail("You are not in China.");
     if ((p.cash || 0) < FORTUNE_COST) throw new util.Fail("Not enough cash for the fortune teller.");
     p.cash -= FORTUNE_COST;
     var need = xpForLevel(p.level || 1), have = Math.max(0, p.xp || 0);
@@ -1449,6 +1551,21 @@
     buyPriceOf: buyPriceOf,
     sellPriceOf: sellPriceOf,
     blackQuote: blackQuote,
+    baseBuy: baseBuy,
+    baseSell: baseSell,
+    PRICE_BAND: PRICE_BAND,
+    PRICE_DRIFT: PRICE_DRIFT,
+    PRICE_STOCK: PRICE_STOCK,
+    PRICE_PUSH: PRICE_PUSH,
+    PRICE_PUSH_MAX: PRICE_PUSH_MAX,
+    PRICE_FADE: PRICE_FADE,
+    dayKey: dayKey,
+    priceState: priceState,
+    priceNow: priceNow,
+    pricePush: pricePush,
+    CAYMAN_ID: CAYMAN_ID,
+    SWISS_ID: SWISS_ID,
+    CHINA_ID: CHINA_ID,
     shelfKey: shelfKey,
     destHave: destHave,
     destNextMs: destNextMs,
