@@ -57,7 +57,8 @@
  *   - The name of each stock is its ticker. The listing order prints the ticker
  *     and the benefit, and no company name.
  *   - The size of a minute's move: each stock has a fixed coefficient between
- *     0.2% and 2%, printed in its row. The high block sizes reach 2%. Torn says
+ *     0.2% and 2%, printed in its row. The smallest is YAZ at 0.2% and the
+ *     largest is PTS at 2%. Torn says
  *     the market is volatile and prints no figure, so the coefficient is ours.
  *   - The walk itself: a uniform roll in [-1, 1] times the coefficient, plus the
  *     annual drift divided across the minutes of a year. There is no ceiling,
@@ -172,7 +173,7 @@
     { id: "TCM", ticker: "TCM", block: 1000000, type: "Passive", cycle: null, price: 309, vol: 0.005, bonus: "TCM", label: "10% racing skill" },
     { id: "WSU", ticker: "WSU", block: 1000000, type: "Passive", cycle: null, price: 108, vol: 0.004, bonus: "WSU", label: "10% shorter courses" },
     { id: "WLT", ticker: "WLT", block: 9000000, type: "Passive", cycle: null, price: 804, vol: 0.006, bonus: "WLT", label: "Private jet access" },
-    { id: "YAZ", ticker: "YAZ", block: 1000000, type: "Passive", cycle: null, price: 52, vol: 0.003, bonus: "YAZ", label: "Free banner ads" }
+    { id: "YAZ", ticker: "YAZ", block: 1000000, type: "Passive", cycle: null, price: 52, vol: 0.002, bonus: "YAZ", label: "Free banner ads" }
   ];
 
   var BY_ID = {};

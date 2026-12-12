@@ -464,9 +464,22 @@ const DESK = ["APLX", "MCRS", "GOGL", "AMZNX", "METO", "TSLO", "NVDO", "TSMX", "
     ok("M22 opens at the agreed prices",
       E.stockById("ASS").price === 359 && E.stockById("TSB").price === 1165 &&
       E.stockById("YAZ").price === 52 && E.stockById("PTS").price === 80);
+    const vols = E.STOCKS.map((st) => st.vol);
     ok("every stock has a fixed coefficient between 0.2% and 2%",
-      E.STOCKS.every((st) => st.vol >= 0.002 && st.vol <= 0.02),
-      E.STOCKS.map((st) => st.vol * 100).filter((v) => v === 2).length + " at 2%");
+      vols.every((v) => v >= 0.002 && v <= 0.02),
+      Math.min(...vols) + " to " + Math.max(...vols));
+    ok("the smallest coefficient is 0.2% and the largest is 2%",
+      Math.min(...vols) === 0.002 && Math.max(...vols) === 0.02,
+      "min " + (Math.min(...vols) * 100) + "%, max " + (Math.max(...vols) * 100) + "%");
+    const smallest = E.STOCKS.reduce((a, b) => (b.vol < a.vol ? b : a), E.STOCKS[0]);
+    let fine = 0;
+    for (let i = 0; i <= 100; i++) {
+      const next = E.priceStep(smallest, 100, () => i / 100);
+      fine = Math.max(fine, Math.abs(next / 100 - 1));
+    }
+    ok("the smallest stock moves no more than 0.2% in one minute",
+      smallest.id === "YAZ" && fine <= 0.002 + 1e-6,
+      smallest.id + " " + (fine * 100).toFixed(4) + "%");
 
     // the ticker
     const noTicker = (() => { try { E.buy(s, "FHG"); return null; } catch (e) { return e.message; } })();
