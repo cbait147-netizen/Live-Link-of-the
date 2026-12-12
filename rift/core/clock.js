@@ -88,7 +88,13 @@
      our own model and is marked as such in the plan. */
   function maxNerve(s) {
     return 20 + util.meritSpent(s, "nerveBar") + Math.floor((s.player.crimeXp || 0) / 100) * 5 +
-      specialNerve(s);
+      specialNerve(s) + factionNerve(s);
+  }
+
+  /* M19: the faction Criminality branch adds flat nerve, up to 40. */
+  function factionNerve(s) {
+    var api = RC.faction;
+    return api && typeof api.branchNerve === "function" ? api.branchNerve(s) : 0;
   }
 
   /* M18: a held company passive can print "10 maximum nerve", and it lifts the

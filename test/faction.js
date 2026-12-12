@@ -631,6 +631,168 @@ function crew(s, rows) {
   expect("an empty faction cannot raid", F.canRaid(RC.save.newGame()) === false);
 }
 
+// ---- 24. the eight special branches ----------------------------------------
+const many = (n) => { const o = {}; for (let i = 0; i < n; i++) o["u" + i] = true; return o; };
+const running = (id) => {
+  const { s } = created("Home", 100000);
+  s.faction.branches = [{ id, slot: 1, setAt: NOW }];
+  return s;
+};
+{
+  const ids = F.BRANCHES.map((t) => t.id).join(",");
+  expect("the eight special trees are on the list", F.BRANCHES.length === 8 &&
+    ids === "toleration,steadfast,aggression,excursion,fortitude,voracity,criminality,suppression", ids);
+  const totals = F.BRANCHES.map((t) => t.totalRespect).join(",");
+  expect("each tree keeps its printed total respect",
+    totals === "254884,249498,563249,320921,526142,275581,593993,500004", totals);
+  const rows = F.BRANCHES.reduce((n, t) => n + t.rows.length, 0);
+  expect("the trees list their 38 rows", rows === 38, String(rows));
+  expect("every tree has a main row", F.BRANCHES.every((t) => t.rows.some((r) => r.tier === "main")));
+  expect("every row's maximum divides into its percentage",
+    F.BRANCHES.every((t) => t.rows.every((r) => Number.isInteger(r.max / r.percent))));
+  const tol = F.branchById("toleration");
+  expect("Toleration's Addiction is 2% a step up to 50%",
+    tol.rows[0].percent === 2 && tol.rows[0].max === 50, JSON.stringify(tol.rows[0]));
+  const crim = F.branchById("criminality");
+  expect("Criminality's Nerve is 1 a step up to 40",
+    crim.rows[2].percent === 1 && crim.rows[2].max === 40, JSON.stringify(crim.rows[2]));
+  expect("Suppression's maximum life reaches 20%",
+    F.branchById("suppression").rows[3].max === 20);
+  expect("an unknown tree is not found", F.branchById("nope") === null);
+}
+
+// ---- 25. the slot price, the slots and the 72-hour lock --------------------
+{
+  expect("the first slot costs the base 1,000", F.branchCost(1000, 1) === 1000, String(F.branchCost(1000, 1)));
+  expect("the second slot costs 2,000", F.branchCost(1000, 2) === 2000, String(F.branchCost(1000, 2)));
+  expect("the third costs 4,000", F.branchCost(1000, 3) === 4000, String(F.branchCost(1000, 3)));
+  expect("the sixth costs 32,000", F.branchCost(1000, 6) === 32000, String(F.branchCost(1000, 6)));
+  expect("and the default base is the faction's 1,000", F.branchCost() === 1000);
+}
+{
+  expect("a faction with no upgrade has one slot", F.branchSlots(created("Home", 100000).s) === 1);
+  expect("20 upgrades open the second", F.branchSlots(fresh({ upgrades: many(20) })) === 2);
+  expect("45 open the third", F.branchSlots(fresh({ upgrades: many(45) })) === 3);
+  expect("75 open the fourth", F.branchSlots(fresh({ upgrades: many(75) })) === 4);
+  expect("110 open the fifth", F.branchSlots(fresh({ upgrades: many(110) })) === 5);
+  expect("150 open the sixth", F.branchSlots(fresh({ upgrades: many(150) })) === 6);
+  const s = fresh({ upgrades: many(75) });
+  expect("and an open slot stays open", F.branchSlots(s) === 4 && (s.faction.upgrades = {}, F.branchSlots(s)) === 4);
+}
+{
+  const { s } = created("Home", 100000);
+  s.faction.respect = 5000;
+  const out = F.branchSet(s, "steadfast", 1, NOW);
+  expect("a branch in the first slot costs 1,000 respect",
+    out.cost === 1000 && s.faction.respect === 4000, String(s.faction.respect));
+  expect("and the row carries its id, slot and time", s.faction.branches.length === 1 &&
+    s.faction.branches[0].id === "steadfast" && s.faction.branches[0].slot === 1 &&
+    s.faction.branches[0].setAt === NOW, JSON.stringify(s.faction.branches[0]));
+  expect("a second branch in a taken slot is refused",
+    refusal(() => F.branchSet(s, "suppression", 1, NOW)) !== null);
+  expect("a slot that is not open is refused",
+    refusal(() => F.branchSet(s, "suppression", 2, NOW)) !== null);
+  expect("a branch that is already running is refused",
+    refusal(() => F.branchSet(s, "steadfast", 2, NOW)) !== null);
+  expect("an unknown branch is refused", refusal(() => F.branchSet(s, "nope", 1, NOW)) !== null);
+  expect("and a price the respect cannot cover is refused",
+    refusal(() => F.branchSet(fresh({ respect: 500 }), "steadfast", 1, NOW)) !== null);
+}
+{
+  const { s } = created("Home", 100000);
+  s.faction.upgrades = many(150);
+  s.faction.respect = 500000;
+  ["toleration", "steadfast", "aggression", "excursion", "fortitude", "voracity"]
+    .forEach((id, i) => F.branchSet(s, id, i + 1, NOW));
+  expect("six trees run at once", s.faction.branches.length === 6, String(s.faction.branches.length));
+  expect("a seventh slot is refused", refusal(() => F.branchSet(s, "criminality", 7, NOW)) !== null);
+  expect("and the six cost 63,000 respect between them", s.faction.respect === 500000 - 63000,
+    String(500000 - s.faction.respect));
+}
+{
+  const { s } = created("Home", 100000);
+  s.faction.respect = 5000;
+  F.branchSet(s, "suppression", 1, NOW);
+  expect("a branch cannot be unset before 72 hours",
+    refusal(() => F.branchUnset(s, "suppression", NOW + 71 * RC.util.HOUR)) !== null);
+  const out = F.branchUnset(s, "suppression", NOW + F.BRANCH_LOCK_MS);
+  expect("72 hours after it is set it comes out",
+    out.ok === true && s.faction.branches.length === 0, JSON.stringify(out));
+  expect("and no respect comes back", s.faction.respect === 4000, String(s.faction.respect));
+  expect("a branch that is not running is refused",
+    refusal(() => F.branchUnset(s, "suppression", NOW + RC.util.DAY)) !== null);
+}
+
+// ---- 26. the branch effects this city can apply ---------------------------
+{
+  const plain = created("Home", 100000).s;
+  const gymSave = created("Home", 100000).s;
+  gymSave.player.battle = { strength: 100000, defense: 100000, speed: 100000, dexterity: 100000 };
+  const baseGym = RC.gym.gymGainAt(gymSave, 5000, "strength");
+  gymSave.faction.branches = [{ id: "steadfast", slot: 1, setAt: NOW }];
+  const fastGym = RC.gym.gymGainAt(gymSave, 5000, "strength");
+  expect("Steadfast lifts the strength gain by about 10%",
+    fastGym > baseGym && Math.abs(fastGym / baseGym - 1.1) < 0.08, baseGym + " -> " + fastGym);
+  expect("and the four training keys carry 10% each",
+    ["gym_speed", "gym_strength", "gym_defense", "gym_dexterity"]
+      .every((k) => RC.util.bonus(running("steadfast"), k) === 0.1));
+  const baseLife = RC.util.maxLife(plain);
+  expect("Suppression lifts maximum life by 20%",
+    RC.util.maxLife(running("suppression")) === Math.round(baseLife * 1.2),
+    baseLife + " -> " + RC.util.maxLife(running("suppression")));
+  expect("Fortitude regenerates 4% more life a tick",
+    RC.util.bonus(running("fortitude"), "regen") === 0.04);
+  expect("Criminality gives 10% to crime experience",
+    RC.util.bonus(running("criminality"), "crime") === 0.1);
+  expect("Criminality adds 40 nerve",
+    RC.clock.maxNerve(running("criminality")) === RC.clock.maxNerve(plain) + 40,
+    String(RC.clock.maxNerve(running("criminality"))));
+  expect("and cuts jail time by 30%",
+    F.branchMods(running("criminality")).jail === 0.3);
+  expect("a faction with no branch gives no bonus",
+    RC.util.bonus(plain, "gym_strength") === 0 && RC.clock.maxNerve(plain) === 20 + Math.floor(0) * 5);
+  expect("a gap row carries no applied value",
+    F.branchMods(running("excursion")).travel_capacity === undefined &&
+    F.branchById("excursion").rows[0].apply === undefined);
+}
+
+// ---- 27. the faction armory cap and the point deposit ----------------------
+{
+  const { s } = created("Home", 100000);
+  F.armoryAdd(s, "knife", 99999);
+  expect("the armory counts its items", F.armoryItemCount(s) === 99999, String(F.armoryItemCount(s)));
+  F.armoryAdd(s, "knife", 1);
+  expect("the hundred thousandth item fits", F.armoryItemCount(s) === F.ARMORY_ITEM_CAP,
+    String(F.armoryItemCount(s)));
+  const over = refusal(() => F.armoryAdd(s, "knife", 1));
+  expect("one more is refused with the page's message",
+    over === "This action will cause the faction's inventory to be over the maximum item limit of 100,000",
+    String(over));
+  expect("and the armory did not move", F.armoryItemCount(s) === 100000);
+}
+{
+  const { s } = created("Home", 100000);
+  s.player.points = 10;
+  s.player.cash = -5;
+  const no = refusal(() => F.armoryDepositPoints(s, 5));
+  expect("a negative balance cannot deposit points",
+    no !== null && s.player.points === 10 && F.armoryPoints(s) === 0, String(no));
+  s.player.cash = 0;
+  const out = F.armoryDepositPoints(s, 5);
+  expect("with a balance the points go in",
+    out.ok === true && s.player.points === 5 && F.armoryPoints(s) === 5, JSON.stringify(out));
+  expect("and more than the player holds is refused",
+    refusal(() => F.armoryDepositPoints(s, 50)) !== null);
+}
+
+// ---- 28. the header records the conflict and the gaps ---------------------
+expect("the header declares the branch gaps",
+  /Gaps, declared/.test(source));
+ expect("and records the 72-hour rule against the instant swap",
+  /swapped instantly/.test(source));
+expect("and names the item cap message",
+  /maximum item limit of 100,000/.test(source));
+
 console.log(results.join("\n"));
 const failed = results.filter((r) => r.startsWith("FAIL"));
 console.log("\n" + (results.length - failed.length) + "/" + results.length + " faction checks passed");

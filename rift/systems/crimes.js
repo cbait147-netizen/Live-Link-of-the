@@ -122,6 +122,13 @@
 
   function crimeById(id) { return BY_ID[id] || null; }
 
+  /* M19: a running faction branch can cut a number here, as a fraction. */
+  function branchCut(s, key) {
+    var api = RC.faction;
+    var mods = api && typeof api.branchMods === "function" ? api.branchMods(s) : {};
+    return mods[key] || 0;
+  }
+
   function subcrimeFor(crime, index) {
     if (!crime) return null;
     var subs = crime.subcrimes || [];
@@ -222,7 +229,9 @@
       pl.demoralised = 1;
       var lostXp = Math.round((pl.crimeXp || 0) * 0.10);
       pl.crimeXp = Math.max(0, (pl.crimeXp || 0) - lostXp);
+      /* M19: the faction Criminality branch cuts jail time. */
       var jail = util.irnd(JAIL_MIN, JAIL_MAX);
+      jail = Math.max(1, Math.round(jail * (1 - branchCut(s, "jail"))));
       pl.jailUntil = RC.env.now() + jail * util.MIN;
       return { ok: true, outcome: "criticalFail", crime: crimeId, jailMinutes: jail, xpLost: lostXp };
     }

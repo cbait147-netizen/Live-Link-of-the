@@ -88,8 +88,41 @@
  *     still inside the window. The old leader drops to the default rank; the
  *     page does not say what happens to it.
  *   - Leadership transfer and the territory payment run in the 18:00 tick.
- *   - Not modeled yet, out of M19's scope: the five Organized Crime tiers, and
- *     six of the eight special branches.
+ *   - Special branches: up to 6 of the 8 trees, a branch costs its slot's
+ *     price, and slots II to VI open at 20, 45, 75, 110 and 150 owned
+ *     upgrades and stay open.
+ *   - The Faction page's Special Branches section says a special can be unset
+ *     only 72 hours after it is set. The Upgrades Panel says a loadout is
+ *     swapped instantly. Ours: the 72 hours wins, because it is the rule in
+ *     the specials section. The instant swap is not modeled.
+ *   - A faction inventory holds 100,000 items at most, and one more prints
+ *     "This action will cause the faction's inventory to be over the maximum item limit of 100,000".
+ *   - A player with a negative money balance cannot deposit points.
+ *   Source: https://wiki.torn.com/wiki/Faction#Special_Branches
+ *
+ * Ours, on the special branches:
+ *   - A branch is set whole, at the maximum of every row in its tree, because
+ *     the save row holds only id, slot and setAt. The tree totals the page
+ *     prints are kept as data, and they are not the price: the slot price is
+ *     the page's doubling rule from 1,000, which is ours.
+ *   - Only the leader sets or unsets a branch. Unsetting pays no respect back,
+ *     because the page says nothing about a refund.
+ *   - The branches apply to the player, who is the only member of the city's
+ *     faction.
+ *   - The item cap message is the page's own text. The negative-balance
+ *     refusal text and the point deposit itself are ours.
+ *   - Applied here, because the system exists: the four Steadfast training
+ *     gains, Fortitude life regeneration, Suppression maximum life, and the
+ *     Criminality crime experience, jail time and maximum nerve.
+ *   - Gaps, declared and not applied: Toleration (addiction, overdosing, side
+ *     effects), Steadfast's two secondary trees and its tertiary, Aggression
+ *     (passive speed and strength, accuracy, outgoing hospital time, damage),
+ *     Excursion (travel capacity, travel cost, hunting, rehab cost, overseas
+ *     banking), Fortitude (hospital time, reviving cost, medical cooldown,
+ *     medical effectiveness), Voracity (booster cooldown, alcohol, candy,
+ *     energy drink), Criminality (bust skill, bust nerve) and Suppression
+ *     (passive defense and dexterity, escape).
+ *   - Not modeled yet, out of M19's scope: the five Organized Crime tiers.
  */
 (function (global) {
   "use strict";
@@ -215,7 +248,85 @@
     ]
   };
 
+  /* Torn: 8 special trees, each row with the percentage one upgrade gives and
+     the maximum it reaches, and the tree's total respect from the page. A row
+     with "apply" points at a system this city already has; every other row is
+     declared as a gap in the header. */
+  var BRANCHES = [
+    { id: "toleration", name: "Toleration", totalRespect: 254884, rows: [
+      { id: "addiction", name: "Addiction", tier: "main", percent: 2, max: 50 },
+      { id: "overdosing", name: "Overdosing", tier: "secondary", percent: 3, max: 30 },
+      { id: "side_effects", name: "Side effects", tier: "secondary", percent: 3, max: 30 }
+    ] },
+    { id: "steadfast", name: "Steadfast", totalRespect: 249498, rows: [
+      { id: "speed_training", name: "Speed training", tier: "main", percent: 1, max: 10, apply: "gym_speed", value: 0.10 },
+      { id: "strength_training", name: "Strength training", tier: "main", percent: 1, max: 10, apply: "gym_strength", value: 0.10 },
+      { id: "defense_training", name: "Defense training", tier: "main", percent: 1, max: 10, apply: "gym_defense", value: 0.10 },
+      { id: "dexterity_training", name: "Dexterity training", tier: "main", percent: 1, max: 10, apply: "gym_dexterity", value: 0.10 },
+      { id: "speed_or_strength", name: "An extra 5% on speed or strength", tier: "secondary", percent: 1, max: 5 },
+      { id: "defense_or_dexterity", name: "An extra 5% on defense or dexterity", tier: "secondary", percent: 1, max: 5 },
+      { id: "one_stat", name: "An extra 5% on one stat", tier: "tertiary", percent: 1, max: 5 }
+    ] },
+    { id: "aggression", name: "Aggression", totalRespect: 563249, rows: [
+      { id: "speed", name: "Speed", tier: "main", percent: 1, max: 20 },
+      { id: "strength", name: "Strength", tier: "main", percent: 1, max: 20 },
+      { id: "accuracy", name: "Accuracy", tier: "secondary", percent: 0.2, max: 2 },
+      { id: "hospitalization", name: "Hospitalization", tier: "secondary", percent: 5, max: 50 },
+      { id: "damage", name: "Damage", tier: "secondary", percent: 1, max: 10 }
+    ] },
+    { id: "excursion", name: "Excursion", totalRespect: 320921, rows: [
+      { id: "travel_capacity", name: "Travel capacity", tier: "main", percent: 1, max: 10 },
+      { id: "travel_cost", name: "Travel cost", tier: "secondary", percent: 15, max: 75 },
+      { id: "hunting", name: "Hunting", tier: "secondary", percent: 3, max: 30 },
+      { id: "rehab_cost", name: "Rehab cost", tier: "secondary", percent: 2, max: 20 },
+      { id: "overseas_banking", name: "Overseas banking", tier: "secondary", percent: 5, max: 25 }
+    ] },
+    { id: "fortitude", name: "Fortitude", totalRespect: 526142, rows: [
+      { id: "hospital_time", name: "Hospital time", tier: "main", percent: 1, max: 25 },
+      { id: "life_regeneration", name: "Life regeneration", tier: "secondary", percent: 0.2, max: 4, apply: "regen", value: 0.04 },
+      { id: "reviving", name: "Reviving", tier: "secondary", percent: 5, max: 25 },
+      { id: "medical_cooldown", name: "Medical cooldown", tier: "secondary", percent: 15, max: 180 },
+      { id: "medical_effectiveness", name: "Medical effectiveness", tier: "tertiary", percent: 2, max: 30 }
+    ] },
+    { id: "voracity", name: "Voracity", totalRespect: 275581, rows: [
+      { id: "booster_cooldown", name: "Booster cooldown", tier: "main", percent: 1, max: 24 },
+      { id: "alcohol", name: "Alcohol effect", tier: "secondary", percent: 5, max: 50 },
+      { id: "candy", name: "Candy effect", tier: "secondary", percent: 5, max: 50 },
+      { id: "energy_drink", name: "Energy drink effect", tier: "secondary", percent: 5, max: 50 }
+    ] },
+    { id: "criminality", name: "Criminality", totalRespect: 593993, rows: [
+      { id: "crimes", name: "Crimes", tier: "main", percent: 1, max: 10, apply: "crime", value: 0.10 },
+      { id: "jail_time", name: "Jail time", tier: "secondary", percent: 2, max: 30, apply: "jail", value: 0.30 },
+      { id: "nerve", name: "Nerve", tier: "secondary", percent: 1, max: 40, apply: "nerve", value: 40 },
+      { id: "bust_skill", name: "Bust skill", tier: "tertiary", percent: 5, max: 50 },
+      { id: "bust_nerve", name: "Bust nerve", tier: "quaternary", percent: 1, max: 3 }
+    ] },
+    { id: "suppression", name: "Suppression", totalRespect: 500004, rows: [
+      { id: "defense", name: "Defense", tier: "main", percent: 1, max: 20 },
+      { id: "dexterity", name: "Dexterity", tier: "main", percent: 1, max: 20 },
+      { id: "escape", name: "Escape", tier: "secondary", percent: 50, max: 500 },
+      { id: "maximum_life", name: "Maximum life", tier: "secondary", percent: 1, max: 20, apply: "life", value: 0.20 }
+    ] }
+  ];
+
+  /* Torn: 6 trees at most, the first slot at the base price and every later
+     slot doubled. Ours: the base is 1,000 respect. */
+  var BRANCH_MAX = 6;
+  var BRANCH_BASE_RESPECT = 1000;
+  var BRANCH_LOCK_MS = 72 * util.HOUR;
+  /* Torn: slots II to VI open at 20, 45, 75, 110 and 150 owned upgrades, and
+     stay open. */
+  var BRANCH_SLOT_UNLOCK = [0, 0, 20, 45, 75, 110, 150];
+
+  /* Torn: a faction inventory holds 100,000 items. */
+  var ARMORY_ITEM_CAP = 100000;
+
   function round2(n) { return Math.round(n * 100) / 100; }
+
+  /* 100000 prints as 100,000 in the page's own message. */
+  function thousands(n) {
+    return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  }
 
   function respectOf(s) { return round2((s.faction && s.faction.respect) || 0); }
 
@@ -713,6 +824,169 @@
     return true;
   }
 
+  /* ------------------------------------------------------- special branches
+     A branch row is {id, slot, setAt} in s.faction.branches. */
+
+  function branchById(id) {
+    var i;
+    for (i = 0; i < BRANCHES.length; i++) if (BRANCHES[i].id === id) return BRANCHES[i];
+    return null;
+  }
+
+  /* Torn: the price doubles with each slot, 1,000 then 2,000 then 4,000. */
+  function branchCost(base, slot) {
+    var b = base == null ? BRANCH_BASE_RESPECT : base;
+    var n = Math.max(1, Math.round(slot || 1));
+    return Math.round(b * Math.pow(2, n - 1));
+  }
+
+  function ownedUpgradeCount(s) {
+    var u = (s.faction && s.faction.upgrades) || {}, n = 0, k;
+    for (k in u) if (Object.prototype.hasOwnProperty.call(u, k) && u[k]) n += 1;
+    return n;
+  }
+
+  /* Torn: the open slots count the upgrades owned now, and an opened slot stays
+     open after the count falls again. */
+  function branchSlots(s) {
+    if (!hasFaction(s)) return 0;
+    var have = ownedUpgradeCount(s), open = 1, slot;
+    for (slot = 2; slot <= BRANCH_MAX; slot++) {
+      if (have >= BRANCH_SLOT_UNLOCK[slot]) open = slot;
+    }
+    var f = s.faction;
+    open = Math.max(open, f.branchSlots || 0);
+    f.branchSlots = open;
+    return open;
+  }
+
+  function branchList(s) {
+    var f = s.faction || {};
+    f.branches = Array.isArray(f.branches) ? f.branches : [];
+    s.faction = s.faction || f;
+    return f.branches;
+  }
+
+  /* Ours: the leader sets a whole tree into a free, open slot, and pays that
+     slot's price. */
+  function branchSet(s, branchId, slot, now) {
+    if (now == null) now = RC.env.now();
+    if (!hasFaction(s)) throw new util.Fail("You are not in a faction.");
+    if (s.faction.leaderId !== playerId(s)) throw new util.Fail("Only the leader can set a branch.");
+    var tree = branchById(branchId);
+    if (!tree) throw new util.Fail("There is no such branch.");
+    var n = Math.round(slot || 0);
+    if (n < 1 || n > BRANCH_MAX) throw new util.Fail("A faction runs " + BRANCH_MAX + " branches at most.");
+    var open = branchSlots(s);
+    if (n > open) {
+      throw new util.Fail("Branch slot " + n + " is not open. It needs " + BRANCH_SLOT_UNLOCK[n] + " upgrades.");
+    }
+    var list = branchList(s), i;
+    for (i = 0; i < list.length; i++) {
+      if (list[i].slot === n) throw new util.Fail("That slot already holds a branch.");
+      if (list[i].id === tree.id) throw new util.Fail("You already run that branch.");
+    }
+    var cost = branchCost(BRANCH_BASE_RESPECT, n);
+    if (respectOf(s) < cost) throw new util.Fail("You need " + cost + " respect for that slot.");
+    s.faction.respect = round2(s.faction.respect - cost);
+    list.push({ id: tree.id, slot: n, setAt: now });
+    return { ok: true, branch: tree.id, slot: n, cost: cost, respect: respectOf(s), slots: open };
+  }
+
+  /* Torn: a special can be unset only after 72 hours. No respect comes back. */
+  function branchUnset(s, branchId, now) {
+    if (now == null) now = RC.env.now();
+    if (!hasFaction(s)) throw new util.Fail("You are not in a faction.");
+    if (s.faction.leaderId !== playerId(s)) throw new util.Fail("Only the leader can unset a branch.");
+    var list = branchList(s), i, row = null;
+    for (i = 0; i < list.length; i++) if (list[i].id === branchId) row = list[i];
+    if (!row) throw new util.Fail("You do not run that branch.");
+    if (now - (row.setAt || 0) < BRANCH_LOCK_MS) {
+      throw new util.Fail("A branch cannot be unset for 72 hours after it is set.");
+    }
+    list.splice(list.indexOf(row), 1);
+    return { ok: true, unset: row.id, slot: row.slot, branches: list.length };
+  }
+
+  /* Every percentage the running branches give, added up. Only the rows that
+     point at a system this city has carry a value. */
+  function branchMods(s) {
+    var out = {}, list = (s.faction && s.faction.branches) || [], i, j, tree, row;
+    for (i = 0; i < list.length; i++) {
+      tree = branchById(list[i].id);
+      if (!tree) continue;
+      for (j = 0; j < tree.rows.length; j++) {
+        row = tree.rows[j];
+        if (!row.apply) continue;
+        out[row.apply] = (out[row.apply] || 0) + row.value;
+      }
+    }
+    return out;
+  }
+
+  function branchBonus(s, key) { return branchMods(s)[key] || 0; }
+
+  /* The flat nerve the Criminality branch adds. */
+  function branchNerve(s) { return branchBonus(s, "nerve"); }
+
+  /* ------------------------------------------------------------ faction armory
+     s.faction.armory holds {items: {itemId: qty}, points: 0}. */
+
+  function armoryOf(s) {
+    var f = s.faction;
+    f.armory = (f.armory && typeof f.armory === "object") ? f.armory : {};
+    f.armory.items = (f.armory.items && typeof f.armory.items === "object") ? f.armory.items : {};
+    f.armory.points = f.armory.points || 0;
+    return f.armory;
+  }
+
+  function armoryItemCount(s) {
+    var items = (s.faction && s.faction.armory && s.faction.armory.items) || {}, n = 0, k;
+    for (k in items) if (Object.prototype.hasOwnProperty.call(items, k)) n += Math.max(0, items[k] || 0);
+    return n;
+  }
+
+  /* Torn: an item that takes the inventory over 100,000 is refused with the
+     page's own message. */
+  function armoryAdd(s, itemId, qty) {
+    if (!hasFaction(s)) throw new util.Fail("You are not in a faction.");
+    var n = Math.round(qty == null ? 1 : qty);
+    if (!(n > 0)) throw new util.Fail("Add at least one item.");
+    var id = String(itemId == null ? "" : itemId).trim();
+    if (!id) throw new util.Fail("Name the item.");
+    if (armoryItemCount(s) + n > ARMORY_ITEM_CAP) {
+      throw new util.Fail("This action will cause the faction's inventory to be over the maximum item limit of " + thousands(ARMORY_ITEM_CAP));
+    }
+    var a = armoryOf(s);
+    a.items[id] = (a.items[id] || 0) + n;
+    return { ok: true, item: id, qty: a.items[id], total: armoryItemCount(s), cap: ARMORY_ITEM_CAP };
+  }
+
+  /* Torn: a player with a negative money balance cannot deposit points. */
+  function armoryDepositPoints(s, qty) {
+    if (!hasFaction(s)) throw new util.Fail("You are not in a faction.");
+    var n = Math.round(qty == null ? 1 : qty);
+    if (!(n > 0)) throw new util.Fail("Deposit at least one point.");
+    if ((s.player.cash || 0) < 0) {
+      throw new util.Fail("You cannot deposit points while your balance is negative.");
+    }
+    if ((s.player.points || 0) < n) throw new util.Fail("You do not hold that many points.");
+    s.player.points -= n;
+    var a = armoryOf(s);
+    a.points += n;
+    return { ok: true, deposited: n, points: a.points, held: s.player.points };
+  }
+
+  function armoryPoints(s) { return (s.faction && s.faction.armory && s.faction.armory.points) || 0; }
+
+  /* Ours: the branch bonuses feed the one place that collects each kind of
+     bonus already, so the systems that ask for it need no change beyond the
+     stat-by-stat gym key. */
+  RC.registry.addBonusSource(function (s, key) {
+    var mods = branchMods(s);
+    return mods[key] || 0;
+  });
+
   function dayTick(s, now) {
     if (now == null) now = RC.env.now();
     if (!hasFaction(s)) return null;
@@ -734,9 +1008,31 @@
   RC.actions.register("factionWithdraw", function (s, body) { return factionWithdraw(s, body.faction); });
   RC.actions.register("factionLeave", function (s, body) { return factionLeave(s, body.member); });
   RC.actions.register("factionDelete", function (s) { return factionDelete(s); });
+  RC.actions.register("factionBranch", function (s, body) { return branchSet(s, body.branch, body.slot); });
+  RC.actions.register("factionBranchUnset", function (s, body) { return branchUnset(s, body.branch); });
+  RC.actions.register("factionArmoryAdd", function (s, body) { return armoryAdd(s, body.item, body.qty); });
+  RC.actions.register("factionArmoryPoints", function (s, body) { return armoryDepositPoints(s, body.points); });
 
   RC.faction = {
     UPGRADES: UPGRADES,
+    BRANCHES: BRANCHES,
+    BRANCH_MAX: BRANCH_MAX,
+    BRANCH_BASE_RESPECT: BRANCH_BASE_RESPECT,
+    BRANCH_LOCK_MS: BRANCH_LOCK_MS,
+    BRANCH_SLOT_UNLOCK: BRANCH_SLOT_UNLOCK,
+    ARMORY_ITEM_CAP: ARMORY_ITEM_CAP,
+    branchById: branchById,
+    branchCost: branchCost,
+    ownedUpgradeCount: ownedUpgradeCount,
+    branchSlots: branchSlots,
+    branchSet: branchSet,
+    branchUnset: branchUnset,
+    branchMods: branchMods,
+    branchNerve: branchNerve,
+    armoryItemCount: armoryItemCount,
+    armoryAdd: armoryAdd,
+    armoryDepositPoints: armoryDepositPoints,
+    armoryPoints: armoryPoints,
     BONUS_HITS: BONUS_HITS,
     CHAIN_WINDOW_MS: CHAIN_WINDOW_MS,
     CHAIN_COOLDOWN_PER_HIT_MS: CHAIN_COOLDOWN_PER_HIT_MS,

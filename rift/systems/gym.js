@@ -230,7 +230,10 @@
     var total = util.battleTotal(s);
     var h = Math.max(0, happiness || 0);
     var core = (GYM_A * Math.log(h + GYM_B) + GYM_C) * total + GYM_D * (h + GYM_B) + GYM_E;
-    var raw = (1 + util.bonus(s, "gym")) * (g.dots[stat] || 0) * g.energy * core;
+    /* Ours: the faction Steadfast branch trains one stat at a time, so its key
+       carries the stat name. */
+    var raw = (1 + util.bonus(s, "gym") + util.bonus(s, "gym_" + stat)) *
+      (g.dots[stat] || 0) * g.energy * core;
     return Math.max(1, Math.round(raw));
   }
 
