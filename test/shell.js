@@ -109,7 +109,11 @@ const ok = (label, cond, extra) => out.push((cond ? "PASS " : "FAIL ") + label +
   ok("the jail card prints the bail the module charges", jailText.indexOf(w.__rift.state ? "$" : "$") > -1 &&
     new RegExp("Bail\\$[0-9,]+").test(jailText.replace(/\s+/g, "")), jailText.replace(/\s+/g, " ").slice(0, 80));
 
-  // 4. the header reads the save
+  // 4. the header reads the save (it is the Home header)
+  const homeBtn = navItem("Home");
+  if (homeBtn) homeBtn.dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
+  shell.refresh();
+  await wait(150);
   const s = st();
   s.player.points = 321;
   s.player.credits = 45;

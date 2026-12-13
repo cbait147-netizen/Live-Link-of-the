@@ -33,7 +33,6 @@
   var doc = global.document;
 
   function state() { return (global.__rift && global.__rift.state) || null; }
-  function now() { return (RC.env && RC.env.now) ? RC.env.now() : Date.now(); }
 
   function esc(v) {
     return String(v == null ? "" : v).replace(/[&<>"]/g, function (c) {
@@ -219,11 +218,11 @@
       { a: "buyMeritUpgrade", label: "Buy upgrade", fields: [{ k: "merit", ph: "Merit id" }] }
     ],
     gym: [
-      { a: "train", label: "Train", fields: [
+      { a: "train", label: "Session", fields: [
         { k: "gym", opts: function (s) { return (RC.gym.gymList ? RC.gym.gymList(s).map(function (g) { return g.id; }) : Object.keys(RC.gym.GYMS || {})); } },
         { k: "stat", opts: function () { return RC.gym.STAT_KEYS.slice(); } }
       ] },
-      { a: "buyGym", label: "Buy membership", fields: [{ k: "gym", opts: function (s) { return (RC.gym.gymList ? RC.gym.gymList(s).map(function (g) { return g.id; }) : Object.keys(RC.gym.GYMS || {})); } }] }
+      { a: "buyGym", label: "Membership", fields: [{ k: "gym", opts: function (s) { return (RC.gym.gymList ? RC.gym.gymList(s).map(function (g) { return g.id; }) : Object.keys(RC.gym.GYMS || {})); } }] }
     ],
     market: [
       { a: "buy", label: "Buy", fields: [{ k: "shop", ph: "Shop id" }, { k: "item", ph: "Item id" }, { k: "qty", ph: "1", n: 1 }] },
@@ -475,16 +474,22 @@
     return null;
   }
 
+  /* The client marks its own tab while the shell's page is open, so the last
+     label seen is kept: leaving the shell must land back on that page. */
+  var pageMemory = "";
+  function labelOf(el) { return String((el && el.textContent) || "").trim().replace(/\s*\(\d+\)$/, ""); }
   function pageLabel() {
-    var on = doc ? doc.querySelector(".sb-nav .nav-item.active") : null;
-    return on ? String(on.textContent || "").trim().replace(/\s*\(\d+\)$/, "") : "";
+    if (pageMemory) return pageMemory;
+    return labelOf(doc ? doc.querySelector(".sb-nav .nav-item.active") : null);
   }
 
   function mainNode() {
     if (!doc) return null;
-    return doc.querySelector(".app .main") || doc.querySelector(".main") || doc.querySelector("#root");
+    return doc.querySelector(".content") || doc.querySelector(".main") || doc.querySelector("#root");
   }
 
+  /* The shell's own box, a sibling of the client's page and never inside the
+     tree the client reconciles. A card here cannot break a page's own state. */
   function pageHost() {
     var main = mainNode();
     if (!main) return null;
@@ -493,6 +498,7 @@
       host = doc.createElement("div");
       host.id = "rift-shell-page";
       main.appendChild(host);
+      if (doc.body && doc.body.classList) doc.body.classList.remove("rf-shell-mode");
     }
     return host;
   }
@@ -531,19 +537,6 @@
   function current() { return active; }
 
   /* The card the bundled page carries: its own verbs, the same live save. */
-  function pageCard(pageId) {
-    var slotHost = doc.querySelector(".content .stack") || doc.querySelector(".content");
-    if (!slotHost) return null;
-    var id = "rift-shell-card-" + pageId;
-    var el = doc.getElementById(id);
-    if (!el) {
-      el = doc.createElement("div");
-      el.id = id;
-      slotHost.appendChild(el);
-    }
-    return el;
-  }
-
   function pageCardHtml(pageId, s) {
     if (pageId === "jail") {
       var status = tryCall(function () { return RC.jail.inJail(s); }, false);
@@ -555,7 +548,7 @@
         rowsOf([
           row("<span>Bail</span>", money(bail)),
           row("<span>Bust chance (level 1 target)</span>", num(chance) + "%"),
-          row("<span>Busting myself</span>", money(self) + " · " + num(RC.jail.SELF_BUST_CHANCE * 100) + "%")
+          row("<span>Busting myself</span>", money(self) + " · " + num(RC.jail.SELF_BUST_CHANCE) + "%")
         ]) + "<div class='rf-actions'>" + wrap("jail")(s) + "</div>" +
         (status ? "" : '<p class="small muted">These buttons answer only inside the cell block.</p>'), "rift-shell-card-jail");
     }
@@ -570,35 +563,53 @@
     var body = doc.body;
     if (body && body.classList) body.classList.toggle("rf-shell-mode", !!active);
     var host = pageHost();
-    if (host) host.style.display = active ? "" : "none";
     if (active) {
       var slot = screenSlot();
       if (slot) slot.innerHTML = screenHtml(active, s);
       paintRail();
     }
     syncCards(true);
+    if (host) {
+      var box = doc.getElementById("rift-shell-pages");
+      var hasCard = !!(box && box.children.length);
+      host.style.display = active || hasCard ? "" : "none";
+    }
     paintHeader();
     paintBadges();
   }
 
+  /* The action card for a page the client draws. It lives above the page in
+     the shell's own box, so it never sits inside the client's tree. */
   function syncCards(force) {
-    if (!doc || active) return;
+    if (!doc) return;
+    var host = pageHost();
+    if (!host) return;
+    var box = doc.getElementById("rift-shell-pages");
+    if (active) {
+      if (box) box.innerHTML = "";
+      return;
+    }
     var pageId = PAGES[pageLabel()];
-    if (!pageId) return;
-    var el = pageCard(pageId);
-    if (!el) return;
+    if (!pageId) {
+      if (box) box.innerHTML = "";
+      return;
+    }
+    if (!box) {
+      box = doc.createElement("div");
+      box.id = "rift-shell-pages";
+      host.appendChild(box);
+    }
     var mark = stamp() + "|" + pageId;
-    if (!force && el.getAttribute("data-rf-stamp") === mark) return;
-    el.setAttribute("data-rf-stamp", mark);
-    el.outerHTML = pageCardHtml(pageId, state());
+    if (!force && box.getAttribute("data-rf-stamp") === mark) return;
+    box.setAttribute("data-rf-stamp", mark);
+    box.innerHTML = pageCardHtml(pageId, state());
   }
 
-  /* The rail's own group. The client redraws the rail on every state change,
-     so this is put back whenever it is gone. */
+  /* The rail's own group. It is drawn in the page's own layer, beside the
+     client's tree, so a redraw of the side slider can never disturb it and it
+     can never disturb the slider: the client owns every node in its root. */
   function syncNav() {
-    if (!doc) return;
-    var nav = doc.querySelector(".sb-nav");
-    if (!nav) return;
+    if (!doc || !doc.body) return;
     var group = doc.getElementById("rift-shell-nav");
     if (!group) {
       group = doc.createElement("div");
@@ -616,11 +627,9 @@
         b.innerHTML = icon(sc.icon) + "<span>" + esc(sc.label) + "</span>";
         group.appendChild(b);
       });
-      nav.appendChild(group);
+      doc.body.appendChild(group);
     }
-    group.style.display = active ? "" : "";
     paintRail();
-    paintBadges();
   }
 
   function icon(key) {
@@ -635,8 +644,8 @@
     var list = doc.querySelectorAll("#rift-shell-nav .nav-item");
     for (var i = 0; i < list.length; i++) {
       var on = list[i].getAttribute("data-rift-route") === active;
-      if (on) list[i].classList.add("active");
-      else list[i].classList.remove("active");
+      if (on && !list[i].classList.contains("active")) list[i].classList.add("active");
+      else if (!on && list[i].classList.contains("active")) list[i].classList.remove("active");
     }
   }
 
@@ -644,18 +653,17 @@
      the page, beside the cash card on Home and above every other screen. */
   function paintHeader() {
     if (!doc) return;
-    var main = mainNode();
-    if (!main) return;
+    var side = doc.querySelector(".hero .hero-side");
     var s = state();
-    if (!s) return;
+    if (!side || !s) return;
     var box = doc.getElementById("rift-shell-stats");
-    if (!box || box.parentNode !== main) {
+    if (!box || box.parentNode !== side) {
       if (!box) {
         box = doc.createElement("div");
         box.id = "rift-shell-stats";
         box.className = "rf-shell-stats";
       }
-      main.insertBefore(box, main.firstChild);
+      side.appendChild(box);
     }
     var p = s.player || {};
     var level = p.level || 1;
@@ -777,10 +785,14 @@
       return;
     }
 
-    /* Any click on the client's own rail leaves the shell's page. */
-    if (t.closest(".sb-nav .nav-item") || t.closest(".mobile-nav .mnav-item")) {
+    /* Any click on the client's own rail leaves the shell's page, and the tab
+       it names becomes the page the action cards follow. */
+    var tab = t.closest(".sb-nav .nav-item") || t.closest(".mobile-nav .mnav-item");
+    if (tab) {
+      var label = labelOf(tab);
+      if (label && !tab.hasAttribute("data-rift-route")) pageMemory = label;
       if (active) hide();
-      setTimeout(function () { syncCards(false); syncNav(); }, 40);
+      setTimeout(function () { syncCards(true); }, 40);
     }
   }
 
@@ -788,7 +800,6 @@
     if (!doc) return;
     syncNav();
     if (active) {
-      paintRail();
       var slot = doc.getElementById("rift-shell-slot");
       if (!slot) paint();
     } else {
@@ -830,9 +841,20 @@
     el.id = "rift-shell-style";
     el.textContent = [
       "#rift-shell-page{position:relative;z-index:1;}",
-      "body.rf-shell-mode .content{display:none !important;}",
+      "body.rf-shell-mode .content > *:not(#rift-shell-page){display:none !important;}",
       "body.rf-shell-mode #rift-shell-page{display:block;}",
       ".rf-shell-card{margin:0 0 16px 0;}",
+      "#rift-shell-nav{position:fixed;right:0;top:96px;width:172px;z-index:40;display:flex;",
+      "  flex-direction:column;padding:6px 8px;gap:2px;background:rgba(11,13,18,.94);",
+      "  border-left:1px solid rgba(138,106,34,.28);max-height:70vh;overflow:auto;}",
+      "#rift-shell-nav .nav-title{font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;",
+      "  color:#8d7a52;padding:4px 8px;}",
+      "#rift-shell-nav .nav-item{display:flex;align-items:center;gap:9px;padding:7px 9px;",
+      "  background:none;border:0;color:#cfc7b8;font:inherit;font-size:13px;text-align:left;cursor:pointer;}",
+      "#rift-shell-nav .nav-item:hover{background:rgba(138,106,34,.12);color:#f1e9d8;}",
+      "#rift-shell-nav .nav-item.active{background:rgba(138,106,34,.22);color:#ffd79a;}",
+      "@media(max-width:900px){#rift-shell-nav{top:auto;right:0;left:0;bottom:64px;width:auto;",
+      "  max-height:34vh;border-left:0;border-top:1px solid rgba(138,106,34,.28);}}",
       ".rf-shell-h{font-family:'Barlow Condensed',sans-serif;font-size:15px;letter-spacing:.08em;",
       "  text-transform:uppercase;margin:16px 0 8px;color:var(--ochre-text,#c8a24a);}",
       ".rf-actions{display:flex;flex-wrap:wrap;gap:8px 10px;}",
