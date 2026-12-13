@@ -1,5 +1,7 @@
 /* M23: the five uses the order names, each with the event multiplier that
-   scales it, and the drug line in the player's own log. */
+   scales it, and the drug line in the player's own log.
+   M26: the cell's item ban and its one card, the jail gym, the open stock
+   market, every way out, and the Special Fruitcake craft. */
 const path = require("path");
 const { JSDOM, VirtualConsole } = require("jsdom");
 const root = path.join(__dirname, "..");
@@ -147,6 +149,137 @@ function fresh(over) {
   I.use(s, "can_of_goose_juice");
   ok("a drink writes no drug line",
     E.entries(s, { type: "drug" }).total === 1, String(E.entries(s, { type: "drug" }).total));
+}
+
+/* Six: a cell refuses every use but the Lawyer's Business Card, which clears
+   the sentence and adds an hour of booster clock. */
+{
+  const s = fresh();
+  at = utc(2026, 1, 4, 12);
+  s.player.jailUntil = at + 3 * HOUR;
+  I.invAdd(s, "cannabis", 1);
+  I.invAdd(s, "lawyer_business_card", 1);
+  const refused = (() => { try { I.use(s, "cannabis"); return false; } catch (e) { return true; } })();
+  ok("a prisoner cannot use an item", refused);
+  const card = I.use(s, "lawyer_business_card");
+  ok("the card is the one use a cell allows",
+    card.ok && I.invCount(s, "lawyer_business_card") === 0,
+    I.invCount(s, "lawyer_business_card") + " cards left");
+  ok("the card clears all jail time and adds one hour of booster",
+    s.player.jailUntil === 0 && s.player.boosterUntil === at + 60 * 60000,
+    String(s.player.boosterUntil - at));
+  I.invAdd(s, "lawyer_business_card", 1);
+  const outside = (() => { try { I.use(s, "lawyer_business_card"); return false; } catch (e) { return true; } })();
+  ok("the card cannot be used outside a cell", outside);
+}
+
+/* Seven: the jail gym trains three stats, not dexterity, and it is the only
+   gym a prisoner may use. */
+{
+  const s = fresh();
+  at = utc(2026, 1, 4, 12);
+  s.player.jailUntil = at + 3 * HOUR;
+  s.player.energy = 100;
+  s.player.happiness = 500;
+  const before = s.player.battle.strength || 0;
+  const strength = RC.actions.apply(s, { a: "train", gym: "jail", stat: "strength" });
+  ok("a prisoner trains strength at the jail gym",
+    strength.ok && strength.gain > 0 && s.player.battle.strength === before + strength.gain,
+    String(strength.gain));
+  const dexterity = RC.actions.apply(s, { a: "train", gym: "jail", stat: "dexterity" });
+  ok("a prisoner cannot train dexterity",
+    !dexterity.ok && dexterity.why === "refused", dexterity.message);
+  const other = RC.actions.apply(s, { a: "train", gym: "premier", stat: "speed" });
+  ok("a prisoner cannot use a street gym",
+    !other.ok && other.why === "refused", other.message);
+}
+
+/* Eight: the stock market stays open in a cell. */
+{
+  const s = fresh();
+  at = utc(2026, 1, 4, 12);
+  s.player.jailUntil = at + 3 * HOUR;
+  s.player.stockTicker = true;
+  const stock = RC.exchange.STOCKS[0].id;
+  const bought = RC.exchange.buy(s, stock);
+  ok("a prisoner can buy stock", bought.ok && bought.qty > 0, String(bought.qty));
+  const sold = RC.exchange.sell(s, stock, 1);
+  ok("a prisoner can sell stock", sold.ok && sold.qty >= 1, String(sold.qty));
+}
+
+/* Nine: every way out of the cell. */
+{
+  /* Bail: 100 a minute a level. */
+  const s = fresh();
+  at = utc(2026, 1, 4, 12);
+  s.player.level = 10;
+  s.player.jailUntil = at + 60 * 60000;
+  s.player.cash = 1e9;
+  const cost = RC.jail.bailCost(s, at);
+  ok("bail is 100 times the minutes times the inmate's level", cost === 60000, String(cost));
+  const paid = RC.jail.bail(s, at);
+  ok("paying bail frees the player", paid.ok && s.player.jailUntil === 0 &&
+    s.player.cash === 1e9 - 60000, String(paid.cost));
+
+  /* Bust from outside: 5 nerve, and the sentence is the target's. */
+  const b = fresh();
+  b.player.level = 20;
+  b.player.nerve = 10;
+  b.rivals.push({ id: "rj", name: "Rae Mercer", level: 5, status: "jail",
+    until: at + HOUR, jailSince: at });
+  const busted = RC.jail.bust(b, "Rae Mercer", at, () => 0);
+  ok("a bust costs 5 nerve and frees the prisoner",
+    busted.success && b.player.nerve === 5 && b.rivals[0].status === "ok",
+    b.player.nerve + " nerve");
+
+  /* Self bust: half the max nerve bar, rounded up. */
+  const sb = fresh();
+  sb.player.jailUntil = at + HOUR;
+  sb.player.nerve = 100;
+  const need = RC.jail.selfBustCost(sb);
+  ok("a self bust costs half the max nerve bar, rounded up",
+    need === Math.ceil(RC.clock.maxNerve(sb) / 2), String(need));
+  const outQuick = RC.jail.selfBust(sb, at, () => 0);
+  ok("a self bust frees the player", outQuick.ok && sb.player.jailUntil === 0, String(sb.player.nerve));
+
+  const sf = fresh();
+  sf.player.jailUntil = at + HOUR;
+  sf.player.nerve = 100;
+  const before = sf.player.jailUntil;
+  const lost = RC.jail.selfBust(sf, at, () => 0.99);
+  ok("a failed self bust adds to the sentence",
+    !lost.success && sf.player.jailUntil === before + 30 * 60000,
+    String((sf.player.jailUntil - before) / 60000));
+
+  /* Trial Lawyer: 15 job points. */
+  const tl = fresh();
+  tl.player.jailUntil = at + HOUR;
+  tl.player.job = { ladder: "law", idx: 3, points: 20 };
+  const trial = RC.jail.trialLawyer(tl, at);
+  ok("a Trial Lawyer walks out for 15 job points",
+    trial.ok && tl.player.jailUntil === 0 && tl.player.job.points === 5,
+    String(tl.player.job.points));
+
+  const wrong = fresh();
+  wrong.player.jailUntil = at + HOUR;
+  wrong.player.job = { ladder: "law", idx: 1, points: 100 };
+  const denied = (() => { try { RC.jail.trialLawyer(wrong, at); return false; } catch (e) { return true; } })();
+  ok("a lower Law position cannot use the Trial Lawyer special", denied);
+}
+
+/* Ten: the Special Fruitcake is made from the three items and nothing else. */
+{
+  const s = fresh();
+  I.invAdd(s, "fruitcake", 1);
+  I.invAdd(s, "cake_frosting", 1);
+  I.invAdd(s, "lock_picking_kit", 1);
+  const made = RC.jail.craftSpecialFruitcake(s);
+  ok("the three items make one Special Fruitcake",
+    made.ok && I.invCount(s, "special_fruitcake") === 1 &&
+    I.invCount(s, "fruitcake") === 0 && I.invCount(s, "cake_frosting") === 0 &&
+    I.invCount(s, "lock_picking_kit") === 0, String(I.invCount(s, "special_fruitcake")));
+  const again = (() => { try { RC.jail.craftSpecialFruitcake(s); return false; } catch (e) { return true; } })();
+  ok("the craft refuses without its three items", again);
 }
 
 console.log(out.join("\n"));

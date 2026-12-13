@@ -117,10 +117,9 @@
  *     the contraband. A trade happens in the Item Market or in the player's
  *     own Bazaar, and a direct gift carries any item between two players in
  *     the same country. No family is left out.
- *   - A jailed player can pay a guard a quarter of an item's price and have one
- *     consumable carried into the cell, where it is used. Torn's jail has no
- *     such order; this city serves it so the event log's "smuggle" type has a
- *     real source. A booked flight and that order each write one event line.
+ *   - A booked flight writes one "travel" line in the event log. The cell's own
+ *     rules and its one way in, the Special Fruitcake, live in RC.jail; this
+ *     file carries no jail order.
  *   - Dubai's missing sell column is read at the 75% the other shops use.
  *   - A purchase abroad leaves the shop and lands in the travel bag, so the
  *     bag's capacity is the limit, as the page's carrying rule says.
@@ -1974,34 +1973,7 @@
 
   RC.clock.onTick(function (s, dt, now) { land(s, now); });
 
-  /* Ours: a jailed player pays a guard a quarter of an item's price and the
-     guard brings it into the cell, where it is used. Torn's jail has no such
-     order; this city serves it so the event log's "smuggle" type has a real
-     source. */
-  var SMUGGLE_FEE = 0.25;
-  function jailSmuggle(s, itemId, now) {
-    var at = nowOf(now), p = s.player;
-    if (!((p.jailUntil || 0) > at)) throw new util.Fail("You are not in a cell.");
-    var item = RC.items.itemById(itemId);
-    if (!item) throw new util.Fail("There is no such item.");
-    var kind = RC.items.ITEM_TYPES[item.type];
-    if (!kind || kind.slot !== "consumable") throw new util.Fail("The guard will not carry that.");
-    if (RC.items.invCount(s, itemId) < 1) throw new util.Fail("You do not have one of those.");
-    var fee = Math.max(1, Math.round((item.cost || 0) * SMUGGLE_FEE));
-    if ((p.cash || 0) < fee) throw new util.Fail("The guard wants " + util.money(fee) + ".");
-    p.cash -= fee;
-    var out = RC.items.use(s, itemId);
-    if (RC.events) {
-      RC.events.append(s, "smuggle", "You paid " + util.money(fee) + " to have " + item.name +
-        " brought into your cell.", { at: at, data: { item: itemId, fee: fee } });
-    }
-    out.fee = fee;
-    out.smuggled = itemId;
-    return out;
-  }
-
   RC.actions.register("fly", function (s, body) { return fly(s, body.to, body.speed); });
-  RC.actions.register("jailSmuggle", function (s, body) { return jailSmuggle(s, body.item); });
   RC.actions.register("travelReturn", function (s) { return travelReturn(s); });
   RC.actions.register("buyBusinessTicket", function (s) { return buyBusinessTicket(s); });
   RC.actions.register("buyAbroad", function (s, body) {
@@ -2058,7 +2030,6 @@
     flightCost: flightCost,
     priceOf: priceOf,
     fly: fly,
-    jailSmuggle: jailSmuggle,
     travelReturn: travelReturn,
     land: land,
     canBeAttacked: canBeAttacked,

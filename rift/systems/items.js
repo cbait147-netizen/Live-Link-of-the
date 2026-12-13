@@ -33,10 +33,26 @@
  *   - The most energy a player can hold at any moment is 1,000.
  *     https://wiki.torn.com/wiki/Energy
  *
+ * The jail's own item rules, from the Jail page:
+ *   https://wiki.torn.com/wiki/Jail
+ *   - "Whilst in the City Jail you have restricted access to the game." The
+ *     page prints no full list of the items a cell refuses.
+ *   https://wiki.torn.com/wiki/Lawyer%27s_Business_Card
+ *   - The Lawyer's Business Card is a Booster that removes all jail time and
+ *     adds one hour of booster cooldown, and it works only in the city's Jail.
+ *
  * Ours, not Torn's, and marked as ours wherever it shows:
  *   - the item ids, the inventory shape (a list of { id, qty }), the stack cap
  *     of 99 per item, and the nerve guard of 1,000. Torn publishes none of
  *     these; they are this city's storage rules.
+ *   - The cell refuses every use except the Lawyer's Business Card. Torn prints
+ *     the restriction and no list, so the list is this city's, and the card is
+ *     its one exception. RC.jail owns the rule; this file only asks.
+ *   - The four rows that serve the Special Fruitcake: Fruitcake (Material, $30
+ *     buy and $4 sell on its page), Cake Frosting and Lock Picking Kit
+ *     (Special, both sent by Duke, no price printed), and the Special Fruitcake
+ *     itself (Tool). Their ids are the city's slugs. A Special Fruitcake is non
+ *     tradeable and non sellable, as its page says.
  */
 
 (function (global) {
@@ -61,7 +77,12 @@
     drug:    { type: "drug",    slot: "consumable", cooldown: 0,               effect: "drug" },
     medical: { type: "medical", slot: "consumable", cooldown: 0,               effect: "life" },
     weapon:  { type: "weapon",  slot: "gear" },
-    armor:   { type: "armor",   slot: "gear" }
+    armor:   { type: "armor",   slot: "gear" },
+    /* Ours: the four non-consumable families these rows carry. */
+    material: { type: "material", slot: "other" },
+    special:  { type: "special",  slot: "other" },
+    tool:     { type: "tool",     slot: "other" },
+    booster:  { type: "booster",  slot: "other" }
   };
 
   var ITEMS = [
@@ -114,6 +135,12 @@
     { id: 'fak', name: 'First Aid Kit', type: 'medical', minutes: 40, lifePct: 10, cost: 0, cooldown: 15 },
     { id: 'morphine', name: 'Morphine', type: 'medical', minutes: 70, lifePct: 15, cost: 0, cooldown: 20 },
     { id: 'blood', name: 'Blood Bags', type: 'medical', minutes: 120, lifePct: 30, cost: 0, cooldown: 30 },
+    /* The Special Fruitcake family, and the one item a cell lets a player use. */
+    { id: 'fruitcake', name: 'Fruitcake', type: 'material', cost: 30 },
+    { id: 'cake_frosting', name: 'Cake Frosting', type: 'special', cost: 0 },
+    { id: 'lock_picking_kit', name: 'Lock Picking Kit', type: 'special', cost: 0 },
+    { id: 'special_fruitcake', name: 'Special Fruitcake', type: 'tool', cost: 0 },
+    { id: 'lawyer_business_card', name: "Lawyer's Business Card", type: 'booster', cost: 0 },
     { id: 'cannabis', name: 'Cannabis', type: 'drug', cooldown: 60, cooldownMax: 90, addiction: 1,
       nerveMin: 8, nerveMax: 12,
       effects: '20% to Strength - 25% to Defense - 35% to Speed + 8-12 Nerve Cooldown: 60-90 minutes 1 Addiction Point',
@@ -247,6 +274,18 @@
     var dice = rnd || RC.env.rnd;
     var item = itemById(id);
     if (!item) throw new util.Fail("There is no such item.");
+
+    /* M26: a cell refuses every use but the Lawyer's Business Card, which is
+       the one exception on Torn's own page. RC.jail owns both rules. */
+    var jail = RC.jail;
+    if (jail && jail.inJail(s)) {
+      if (id === jail.CARD_ID) return jail.lawyerCard(s);
+      throw new util.Fail("You cannot use items in a cell.");
+    }
+    if (jail && id === jail.CARD_ID) {
+      throw new util.Fail("You can use that only in a cell.");
+    }
+
     var type = ITEM_TYPES[item.type];
     if (!type || type.slot !== "consumable") throw new util.Fail("You cannot use that.");
     if (invCount(s, id) < 1) throw new util.Fail("You do not have one of those.");

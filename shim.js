@@ -5948,6 +5948,13 @@
     },
 
     useItem: function (s, a) {
+      /* M26: a cell refuses every use but the Lawyer's Business Card. RC.jail
+         owns the rule; this screen only asks it, so both item lists agree. */
+      if (RC.jail && RC.jail.inJail(s)) {
+        if (a.id === RC.jail.CARD_ID) return RC.jail.lawyerCard(s);
+        fail("You cannot use items in a cell.");
+      }
+      if (RC.jail && a.id === RC.jail.CARD_ID) fail("You can use that only in a cell.");
       var item = ITEMS[a.id];
       if (!item) fail("Unknown item.");
       if (qtyOf(s, a.id) < 1) fail("You do not have one.");

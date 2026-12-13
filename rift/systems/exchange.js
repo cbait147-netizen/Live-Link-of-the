@@ -47,6 +47,10 @@
  *     Stock Analyst (trade actively).
  *
  * Ours, not Torn's, and marked as ours wherever it shows:
+ *   - A trade closes in a hospital bed and in the air. A cell stays open, as
+ *     Patch #61 on the Stock Market page states: "Changed stock market to allow
+ *     access while in Hospital / Jail." The jail half of that line is Torn's,
+ *     and the hospital half was this city's before it; it is kept as it was.
  *   - The share price of every stock. Torn prints no price for a stock on its
  *     wiki, so the thirty-five opening prices here are ours: ASS 359, BAG 501,
  *     CNC 813, EWM 290, ELT 322, EVL 664, FHG 902, GRN 334, CBD 430, HRG 272,
@@ -425,10 +429,11 @@
     return { block: n, shares: shares, price: price, cost: Math.round(shares * price), capped: blockCap(st) };
   }
 
+  /* Torn: the stock market stays open in a cell (Patch #61) and closes in a
+     hospital bed. Ours: the travel leg closes it too. */
   function canTrade(s) {
     var now = RC.env.now();
     if ((s.player.hospitalUntil || 0) > now) throw new util.Fail("You cannot trade from a hospital bed.");
-    if ((s.player.jailUntil || 0) > now) throw new util.Fail("You cannot trade from a cell.");
     if (s.player.travel) throw new util.Fail("You cannot trade while you are travelling.");
   }
 

@@ -52,9 +52,10 @@
  *     build, so the multiplier is carried and not read.
  *
  * Who writes the log: items (a drug taken), crimes (a landed theft or any other
- * crime), travel (a booked flight, and a jail order that brings an item into a
- * cell), racing (a finished race), faction (an Organized Crime), company (a
- * person hired or a person who quits), casino (a game that is not the lottery),
+ * crime), travel (a booked flight), jail (a Special Fruitcake sent into a cell,
+ * whether it frees the prisoner or not), racing (a finished race), faction (an
+ * Organized Crime), company (a person hired or a person who quits), casino (a
+ * game that is not the lottery),
  * and the shim's own fight (an attack, a break away, a rival who slips away), a
  * bought listing (a market trade, or a bazaar purchase), a posted bounty, the
  * museum's set points and the hospital's Slash Wednesday.
@@ -67,10 +68,10 @@
  * own, so the source is a small function in the module that owns the system.
  *   - A trade is accepted when a player buys a market listing; the shim writes
  *     the line, and a bazaar listing keeps the "bazaar" type.
- *   - A jail smuggling order is RC.travel.jailSmuggle: a guard carries one
- *     consumable into the cell for a quarter of its price, and the item is used
- *     there. Torn's jail has no such order; this city serves it so the type has
- *     a real source.
+ *   - A jail line is written by RC.jail.sendFruitcake: a Special Fruitcake is
+ *     sent into a cell and the prisoner does not receive it. The escape roll is
+ *     the jail module's, and both the success and the failure write a "smuggle"
+ *     line with the sender's name in `from`.
  *   - There is no bounty board. RC.events.postBounty records the bounty on the
  *     player, and the shim's fight settle calls it when the target's crew is
  *     five levels above the player. Nothing claims a bounty yet.

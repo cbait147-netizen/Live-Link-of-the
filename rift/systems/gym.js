@@ -43,6 +43,11 @@
  *
  * Numbers in this file that are not from that page: none. If a constant here
  * ever stops matching the wiki, the wiki wins.
+ *
+ * Torn's jail rule, from https://wiki.torn.com/wiki/Jail : "You can do your gym
+ * training at Crims. You cannot train dexterity, but you can train the other
+ * three stats." Ours, and marked here: while a sentence runs, the jail gym is
+ * the only door the train action opens, and dexterity is refused by name.
  */
 (function (global) {
   "use strict";
@@ -281,10 +286,23 @@
     return { ok: true, gym: id, cost: g.cost };
   }
 
+  /* Torn: a prisoner trains at Crim's Gym, and dexterity does not train in a
+     cell. Ours: the cell's gym is the only door open while the sentence runs. */
+  function jailedNow(s) {
+    return RC.jail ? RC.jail.inJail(s) : (s.player.jailUntil || 0) > RC.env.now();
+  }
+
   RC.actions.register("train", function (s, body) {
     var stat = body.stat || "strength";
     if (STAT_KEYS.indexOf(stat) < 0) throw new util.Fail("That is not a stat you can train.");
-    var g = body.gym ? byId(body.gym) : gymFor(s, stat);
+    var jailed = jailedNow(s);
+    if (jailed && stat === "dexterity") {
+      throw new util.Fail("You cannot train dexterity in a cell.");
+    }
+    var g = body.gym ? byId(body.gym) : (jailed ? byId("jail") : gymFor(s, stat));
+    if (jailed && g && !g.jail) {
+      throw new util.Fail("A prisoner trains at the jail gym.");
+    }
     if (!g) throw new util.Fail("That gym does not exist.");
     if (!unlocked(s, g)) throw new util.Fail("You cannot train there yet.");
     if (!g.dots[stat]) throw new util.Fail("That gym does not train " + stat + ".");

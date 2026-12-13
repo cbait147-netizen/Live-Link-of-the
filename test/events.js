@@ -378,12 +378,29 @@ ok("the five login awards are all declared",
   RC.actions.apply(g2, { a: "casino", game: "bookie", stake: 100, side: "a" });
   saw("casino", g2, "a bookie bet");
 
-  /* smuggle: an item brought into a cell. */
+  /* smuggle: a Special Fruitcake sent into a cell, success and failure. */
   const j = RC.save.newGame();
-  j.player.cash = 1e6; j.player.jailUntil = at + HOUR;
-  RC.items.invAdd(j, "cannabis", 1);
-  T.jailSmuggle(j, "cannabis", at);
-  saw("smuggle", j, "a guard carries a dose in");
+  j.player.name = "Bex Alton";
+  j.rivals.push({ id: "rj1", name: "Rae Mercer", level: 5, status: "jail",
+    until: at + HOUR, jailSince: at });
+  RC.items.invAdd(j, "special_fruitcake", 2);
+  const cake = RC.jail.sendFruitcake(j, "Rae Mercer", at, () => 0);
+  saw("smuggle", j.rivals[0], "a special fruitcake frees a prisoner");
+  ok("a successful cake is consumed and does not enter the cell",
+    cake.success && j.rivals[0].status === "ok" && j.rivals[0].until === 0 &&
+    RC.items.invCount(j, "special_fruitcake") === 1,
+    cake.success + ", " + RC.items.invCount(j, "special_fruitcake"));
+  ok("the jail line carries the sender's name",
+    E.entries(j.rivals[0], { type: "smuggle" }).rows[0].from === "Bex Alton");
+
+  j.rivals.push({ id: "rj2", name: "Dee Vance", level: 5, status: "jail",
+    until: at + HOUR, jailSince: at });
+  const flop = RC.jail.sendFruitcake(j, "Dee Vance", at, () => 0.99);
+  ok("a failed cake is logged too, and the prisoner stays in",
+    !flop.success && j.rivals[1].status === "jail" &&
+    E.entries(j.rivals[1], { type: "smuggle" }).total === 1 &&
+    /rock solid/.test(E.entries(j.rivals[1], { type: "smuggle" }).rows[0].text),
+    E.entries(j.rivals[1], { type: "smuggle" }).total + " rows");
 
   /* bounty: a rival's crew posts one. */
   const b = RC.save.newGame();

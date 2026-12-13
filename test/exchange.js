@@ -625,7 +625,8 @@ const DESK = ["APLX", "MCRS", "GOGL", "AMZNX", "METO", "TSLO", "NVDO", "TSMX", "
     // the trading gates
     const gate = (setup) => { const c = w.RC.save.newGame(); c.player.cash = 1e9; c.stocks.ticker = true; setup(c); try { E.buy(c, "ASS"); return null; } catch (e) { return e.message; } };
     ok("no trade from a hospital bed", gate((c) => { c.player.hospitalUntil = at + HOUR; }) === "You cannot trade from a hospital bed.");
-    ok("no trade from a cell", gate((c) => { c.player.jailUntil = at + HOUR; }) === "You cannot trade from a cell.");
+    /* Torn: Patch #61 keeps the stock market open in a cell. */
+    ok("a trade is allowed from a cell", gate((c) => { c.player.jailUntil = at + HOUR; }) === null);
     ok("no trade while travelling", gate((c) => { c.player.travel = { to: "hawaii_honolulu" }; }) === "You cannot trade while you are travelling.");
 
     // the payouts, the cron and the 24 hour window
