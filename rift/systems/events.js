@@ -77,7 +77,9 @@
  *     five levels above the player. Nothing claims a bounty yet.
  *   - Sending a line to another player writes it into that player's own log. A
  *     player is a rival row on this save, so the line lands on the row and the
- *     same entries() and unread count read it.
+ *     same entries() and unread count read it. This is local, on one save: true
+ *     delivery between two human players waits for the online work, and nothing
+ *     here is claimed to be a real player-to-player handover.
  */
 (function (global) {
   "use strict";
