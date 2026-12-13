@@ -204,6 +204,17 @@ const ok = (label, cond, extra) => out.push((cond ? "PASS " : "FAIL ") + label +
   ok("the event screen prints the unread figure", new RegExp(shell.unread() + " unread").test(logText.replace(/\s+/g, " ")),
     logText.replace(/\s+/g, " ").slice(0, 80));
 
+  // 5a. the client's own feed is folded into the new log, once
+  const legacy = { id: "e_legacy", kind: "crime", text: "A legacy line the client wrote.", at: w.RC.env.now() - 60000 };
+  s.events = (s.events || []).concat([legacy]);
+  const countLegacy = (page) => page.rows.filter((r) => r.text === "A legacy line the client wrote.").length;
+  const firstPass = w.RC.events.entries(s, { limit: 200 });
+  const secondPass = w.RC.events.entries(s, { limit: 200 });
+  ok("a line from the client's own feed shows in the new log", countLegacy(firstPass) === 1, String(firstPass.total));
+  ok("the fold never doubles a line", countLegacy(firstPass) === 1 && countLegacy(secondPass) === 1,
+    countLegacy(firstPass) + "/" + countLegacy(secondPass));
+  ok("an old client line counts as read", firstPass.rows.filter((r) => r.text === legacy.text).every((r) => r.seen === true));
+
   // marking read clears the count
   const readBtn = slot ? slot.querySelector('[data-shell="read"]') : null;
   if (readBtn) readBtn.dispatchEvent(new w.MouseEvent("click", { bubbles: true }));

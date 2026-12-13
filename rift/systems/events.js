@@ -60,9 +60,10 @@
  * bought listing (a market trade, or a bazaar purchase), a posted bounty, the
  * museum's set points and the hospital's Slash Wednesday.
  *
- * Declared missing, not served: the Events page in the bundled UI still prints
- * the old shim feed. The new log is served through the window.__rift.events
- * bridge and the sidebar count, and the screen itself waits for its own order.
+ * Ours: one log. The bundled client kept its own `s.events` feed, so a save
+ * could show two histories. logOf folds that feed into this log once (an old
+ * line keeps its text and time and counts as read), and the shim's logEvent
+ * writes every new line here. The shell's Events screen is the only screen.
  *
  * Ours, not Torn's: three of the six orders below have no entry screen of their
  * own, so the source is a small function in the module that owns the system.
@@ -114,9 +115,31 @@
     note: { label: "Note", link: null }
   };
 
+  var migrating = false;
   function logOf(s) {
     if (!Array.isArray(s.eventLog)) s.eventLog = [];
+    if (!migrating && Array.isArray(s.events) && s.events.length) migrate(s);
     return s.eventLog;
+  }
+
+  /* The bundled client's feed, folded into this log once. A line already here
+     (same time, same text) is skipped, so a read can never double a row and a
+     save that writes to both stores keeps one history. */
+  function migrate(s) {
+    var have = {}, i, ev, row;
+    for (i = 0; i < s.eventLog.length; i++) have[s.eventLog[i].at + "|" + s.eventLog[i].text] = true;
+    migrating = true;
+    try {
+      for (i = s.events.length - 1; i >= 0; i--) {
+        ev = s.events[i];
+        if (!ev || typeof ev.text !== "string") continue;
+        var key = ev.at + "|" + ev.text;
+        if (have[key]) continue;
+        have[key] = true;
+        row = append(s, ev.kind || "note", ev.text, { at: typeof ev.at === "number" ? ev.at : RC.env.now() });
+        row.seen = true;
+      }
+    } finally { migrating = false; }
   }
 
   function seenOf(s) {

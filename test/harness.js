@@ -86,9 +86,11 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   };
 
   const navButtons = () => Array.from(w.document.querySelectorAll(".sb-nav .nav-item"));
+  /* The Events tab carries its unread count after the label. */
+  const navLabel = (b) => b.textContent.trim().replace(/\s*\(\d+\)$/, "");
   for (const label of sections) {
     const before = errors.length;
-    const btn = navButtons().find((b) => b.textContent.trim() === label);
+    const btn = navButtons().find((b) => navLabel(b) === label);
     if (!btn) { check("nav: " + label, false, "nav button missing"); continue; }
     btn.dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
     await wait(120);
@@ -101,7 +103,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
   // 4. actions
   async function go(label) {
-    const b = navButtons().find((x) => x.textContent.trim() === label);
+    const b = navButtons().find((x) => navLabel(x) === label);
     if (b) b.dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
     await wait(150);
   }

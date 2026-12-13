@@ -3909,9 +3909,16 @@
   function giveItem(s, id, qty) { addItem(s.player.inventory, id, qty || 1); }
 
   function logEvent(s, kind, text) {
-    var ev = { id: uid("e"), kind: kind, text: text, at: Date.now() };
+    var at = RC.env.now();
+    var ev = { id: uid("e"), kind: kind, text: text, at: at };
     s.events.unshift(ev);
     if (s.events.length > 120) s.events.length = 120;
+    /* Ours: one log. The city's log is RC.events; this feed stays only because
+       the stamps and the old screen read it, and every new line is written to
+       both under the same time and text, so the fold in logOf never doubles. */
+    if (RC.events && !(s.eventLog || []).some(function (r) { return r.at === at && r.text === text; })) {
+      RC.events.append(s, kind, text, { at: at });
+    }
     // Issue #34: the stamps are driven by the events the game actually wrote,
     // so a stamp can only land on something that happened. The subscriber is
     // optional and never breaks a real action.
