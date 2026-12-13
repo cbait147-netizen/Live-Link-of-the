@@ -24,6 +24,14 @@
  *    level bar and respect, all read from the save through their modules.
  *  - The unread count is RC.events.unreadCount, printed on the Events tab the
  *    client draws and on the Event Log tab this file draws.
+ *  - The Events tab opens this file's log. The client's own Events page is
+ *    never shown, so the city has one log, not two.
+ *  - The shell takes the time from RC.env.now, never from Date: the host owns
+ *    the clock, exactly as it does for every module under rift/.
+ *  - Each module tab carries the game's own icon, drawn by __rift.icon from
+ *    the same material table as the rail, so the tab wears the same metal.
+ *  - The market's Buy verb sits on Items; the Marketplace page keeps pawn and
+ *    list, because its own shelves carry the buy buttons.
  */
 
 (function (global) {
@@ -39,6 +47,10 @@
       return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c];
     });
   }
+  /* The host's clock, not the machine's: RC.env holds the only clock a module
+     may read, so a fixed stamp makes this file repeatable in a test. */
+  function now() { return tryCall(function () { return RC.env.now(); }, 0); }
+
   function money(n) { return "$" + Math.round(Number(n) || 0).toLocaleString("en-US"); }
   function num(n) { return Math.round(Number(n) || 0).toLocaleString("en-US"); }
   function mins(ms) {
@@ -201,7 +213,10 @@
       { a: "craftSpecialFruitcake", label: "Bake the Special Fruitcake" },
       { a: "sendFruitcake", label: "Send the fruitcake", fields: [{ k: "to", ph: "Player" }] }
     ],
-    items: [{ a: "use", label: "Use", fields: [{ k: "item", ph: "Item id" }] }],
+    items: [
+      { a: "use", label: "Use", fields: [{ k: "item", ph: "Item id" }] },
+      { a: "buy", label: "Purchase", fields: [{ k: "shop", ph: "Shop id" }, { k: "item", ph: "Item id" }, { k: "qty", ph: "1", n: 1 }] }
+    ],
     missions: [
       { a: "accept", label: "Accept", fields: [{ k: "agent", ph: "Agent id" }, { k: "contract", ph: "Contract id" }] },
       { a: "completeMission", label: "Collect", fields: [{ k: "contract", ph: "Contract id" }] },
@@ -225,7 +240,6 @@
       { a: "buyGym", label: "Membership", fields: [{ k: "gym", opts: function (s) { return (RC.gym.gymList ? RC.gym.gymList(s).map(function (g) { return g.id; }) : Object.keys(RC.gym.GYMS || {})); } }] }
     ],
     market: [
-      { a: "buy", label: "Purchase", fields: [{ k: "shop", ph: "Shop id" }, { k: "item", ph: "Item id" }, { k: "qty", ph: "1", n: 1 }] },
       { a: "pawn", label: "Pawn", fields: [{ k: "item", ph: "Item id" }, { k: "qty", ph: "1", n: 1 }] },
       { a: "list", label: "List on the market", fields: [{ k: "item", ph: "Item id" }, { k: "qty", ph: "1", n: 1 }, { k: "price", ph: "100", n: 1 }] }
     ],
@@ -561,6 +575,7 @@
     if (!doc) return;
     var s = state();
     var body = doc.body;
+    ensureIcons();
     if (body && body.classList) body.classList.toggle("rf-shell-mode", !!active);
     var host = pageHost();
     if (active) {
@@ -650,8 +665,24 @@
     return "";
   }
 
+  /* A tab wears the game's own icon. The rail is built once, and the palette
+     may not be ready at that moment, so any tab without a drawing gets one on
+     the next paint: no tab is ever left blank. */
+  function ensureIcons() {
+    if (!doc) return;
+    var list = doc.querySelectorAll("#rift-shell-nav .nav-item");
+    for (var i = 0; i < list.length; i++) {
+      if (list[i].querySelector("svg")) continue;
+      var route = list[i].getAttribute("data-rift-route"), sc = null;
+      for (var j = 0; j < SCREENS.length; j++) if (SCREENS[j].id === route) sc = SCREENS[j];
+      var svg = sc ? icon(sc.icon) : "";
+      if (svg) list[i].insertAdjacentHTML("afterbegin", svg);
+    }
+  }
+
   function paintRail() {
     if (!doc) return;
+    ensureIcons();
     var list = doc.querySelectorAll("#rift-shell-nav .nav-item");
     for (var i = 0; i < list.length; i++) {
       var on = list[i].getAttribute("data-rift-route") === active;
@@ -695,8 +726,10 @@
   }
 
   /* The count on the Events tab, drawn by the client, and on the Event Log tab. */
+  var lastBadgePaint = -Infinity;
   function paintBadges() {
     if (!doc) return;
+    lastBadgePaint = now();
     var s = state();
     if (!s) return;
     var n = tryCall(function () { return RC.events.unreadCount(s); }, 0);
@@ -810,6 +843,13 @@
     var tab = t.closest(".sb-nav .nav-item") || t.closest(".mobile-nav .mnav-item");
     if (tab) {
       var label = labelOf(tab);
+      if (label === "Events") {
+        /* The client would draw its own log here. This file's log stands in
+           its place, so the city never shows two of them. */
+        pageMemory = "Events";
+        show("events");
+        return;
+      }
       if (label && !tab.hasAttribute("data-rift-route")) pageMemory = label;
       if (active) hide();
       setTimeout(function () { syncCards(true); }, 40);
@@ -819,6 +859,12 @@
   function sync() {
     if (!doc) return;
     syncNav();
+    /* The client's Events page is replaced by this file's log on every path,
+       not only on a click: the tab can be marked active by a redraw too. */
+    if (!active && pageLabel() === "Events") {
+      show("events");
+      return;
+    }
     if (active) {
       var slot = doc.getElementById("rift-shell-slot");
       if (!slot) paint();
@@ -842,7 +888,13 @@
         setTimeout(function () { queued = false; sync(); }, 50);
       }).observe(doc.body, { childList: true, subtree: true });
     }
-    if (global.setInterval) global.setInterval(paintBadges, 1000);
+    /* The badge repaints off RC.env's clock, so the file never reaches for the
+       machine's own Date. */
+    if (global.setInterval) global.setInterval(function () {
+      if (now() - lastBadgePaint < 1000) return;
+      lastBadgePaint = now();
+      paintBadges();
+    }, 1000);
     return null;
   }
 
@@ -900,7 +952,15 @@
       ".rf-shell-stats .small{color:#5c5343;}",
       ".rf-shell-stats .rf-shell-xp{display:flex;align-items:center;gap:6px;min-width:0;flex:1 1 100%;}",
       ".rf-shell-stats .meter-track{flex:1 1 40px;}",
-      ".rf-toolbar{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:8px;}"
+      ".rf-toolbar{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:8px;}",
+      "#rift-shell-nav .nav-item svg{flex:0 0 auto;}",
+      /* The jail's corridor photo stays a backdrop: the inmates' names and the
+         action card sit on their own paper, above it and easy to read. */
+      "body.rf-jail-open .rf-inmates .rf-inmate{position:relative;z-index:2;padding:10px 12px;",
+      "  background:#f4efe2;border-bottom:1px solid rgba(26,23,20,.18);}",
+      "body.rf-jail-open .rf-inmate-name{color:#1a1714;}",
+      "body.rf-jail-open .rf-inmate-time{color:#5c5343;}",
+      "body.rf-jail-open #rift-shell-page{position:relative;z-index:2;}"
     ].join("\n");
     doc.head.appendChild(el);
   }
@@ -916,6 +976,7 @@
     current: current,
     render: screenHtml,
     refresh: refresh,
+    now: now,
     unread: unread,
     perform: perform,
     lastResult: function () { return lastResult; },

@@ -45,6 +45,41 @@ const ok = (label, cond, extra) => out.push((cond ? "PASS " : "FAIL ") + label +
   ok("the rail carries the module group", doc.querySelectorAll("#rift-shell-nav .nav-item").length === shell.SCREENS.length,
     doc.querySelectorAll("#rift-shell-nav .nav-item").length + " items");
 
+  // 0a. the shell takes its time from RC.env, never from the machine's clock
+  const shellSrc = fs.readFileSync(path.join(root, "rift/ui/shell.js"), "utf8");
+  ok("the shell source never reads Date", !/Date\.now|new Date|Date\(/.test(shellSrc));
+  ok("the shell's clock is RC.env.now", shell.now() === w.RC.env.now(), shell.now() + " vs " + w.RC.env.now());
+  w.RC.env.provide(() => 424242, () => 0.5);
+  ok("a host stamp moves the shell's clock", shell.now() === 424242, String(shell.now()));
+  w.RC.env.provide(() => Date.now(), () => Math.random());
+
+  // 0b. every module tab wears an icon from the shield palette
+  const PALETTE = new Set(["#4b5563", "#232932", "#c2cbd6", "#8b95a3", "#ff8a00", "#ffc46b", "#0b0e12"]);
+  const moduleTabs = () => Array.from(doc.querySelectorAll("#rift-shell-nav .nav-item"));
+  ok("all seven module tabs carry an icon",
+    moduleTabs().length === 7 && moduleTabs().every((b) => !!b.querySelector("svg")),
+    moduleTabs().filter((b) => !b.querySelector("svg")).map((b) => b.textContent.trim()).join(", "));
+  const offPalette = [];
+  const emptyIcon = [];
+  for (const tab of moduleTabs()) {
+    const svg = tab.querySelector("svg");
+    if (!svg || svg.innerHTML.length < 40) { emptyIcon.push(tab.textContent.trim()); continue; }
+    Array.from(svg.querySelectorAll("path")).forEach((p) => {
+      const fill = p.getAttribute("fill");
+      if (!PALETTE.has(fill)) offPalette.push(tab.textContent.trim() + ":" + fill);
+    });
+  }
+  ok("every module icon is drawn", emptyIcon.length === 0, emptyIcon.join(", "));
+  ok("every module icon uses the shield palette", offPalette.length === 0, offPalette.join(", "));
+  const iconPaths = moduleTabs().reduce((n, b) => n + b.querySelectorAll("path").length, 0);
+  ok("the module icons are not the rail's emoji stand-ins", iconPaths > 14, String(iconPaths) + " paths");
+  const firstTab = moduleTabs()[0];
+  const keptSvg = firstTab.querySelector("svg");
+  if (keptSvg) keptSvg.remove();
+  shell.refresh();
+  await wait(20);
+  ok("a tab without a drawing gets its icon on the next paint", !!firstTab.querySelector("svg"));
+
   // 1. every route renders
   for (const sc of shell.SCREENS) {
     let html = "";
@@ -96,6 +131,18 @@ const ok = (label, cond, extra) => out.push((cond ? "PASS " : "FAIL ") + label +
     if (short.length) uncovered.push(route + ": " + short.join(","));
   }
   ok("every placed verb has a button on its page", uncovered.length === 0, uncovered.join(" | "));
+
+  // 2b. the market's Buy verb sits on Items, not on the Marketplace page
+  await openPage("items");
+  const itemsCard = doc.getElementById("rift-shell-card-items");
+  ok("the Items page carries the Buy verb", !!itemsCard && !!itemsCard.querySelector('[data-action="buy"]'),
+    itemsCard ? itemsCard.textContent.replace(/\s+/g, " ").slice(0, 70) : "no card");
+  await openPage("market");
+  const marketCard = doc.getElementById("rift-shell-card-market");
+  ok("the Marketplace page has no Buy button", !!marketCard && !marketCard.querySelector('[data-action="buy"]'),
+    marketCard ? Array.from(marketCard.querySelectorAll("[data-action]")).map((b) => b.getAttribute("data-action")).join(",") : "no card");
+  ok("the Marketplace page keeps its Pawn and List verbs", !!marketCard &&
+    !!marketCard.querySelector('[data-action="pawn"]') && !!marketCard.querySelector('[data-action="list"]'));
 
   // 3. the jail page carries the seven ways out
   await openPage("jail");
@@ -166,6 +213,29 @@ const ok = (label, cond, extra) => out.push((cond ? "PASS " : "FAIL ") + label +
   ok("marking read clears the counter", shell.unread() === 0, String(shell.unread()));
   const cleared = navItem("Events") ? navItem("Events").querySelector(".rf-event-count") : null;
   ok("the Events tab drops the count at zero", !cleared || cleared.textContent.trim() === "", cleared ? cleared.textContent : "");
+
+  // 5b. the Events tab opens the shell's log; the client's own log never shows
+  const logEntryTab = navItem("Events");
+  if (logEntryTab) logEntryTab.dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
+  await wait(200);
+  ok("the Events tab opens the shell log", shell.current() === "events", String(shell.current()));
+  ok("the Events tab hides the client's own page", doc.body.classList.contains("rf-shell-mode"));
+  const evSlot = doc.getElementById("rift-shell-slot");
+  const evText = evSlot ? evSlot.textContent : "";
+  ok("the Events tab prints the new log", /A test line for the shell/.test(evText), evText.replace(/\s+/g, " ").slice(0, 70));
+  ok("the Event Log drawer tab opens the same screen", (() => {
+    const logTab = doc.querySelector('#rift-shell-nav .nav-item[data-rift-route="events"]');
+    if (!logTab) return false;
+    logTab.dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
+    return shell.current() === "events";
+  })());
+  const styleText = (doc.getElementById("rift-shell-style") || { textContent: "" }).textContent;
+  ok("the jail names sit on their own paper over the corridor",
+    /\.rf-inmates \.rf-inmate\{[^}]*background:#f4efe2/.test(styleText), "jail rule");
+  const homeAgain = navItem("Home");
+  if (homeAgain) homeAgain.dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
+  await wait(120);
+  ok("leaving Events returns to the client's page", shell.current() === null);
 
   // 6. the module pages read their own tables
   shell.show("exchange");
