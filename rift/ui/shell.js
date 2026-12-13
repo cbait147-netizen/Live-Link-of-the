@@ -956,6 +956,10 @@
       "#rift-shell-nav .nav-item svg{flex:0 0 auto;}",
       /* The jail's corridor photo stays a backdrop: the inmates' names and the
          action card sit on their own paper, above it and easy to read. */
+      "body.rf-jail-open::before{opacity:.22;}",
+      "body.rf-jail-open .rf-inmates{position:relative;z-index:2;background:#f4efe2;",
+      "  border:1px solid rgba(26,23,20,.18);}",
+      "body.rf-jail-open .rf-inmates .note{color:#4b4234;padding:8px 12px 2px;margin:0 0 6px;}",
       "body.rf-jail-open .rf-inmates .rf-inmate{position:relative;z-index:2;padding:10px 12px;",
       "  background:#f4efe2;border-bottom:1px solid rgba(26,23,20,.18);}",
       "body.rf-jail-open .rf-inmate-name{color:#1a1714;}",
