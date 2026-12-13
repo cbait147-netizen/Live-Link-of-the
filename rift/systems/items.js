@@ -136,7 +136,7 @@
     { id: 'morphine', name: 'Morphine', type: 'medical', minutes: 70, lifePct: 15, cost: 0, cooldown: 20 },
     { id: 'blood', name: 'Blood Bags', type: 'medical', minutes: 120, lifePct: 30, cost: 0, cooldown: 30 },
     /* The Special Fruitcake family, and the one item a cell lets a player use. */
-    { id: 'fruitcake', name: 'Fruitcake', type: 'material', cost: 30 },
+    { id: 'fruitcake', name: 'Fruitcake', type: 'material', cost: 30, sell: 4 },
     { id: 'cake_frosting', name: 'Cake Frosting', type: 'special', cost: 0 },
     { id: 'lock_picking_kit', name: 'Lock Picking Kit', type: 'special', cost: 0 },
     { id: 'special_fruitcake', name: 'Special Fruitcake', type: 'tool', cost: 0 },
