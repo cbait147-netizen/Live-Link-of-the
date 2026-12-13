@@ -4,8 +4,11 @@
  *
  * Owns:  GAMES, TOKENS_PER_DAY, and one function per game, plus the
  *        "casino" and "spinWheel" actions.
- * Needs: RC.util, RC.clock, RC.actions.
+ * Needs: RC.util, RC.clock, RC.actions, RC.events.
  * Exposes: RC.casino.
+ *
+ * M23: every played game writes one "casino" line in the player's event log.
+ * The lottery is the one game that stays off it, as the order says.
  *
  * Each game carries a source, because the eleven articles do not all publish
  * the same thing:
@@ -689,21 +692,29 @@
 
   /* ------------------------------------------------------------------ router */
   function play(s, id, stake, opt) {
-    var g = entry(s, id);
+    var g = entry(s, id), out;
     opt = opt || {};
     switch (id) {
-      case "keno": return kenoPlay(s, stake, opt.picks || 1);
-      case "blackjack": return blackjackPlay(s, stake);
-      case "high_low": return highLowPlay(s, stake, opt.call);
-      case "roulette": return roulettePlay(s, stake, opt.bet || "red");
-      case "craps": return crapsPlay(s, stake);
-      case "slots": return slotsPlay(s, stake);
-      case "poker": return pokerPlay(s, stake);
-      case "bookie": return bookiePlay(s, stake, opt.side || "a");
-      case "russian_roulette": return russianPlay(s, stake);
-      case "lottery": return lotteryPlay(s, stake, opt.picks);
+      case "keno": out = kenoPlay(s, stake, opt.picks || 1); break;
+      case "blackjack": out = blackjackPlay(s, stake); break;
+      case "high_low": out = highLowPlay(s, stake, opt.call); break;
+      case "roulette": out = roulettePlay(s, stake, opt.bet || "red"); break;
+      case "craps": out = crapsPlay(s, stake); break;
+      case "slots": out = slotsPlay(s, stake); break;
+      case "poker": out = pokerPlay(s, stake); break;
+      case "bookie": out = bookiePlay(s, stake, opt.side || "a"); break;
+      case "russian_roulette": out = russianPlay(s, stake); break;
+      case "lottery": out = lotteryPlay(s, stake, opt.picks); break;
       default: throw new util.Fail("That game is not playable here.");
     }
+    /* M23: a game is an event in the player's log. The lottery is the one win
+       that stays off it, as the order says. */
+    if (id !== "lottery" && RC.events) {
+      RC.events.append(s, "casino", "You played " + g.name +
+        (out.win > 0 ? " and won " + util.money(out.win) : " and won nothing") + ".",
+        { data: { game: id, win: out.win, net: out.net } });
+    }
+    return out;
   }
 
   RC.actions.register("casino", function (s, body) {

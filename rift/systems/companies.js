@@ -40,6 +40,8 @@
  *   - Ours: the week's standings sit in s.world.companyStandings[type] as
  *     {id, weekGross} rows, written by the Sunday tick before the review, and
  *     popularity reads the best weekly income in the type from them.
+ *   - Ours: a hire and a quit write one "company" line in the player's event
+ *     log. The 18:00 report keeps its own screen and writes no event.
  *   - One star is one job point a day, for each employee and for the director.
  *   - The director gains 5 / 10 / 20 / 35 / 50 of every working stat a day at
  *     1 / 2 / 3 / 4 / 5 or more stars.
@@ -1548,6 +1550,15 @@
       pending: s.player.companyApplications.length };
   }
 
+  /* M23: a company's event goes in the player's own log. Ours: the row is the
+     hire and the quit; the 18:00 report is on its own screen and writes none. */
+  function noteCompany(s, text, at) {
+    if (!RC.events) return null;
+    var c = s.player && s.player.company;
+    var name = (companyType(c && c.type) || {}).name || (c && c.type) || "your company";
+    return RC.events.append(s, "company", text + " at " + name + ".", { at: at });
+  }
+
   /* The director takes a person on: the seat is filled, hiredAt is written, and
      the person's other pending applications are cancelled. */
   function companyAccept(s, applicantId, position, now) {
@@ -1602,6 +1613,7 @@
     };
     row.accepted = now;
     c.employees.push(emp);
+    noteCompany(s, "You hired " + emp.name + " as " + emp.position, now);
     return { ok: true, employee: emp.id, name: emp.name, position: emp.position,
       hiredAt: now, cancelled: cancelled, seats: c.employees.length };
   }
@@ -1642,6 +1654,7 @@
       if (c.employees[i] !== emp) keep.push(c.employees[i]);
     }
     c.employees = keep;
+    noteCompany(s, emp.name + " quit as " + (emp.position || "staff"), RC.env.now());
     return { ok: true, left: emp.id, name: emp.name, seats: c.employees.length };
   }
 

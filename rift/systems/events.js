@@ -51,18 +51,32 @@
  *     overdose chance, as the wiki states. No overdose roll exists in this
  *     build, so the multiplier is carried and not read.
  *
- * Who writes the log: items (a drug taken), crimes (a landed theft), travel
- * (the tiger day and the tourism room are read there), racing (a finished race),
- * faction (an Organized Crime), and the shim's own fight (an attack, a break
- * away, a rival who slips away), bazaar (a bought listing), museum (the set's
- * points) and hospital (Slash Wednesday).
+ * Who writes the log: items (a drug taken), crimes (a landed theft or any other
+ * crime), travel (a booked flight, and a jail order that brings an item into a
+ * cell), racing (a finished race), faction (an Organized Crime), company (a
+ * person hired or a person who quits), casino (a game that is not the lottery),
+ * and the shim's own fight (an attack, a break away, a rival who slips away), a
+ * bought listing (a market trade, or a bazaar purchase), a posted bounty, the
+ * museum's set points and the hospital's Slash Wednesday.
  *
- * Declared missing, not served: this city has no trade-accept screen, no jail
- * smuggling action and no bounty system, so the "trade", "smuggle" and "bounty"
- * types are declared and nothing can write one yet. The Events page in the
- * bundled UI still prints the old shim feed; the new log is served through the
- * window.__rift.events bridge and the sidebar count, and the screen itself
- * waits for its own order.
+ * Declared missing, not served: the Events page in the bundled UI still prints
+ * the old shim feed. The new log is served through the window.__rift.events
+ * bridge and the sidebar count, and the screen itself waits for its own order.
+ *
+ * Ours, not Torn's: three of the six orders below have no entry screen of their
+ * own, so the source is a small function in the module that owns the system.
+ *   - A trade is accepted when a player buys a market listing; the shim writes
+ *     the line, and a bazaar listing keeps the "bazaar" type.
+ *   - A jail smuggling order is RC.travel.jailSmuggle: a guard carries one
+ *     consumable into the cell for a quarter of its price, and the item is used
+ *     there. Torn's jail has no such order; this city serves it so the type has
+ *     a real source.
+ *   - There is no bounty board. RC.events.postBounty records the bounty on the
+ *     player, and the shim's fight settle calls it when the target's crew is
+ *     five levels above the player. Nothing claims a bounty yet.
+ *   - Sending a line to another player writes it into that player's own log. A
+ *     player is a rival row on this save, so the line lands on the row and the
+ *     same entries() and unread count read it.
  */
 (function (global) {
   "use strict";
@@ -196,18 +210,56 @@
     return "[" + stamp(e.at) + "] " + (TYPES[e.type] || TYPES.note).label + ": " + e.text;
   }
 
-  /* Send one line to another player. This city runs one save, so the sent line
-     is handed back as the message the other player receives, and the sender is
-     named on it. */
+  /* The player a name or an id belongs to. This city keeps one save, and the
+     other people in it are rival rows, so a rival row is a player here. */
+  function resolvePlayer(s, who) {
+    if (who && typeof who === "object") return who;
+    var key = String(who || "").trim().toLowerCase(), i;
+    if (!key) return null;
+    if (s.player && String(s.player.name || "").toLowerCase() === key) return s.player;
+    if (s.player && String(s.player.id || "").toLowerCase() === key) return s.player;
+    var rows = Array.isArray(s.rivals) ? s.rivals : [];
+    for (i = 0; i < rows.length; i++) {
+      var r = rows[i];
+      if (!r) continue;
+      if (String(r.name || "").toLowerCase() === key) return r;
+      if (String(r.id || "").toLowerCase() === key) return r;
+    }
+    return null;
+  }
+
+  /* Send one line to another player. The line is written into the other
+     player's own log, under their own counter, and carries the sender's name,
+     so it arrives instead of being handed back as text only. */
   function shareEntry(s, id, to) {
     var e = findEntry(s, id);
     if (!e) throw new util.Fail("There is no such event.");
     var who = String(to || "").trim();
     if (!who) throw new util.Fail("Say who to send it to.");
+    var target = resolvePlayer(s, who);
+    if (!target) throw new util.Fail("There is no player called " + who + ".");
+    if (target === s.player) throw new util.Fail("You cannot send an event to yourself.");
     var from = (s.player && s.player.name) || "A player";
     var text = from + " sent you an event: [" + stamp(e.at) + "] " +
       (TYPES[e.type] || TYPES.note).label + ": " + e.text;
-    return { ok: true, to: who, text: text };
+    var delivered = append(target, "note", text,
+      { from: from, data: { sharedBy: from, eventId: e.id, eventType: e.type } });
+    return { ok: true, to: target.name || who, toId: target.id || null,
+      text: text, id: delivered.id };
+  }
+
+  /* A bounty on the player. There is no board to claim one from, so the line
+     and the row are the whole of it. */
+  function postBounty(s, from, amount, at) {
+    amount = Math.max(1, Math.round(amount || 0));
+    at = at == null ? RC.env.now() : at;
+    var name = String(from || "Someone").trim() || "Someone";
+    if (!Array.isArray(s.bounties)) s.bounties = [];
+    var row = { at: at, from: name, amount: amount, claimed: false };
+    s.bounties.unshift(row);
+    append(s, "bounty", name + " posted a " + util.money(amount) + " bounty on you.",
+      { at: at, data: { from: name, amount: amount } });
+    return row;
   }
 
   function findEntry(s, id) {
@@ -522,6 +574,8 @@
     entries: entries,
     copyEntry: copyEntry,
     shareEntry: shareEntry,
+    postBounty: postBounty,
+    resolvePlayer: resolvePlayer,
     unreadCount: unreadCount,
     markRead: markRead,
     eventById: eventById,

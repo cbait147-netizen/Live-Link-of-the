@@ -92,6 +92,7 @@ ok("a search matches more than one whole word",
   E.entries(s, { q: "mugged alley" }).total === 1 && E.entries(s, { q: "mugged street" }).total === 0);
 
 /* Copy and send. */
+s.rivals.push({ id: "p2", name: "Rae Mercer", level: 10 });
 const target = E.entries(s).rows[0];
 const copied = E.copyEntry(s, target.id);
 const sent = E.shareEntry(s, target.id, "Rae Mercer");
@@ -100,6 +101,18 @@ ok("an event can be copied with its time and type",
 ok("an event can be sent to another player",
   sent.ok && sent.to === "Rae Mercer" && sent.text.indexOf("Vex Marlow") === 0 &&
   sent.text.indexOf(target.text) >= 0, sent.text.slice(0, 50));
+/* The line is delivered: it is in the other player's own log, not only in the
+   text the sender gets back. */
+const rae = s.rivals[0];
+const raeLog = E.entries(rae);
+ok("a sent event lands in the other player's own log",
+  raeLog.total === 1 && raeLog.rows[0].text.indexOf(target.text) >= 0 &&
+  raeLog.rows[0].from === "Vex Marlow",
+  raeLog.total + " rows in Rae's log");
+ok("the other player's unread count goes up by the delivery",
+  E.unreadCount(rae) === 1, String(E.unreadCount(rae)));
+ok("and sending to a player who is not in the city is refused",
+  (() => { try { E.shareEntry(s, target.id, "Nobody At All"); return false; } catch (e) { return true; } })());
 
 /* There is no delete anywhere. */
 ok("the log has no delete and no cap",
@@ -257,6 +270,134 @@ ok("Christmas in Torn lands on Christmas Day, once",
 const AW = ["christmas_in_torn", "trick_or_treat", "torniversary", "tornication", "resolution"];
 ok("the five login awards are all declared",
   AW.every((id) => E.AWARDS.some((a) => a.id === id)), E.AWARDS.map((a) => a.id).join(","));
+
+/* Each of the fifteen types has a source that writes it. One source is run per
+   type on its own save, so a row can only come from the module under test. */
+{
+  const F = RC.faction, R = RC.racing, C = RC.companies, T = RC.travel;
+  const wrote = (st, type) => E.entries(st, { type }).total > 0;
+  const types = {};
+  const saw = (type, st, label) => {
+    types[type] = wrote(st, type);
+    ok("the source writes the " + type + " type: " + label, types[type],
+      E.entries(st).rows.map((r) => r.type).join(","));
+  };
+
+  /* fight and escape: the shim's live fight. */
+  const f = RC.save.newGame();
+  f.player.level = 20; f.player.energy = 1000; f.player.life = 100;
+  f.rivals.push({ id: "rt1", name: "Duke Marlow", status: "ok", level: 10, cash: 1000,
+    holds: 0, hp: 110, stats: { strength: 10, defense: 10, speed: 10, dexterity: 10 },
+    weapon: "knife", armor: "" });
+  w.__rift.perform(f, "fightStart", { targetId: "rt1" });
+  const realRandom = w.Math.random;
+  w.Math.random = () => 0;
+  w.__rift.perform(f, "fightFlee", {});
+  w.Math.random = realRandom;
+  saw("fight", f, "an attack opens a fight");
+  saw("escape", f, "a break away lands");
+
+  /* trade and bazaar: accepting a market listing, and a bazaar listing. */
+  const m = RC.save.newGame();
+  m.player.cash = 1e9;
+  m.listings.push({ listingId: "lt1", sellerId: "npc_a", itemId: "knife", qty: 1,
+    unitPrice: 10, sellerName: "Rae Mercer", place: "item_market" });
+  m.listings.push({ listingId: "lt2", sellerId: "npc_b", itemId: "knife", qty: 1,
+    unitPrice: 10, sellerName: "Rae Mercer", place: "bazaar" });
+  w.__rift.perform(m, "buyListing", { listingId: "lt1", qty: 1 });
+  w.__rift.perform(m, "buyListing", { listingId: "lt2", qty: 1 });
+  saw("trade", m, "a market listing is accepted");
+  saw("bazaar", m, "a bazaar listing is accepted");
+
+  /* theft and crime: a landed theft, and a landed crime from another family. */
+  const c = RC.save.newGame();
+  c.player.nerve = 100;
+  RC.crimes.attempt(c, "shoplifting", null, () => 0.3);
+  c.player.nerve = 100;
+  RC.crimes.attempt(c, "graffiti", null, () => 0.3);
+  saw("theft", c, "a landed shoplifting");
+  saw("crime", c, "a landed graffiti");
+
+  /* drug: a dose taken. */
+  const d2 = RC.save.newGame();
+  RC.items.invAdd(d2, "cannabis", 1);
+  RC.items.use(d2, "cannabis");
+  saw("drug", d2, "a dose of Cannabis");
+
+  /* oc: an Organized Crime that finishes its run. */
+  const o = RC.save.newGame();
+  o.faction = { name: "Rift", leaderId: "player", respect: 100, chain: 0, chainAt: 0,
+    cooldownUntil: 0, upgrades: { organized_i: true }, blocks: 0, members: [] };
+  o.player.jailUntil = 0; o.player.hospitalUntil = 0;
+  F.ocGenerate(o);
+  /* The crime's seats ask for items the faction must hold. */
+  o.faction.inventory = {};
+  o.faction.oc.active.rows.forEach((row) => { if (row.item) o.faction.inventory[row.item] = 1; });
+  const seats = o.faction.oc.active.rows.length;
+  for (let i = 0; i < seats; i++) F.ocJoin(o, i, "m" + i);
+  /* Plan one role at a time, an hour a step, then run it on the day it lands. */
+  let steps = 0;
+  while (o.faction.oc.active && o.faction.oc.active.phase !== "ready" && steps++ < 400) {
+    at += HOUR;
+    F.ocAdvance(o, at);
+  }
+  F.ocExecute(o);
+  saw("oc", o, "an Organized Crime is run");
+
+  /* race: an official race that is resolved. */
+  const r = RC.save.newGame();
+  r.player.level = 10; r.player.cash = 1e9; r.player.points = 1000;
+  const car = R.buyCar(r, "bedford_racer").car;
+  R.license(r);
+  R.enlist(r, car.key);
+  R.startOfficial(r, "docks");
+  at += HOUR;
+  R.resolveRace(r);
+  saw("race", r, "a finished official race");
+
+  /* travel: a booked flight. */
+  const t2 = RC.save.newGame();
+  t2.player.level = 100; t2.player.cash = 1e9;
+  T.fly(t2, T.DESTS[0].id, "standard");
+  saw("travel", t2, "a booked flight");
+
+  /* company: a person hired. */
+  const k = RC.save.newGame();
+  k.player.level = 100;
+  const pos = C.positionsOf("pub")[0];
+  k.player.company = { type: "pub", stars: 0, gross: 0, weekGross: 0, balance: 1e6,
+    adSpend: 0, trains: 0, points: 0, specials: {}, employees: [], size: 0,
+    applications: [{ id: "rae", name: "Rae Mercer", companyId: "pub", position: pos.name,
+      at: RC.env.now(), work: { manual: 0, intelligence: 0, endurance: 0 } }] };
+  C.companyAccept(k, "rae", pos.name);
+  saw("company", k, "a person is hired");
+
+  /* casino: a game that is not the lottery. */
+  const g2 = RC.save.newGame();
+  g2.player.cash = 1e9;
+  RC.actions.apply(g2, { a: "casino", game: "bookie", stake: 100, side: "a" });
+  saw("casino", g2, "a bookie bet");
+
+  /* smuggle: an item brought into a cell. */
+  const j = RC.save.newGame();
+  j.player.cash = 1e6; j.player.jailUntil = at + HOUR;
+  RC.items.invAdd(j, "cannabis", 1);
+  T.jailSmuggle(j, "cannabis", at);
+  saw("smuggle", j, "a guard carries a dose in");
+
+  /* bounty: a rival's crew posts one. */
+  const b = RC.save.newGame();
+  E.postBounty(b, "Duke Marlow", 50000);
+  saw("bounty", b, "a posted bounty");
+
+  /* note: the fallback type, written by append itself. */
+  const n = RC.save.newGame();
+  E.append(n, "note", "A plain note.");
+  saw("note", n, "a plain note");
+
+  const missing = Object.keys(E.TYPES).filter((k) => !types[k]);
+  ok("all fifteen types have a source", missing.length === 0, missing.join(","));
+}
 
 /* The UI bridge reads the same list. */
 ok("the sidebar bridge reads the log and the unread count",

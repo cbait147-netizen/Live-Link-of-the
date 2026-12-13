@@ -4966,6 +4966,11 @@
       p.life = Math.max(1, Math.round(myHp));
       lines.push("You win. " + fmt(mug) + " taken.");
       logEvent(s, "fight", "You beat " + rival.name + " and mugged " + fmt(mug) + ".");
+      /* M23: a target whose crew is five levels above the player answers a win
+         with a bounty. No board claims it yet. */
+      if (RC.events && rival.level >= (p.level || 1) + 5) {
+        RC.events.postBounty(s, rival.name, Math.max(10000, mug * 3));
+      }
       checkLevel(s);
       checkAwards(s);
       return { win: true, rival: rival.name, cash: mug, xp: xp, respect: respect,
@@ -6068,8 +6073,12 @@
       listing.qty -= qty;
       if (listing.qty <= 0) s.listings.splice(idx, 1);
       logEvent(s, "money", "Bought " + qty + "x " + ITEMS[listing.itemId].name + " from " + listing.sellerName + " for " + fmt(total) + ".");
-      if (RC.events) RC.events.append(s, "bazaar", "You bought " + qty + "x " + ITEMS[listing.itemId].name +
-        " from " + listing.sellerName + " for " + fmt(total) + ".", { data: { place: listing.place, item: listing.itemId } });
+      /* M23: accepting a market listing is a trade; a bazaar listing keeps its
+         own type, which the bazaar screen already reads. */
+      if (RC.events) RC.events.append(s, listing.place === "bazaar" ? "bazaar" : "trade",
+        "You bought " + qty + "x " + ITEMS[listing.itemId].name +
+        " from " + listing.sellerName + " for " + fmt(total) + ".",
+        { data: { place: listing.place, item: listing.itemId } });
       return { qty: qty, cost: total };
     },
 
@@ -6885,6 +6894,14 @@
       markRead: function () { return RC.events.markRead(state); },
       active: function (at) { return RC.events.activeEvents(state, at); },
       calendar: function () { return RC.events.CALENDAR; }
+    },
+    /* Test hook: a verb this file still owns, run on the save it is given. */
+    perform: function (st, name, body) {
+      var fn = ACTIONS[name];
+      if (!fn) throw new Error("No such action: " + name);
+      var out = fn(st, body || {});
+      save(st);
+      return out;
     },
     // Every weapon and piece of armour is graded; the grade is the multiplier
     // its damage, accuracy and armour are read through.
