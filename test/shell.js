@@ -80,6 +80,54 @@ const ok = (label, cond, extra) => out.push((cond ? "PASS " : "FAIL ") + label +
   await wait(20);
   ok("a tab without a drawing gets its icon on the next paint", !!firstTab.querySelector("svg"));
 
+  // 0c. the Modules menu shuts four ways and never covers the page when shut
+  const shellStyle = () => (doc.getElementById("rift-shell-style") || { textContent: "" }).textContent;
+  const railEl = () => doc.getElementById("rift-shell-nav");
+  const railTab = () => doc.getElementById("rift-shell-tab");
+  const menuOpen = () => !!railEl() && railEl().classList.contains("is-open");
+  const click = (el) => el.dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
+  const openMenu = () => { if (!menuOpen()) click(railTab()); };
+
+  openMenu();
+  ok("the Modules tab opens the menu", menuOpen());
+  ok("an open menu names the page's own room", doc.body.classList.contains("rf-rail-open"));
+  ok("the page makes room for the open menu",
+    /body\.rf-rail-open \.content\{padding-right:210px/.test(shellStyle()), "padding rule");
+  ok("the open tab tells the reader it is open", railTab().getAttribute("aria-expanded") === "true");
+  click(moduleTabs()[0]);
+  await wait(20);
+  ok("choosing a page shuts the menu", !menuOpen());
+  ok("a shut menu leaves the page its own room", !doc.body.classList.contains("rf-rail-open"));
+  shell.hide();
+  await wait(20);
+
+  openMenu();
+  doc.dispatchEvent(new w.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  await wait(20);
+  ok("Escape shuts the menu", !menuOpen());
+
+  openMenu();
+  click(doc.getElementById("root"));
+  await wait(20);
+  ok("a click outside shuts the menu", !menuOpen());
+
+  openMenu();
+  click(railTab());
+  await wait(20);
+  ok("the Modules tab shuts it again", !menuOpen());
+  ok("a shut menu is out of the way", !menuOpen() && !doc.body.classList.contains("rf-rail-open") &&
+    /#rift-shell-nav\{[^}]*translate\(100%,-50%\)/.test(shellStyle()) &&
+    /#rift-shell-nav\{[^}]*visibility:hidden/.test(shellStyle()), "closed rail rule");
+
+  // 0d. a move to another page shuts the menu too
+  openMenu();
+  click(Array.from(doc.querySelectorAll(".sb-nav .nav-item"))
+    .find((b) => b.textContent.trim().replace(/\s*\(\d+\)$/, "") === "Gym"));
+  await wait(150);
+  ok("moving to another page shuts the menu", !menuOpen());
+  shell.hide();
+  await wait(20);
+
   // 1. every route renders
   for (const sc of shell.SCREENS) {
     let html = "";
@@ -214,6 +262,14 @@ const ok = (label, cond, extra) => out.push((cond ? "PASS " : "FAIL ") + label +
   ok("the fold never doubles a line", countLegacy(firstPass) === 1 && countLegacy(secondPass) === 1,
     countLegacy(firstPass) + "/" + countLegacy(secondPass));
   ok("an old client line counts as read", firstPass.rows.filter((r) => r.text === legacy.text).every((r) => r.seen === true));
+
+  // a line from the client's own feed never raises the new counter
+  const beforeLegacy = shell.unread();
+  s.events = (s.events || []).concat([{ id: "e_legacy2", kind: "crime", text: "Only the old feed has this.", at: w.RC.env.now() }]);
+  shell.refresh();
+  await wait(50);
+  ok("the old feed never raises the new counter", shell.unread() === beforeLegacy,
+    shell.unread() + " after " + beforeLegacy);
 
   // marking read clears the count
   const readBtn = slot ? slot.querySelector('[data-shell="read"]') : null;

@@ -32,6 +32,10 @@
  *    the same material table as the rail, so the tab wears the same metal.
  *  - The market's Buy verb sits on Items; the Marketplace page keeps pawn and
  *    list, because its own shelves carry the buy buttons.
+ *  - The Modules menu is one panel: it shuts on a page choice, on a click
+ *    outside it, on Escape and on its own tab, and any move to another page
+ *    shuts it. While it is open the page's box moves aside (CSS, desktop) or
+ *    leaves room below (CSS, phone), so no figure sits under it.
  */
 
 (function (global) {
@@ -538,12 +542,14 @@
 
   function show(id) {
     if (!RENDER[id]) return null;
+    closeRail();
     active = id;
     paint();
     return id;
   }
 
   function hide() {
+    closeRail();
     active = null;
     paint();
   }
@@ -680,6 +686,27 @@
     }
   }
 
+  /* The menu is one open/closed panel. It shuts on a page choice, on a click
+     outside it, on Escape and on its own tab; and while it is open the page's
+     own box makes room for it, so no figure is hidden under it. */
+  function railEl() { return doc ? doc.getElementById("rift-shell-nav") : null; }
+  function railOpen() {
+    var r = railEl();
+    return !!(r && r.classList && r.classList.contains("is-open"));
+  }
+  function setRail(open) {
+    var r = railEl();
+    if (!r) return false;
+    if (r.classList) r.classList[open ? "add" : "remove"]("is-open");
+    if (doc.body && doc.body.classList) doc.body.classList[open ? "add" : "remove"]("rf-rail-open");
+    r.setAttribute("aria-hidden", open ? "false" : "true");
+    var tab = doc.getElementById("rift-shell-tab");
+    if (tab) tab.setAttribute("aria-expanded", open ? "true" : "false");
+    return open;
+  }
+  function closeRail() { return setRail(false); }
+  function toggleRail() { return setRail(!railOpen()); }
+
   function paintRail() {
     if (!doc) return;
     ensureIcons();
@@ -806,17 +833,18 @@
 
     if (t.closest("#rift-shell-tab")) {
       e.preventDefault();
-      var rail = doc.getElementById("rift-shell-nav");
-      if (rail && rail.classList) rail.classList.toggle("is-open");
+      toggleRail();
       return;
     }
+
+    /* A click outside the panel shuts it before the click does its own work. */
+    if (railOpen() && !t.closest("#rift-shell-nav")) closeRail();
 
     var routeBtn = t.closest("[data-rift-route]");
     if (routeBtn) {
       e.preventDefault();
+      closeRail();
       show(routeBtn.getAttribute("data-rift-route"));
-      var openRail = doc.getElementById("rift-shell-nav");
-      if (openRail && openRail.classList) openRail.classList.remove("is-open");
       return;
     }
 
@@ -856,9 +884,17 @@
     }
   }
 
+  /* Any move to another page shuts the panel, however the move was made: a
+     click, a redraw of the client's rail, or a route the shell itself chose. */
+  var lastPageLabel = null;
   function sync() {
     if (!doc) return;
     syncNav();
+    var lbl = pageLabel();
+    if (lbl !== lastPageLabel) {
+      lastPageLabel = lbl;
+      closeRail();
+    }
     /* The client's Events page is replaced by this file's log on every path,
        not only on a click: the tab can be marked active by a redraw too. */
     if (!active && pageLabel() === "Events") {
@@ -879,6 +915,11 @@
     if (mounted || !doc) return null;
     mounted = true;
     doc.addEventListener("click", onClick, true);
+    doc.addEventListener("keydown", function (e) {
+      if (!e || e.key !== "Escape" || !railOpen()) return;
+      e.preventDefault();
+      closeRail();
+    }, true);
     sync();
     if (global.MutationObserver && doc.body) {
       var queued = false;
@@ -923,8 +964,13 @@
       "#rift-shell-nav{position:fixed;right:0;top:50%;transform:translate(100%,-50%);z-index:42;display:flex;",
       "  flex-direction:column;padding:6px 8px;gap:2px;background:rgba(11,13,18,.97);",
       "  border-left:1px solid rgba(138,106,34,.28);max-height:80vh;overflow:auto;",
-      "  transition:transform .18s ease;width:186px;}",
-      "#rift-shell-nav.is-open{transform:translate(0,-50%);}",
+      "  transition:transform .18s ease,visibility .18s ease;width:186px;",
+      "  visibility:hidden;pointer-events:none;}",
+      "#rift-shell-nav.is-open{transform:translate(0,-50%);visibility:visible;pointer-events:auto;}",
+      /* While the panel is open the page's own box moves aside, so the figures at
+         its right edge stay readable and no card sits under the panel. */
+      "@media(min-width:901px){body.rf-rail-open .content{padding-right:210px;}}",
+      "@media(max-width:900px){body.rf-rail-open .content{padding-bottom:52vh;}}",
       "#rift-shell-nav .nav-title{font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;",
       "  color:#8d7a52;padding:4px 8px;}",
       "#rift-shell-nav .nav-item{display:flex;align-items:center;gap:9px;padding:7px 9px;",
@@ -935,7 +981,7 @@
       "  border:1px solid rgba(138,106,34,.45);border-right:0;}",
       "  #rift-shell-nav{top:auto;right:0;left:0;bottom:64px;transform:translateY(115%);width:auto;",
       "  max-height:46vh;border-left:0;border-top:1px solid rgba(138,106,34,.28);}",
-      "  #rift-shell-nav.is-open{transform:translateY(0);}}",
+      "  #rift-shell-nav.is-open{transform:translateY(0);visibility:visible;}}",
       ".rf-shell-h{font-family:'Barlow Condensed',sans-serif;font-size:15px;letter-spacing:.08em;",
       "  text-transform:uppercase;margin:16px 0 8px;color:var(--ochre-text,#c8a24a);}",
       ".rf-actions{display:flex;flex-wrap:wrap;gap:8px 10px;}",
