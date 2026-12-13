@@ -665,7 +665,8 @@
     { id: "rich", name: "Seven Figures", desc: "Hold $1,000,000 in cash." },
     { id: "tough", name: "Hard Target", desc: "Win 100 fights." },
     { id: "level", name: "Climbing", desc: "Reach level 10." },
-    { id: "veteran", name: "City Veteran", desc: "Reach level 20." }
+    { id: "veteran", name: "City Veteran", desc: "Reach level 20." },
+    { id: "bare", name: "Bare", desc: "Land or take 250 hits with no armour on." }
   ];
 
   /* Agents and their contract board. Six offers turn over every seven days,
@@ -4024,6 +4025,7 @@
     if (!has("tough") && p.stats.won >= 100) give("tough");
     if (!has("level") && p.level >= 10) give("level");
     if (!has("veteran") && p.level >= 20) give("veteran");
+    if (!has("bare") && p.stats.bare >= 250) give("bare");
     return earned;
   }
 
@@ -4909,12 +4911,19 @@
      does the same: the worn armory pieces add up their ratings, the shop suit
      adds its own, and the whole set is capped so a fighter can never become
      untouchable. `side` says whose armour is being read. */
-  function armourShare(s, side) {
+  function armourShare(s, side, part) {
     if (side === "them") {
       var suit = ITEMS[(fightLive && fightLive.theirArmour) || ""] || null;
       return clamp(itemArmor(suit) / 100, 0, 0.6);
     }
     var pct = armourRating(s) / 100;
+    // M27: the five armour slots answer for the part the swing found. The
+    // higher of that piece and the mercenary gear is the one that takes the
+    // hit; two pieces over the same part never add together.
+    if (RC.armor) {
+      var piecePct = RC.armor.cutFor(s, part || "chest");
+      if (piecePct > 0) pct = Math.max(pct, piecePct);
+    }
     var worn = ITEMS[(s && s.player && s.player.equipped && s.player.equipped.armor) || ""] || null;
     pct += clamp(itemArmor(worn) / 100, 0, 0.3);
     return clamp(pct, 0, 0.6);
@@ -4923,11 +4932,12 @@
   /* A swing lands on a body part, the part carries Torn's multiplier, and the
      defender's armour takes its percentage off the result. `armour` is kept as a
      fallback rating for callers that only know the item's number. */
-  function fightDamage(str, weapon, def, armour, armourPct) {
+  function fightDamage(str, weapon, def, armour, armourPct, cutForPart) {
     return RC.combat.swing({
       strength: str, weaponDamage: weapon, defence: def,
       armourPct: typeof armourPct === "number" ? armourPct : null,
-      armourRating: armour || 0
+      armourRating: armour || 0,
+      cutForPart: typeof cutForPart === "function" ? cutForPart : null
     });
   }
 
@@ -5212,7 +5222,7 @@
     var pDef = p.battle.defense * (1 + gb.defense);
     if (Math.random() < fightHitChance(rival.stats.speed, pDex, theirWeapon.accuracy)) {
       var t = fightDamage(rival.stats.strength, itemDamage(theirWeapon), pDef, itemArmor(armour),
-        armourShare(s, "me"));
+        armourShare(s, "me"), function (part) { return armourShare(s, "me", part); });
       fightLive.hp -= t.dmg;
       fightSay(rival.name + " swings the " + rivalWeaponName(rival) + " into " + t.label +
         " for " + t.dmg + (t.mult >= 1.5 ? " (critical)" : "") + ".");
@@ -5310,10 +5320,11 @@
 
     var marks = fightMarks();
     var t = fightDamage(rival.stats.strength, itemDamage(ITEMS[rival.weapon]), pDef,
-      itemArmor(myArmour), armourShare(s, "me"));
+      itemArmor(myArmour), armourShare(s, "me"), function (part) { return armourShare(s, "me", part); });
     if (Math.random() < fightHitChance(rival.stats.speed * (1 + (marks.them.speed || 0)),
         pDex * (1 + (marks.me.dexterity || 0)), (ITEMS[rival.weapon] || {}).accuracy)) {
       fightLive.hp -= t.dmg;
+      if (RC.armor && !RC.armor.hasArmour(s)) RC.armor.bare(s, 1);
       if (t.mult >= 1.5) { fightLive.theirCritDmg = t.dmg; fightLive.theirCritSeq += 1; }
       out.lines.push(rival.name + " swings the " + rivalWeaponName(rival) + " into " + t.label +
         " for " + t.dmg + (t.mult >= 1.5 ? " (critical)" : "") + ".");
@@ -5353,6 +5364,7 @@
         var d = fightDamage(lane.strength, lane.damage, rival.stats.defense,
           itemArmor(ITEMS[rival.armor]), armourShare(s, "them"));
         fightLive.theirHp -= d.dmg;
+        if (RC.armor && !RC.armor.hasArmour(s)) RC.armor.bare(s, 1);
         if (d.mult >= 1.5) { fightLive.critDmg = d.dmg; fightLive.critSeq += 1; }
         fightLive.lastPart = d.part;
         fightSay("You swing the " + lane.name + " into " + d.label + " for " + d.dmg +
@@ -5823,8 +5835,10 @@
       // The instant scrap rolls the screen's own dice: the same ten percent
       // critical, the same body-part multipliers and the same percentage cut
       // from armour, so neither side is crit or armoured differently here.
-      function damage(str, weapon, def, pct) {
-        return fightDamage(str, weapon, def, 0, pct);
+      function damage(str, weapon, def, pct, againstMe) {
+        return fightDamage(str, weapon, def, 0, againstMe ? null : pct, againstMe
+          ? function (part) { return armourShare(s, "me", part); }
+          : null);
       }
 
       var opening = smokeTurns > 0;
@@ -5850,14 +5864,16 @@
               var r = damage(pStr, myDamage, rival.stats.defense,
                 clamp(itemArmor(ITEMS[rival.armor]) / 100, 0, 0.6));
               theirHp -= r.dmg;
+              if (RC.armor && !RC.armor.hasArmour(s)) RC.armor.bare(s, 1);
               note("You hit " + rival.name + " for " + r.dmg + (r.crit ? " (critical)" : "") + ".");
             } else {
               note("You miss " + rival.name + ".");
             }
           } else {
             if (Math.random() < hitChance(theirSpd, pDex)) {
-              var t = damage(rival.stats.strength, itemDamage(theirWeapon), pDef, armourShare(s, "me"));
+              var t = damage(rival.stats.strength, itemDamage(theirWeapon), pDef, armourShare(s, "me"), true);
               myHp -= t.dmg;
+              if (RC.armor && !RC.armor.hasArmour(s)) RC.armor.bare(s, 1);
               note(rival.name + " hits you for " + t.dmg + (t.crit ? " (critical)" : "") + ".");
             } else {
               note(rival.name + " misses you.");

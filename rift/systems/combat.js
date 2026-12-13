@@ -18,6 +18,10 @@
  *   - An armour rating is a straight percentage off the incoming damage:
  *     D(armour) = D(no armour) * (1 - rating/100). A 60.00 rating takes 60
  *     percent off. https://wiki.torn.com/wiki/Armor
+ *   - M27: the figure applied is the one for the part the swing found. A
+ *     caller may hand in cutForPart(part), so a hit to the head reads the
+ *     helmet and a hit to the chest reads the body piece, never one blanket
+ *     figure for the whole fight. systems/armor.js owns that reading.
  *   - The worn set is capped so a fighter can never become untouchable. Ours:
  *     the cap is 0.60 off, which is the highest rating the wiki lists for a
  *     single piece, so no stack of pieces beats a perfect piece.
@@ -125,7 +129,9 @@
     /* Ours: the spread inside a swing, then the part, then their defence, and
        only then the armour's percentage off the whole thing. */
     var body = raw * (0.85 + 0.3 * v) * part.mult - (opts.defence || 0) * DEFENCE_FACTOR;
-    var cut = armourShare(opts.armourPct != null ? opts.armourPct : opts.armourRating);
+    var cut = typeof opts.cutForPart === "function"
+      ? util.clamp(opts.cutForPart(part.part), 0, 1)
+      : armourShare(opts.armourPct != null ? opts.armourPct : opts.armourRating);
     var dmg = Math.max(1, Math.round(body * (1 - cut)));
 
     return {
