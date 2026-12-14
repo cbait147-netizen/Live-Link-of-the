@@ -801,8 +801,12 @@
 
   function screenHtml(id, s) {
     if (!s) return card("Rift City", "No save", '<p class="muted small">Name a character first.</p>', "rift-shell-page-card");
+    var html = (RENDER[id] || function () { return ""; })(s);
+    /* A city page brings its own frame and its own card id, so it is not
+       wrapped a second time: one title, not two. */
+    if (/^<section class="rf-frame"/.test(html)) return html;
     var t = TITLES[id] || [id, ""];
-    return card(t[0], t[1], (RENDER[id] || function () { return ""; })(s), "rift-shell-card-" + id);
+    return card(t[0], t[1], html, "rift-shell-card-" + id);
   }
 
   /* ---------------------------------------------------------------- the mount */
