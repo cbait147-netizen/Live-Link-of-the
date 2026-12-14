@@ -113,6 +113,66 @@
     { id: "community", label: "Community" }
   ];
 
+  /* Issue #56: on a phone the city has one sidebar, and it holds every page
+     once. The three groups follow the owner's own split (Areas, Lists and
+     Account), not the wiki: the wiki has no Account group. Areas and Lists
+     carry the pages the owner named; every other page sits in Account. A
+     client page is opened by its own tab, so `page` names that tab's label and
+     `screen` names a page this file draws. */
+  var PHONE_NAV = [
+    { id: "areas", label: "Areas", items: [
+      { label: "Home", page: "Home", icon: "home" },
+      { label: "Items", page: "Items", icon: "items" },
+      { label: "City", screen: "citymap", icon: "city" },
+      { label: "Job", page: "Job Centre", icon: "jobs" },
+      { label: "Gym", page: "Gym", icon: "gym" },
+      { label: "Properties", page: "Properties", icon: "property" },
+      { label: "Education", page: "Education", icon: "education" },
+      { label: "Crimes", page: "Crimes", icon: "crimes" },
+      { label: "Mission", page: "Missions", icon: "missions" },
+      { label: "Newspaper", screen: "newspaper", icon: "newspaper" },
+      { label: "Jail", page: "Jail", icon: "jail" },
+      { label: "Hospital", page: "Hospital", icon: "hospital" },
+      { label: "Hall of Fame", page: "Hall of Fame", icon: "hof" },
+      { label: "Forums", screen: "forum", icon: "newspaper" },
+      { label: "My Faction", screen: "faction", icon: "faction" },
+      { label: "Recruit Citizens", screen: "invites", icon: "tower" },
+      { label: "Competitions", screen: "contests", icon: "awards" }
+    ] },
+    { id: "lists", label: "Lists", items: [
+      { label: "Friends & Enemies", screen: "friends", icon: "coat" }
+    ] },
+    { id: "account", label: "Account", items: [
+      { label: "Profile", screen: "profile", icon: "coat" },
+      { label: "Settings", screen: "settings", icon: "robot" },
+      { label: "Messages", screen: "messages", icon: "more" },
+      { label: "Points", page: "Points", icon: "points" },
+      { label: "Awards & Merits", page: "Awards & Merits", icon: "awards" },
+      { label: "Events", screen: "events", icon: "events" },
+      { label: "Fight Club", page: "Fight Club", icon: "attack" },
+      { label: "Marketplace", page: "Marketplace", icon: "market" },
+      { label: "Bank", page: "Bank", icon: "bank" },
+      { label: "Travel Agency", page: "Travel Agency", icon: "travel" },
+      { label: "Mercenary", page: "Mercenary", icon: "armory" },
+      { label: "Bazaar", screen: "bazaar", icon: "market" },
+      { label: "Museum", screen: "museum", icon: "hof" },
+      { label: "Hunting", screen: "hunting", icon: "saw" },
+      { label: "Auction", screen: "auction", icon: "market" },
+      { label: "Bounty Board", screen: "bounty", icon: "attack" },
+      { label: "Points Market", screen: "pointsmarket", icon: "bank" },
+      { label: "Organized Crime", screen: "oc", icon: "wolf" },
+      { label: "Stock Exchange", screen: "exchange", icon: "market" },
+      { label: "Racing", screen: "racing", icon: "car" },
+      { label: "Company", screen: "company", icon: "tower" },
+      { label: "Travel Shops", screen: "travel", icon: "travel" }
+    ] }
+  ];
+
+  /* The skin's four buttons, in the owner's order. The skin itself is kept by
+     the theme layer in shim.js, so this file presses that layer's own control
+     and never writes the choice a second time. */
+  var SKINS = [["heist", "Record"], ["neon", "Neon"], ["mint", "Mint"], ["arcade", "Arcade"]];
+
   /* The bundled pages that carry an action card: the rail label, and the id the
      card is drawn under. */
   var PAGES = {
@@ -1452,6 +1512,7 @@
     paintHeader();
     paintTitle();
     paintBadges();
+    paintSkin();
   }
 
   /* The frame's own display and column. It is drawn after every card pass, so
@@ -1511,6 +1572,87 @@
   /* The rail's own group. It is drawn in the page's own layer, beside the
      client's tree, so a redraw of the side slider can never disturb it and it
      can never disturb the slider: the client owns every node in its root. */
+  /* The phone's own lists: three groups the owner can fold, and the theme
+     buttons and Sign out at the foot. A client page carries `data-rift-page`,
+     so a tap presses that page's own tab; a page this file draws carries
+     `data-rift-route`, as it always has. */
+  function phoneGroup(scroll, g) {
+    var group = doc.createElement("div");
+    group.className = "nav-group";
+    group.setAttribute("data-group", g.id);
+    var head = doc.createElement("button");
+    head.type = "button";
+    head.className = "nav-head";
+    head.setAttribute("aria-expanded", "false");
+    head.innerHTML = "<span>" + esc(g.label) + "</span><span class='nav-chev' aria-hidden='true'>\u25be</span>";
+    group.appendChild(head);
+    var list = doc.createElement("div");
+    list.className = "nav-list";
+    g.items.forEach(function (it) {
+      var b = doc.createElement("button");
+      b.type = "button";
+      b.className = "nav-item";
+      if (it.screen) b.setAttribute("data-rift-route", it.screen);
+      else b.setAttribute("data-rift-page", it.page);
+      b.setAttribute("data-rf-icon", it.icon || "");
+      b.innerHTML = icon(it.icon) + "<span>" + esc(it.label) + "</span>";
+      list.appendChild(b);
+    });
+    group.appendChild(list);
+    scroll.appendChild(group);
+  }
+
+  function phoneFoot(scroll) {
+    var foot = doc.createElement("div");
+    foot.className = "nav-foot";
+    var label = doc.createElement("span");
+    label.className = "nav-foot-label";
+    label.textContent = "Theme";
+    foot.appendChild(label);
+    var box = doc.createElement("div");
+    box.className = "nav-theme";
+    SKINS.forEach(function (t) {
+      var b = doc.createElement("button");
+      b.type = "button";
+      b.setAttribute("data-sb-theme", t[0]);
+      b.setAttribute("aria-pressed", "false");
+      b.textContent = t[1];
+      box.appendChild(b);
+    });
+    foot.appendChild(box);
+    var form = doc.createElement("form");
+    form.className = "nav-signout";
+    form.method = "post";
+    form.action = "/auth/freebuff/signout";
+    var out = doc.createElement("button");
+    out.type = "submit";
+    out.textContent = "Sign out";
+    form.appendChild(out);
+    foot.appendChild(form);
+    scroll.appendChild(foot);
+    paintSkin();
+  }
+
+  /* The skin marker on the foot's four buttons follows the root's own choice. */
+  function paintSkin() {
+    if (!doc || !doc.documentElement) return;
+    var cur = doc.documentElement.getAttribute("data-theme") || "heist";
+    var btns = doc.querySelectorAll("#rift-shell-nav [data-sb-theme]");
+    for (var i = 0; i < btns.length; i++) {
+      var on = btns[i].getAttribute("data-sb-theme") === cur;
+      btns[i].className = on ? "is-on" : "";
+      btns[i].setAttribute("aria-pressed", on ? "true" : "false");
+    }
+  }
+
+  /* One width, one list. A desk keeps the three groups it always had; a phone
+     gets every page in the owner's three groups. A change of width rebuilds
+     the list and leaves the head and the foot in place. */
+  function narrowNav() {
+    var w = (doc && doc.documentElement && doc.documentElement.clientWidth) || global.innerWidth || 0;
+    return w <= 980;
+  }
+
   function syncNav() {
     if (!doc || !doc.body) return;
     var rail = doc.getElementById("rift-shell-nav");
@@ -1520,28 +1662,35 @@
       doc.body.appendChild(rail);
     }
     var scroll = railScroll(rail);
-    GROUPS.forEach(function (g) {
-      var group = rail.querySelector('[data-group="' + g.id + '"]');
-      if (!group) {
-        group = doc.createElement("div");
-        group.className = "nav-group";
-        group.setAttribute("data-group", g.id);
-        var title = doc.createElement("span");
-        title.className = "nav-title";
-        title.textContent = g.label;
-        group.appendChild(title);
-        scroll.appendChild(group);
+    var kind = narrowNav() ? "phone" : "desk";
+    if (rail.getAttribute("data-rf-nav") !== kind) {
+      var old = scroll.querySelectorAll(".nav-group,.nav-foot");
+      for (var o = 0; o < old.length; o++) old[o].parentNode.removeChild(old[o]);
+      if (kind === "phone") {
+        PHONE_NAV.forEach(function (g) { phoneGroup(scroll, g); });
+        phoneFoot(scroll);
+      } else {
+        GROUPS.forEach(function (g) {
+          var group = doc.createElement("div");
+          group.className = "nav-group";
+          group.setAttribute("data-group", g.id);
+          var title = doc.createElement("span");
+          title.className = "nav-title";
+          title.textContent = g.label;
+          group.appendChild(title);
+          scroll.appendChild(group);
+          SCREENS.filter(function (sc) { return (sc.group || "modules") === g.id; }).forEach(function (sc) {
+            var b = doc.createElement("button");
+            b.type = "button";
+            b.className = "nav-item";
+            b.setAttribute("data-rift-route", sc.id);
+            b.innerHTML = icon(sc.icon) + "<span>" + esc(sc.label) + "</span>";
+            group.appendChild(b);
+          });
+        });
       }
-      SCREENS.filter(function (sc) { return (sc.group || "modules") === g.id; }).forEach(function (sc) {
-        if (group.querySelector('[data-rift-route="' + sc.id + '"]')) return;
-        var b = doc.createElement("button");
-        b.type = "button";
-        b.className = "nav-item";
-        b.setAttribute("data-rift-route", sc.id);
-        b.innerHTML = icon(sc.icon) + "<span>" + esc(sc.label) + "</span>";
-        group.appendChild(b);
-      });
-    });
+      rail.setAttribute("data-rf-nav", kind);
+    }
     if (!rail.querySelector("#rift-shell-head")) {
       var head = doc.createElement("div");
       head.id = "rift-shell-head";
@@ -1583,7 +1732,7 @@
       if (list[i].querySelector("svg")) continue;
       var route = list[i].getAttribute("data-rift-route"), sc = null;
       for (var j = 0; j < SCREENS.length; j++) if (SCREENS[j].id === route) sc = SCREENS[j];
-      var svg = sc ? icon(sc.icon) : "";
+      var svg = sc ? icon(sc.icon) : icon(list[i].getAttribute("data-rf-icon") || "");
       if (svg) list[i].insertAdjacentHTML("afterbegin", svg);
     }
   }
@@ -1672,8 +1821,9 @@
     r.setAttribute("aria-hidden", open ? "false" : "true");
     var tab = doc.getElementById("rift-shell-tab");
     if (tab) tab.setAttribute("aria-expanded", open ? "true" : "false");
-    var narrow = doc.documentElement ? (doc.documentElement.clientWidth || 0) <= 900 : false;
+    var narrow = narrowNav();
     if (open && narrow) {
+      foldGroups(null);
       fitRail(r);
       resetScroll(r);
     }
@@ -1683,15 +1833,37 @@
   function closeRail() { return setRail(false); }
   function toggleRail() { return setRail(!railOpen()); }
 
+  /* Every page in the list marks itself while it is the page on screen: a
+     screen by its route, a client page by the tab it pressed. */
   function paintRail() {
     if (!doc) return;
     ensureIcons();
+    var lbl = active ? null : pageLabel();
     var list = doc.querySelectorAll("#rift-shell-nav .nav-item");
     for (var i = 0; i < list.length; i++) {
-      var on = list[i].getAttribute("data-rift-route") === active;
+      var route = list[i].getAttribute("data-rift-route");
+      var page = list[i].getAttribute("data-rift-page");
+      var on = route ? route === active : (!!page && !active && page === lbl);
       if (on && !list[i].classList.contains("active")) list[i].classList.add("active");
       else if (!on && list[i].classList.contains("active")) list[i].classList.remove("active");
     }
+  }
+
+  /* The phone's groups start folded, and one open group folds the last, so the
+     list never turns into the wall of forty rows it replaced. */
+  function foldGroups(except) {
+    if (!doc) return;
+    var groups = doc.querySelectorAll("#rift-shell-nav .nav-group");
+    for (var i = 0; i < groups.length; i++) {
+      var on = groups[i] === except;
+      groups[i].classList[on ? "add" : "remove"]("is-open");
+      var head = groups[i].querySelector(".nav-head");
+      if (head) head.setAttribute("aria-expanded", on ? "true" : "false");
+    }
+  }
+  function toggleGroup(group) {
+    if (!group) return;
+    foldGroups(group.classList.contains("is-open") ? null : group);
   }
 
   /* Points, credits, the level bar and respect. The strip sits at the top of
@@ -1828,9 +2000,47 @@
     var t = e.target;
     if (!t || !t.closest) return;
 
+    /* Issue #56: on a phone the header's own menu button is the one key. The
+       client would slide its old drawer in with this press, so the press is
+       taken here, before the client reads it, and the one list opens instead. */
+    var burger = narrowNav() ? t.closest('.topbar button[aria-label="Open menu"]') : null;
+    if (burger) {
+      e.preventDefault();
+      e.stopPropagation();
+      toggleRail();
+      return;
+    }
+
     if (t.closest("#rift-shell-tab")) {
       e.preventDefault();
       toggleRail();
+      return;
+    }
+
+    /* A group's own heading folds it open and folds the last one shut. */
+    var groupHead = t.closest("#rift-shell-nav .nav-head");
+    if (groupHead) {
+      e.preventDefault();
+      toggleGroup(groupHead.parentNode);
+      return;
+    }
+
+    /* A page the client draws opens by its own tab, and the list shuts. */
+    var pageItem = t.closest("#rift-shell-nav [data-rift-page]");
+    if (pageItem) {
+      e.preventDefault();
+      closeRail();
+      openPageLabel(pageItem.getAttribute("data-rift-page"));
+      return;
+    }
+
+    /* The foot's skin buttons press the skin layer's own control. */
+    var skinBtn = t.closest("#rift-shell-nav [data-sb-theme]");
+    if (skinBtn) {
+      e.preventDefault();
+      var pick = doc.querySelector('.sb-theme [data-theme-pick="' + skinBtn.getAttribute("data-sb-theme") + '"]');
+      if (pick && pick.click) pick.click();
+      paintSkin();
       return;
     }
 
@@ -2038,6 +2248,8 @@
     }
     if (global.addEventListener) global.addEventListener("resize", function () {
       if (clientOpen()) fitDrawer(clientEl());
+      syncNav();
+      if (railOpen()) fitRail(railEl());
     });
     if (global.MutationObserver && doc.body) {
       var queued = false;
@@ -2107,23 +2319,40 @@
       "  background:none;border:0;color:#cfc7b8;font:inherit;font-size:13px;text-align:left;cursor:pointer;}",
       "#rift-shell-nav .nav-item:hover{background:rgba(138,106,34,.12);color:#f1e9d8;}",
       "#rift-shell-nav .nav-item.active{background:rgba(138,106,34,.22);color:#ffd79a;}",
-      "@media(max-width:900px){#rift-shell-tab{top:auto;bottom:132px;transform:none;writing-mode:horizontal-tb;",
-      "  border:1px solid rgba(138,106,34,.45);border-right:0;}",
-      /* The phone drawer takes the whole screen height and stops at the top of
-         the bottom bar. No vh and no dvh are used: the bar's own height sets
-         the bottom edge, so no page ever falls behind the bar. The list inside
-         the panel is the only thing that scrolls, and it never moves the page
-         behind it. */
-      "  #rift-shell-nav{top:0;right:0;left:0;bottom:var(--rf-drawer-bottom,66px);height:auto;",
-      "  transform:translateY(110%);width:auto;max-height:none;background:#0b0d12;z-index:46;",
-      "  display:flex;flex-direction:column;border-left:0;border-top:1px solid rgba(138,106,34,.28);",
+      /* Issue #56: on a phone the header's hamburger is the one key, so the
+         floating Modules tab is gone and the one list slides in from the left
+         edge. It takes the whole screen height, because the bottom bar it used
+         to stop above is gone too, and its width is the owner's 300 or 86vw. */
+      "@media(max-width:980px){#rift-shell-tab{display:none;}",
+      "  #rift-shell-nav{top:0;left:0;right:auto;bottom:0;height:auto;width:min(300px,86vw);",
+      "  transform:translateX(-103%);max-height:none;background:#0b0d12;z-index:46;",
+      "  display:flex;flex-direction:column;border-left:0;border-right:1px solid rgba(138,106,34,.28);",
       "  overflow:hidden;scroll-behavior:auto;",
       "  padding:6px 8px 12px;}",
-      "  #rift-shell-nav.is-open{transform:translateY(0);visibility:visible;}",
+      "  #rift-shell-nav.is-open{transform:translateX(0);visibility:visible;pointer-events:auto;}",
       "  #rift-shell-scroll{flex:1 1 auto;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;",
       "  overscroll-behavior:contain;touch-action:pan-y;scroll-behavior:auto;scroll-snap-type:none;}",
-      "  body.rf-rail-open #rift-shell-tab,body.rf-client-rail-open #rift-shell-tab{display:none;}",
       "  #rift-shell-nav .nav-item{min-height:44px;padding:10px 9px;}",
+      "  #rift-shell-nav .nav-head{display:flex;align-items:center;justify-content:space-between;width:100%;",
+      "    min-height:44px;padding:10px 8px;background:none;border:0;border-bottom:1px solid rgba(138,106,34,.35);",
+      "    color:#d9cdb4;font:inherit;font-size:12.5px;letter-spacing:.14em;text-transform:uppercase;cursor:pointer;}",
+      "  #rift-shell-nav .nav-head .nav-chev{transition:transform .15s ease;color:#8d7a52;}",
+      "  #rift-shell-nav .nav-group.is-open .nav-head .nav-chev{transform:rotate(180deg);}",
+      "  #rift-shell-nav .nav-list{display:none;flex-direction:column;gap:1px;padding:2px 0 6px;}",
+      "  #rift-shell-nav .nav-group.is-open .nav-list{display:flex;}",
+      "  #rift-shell-nav .nav-group + .nav-group{margin-top:4px;border-top:0;padding-top:0;}",
+      "  #rift-shell-nav .nav-foot{display:flex;flex-direction:column;gap:8px;margin-top:10px;",
+      "    padding:10px 2px 2px;border-top:1px solid rgba(138,106,34,.35);}",
+      "  #rift-shell-nav .nav-foot-label{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:#8d7a52;}",
+      "  #rift-shell-nav .nav-theme{display:flex;flex-wrap:wrap;gap:6px;}",
+      "  #rift-shell-nav .nav-theme button{flex:1 1 44%;min-height:40px;padding:6px 8px;background:none;",
+      "    border:1px solid rgba(138,106,34,.45);color:#cfc7b8;font:inherit;font-size:11.5px;",
+      "    letter-spacing:.08em;text-transform:uppercase;cursor:pointer;}",
+      "  #rift-shell-nav .nav-theme button.is-on{background:rgba(138,106,34,.28);color:#ffd79a;border-color:#ffd79a;}",
+      "  #rift-shell-nav .nav-signout{margin:0;}",
+      "  #rift-shell-nav .nav-signout button{width:100%;min-height:44px;padding:10px;background:none;",
+      "    border:1px solid rgba(138,106,34,.45);color:#ffd79a;font:inherit;font-size:13px;",
+      "    letter-spacing:.1em;text-transform:uppercase;cursor:pointer;}",
       "  #rift-shell-head{display:flex;align-items:center;justify-content:space-between;gap:8px;",
       "    padding:2px 2px 8px;margin-bottom:4px;border-bottom:1px solid rgba(138,106,34,.28);}",
       "  #rift-shell-head span{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:#8d7a52;}",
@@ -2141,15 +2370,10 @@
       "  body .app,body #root{transform:none !important;filter:none !important;",
       "    -webkit-backdrop-filter:none !important;backdrop-filter:none !important;",
       "    will-change:auto !important;perspective:none !important;contain:none !important;}",
-      "  body .app>.sidebar{top:0;left:0;right:auto;bottom:var(--rf-drawer-bottom,66px);",
-      "  height:auto;width:min(300px,86vw);flex:0 0 auto;overflow:hidden;scroll-behavior:auto;",
-      "  background:#0b0d12;border-right:0;border-top:1px solid rgba(138,106,34,.28);",
-      "  padding:6px 8px 12px;z-index:46;touch-action:pan-y;}",
-      "  .app>.sidebar .sb-nav{flex:1 1 auto;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;",
-      "  overscroll-behavior:contain;touch-action:pan-y;scroll-behavior:auto;scroll-snap-type:none;}",
-      "  .app>.sidebar .nav-item{min-height:44px;padding:10px 9px;}",
-      "  .scrim{top:0;bottom:0;background:#0b0d12;",
-      "  -webkit-backdrop-filter:none;backdrop-filter:none;z-index:44;touch-action:none;}",
+      /* One list on a phone: the client's own drawer, its bottom bar and its
+         scrim are all off. The head of that drawer holds Sign out and the skin
+         buttons, and both are carried by the one list now. */
+      "  body .app>.sidebar,body .mobile-nav,body .scrim{display:none !important;}",
       "  body.rf-client-rail-open{overflow:hidden;}}",
       ".rf-shell-h{font-family:'Barlow Condensed',sans-serif;font-size:15px;letter-spacing:.08em;",
       "  text-transform:uppercase;margin:16px 0 8px;color:var(--ochre-text,#c8a24a);}",
