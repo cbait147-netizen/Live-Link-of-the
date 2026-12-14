@@ -92,7 +92,12 @@
     { id: "bazaar", label: "Bazaar", icon: "market", group: "city" },
     { id: "museum", label: "Museum", icon: "hof", group: "city" },
     { id: "contests", label: "Contests", icon: "awards", group: "city" },
-    { id: "settings", label: "Settings", icon: "robot", group: "city" }
+    { id: "settings", label: "Settings", icon: "robot", group: "city" },
+    { id: "newspaper", label: "Newspaper", icon: "newspaper", group: "city" },
+    { id: "bounty", label: "Bounty Board", icon: "attack", group: "city" },
+    { id: "auction", label: "Auction", icon: "market", group: "city" },
+    { id: "pointsmarket", label: "Points Market", icon: "bank", group: "city" },
+    { id: "messages", label: "Messages", icon: "more", group: "city" }
   ];
 
   /* The rail draws two groups: the seven module pages it always had, and the
@@ -134,15 +139,17 @@
       { a: "factionLeave", label: "Remove member", fields: [{ k: "member", ph: "Member id" }] },
       { a: "factionDelete", label: "Disband" },
       { a: "factionUpgrade", label: "Buy upgrade", fields: [
-        { k: "group", opts: function () { return Object.keys(RC.faction.UPGRADES || {}); } },
+        { k: "group", opts: function () {
+          return Object.keys(RC.faction.UPGRADES || {}).map(function (k) { return opt(k, (RC.faction.UPGRADES[k] || {}).name || k); });
+        } },
         { k: "upgrade", ph: "Upgrade id" }
       ] },
       { a: "factionBranch", label: "Set branch", fields: [
-        { k: "branch", opts: function () { return (RC.faction.BRANCHES || []).map(function (b) { return b.id; }); } },
+        { k: "branch", opts: function () { return (RC.faction.BRANCHES || []).map(function (b) { return opt(b.id, b.name); }); } },
         { k: "slot", ph: "Slot", n: 1 }
       ] },
       { a: "factionBranchUnset", label: "Clear branch", fields: [
-        { k: "branch", opts: function () { return (RC.faction.BRANCHES || []).map(function (b) { return b.id; }); } }
+        { k: "branch", opts: function () { return (RC.faction.BRANCHES || []).map(function (b) { return opt(b.id, b.name); }); } }
       ] },
       { a: "factionArmoryAdd", label: "Add to armory", fields: [
         { k: "item", ph: "Item id" }, { k: "qty", ph: "1", n: 1 }
@@ -153,7 +160,7 @@
     oc: [
       { a: "factionOcGenerate", label: "Find a crime" },
       { a: "factionOcJoin", label: "Join", fields: [
-        { k: "role", opts: function () { return ["picklock", "hacker", "muscle", "lookout", "driver"]; } },
+        { k: "role", opts: function () { return ["picklock", "hacker", "muscle", "lookout", "driver"].map(function (r) { return opt(r, cap(r)); }); } },
         { k: "member", ph: "Member id" }
       ] },
       { a: "factionOcLeave", label: "Leave", fields: [{ k: "member", ph: "Member id" }] },
@@ -206,13 +213,19 @@
       { a: "companyTrain", label: "Train", fields: [{ k: "employeeId", ph: "Employee id" }] },
       { a: "companyWage", label: "Set wage", fields: [{ k: "employeeId", ph: "Employee id" }, { k: "wage", ph: "500", n: 1 }] },
       { a: "companySpecial", label: "Buy special", fields: [
-        { k: "stars", opts: function () { return ["1", "2", "3", "4", "5", "6", "7"]; } },
+        { k: "stars", opts: function () {
+          return [1, 2, 3, 4, 5, 6, 7].map(function (i) { return opt(String(i), i + (i === 1 ? " star" : " stars")); });
+        } },
         { k: "employeeId", ph: "Employee id" }, { k: "targetId", ph: "Target id" }
       ] },
-      { a: "companyUpgrade", label: "Buy upgrade", fields: [{ k: "kind", opts: function () { return Object.keys(RC.companies.UPGRADE_STEPS || {}); } }] }
+      { a: "companyUpgrade", label: "Buy upgrade", fields: [{ k: "kind", opts: function () {
+        return Object.keys(RC.companies.UPGRADE_STEPS || {}).map(function (k) { return opt(k, cap(k)); });
+      } }] }
     ],
     travel: [
-      { a: "fly", label: "Fly", fields: [{ k: "to", opts: destIds }, { k: "speed", opts: function () { return RC.travel.SPEEDS.map(function (s) { return s.id || s.name; }); } }] },
+      { a: "fly", label: "Fly", fields: [        { k: "to", opts: destIds }, { k: "speed", opts: function () {
+          return RC.travel.SPEEDS.map(function (s) { return opt(s.id || s.name, s.name); });
+        } }] },
       { a: "travelReturn", label: "Fly home" },
       { a: "buyBusinessTicket", label: "Business class ticket" },
       { a: "buyAbroad", label: "Buy abroad", fields: [
@@ -226,7 +239,7 @@
       { a: "rehab", label: "Rehab" },
       { a: "fortuneTeller", label: "Fortune teller" },
       { a: "hunt", label: "Hunt", fields: [{ k: "session", ph: "Session id" }] },
-      { a: "setPilot", label: "Set pilot", fields: [{ k: "on", opts: function () { return ["yes", "no"]; } }] },
+      { a: "setPilot", label: "Set pilot", fields: [{ k: "on", opts: function () { return [opt("yes", "Yes"), opt("no", "No")]; } }] },
       { a: "openPackAbroad", label: "Open a pack", fields: [{ k: "item", ph: "Pack id" }] },
       { a: "reviveAbroad", label: "Revive abroad" },
       { a: "useMedicineAbroad", label: "Use medicine", fields: [{ k: "item", ph: "Item id" }] },
@@ -254,7 +267,9 @@
       { a: "buyReward", label: "Buy reward", fields: [{ k: "slot", ph: "Slot", n: 1 }] }
     ],
     points: [
-      { a: "refill", label: "Refill", fields: [{ k: "which", opts: function () { return ["energy", "nerve", "life"]; } }] },
+      { a: "refill", label: "Refill", fields: [{ k: "which", opts: function () {
+        return ["energy", "nerve", "life"].map(function (k) { return opt(k, cap(k)); });
+      } }] },
       { a: "buyMerit", label: "Buy a merit" },
       { a: "resetMerits", label: "Reset merits" }
     ],
@@ -264,10 +279,10 @@
     ],
     gym: [
       { a: "train", label: "Session", fields: [
-        { k: "gym", opts: function (s) { return (RC.gym.gymList ? RC.gym.gymList(s).map(function (g) { return g.id; }) : Object.keys(RC.gym.GYMS || {})); } },
-        { k: "stat", opts: function () { return RC.gym.STAT_KEYS.slice(); } }
+        { k: "gym", opts: gymChoices },
+        { k: "stat", opts: function () { return RC.gym.STAT_KEYS.map(function (k) { return opt(k, cap(k)); }); } }
       ] },
-      { a: "buyGym", label: "Membership", fields: [{ k: "gym", opts: function (s) { return (RC.gym.gymList ? RC.gym.gymList(s).map(function (g) { return g.id; }) : Object.keys(RC.gym.GYMS || {})); } }] }
+      { a: "buyGym", label: "Membership", fields: [{ k: "gym", opts: gymChoices }] }
     ],
     market: [
       { a: "pawn", label: "Pawn", fields: [{ k: "item", ph: "Item id" }, { k: "qty", ph: "1", n: 1 }] },
@@ -322,9 +337,43 @@
       ] }
     ],
     contests: [],
+    newspaper: [],
+    bounty: [
+      { a: "bountyPost", label: "Post bounty", fields: [
+        { k: "target", opts: bountyTargets }, { k: "amount", ph: "1000", n: 1 }
+      ] },
+      { a: "bountyClaim", label: "Claim", fields: [{ k: "id", opts: bountyRows }] }
+    ],
+    auction: [
+      { a: "auctionList", label: "List", fields: [
+        { k: "item", opts: bagItems }, { k: "qty", ph: "1", n: 1 }
+      ] },
+      { a: "auctionBid", label: "Bid", fields: [
+        { k: "id", opts: auctionRows }, { k: "amount", ph: "100", n: 1 }
+      ] }
+    ],
+    pointsmarket: [
+      { a: "pointsPost", label: "Post order", fields: [
+        { k: "side", opts: function () { return [opt("sell", "Sell points"), opt("buy", "Buy points")]; } },
+        { k: "price", ph: "45000", n: 1 }, { k: "qty", ph: "1", n: 1 }
+      ] },
+      { a: "pointsFill", label: "Fill", fields: [
+        { k: "id", opts: pointsOrders }, { k: "qty", ph: "1", n: 1 }
+      ] },
+      { a: "pointsCancel", label: "Cancel", fields: [{ k: "id", opts: ownPointsOrders }] }
+    ],
+    messages: [
+      { a: "mailSend", label: "Send", fields: [
+        { k: "to", opts: mailTargets }, { k: "subject", ph: "Subject" },
+        { k: "body", ph: "Letter" }, { k: "type", opts: mailTypes }
+      ] },
+      { a: "mailRead", label: "Read", fields: [{ k: "id", opts: mailRows }] }
+    ],
     settings: [
       { a: "settingsSet", label: "Save a setting", fields: [
-        { k: "key", opts: function () { return ["theme", "notifications", "language"]; } },
+        { k: "key", opts: function () {
+          return [opt("theme", "Theme"), opt("notifications", "Notifications"), opt("language", "Language")];
+        } },
         { k: "value", ph: "value" }
       ] },
       { a: "settingsBlock", label: "Block", fields: [{ k: "name", ph: "Name" }] },
@@ -333,30 +382,60 @@
   };
 
   /* ------------------------------------------------------- option builders */
-  function tickers() { return []; }
-  function carIds() { return (RC.racing.CARS || []).map(function (c) { return c.id; }); }
-  function carKeys() { return []; }
-  function tuneIds() { return (RC.racing.TUNES || []).map(function (t) { return t.id; }); }
-  function trackIds() { return (RC.racing.TRACKS || []).map(function (t) { return t.id; }); }
-  function companyTypes() { return (RC.companies.COMPANY_TYPES || []).map(function (t) { return t.id; }); }
-  function companyIds() { return ((state() && state().companies) || []).map(function (c) { return c.id; }); }
-  function companyPositions() { return (RC.companies.POSITIONS || []).map(function (p) { return p.id || p; }); }
-  function destIds() { return (RC.travel.DESTS || []).map(function (d) { return d.id; }); }
-  function shopIds() { return (RC.travel.SHOP_IDS || []).slice(); }
-  function propertyIds() { return (RC.property.PROPERTIES || []).map(function (p) { return p.id; }); }
-  function huntSessions() { return Object.keys(RC.travel.HUNT_ANIMALS || {}); }
+  /* Every list in the city is a list of names. A row carries the value the
+     action reads and the name the reader sees. */
+  function opt(v, l) { return { v: v, l: l == null ? v : l }; }
+  function cap(s) { return String(s || "").charAt(0).toUpperCase() + String(s || "").slice(1); }
+  function itemName(id) {
+    var own = (RC.items && RC.items.ITEMS) || {};
+    var city = (RC.shops && RC.shops.source) || {};
+    var it = own[id] || city[id];
+    return (it && it.name) || String(id);
+  }
+  function tickers(s) {
+    return tryCall(function () {
+      return RC.exchange.list(s).map(function (r) { return opt(r.ticker, r.ticker + " — " + (r.label || "")); });
+    }, []);
+  }
+  function carIds() { return (RC.racing.CARS || []).map(function (c) { return opt(c.id, c.name); }); }
+  function carKeys(s) {
+    return ((s && s.racing && s.racing.cars) || []).map(function (c) { return opt(c.key, c.name || c.car || c.key); });
+  }
+  function tuneIds() { return (RC.racing.TUNES || []).map(function (t) { return opt(t.id, t.name); }); }
+  function trackIds() { return (RC.racing.TRACKS || []).map(function (t) { return opt(t.id, t.name); }); }
+  function companyTypes() { return (RC.companies.COMPANY_TYPES || []).map(function (t) { return opt(t.id, t.name); }); }
+  function companyIds(s) { return ((s && s.companies) || []).map(function (c) { return opt(c.id, c.name || c.id); }); }
+  function companyPositions() {
+    return (RC.companies.POSITIONS || []).map(function (p) { return opt(p.id || p, p.name || p.id || p); });
+  }
+  function destIds() { return (RC.travel.DESTS || []).map(function (d) { return opt(d.id, d.name); }); }
+  function shopIds() {
+    return (RC.travel.SHOP_IDS || []).map(function (id) { return opt(id, (RC.travel.SHOP_NAMES || {})[id] || id); });
+  }
+  function propertyIds() { return (RC.property.PROPERTIES || []).map(function (p) { return opt(p.id, p.name); }); }
+  function huntSessions() { return Object.keys(RC.travel.HUNT_ANIMALS || {}).map(function (k) { return opt(k, cap(k)); }); }
+  function museumTables() { return (RC.museum.TABLES || []).map(function (t) { return opt(t.id, t.name); }); }
+  function gymChoices(s) {
+    return tryCall(function () {
+      var list = RC.gym.gymList ? RC.gym.gymList(s) : Object.keys(RC.gym.GYMS || {}).map(function (id) { return { id: id, name: id }; });
+      return list.map(function (g) { return opt(g.id, g.name || g.id); });
+    }, []);
+  }
   /* The bazaar's boxes are lists of what the save already holds, not typed ids. */
   function bagItems(s) {
     return ((s && s.player && s.player.inventory) || [])
       .filter(function (r) { return r && r.qty > 0; })
-      .map(function (r) { return r.id; });
+      .map(function (r) { return opt(r.id, itemName(r.id) + " × " + r.qty); });
   }
   function ownBazaarRows(s) {
-    return tryCall(function () { return RC.bazaar.listings(s).map(function (r) { return r.id; }); }, []);
+    return tryCall(function () {
+      return RC.bazaar.listings(s).map(function (r) { return opt(r.id, r.name + " × " + r.qty); });
+    }, []);
   }
   function bazaarStalls(s) {
     return tryCall(function () {
-      return RC.bazaar.directory(s).filter(function (d) { return !d.mine; }).map(function (d) { return d.id; });
+      return RC.bazaar.directory(s).filter(function (d) { return !d.mine; })
+        .map(function (d) { return opt(d.id, d.name); });
     }, []);
   }
   function bazaarRowIds(s) {
@@ -364,20 +443,52 @@
       var out = [];
       RC.bazaar.directory(s).forEach(function (d) {
         if (d.mine) return;
-        d.rows.forEach(function (r) { out.push(r.id); });
+        d.rows.forEach(function (r) { out.push(opt(r.id, r.name + " × " + r.qty + " — " + d.name)); });
       });
       return out;
+    }, []);
+  }
+  function auctionRows(s) {
+    return tryCall(function () {
+      return RC.auction.active(s).map(function (l) { return opt(l.id, l.name + " × " + l.qty); });
+    }, []);
+  }
+  function pointsOrders(s) {
+    return tryCall(function () {
+      return RC.pointsMarket.orders(s).filter(function (o) { return !o.mine; })
+        .map(function (o) { return opt(o.id, (o.side === "sell" ? "Sell " : "Buy ") + o.qty + " @ " + money(o.price) + " — " + o.from); });
+    }, []);
+  }
+  function mailTargets(s) {
+    return ((s && s.rivals) || []).filter(function (r) { return r && r.name; })
+      .map(function (r) { return opt(r.name, r.name); });
+  }
+  function mailTypes() { return (RC.messages.TYPES || []).map(function (t) { return opt(t.id, t.name); }); }
+  function bountyTargets(s) {
+    return ((s && s.rivals) || []).filter(function (r) { return r && r.name; })
+      .map(function (r) { return opt(r.name, r.name); });
+  }
+  function bountyRows(s) {
+    return tryCall(function () {
+      return RC.bounty.open(s).map(function (b) { return opt(b.id, b.target + " — " + money(b.amount)); });
+    }, []);
+  }
+  function ownPointsOrders(s) {
+    return tryCall(function () {
+      return RC.pointsMarket.orders(s).filter(function (o) { return o.mine; })
+        .map(function (o) { return opt(o.id, (o.side === "sell" ? "Sell " : "Buy ") + o.qty + " @ " + money(o.price)); });
+    }, []);
+  }
+  function mailRows(s) {
+    return tryCall(function () {
+      return RC.messages.inbox(s).map(function (m) { return opt(m.id, m.from + " — " + m.subject); });
     }, []);
   }
   function museumTables() { return (RC.museum.TABLES || []).map(function (t) { return t.id; }); }
 
   /* The options that need the live save are built here, where a select is drawn. */
   function optsFor(spec, s) {
-    try {
-      if (spec.name === "tickers") return (RC.exchange.list ? RC.exchange.list(s).map(function (r) { return r.ticker; }) : []);
-      if (spec.name === "carKeys") return ((s.racing && s.racing.cars) || []).map(function (c) { return c.key; });
-      return spec.opts(s) || [];
-    } catch (e) { return []; }
+    try { return spec.opts(s) || []; } catch (e) { return []; }
   }
   /* ------------------------------------------------------------- html bits */
 
@@ -394,7 +505,11 @@
            the live save. */
         var list = optsFor({ name: f.opts.name, opts: f.opts }, s);
         return '<select data-k="' + esc(f.k) + '">' + list.map(function (v) {
-          return '<option value="' + esc(v) + '">' + esc(v) + "</option>";
+          /* A row is either a bare value or {v, l}: the value the action reads
+             and the name the reader sees. */
+          var val = v && typeof v === "object" ? v.v : v;
+          var lab = v && typeof v === "object" ? (v.l == null ? v.v : v.l) : v;
+          return '<option value="' + esc(val) + '">' + esc(lab) + "</option>";
         }).join("") + "</select>";
       }
       return '<input data-k="' + esc(f.k) + '"' + (f.n ? ' data-n="1" type="number"' : "") +
@@ -568,7 +683,13 @@
   /* A table: a dark head, alternating rows, and the last cell of every row as
      the action column on the right. A cell is HTML the caller already built. */
   function table(head, rows) {
-    if (!rows.length) return '<p class="muted small">Nothing here yet.</p>';
+    /* An empty table still wears the frame: one row that says so, so a page
+       never loses its shape when the city has nothing to print yet. */
+    if (!rows.length) {
+      rows = [head.map(function (h, i) {
+        return i === 0 ? '<span class="muted small">Nothing here yet.</span>' : "";
+      })];
+    }
     return '<div class="rf-frame-tablewrap"><table class="rf-frame-table"><thead><tr>' +
       head.map(function (h) { return "<th>" + esc(h) + "</th>"; }).join("") + "</tr></thead><tbody>" +
       rows.map(function (r) {
@@ -676,6 +797,7 @@
         ["Sessions run", num(h.sessions)],
         ["Skill gained by the next session", Number(T.huntGain(h.skill) || 0).toFixed(2)]
       ]) +
+      '<div class="rf-actions">' + wrap("hunting")(s) + "</div>" +
       '<p class="small muted">The gain rises with the skill: the session pays at once, and the skill feeds the next one.</p>';
     return frame({ id: "hunting", title: "Hunting", sub: "South Africa, three sessions, ten energy and five hundred dollars each.",
       guide: "Each session costs ten energy and $500 and pays its haul at once. The skill a session earns raises the next haul, so the last session of a day is worth more than the first.",
@@ -736,7 +858,8 @@
       ? '<p class="rf-museum-lock">The museum is shut until a History course is finished.</p>'
       : '<p class="small muted">A set is ' + num(M.SET_SIZE) + " different pieces and pays " + num(M.SET_POINTS) +
         " points. One exchange hands over at most " + num(M.SET_LIMIT) + " sets.</p>") +
-      table(["Table", "Pieces in the bag", "Sets ready", "Points a set"], summary) + blocks;
+      table(["Table", "Pieces in the bag", "Sets ready", "Points a set"], summary) + blocks +
+      '<div class="rf-actions">' + wrap("museum")(s) + "</div>";
     return frame({ id: "museum", title: "Museum", sub: "Plushies, flowers and antiques, and the points a set pays.",
       guide: "A set is five different pieces from one table. The museum keeps the pieces and pays the points at once; Museum Day adds its multiplier to the payment.",
       links: [{ route: "education", label: "Education" }, { route: "items", label: "Items" }] }, body);
@@ -792,7 +915,155 @@
       links: [{ route: "profile", label: "Profile" }, { route: "events", label: "Event log" }] }, body);
   }
 
+  /* ------------------------------------------------------- the paper, the board
+     Five more city pages. Each one reads its module and prints no figure of
+     its own. */
+  var newsTab = "news";
+  var mailOpen = null;
+
+  function leftText(ms) {
+    var m = Math.max(0, Math.ceil((Number(ms) || 0) / 60000));
+    var d = Math.floor(m / 1440), h = Math.floor((m % 1440) / 60);
+    if (d) return d + "d " + h + "h";
+    if (h) return h + "h " + (m % 60) + "m";
+    return m + "m";
+  }
+
+  function newspaperScreen(s) {
+    var N = RC.newspaper;
+    var tabs = N.TABS.map(function (t) {
+      return '<button type="button" class="rf-view' + (t.id === newsTab ? " is-on" : "") +
+        '" data-news-tab="' + esc(t.id) + '">' + esc(t.name) + "</button>";
+    }).join("");
+    var body = '<div class="rf-views">' + tabs + "</div>";
+    if (newsTab === "news") {
+      var lead = N.main(s), older = N.older(s, 6);
+      body += lead
+        ? '<article class="rf-story"><h3>' + esc(lead.headline) + '</h3>' +
+          '<p class="rf-story-meta">' + esc(lead.typeLabel) + " · " + esc(lead.stamp) + "</p>" +
+          '<p>' + esc(lead.body) + "</p></article>"
+        : '<p class="muted small">The paper has no story yet. The city writes one when something happens.</p>';
+      body += '<h3 class="rf-shell-h">Older stories</h3>' +
+        table(["Story", "Type", "When"], older.map(function (a) {
+          return [esc(a.headline), esc(a.typeLabel), esc(a.stamp)];
+        }));
+      body += '<h3 class="rf-shell-h">Archive</h3>' +
+        table(["Story", "Type", "When"], N.archive(s).map(function (a) {
+          return [esc(a.headline), esc(a.typeLabel), esc(a.stamp)];
+        }));
+    } else if (newsTab === "classifieds") {
+      body += table(["Stall", "Item", "Qty", "Price"], N.classifieds(s).map(function (r) {
+        return [esc(r.stall) + (r.mine ? " (you)" : ""), esc(r.item), num(r.qty), money(r.price)];
+      }));
+    } else if (newsTab === "jobs") {
+      body += table(["Employer", "Positions", "Top pay"], N.jobs(s).map(function (j) {
+        return [esc(j.name), num(j.positions), j.topPay == null ? "not published" : money(j.topPay)];
+      }));
+    } else if (newsTab === "property") {
+      body += table(["Property", "Price", "Upkeep"], N.property(s).map(function (p) {
+        return [esc(p.name), money(p.cost), p.upkeep == null ? "not published" : money(p.upkeep)];
+      }));
+    } else if (newsTab === "bounty") {
+      body += table(["Target", "Amount", "Owner", "Time left", ""], N.bounties(s).map(function (b) {
+        return [esc(b.target), money(b.amount), esc(b.from), leftText(b.until - now()),
+          actButton("bountyClaim", "Claim", { id: b.id })];
+      }));
+    } else {
+      var c = N.cartoon(s);
+      body += '<figure class="rf-cartoon"><svg viewBox="0 0 240 120" role="img" aria-label="Cartoon">' +
+        '<rect x="1" y="1" width="238" height="118" fill="#f4efe2" stroke="#1a1714" stroke-width="2"/>' +
+        '<circle cx="70" cy="46" r="18" fill="none" stroke="#1a1714" stroke-width="2"/>' +
+        '<path d="M52 46h36M70 28v36" stroke="#1a1714" stroke-width="2"/>' +
+        '<path d="M120 92c14-30 44-30 58 0" fill="none" stroke="#a3201c" stroke-width="3"/>' +
+        '<path d="M132 74l8 10 8-10" fill="none" stroke="#a3201c" stroke-width="3"/>' +
+        "</svg><figcaption>" + esc(c.caption) + (c.stamp ? " · " + esc(c.stamp) : "") + "</figcaption></figure>";
+    }
+    return frame({ id: "newspaper", title: "Newspaper", sub: "The lead story, the archive, and the five tabs.",
+      guide: "Every story is written from the event log, so the paper prints what the city did. The tabs read the bazaars, the job ladders, the property table and the bounty board.",
+      links: [{ route: "bounty", label: "Bounty board" }, { route: "events", label: "Event log" }] }, body);
+  }
+
+  function bountyScreen(s) {
+    var B = RC.bounty, rows = B.open(s);
+    var body = '<p class="small muted">A bounty costs the amount plus a ' + num(B.FEE * 100) +
+      "% fee, the board holds " + num(B.SLOTS) + " at once, and a bounty stands for " +
+      num(Math.round(B.TTL / 86400000)) + " days.</p>" +
+      table(["Target", "Amount", "Owner", "Time left", ""], rows.map(function (b) {
+        return [esc(b.target), money(b.amount), esc(b.from), leftText(b.until - now()),
+          actButton("bountyClaim", "Claim", { id: b.id })];
+      })) +
+      '<h3 class="rf-shell-h">Post a bounty</h3><div class="rf-actions">' + wrap("bounty")(s) + "</div>" +
+      '<p class="small muted">A claim pays only while the target is in hospital. A fight that lands the target there claims it on the next tick.</p>';
+    return frame({ id: "bounty", title: "Bounty Board", sub: "The open list, the fee, and the claim.",
+      guide: "Post a bounty on a player and the city holds the cash. Claim it when the target is in a hospital bed; the tick claims any of your bounties whose target is already there.",
+      links: [{ route: "newspaper", label: "Newspaper" }, { route: "profile", label: "Profile" }] }, body);
+  }
+
+  function auctionScreen(s) {
+    var A = RC.auction, live = A.active(s);
+    var body = table(["Item", "Top bid", "Time left", ""], live.map(function (l) {
+      var next = l.topBid == null ? 50 : l.topBid + 50;
+      return [esc(l.name) + " × " + num(l.qty), l.topBid == null ? "no bid" : money(l.topBid) +
+        (l.topBidder ? " — " + esc(l.topBidder) : ""), leftText(l.until - now()),
+        actButton("auctionBid", "Bid " + money(next), { id: l.id, amount: next })];
+    })) +
+      '<p class="small muted">A seller holds ' + num(A.SLOTS) + " listings at once and a listing runs " +
+      num(Math.round(A.DURATION / 3600000)) + " hours. There is no starting price: the first bid may be any amount from $1.</p>" +
+      '<h3 class="rf-shell-h">List an item</h3><div class="rf-actions">' + wrap("auction")(s) + "</div>";
+    return frame({ id: "auction", title: "Auction", sub: "Live listings, the top bid and the clock.",
+      guide: "List an item with no starting price and let the bids find it. A rival may bid too, so the top bid can move while you watch.",
+      links: [{ route: "bazaar", label: "Bazaar" }, { route: "items", label: "Items" }] }, body);
+  }
+
+  function pointsMarketScreen(s) {
+    var P = RC.pointsMarket, orders = P.orders(s);
+    var mine = orders.filter(function (o) { return o.mine; });
+    var body = table(["Side", "Price a point", "Points", "From", ""], orders.map(function (o) {
+      return [o.side === "sell" ? "Sell" : "Buy", money(o.price), num(o.qty), esc(o.from),
+        o.mine ? actButton("pointsCancel", "Cancel", { id: o.id }) : actButton("pointsFill", "Fill 1", { id: o.id, qty: 1 })];
+    })) +
+      '<p class="small muted">A sell order holds its points and a buy order holds its cash. The market charges no fee.</p>' +
+      '<h3 class="rf-shell-h">Post an order</h3><div class="rf-actions">' + wrap("pointsmarket")(s) + "</div>" +
+      '<h3 class="rf-shell-h">Your orders</h3>' +
+      table(["Side", "Price a point", "Points", ""], mine.map(function (o) {
+        return [o.side === "sell" ? "Sell" : "Buy", money(o.price), num(o.qty),
+          actButton("pointsCancel", "Cancel", { id: o.id })];
+      }));
+    return frame({ id: "pointsmarket", title: "Points Market", sub: "Buy and sell points with cash.",
+      guide: "Post a sell order to offer points, or a buy order to ask for them, at your own price for one point. Filling an order moves the points and the cash at once.",
+      links: [{ route: "points", label: "Points" }, { route: "bank", label: "Bank" }] }, body);
+  }
+
+  function messagesScreen(s) {
+    var M = RC.messages;
+    M.seed(s);
+    var box = M.inbox(s), sent = M.sent(s);
+    var open = mailOpen ? M.find(s, mailOpen) : null;
+    var body = (open ? '<article class="rf-story"><h3>' + esc(open.subject) + '</h3>' +
+      '<p class="rf-story-meta">' + esc(open.from) + " · " + esc(RC.events.stamp(open.at)) + " · " +
+      esc((M.typeById(open.type) || {}).name || open.type) + "</p><p>" + esc(open.body) + "</p></article>" : "") +
+      '<h3 class="rf-shell-h">Inbox · ' + num(M.unread(s)) + " unread</h3>" +
+      table(["From", "Subject", "Type", "When", ""], box.map(function (m) {
+        return [esc(m.from), esc(m.subject), esc((M.typeById(m.type) || {}).name || m.type), esc(RC.events.stamp(m.at)),
+          '<button type="button" class="btn btn-sm" data-mail-open="' + esc(m.id) + '">Read</button>'];
+      })) +
+      '<h3 class="rf-shell-h">Sent</h3>' +
+      table(["To", "Subject", "Type", "When"], sent.map(function (m) {
+        return [esc(m.to), esc(m.subject), esc((M.typeById(m.type) || {}).name || m.type), esc(RC.events.stamp(m.at))];
+      })) +
+      '<h3 class="rf-shell-h">Write a letter</h3><div class="rf-actions">' + wrap("messages")(s) + "</div>" +
+      '<p class="small muted">The inbox is filled from the rivals on this save, because there are no human players yet. A blocked name cannot be written to.</p>';
+    return frame({ id: "messages", title: "Messages", sub: "Inbox, sent, and the four kinds of letter.",
+      guide: "Write a normal letter, a faction newsletter, a company newsletter or an anonymous one. A newsletter needs the faction or the company it speaks for, and an anonymous letter hides the sender.",
+      links: [{ route: "settings", label: "Settings" }, { route: "profile", label: "Profile" }] }, body);
+  }
+
   var RENDER = {
+    newspaper: newspaperScreen,
+    bounty: bountyScreen,
+    auction: auctionScreen,
+    pointsmarket: pointsMarketScreen,
+    messages: messagesScreen,
     citymap: citymapScreen,
     profile: profileScreen,
     hunting: huntingScreen,
@@ -810,6 +1081,11 @@
   };
 
   var TITLES = {
+    newspaper: ["Newspaper", "The lead story, the archive, and the five tabs."],
+    bounty: ["Bounty Board", "The open list, the fee, and the claim."],
+    auction: ["Auction", "Live listings, the top bid and the clock."],
+    pointsmarket: ["Points Market", "Buy and sell points with cash."],
+    messages: ["Messages", "Inbox, sent, and the four kinds of letter."],
     citymap: ["City Map", "Every place in the rail, and every block on the map."],
     profile: ["Profile", "A player's figures, awards, bazaar and three buttons."],
     hunting: ["Hunting", "South Africa, three sessions, ten energy each."],
@@ -1265,6 +1541,19 @@
       return;
     }
 
+    var newsBtn = t.closest("[data-news-tab]");
+    if (newsBtn) { e.preventDefault(); newsTab = newsBtn.getAttribute("data-news-tab"); paint(); return; }
+
+    var mailBtn = t.closest("[data-mail-open]");
+    if (mailBtn) {
+      e.preventDefault();
+      mailOpen = mailBtn.getAttribute("data-mail-open");
+      var box = state();
+      if (box) tryCall(function () { RC.messages.read(box, mailOpen); }, null);
+      paint();
+      return;
+    }
+
     var pageBtn = t.closest("[data-open-page]");
     if (pageBtn) { e.preventDefault(); openPageLabel(pageBtn.getAttribute("data-open-page")); return; }
 
@@ -1479,6 +1768,13 @@
       ".rf-profile-picks{display:flex;flex-wrap:wrap;gap:6px;}",
       ".rf-museum-lock{padding:8px 10px;border-left:3px solid #a3201c;background:rgba(163,32,28,.08);",
       "  color:#5c1a18;font-size:12.5px;}",
+      ".rf-story{border-left:3px solid #a3201c;padding:6px 12px;margin:0 0 10px;background:rgba(163,32,28,.04);}",
+      ".rf-story h3{margin:0 0 4px;font-family:'Barlow Condensed',sans-serif;font-size:18px;letter-spacing:.03em;}",
+      ".rf-story p{margin:0 0 6px;font-size:13px;line-height:1.5;}",
+      ".rf-story-meta{margin:0 0 6px;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:#8a6a22;}",
+      ".rf-cartoon{margin:0;padding:10px;border:1px solid rgba(26,23,20,.2);background:#f4efe2;}",
+      ".rf-cartoon svg{display:block;width:100%;max-width:360px;height:auto;margin:0 auto 6px;}",
+      ".rf-cartoon figcaption{font-size:12.5px;color:#4b4234;text-align:center;}",
       "@media(max-width:900px){.rf-frame-head{flex-direction:column;}.rf-frame-links{justify-content:flex-start;}",
       "  .rf-citymap{height:280px;}}",
       "#rift-shell-nav .nav-item svg{flex:0 0 auto;}",

@@ -183,6 +183,21 @@ const ok = (label, cond, extra) => out.push((cond ? "PASS " : "FAIL ") + label +
   }
   ok("every placed verb has a button on its page", uncovered.length === 0, uncovered.join(" | "));
 
+  // 2a. every placed verb sits in a form, so it has its own boxes
+  const noForm = [];
+  for (const route of Object.keys(shell.ACTIONS)) {
+    if (!shell.ACTIONS[route].length) continue;
+    await openPage(route);
+    const scope = shell.SCREENS.some((s) => s.id === route)
+      ? doc.getElementById("rift-shell-slot")
+      : doc.getElementById("rift-shell-card-" + route);
+    for (const spec of shell.ACTIONS[route]) {
+      const btns = scope ? Array.from(scope.querySelectorAll('[data-action="' + spec.a + '"]')) : [];
+      if (!btns.some((b) => b.closest("[data-form]"))) noForm.push(route + ":" + spec.a);
+    }
+  }
+  ok("every placed verb sits in a form", noForm.length === 0, noForm.join(", "));
+
   // 2b. the market's Buy verb sits on Items, not on the Marketplace page
   await openPage("items");
   const itemsCard = doc.getElementById("rift-shell-card-items");
@@ -324,8 +339,9 @@ const ok = (label, cond, extra) => out.push((cond ? "PASS " : "FAIL ") + label +
   shell.hide();
 
   // 7. the seven city pages: one frame, and every figure read from its module
-  const CITY = ["citymap", "profile", "hunting", "bazaar", "museum", "contests", "settings"];
-  ok("the rail carries the city group", doc.querySelectorAll('#rift-shell-nav .nav-group[data-group="city"] .nav-item').length === 7,
+  const CITY = ["citymap", "profile", "hunting", "bazaar", "museum", "contests", "settings",
+    "newspaper", "bounty", "auction", "pointsmarket", "messages"];
+  ok("the rail carries the city group", doc.querySelectorAll('#rift-shell-nav .nav-group[data-group="city"] .nav-item').length === 12,
     String(doc.querySelectorAll('#rift-shell-nav .nav-group[data-group="city"] .nav-item').length));
   for (const id of CITY) {
     const before = errors.length;
@@ -400,6 +416,10 @@ const ok = (label, cond, extra) => out.push((cond ? "PASS " : "FAIL ") + label +
   ok("the bazaar's item box is a list of the bag, not a typed id",
     !!itemSel && itemSel.options.length === bag.length && bag.every((id) => Array.from(itemSel.options).some((o) => o.value === id)),
     itemSel ? itemSel.options.length + " options for " + bag.length : "no select");
+  ok("the item box prints names, not ids",
+    !!itemSel && Array.from(itemSel.options).every((o) => o.textContent !== o.value || /[A-Z ]/.test(o.textContent)),
+    itemSel ? itemSel.options[0].textContent : "no select");
+
   const rowSel = doc.querySelector('#rift-shell-slot select[data-k="id"]');
   ok("the take-down box lists the stall's own rows",
     !!rowSel && rowSel.options.length === RC.bazaar.listings(stt).length, rowSel ? rowSel.options.length + " rows" : "no select");
@@ -407,6 +427,9 @@ const ok = (label, cond, extra) => out.push((cond ? "PASS " : "FAIL ") + label +
   const stalls = RC.bazaar.directory(stt).filter((d) => !d.mine).length;
   ok("the buy box lists the player stalls", !!stallSel && stallSel.options.length === stalls,
     stallSel ? stallSel.options.length + " stalls" : "no select");
+  ok("the stall box prints the owner's name",
+    !!stallSel && Array.from(stallSel.options).every((o) => /[A-Za-z]/.test(o.textContent) && o.textContent.indexOf("_") < 0),
+    stallSel ? Array.from(stallSel.options).map((o) => o.textContent).join(",") : "no select");
   stt.player.bazaar = false;
   shell.refresh();
   await wait(20);
@@ -443,6 +466,48 @@ const ok = (label, cond, extra) => out.push((cond ? "PASS " : "FAIL ") + label +
   ok("and the choice lands in the save", stt.settings && stt.settings.theme === "neon", stt.settings && stt.settings.theme);
   doc.querySelector('#rift-shell-slot [data-theme-set="heist"]').dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
   await wait(20);
+
+  // the five pages of this round read their own modules
+  const st5 = st();
+  st5.rivals = [{ id: "r1", name: "Dock Hand", level: 5, status: "ok" },
+    { id: "r2", name: "Rival Two", level: 6, status: "ok" }];
+  st5.player.cash = 500000;
+  st5.player.points = 20;
+  RC.events.append(st5, "crime", "A wallet left a pocket on Water Street.");
+  RC.bounty.post(st5, "Dock Hand", 1000);
+  RC.auction.list(st5, "knife", 1);
+  RC.pointsMarket.seed(st5);
+  RC.messages.seed(st5);
+  shell.refresh();
+  await wait(30);
+
+  t = await cityText("newspaper");
+  ok("the paper prints the newest log line", t.indexOf("Water Street") > -1, t.slice(0, 80));
+  ok("the paper carries its six tabs", doc.querySelectorAll("#rift-shell-slot [data-news-tab]").length === RC.newspaper.TABS.length);
+  doc.querySelector('#rift-shell-slot [data-news-tab="bounty"]').dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
+  await wait(30);
+  t = doc.getElementById("rift-shell-slot").textContent.replace(/\s+/g, " ");
+  ok("the bounty tab prints the board", t.indexOf("Dock Hand") > -1, t.slice(0, 80));
+
+  t = await cityText("bounty");
+  ok("the bounty page prints the open bounty from the module", t.indexOf("Dock Hand") > -1 && t.indexOf("1,000") > -1, t.slice(0, 80));
+  ok("the bounty page prints the fee from the module", t.indexOf(String(RC.bounty.FEE * 100)) > -1);
+
+  t = await cityText("auction");
+  ok("the auction prints the listing from the module", t.indexOf("Switchblade") > -1 && t.indexOf("no bid") > -1, t.slice(0, 90));
+
+  t = await cityText("pointsmarket");
+  const firstOrder = RC.pointsMarket.orders(st5)[0];
+  ok("the points market prints an order from the module", t.indexOf(w.RC.util.money(firstOrder.price)) > -1, t.slice(0, 80));
+
+  t = await cityText("messages");
+  const firstMail = RC.messages.inbox(st5)[0];
+  ok("the inbox prints a letter from the module", t.indexOf(firstMail.subject) > -1, t.slice(0, 80));
+  doc.querySelector('#rift-shell-slot [data-mail-open]').dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
+  await wait(30);
+  t = doc.getElementById("rift-shell-slot").textContent.replace(/\s+/g, " ");
+  ok("opening a letter prints its body", t.indexOf(firstMail.body.slice(0, 20)) > -1, t.slice(0, 80));
+
   shell.hide();
 
   console.log(out.join("\n"));

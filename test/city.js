@@ -207,6 +207,123 @@ const fresh = () => { const s = RC.save.newGame(); s.player.cash = 100000; retur
   ok("a language the page does not carry is refused", (() => { try { S.set(s, "language", "fr"); return false; } catch (e) { return /language/.test(e.message); } })());
 }
 
+/* The bounty board. */
+{
+  const s = fresh();
+  s.player.cash = 10000;
+  s.rivals = [{ id: "r1", name: "Dock Hand", level: 5, status: "ok" }];
+  const B = RC.bounty;
+  ok("the fee is half, ten slots, seven days", B.FEE === 0.5 && B.SLOTS === 10 && B.TTL === 7 * 86400000);
+  const r = B.post(s, "Dock Hand", 1000);
+  ok("posting takes the amount and the fee", s.player.cash === 8500, String(s.player.cash));
+  ok("the bounty is on the open list", B.open(s).length === 1 && B.open(s)[0].target === "Dock Hand");
+  let refused = false;
+  try { B.claim(s, r.id); } catch (e) { refused = /not in hospital/.test(e.message); }
+  ok("a claim needs the target in hospital", refused);
+  s.rivals[0].status = "hospital";
+  const paid = B.claim(s, r.id);
+  ok("a claim pays the amount", paid.amount === 1000 && s.player.cash === 9500, String(s.player.cash));
+  ok("a claimed bounty leaves the open list", B.open(s).length === 0);
+  s.player.cash = 1e6;
+  for (let i = 0; i < 10; i++) B.post(s, "Dock Hand", 100);
+  ok("an eleventh bounty is refused", (() => {
+    try { B.post(s, "Dock Hand", 100); return false; } catch (e) { return /holds 10/.test(e.message); }
+  })());
+}
+
+/* The auction. */
+{
+  const s = fresh();
+  s.player.cash = 1000;
+  s.player.name = "Vex Marlow";
+  s.rivals = [{ id: "r1", name: "Bidder", status: "ok" }];
+  const A = RC.auction;
+  ok("five listings and a 24 hour clock", A.SLOTS === 5 && A.DURATION === 86400000);
+  A.list(s, "knife", 1);
+  ok("listing takes the item out of the bag", RC.items.invCount(s, "knife") === 0);
+  const id = A.active(s)[0].id;
+  ok("a listing starts with no price", A.active(s)[0].topBid === null);
+  A.bid(s, id, 100);
+  ok("a bid holds the cash", s.player.cash === 900, String(s.player.cash));
+  ok("a lower bid is refused", (() => {
+    try { A.bid(s, id, 90); return false; } catch (e) { return /beat/.test(e.message); }
+  })());
+  A.bid(s, id, 200);
+  ok("a higher bid pays the last one back", s.player.cash === 800, String(s.player.cash));
+  s.auction.listings[0].until = RC.env.now() - 1;
+  A.settle(s);
+  ok("a closed listing pays the seller and hands the goods over", s.player.cash === 1000 && RC.items.invCount(s, "knife") === 1,
+    s.player.cash + " / " + RC.items.invCount(s, "knife"));
+  ok("the closed listing leaves the board", A.active(s).length === 0);
+}
+
+/* The points market. */
+{
+  const s = fresh();
+  s.player.cash = 100000;
+  s.player.points = 10;
+  s.rivals = [{ id: "r1", name: "Buyer", status: "ok" }, { id: "r2", name: "Seller", status: "ok" }];
+  const P = RC.pointsMarket;
+  const mine = P.post(s, "sell", 40000, 5);
+  ok("a sell order holds its points", s.player.points === 5, String(s.player.points));
+  ok("filling your own order is refused", (() => {
+    try { P.fill(s, mine.id, 1); return false; } catch (e) { return /your own/.test(e.message); }
+  })());
+  P.seed(s);
+  const buy = P.orders(s).find((o) => !o.mine && o.side === "buy");
+  const cash = s.player.cash, pts = s.player.points;
+  P.fill(s, buy.id, 2);
+  ok("filling a buy order sells points for cash", s.player.points === pts - 2 && s.player.cash === cash + buy.price * 2,
+    s.player.points + " / " + s.player.cash);
+  P.cancel(s, mine.id);
+  ok("cancelling returns the points", s.player.points === pts - 2 + 5, String(s.player.points));
+  ok("a buy order holds its cash", (() => {
+    const before = s.player.cash;
+    P.post(s, "buy", 1000, 3);
+    return s.player.cash === before - 3000;
+  })());
+}
+
+/* The mailbox. */
+{
+  const s = fresh();
+  s.rivals = [{ id: "r1", name: "Dock Hand", status: "ok" }, { id: "r2", name: "Rival Two", status: "ok" }];
+  const M = RC.messages;
+  M.seed(s);
+  ok("the inbox starts with three letters", M.inbox(s).length === 3 && M.unread(s) === 3, String(M.inbox(s).length));
+  M.read(s, M.inbox(s)[0].id);
+  ok("reading clears one unread", M.unread(s) === 2, String(M.unread(s)));
+  M.send(s, "Dock Hand", "Hello", "A line for you.", "normal");
+  ok("a letter lands in sent", M.sent(s).length === 1 && M.sent(s)[0].to === "Dock Hand");
+  M.send(s, "Dock Hand", "Quiet", "A quiet word.", "anonymous");
+  ok("an anonymous letter hides the sender", M.sent(s)[1].from === "Anonymous", M.sent(s)[1].from);
+  ok("a faction newsletter needs a faction", (() => {
+    try { M.send(s, "Dock Hand", "Crew", "News from the crew.", "faction"); return false; } catch (e) { return /faction/.test(e.message); }
+  })());
+  s.faction = { name: "The Crew" };
+  M.send(s, "Dock Hand", "Crew", "News from the crew.", "faction");
+  ok("with a faction it sends", M.sent(s).length === 3);
+  RC.settings.block(s, "Dock Hand");
+  ok("a blocked name cannot be written to", (() => {
+    try { M.send(s, "Dock Hand", "Hi", "Hello again.", "normal"); return false; } catch (e) { return /block/.test(e.message); }
+  })());
+}
+
+/* The newspaper. */
+{
+  const s = fresh();
+  RC.events.append(s, "crime", "A wallet left a pocket on Water Street.");
+  const N = RC.newspaper;
+  ok("the paper has six tabs", N.TABS.length === 6, String(N.TABS.length));
+  ok("the lead story is the newest log line", N.main(s).body.indexOf("Water Street") > -1, N.main(s).headline);
+  ok("six older stories at most", N.older(s, 6).length <= 6);
+  ok("the archive holds every line", N.archive(s).length === RC.events.entries(s, { limit: 500 }).rows.length);
+  ok("classifieds read the bazaars", Array.isArray(N.classifieds(s)));
+  ok("jobs read the ladders", N.jobs(s).length === RC.jobs.JOB_LADDERS.length);
+  ok("property reads the table", N.property(s).length > 0);
+  ok("the cartoon takes its caption from the log", N.cartoon(s).caption.length > 0);
+}
+
 console.log(out.join("\n"));
 const failed = out.filter((l) => l.startsWith("FAIL")).length;
 console.log("\n" + (out.length - failed) + "/" + out.length + " city page checks passed");
