@@ -1691,8 +1691,12 @@
       }
       rail.setAttribute("data-rf-nav", kind);
     }
-    if (!rail.querySelector("#rift-shell-head")) {
-      var head = doc.createElement("div");
+    /* The MENU row and its close button sit on the panel itself, above the
+       list, so they keep their place while the list scrolls under them. A
+       long page list can never carry the close button off the screen. */
+    var head = rail.querySelector("#rift-shell-head");
+    if (!head) {
+      head = doc.createElement("div");
       head.id = "rift-shell-head";
       var cap = doc.createElement("span");
       cap.textContent = "Menu";
@@ -1703,7 +1707,9 @@
       shut.textContent = "\u00d7";
       head.appendChild(cap);
       head.appendChild(shut);
-      scroll.insertBefore(head, scroll.firstChild);
+    }
+    if (head.parentNode !== rail || head.nextSibling !== scroll) {
+      rail.insertBefore(head, scroll);
     }
     if (!doc.getElementById("rift-shell-tab")) {
       var tabBtn = doc.createElement("button");
@@ -2353,7 +2359,9 @@
       "  #rift-shell-nav .nav-signout button{width:100%;min-height:44px;padding:10px;background:none;",
       "    border:1px solid rgba(138,106,34,.45);color:#ffd79a;font:inherit;font-size:13px;",
       "    letter-spacing:.1em;text-transform:uppercase;cursor:pointer;}",
+      /* The row stays put: it is a sibling of the list, not a part of it. */
       "  #rift-shell-head{display:flex;align-items:center;justify-content:space-between;gap:8px;",
+      "    flex:0 0 auto;position:relative;z-index:2;background:#0b0d12;",
       "    padding:2px 2px 8px;margin-bottom:4px;border-bottom:1px solid rgba(138,106,34,.28);}",
       "  #rift-shell-head span{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:#8d7a52;}",
       "  #rift-shell-close{display:inline-flex;align-items:center;justify-content:center;min-width:44px;",
