@@ -1753,6 +1753,10 @@
       /* The frame lives beside the client's page, so hiding .content never
          hides it. The client's own page is the only thing that goes away. */
       "body.rf-shell-mode .content{display:none !important;}",
+      /* The client's frame stops taking the window, so the shell page starts
+         under the header instead of a screen below it. */
+      "body.rf-shell-mode .app{min-height:0;height:auto;}",
+      "body.rf-shell-mode .sidebar{display:none !important;}",
       "body.rf-shell-mode #rift-shell-page{display:block;}",
       /* A helper card on a client page floats clear of the page's own scroll. */
       "#rift-shell-page[data-rf-mode=\"card\"]{position:fixed;right:14px;bottom:88px;z-index:30;width:360px;",

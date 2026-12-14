@@ -95,6 +95,7 @@ try {
         const missing = actions.filter((verb) => !host.querySelector('[data-action="' + verb + '"]'));
         return {
           active: RC.shell.current(), h: Math.round(r.height), w: Math.round(r.width),
+          top: Math.round(r.top), onScreen: r.top < window.innerHeight && r.bottom > 0,
           display: cs.display, text: text.length, title: title ? title.textContent.trim() : "",
           label: (RC.shell.SCREENS.find((x) => x.id === id) || {}).label,
           docW: document.documentElement.scrollWidth, vw, cut, missing
@@ -103,6 +104,7 @@ try {
 
       ok("page is drawn: " + tag, !m.missing && m.active === sc.id && m.h > 0 && m.display !== "none" && m.text > 40,
         m.missing ? "no #rift-shell-page" : "active=" + m.active + " h=" + m.h + " display=" + m.display + " text=" + m.text);
+      ok("page is on screen: " + tag, !!m.onScreen, "top=" + m.top + " height=" + m.h);
       ok("top bar names the page: " + tag, m.title === m.label, "bar=" + m.title + " page=" + m.label);
       ok("no sideways overflow: " + tag, m.docW <= m.vw + 1, m.docW + " > " + m.vw);
       ok("every button is whole: " + tag, m.cut.length === 0, m.cut.join(", "));
