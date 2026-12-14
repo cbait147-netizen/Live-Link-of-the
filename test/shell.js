@@ -16,6 +16,7 @@ const dom = new JSDOM(`<!doctype html><html><body><div id="root"></div></body></
   url: "http://localhost:3000/", runScripts: "outside-only", pretendToBeVisual: true, virtualConsole: vc
 });
 const w = dom.window;
+const RC = w.RC = w.RC || {};
 w.Response = w.Response || Response;
 w.fetch = () => Promise.reject(new Error("off"));
 w.scrollTo = () => {};
@@ -55,7 +56,9 @@ const ok = (label, cond, extra) => out.push((cond ? "PASS " : "FAIL ") + label +
 
   // 0b. every module tab wears an icon from the shield palette
   const PALETTE = new Set(["#4b5563", "#232932", "#c2cbd6", "#8b95a3", "#ff8a00", "#ffc46b", "#0b0e12"]);
-  const moduleTabs = () => Array.from(doc.querySelectorAll("#rift-shell-nav .nav-item"));
+  /* The rail now carries two groups. The module checks below are about the
+     seven module pages; the city pages are checked on their own frame. */
+  const moduleTabs = () => Array.from(doc.querySelectorAll('#rift-shell-nav .nav-group[data-group="modules"] .nav-item'));
   ok("all seven module tabs carry an icon",
     moduleTabs().length === 7 && moduleTabs().every((b) => !!b.querySelector("svg")),
     moduleTabs().filter((b) => !b.querySelector("svg")).map((b) => b.textContent.trim()).join(", "));
@@ -318,6 +321,108 @@ const ok = (label, cond, extra) => out.push((cond ? "PASS " : "FAIL ") + label +
   await wait(20);
   ok("the racing page prints the tracks", doc.getElementById("rift-shell-slot").textContent.indexOf(w.RC.racing.TRACKS[0].name) > -1,
     w.RC.racing.TRACKS[0].name);
+  shell.hide();
+
+  // 7. the seven city pages: one frame, and every figure read from its module
+  const CITY = ["citymap", "profile", "hunting", "bazaar", "museum", "contests", "settings"];
+  ok("the rail carries the city group", doc.querySelectorAll('#rift-shell-nav .nav-group[data-group="city"] .nav-item').length === 7,
+    String(doc.querySelectorAll('#rift-shell-nav .nav-group[data-group="city"] .nav-item').length));
+  for (const id of CITY) {
+    const before = errors.length;
+    shell.hide();
+    await wait(10);
+    shell.show(id);
+    await wait(30);
+    const slot = doc.getElementById("rift-shell-slot");
+    const card = slot ? slot.querySelector(".rf-frame") : null;
+    ok("city page wears the shared frame: " + id,
+      !!card && !!card.querySelector(".rf-frame-head .rf-frame-title") &&
+      !!card.querySelector(".rf-frame-head .rf-frame-links .rf-frame-link") &&
+      !!card.querySelector(".rf-frame-guide .rf-frame-i") &&
+      !!card.querySelector(".rf-frame-body .rf-frame-table"),
+      card ? String(card.textContent).replace(/\s+/g, " ").slice(0, 60) : "no frame");
+    ok("city page paints without error: " + id, !!slot && slot.textContent.length > 120 && errors.length === before,
+      errors.slice(before)[0] || String(slot && slot.textContent.length));
+  }
+
+  const cityText = async (id) => {
+    shell.show(id);
+    await wait(20);
+    const slot = doc.getElementById("rift-shell-slot");
+    return slot ? slot.textContent.replace(/\s+/g, " ") : "";
+  };
+
+  // the map prints its own blocks and their respect
+  let t = await cityText("citymap");
+  ok("the map prints every block", RC.city.TERRITORIES.every((b) => t.indexOf(b.name) > -1), String(RC.city.TERRITORIES.length));
+  ok("the map prints the respect of a block from the module",
+    t.indexOf(String(RC.city.dailyRespect(RC.city.TERRITORIES[0]))) > -1, String(RC.city.dailyRespect(RC.city.TERRITORIES[0])));
+  const pins = doc.querySelectorAll("#rift-shell-slot [data-place]");
+  ok("every place is a pin on the map", pins.length === RC.city.PLACES.length, pins.length + " pins");
+  shell.show("citymap");
+  await wait(20);
+  doc.querySelector('#rift-shell-slot [data-place="museum"]').dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
+  await wait(30);
+  ok("a pin opens the place it names", shell.current() === "museum", String(shell.current()));
+
+  // the profile reads the save's own level and the rival's row
+  const stt = st();
+  stt.player.level = 37;
+  stt.player.name = "Vex Marlow";
+  stt.rivals = [{ id: "rq", name: "Print Me", level: 12, status: "ok", battle: { strength: 44 } }];
+  shell.refresh();
+  await wait(20);
+  t = await cityText("profile");
+  ok("the profile prints the save's level", t.indexOf("37") > -1, t.slice(0, 80));
+  ok("the profile lists the other players", t.indexOf("Print Me") > -1);
+  doc.querySelector('#rift-shell-slot [data-profile="Print Me"]').dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
+  await wait(30);
+  t = doc.getElementById("rift-shell-slot").textContent.replace(/\s+/g, " ");
+  ok("choosing a player opens their page", t.indexOf("Print Me") > -1);
+  ok("and prints the rival's strength from their row", t.indexOf("44") > -1, t.slice(0, 80));
+
+  // hunting reads the travel module's sessions and prices
+  t = await cityText("hunting");
+  ok("the hunting page prints every session", Object.keys(RC.travel.HUNT_ANIMALS).every((k) => t.indexOf(k.charAt(0).toUpperCase() + k.slice(1)) > -1));
+  ok("the hunting page prints the module's cost", t.indexOf(w.RC.util.money(RC.travel.HUNT_COST)) > -1, String(RC.travel.HUNT_COST));
+
+  // the bazaar reads the stall and its rows
+  stt.player.points = 500;
+  if (!RC.bazaar.owned(stt)) RC.bazaar.openStall(stt);
+  if (!RC.bazaar.listings(stt).length) RC.bazaar.add(stt, "sfak", 1, 777);
+  shell.refresh();
+  await wait(20);
+  t = await cityText("bazaar");
+  ok("the bazaar prints the module's own price", t.indexOf("777") > -1, t.slice(0, 80));
+  ok("the bazaar lists a player stall", t.indexOf("Print Me") > -1 || t.indexOf("Stall") > -1);
+
+  // the museum reads its gate and its sets
+  t = await cityText("museum");
+  ok("a shut museum says so on its own page", t.indexOf("History") > -1);
+  stt.player.courses = ["his1140"];
+  shell.refresh();
+  await wait(20);
+  t = await cityText("museum");
+  ok("an open museum prints its three tables", RC.museum.TABLES.every((x) => t.indexOf(x.name) > -1));
+  ok("and a shut museum no longer names the gate", t.indexOf("shut until") < 0);
+
+  // the contests read the calendar and the multipliers
+  t = await cityText("contests");
+  const contestNames = RC.contests.contestRows(stt).map((r) => r.name);
+  ok("a contest page prints a calendar contest", contestNames.length === 0 || contestNames.some((n) => t.indexOf(n) > -1),
+    contestNames.join(","));
+  ok("the contest page prints the live multiplier table", RC.contests.multRows(stt).every((m) => t.indexOf(String(m.key)) > -1));
+
+  // the settings read and write the save's own four skins
+  t = await cityText("settings");
+  ok("the settings page offers the four skins", RC.settings.THEMES.every((x) => t.indexOf(x.label) > -1));
+  doc.querySelector('#rift-shell-slot [data-theme-set="neon"]').dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
+  await wait(30);
+  ok("a skin button writes the page attribute", doc.documentElement.getAttribute("data-theme") === "neon",
+    doc.documentElement.getAttribute("data-theme"));
+  ok("and the choice lands in the save", stt.settings && stt.settings.theme === "neon", stt.settings && stt.settings.theme);
+  doc.querySelector('#rift-shell-slot [data-theme-set="heist"]').dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
+  await wait(20);
   shell.hide();
 
   console.log(out.join("\n"));

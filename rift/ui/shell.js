@@ -5,13 +5,24 @@
  * registered on RC.actions, and every page reads its figures from the module
  * that owns them, so a screen never keeps a number of its own.
  *
- * Owns:  SCREENS, ACTIONS, routeFor, render, show, hide, current, refresh,
- *        unread, mount.
+ * Owns:  SCREENS, GROUPS, ACTIONS, frame, table, render, show, hide, current,
+ *        refresh, unread, mount.
  * Needs: RC.util, RC.items, RC.jail, RC.faction, RC.exchange, RC.racing,
- *        RC.companies, RC.travel, RC.events, RC.missions, RC.save, RC.actions.
+ *        RC.companies, RC.travel, RC.events, RC.missions, RC.save, RC.actions,
+ *        RC.city, RC.profile, RC.bazaar, RC.museum, RC.contests, RC.settings.
  * Exposes: RC.shell.
  *
  * Ours:
+ *  - The rail carries two groups: the seven module pages (Modules) and the
+ *    seven city pages this round adds (City): City Map, Profile, Hunting,
+ *    Bazaar, Museum, Contests & Events and Settings. The city pages are drawn
+ *    by one frame: a header with the title on the left and small links on the
+ *    right, a light guide bar with an i under it, tables with a dark head and
+ *    alternating rows, and each row's buttons in the right-hand column.
+ *  - No page keeps a figure of its own. Every number on a city page is read
+ *    from the module that owns it, and a Torn figure that module does not
+ *    carry prints as "not published".
+ *  - The map's pin opens the place: a city screen, or the rail's own page.
  *  - The rail group is called "Modules" and holds the seven pages the bundled
  *    client does not draw: Faction, Organized Crime, Stock Exchange, Racing,
  *    Company, Travel Shops and the Event Log.
@@ -68,13 +79,28 @@
   /* ------------------------------------------------------------------ screens */
 
   var SCREENS = [
-    { id: "faction", label: "Faction", icon: "faction" },
-    { id: "oc", label: "Organized Crime", icon: "wolf" },
-    { id: "exchange", label: "Stock Exchange", icon: "market" },
-    { id: "racing", label: "Racing", icon: "car" },
-    { id: "company", label: "Company", icon: "tower" },
-    { id: "travel", label: "Travel Shops", icon: "travel" },
-    { id: "events", label: "Event Log", icon: "events" }
+    { id: "faction", label: "Faction", icon: "faction", group: "modules" },
+    { id: "oc", label: "Organized Crime", icon: "wolf", group: "modules" },
+    { id: "exchange", label: "Stock Exchange", icon: "market", group: "modules" },
+    { id: "racing", label: "Racing", icon: "car", group: "modules" },
+    { id: "company", label: "Company", icon: "tower", group: "modules" },
+    { id: "travel", label: "Travel Shops", icon: "travel", group: "modules" },
+    { id: "events", label: "Event Log", icon: "events", group: "modules" },
+    { id: "citymap", label: "City Map", icon: "city", group: "city" },
+    { id: "profile", label: "Profile", icon: "coat", group: "city" },
+    { id: "hunting", label: "Hunting", icon: "saw", group: "city" },
+    { id: "bazaar", label: "Bazaar", icon: "market", group: "city" },
+    { id: "museum", label: "Museum", icon: "hof", group: "city" },
+    { id: "contests", label: "Contests", icon: "awards", group: "city" },
+    { id: "settings", label: "Settings", icon: "robot", group: "city" }
+  ];
+
+  /* The rail draws two groups: the seven module pages it always had, and the
+     seven city pages this round adds. Both are the same rail and the same
+     panel; only the heading above them changes. */
+  var GROUPS = [
+    { id: "modules", label: "Modules" },
+    { id: "city", label: "City" }
   ];
 
   /* The bundled pages that carry an action card: the rail label, and the id the
@@ -269,6 +295,40 @@
     travelagency: [
       { a: "casino", label: "Play a casino game", fields: [{ k: "game", ph: "Game" }, { k: "stake", ph: "1000", n: 1 }] },
       { a: "spinWheel", label: "Spin the wheel", fields: [{ k: "wheel", ph: "Wheel" }] }
+    ],
+    citymap: [],
+    profile: [
+      { a: "profileMessage", label: "Send message", fields: [{ k: "to", ph: "Player" }, { k: "text", ph: "Message" }] },
+      { a: "profileBounty", label: "Post bounty", fields: [{ k: "to", ph: "Player" }, { k: "amount", ph: "1000", n: 1 }] }
+    ],
+    hunting: [
+      { a: "hunt", label: "Hunt", fields: [{ k: "session", opts: huntSessions }] }
+    ],
+    bazaar: [
+      { a: "bazaarOpenStall", label: "Buy a bazaar" },
+      { a: "bazaarClose", label: "Shut the stall" },
+      { a: "bazaarReopen", label: "Open the stall" },
+      { a: "bazaarList", label: "List", fields: [
+        { k: "item", ph: "Item id" }, { k: "qty", ph: "1", n: 1 }, { k: "price", ph: "100", n: 1 }
+      ] },
+      { a: "bazaarRemove", label: "Take down", fields: [{ k: "id", ph: "Row id" }] },
+      { a: "bazaarBuy", label: "Buy", fields: [
+        { k: "stall", ph: "Stall id" }, { k: "row", ph: "Row id" }, { k: "qty", ph: "1", n: 1 }
+      ] }
+    ],
+    museum: [
+      { a: "museumExchange", label: "Exchange a set", fields: [
+        { k: "table", opts: museumTables }, { k: "sets", ph: "1", n: 1 }
+      ] }
+    ],
+    contests: [],
+    settings: [
+      { a: "settingsSet", label: "Save a setting", fields: [
+        { k: "key", opts: function () { return ["theme", "notifications", "language"]; } },
+        { k: "value", ph: "value" }
+      ] },
+      { a: "settingsBlock", label: "Block", fields: [{ k: "name", ph: "Name" }] },
+      { a: "settingsUnblock", label: "Unblock", fields: [{ k: "name", ph: "Name" }] }
     ]
   };
 
@@ -284,6 +344,8 @@
   function destIds() { return (RC.travel.DESTS || []).map(function (d) { return d.id; }); }
   function shopIds() { return (RC.travel.SHOP_IDS || []).slice(); }
   function propertyIds() { return (RC.property.PROPERTIES || []).map(function (p) { return p.id; }); }
+  function huntSessions() { return Object.keys(RC.travel.HUNT_ANIMALS || {}); }
+  function museumTables() { return (RC.museum.TABLES || []).map(function (t) { return t.id; }); }
 
   /* The options that need the live save are built here, where a select is drawn. */
   function optsFor(spec, s) {
@@ -452,7 +514,265 @@
       rowsOf(rows);
   }
 
+  /* ------------------------------------------------------------ the frame
+     One frame for the seven city pages. A page gives it a title, a line of
+     guide, a short link strip on the right and its body; the frame draws the
+     header, the guide bar with its i, and the box the body sits in. Every
+     table on every page wears the same dark head and the same alternating
+     rows, and every row's buttons sit in its own right-hand column. */
+  var cityView = "territory";
+  var profileWho = null;
+
+  function frame(spec, body) {
+    var links = (spec.links || []).map(function (l) {
+      return '<button type="button" class="rf-frame-link" data-rift-route="' + esc(l.route) + '">' +
+        esc(l.label) + "</button>";
+    }).join("");
+    return '<section class="rf-frame" id="rift-shell-card-' + esc(spec.id) + '">' +
+      '<header class="rf-frame-head"><div class="rf-frame-titles">' +
+      '<h2 class="rf-frame-title">' + esc(spec.title) + "</h2>" +
+      (spec.sub ? '<p class="rf-frame-sub">' + esc(spec.sub) + "</p>" : "") + "</div>" +
+      '<nav class="rf-frame-links" aria-label="' + esc(spec.title) + ' links">' + links + "</nav></header>" +
+      '<div class="rf-frame-guide"><span class="rf-frame-i" aria-hidden="true">i</span>' +
+      '<p>' + esc(spec.guide || "") + "</p></div>" +
+      '<div class="rf-frame-body">' + body + "</div></section>";
+  }
+
+  /* A table: a dark head, alternating rows, and the last cell of every row as
+     the action column on the right. A cell is HTML the caller already built. */
+  function table(head, rows) {
+    if (!rows.length) return '<p class="muted small">Nothing here yet.</p>';
+    return '<div class="rf-frame-tablewrap"><table class="rf-frame-table"><thead><tr>' +
+      head.map(function (h) { return "<th>" + esc(h) + "</th>"; }).join("") + "</tr></thead><tbody>" +
+      rows.map(function (r) {
+        return "<tr>" + r.map(function (c, i) {
+          return '<td' + (i === r.length - 1 ? ' class="rf-frame-acts"' : "") + ">" +
+            (c == null ? "" : c) + "</td>";
+        }).join("") + "</tr>";
+      }).join("") + "</tbody></table></div>";
+  }
+
+  function actButton(verb, label, args) {
+    return '<button type="button" class="btn btn-sm" data-action="' + esc(verb) + '"' +
+      (args ? ' data-args="' + esc(JSON.stringify(args)) + '"' : "") + ">" + esc(label) + "</button>";
+  }
+
+  function citymapScreen(s) {
+    var pins = RC.city.PLACES.map(function (p) {
+      return '<button type="button" class="rf-pin" data-place="' + esc(p.id) + '" style="left:' +
+        Number(p.x) + "%;top:" + Number(p.y) + '%" title="' + esc(p.name) + " · " + esc(p.zone) + '">' +
+        '<span class="rf-pin-dot"></span><span class="rf-pin-name">' + esc(p.name) + "</span></button>";
+    }).join("");
+    var views = RC.city.VIEWS.map(function (v) {
+      return '<button type="button" class="rf-view' + (v.id === cityView ? " is-on" : "") +
+        '" data-city-view="' + esc(v.id) + '" title="' + esc(v.note) + '">' + esc(v.name) + "</button>";
+    }).join("");
+    var rows = RC.city.view(cityView, s).map(function (t) {
+      return [esc(t.name), esc(t.value), "Sector " + t.sector, "Size " + t.size,
+        num(t.respect), t.held ? "Held" : "Unclaimed"];
+    });
+    var held = RC.city.TERRITORIES.filter(function (t) { return RC.city.held(s)[t.id]; }).length;
+    var body = '<div class="rf-map" role="group" aria-label="City map">' + pins + "</div>" +
+      '<h3 class="rf-shell-h">Map views</h3><div class="rf-views">' + views + "</div>" +
+      table(["Block", "View", "Sector", "Size", "Respect a day", "Owner"], rows) +
+      '<p class="small muted">A block pays ' + num(RC.city.BLOCK_RESPECT) + " respect a day before the sector and size ladders. " +
+      "Your crew holds " + num(held) + " blocks for " + num(RC.city.respectOf(s)) + " respect a day.</p>";
+    return frame({ id: "citymap", title: "City Map", sub: "Every place in the rail, and every block on the map.",
+      guide: "Click a pin to open the place. The five views under the map show the same blocks by owner, racket, sector, density and size, as the Torn map does.",
+      links: [{ route: "profile", label: "Profile" }, { route: "events", label: "Event log" }] }, body);
+  }
+
+  function profileScreen(s) {
+    var who = profileWho || (s.player && s.player.name);
+    var p = tryCall(function () { return RC.profile.profileOf(s, who); }, null);
+    if (!p) {
+      var rivals = (s.rivals || []).map(function (r) {
+        return [esc(r.name || r.id), num(r.level), esc(r.status || "ok"),
+          '<button type="button" class="btn btn-sm" data-profile="' + esc(r.name || r.id) + '">Open</button>'];
+      });
+      return frame({ id: "profile", title: "Profile", sub: "There is nobody called " + (who || "that") + ".",
+        guide: "Pick a player from the street below, or open your own page from the Profile entry.",
+        links: [{ route: "citymap", label: "City map" }] },
+        table(["Player", "Level", "Status", ""], rivals));
+    }
+    var battle = p.battle.map(function (b) { return [esc(b.name), b.value == null ? "not published" : num(b.value)]; });
+    var work = p.work.map(function (w) { return [esc(w.name), w.value == null ? "not published" : num(w.value)]; });
+    var skills = p.skills.map(function (k) { return [esc(k.name), k.value == null ? "not published" : num(k.value)]; });
+    var awards = p.awards.length
+      ? p.awards.map(function (a) { return [esc(a.name)]; })
+      : [["<span class='muted small'>No awards yet.</span>"]];
+    var bazaar = p.bazaar.length
+      ? p.bazaar.map(function (r) { return [esc(r.name || r.item), num(r.qty), money(r.price)]; })
+      : [["<span class='muted small'>Empty stall.</span>", "", ""]];
+    var summary = [
+      ["Name", esc(p.name)], ["Level", p.level == null ? "not published" : num(p.level)],
+      ["Experience", p.xp == null ? "not published" : num(p.xp)],
+      ["Faction", p.faction ? esc(p.faction) : "none"],
+      ["Job", p.job ? esc(typeof p.job === "string" ? p.job : (p.job.name || p.job.id)) : "none"],
+      ["Attacks", p.record.attacks == null ? "not published" : num(p.record.attacks)],
+      ["Won / lost", (p.record.won == null ? "not published" : num(p.record.won)) + " / " +
+        (p.record.lost == null ? "not published" : num(p.record.lost))],
+      ["Crimes", p.record.crimes == null ? "not published" : num(p.record.crimes)],
+      ["Work sessions", p.record.work == null ? "not published" : num(p.record.work)]
+    ];
+    var options = '<div class="rf-profile-picks">' + (s.rivals || []).map(function (r) {
+      return '<button type="button" class="rf-view' + (r.name === p.name ? " is-on" : "") +
+        '" data-profile="' + esc(r.name) + '">' + esc(r.name) + "</button>";
+    }).join("") + "</div>";
+    var body = '<div class="rf-profile-top">' + table(["Figure", "Value"], summary) +
+      '<div class="rf-profile-side"><h3 class="rf-shell-h">Act</h3><div class="rf-actions">' +
+      '<button type="button" class="btn btn-sm" data-open-page="Fight Club">Attack</button>' + wrap("profile")(s) +
+      "</div></div></div>" +
+      '<h3 class="rf-shell-h">Combat</h3>' + table(["Stat", "Value"], battle) +
+      '<h3 class="rf-shell-h">Work</h3>' + table(["Stat", "Value"], work) +
+      (skills.length ? '<h3 class="rf-shell-h">Skills</h3>' + table(["Skill", "Value"], skills) : "") +
+      '<h3 class="rf-shell-h">Awards</h3>' + table(["Award"], awards) +
+      '<h3 class="rf-shell-h">Bazaar</h3>' + table(["Item", "Qty", "Price"], bazaar) +
+      '<h3 class="rf-shell-h">Other players</h3>' + options;
+    return frame({ id: "profile", title: p.name || "Profile", sub: (p.mine ? "Your own page" : "A player on the street") +
+      (p.faction ? " · " + p.faction : ""),
+      guide: "Attack opens the city's Fight Club page. Bounty takes the cash from you and posts it on the target. A message lands in the other player's own log; both are local to this save.",
+      links: [{ route: "citymap", label: "City map" }, { route: "bazaar", label: "Bazaar" }] }, body);
+  }
+
+  function huntingScreen(s) {
+    var T = RC.travel, h = T.hunter(s), cost = T.HUNT_COST, energy = T.huntEnergy(s);
+    var sessions = Object.keys(T.HUNT_ANIMALS);
+    var rows = sessions.map(function (k) {
+      var animals = T.HUNT_ANIMALS[k] || [];
+      return [esc(k.charAt(0).toUpperCase() + k.slice(1)), num(animals.length), money(cost), num(energy),
+        actButton("hunt", "Hunt", { session: k })];
+    });
+    var body = table(["Session", "Animals", "Cost", "Energy", ""], rows) +
+      table(["Figure", "Value"], [
+        ["Hunting skill", num(h.skill) + " / " + num(T.HUNT_SKILL_MAX || 100)],
+        ["Sessions run", num(h.sessions)],
+        ["Skill gained by the next session", num((T.huntGain(h.skill) || 0).toFixed(2))]
+      ]) +
+      '<p class="small muted">The gain rises with the skill: the session pays at once, and the skill feeds the next one.</p>';
+    return frame({ id: "hunting", title: "Hunting", sub: "South Africa, three sessions, ten energy and five hundred dollars each.",
+      guide: "Each session costs ten energy and $500 and pays its haul at once. The skill a session earns raises the next haul, so the last session of a day is worth more than the first.",
+      links: [{ route: "travel", label: "Travel Shops" }, { route: "citymap", label: "City map" }] }, body);
+  }
+
+  function bazaarScreen(s) {
+    var B = RC.bazaar, mine = B.listings(s), openSale = B.open(s);
+    var head = B.owned(s)
+      ? '<div class="rf-toolbar"><span class="small muted">Your stall is ' + (openSale ? "open" : "shut") +
+        " · " + num(mine.length) + " rows</span><span class='rf-actions'>" +
+        actButton(openSale ? "bazaarClose" : "bazaarReopen", openSale ? "Shut the stall" : "Open the stall") + "</span></div>"
+      : '<div class="rf-toolbar"><span class="small muted">You do not own a bazaar. It costs ' +
+        money((RC.points.POINT_COST || {}).bazaar || 0) + ' points.</span><span class="rf-actions">' +
+        actButton("bazaarOpenStall", "Buy a bazaar") + "</span></div>";
+    var ownRows = mine.length ? mine.map(function (r) {
+      return [esc(r.name), num(r.qty), money(r.price), money(r.total), actButton("bazaarRemove", "Take down", { id: r.id })];
+    }) : [["<span class='muted small'>No rows.</span>", "", "", "", ""]];
+    var dir = B.directory(s);
+    var flat = [];
+    dir.forEach(function (stall) {
+      if (!stall.rows.length) return;
+      stall.rows.forEach(function (row, i) {
+        flat.push([i === 0 ? esc(stall.name) + (stall.mine ? " (you)" : "") : "", esc(row.name), num(row.qty),
+          money(row.price), stall.mine ? "" : actButton("bazaarBuy", "Buy", { stall: stall.id, row: row.id, qty: 1 })]);
+      });
+    });
+    var body = head +
+      '<h3 class="rf-shell-h">Your stall</h3>' + table(["Item", "Qty", "Each", "Total", ""], ownRows) +
+      '<h3 class="rf-shell-h">List an item</h3><div class="rf-actions">' + wrap("bazaar")(s) + "</div>" +
+      '<h3 class="rf-shell-h">Player bazaars</h3>' +
+      table(["Stall", "Item", "Qty", "Price", ""], flat) +
+      '<p class="small muted">A bazaar charges no sales fee. A purchase is capped at ' +
+      num(RC.shops.BAZAAR_LIMIT) + " items at once.</p>";
+    return frame({ id: "bazaar", title: "Bazaar", sub: "Your stall, and every player stall in the city.",
+      guide: "List your own goods at your own price and shut the stall when you like. Buying from a player stall charges no five percent fee; the price on the row is the price you pay.",
+      links: [{ route: "market", label: "Marketplace" }, { route: "profile", label: "Profile" }] }, body);
+  }
+
+  function museumScreen(s) {
+    var M = RC.museum, locked = M.locked(s);
+    var summary = M.TABLES.map(function (t) {
+      var inBag = M.pieces(s, t.id).reduce(function (n, p) { return n + p.have; }, 0);
+      return [esc(t.name), num(inBag), num(M.setsReady(s, t.id)), num(M.SET_POINTS)];
+    });
+    var blocks = M.TABLES.map(function (t) {
+      var pieces = M.pieces(s, t.id), ready = M.setsReady(s, t.id);
+      var rows = pieces.filter(function (p) { return p.have > 0; }).map(function (p) {
+        return [esc(p.name), p.from ? esc(p.from) : "item table", num(p.have)];
+      });
+      return '<h3 class="rf-shell-h">' + esc(t.name) + " · " + num(ready) + " set" + (ready === 1 ? "" : "s") + " ready</h3>" +
+        (rows.length ? table(["Piece", "From", "In the bag"], rows)
+          : '<p class="muted small">No ' + esc(t.name.toLowerCase()) + " in the bag.</p>") +
+        '<div class="rf-actions">' + actButton("museumExchange", "Exchange " + num(ready || 1) + " set" + ((ready || 1) === 1 ? "" : "s"),
+          { table: t.id, sets: ready || 1 }) + "</div>";
+    }).join("");
+    var body = (locked
+      ? '<p class="rf-museum-lock">The museum is shut until a History course is finished.</p>'
+      : '<p class="small muted">A set is ' + num(M.SET_SIZE) + " different pieces and pays " + num(M.SET_POINTS) +
+        " points. One exchange hands over at most " + num(M.SET_LIMIT) + " sets.</p>") +
+      table(["Table", "Pieces in the bag", "Sets ready", "Points a set"], summary) + blocks;
+    return frame({ id: "museum", title: "Museum", sub: "Plushies, flowers and antiques, and the points a set pays.",
+      guide: "A set is five different pieces from one table. The museum keeps the pieces and pays the points at once; Museum Day adds its multiplier to the payment.",
+      links: [{ route: "education", label: "Education" }, { route: "items", label: "Items" }] }, body);
+  }
+
+  function contestsScreen(s) {
+    var C = RC.contests;
+    var running = C.running(s), soon = C.upcoming(s), mults = C.multRows(s);
+    var runRows = running.length ? running.map(function (r) {
+      return [esc(r.name), esc(r.fromText), esc(r.untilText), esc(r.prize)];
+    }) : [["<span class='muted small'>No contest is running.</span>", "", "", ""]];
+    var soonRows = soon.length ? soon.map(function (r) {
+      return [esc(r.name), esc(r.fromText), esc(r.untilText), esc(r.prize)];
+    }) : [["<span class='muted small'>Nothing on the calendar.</span>", "", "", ""]];
+    var multRows = mults.length ? mults.map(function (m) {
+      return [esc(m.event), esc(m.key), "×" + num(m.mult)];
+    }) : [["<span class='muted small'>No event is running.</span>", "", ""]];
+    var body = '<h3 class="rf-shell-h">Running now</h3>' +
+      table(["Contest", "Starts", "Ends", "Prize"], runRows) +
+      '<h3 class="rf-shell-h">Next on the calendar</h3>' +
+      table(["Contest", "Starts", "Ends", "Prize"], soonRows) +
+      '<h3 class="rf-shell-h">Live event multipliers</h3>' +
+      table(["Event", "Key", "Multiplier"], multRows) +
+      '<p class="small muted">The mult reading is the figure events.js hands the systems, not a second table.</p>';
+    return frame({ id: "contests", title: "Contests & Events", sub: "What is running, when, and what it pays.",
+      guide: "The dates come from the event calendar. A prize row that Torn does not publish reads as not published, and the multipliers are the ones the systems already read.",
+      links: [{ route: "events", label: "Event log" }, { route: "citymap", label: "City map" }] }, body);
+  }
+
+  function settingsScreen(s) {
+    var S = RC.settings, cfg = S.get(s);
+    var themes = S.THEMES.map(function (t) {
+      return '<button type="button" class="rf-view' + (t.id === cfg.theme ? " is-on" : "") +
+        '" data-theme-set="' + esc(t.id) + '" title="' + esc(t.note) + '">' + esc(t.label) + "</button>";
+    }).join("");
+    var langs = S.LANGUAGES.map(function (l) {
+      return '<button type="button" class="rf-view' + (l.id === cfg.language ? " is-on" : "") +
+        '" data-set-lang="' + esc(l.id) + '">' + esc(l.label) + "</button>";
+    }).join("");
+    var blocked = cfg.blocked.length ? cfg.blocked.map(function (name) {
+      return [esc(name), actButton("settingsUnblock", "Unblock", { name: name })];
+    }) : [["<span class='muted small'>Nobody is blocked.</span>", ""]];
+    var body = '<h3 class="rf-shell-h">Theme</h3><div class="rf-views">' + themes + "</div>" +
+      '<h3 class="rf-shell-h">Notifications</h3><div class="rf-toolbar"><span class="small muted">The unread badge on the Events tab.</span>' +
+      actButton("settingsSet", cfg.notifications ? "Turn off" : "Turn on",
+        { key: "notifications", value: cfg.notifications ? "off" : "on" }) + "</div>" +
+      '<h3 class="rf-shell-h">Interface language</h3><div class="rf-views">' + langs + "</div>" +
+      '<p class="small muted">The choice is saved. The screens in this build are English and this line says so.</p>' +
+      '<h3 class="rf-shell-h">Blocked players</h3>' + table(["Name", ""], blocked) +
+      '<div class="rf-actions">' + wrap("settings")(s) + "</div>";
+    return frame({ id: "settings", title: "Settings", sub: "Skin, notifications, blocked names and language.",
+      guide: "The four skins are the ones the page already carries: Record, Neon, Mint and Arcade. The notification switch only hides the unread badge; no line ever leaves the log.",
+      links: [{ route: "profile", label: "Profile" }, { route: "events", label: "Event log" }] }, body);
+  }
+
   var RENDER = {
+    citymap: citymapScreen,
+    profile: profileScreen,
+    hunting: huntingScreen,
+    bazaar: bazaarScreen,
+    museum: museumScreen,
+    contests: contestsScreen,
+    settings: settingsScreen,
     faction: factionScreen,
     oc: ocScreen,
     exchange: exchangeScreen,
@@ -463,6 +783,13 @@
   };
 
   var TITLES = {
+    citymap: ["City Map", "Every place in the rail, and every block on the map."],
+    profile: ["Profile", "A player's figures, awards, bazaar and three buttons."],
+    hunting: ["Hunting", "South Africa, three sessions, ten energy each."],
+    bazaar: ["Bazaar", "Your stall and every player stall in the city."],
+    museum: ["Museum", "Plushies, flowers and antiques for points."],
+    contests: ["Contests & Events", "What is running, when, and what it pays."],
+    settings: ["Settings", "Skin, notifications, blocked names and language."],
     faction: ["Faction", "Respect, upgrades, branches and the armory."],
     oc: ["Organized Crime", "The crew's job, its roles and its split."],
     exchange: ["Stock Exchange", "The tape, what you hold and what it pays."],
@@ -635,16 +962,26 @@
      can never disturb the slider: the client owns every node in its root. */
   function syncNav() {
     if (!doc || !doc.body) return;
-    var group = doc.getElementById("rift-shell-nav");
-    if (!group) {
-      group = doc.createElement("div");
-      group.className = "nav-group";
-      group.id = "rift-shell-nav";
-      var title = doc.createElement("span");
-      title.className = "nav-title";
-      title.textContent = "Modules";
-      group.appendChild(title);
-      SCREENS.forEach(function (sc) {
+    var rail = doc.getElementById("rift-shell-nav");
+    if (!rail) {
+      rail = doc.createElement("div");
+      rail.id = "rift-shell-nav";
+      doc.body.appendChild(rail);
+    }
+    GROUPS.forEach(function (g) {
+      var group = rail.querySelector('[data-group="' + g.id + '"]');
+      if (!group) {
+        group = doc.createElement("div");
+        group.className = "nav-group";
+        group.setAttribute("data-group", g.id);
+        var title = doc.createElement("span");
+        title.className = "nav-title";
+        title.textContent = g.label;
+        group.appendChild(title);
+        rail.appendChild(group);
+      }
+      SCREENS.filter(function (sc) { return (sc.group || "modules") === g.id; }).forEach(function (sc) {
+        if (group.querySelector('[data-rift-route="' + sc.id + '"]')) return;
         var b = doc.createElement("button");
         b.type = "button";
         b.className = "nav-item";
@@ -652,8 +989,7 @@
         b.innerHTML = icon(sc.icon) + "<span>" + esc(sc.label) + "</span>";
         group.appendChild(b);
       });
-      doc.body.appendChild(group);
-    }
+    });
     if (!doc.getElementById("rift-shell-tab")) {
       var tabBtn = doc.createElement("button");
       tabBtn.type = "button";
@@ -760,6 +1096,8 @@
     var s = state();
     if (!s) return;
     var n = tryCall(function () { return RC.events.unreadCount(s); }, 0);
+    /* The notification switch hides the badge and never hides a line. */
+    if (!tryCall(function () { return RC.settings.notifications(s); }, true)) n = 0;
     var items = doc.querySelectorAll(".sb-nav .nav-item");
     for (var i = 0; i < items.length; i++) {
       var label = String(items[i].textContent || "").trim().replace(/\s*\(\d+\)$/, "");
@@ -848,6 +1186,52 @@
       return;
     }
 
+    /* A pin on the city map opens the place it names: a screen this file draws,
+       or the rail's own page. */
+    var placeBtn = t.closest("[data-place]");
+    if (placeBtn) {
+      e.preventDefault();
+      var dest = tryCall(function () { return RC.city.openPlace(placeBtn.getAttribute("data-place")); }, null);
+      if (dest && dest.screen) show(dest.screen);
+      else if (dest && dest.page) openPageLabel(dest.page);
+      return;
+    }
+
+    var viewBtn = t.closest("[data-city-view]");
+    if (viewBtn) { e.preventDefault(); cityView = viewBtn.getAttribute("data-city-view"); paint(); return; }
+
+    var profBtn = t.closest("[data-profile]");
+    if (profBtn) {
+      e.preventDefault();
+      profileWho = profBtn.getAttribute("data-profile");
+      if (active !== "profile") show("profile");
+      else paint();
+      return;
+    }
+
+    var themeBtn = t.closest("[data-theme-set]");
+    if (themeBtn) {
+      e.preventDefault();
+      var save1 = state();
+      if (save1) { tryCall(function () { RC.settings.set(save1, "theme", themeBtn.getAttribute("data-theme-set")); RC.save.save(save1); }, null); }
+      lastResult = { text: "Skin saved." };
+      paint();
+      return;
+    }
+
+    var langBtn = t.closest("[data-set-lang]");
+    if (langBtn) {
+      e.preventDefault();
+      var save2 = state();
+      if (save2) { tryCall(function () { RC.settings.set(save2, "language", langBtn.getAttribute("data-set-lang")); RC.save.save(save2); }, null); }
+      lastResult = { text: "Language saved." };
+      paint();
+      return;
+    }
+
+    var pageBtn = t.closest("[data-open-page]");
+    if (pageBtn) { e.preventDefault(); openPageLabel(pageBtn.getAttribute("data-open-page")); return; }
+
     var shellBtn = t.closest("[data-shell]");
     if (shellBtn) {
       e.preventDefault();
@@ -884,6 +1268,19 @@
     }
   }
 
+  /* Open the rail's own page by its label, from a link or a pin. */
+  function openPageLabel(label) {
+    var btn = navItem(label);
+    if (active) hide();
+    if (btn) {
+      pageMemory = label;
+      if (btn.click) btn.click();
+      else btn.dispatchEvent(new (doc.defaultView || global).MouseEvent("click", { bubbles: true }));
+    }
+    setTimeout(function () { syncCards(true); }, 40);
+    return !!btn;
+  }
+
   /* Any move to another page shuts the panel, however the move was made: a
      click, a redraw of the client's rail, or a route the shell itself chose. */
   var lastPageLabel = null;
@@ -915,6 +1312,8 @@
     if (mounted || !doc) return null;
     mounted = true;
     doc.addEventListener("click", onClick, true);
+    var boot = state();
+    if (boot && boot.settings) tryCall(function () { RC.settings.apply(boot); }, null);
     doc.addEventListener("keydown", function (e) {
       if (!e || e.key !== "Escape" || !railOpen()) return;
       e.preventDefault();
@@ -999,6 +1398,52 @@
       ".rf-shell-stats .rf-shell-xp{display:flex;align-items:center;gap:6px;min-width:0;flex:1 1 100%;}",
       ".rf-shell-stats .meter-track{flex:1 1 40px;}",
       ".rf-toolbar{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:8px;}",
+      "#rift-shell-nav .nav-group{display:flex;flex-direction:column;gap:2px;}",
+      "#rift-shell-nav .nav-group + .nav-group{margin-top:6px;border-top:1px solid rgba(138,106,34,.25);padding-top:6px;}",
+      /* The one frame the seven city pages share. */
+      ".rf-frame{border:1px solid rgba(138,106,34,.3);background:rgba(26,23,20,.02);}",
+      ".rf-frame-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;",
+      "  padding:12px 14px;background:rgba(26,23,20,.06);border-bottom:1px solid rgba(138,106,34,.25);}",
+      ".rf-frame-title{font-family:'Barlow Condensed',sans-serif;font-size:20px;letter-spacing:.06em;",
+      "  text-transform:uppercase;margin:0;color:#1a1714;}",
+      ".rf-frame-sub{margin:2px 0 0;font-size:12px;color:#5c5343;}",
+      ".rf-frame-links{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;}",
+      ".rf-frame-link{background:none;border:0;border-bottom:1px solid rgba(138,106,34,.5);color:#8a6a22;",
+      "  font:inherit;font-size:11px;letter-spacing:.08em;text-transform:uppercase;padding:2px 0;cursor:pointer;}",
+      ".rf-frame-link:hover{color:#1a1714;}",
+      ".rf-frame-guide{display:flex;gap:8px;align-items:flex-start;padding:8px 14px;",
+      "  background:#f4efe2;border-bottom:1px solid rgba(26,23,20,.16);color:#4b4234;font-size:12.5px;}",
+      ".rf-frame-guide p{margin:0;}",
+      ".rf-frame-i{flex:0 0 auto;width:16px;height:16px;border-radius:50%;background:#1a1714;color:#f4efe2;",
+      "  font-size:11px;line-height:16px;text-align:center;font-style:normal;}",
+      ".rf-frame-body{padding:12px 14px;}",
+      ".rf-frame-tablewrap{overflow-x:auto;margin:0 0 10px;}",
+      ".rf-frame-table{width:100%;border-collapse:collapse;font-size:12.5px;}",
+      ".rf-frame-table thead th{background:#1a1714;color:#f1e9d8;text-align:left;padding:7px 9px;",
+      "  font-family:'Barlow Condensed',sans-serif;letter-spacing:.08em;text-transform:uppercase;",
+      "  font-size:11.5px;white-space:nowrap;}",
+      ".rf-frame-table tbody td{padding:6px 9px;border-bottom:1px solid rgba(26,23,20,.14);vertical-align:middle;}",
+      ".rf-frame-table tbody tr:nth-child(even){background:rgba(26,23,20,.05);}",
+      ".rf-frame-table .rf-frame-acts{text-align:right;white-space:nowrap;}",
+      ".rf-map{position:relative;height:360px;margin-bottom:12px;border:1px solid rgba(26,23,20,.2);",
+      "  background:radial-gradient(circle at 50% 45%,#efe7d4,#e2d8c0);overflow:hidden;}",
+      ".rf-pin{position:absolute;transform:translate(-50%,-50%);background:none;border:0;padding:0;",
+      "  cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:2px;font:inherit;}",
+      ".rf-pin-dot{width:10px;height:10px;border-radius:50%;background:#a3201c;box-shadow:0 0 0 3px rgba(163,32,28,.18);}",
+      ".rf-pin-name{font-size:10px;letter-spacing:.04em;color:#1a1714;background:rgba(244,239,226,.85);",
+      "  padding:0 3px;white-space:nowrap;}",
+      ".rf-pin:hover .rf-pin-dot{background:#8a6a22;}",
+      ".rf-views{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;}",
+      ".rf-view{border:1px solid rgba(138,106,34,.4);background:transparent;color:#4b4234;font:inherit;",
+      "  font-size:11.5px;letter-spacing:.05em;text-transform:uppercase;padding:5px 9px;cursor:pointer;}",
+      ".rf-view.is-on{background:#1a1714;color:#f1e9d8;border-color:#1a1714;}",
+      ".rf-profile-top{display:flex;gap:14px;align-items:flex-start;flex-wrap:wrap;}",
+      ".rf-profile-top>div{flex:1 1 320px;min-width:0;}",
+      ".rf-profile-picks{display:flex;flex-wrap:wrap;gap:6px;}",
+      ".rf-museum-lock{padding:8px 10px;border-left:3px solid #a3201c;background:rgba(163,32,28,.08);",
+      "  color:#5c1a18;font-size:12.5px;}",
+      "@media(max-width:900px){.rf-frame-head{flex-direction:column;}.rf-frame-links{justify-content:flex-start;}",
+      "  .rf-map{height:280px;}}",
       "#rift-shell-nav .nav-item svg{flex:0 0 auto;}",
       /* The jail's corridor photo stays a backdrop: the inmates' names and the
          action card sit on their own paper, above it and easy to read. */
