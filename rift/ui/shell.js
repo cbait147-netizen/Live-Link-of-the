@@ -1494,6 +1494,20 @@
     box.innerHTML = pageCardHtml(pageId, state());
   }
 
+  /* The rail's own list sits in one box inside the panel. The panel holds the
+     phone's whole height and the box scrolls, so a drag moves the list and the
+     panel never grows past the bottom bar. */
+  function railScroll(rail) {
+    var box = rail.querySelector("#rift-shell-scroll");
+    if (box) return box;
+    box = doc.createElement("div");
+    box.id = "rift-shell-scroll";
+    var kids = [].slice.call(rail.childNodes);
+    for (var i = 0; i < kids.length; i++) box.appendChild(kids[i]);
+    rail.appendChild(box);
+    return box;
+  }
+
   /* The rail's own group. It is drawn in the page's own layer, beside the
      client's tree, so a redraw of the side slider can never disturb it and it
      can never disturb the slider: the client owns every node in its root. */
@@ -1505,6 +1519,7 @@
       rail.id = "rift-shell-nav";
       doc.body.appendChild(rail);
     }
+    var scroll = railScroll(rail);
     GROUPS.forEach(function (g) {
       var group = rail.querySelector('[data-group="' + g.id + '"]');
       if (!group) {
@@ -1515,7 +1530,7 @@
         title.className = "nav-title";
         title.textContent = g.label;
         group.appendChild(title);
-        rail.appendChild(group);
+        scroll.appendChild(group);
       }
       SCREENS.filter(function (sc) { return (sc.group || "modules") === g.id; }).forEach(function (sc) {
         if (group.querySelector('[data-rift-route="' + sc.id + '"]')) return;
@@ -1539,7 +1554,7 @@
       shut.textContent = "\u00d7";
       head.appendChild(cap);
       head.appendChild(shut);
-      rail.insertBefore(head, rail.firstChild);
+      scroll.insertBefore(head, scroll.firstChild);
     }
     if (!doc.getElementById("rift-shell-tab")) {
       var tabBtn = doc.createElement("button");
@@ -1581,21 +1596,31 @@
     var r = railEl();
     return !!(r && r.classList && r.classList.contains("is-open"));
   }
-  /* The phone drawer fills the room between the header and the bottom bar.
-     Both heights are measured when it opens, so a taller header or a bar with
-     a safe-area inset never leaves a strip of the page showing. */
-  function fitRail(r) {
-    if (!r || !r.style || !doc) return;
-    var head = doc.querySelector(".topbar");
-    var hr = head && head.getBoundingClientRect ? head.getBoundingClientRect() : null;
-    if (hr && hr.bottom > 0) r.style.setProperty("--rf-drawer-top", Math.round(hr.bottom) + "px");
-    else r.style.removeProperty("--rf-drawer-top");
+  /* The phone drawer takes the whole screen height and stops at the top of the
+     bottom bar. The bar's height is measured when the drawer opens, so a bar
+     with a safe-area inset never leaves the last page under it. The number goes
+     on the root, because both phone lists read it: the rail below, and the
+     client's own More drawer, which is drawn by the bundle. */
+  function fitDrawer(target) {
+    if (!doc) return;
     var bar = doc.querySelector(".mobile-nav");
     var br = bar && bar.getBoundingClientRect ? bar.getBoundingClientRect() : null;
     var vh = global.innerHeight || 0;
-    if (br && br.top > 0 && vh > 0) r.style.setProperty("--rf-drawer-bottom", Math.max(0, Math.round(vh - br.top)) + "px");
-    else r.style.removeProperty("--rf-drawer-bottom");
+    var bottom = br && br.top > 0 && vh > 0 ? Math.max(0, Math.round(vh - br.top)) + "px" : "";
+    [doc.documentElement, target].forEach(function (el) {
+      if (!el || !el.style) return;
+      el.style.removeProperty("--rf-drawer-top");
+      if (bottom) el.style.setProperty("--rf-drawer-bottom", bottom);
+      else el.style.removeProperty("--rf-drawer-bottom");
+    });
   }
+  /* The list inside a drawer starts at its first page every time it opens. */
+  function resetScroll(el) {
+    if (!el || !el.querySelector) return;
+    var sc = el.querySelector("#rift-shell-scroll") || el.querySelector(".sb-nav") || el;
+    if (sc && sc.scrollTop) sc.scrollTop = 0;
+  }
+  function fitRail(r) { fitDrawer(r); }
 
   /* The page behind the open drawer does not scroll: the drawer is the only
      thing that moves under a finger. The body's own overflow is put back when
@@ -1612,6 +1637,33 @@
     }
   }
 
+  /* The client draws a second phone list of its own: the More drawer, which
+     holds every page from Life down. It is not the same component as the rail
+     above, so it cannot share its code; it shares the rules and the measured
+     room instead, and this watch keeps the page behind it still while it is up
+     and puts the page back when the drawer shuts. */
+  var clientDrawer = null;
+  function clientEl() { return doc ? doc.querySelector(".app > .sidebar") || doc.querySelector(".sidebar") : null; }
+  function clientOpen() {
+    var side = clientEl();
+    return !!(side && side.classList && side.classList.contains("open"));
+  }
+  function syncClientDrawer() {
+    if (!doc) return;
+    var side = clientEl();
+    var open = clientOpen();
+    var narrow = doc.documentElement ? (doc.documentElement.clientWidth || 0) <= 980 : false;
+    if (open === clientDrawer) return;
+    clientDrawer = open;
+    if (open && narrow) {
+      fitDrawer(side);
+      resetScroll(side);
+    }
+    if (doc.body && doc.body.classList) {
+      doc.body.classList[open && narrow ? "add" : "remove"]("rf-client-rail-open");
+    }
+  }
+
   function setRail(open) {
     var r = railEl();
     if (!r) return false;
@@ -1623,7 +1675,7 @@
     var narrow = doc.documentElement ? (doc.documentElement.clientWidth || 0) <= 900 : false;
     if (open && narrow) {
       fitRail(r);
-      if (r.scrollTop) r.scrollTop = 0;
+      resetScroll(r);
     }
     lockPage(open && narrow);
     return open;
@@ -1976,6 +2028,17 @@
       closeRail();
     }, true);
     sync();
+    syncClientDrawer();
+    /* The client's More drawer opens on its own state, not on a class this
+       file writes, so its class is what the watch follows. */
+    if (global.MutationObserver && doc.body) {
+      new global.MutationObserver(syncClientDrawer).observe(doc.body, {
+        attributes: true, attributeFilter: ["class"], subtree: true
+      });
+    }
+    if (global.addEventListener) global.addEventListener("resize", function () {
+      if (clientOpen()) fitDrawer(clientEl());
+    });
     if (global.MutationObserver && doc.body) {
       var queued = false;
       new global.MutationObserver(function () {
@@ -2046,16 +2109,20 @@
       "#rift-shell-nav .nav-item.active{background:rgba(138,106,34,.22);color:#ffd79a;}",
       "@media(max-width:900px){#rift-shell-tab{top:auto;bottom:132px;transform:none;writing-mode:horizontal-tb;",
       "  border:1px solid rgba(138,106,34,.45);border-right:0;}",
-      /* The phone drawer takes the whole room between the header and the bottom
-         bar, over an opaque ground, and scrolls its own list: a drag inside it
-         never moves the page behind and never shuts it. */
-      "  #rift-shell-nav{top:var(--rf-drawer-top,56px);right:0;left:0;bottom:var(--rf-drawer-bottom,66px);",
-      "  transform:translateY(110%);width:auto;max-height:none;background:#0b0d12;",
-      "  border-left:0;border-top:1px solid rgba(138,106,34,.28);",
-      "  overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;touch-action:pan-y;",
-      "  padding:6px 8px calc(18px + env(safe-area-inset-bottom));}",
+      /* The phone drawer takes the whole screen height and stops at the top of
+         the bottom bar. No vh and no dvh are used: the bar's own height sets
+         the bottom edge, so no page ever falls behind the bar. The list inside
+         the panel is the only thing that scrolls, and it never moves the page
+         behind it. */
+      "  #rift-shell-nav{top:0;right:0;left:0;bottom:var(--rf-drawer-bottom,66px);height:auto;",
+      "  transform:translateY(110%);width:auto;max-height:none;background:#0b0d12;z-index:46;",
+      "  display:flex;flex-direction:column;border-left:0;border-top:1px solid rgba(138,106,34,.28);",
+      "  overflow:hidden;scroll-behavior:auto;",
+      "  padding:6px 8px 12px;}",
       "  #rift-shell-nav.is-open{transform:translateY(0);visibility:visible;}",
-      "  body.rf-rail-open #rift-shell-tab{display:none;}",
+      "  #rift-shell-scroll{flex:1 1 auto;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;",
+      "  overscroll-behavior:contain;touch-action:pan-y;scroll-behavior:auto;scroll-snap-type:none;}",
+      "  body.rf-rail-open #rift-shell-tab,body.rf-client-rail-open #rift-shell-tab{display:none;}",
       "  #rift-shell-nav .nav-item{min-height:44px;padding:10px 9px;}",
       "  #rift-shell-head{display:flex;align-items:center;justify-content:space-between;gap:8px;",
       "    padding:2px 2px 8px;margin-bottom:4px;border-bottom:1px solid rgba(138,106,34,.28);}",
@@ -2063,6 +2130,27 @@
       "  #rift-shell-close{display:inline-flex;align-items:center;justify-content:center;min-width:44px;",
       "    min-height:44px;padding:0 10px;background:none;border:1px solid rgba(138,106,34,.45);",
       "    color:#ffd79a;font:inherit;font-size:20px;line-height:1;cursor:pointer;}}",
+      /* The client's More drawer is a second phone list, drawn by the bundle:
+         the pages under LIFE and the rest. It wears the same room between the
+         bars, the same opaque ground and the same own scroll as the rail
+         above, from one set of rules, so the two lists never drift apart. */
+      "@media(max-width:980px){",
+      /* A fixed box is placed from the nearest ancestor that has a transform, a
+         filter or a will-change. The phone drawers must be placed from the
+         screen, so no ancestor keeps any of them. */
+      "  body .app,body #root{transform:none !important;filter:none !important;",
+      "    -webkit-backdrop-filter:none !important;backdrop-filter:none !important;",
+      "    will-change:auto !important;perspective:none !important;contain:none !important;}",
+      "  body .app>.sidebar{top:0;left:0;right:0;bottom:var(--rf-drawer-bottom,66px);",
+      "  height:auto;width:auto;flex:0 0 auto;max-width:none;overflow:hidden;scroll-behavior:auto;",
+      "  background:#0b0d12;border-right:0;border-top:1px solid rgba(138,106,34,.28);",
+      "  padding:6px 8px 12px;z-index:46;touch-action:pan-y;}",
+      "  .app>.sidebar .sb-nav{flex:1 1 auto;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;",
+      "  overscroll-behavior:contain;touch-action:pan-y;scroll-behavior:auto;scroll-snap-type:none;}",
+      "  .app>.sidebar .nav-item{min-height:44px;padding:10px 9px;}",
+      "  .scrim{top:0;bottom:0;background:#0b0d12;",
+      "  -webkit-backdrop-filter:none;backdrop-filter:none;z-index:44;touch-action:none;}",
+      "  body.rf-client-rail-open{overflow:hidden;}}",
       ".rf-shell-h{font-family:'Barlow Condensed',sans-serif;font-size:15px;letter-spacing:.08em;",
       "  text-transform:uppercase;margin:16px 0 8px;color:var(--ochre-text,#c8a24a);}",
       ".rf-actions{display:flex;flex-wrap:wrap;gap:8px 10px;max-width:100%;}",

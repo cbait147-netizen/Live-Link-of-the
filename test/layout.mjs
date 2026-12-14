@@ -167,24 +167,33 @@ try {
         const n = document.getElementById("rift-shell-nav");
         if (!n) return null;
         const r = n.getBoundingClientRect(), cs = getComputedStyle(n);
-        const head = document.querySelector(".topbar"), bar = document.querySelector(".mobile-nav");
+        const sc = n.querySelector("#rift-shell-scroll");
+        const scs = sc ? getComputedStyle(sc) : null;
+        const bar = document.querySelector(".mobile-nav");
         const items = [...n.querySelectorAll(".nav-item")];
         return {
           open: n.classList.contains("is-open"), top: Math.round(r.top), bottom: Math.round(r.bottom),
-          vh: innerHeight, header: head ? Math.round(head.getBoundingClientRect().bottom) : 0,
-          barh: bar ? Math.round(innerHeight - bar.getBoundingClientRect().top) : 0,
-          bg: cs.backgroundColor, oy: cs.overflowY, touch: cs.touchAction, over: cs.overscrollBehaviorY,
+          vh: innerHeight, barh: bar ? Math.round(innerHeight - bar.getBoundingClientRect().top) : 0,
+          z: cs.zIndex, barZ: bar ? getComputedStyle(bar).zIndex : "", navOverflow: cs.overflowY,
+          height: cs.height, transform: cs.transform,
+          bg: cs.backgroundColor, oy: scs ? scs.overflowY : "", touch: scs ? scs.touchAction : "",
+          over: scs ? scs.overscrollBehaviorY : "", scrolled: sc ? sc.scrollTop : -1,
           lock: getComputedStyle(document.body).overflow,
           minH: items.length ? Math.round(Math.min(...items.map((b) => b.getBoundingClientRect().height))) : 0,
           count: items.length
         };
       });
-      ok("drawer fills the phone: " + tag, !!box && box.open && box.top >= box.header - 1 &&
-        Math.abs(box.bottom - (box.vh - box.barh)) <= 1,
-        box ? "top=" + box.top + " header=" + box.header + " bottom=" + box.bottom + " bar=" + box.barh : "no drawer");
+      ok("drawer starts at the top of the screen: " + tag, !!box && box.open && box.top === 0,
+        box ? "top=" + box.top : "no drawer");
+      ok("drawer stops at the top of the bottom bar: " + tag, !!box && Math.abs(box.bottom - (box.vh - box.barh)) <= 1,
+        box ? "bottom=" + box.bottom + " bar=" + box.barh + " vh=" + box.vh : "no drawer");
+      ok("drawer is painted over the bottom bar: " + tag, !!box && Number(box.z) > Number(box.barZ),
+        box ? box.z + " vs " + box.barZ : "");
+      ok("drawer list opens at its first page: " + tag, !!box && box.scrolled === 0, box && "scrollTop=" + box.scrolled);
       ok("drawer ground is opaque: " + tag, !!box && !/rgba|transparent/.test(box.bg), box && box.bg);
-      ok("drawer scrolls its own list: " + tag, !!box && box.oy === "auto" && box.touch === "pan-y" && box.over === "contain",
-        box ? box.oy + "/" + box.touch + "/" + box.over : "");
+      ok("only the list inside the drawer scrolls: " + tag, !!box && box.navOverflow === "hidden" &&
+        box.oy === "auto" && box.touch === "pan-y" && box.over === "contain",
+        box ? box.navOverflow + "/" + box.oy + "/" + box.touch + "/" + box.over : "");
       ok("page behind is locked: " + tag, !!box && box.lock === "hidden", box && box.lock);
       ok("every drawer item is 44px or taller: " + tag, !!box && box.count === 22 && box.minH >= 44,
         box ? box.minH + "px, " + box.count + " items" : "");
@@ -193,9 +202,8 @@ try {
          programmatic scrollTop. */
       const cdp = await ctx.newCDPSession(p);
       const geo = await p.evaluate(() => {
-        const n = document.getElementById("rift-shell-nav");
-        const r = n.getBoundingClientRect();
-        return { x: Math.round(r.left + r.width / 2), from: Math.round(r.bottom - 40), to: Math.round(r.top + 40), top: n.scrollTop };
+        const r = document.getElementById("rift-shell-scroll").getBoundingClientRect();
+        return { x: Math.round(r.left + r.width / 2), from: Math.round(r.bottom - 40), to: Math.round(r.top + 40) };
       });
       const touch = async (type, y) => cdp.send("Input.dispatchTouchEvent", {
         type, touchPoints: type === "touchEnd" ? [] : [{ x: geo.x, y }]
@@ -212,34 +220,41 @@ try {
       await drag(geo.from, geo.to, 12);
       let after = await p.evaluate(() => {
         const n = document.getElementById("rift-shell-nav");
-        return { scrolled: n.scrollTop, open: n.classList.contains("is-open"), lock: getComputedStyle(document.body).overflow };
+        const sc = document.getElementById("rift-shell-scroll");
+        return { scrolled: sc.scrollTop, page: n.scrollTop, win: window.scrollY,
+          open: n.classList.contains("is-open"), lock: getComputedStyle(document.body).overflow };
       });
-      ok("a finger drag scrolls the drawer: " + tag, after.scrolled > 0, "scrollTop=" + after.scrolled);
+      ok("a finger drag scrolls the drawer list: " + tag, after.scrolled > 0, "scrollTop=" + after.scrolled);
       ok("the drag leaves the drawer open: " + tag, after.open && after.lock === "hidden");
+      ok("the drag leaves the page still: " + tag, after.page === 0 && after.win === 0, JSON.stringify(after));
 
       /* Keep dragging until the last Community item is on screen. */
       for (let i = 0; i < 8 && !(await p.evaluate(() => {
-        const n = document.getElementById("rift-shell-nav");
-        return n.scrollTop + n.clientHeight >= n.scrollHeight - 2;
+        const sc = document.getElementById("rift-shell-scroll");
+        return sc.scrollTop + sc.clientHeight >= sc.scrollHeight - 2;
       })); i++) {
         await drag(geo.from, geo.to, 10);
       }
       const last = await p.evaluate(() => {
         const n = document.getElementById("rift-shell-nav");
+        const sc = document.getElementById("rift-shell-scroll");
         const group = n.querySelector('.nav-group[data-group="community"]');
         const items = group ? [...group.querySelectorAll(".nav-item")] : [];
         const el = items[items.length - 1];
         if (!el) return { missing: true };
-        const r = el.getBoundingClientRect(), d = n.getBoundingClientRect();
+        const r = el.getBoundingClientRect(), d = sc.getBoundingClientRect();
+        const bar = document.querySelector(".mobile-nav");
+        const barTop = bar ? bar.getBoundingClientRect().top : innerHeight;
         const hit = document.elementFromPoint(Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2));
         return {
           label: el.textContent.trim(), h: Math.round(r.height),
           inside: r.top >= d.top - 1 && r.bottom <= d.bottom + 1,
+          aboveBar: r.bottom <= barTop + 1,
           clear: !!hit && (hit === el || el.contains(hit)),
           route: el.getAttribute("data-rift-route")
         };
       });
-      ok("last Community item is on screen: " + tag, !last.missing && last.inside && last.clear, JSON.stringify(last));
+      ok("last Community item is on screen: " + tag, !last.missing && last.inside && last.aboveBar && last.clear, JSON.stringify(last));
       ok("last Community item is tappable at 44px: " + tag, !last.missing && last.h >= 44, last && last.h + "px");
 
       const box2 = await p.evaluate(() => {
@@ -257,6 +272,156 @@ try {
       }));
       ok("the last Community item opens its page: " + tag,
         opened.page === last.route && opened.shut && opened.lock !== "hidden", JSON.stringify(opened));
+    } finally {
+      await ctx.close();
+    }
+  }
+  /* The client's own More drawer: a second phone list, drawn by the bundle,
+     holding the pages from LIFE down. It gets the same room, ground and scroll
+     as the rail, a finger drag scrolls it and never shuts it, and the last
+     page after LIFE can be reached and opened. */
+  for (const width of [390, 360]) {
+    const height = width === 390 ? 844 : 780;
+    const tag = "more@" + width;
+    const ctx = await browser.newContext({ viewport: { width, height }, hasTouch: true, isMobile: true });
+    const p = await ctx.newPage();
+    try {
+      await p.goto(base, { waitUntil: "networkidle" });
+      await p.waitForTimeout(1200);
+      if (await p.locator("#street-name").count()) {
+        await p.locator("#street-name").fill("Vex Marlow");
+        await p.locator("form.start-form").dispatchEvent("submit");
+        await p.waitForTimeout(900);
+      }
+      await p.locator('.mnav-item', { hasText: "More" }).tap();
+      await p.waitForTimeout(400);
+
+      const box = await p.evaluate(() => {
+        const s = document.querySelector(".app > .sidebar");
+        if (!s) return null;
+        const r = s.getBoundingClientRect(), cs = getComputedStyle(s);
+        const nav = s.querySelector(".sb-nav");
+        const ns = nav ? getComputedStyle(nav) : null;
+        const bar = document.querySelector(".mobile-nav");
+        const items = [...s.querySelectorAll(".nav-item")];
+        const scr = document.querySelector(".scrim");
+        let host = s.parentElement, bad = [];
+        while (host && host !== document.documentElement) {
+          const hs = getComputedStyle(host);
+          if (hs.transform !== "none" || hs.filter !== "none" || hs.backdropFilter !== "none" ||
+            hs.willChange !== "auto" || hs.perspective !== "none") bad.push(host.tagName);
+          host = host.parentElement;
+        }
+        return {
+          open: s.classList.contains("open"), top: Math.round(r.top), bottom: Math.round(r.bottom),
+          vh: innerHeight, barh: bar ? Math.round(innerHeight - bar.getBoundingClientRect().top) : 0,
+          z: cs.zIndex, barZ: bar ? getComputedStyle(bar).zIndex : "", own: cs.overflowY,
+          bg: cs.backgroundColor, oy: ns ? ns.overflowY : "", touch: ns ? ns.touchAction : "",
+          over: ns ? ns.overscrollBehaviorY : "", scrolled: nav ? nav.scrollTop : -1,
+          bad: bad, lock: getComputedStyle(document.body).overflow,
+          scrimBg: scr ? getComputedStyle(scr).backgroundColor : "",
+          minH: items.length ? Math.round(Math.min(...items.map((b) => b.getBoundingClientRect().height))) : 0,
+          count: items.length, labels: items.map((b) => b.textContent.trim())
+        };
+      });
+      ok("More drawer starts at the top of the screen: " + tag, !!box && box.open && box.top === 0,
+        box ? "top=" + box.top : "no drawer");
+      ok("More drawer stops at the top of the bottom bar: " + tag, !!box && Math.abs(box.bottom - (box.vh - box.barh)) <= 1,
+        box ? "bottom=" + box.bottom + " bar=" + box.barh + " vh=" + box.vh : "no drawer");
+      ok("More drawer is painted over the bottom bar: " + tag, !!box && Number(box.z) > Number(box.barZ),
+        box ? box.z + " vs " + box.barZ : "");
+      ok("no ancestor moves the More drawer: " + tag, !!box && box.bad.length === 0, box ? box.bad.join(",") : "");
+      ok("More list opens at its first page: " + tag, !!box && box.scrolled === 0, box && "scrollTop=" + box.scrolled);
+      ok("More drawer ground is opaque: " + tag, !!box && !/rgba|transparent/.test(box.bg) &&
+        !/rgba|transparent/.test(box.scrimBg), box ? box.bg + " / " + box.scrimBg : "");
+      ok("only the More list scrolls: " + tag, !!box && box.own === "hidden" && box.oy === "auto" &&
+        box.touch === "pan-y" && box.over === "contain",
+        box ? box.own + "/" + box.oy + "/" + box.touch + "/" + box.over : "");
+      ok("page behind the More drawer is locked: " + tag, !!box && box.lock === "hidden", box && box.lock);
+      ok("every More item is 44px or taller: " + tag, !!box && box.count >= 18 && box.minH >= 44,
+        box ? box.minH + "px, " + box.count + " items" : "");
+      ok("the pages after LIFE are in the More list: " + tag, !!box &&
+        ["Life", "Jail", "Hospital", "Hall of Fame"].every((x) => box.labels.includes(x)),
+        box ? box.labels.join("|") : "");
+
+      /* A finger drag inside the list, sent as touch events. */
+      const cdp = await ctx.newCDPSession(p);
+      const geo = await p.evaluate(() => {
+        const r = document.querySelector(".app > .sidebar .sb-nav").getBoundingClientRect();
+        return { x: Math.round(r.left + r.width / 2), from: Math.round(r.bottom - 40), to: Math.round(r.top + 40) };
+      });
+      const touch = async (type, y) => cdp.send("Input.dispatchTouchEvent", {
+        type, touchPoints: type === "touchEnd" ? [] : [{ x: geo.x, y }]
+      });
+      const drag = async (from, to, steps) => {
+        await touch("touchStart", from);
+        for (let i = 1; i <= steps; i++) {
+          await touch("touchMove", Math.round(from + (to - from) * (i / steps)));
+          await p.waitForTimeout(25);
+        }
+        await touch("touchEnd");
+        await p.waitForTimeout(450);
+      };
+      await drag(geo.from, geo.to, 12);
+      const after = await p.evaluate(() => {
+        const s = document.querySelector(".app > .sidebar");
+        const nav = s.querySelector(".sb-nav");
+        return { scrolled: nav.scrollTop, page: s.scrollTop, win: window.scrollY,
+          open: s.classList.contains("open"), lock: getComputedStyle(document.body).overflow };
+      });
+      ok("a finger drag scrolls the More list: " + tag, after.scrolled > 0, "scrollTop=" + after.scrolled);
+      ok("the drag leaves the More drawer open: " + tag, after.open && after.lock === "hidden", JSON.stringify(after));
+      ok("the drag leaves the page still: " + tag, after.page === 0 && after.win === 0, JSON.stringify(after));
+
+      for (let i = 0; i < 8 && !(await p.evaluate(() => {
+        const nav = document.querySelector(".app > .sidebar .sb-nav");
+        return nav.scrollTop + nav.clientHeight >= nav.scrollHeight - 2;
+      })); i++) {
+        await drag(geo.from, geo.to, 10);
+      }
+      const last = await p.evaluate(() => {
+        const s = document.querySelector(".app > .sidebar");
+        const nav = s.querySelector(".sb-nav");
+        const groups = [...nav.querySelectorAll(".nav-group")];
+        const items = groups.length ? [...groups[groups.length - 1].querySelectorAll(".nav-item")] : [];
+        const el = items[items.length - 1];
+        if (!el) return { missing: true };
+        const r = el.getBoundingClientRect(), d = nav.getBoundingClientRect();
+        const bar = document.querySelector(".mobile-nav");
+        const barTop = bar ? bar.getBoundingClientRect().top : innerHeight;
+        const hit = document.elementFromPoint(Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2));
+        return {
+          label: el.textContent.trim(), h: Math.round(r.height),
+          inside: r.top >= d.top - 1 && r.bottom <= d.bottom + 1,
+          aboveBar: r.bottom <= barTop + 1,
+          clear: !!hit && (hit === el || el.contains(hit))
+        };
+      });
+      ok("last More page is on screen: " + tag, !last.missing && last.inside && last.aboveBar && last.clear, JSON.stringify(last));
+      ok("last More page is tappable at 44px: " + tag, !last.missing && last.h >= 44, last && last.h + "px");
+
+      const at = await p.evaluate(() => {
+        const s = document.querySelector(".app > .sidebar");
+        const groups = [...s.querySelectorAll(".sb-nav .nav-group")];
+        const items = [...groups[groups.length - 1].querySelectorAll(".nav-item")];
+        const r = items[items.length - 1].getBoundingClientRect();
+        return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };
+      });
+      await p.touchscreen.tap(at.x, at.y);
+      await p.waitForTimeout(700);
+      const opened = await p.evaluate(() => {
+        const s = document.querySelector(".app > .sidebar");
+        const on = document.querySelector(".sb-nav .nav-item.active");
+        return {
+          shut: !s.classList.contains("open"),
+          lock: getComputedStyle(document.body).overflow,
+          active: on ? on.textContent.trim() : null,
+          title: document.querySelector(".topbar-title h2") ? document.querySelector(".topbar-title h2").textContent : ""
+        };
+      });
+      ok("the last More page opens and the drawer shuts: " + tag,
+        opened.shut && opened.lock !== "hidden" && /Hall of Fame/.test(opened.active + " " + opened.title),
+        JSON.stringify(opened));
     } finally {
       await ctx.close();
     }
