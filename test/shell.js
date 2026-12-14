@@ -32,7 +32,12 @@ const ok = (label, cond, extra) => out.push((cond ? "PASS " : "FAIL ") + label +
   await wait(400);
 
   const doc = w.document;
-  const input = doc.querySelector("#street-name");
+  /* The bundle paints the start screen on its own clock, and the full suite
+     can reach this file before that paint. Wait for the box instead of
+     assuming one fixed delay. */
+  let input = doc.querySelector("#street-name");
+  for (let i = 0; i < 40 && !input; i++) { await wait(100); input = doc.querySelector("#street-name"); }
+  if (!input) { console.log("FAIL the start screen did not paint"); process.exit(1); }
   const setter = Object.getOwnPropertyDescriptor(w.HTMLInputElement.prototype, "value").set;
   setter.call(input, "Vex Marlow");
   input.dispatchEvent(new w.Event("input", { bubbles: true }));
@@ -167,6 +172,16 @@ const ok = (label, cond, extra) => out.push((cond ? "PASS " : "FAIL ") + label +
   ok("hiding .content does not touch the frame",
     /body\.rf-shell-mode \.content\{display:none !important;\}/.test(shellStyle()) &&
     /body\.rf-shell-mode #rift-shell-page\{display:block;\}/.test(shellStyle()));
+  /* The side rail stays on a city page, and the action card sits in the page's
+     own column under its content instead of floating in a corner. */
+  ok("the side rail stays on a city page",
+    /body\.rf-shell-mode \.sidebar[^{]*\{[^}]*position:fixed/.test(shellStyle()) &&
+    !/body\.rf-shell-mode \.sidebar\{display:none/.test(shellStyle()), "rail rule");
+  ok("the page column keeps its width beside the rail",
+    /body\.rf-shell-mode \.main[^{]*\{[^}]*margin-left:var\(--sidebar-w/.test(shellStyle()), "column rule");
+  ok("the action card sits in the page column, not fixed",
+    /#rift-shell-page\[data-rf-mode="card"\]\{padding:0 0 40px;\}/.test(shellStyle()) &&
+    !/data-rf-mode="card"\]\{position:fixed/.test(shellStyle()), "card rule");
 
   // 2. every registered verb has a button on the page that owns it
   const navItem = (label) => Array.from(doc.querySelectorAll(".sb-nav .nav-item"))
@@ -359,9 +374,11 @@ const ok = (label, cond, extra) => out.push((cond ? "PASS " : "FAIL ") + label +
 
   // 7. the seven city pages: one frame, and every figure read from its module
   const CITY = ["citymap", "profile", "hunting", "bazaar", "museum", "contests", "settings",
-    "newspaper", "bounty", "auction", "pointsmarket", "messages"];
+    "newspaper", "bounty", "auction", "pointsmarket", "messages", "forum", "friends", "invites"];
   ok("the rail carries the city group", doc.querySelectorAll('#rift-shell-nav .nav-group[data-group="city"] .nav-item').length === 12,
     String(doc.querySelectorAll('#rift-shell-nav .nav-group[data-group="city"] .nav-item').length));
+  ok("the rail carries the community group", doc.querySelectorAll('#rift-shell-nav .nav-group[data-group="community"] .nav-item').length === 3,
+    String(doc.querySelectorAll('#rift-shell-nav .nav-group[data-group="community"] .nav-item').length));
   for (const id of CITY) {
     const before = errors.length;
     shell.hide();
@@ -542,6 +559,89 @@ const ok = (label, cond, extra) => out.push((cond ? "PASS " : "FAIL ") + label +
   st5.eventSeq = (st5.eventSeq || 0) + 1;
   const sceneTwo = RC.newspaper.cartoon(st5).scene;
   ok("a new line draws a new cartoon panel", sceneOne !== sceneTwo, sceneOne + " -> " + sceneTwo);
+
+  /* The three community pages read their own modules, and the replay of an
+     action changes the module's own state. */
+  st5.rivals = [
+    { id: "c1", name: "Dock Hand", level: 5, status: "ok" },
+    { id: "c2", name: "Rival Two", level: 6, status: "hospital" },
+    { id: "c3", name: "Third Name", level: 12, status: "jail" },
+    { id: "c4", name: "Fourth Name", level: 14, status: "ok" },
+    { id: "c5", name: "Fifth Name", level: 11, status: "ok" },
+    { id: "c6", name: "Sixth Name", level: 4, status: "ok" }
+  ];
+  st5.forum = undefined;
+  st5.friendsBook = undefined;
+  st5.invites = undefined;
+  shell.refresh();
+  await wait(20);
+  const throws = (fn) => { try { fn(); return false; } catch (e) { return true; } };
+
+  t = await cityText("forum");
+  const secs = RC.forum.sections(st5);
+  ok("the forum prints every section", secs.length === 5 && secs.every((x) => t.indexOf(x.name) > -1),
+    secs.map((x) => x.name).join(","));
+  ok("a forum section row prints its thread count", secs.some((x) => x.threads > 0) && t.indexOf(String(secs[0].threads)) > -1,
+    String(secs[0].threads));
+  ok("the forum is filled from the rivals on the save", RC.forum.threads(st5).length > 5 &&
+    RC.forum.threads(st5).every((x) => x.replies.length > 0), String(RC.forum.threads(st5).length));
+  doc.querySelector('#rift-shell-slot [data-forum-section="general"]').dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
+  await wait(30);
+  t = doc.getElementById("rift-shell-slot").textContent.replace(/\s+/g, " ");
+  const genThread = RC.forum.threadsOf(st5, "general")[0];
+  ok("a section opens its own threads", t.indexOf(genThread.title) > -1, t.slice(0, 80));
+  doc.querySelector('#rift-shell-slot [data-forum-thread="' + genThread.id + '"]').dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
+  await wait(30);
+  t = doc.getElementById("rift-shell-slot").textContent.replace(/\s+/g, " ");
+  ok("a thread opens with its replies", t.indexOf(RC.forum.replies(genThread)[0].text.slice(0, 12)) > -1, t.slice(0, 90));
+  ok("a thread prints its karma from the module", t.indexOf(String(genThread.karma)) > -1, String(genThread.karma));
+  const repliesBefore = RC.forum.replies(genThread).length;
+  RC.forum.reply(st5, genThread.id, "A test reply from the shell.");
+  ok("a reply lands on the thread", RC.forum.replies(RC.forum.thread(st5, genThread.id)).length === repliesBefore + 1);
+  const karmaBefore = RC.forum.thread(st5, genThread.id).karma;
+  RC.forum.vote(st5, genThread.id, "up");
+  ok("a vote moves the thread's karma", RC.forum.thread(st5, genThread.id).karma === karmaBefore + RC.forum.KARMA_STEP);
+  shell.refresh();
+  await wait(20);
+  t = doc.getElementById("rift-shell-slot").textContent.replace(/\s+/g, " ");
+  ok("the thread prints the new reply", t.indexOf("A test reply from the shell.") > -1, t.slice(0, 90));
+  doc.querySelector("#rift-shell-slot [data-forum-back]").dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
+  await wait(20);
+  t = doc.getElementById("rift-shell-slot").textContent.replace(/\s+/g, " ");
+  ok("Sections returns to the forum's section table", secs.every((x) => t.indexOf(x.name) > -1));
+
+  t = await cityText("friends");
+  const FL = RC.friends.lists(st5);
+  ok("the friends page prints both lists", FL.friends.length > 0 && FL.enemies.length > 0 &&
+    FL.friends.every((r) => t.indexOf(r.name) > -1) && FL.enemies.every((r) => t.indexOf(r.name) > -1),
+    FL.friends.length + "/" + FL.enemies.length);
+  ok("a friend row prints the level and the state", t.indexOf(String(FL.friends[0].level)) > -1 && t.indexOf(FL.friends[0].status) > -1,
+    FL.friends[0].status);
+  ok("the states come from the rival rows: free, hospital and jail",
+    ["Free", "Hospital", "Jail"].every((x) => t.indexOf(x) > -1), t.slice(0, 90));
+  const cand = RC.friends.candidates(st5, "friends")[0];
+  RC.friends.add(st5, "friends", cand);
+  ok("adding a name puts it on the list", RC.friends.rows(st5, "friends").some((r) => r.name === cand), cand);
+  RC.friends.remove(st5, "friends", cand);
+  ok("removing a name takes it off the list", !RC.friends.rows(st5, "friends").some((r) => r.name === cand));
+  ok("a name cannot sit on both lists", throws(() => RC.friends.add(st5, "enemies", FL.friends[0].name)));
+  var nameSelect = doc.querySelector('#rift-shell-slot select[data-k="name"]');
+  ok("the add box is a list of the city's own names", !!nameSelect && nameSelect.options.length > 0,
+    nameSelect ? nameSelect.options.length + " names" : "no select");
+
+  t = await cityText("invites");
+  ok("the invite page prints the module's own link", t.indexOf(RC.invites.link(st5)) > -1, RC.invites.link(st5));
+  ok("the invite page prints the sign-up count", new RegExp("Signed up with your link\\s*" + RC.invites.joined(st5)).test(t),
+    String(RC.invites.joined(st5)));
+  const ready = RC.invites.claimable(st5);
+  ok("an invited player at the reward level is ready to claim", ready.length > 0, String(ready.length));
+  const pointsBefore = st5.player.points;
+  RC.invites.claim(st5, ready[0].name);
+  ok("a claim pays the module's reward once", st5.player.points === pointsBefore + RC.invites.REWARD_POINTS,
+    st5.player.points + " from " + pointsBefore);
+  ok("a reward is never paid twice", throws(() => RC.invites.claim(st5, ready[0].name)));
+  ok("a player under the reward level pays nothing",
+    RC.invites.rows(st5).filter((r) => r.level < RC.invites.LEVEL).every((r) => throws(() => RC.invites.claim(st5, r.name))));
 
   shell.hide();
 

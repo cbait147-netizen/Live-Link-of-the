@@ -17,7 +17,7 @@ import path from "node:path";
 
 const root = path.resolve(import.meta.dirname, "..");
 const base = process.argv[2] || process.env.RC_BASE || "http://127.0.0.1:3000/";
-const widths = [390, 1280];
+const widths = [390, 1280, 360];
 
 let chromium;
 try {
@@ -52,10 +52,10 @@ try {
   }
 
   const screens = await page.evaluate(() => (window.RC && RC.shell ? RC.shell.SCREENS : []));
-  ok("the page carries the 19 rail screens", screens.length === 19, String(screens.length));
+  ok("the page carries the 22 rail screens", screens.length === 22, String(screens.length));
 
   for (const width of widths) {
-    await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+    await page.setViewportSize({ width, height: width === 390 ? 844 : width === 360 ? 780 : 900 });
     await page.waitForTimeout(200);
     for (const sc of screens) {
       const tag = sc.id + "@" + width;

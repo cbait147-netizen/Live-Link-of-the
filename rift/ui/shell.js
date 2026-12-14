@@ -9,7 +9,8 @@
  *        refresh, unread, mount.
  * Needs: RC.util, RC.items, RC.jail, RC.faction, RC.exchange, RC.racing,
  *        RC.companies, RC.travel, RC.events, RC.missions, RC.save, RC.actions,
- *        RC.city, RC.profile, RC.bazaar, RC.museum, RC.contests, RC.settings.
+ *        RC.city, RC.profile, RC.bazaar, RC.museum, RC.contests, RC.settings,
+ *        RC.forum, RC.friends, RC.invites.
  * Exposes: RC.shell.
  *
  * Ours:
@@ -97,7 +98,10 @@
     { id: "bounty", label: "Bounty Board", icon: "attack", group: "city" },
     { id: "auction", label: "Auction", icon: "market", group: "city" },
     { id: "pointsmarket", label: "Points Market", icon: "bank", group: "city" },
-    { id: "messages", label: "Messages", icon: "more", group: "city" }
+    { id: "messages", label: "Messages", icon: "more", group: "city" },
+    { id: "forum", label: "Forum", icon: "newspaper", group: "community" },
+    { id: "friends", label: "Friends & Enemies", icon: "coat", group: "community" },
+    { id: "invites", label: "Invite Players", icon: "tower", group: "community" }
   ];
 
   /* The rail draws two groups: the seven module pages it always had, and the
@@ -105,7 +109,8 @@
      panel; only the heading above them changes. */
   var GROUPS = [
     { id: "modules", label: "Modules" },
-    { id: "city", label: "City" }
+    { id: "city", label: "City" },
+    { id: "community", label: "Community" }
   ];
 
   /* The bundled pages that carry an action card: the rail label, and the id the
@@ -362,6 +367,24 @@
       ] },
       { a: "pointsCancel", label: "Cancel", fields: [{ k: "id", opts: ownPointsOrders }] }
     ],
+    forum: [
+      { a: "forumReply", label: "Post reply", fields: [
+        { k: "thread", opts: forumThreadOptions }, { k: "text", ph: "Reply" }
+      ] },
+      { a: "forumVote", label: "Vote", fields: [
+        { k: "thread", opts: forumThreadOptions },
+        { k: "dir", opts: function () { return [opt("up", "Up"), opt("down", "Down")]; } }
+      ] }
+    ],
+    friends: [
+      { a: "friendAdd", label: "Add friend", fields: [{ k: "name", opts: friendCandidates }] },
+      { a: "friendRemove", label: "Remove friend", fields: [{ k: "name", opts: friendNames }] },
+      { a: "enemyAdd", label: "Add enemy", fields: [{ k: "name", opts: friendCandidates }] },
+      { a: "enemyRemove", label: "Remove enemy", fields: [{ k: "name", opts: enemyNames }] }
+    ],
+    invites: [
+      { a: "inviteClaim", label: "Claim reward", fields: [{ k: "name", opts: inviteClaimable }] }
+    ],
     messages: [
       { a: "mailSend", label: "Send", fields: [
         { k: "to", opts: mailTargets }, { k: "subject", ph: "Subject" },
@@ -485,6 +508,31 @@
     }, []);
   }
   function museumTables() { return (RC.museum.TABLES || []).map(function (t) { return t.id; }); }
+  function forumThreadOptions(s) {
+    return tryCall(function () {
+      return RC.forum.threads(s).map(function (t) { return opt(t.id, t.title); });
+    }, []);
+  }
+  function friendCandidates(s) {
+    return tryCall(function () {
+      return RC.friends.candidates(s).map(function (n) { return opt(n, n); });
+    }, []);
+  }
+  function friendNames(s) {
+    return tryCall(function () {
+      return RC.friends.rows(s, "friends").map(function (r) { return opt(r.name, r.name); });
+    }, []);
+  }
+  function enemyNames(s) {
+    return tryCall(function () {
+      return RC.friends.rows(s, "enemies").map(function (r) { return opt(r.name, r.name); });
+    }, []);
+  }
+  function inviteClaimable(s) {
+    return tryCall(function () {
+      return RC.invites.claimable(s).map(function (r) { return opt(r.name, r.name + " — level " + r.level); });
+    }, []);
+  }
 
   /* The options that need the live save are built here, where a select is drawn. */
   function optsFor(spec, s) {
@@ -504,6 +552,9 @@
            spec's own opts; the builder's name still selects the two that need
            the live save. */
         var list = optsFor({ name: f.opts.name, opts: f.opts }, s);
+        /* An empty box still prints a line, so a reader never sees a blank
+           select and the form keeps its shape. */
+        if (!list.length) list = [{ v: "", l: "Nothing to pick yet" }];
         return '<select data-k="' + esc(f.k) + '">' + list.map(function (v) {
           /* A row is either a bare value or {v, l}: the value the action reads
              and the name the reader sees. */
@@ -1080,7 +1131,117 @@
       links: [{ route: "settings", label: "Settings" }, { route: "profile", label: "Profile" }] }, body);
   }
 
+  var forumSection = null;
+  var forumThread = null;
+
+  function forumScreen(s) {
+    var F = RC.forum;
+    F.seed(s);
+    var links = [{ route: "friends", label: "Friends" }, { route: "invites", label: "Invites" }];
+    if (forumThread) {
+      var th = F.thread(s, forumThread);
+      if (th) {
+        var rep = F.replies(th);
+        var sec = F.sectionById(th.section);
+        var threadBody = '<div class="rf-toolbar"><span class="small muted">' + esc(sec ? sec.name : "") +
+          " · " + num(th.karma) + ' karma</span>' +
+          '<button type="button" class="btn btn-sm" data-forum-back="1">Sections</button></div>' +
+          '<article class="rf-story"><h3>' + esc(th.title) + '</h3>' +
+          '<p class="rf-story-meta">' + esc(th.author) + " · " + esc(RC.events.stamp(th.at)) + "</p>" +
+          "<p>" + esc(th.body) + "</p></article>" +
+          '<h3 class="rf-shell-h">Replies · ' + num(rep.length) + "</h3>" +
+          table(["Author", "When", "Reply"], rep.map(function (r) {
+            return [esc(r.author), esc(RC.events.stamp(r.at)), esc(r.text)];
+          })) +
+          '<h3 class="rf-shell-h">Karma for ' + esc(th.author) + "</h3>" +
+          '<p class="small muted">' + num(F.karmaOf(s, th.author)) + " points on this save.</p>" +
+          '<div class="rf-actions">' + wrap("forum")(s) + "</div>";
+        return frame({ id: "forum", title: "Forum", sub: th.title,
+          guide: "A reply lands on the thread at once. One vote moves the thread and its author by one karma point, and a reader may vote a thread up again.",
+          links: links }, threadBody);
+      }
+      forumThread = null;
+    }
+    if (forumSection) {
+      var list = F.threadsOf(s, forumSection);
+      var name = (F.sectionById(forumSection) || {}).name || "";
+      var rows = list.map(function (t) {
+        var last = F.replies(t);
+        return [esc(t.title), esc(t.author), num((t.replies || []).length), num(t.karma),
+          esc(RC.events.stamp(last.length ? last[last.length - 1].at : t.at)),
+          '<button type="button" class="btn btn-sm" data-forum-thread="' + esc(t.id) + '">Open</button>'];
+      });
+      var sectBody = '<div class="rf-toolbar"><span class="small muted">' + esc(name) + " · " + num(list.length) +
+        ' threads</span><button type="button" class="btn btn-sm" data-forum-back="1">Sections</button></div>' +
+        table(["Thread", "Author", "Replies", "Karma", "Last reply", ""], rows);
+      return frame({ id: "forum", title: "Forum", sub: name,
+        guide: "Every thread here prints its reply count, its karma and the stamp of its last reply. Open a thread to read it and answer.",
+        links: links }, sectBody);
+    }
+    var sections = F.sections(s).map(function (sec) {
+      var last = sec.last ? esc(sec.last.author) + " · " + esc(RC.events.stamp(sec.last.at)) : "No thread yet";
+      return [esc(sec.name) + '<div class="row-meta">' + esc(sec.note) + "</div>", num(sec.threads), last,
+        '<button type="button" class="btn btn-sm" data-forum-section="' + esc(sec.id) + '">Open</button>'];
+    });
+    return frame({ id: "forum", title: "Forum", sub: "Sections, threads, replies and karma.",
+      guide: "A section prints its thread count and the last reply in it. A thread opens on its own page with every reply, and the karma a reader can move.",
+      links: links },
+      table(["Section", "Threads", "Last reply", ""], sections) +
+      '<h3 class="rf-shell-h">Write</h3><div class="rf-actions">' + wrap("forum")(s) + "</div>" +
+      '<p class="small muted">The forum is filled from the rivals on this save, because there are no human players yet.</p>');
+  }
+
+  function friendsScreen(s) {
+    var B = RC.friends;
+    B.seed(s);
+    var L = B.lists(s);
+    var listTable = function (rows, verb) {
+      return table(["Player", "Level", "State", ""], rows.map(function (r) {
+        return [esc(r.name), r.level == null ? "not published" : num(r.level), esc(r.status),
+          actButton(verb, "Remove", { name: r.name })];
+      }));
+    };
+    var body = '<h3 class="rf-shell-h">Friends · ' + num(L.friends.length) + "</h3>" + listTable(L.friends, "friendRemove") +
+      '<h3 class="rf-shell-h">Enemies · ' + num(L.enemies.length) + "</h3>" + listTable(L.enemies, "enemyRemove") +
+      '<h3 class="rf-shell-h">Add a name</h3><div class="rf-actions">' + wrap("friends")(s) + "</div>" +
+      '<p class="small muted">A name sits on one list at a time. The level and the state come from that player\'s own row on this save: Free, Hospital or Jail. The lists are filled from the rivals here, because there are no human players yet.</p>';
+    return frame({ id: "friends", title: "Friends & Enemies", sub: "Two lists, the add and the remove.",
+      guide: "A friend and an enemy are rows on this save, not people. A name on one list cannot sit on the other, and removing a name leaves the player on the street.",
+      links: [{ route: "profile", label: "Profile" }, { route: "forum", label: "Forum" }] }, body);
+  }
+
+  function inviteScreen(s) {
+    var I = RC.invites;
+    I.seed(s);
+    var rows = I.rows(s), ready = I.claimable(s);
+    var body = '<div class="rf-invite"><span class="small muted">Your invite link</span>' +
+      '<code class="rf-invite-link">' + esc(I.link(s)) + "</code></div>" +
+      table(["Figure", "Value"], [
+        ["Signed up with your link", num(I.joined(s))],
+        ["Rewards ready to claim", num(ready.length)],
+        ["Rewards paid", num(I.book(s).paid)],
+        ["Points paid", num(I.book(s).paid * I.REWARD_POINTS)],
+        ["Reward level", num(I.LEVEL)]
+      ]) +
+      '<h3 class="rf-shell-h">Players who signed up</h3>' +
+      table(["Player", "Level", "Signed up", "Reward", ""], rows.map(function (r) {
+        var label = r.paid ? "Paid" : r.level >= I.LEVEL ? num(I.REWARD_POINTS) + " points" : "Locked";
+        return [esc(r.name), num(r.level), esc(RC.events.stamp(r.at)), label,
+          r.paid || r.level < I.LEVEL ? "" : actButton("inviteClaim", "Claim", { name: r.name })];
+      })) +
+      '<h3 class="rf-shell-h">Claim a reward</h3><div class="rf-actions">' + wrap("invites")(s) + "</div>" +
+      '<p class="small muted">The reward is ' + num(I.REWARD_POINTS) + " points once per player at level " +
+      num(I.LEVEL) + ". The link and the reward are ours; Torn publishes no referral page this build can copy. " +
+      "The sign-ups are the rivals on this save, because there are no human players yet.</p>";
+    return frame({ id: "invites", title: "Invite Players", sub: "One link, its sign-ups and the reward.",
+      guide: "Send the link and the page counts every player who signed up with it. When one of them reaches the reward level, the claim pays the points once.",
+      links: [{ route: "friends", label: "Friends" }, { route: "forum", label: "Forum" }] }, body);
+  }
+
   var RENDER = {
+    forum: forumScreen,
+    friends: friendsScreen,
+    invites: inviteScreen,
     newspaper: newspaperScreen,
     bounty: bountyScreen,
     auction: auctionScreen,
@@ -1103,6 +1264,9 @@
   };
 
   var TITLES = {
+    forum: ["Forum", "Sections, threads, replies and karma."],
+    friends: ["Friends & Enemies", "Two lists, the add and the remove."],
+    invites: ["Invite Players", "One link, its sign-ups and the reward."],
     newspaper: ["Newspaper", "The lead story, the archive, and the five tabs."],
     bounty: ["Bounty Board", "The open list, the fee, and the claim."],
     auction: ["Auction", "Live listings, the top bid and the clock."],
@@ -1191,10 +1355,20 @@
   function fitHost(host) {
     var main = mainNode();
     if (!host || !main || !main.getBoundingClientRect) return;
-    if (!active) { host.style.marginLeft = ""; host.style.width = ""; return; }
-    var r = main.getBoundingClientRect();
     var vw = (doc.documentElement && doc.documentElement.clientWidth) || global.innerWidth || 0;
-    if (!r || !r.width) { host.style.marginLeft = ""; host.style.width = ""; return; }
+    var r = main.getBoundingClientRect();
+    if (!r || !r.width) {
+      /* A shell page hides .content, so its box is empty. The column it would
+         fill is .main's, and .content never grows past 1220px. */
+      var shell = doc.querySelector(".main");
+      r = shell && shell.getBoundingClientRect ? shell.getBoundingClientRect() : null;
+      if (!r || !r.width) { host.style.marginLeft = ""; host.style.width = ""; return; }
+      var left0 = Math.max(0, Math.round(r.left));
+      var width0 = Math.round(Math.min(r.width, 1220, (vw || r.right) - left0));
+      host.style.marginLeft = left0 + "px";
+      host.style.width = Math.max(0, width0) + "px";
+      return;
+    }
     var left = Math.max(0, Math.round(r.left));
     var width = Math.round(Math.min(r.width, (vw || r.right) - left));
     host.style.marginLeft = left + "px";
@@ -1289,6 +1463,7 @@
     var hasCard = !!(box && box.children.length);
     host.style.display = active || hasCard ? "" : "none";
     host.setAttribute("data-rf-mode", active ? "page" : hasCard ? "card" : "none");
+    if (doc.body && doc.body.classList) doc.body.classList.toggle("rf-card-mode", !active && hasCard);
     fitHost(host);
   }
 
@@ -1610,6 +1785,32 @@
       return;
     }
 
+    var forumSec = t.closest("[data-forum-section]");
+    if (forumSec) {
+      e.preventDefault();
+      forumSection = forumSec.getAttribute("data-forum-section");
+      forumThread = null;
+      paint();
+      return;
+    }
+
+    var forumOpen = t.closest("[data-forum-thread]");
+    if (forumOpen) {
+      e.preventDefault();
+      forumThread = forumOpen.getAttribute("data-forum-thread");
+      paint();
+      return;
+    }
+
+    var forumBack = t.closest("[data-forum-back]");
+    if (forumBack) {
+      e.preventDefault();
+      forumSection = null;
+      forumThread = null;
+      paint();
+      return;
+    }
+
     var newsBtn = t.closest("[data-news-tab]");
     if (newsBtn) { e.preventDefault(); newsTab = newsBtn.getAttribute("data-news-tab"); paint(); return; }
 
@@ -1753,15 +1954,16 @@
       /* The frame lives beside the client's page, so hiding .content never
          hides it. The client's own page is the only thing that goes away. */
       "body.rf-shell-mode .content{display:none !important;}",
-      /* The client's frame stops taking the window, so the shell page starts
-         under the header instead of a screen below it. */
-      "body.rf-shell-mode .app{min-height:0;height:auto;}",
-      "body.rf-shell-mode .sidebar{display:none !important;}",
+      /* The side rail stays on the city pages, as it does on Torn. It leaves
+         the flex row and the column keeps its width, so the frame starts under
+         the header and beside the rail instead of a screen below it. */
+      "body.rf-shell-mode .app,body.rf-card-mode .app{min-height:0;height:auto;}",
+      "body.rf-shell-mode .sidebar,body.rf-card-mode .sidebar{position:fixed;left:0;top:0;bottom:0;height:100vh;}",
+      "@media(min-width:901px){body.rf-shell-mode .main,body.rf-card-mode .main{margin-left:var(--sidebar-w,268px);}}",
       "body.rf-shell-mode #rift-shell-page{display:block;}",
-      /* A helper card on a client page floats clear of the page's own scroll. */
-      "#rift-shell-page[data-rf-mode=\"card\"]{position:fixed;right:14px;bottom:88px;z-index:30;width:360px;",
-      "  max-width:calc(100vw - 28px);max-height:56vh;overflow:auto;box-shadow:0 10px 26px rgba(0,0,0,.4);}",
-      "@media(max-width:900px){#rift-shell-page[data-rf-mode=\"card\"]{left:14px;right:14px;bottom:78px;width:auto;}}",
+      /* The action card sits in the page's own column, under its content, so it
+         never covers a row and never floats in a corner. */
+      "#rift-shell-page[data-rf-mode=\"card\"]{padding:0 0 40px;}",
       ".rf-shell-card{margin:0 0 16px 0;}",
       "#rift-shell-tab{position:fixed;right:0;top:50%;transform:translateY(-50%);z-index:41;",
       "  padding:10px 6px;background:#1b1810;color:#ffd79a;border:1px solid rgba(138,106,34,.45);",
@@ -1873,6 +2075,9 @@
       ".rf-profile-picks{display:flex;flex-wrap:wrap;gap:6px;}",
       ".rf-museum-lock{padding:8px 10px;border-left:3px solid #a3201c;background:rgba(163,32,28,.08);",
       "  color:#5c1a18;font-size:12.5px;}",
+      ".rf-invite{display:flex;flex-direction:column;gap:4px;padding:8px 10px;margin:0 0 10px;",
+      "  border:1px solid rgba(26,23,20,.2);background:rgba(26,23,20,.04);}",
+      ".rf-invite-link{font-size:12.5px;color:#1a1714;word-break:break-all;}",
       ".rf-story{border-left:3px solid #a3201c;padding:6px 12px;margin:0 0 10px;background:rgba(163,32,28,.04);}",
       ".rf-story h3{margin:0 0 4px;font-family:'Barlow Condensed',sans-serif;font-size:18px;letter-spacing:.03em;}",
       ".rf-story p{margin:0 0 6px;font-size:13px;line-height:1.5;}",
