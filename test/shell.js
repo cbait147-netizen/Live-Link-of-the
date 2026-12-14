@@ -95,7 +95,7 @@ const ok = (label, cond, extra) => out.push((cond ? "PASS " : "FAIL ") + label +
   ok("the Modules tab opens the menu", menuOpen());
   ok("an open menu names the page's own room", doc.body.classList.contains("rf-rail-open"));
   ok("the page makes room for the open menu",
-    /body\.rf-rail-open \.content\{padding-right:210px/.test(shellStyle()), "padding rule");
+    /body\.rf-rail-open #rift-shell-page\{padding-right:210px/.test(shellStyle()), "padding rule");
   ok("the open tab tells the reader it is open", railTab().getAttribute("aria-expanded") === "true");
   click(moduleTabs()[0]);
   await wait(20);
@@ -141,6 +141,15 @@ const ok = (label, cond, extra) => out.push((cond ? "PASS " : "FAIL ") + label +
     const slot = doc.getElementById("rift-shell-slot");
     ok("route paints: " + sc.id, !!slot && slot.innerHTML.length > 200,
       slot ? String(slot.textContent).replace(/\s+/g, " ").slice(0, 60) : "no slot");
+    /* The top bar names the page that is open, not the client's own route. */
+    const bar = doc.querySelector(".topbar-title h2");
+    ok("the top bar names the open page: " + sc.id, !!bar && bar.textContent.trim() === sc.label,
+      bar ? bar.textContent.trim() + " vs " + sc.label : "no bar");
+    /* A table row carries its column name, so a phone can show it as a card. */
+    if (sc.id === "bounty" || sc.id === "pointsmarket" || sc.id === "newspaper") {
+      ok("a table cell carries its column name: " + sc.id,
+        !!slot && !!slot.querySelector("td[data-th]"));
+    }
     const before = errors.length;
     ok("no error while painting " + sc.id, errors.length === before, errors.slice(before)[0]);
   }
@@ -148,6 +157,16 @@ const ok = (label, cond, extra) => out.push((cond ? "PASS " : "FAIL ") + label +
   shell.hide();
   await wait(20);
   ok("leaving the shell shows the client's page again", !doc.body.classList.contains("rf-shell-mode"));
+
+  /* The frame is a body-level sibling of the client's page. The client hides
+     .content on some routes, and the frame must not go with it. */
+  const hostEl = doc.getElementById("rift-shell-page");
+  ok("the frame is a child of body", !!hostEl && hostEl.parentNode === doc.body,
+    hostEl ? (hostEl.parentNode.id || hostEl.parentNode.className) : "no frame");
+  ok("the frame is not inside .content", !doc.querySelector(".content #rift-shell-page"));
+  ok("hiding .content does not touch the frame",
+    /body\.rf-shell-mode \.content\{display:none !important;\}/.test(shellStyle()) &&
+    /body\.rf-shell-mode #rift-shell-page\{display:block;\}/.test(shellStyle()));
 
   // 2. every registered verb has a button on the page that owns it
   const navItem = (label) => Array.from(doc.querySelectorAll(".sb-nav .nav-item"))
@@ -492,6 +511,8 @@ const ok = (label, cond, extra) => out.push((cond ? "PASS " : "FAIL ") + label +
 
   t = await cityText("bounty");
   ok("the bounty page prints the open bounty from the module", t.indexOf("Dock Hand") > -1 && t.indexOf("1,000") > -1, t.slice(0, 80));
+  ok("the bounty page fills from the rivals on the save", RC.bounty.open(st5).some((b) => b.bot),
+    RC.bounty.open(st5).map((b) => b.from + "→" + b.target).join(","));
   ok("the bounty page prints the fee from the module", t.indexOf(String(RC.bounty.FEE * 100)) > -1);
 
   t = await cityText("auction");
@@ -511,6 +532,16 @@ const ok = (label, cond, extra) => out.push((cond ? "PASS " : "FAIL ") + label +
   await wait(30);
   t = doc.getElementById("rift-shell-slot").textContent.replace(/\s+/g, " ");
   ok("opening a letter prints its body", t.indexOf(firstMail.body.slice(0, 20)) > -1, t.slice(0, 80));
+
+  /* The vacant screens are filled from the rivals the save carries, and the
+     cartoon moves with the save instead of repeating one drawing. */
+  ok("the points book holds a rival order", RC.pointsMarket.orders(st5).some((o) => !o.mine), String(RC.pointsMarket.orders(st5).length));
+  ok("the inbox holds the rivals' letters", RC.messages.inbox(st5).some((m) => !m.mine), String(RC.messages.inbox(st5).length));
+  const sceneOne = RC.newspaper.cartoon(st5).scene;
+  ok("the cartoon carries a panel number", typeof sceneOne === "number", String(sceneOne));
+  st5.eventSeq = (st5.eventSeq || 0) + 1;
+  const sceneTwo = RC.newspaper.cartoon(st5).scene;
+  ok("a new line draws a new cartoon panel", sceneOne !== sceneTwo, sceneOne + " -> " + sceneTwo);
 
   shell.hide();
 

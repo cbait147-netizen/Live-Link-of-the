@@ -105,16 +105,24 @@
   }
 
   function bounties(s) {
-    return RC.bounty && RC.bounty.open ? RC.bounty.open(s) : [];
+    if (!RC.bounty || !RC.bounty.open) return [];
+    /* Ours: the board starts with the rivals this save carries, so the tab is
+       never empty. A real player is a rival row too, so the same list takes
+       their bounties as soon as there are players. */
+    if (RC.bounty.seed) RC.bounty.seed(s);
+    return RC.bounty.open(s);
   }
 
-  /* Ours: a caption from the newest line, and the panel's own key. */
+  /* Ours: the caption comes from the newest line and the panel is chosen from
+     the save, so a new story draws a new panel instead of the same one. */
   function cartoon(s) {
     var top = main(s);
+    var seq = (s && typeof s.eventSeq === "number") ? s.eventSeq : 0;
     return {
       caption: top ? top.headline : "A quiet day in the city.",
       at: top ? top.at : null,
-      stamp: top ? top.stamp : ""
+      stamp: top ? top.stamp : "",
+      scene: Math.abs(seq) % 3
     };
   }
 

@@ -224,6 +224,14 @@ const fresh = () => { const s = RC.save.newGame(); s.player.cash = 100000; retur
   const paid = B.claim(s, r.id);
   ok("a claim pays the amount", paid.amount === 1000 && s.player.cash === 9500, String(s.player.cash));
   ok("a claimed bounty leaves the open list", B.open(s).length === 0);
+  /* Ours: a vacant board is filled from the rivals the save carries. */
+  const seeded = fresh();
+  seeded.rivals = [{ id: "s1", name: "Ana", status: "ok" }, { id: "s2", name: "Ben", status: "ok" }];
+  B.seed(seeded);
+  ok("the board fills from the rivals", B.open(seeded).length === 2 && B.open(seeded).every((b) => b.bot),
+    B.open(seeded).length + " rows");
+  B.seed(seeded);
+  ok("seeding the board runs once", B.open(seeded).length === 2, String(B.open(seeded).length));
   s.player.cash = 1e6;
   for (let i = 0; i < 10; i++) B.post(s, "Dock Hand", 100);
   ok("an eleventh bounty is refused", (() => {
@@ -322,6 +330,10 @@ const fresh = () => { const s = RC.save.newGame(); s.player.cash = 100000; retur
   ok("jobs read the ladders", N.jobs(s).length === RC.jobs.JOB_LADDERS.length);
   ok("property reads the table", N.property(s).length > 0);
   ok("the cartoon takes its caption from the log", N.cartoon(s).caption.length > 0);
+  const sceneOne = N.cartoon(s).scene;
+  s.eventSeq = (s.eventSeq || 0) + 1;
+  ok("the cartoon picks its panel from the save", typeof sceneOne === "number" && N.cartoon(s).scene !== sceneOne,
+    sceneOne + " -> " + N.cartoon(s).scene);
 }
 
 console.log(out.join("\n"));

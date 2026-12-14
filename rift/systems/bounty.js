@@ -100,6 +100,28 @@
     return { id: row.id, amount: row.amount, target: row.target };
   }
 
+  /* Ours: the board the city opens with, posted by the rivals this save
+     carries, so the page is never empty. A real player is a rival row too, so
+     the same list takes player bounties as soon as there are players. It runs
+     once, and a board that already holds a bounty is left alone. */
+  function seed(s) {
+    if (s.bountySeeded) return board(s);
+    s.bountySeeded = true;
+    var rivals = (s.rivals || []).filter(function (r) { return r && r.name && r.status !== "hospital"; });
+    if (!rivals.length) return board(s);
+    var now = RC.env.now();
+    for (var i = 0; i < rivals.length && i < 2; i++) {
+      var from = "The city";
+      for (var j = 0; j < rivals.length; j++) {
+        if (rivals[j].name !== rivals[i].name) { from = rivals[j].name; break; }
+      }
+      board(s).push({ id: "bounty-seed-" + (i + 1), target: rivals[i].name,
+        amount: 1500 + i * 1000, fee: 0, from: from, at: now,
+        until: now + TTL, claimed: false, bot: true });
+    }
+    return board(s);
+  }
+
   /* Any of your bounties whose target is in a bed is claimed on the tick. */
   function autoClaim(s) {
     var list = open(s), paid = 0, i;
@@ -122,6 +144,7 @@
     TTL: TTL,
     board: board,
     open: open,
+    seed: seed,
     find: find,
     post: post,
     claim: claim,

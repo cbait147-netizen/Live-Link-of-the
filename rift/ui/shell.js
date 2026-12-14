@@ -694,7 +694,8 @@
       head.map(function (h) { return "<th>" + esc(h) + "</th>"; }).join("") + "</tr></thead><tbody>" +
       rows.map(function (r) {
         return "<tr>" + r.map(function (c, i) {
-          return '<td' + (i === r.length - 1 ? ' class="rf-frame-acts"' : "") + ">" +
+          return '<td data-th="' + esc(head[i] == null ? "" : head[i]) + '"' +
+            (i === r.length - 1 ? ' class="rf-frame-acts"' : "") + ">" +
             (c == null ? "" : c) + "</td>";
         }).join("") + "</tr>";
       }).join("") + "</tbody></table></div>";
@@ -929,6 +930,30 @@
     return m + "m";
   }
 
+  /* Ours: three drawn panels. The paper picks one from the save, so the
+     cartoon moves with the city instead of repeating one drawing for ever. */
+  function cartoonPanel(c) {
+    var panels = [
+      '<circle cx="70" cy="46" r="18" fill="none" stroke="#1a1714" stroke-width="2"/>' +
+        '<path d="M52 46h36M70 28v36" stroke="#1a1714" stroke-width="2"/>' +
+        '<path d="M120 92c14-30 44-30 58 0" fill="none" stroke="#a3201c" stroke-width="3"/>' +
+        '<path d="M132 74l8 10 8-10" fill="none" stroke="#a3201c" stroke-width="3"/>',
+      '<rect x="36" y="30" width="48" height="58" fill="none" stroke="#1a1714" stroke-width="2"/>' +
+        '<path d="M48 46h24M48 58h24M48 70h16" stroke="#1a1714" stroke-width="2"/>' +
+        '<path d="M110 84l22-46 22 46z" fill="none" stroke="#a3201c" stroke-width="3"/>' +
+        '<path d="M132 54v14M132 74v2" stroke="#a3201c" stroke-width="3"/>',
+      '<circle cx="62" cy="38" r="12" fill="none" stroke="#1a1714" stroke-width="2"/>' +
+        '<path d="M62 50v26M46 84h32" stroke="#1a1714" stroke-width="2"/>' +
+        '<path d="M112 70h58M112 82h40" stroke="#a3201c" stroke-width="3"/>' +
+        '<circle cx="184" cy="70" r="5" fill="#a3201c"/>'
+    ];
+    var at = Math.abs(Number(c && c.scene) || 0) % panels.length;
+    return '<figure class="rf-cartoon" data-cartoon="' + at + '"><svg viewBox="0 0 240 120" role="img" aria-label="Cartoon">' +
+      '<rect x="1" y="1" width="238" height="118" fill="#f4efe2" stroke="#1a1714" stroke-width="2"/>' +
+      panels[at] + "</svg><figcaption>" + esc((c && c.caption) || "") +
+      (c && c.stamp ? " · " + esc(c.stamp) : "") + "</figcaption></figure>";
+  }
+
   function newspaperScreen(s) {
     var N = RC.newspaper;
     var tabs = N.TABS.map(function (t) {
@@ -969,14 +994,7 @@
           actButton("bountyClaim", "Claim", { id: b.id })];
       }));
     } else {
-      var c = N.cartoon(s);
-      body += '<figure class="rf-cartoon"><svg viewBox="0 0 240 120" role="img" aria-label="Cartoon">' +
-        '<rect x="1" y="1" width="238" height="118" fill="#f4efe2" stroke="#1a1714" stroke-width="2"/>' +
-        '<circle cx="70" cy="46" r="18" fill="none" stroke="#1a1714" stroke-width="2"/>' +
-        '<path d="M52 46h36M70 28v36" stroke="#1a1714" stroke-width="2"/>' +
-        '<path d="M120 92c14-30 44-30 58 0" fill="none" stroke="#a3201c" stroke-width="3"/>' +
-        '<path d="M132 74l8 10 8-10" fill="none" stroke="#a3201c" stroke-width="3"/>' +
-        "</svg><figcaption>" + esc(c.caption) + (c.stamp ? " · " + esc(c.stamp) : "") + "</figcaption></figure>";
+      body += cartoonPanel(N.cartoon(s));
     }
     return frame({ id: "newspaper", title: "Newspaper", sub: "The lead story, the archive, and the five tabs.",
       guide: "Every story is written from the event log, so the paper prints what the city did. The tabs read the bazaars, the job ladders, the property table and the bounty board.",
@@ -984,7 +1002,9 @@
   }
 
   function bountyScreen(s) {
-    var B = RC.bounty, rows = B.open(s);
+    var B = RC.bounty;
+    if (B.seed) B.seed(s);
+    var rows = B.open(s);
     var body = '<p class="small muted">A bounty costs the amount plus a ' + num(B.FEE * 100) +
       "% fee, the board holds " + num(B.SLOTS) + " at once, and a bounty stands for " +
       num(Math.round(B.TTL / 86400000)) + " days.</p>" +
@@ -1016,7 +1036,9 @@
   }
 
   function pointsMarketScreen(s) {
-    var P = RC.pointsMarket, orders = P.orders(s);
+    var P = RC.pointsMarket;
+    if (P.seed) P.seed(s);
+    var orders = P.orders(s);
     var mine = orders.filter(function (o) { return o.mine; });
     var body = table(["Side", "Price a point", "Points", "From", ""], orders.map(function (o) {
       return [o.side === "sell" ? "Sell" : "Buy", money(o.price), num(o.qty), esc(o.from),
@@ -1145,19 +1167,38 @@
     return doc.querySelector(".content") || doc.querySelector(".main") || doc.querySelector("#root");
   }
 
-  /* The shell's own box, a sibling of the client's page and never inside the
-     tree the client reconciles. A card here cannot break a page's own state. */
+  /* The shell's own box, a sibling of the client's page at body level and never
+     inside the tree the client reconciles. The client hides .content on some
+     routes; a page inside it would go away with it, so the frame stands beside
+     the client, not under it. */
   function pageHost() {
-    var main = mainNode();
-    if (!main) return null;
+    if (!doc || !doc.body) return null;
     var host = doc.getElementById("rift-shell-page");
     if (!host) {
       host = doc.createElement("div");
       host.id = "rift-shell-page";
-      main.appendChild(host);
-      if (doc.body && doc.body.classList) doc.body.classList.remove("rf-shell-mode");
+      doc.body.appendChild(host);
+      if (doc.body.classList) doc.body.classList.remove("rf-shell-mode");
+    } else if (host.parentNode !== doc.body) {
+      doc.body.appendChild(host);
     }
     return host;
+  }
+
+  /* The frame keeps the column the client's page uses: the same left edge and
+     the same width, so no page slides under the side rail and none runs off
+     the window. jsdom has no layout, so a zero box leaves the CSS in charge. */
+  function fitHost(host) {
+    var main = mainNode();
+    if (!host || !main || !main.getBoundingClientRect) return;
+    if (!active) { host.style.marginLeft = ""; host.style.width = ""; return; }
+    var r = main.getBoundingClientRect();
+    var vw = (doc.documentElement && doc.documentElement.clientWidth) || global.innerWidth || 0;
+    if (!r || !r.width) { host.style.marginLeft = ""; host.style.width = ""; return; }
+    var left = Math.max(0, Math.round(r.left));
+    var width = Math.round(Math.min(r.width, (vw || r.right) - left));
+    host.style.marginLeft = left + "px";
+    host.style.width = Math.max(0, width) + "px";
   }
 
   function screenSlot() {
@@ -1233,13 +1274,22 @@
       if (slot && slot.innerHTML) slot.innerHTML = "";
     }
     syncCards(true);
-    if (host) {
-      var box = doc.getElementById("rift-shell-pages");
-      var hasCard = !!(box && box.children.length);
-      host.style.display = active || hasCard ? "" : "none";
-    }
+    paintHost();
     paintHeader();
+    paintTitle();
     paintBadges();
+  }
+
+  /* The frame's own display and column. It is drawn after every card pass, so
+     a card made in a later sync can never be left hidden. */
+  function paintHost() {
+    var host = pageHost();
+    if (!host) return;
+    var box = doc.getElementById("rift-shell-pages");
+    var hasCard = !!(box && box.children.length);
+    host.style.display = active || hasCard ? "" : "none";
+    host.setAttribute("data-rf-mode", active ? "page" : hasCard ? "card" : "none");
+    fitHost(host);
   }
 
   /* The action card for a page the client draws. It lives above the page in
@@ -1398,6 +1448,25 @@
       box.setAttribute("data-rf-html", html);
       box.innerHTML = html;
     }
+  }
+
+  /* The client's top bar prints the name of its own route ("Gym"). While a
+     shell page is open the bar prints that page's name, and when none is open
+     it prints the client page's name, so the bar always names what is shown. */
+  function pageTitle() {
+    if (active) {
+      for (var i = 0; i < SCREENS.length; i++) if (SCREENS[i].id === active) return SCREENS[i].label;
+    }
+    return pageLabel();
+  }
+
+  function paintTitle() {
+    if (!doc) return;
+    var el = doc.querySelector(".topbar-title h2");
+    if (!el) return;
+    var label = pageTitle();
+    if (!label) return;
+    if (el.textContent !== label) el.textContent = label;
   }
 
   /* The count on the Events tab, drawn by the client, and on the Event Log tab. */
@@ -1628,8 +1697,10 @@
       if (!slot) paint();
     } else {
       syncCards(false);
+      paintHost();
     }
     paintHeader();
+    paintTitle();
     paintBadges();
   }
 
@@ -1677,9 +1748,16 @@
     var el = doc.createElement("style");
     el.id = "rift-shell-style";
     el.textContent = [
-      "#rift-shell-page{position:relative;z-index:1;}",
-      "body.rf-shell-mode .content > *:not(#rift-shell-page){display:none !important;}",
+      "#rift-shell-page{position:relative;z-index:1;box-sizing:border-box;min-width:0;max-width:100%;}",
+      "#rift-shell-page[data-rf-mode=\"page\"]{padding:14px 14px 96px;}",
+      /* The frame lives beside the client's page, so hiding .content never
+         hides it. The client's own page is the only thing that goes away. */
+      "body.rf-shell-mode .content{display:none !important;}",
       "body.rf-shell-mode #rift-shell-page{display:block;}",
+      /* A helper card on a client page floats clear of the page's own scroll. */
+      "#rift-shell-page[data-rf-mode=\"card\"]{position:fixed;right:14px;bottom:88px;z-index:30;width:360px;",
+      "  max-width:calc(100vw - 28px);max-height:56vh;overflow:auto;box-shadow:0 10px 26px rgba(0,0,0,.4);}",
+      "@media(max-width:900px){#rift-shell-page[data-rf-mode=\"card\"]{left:14px;right:14px;bottom:78px;width:auto;}}",
       ".rf-shell-card{margin:0 0 16px 0;}",
       "#rift-shell-tab{position:fixed;right:0;top:50%;transform:translateY(-50%);z-index:41;",
       "  padding:10px 6px;background:#1b1810;color:#ffd79a;border:1px solid rgba(138,106,34,.45);",
@@ -1693,8 +1771,8 @@
       "#rift-shell-nav.is-open{transform:translate(0,-50%);visibility:visible;pointer-events:auto;}",
       /* While the panel is open the page's own box moves aside, so the figures at
          its right edge stay readable and no card sits under the panel. */
-      "@media(min-width:901px){body.rf-rail-open .content{padding-right:210px;}}",
-      "@media(max-width:900px){body.rf-rail-open .content{padding-bottom:52vh;}}",
+      "@media(min-width:901px){body.rf-rail-open #rift-shell-page{padding-right:210px;}}",
+      "@media(max-width:900px){body.rf-rail-open #rift-shell-page{padding-bottom:52vh;}}",
       "#rift-shell-nav .nav-title{font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;",
       "  color:#8d7a52;padding:4px 8px;}",
       "#rift-shell-nav .nav-item{display:flex;align-items:center;gap:9px;padding:7px 9px;",
@@ -1747,7 +1825,6 @@
       "  font-size:11px;line-height:16px;text-align:center;font-style:normal;}",
       ".rf-frame-body{padding:12px 14px;}",
       ".rf-frame-tablewrap{overflow-x:auto;margin:0 0 10px;max-width:100%;}",
-      "@media (max-width:560px){.rf-frame-table{min-width:440px;}}",
       ".rf-frame-table{width:100%;border-collapse:collapse;font-size:12.5px;}",
       ".rf-frame-table thead th{background:#1a1714;color:#f1e9d8;text-align:left;padding:7px 9px;",
       "  font-family:'Barlow Condensed',sans-serif;letter-spacing:.08em;text-transform:uppercase;",
@@ -1755,6 +1832,26 @@
       ".rf-frame-table tbody td{padding:6px 9px;border-bottom:1px solid rgba(26,23,20,.14);vertical-align:middle;}",
       ".rf-frame-table tbody tr:nth-child(even){background:rgba(26,23,20,.05);}",
       ".rf-frame-table .rf-frame-acts{text-align:right;white-space:nowrap;}",
+      ".rf-frame-table .btn{max-width:100%;white-space:normal;}",
+      /* A phone shows each row as a card, so no column is cut and every
+         action button stays whole and inside the window. */
+      "@media(max-width:560px){",
+      "  .rf-frame-tablewrap{overflow-x:visible;}",
+      "  .rf-frame-table,.rf-frame-table tbody,.rf-frame-table tr,.rf-frame-table td{display:block;width:auto;}",
+      "  .rf-frame-table thead{display:none;}",
+      "  .rf-frame-table tr{margin:0 0 10px;border:1px solid rgba(26,23,20,.22);background:rgba(26,23,20,.04);}",
+      "  .rf-frame-table tbody td{padding:7px 10px;border-bottom:1px dashed rgba(26,23,20,.16);word-break:break-word;}",
+      "  .rf-frame-table tbody td:last-child{border-bottom:0;}",
+      "  .rf-frame-table tbody td::before{content:attr(data-th);display:block;font-size:10.5px;",
+      "    letter-spacing:.08em;text-transform:uppercase;color:#8a6a22;margin-bottom:1px;}",
+      "  .rf-frame-table tbody td:empty{display:none;}",
+      "  .rf-frame-table .rf-frame-acts{text-align:left;white-space:normal;}",
+      "  .rf-frame-table .rf-frame-acts .btn{width:100%;}",
+      "}",
+      /* Long rows wrap instead of pushing their buttons out of the window. */
+      ".row{flex-wrap:wrap;}",
+      ".row-main{min-width:0;}",
+      ".row-side{flex:0 0 auto;max-width:100%;}",
       ".rf-citymap{position:relative;height:360px;margin-bottom:12px;border:1px solid rgba(26,23,20,.2);",
       "  background:radial-gradient(circle at 50% 45%,#efe7d4,#e2d8c0);overflow:hidden;}",
       ".rf-pin{position:absolute;transform:translate(-50%,-50%);background:none;border:0;padding:0;",
