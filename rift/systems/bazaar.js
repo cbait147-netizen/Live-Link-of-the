@@ -123,7 +123,7 @@
   /* Ours: a rival stall, built once and kept on the rival's row. The shelf is
      drawn from the item table, and the price is the shop's own price plus the
      seller's markup. */
-  var BOT_GOODS = ["knife", "bat", "sfak", "bandage", "pistol"];
+  var BOT_GOODS = ["knife", "bat", "sfak", "pistol"];
   function stallOfRival(s, r, index) {
     if (Array.isArray(r.bazaar)) return r.bazaar;
     var level = Math.max(1, r.level || 1);
