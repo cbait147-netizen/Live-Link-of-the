@@ -1525,7 +1525,8 @@ textarea.input {
 #rf-drawer-close {
   position: fixed;
   top: 10px;
-  left: calc(min(300px, 86vw) - 52px);
+  right: calc(100vw - min(300px, 86vw) + 8px);
+  left: auto;
   z-index: 2;
   display: none;
   width: 44px;
