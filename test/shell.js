@@ -475,6 +475,7 @@ const ok = (label, cond, extra) => out.push((cond ? "PASS " : "FAIL ") + label +
   st5.player.points = 20;
   RC.events.append(st5, "crime", "A wallet left a pocket on Water Street.");
   RC.bounty.post(st5, "Dock Hand", 1000);
+  RC.items.invAdd(st5, "knife", 1);
   RC.auction.list(st5, "knife", 1);
   RC.pointsMarket.seed(st5);
   RC.messages.seed(st5);
@@ -494,7 +495,10 @@ const ok = (label, cond, extra) => out.push((cond ? "PASS " : "FAIL ") + label +
   ok("the bounty page prints the fee from the module", t.indexOf(String(RC.bounty.FEE * 100)) > -1);
 
   t = await cityText("auction");
-  ok("the auction prints the listing from the module", t.indexOf("Switchblade") > -1 && t.indexOf("no bid") > -1, t.slice(0, 90));
+  const liveAuction = RC.auction.active(st5);
+  ok("the auction prints the listing from the module",
+    liveAuction.length === 1 && t.indexOf(liveAuction[0].name) > -1 && t.indexOf("no bid") > -1,
+    liveAuction.length + " live / " + t.slice(0, 90));
 
   t = await cityText("pointsmarket");
   const firstOrder = RC.pointsMarket.orders(st5)[0];

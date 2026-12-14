@@ -1727,6 +1727,7 @@
       "#rift-shell-nav .nav-group + .nav-group{margin-top:6px;border-top:1px solid rgba(138,106,34,.25);padding-top:6px;}",
       /* The one frame the seven city pages share. */
       ".rf-frame{border:1px solid rgba(138,106,34,.3);background:#f4efe2;color:#1a1714;",
+      "  max-width:100%;min-width:0;",
       "  box-shadow:0 10px 26px rgba(0,0,0,.35);}",
       ".rf-frame-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;",
       "  padding:12px 14px;background:rgba(26,23,20,.06);border-bottom:1px solid rgba(138,106,34,.25);}",
@@ -1743,7 +1744,8 @@
       ".rf-frame-i{flex:0 0 auto;width:16px;height:16px;border-radius:50%;background:#1a1714;color:#f4efe2;",
       "  font-size:11px;line-height:16px;text-align:center;font-style:normal;}",
       ".rf-frame-body{padding:12px 14px;}",
-      ".rf-frame-tablewrap{overflow-x:auto;margin:0 0 10px;}",
+      ".rf-frame-tablewrap{overflow-x:auto;margin:0 0 10px;max-width:100%;}",
+      "@media (max-width:560px){.rf-frame-table{min-width:440px;}}",
       ".rf-frame-table{width:100%;border-collapse:collapse;font-size:12.5px;}",
       ".rf-frame-table thead th{background:#1a1714;color:#f1e9d8;text-align:left;padding:7px 9px;",
       "  font-family:'Barlow Condensed',sans-serif;letter-spacing:.08em;text-transform:uppercase;",
