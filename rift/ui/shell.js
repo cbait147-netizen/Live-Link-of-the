@@ -647,7 +647,7 @@
       table(["Figure", "Value"], [
         ["Hunting skill", num(h.skill) + " / " + num(T.HUNT_SKILL_MAX || 100)],
         ["Sessions run", num(h.sessions)],
-        ["Skill gained by the next session", num((T.huntGain(h.skill) || 0).toFixed(2))]
+        ["Skill gained by the next session", Number(T.huntGain(h.skill) || 0).toFixed(2)]
       ]) +
       '<p class="small muted">The gain rises with the skill: the session pays at once, and the skill feeds the next one.</p>';
     return frame({ id: "hunting", title: "Hunting", sub: "South Africa, three sessions, ten energy and five hundred dollars each.",
