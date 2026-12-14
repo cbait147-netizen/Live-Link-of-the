@@ -815,10 +815,15 @@
   var lastResult = null;
   var mounted = false;
 
+  /* A place opens whichever rail the window is showing: the side rail on a
+     desk and the bottom bar on a phone. */
   function navItem(label) {
-    var list = doc ? doc.querySelectorAll(".sb-nav .nav-item") : [];
-    for (var i = 0; i < list.length; i++) {
-      if (String(list[i].textContent || "").trim().replace(/\s*\(\d+\)$/, "") === label) return list[i];
+    if (!doc) return null;
+    var lists = [doc.querySelectorAll(".sb-nav .nav-item"), doc.querySelectorAll(".mobile-nav .mnav-item")];
+    for (var l = 0; l < lists.length; l++) {
+      for (var i = 0; i < lists[l].length; i++) {
+        if (String(lists[l][i].textContent || "").trim().replace(/\s*\(\d+\)$/, "") === label) return lists[l][i];
+      }
     }
     return null;
   }
