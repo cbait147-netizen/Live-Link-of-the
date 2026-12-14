@@ -572,7 +572,7 @@
         num(t.respect), t.held ? "Held" : "Unclaimed"];
     });
     var held = RC.city.TERRITORIES.filter(function (t) { return RC.city.held(s)[t.id]; }).length;
-    var body = '<div class="rf-map" role="group" aria-label="City map">' + pins + "</div>" +
+    var body = '<div class="rf-citymap" role="group" aria-label="City map">' + pins + "</div>" +
       '<h3 class="rf-shell-h">Map views</h3><div class="rf-views">' + views + "</div>" +
       table(["Block", "View", "Sector", "Size", "Respect a day", "Owner"], rows) +
       '<p class="small muted">A block pays ' + num(RC.city.BLOCK_RESPECT) + " respect a day before the sector and size ladders. " +
@@ -1425,7 +1425,7 @@
       ".rf-frame-table tbody td{padding:6px 9px;border-bottom:1px solid rgba(26,23,20,.14);vertical-align:middle;}",
       ".rf-frame-table tbody tr:nth-child(even){background:rgba(26,23,20,.05);}",
       ".rf-frame-table .rf-frame-acts{text-align:right;white-space:nowrap;}",
-      ".rf-map{position:relative;height:360px;margin-bottom:12px;border:1px solid rgba(26,23,20,.2);",
+      ".rf-citymap{position:relative;height:360px;margin-bottom:12px;border:1px solid rgba(26,23,20,.2);",
       "  background:radial-gradient(circle at 50% 45%,#efe7d4,#e2d8c0);overflow:hidden;}",
       ".rf-pin{position:absolute;transform:translate(-50%,-50%);background:none;border:0;padding:0;",
       "  cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:2px;font:inherit;}",
@@ -1443,7 +1443,7 @@
       ".rf-museum-lock{padding:8px 10px;border-left:3px solid #a3201c;background:rgba(163,32,28,.08);",
       "  color:#5c1a18;font-size:12.5px;}",
       "@media(max-width:900px){.rf-frame-head{flex-direction:column;}.rf-frame-links{justify-content:flex-start;}",
-      "  .rf-map{height:280px;}}",
+      "  .rf-citymap{height:280px;}}",
       "#rift-shell-nav .nav-item svg{flex:0 0 auto;}",
       /* The jail's corridor photo stays a backdrop: the inmates' names and the
          action card sit on their own paper, above it and easy to read. */
