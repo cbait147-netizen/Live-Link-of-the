@@ -395,6 +395,26 @@ const ok = (label, cond, extra) => out.push((cond ? "PASS " : "FAIL ") + label +
   t = await cityText("bazaar");
   ok("the bazaar prints the module's own price", t.indexOf("777") > -1, t.slice(0, 80));
   ok("the bazaar lists a player stall", t.indexOf("Print Me") > -1 || t.indexOf("Stall") > -1);
+  const bag = stt.player.inventory.filter((r) => r.qty > 0).map((r) => r.id);
+  const itemSel = doc.querySelector('#rift-shell-slot select[data-k="item"]');
+  ok("the bazaar's item box is a list of the bag, not a typed id",
+    !!itemSel && itemSel.options.length === bag.length && bag.every((id) => Array.from(itemSel.options).some((o) => o.value === id)),
+    itemSel ? itemSel.options.length + " options for " + bag.length : "no select");
+  const rowSel = doc.querySelector('#rift-shell-slot select[data-k="id"]');
+  ok("the take-down box lists the stall's own rows",
+    !!rowSel && rowSel.options.length === RC.bazaar.listings(stt).length, rowSel ? rowSel.options.length + " rows" : "no select");
+  const stallSel = doc.querySelector('#rift-shell-slot select[data-k="stall"]');
+  const stalls = RC.bazaar.directory(stt).filter((d) => !d.mine).length;
+  ok("the buy box lists the player stalls", !!stallSel && stallSel.options.length === stalls,
+    stallSel ? stallSel.options.length + " stalls" : "no select");
+  stt.player.bazaar = false;
+  shell.refresh();
+  await wait(20);
+  t = await cityText("bazaar");
+  ok("the stall's price prints as points, not dollars", /It costs 250 points/.test(t) && t.indexOf("$250 points") < 0, t.slice(0, 80));
+  stt.player.bazaar = true;
+  shell.refresh();
+  await wait(20);
 
   // the museum reads its gate and its sets
   t = await cityText("museum");

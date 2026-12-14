@@ -103,6 +103,42 @@ const fresh = () => { const s = RC.save.newGame(); s.player.cash = 100000; retur
     had + " then " + RC.items.invCount(s, "knife"));
 }
 
+/* A failed stall purchase leaves no key, and the same purchase works after a
+   top-up. */
+{
+  const s = fresh();
+  s.player.points = 0;
+  s.player.name = "Vex Marlow";
+  const B = RC.bazaar;
+  let msg = "";
+  try { B.openStall(s); } catch (e) { msg = e.message; }
+  ok("a stall with no points is refused for the balance", /not have enough points/.test(msg), msg);
+  ok("and nothing is bought", B.owned(s) === false && !s.player.bazaar);
+  ok("and no delivery key is written", !(s.deliveries && s.deliveries[B.stallKey(s)]));
+  s.player.points = 250;
+  B.openStall(s);
+  ok("after a top-up the same purchase goes through", B.owned(s) === true);
+  ok("the key names the stall, not a fixed word", /^bazaar:stall:/.test(B.stallKey(s)) && !!s.deliveries[B.stallKey(s)],
+    B.stallKey(s));
+  ok("a second stall is refused", (() => { try { B.openStall(s); return false; } catch (e) { return /already own/.test(e.message); } })());
+}
+
+/* pointsSpend reads the balance before it writes the key. */
+{
+  const s = fresh();
+  s.player.points = 0;
+  let msg = "";
+  try { RC.points.pointsSpend(s, 30, "test", "k:one"); } catch (e) { msg = e.message; }
+  ok("a spend with no points says the balance is short", /not have enough points/.test(msg), msg);
+  ok("and leaves no key behind", !(s.deliveries && s.deliveries["k:one"]));
+  s.player.points = 30;
+  RC.points.pointsSpend(s, 30, "test", "k:one");
+  ok("the same key works once the points are there", s.player.points === 0 && !!s.deliveries["k:one"]);
+  ok("and a second spend on that key is refused", (() => {
+    try { RC.points.pointsSpend(s, 0, "test", "k:one"); return false; } catch (e) { return /already been delivered/.test(e.message); }
+  })());
+}
+
 /* The museum. */
 {
   const s = fresh();

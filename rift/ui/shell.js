@@ -309,11 +309,11 @@
       { a: "bazaarClose", label: "Shut the stall" },
       { a: "bazaarReopen", label: "Open the stall" },
       { a: "bazaarList", label: "List", fields: [
-        { k: "item", ph: "Item id" }, { k: "qty", ph: "1", n: 1 }, { k: "price", ph: "100", n: 1 }
+        { k: "item", opts: bagItems }, { k: "qty", ph: "1", n: 1 }, { k: "price", ph: "100", n: 1 }
       ] },
-      { a: "bazaarRemove", label: "Take down", fields: [{ k: "id", ph: "Row id" }] },
+      { a: "bazaarRemove", label: "Take down", fields: [{ k: "id", opts: ownBazaarRows }] },
       { a: "bazaarBuy", label: "Buy", fields: [
-        { k: "stall", ph: "Stall id" }, { k: "row", ph: "Row id" }, { k: "qty", ph: "1", n: 1 }
+        { k: "stall", opts: bazaarStalls }, { k: "row", opts: bazaarRowIds }, { k: "qty", ph: "1", n: 1 }
       ] }
     ],
     museum: [
@@ -345,6 +345,30 @@
   function shopIds() { return (RC.travel.SHOP_IDS || []).slice(); }
   function propertyIds() { return (RC.property.PROPERTIES || []).map(function (p) { return p.id; }); }
   function huntSessions() { return Object.keys(RC.travel.HUNT_ANIMALS || {}); }
+  /* The bazaar's boxes are lists of what the save already holds, not typed ids. */
+  function bagItems(s) {
+    return ((s && s.player && s.player.inventory) || [])
+      .filter(function (r) { return r && r.qty > 0; })
+      .map(function (r) { return r.id; });
+  }
+  function ownBazaarRows(s) {
+    return tryCall(function () { return RC.bazaar.listings(s).map(function (r) { return r.id; }); }, []);
+  }
+  function bazaarStalls(s) {
+    return tryCall(function () {
+      return RC.bazaar.directory(s).filter(function (d) { return !d.mine; }).map(function (d) { return d.id; });
+    }, []);
+  }
+  function bazaarRowIds(s) {
+    return tryCall(function () {
+      var out = [];
+      RC.bazaar.directory(s).forEach(function (d) {
+        if (d.mine) return;
+        d.rows.forEach(function (r) { out.push(r.id); });
+      });
+      return out;
+    }, []);
+  }
   function museumTables() { return (RC.museum.TABLES || []).map(function (t) { return t.id; }); }
 
   /* The options that need the live save are built here, where a select is drawn. */
@@ -365,7 +389,10 @@
   function form(spec, s) {
     var fields = (spec.fields || []).map(function (f) {
       if (f.opts) {
-        var list = optsFor(f.opts, s);
+        /* A field carries the builder itself, so it is handed over as the
+           spec's own opts; the builder's name still selects the two that need
+           the live save. */
+        var list = optsFor({ name: f.opts.name, opts: f.opts }, s);
         return '<select data-k="' + esc(f.k) + '">' + list.map(function (v) {
           return '<option value="' + esc(v) + '">' + esc(v) + "</option>";
         }).join("") + "</select>";
@@ -662,7 +689,7 @@
         " · " + num(mine.length) + " rows</span><span class='rf-actions'>" +
         actButton(openSale ? "bazaarClose" : "bazaarReopen", openSale ? "Shut the stall" : "Open the stall") + "</span></div>"
       : '<div class="rf-toolbar"><span class="small muted">You do not own a bazaar. It costs ' +
-        money((RC.points.POINT_COST || {}).bazaar || 0) + ' points.</span><span class="rf-actions">' +
+        num((RC.points.POINT_COST || {}).bazaar || 0) + ' points.</span><span class="rf-actions">' +
         actButton("bazaarOpenStall", "Buy a bazaar") + "</span></div>";
     var ownRows = mine.length ? mine.map(function (r) {
       return [esc(r.name), num(r.qty), money(r.price), money(r.total), actButton("bazaarRemove", "Take down", { id: r.id })];

@@ -64,10 +64,19 @@
     });
   }
 
+  /* The key names the stall, not a fixed word, and it is written only after the
+     balance is checked. A failed attempt leaves no key, so topping up and
+     trying again buys the stall. */
+  function stallKey(s) {
+    var who = (s.player && (s.player.id || s.player.name)) || "you";
+    return "bazaar:stall:" + who;
+  }
+
   function openStall(s) {
     if (owned(s)) throw new util.Fail("You already own a bazaar.");
     var cost = (RC.points && RC.points.POINT_COST && RC.points.POINT_COST.bazaar) || 250;
-    RC.points.pointsSpend(s, cost, "bazaar", "bazaar:stall");
+    if ((s.player.points || 0) < cost) throw new util.Fail("You do not have enough points.");
+    RC.points.pointsSpend(s, cost, "bazaar", stallKey(s));
     s.player.bazaar = true;
     stallOf(s).open = true;
     if (RC.events && RC.events.append) RC.events.append(s, "note", "Bazaar opened for " + cost + " points.");
@@ -205,6 +214,7 @@
 
   RC.bazaar = {
     LISTING_CAP: LISTING_CAP,
+    stallKey: stallKey,
     stallOf: stallOf,
     owned: owned,
     open: open,

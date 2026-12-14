@@ -92,9 +92,12 @@
     return true;
   }
 
+  /* The balance is read before anything is written. A failed purchase must
+     never leave its delivery key behind: the key is written only after the
+     money is there, so the same purchase can be tried again once it is. */
   function pointsSpend(s, cost, why, key) {
-    if (key && !deliveryKey(s, key)) throw new util.Fail("That has already been delivered.");
     if ((s.player.points || 0) < cost) throw new util.Fail("You do not have enough points.");
+    if (key && !deliveryKey(s, key)) throw new util.Fail("That has already been delivered.");
     s.player.points -= cost;
     logRow(s, -cost, "out", why);
     return s.player.points;
