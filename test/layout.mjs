@@ -93,10 +93,11 @@ try {
           .map(({ el, b }) => (el.textContent || el.getAttribute("data-action") || el.tagName).trim().slice(0, 24) + " @" + Math.round(b.right));
         const actions = (RC.shell.ACTIONS[id] || []).map((a) => a.a);
         const missing = actions.filter((verb) => !host.querySelector('[data-action="' + verb + '"]'));
+        const bad = ["NaN", "undefined", "Invalid Date"].filter((x) => text.includes(x));
         return {
           active: RC.shell.current(), h: Math.round(r.height), w: Math.round(r.width),
           top: Math.round(r.top), onScreen: r.top < window.innerHeight && r.bottom > 0,
-          display: cs.display, text: text.length, title: title ? title.textContent.trim() : "",
+          display: cs.display, text: text.length, bad, title: title ? title.textContent.trim() : "",
           label: (RC.shell.SCREENS.find((x) => x.id === id) || {}).label,
           docW: document.documentElement.scrollWidth, vw, cut, missing
         };
@@ -109,6 +110,38 @@ try {
       ok("no sideways overflow: " + tag, m.docW <= m.vw + 1, m.docW + " > " + m.vw);
       ok("every button is whole: " + tag, m.cut.length === 0, m.cut.join(", "));
       ok("every verb has a form: " + tag, m.missing.length === 0, m.missing.join(", "));
+      ok("no broken numbers: " + tag, m.bad.length === 0, m.bad.join(", "));
+    }
+  }
+
+  /* The client's own rail pages, Marketplace among them: no row may print a
+     number that failed to compute. */
+  const BROKEN = ["NaN", "undefined", "Invalid Date"];
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+    await page.waitForTimeout(200);
+    const labels = await page.evaluate(() => {
+      const seen = [];
+      for (const el of document.querySelectorAll(".sb-nav .nav-item, .mobile-nav .mnav-item")) {
+        const lbl = (el.textContent || "").trim().replace(/\s*\(\d+\)$/, "");
+        if (lbl && !seen.includes(lbl)) seen.push(lbl);
+      }
+      return seen;
+    });
+    for (const label of labels) {
+      const clicked = await page.evaluate((lbl) => {
+        const lists = [document.querySelectorAll(".sb-nav .nav-item"), document.querySelectorAll(".mobile-nav .mnav-item")];
+        for (const list of lists) {
+          for (const el of list) {
+            if ((el.textContent || "").trim().replace(/\s*\(\d+\)$/, "") === lbl) { el.click(); return true; }
+          }
+        }
+        return false;
+      }, label);
+      await page.waitForTimeout(1500);
+      const text = await page.evaluate(() => document.body.innerText || document.body.textContent || "");
+      const bad = BROKEN.filter((x) => text.includes(x));
+      ok("no broken numbers: " + label + "@" + width, clicked && bad.length === 0, bad.join(", "));
     }
   }
 } finally {

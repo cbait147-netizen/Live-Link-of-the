@@ -275,7 +275,7 @@
       listingId: RC.env.newId("l"),
       sellerId: s.player.id,
       itemId: itemId, qty: qty, unitPrice: unitPrice,
-      at: RC.env.now(), sellsAt: 0, mine: true
+      at: RC.env.now(), createdAt: RC.env.now(), sellsAt: 0, mine: true
     };
     s.listings.push(row);
     return { ok: true, listingId: row.listingId, item: itemId, qty: qty, unitPrice: unitPrice };

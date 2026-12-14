@@ -137,6 +137,8 @@ function files(dir, out) {
   expect("an old listing becomes the market shape",
     !!oldListing.listingId && oldListing.sellerId === "old_player" && oldListing.at === FIXED && oldListing.id === undefined,
     JSON.stringify(oldListing));
+  expect("the listing keeps the page's own time, so no row prints NaNd ago",
+    oldListing.createdAt === FIXED, JSON.stringify({ at: oldListing.at, createdAt: oldListing.createdAt }));
 
   // ---- a new bag row and a new listing ------------------------------------
   const fresh = RC().save.newGame();

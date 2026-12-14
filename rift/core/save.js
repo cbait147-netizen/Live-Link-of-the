@@ -181,8 +181,10 @@
       if (l.listingId == null) l.listingId = l.id || RC.env.newId("l");
       if (l.id !== undefined) delete l.id;
       if (l.sellerId == null) l.sellerId = l.mine ? s.player.id : ("npc_" + l.listingId);
-      if (typeof l.at !== "number") l.at = l.createdAt || 0;
-      if (l.createdAt !== undefined) delete l.createdAt;
+      /* The page reads createdAt and the module reads at: both carry the real
+         time, and a listing with no time is stamped now, never left blank. */
+      if (typeof l.at !== "number") l.at = typeof l.createdAt === "number" ? l.createdAt : RC.env.now();
+      if (typeof l.createdAt !== "number") l.createdAt = l.at;
     }
   }
 

@@ -4360,6 +4360,7 @@
     for (var i = 0; i < 7; i++) {
       var id = pick(pool);
       var qty = irnd(1, 4);
+      var born = Date.now() - irnd(1, 300) * MIN;
       var listing = {
         listingId: uid("l"),
         sellerId: "npc_" + uid("n"),
@@ -4368,7 +4369,7 @@
         unitPrice: Math.max(1, Math.round(itemPrice(s, id) * rnd(0.88, 1.14))),
         sellerName: npcName(),
         mine: false,
-        at: Date.now() - irnd(1, 300) * MIN
+        at: born, createdAt: born
       };
       listing.sellsAt = Date.now() + listingFillDelay(s, listing);
       s.listings.push(listing);
