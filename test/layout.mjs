@@ -144,6 +144,123 @@ try {
       ok("no broken numbers: " + label + "@" + width, clicked && bad.length === 0, bad.join(", "));
     }
   }
+  /* The phone drawer under a real finger. It fills the room between the header
+     and the bottom bar over an opaque ground, it scrolls its own list, a drag
+     never shuts it, and the last Community item can be reached and opened. */
+  for (const width of [390, 360]) {
+    const height = width === 390 ? 844 : 780;
+    const tag = "drawer@" + width;
+    const ctx = await browser.newContext({ viewport: { width, height }, hasTouch: true, isMobile: true });
+    const p = await ctx.newPage();
+    try {
+      await p.goto(base, { waitUntil: "networkidle" });
+      await p.waitForTimeout(1200);
+      if (await p.locator("#street-name").count()) {
+        await p.locator("#street-name").fill("Vex Marlow");
+        await p.locator("form.start-form").dispatchEvent("submit");
+        await p.waitForTimeout(900);
+      }
+      await p.locator("#rift-shell-tab").tap();
+      await p.waitForTimeout(350);
+
+      const box = await p.evaluate(() => {
+        const n = document.getElementById("rift-shell-nav");
+        if (!n) return null;
+        const r = n.getBoundingClientRect(), cs = getComputedStyle(n);
+        const head = document.querySelector(".topbar"), bar = document.querySelector(".mobile-nav");
+        const items = [...n.querySelectorAll(".nav-item")];
+        return {
+          open: n.classList.contains("is-open"), top: Math.round(r.top), bottom: Math.round(r.bottom),
+          vh: innerHeight, header: head ? Math.round(head.getBoundingClientRect().bottom) : 0,
+          barh: bar ? Math.round(innerHeight - bar.getBoundingClientRect().top) : 0,
+          bg: cs.backgroundColor, oy: cs.overflowY, touch: cs.touchAction, over: cs.overscrollBehaviorY,
+          lock: getComputedStyle(document.body).overflow,
+          minH: items.length ? Math.round(Math.min(...items.map((b) => b.getBoundingClientRect().height))) : 0,
+          count: items.length
+        };
+      });
+      ok("drawer fills the phone: " + tag, !!box && box.open && box.top >= box.header - 1 &&
+        Math.abs(box.bottom - (box.vh - box.barh)) <= 1,
+        box ? "top=" + box.top + " header=" + box.header + " bottom=" + box.bottom + " bar=" + box.barh : "no drawer");
+      ok("drawer ground is opaque: " + tag, !!box && !/rgba|transparent/.test(box.bg), box && box.bg);
+      ok("drawer scrolls its own list: " + tag, !!box && box.oy === "auto" && box.touch === "pan-y" && box.over === "contain",
+        box ? box.oy + "/" + box.touch + "/" + box.over : "");
+      ok("page behind is locked: " + tag, !!box && box.lock === "hidden", box && box.lock);
+      ok("every drawer item is 44px or taller: " + tag, !!box && box.count === 22 && box.minH >= 44,
+        box ? box.minH + "px, " + box.count + " items" : "");
+
+      /* A finger drag inside the list, sent as touch events and never as a
+         programmatic scrollTop. */
+      const cdp = await ctx.newCDPSession(p);
+      const geo = await p.evaluate(() => {
+        const n = document.getElementById("rift-shell-nav");
+        const r = n.getBoundingClientRect();
+        return { x: Math.round(r.left + r.width / 2), from: Math.round(r.bottom - 40), to: Math.round(r.top + 40), top: n.scrollTop };
+      });
+      const touch = async (type, y) => cdp.send("Input.dispatchTouchEvent", {
+        type, touchPoints: type === "touchEnd" ? [] : [{ x: geo.x, y }]
+      });
+      const drag = async (from, to, steps) => {
+        await touch("touchStart", from);
+        for (let i = 1; i <= steps; i++) {
+          await touch("touchMove", Math.round(from + (to - from) * (i / steps)));
+          await p.waitForTimeout(25);
+        }
+        await touch("touchEnd");
+        await p.waitForTimeout(450);
+      };
+      await drag(geo.from, geo.to, 12);
+      let after = await p.evaluate(() => {
+        const n = document.getElementById("rift-shell-nav");
+        return { scrolled: n.scrollTop, open: n.classList.contains("is-open"), lock: getComputedStyle(document.body).overflow };
+      });
+      ok("a finger drag scrolls the drawer: " + tag, after.scrolled > 0, "scrollTop=" + after.scrolled);
+      ok("the drag leaves the drawer open: " + tag, after.open && after.lock === "hidden");
+
+      /* Keep dragging until the last Community item is on screen. */
+      for (let i = 0; i < 8 && !(await p.evaluate(() => {
+        const n = document.getElementById("rift-shell-nav");
+        return n.scrollTop + n.clientHeight >= n.scrollHeight - 2;
+      })); i++) {
+        await drag(geo.from, geo.to, 10);
+      }
+      const last = await p.evaluate(() => {
+        const n = document.getElementById("rift-shell-nav");
+        const group = n.querySelector('.nav-group[data-group="community"]');
+        const items = group ? [...group.querySelectorAll(".nav-item")] : [];
+        const el = items[items.length - 1];
+        if (!el) return { missing: true };
+        const r = el.getBoundingClientRect(), d = n.getBoundingClientRect();
+        const hit = document.elementFromPoint(Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2));
+        return {
+          label: el.textContent.trim(), h: Math.round(r.height),
+          inside: r.top >= d.top - 1 && r.bottom <= d.bottom + 1,
+          clear: !!hit && (hit === el || el.contains(hit)),
+          route: el.getAttribute("data-rift-route")
+        };
+      });
+      ok("last Community item is on screen: " + tag, !last.missing && last.inside && last.clear, JSON.stringify(last));
+      ok("last Community item is tappable at 44px: " + tag, !last.missing && last.h >= 44, last && last.h + "px");
+
+      const box2 = await p.evaluate(() => {
+        const n = document.getElementById("rift-shell-nav");
+        const el = n.querySelector('.nav-group[data-group="community"] .nav-item:last-child');
+        const r = el.getBoundingClientRect();
+        return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };
+      });
+      await p.touchscreen.tap(box2.x, box2.y);
+      await p.waitForTimeout(600);
+      const opened = await p.evaluate(() => ({
+        page: window.RC && RC.shell ? RC.shell.current() : null,
+        shut: !document.getElementById("rift-shell-nav").classList.contains("is-open"),
+        lock: getComputedStyle(document.body).overflow
+      }));
+      ok("the last Community item opens its page: " + tag,
+        opened.page === last.route && opened.shut && opened.lock !== "hidden", JSON.stringify(opened));
+    } finally {
+      await ctx.close();
+    }
+  }
 } finally {
   await browser.close();
 }

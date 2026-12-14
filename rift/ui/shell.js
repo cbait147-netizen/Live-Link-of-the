@@ -1527,6 +1527,20 @@
         group.appendChild(b);
       });
     });
+    if (!rail.querySelector("#rift-shell-head")) {
+      var head = doc.createElement("div");
+      head.id = "rift-shell-head";
+      var cap = doc.createElement("span");
+      cap.textContent = "Menu";
+      var shut = doc.createElement("button");
+      shut.type = "button";
+      shut.id = "rift-shell-close";
+      shut.setAttribute("aria-label", "Close menu");
+      shut.textContent = "\u00d7";
+      head.appendChild(cap);
+      head.appendChild(shut);
+      rail.insertBefore(head, rail.firstChild);
+    }
     if (!doc.getElementById("rift-shell-tab")) {
       var tabBtn = doc.createElement("button");
       tabBtn.type = "button";
@@ -1567,6 +1581,37 @@
     var r = railEl();
     return !!(r && r.classList && r.classList.contains("is-open"));
   }
+  /* The phone drawer fills the room between the header and the bottom bar.
+     Both heights are measured when it opens, so a taller header or a bar with
+     a safe-area inset never leaves a strip of the page showing. */
+  function fitRail(r) {
+    if (!r || !r.style || !doc) return;
+    var head = doc.querySelector(".topbar");
+    var hr = head && head.getBoundingClientRect ? head.getBoundingClientRect() : null;
+    if (hr && hr.bottom > 0) r.style.setProperty("--rf-drawer-top", Math.round(hr.bottom) + "px");
+    else r.style.removeProperty("--rf-drawer-top");
+    var bar = doc.querySelector(".mobile-nav");
+    var br = bar && bar.getBoundingClientRect ? bar.getBoundingClientRect() : null;
+    var vh = global.innerHeight || 0;
+    if (br && br.top > 0 && vh > 0) r.style.setProperty("--rf-drawer-bottom", Math.max(0, Math.round(vh - br.top)) + "px");
+    else r.style.removeProperty("--rf-drawer-bottom");
+  }
+
+  /* The page behind the open drawer does not scroll: the drawer is the only
+     thing that moves under a finger. The body's own overflow is put back when
+     the drawer shuts. */
+  var pageOverflow = null;
+  function lockPage(on) {
+    if (!doc || !doc.body) return;
+    if (on) {
+      if (pageOverflow === null) pageOverflow = doc.body.style.overflow || "";
+      doc.body.style.overflow = "hidden";
+    } else if (pageOverflow !== null) {
+      doc.body.style.overflow = pageOverflow;
+      pageOverflow = null;
+    }
+  }
+
   function setRail(open) {
     var r = railEl();
     if (!r) return false;
@@ -1575,6 +1620,12 @@
     r.setAttribute("aria-hidden", open ? "false" : "true");
     var tab = doc.getElementById("rift-shell-tab");
     if (tab) tab.setAttribute("aria-expanded", open ? "true" : "false");
+    var narrow = doc.documentElement ? (doc.documentElement.clientWidth || 0) <= 900 : false;
+    if (open && narrow) {
+      fitRail(r);
+      if (r.scrollTop) r.scrollTop = 0;
+    }
+    lockPage(open && narrow);
     return open;
   }
   function closeRail() { return setRail(false); }
@@ -1728,6 +1779,14 @@
     if (t.closest("#rift-shell-tab")) {
       e.preventDefault();
       toggleRail();
+      return;
+    }
+
+    /* The drawer's own close control. A finger drag inside the list scrolls it
+       and never shuts it: this button and a tap outside are the two ways out. */
+    if (t.closest("#rift-shell-close")) {
+      e.preventDefault();
+      closeRail();
       return;
     }
 
@@ -1987,9 +2046,23 @@
       "#rift-shell-nav .nav-item.active{background:rgba(138,106,34,.22);color:#ffd79a;}",
       "@media(max-width:900px){#rift-shell-tab{top:auto;bottom:132px;transform:none;writing-mode:horizontal-tb;",
       "  border:1px solid rgba(138,106,34,.45);border-right:0;}",
-      "  #rift-shell-nav{top:auto;right:0;left:0;bottom:64px;transform:translateY(115%);width:auto;",
-      "  max-height:46vh;border-left:0;border-top:1px solid rgba(138,106,34,.28);}",
-      "  #rift-shell-nav.is-open{transform:translateY(0);visibility:visible;}}",
+      /* The phone drawer takes the whole room between the header and the bottom
+         bar, over an opaque ground, and scrolls its own list: a drag inside it
+         never moves the page behind and never shuts it. */
+      "  #rift-shell-nav{top:var(--rf-drawer-top,56px);right:0;left:0;bottom:var(--rf-drawer-bottom,66px);",
+      "  transform:translateY(110%);width:auto;max-height:none;background:#0b0d12;",
+      "  border-left:0;border-top:1px solid rgba(138,106,34,.28);",
+      "  overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;touch-action:pan-y;",
+      "  padding:6px 8px calc(18px + env(safe-area-inset-bottom));}",
+      "  #rift-shell-nav.is-open{transform:translateY(0);visibility:visible;}",
+      "  body.rf-rail-open #rift-shell-tab{display:none;}",
+      "  #rift-shell-nav .nav-item{min-height:44px;padding:10px 9px;}",
+      "  #rift-shell-head{display:flex;align-items:center;justify-content:space-between;gap:8px;",
+      "    padding:2px 2px 8px;margin-bottom:4px;border-bottom:1px solid rgba(138,106,34,.28);}",
+      "  #rift-shell-head span{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:#8d7a52;}",
+      "  #rift-shell-close{display:inline-flex;align-items:center;justify-content:center;min-width:44px;",
+      "    min-height:44px;padding:0 10px;background:none;border:1px solid rgba(138,106,34,.45);",
+      "    color:#ffd79a;font:inherit;font-size:20px;line-height:1;cursor:pointer;}}",
       ".rf-shell-h{font-family:'Barlow Condensed',sans-serif;font-size:15px;letter-spacing:.08em;",
       "  text-transform:uppercase;margin:16px 0 8px;color:var(--ochre-text,#c8a24a);}",
       ".rf-actions{display:flex;flex-wrap:wrap;gap:8px 10px;max-width:100%;}",
