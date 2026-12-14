@@ -47,8 +47,13 @@
     return stallOf(s).open;
   }
 
+  /* The city's item table is the shim's, handed to shops.js as `source`. The
+     module's own table is the fallback. A row never prints a bare id when the
+     city knows the name. */
   function nameOf(id) {
-    var it = RC.items && RC.items.ITEMS && RC.items.ITEMS[id];
+    var own = (RC.items && RC.items.ITEMS) || {};
+    var city = (RC.shops && RC.shops.source) || {};
+    var it = own[id] || city[id];
     return (it && it.name) || String(id);
   }
 

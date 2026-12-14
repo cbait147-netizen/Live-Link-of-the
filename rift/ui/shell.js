@@ -1405,7 +1405,8 @@
       "#rift-shell-nav .nav-group{display:flex;flex-direction:column;gap:2px;}",
       "#rift-shell-nav .nav-group + .nav-group{margin-top:6px;border-top:1px solid rgba(138,106,34,.25);padding-top:6px;}",
       /* The one frame the seven city pages share. */
-      ".rf-frame{border:1px solid rgba(138,106,34,.3);background:rgba(26,23,20,.02);}",
+      ".rf-frame{border:1px solid rgba(138,106,34,.3);background:#f4efe2;color:#1a1714;",
+      "  box-shadow:0 10px 26px rgba(0,0,0,.35);}",
       ".rf-frame-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;",
       "  padding:12px 14px;background:rgba(26,23,20,.06);border-bottom:1px solid rgba(138,106,34,.25);}",
       ".rf-frame-title{font-family:'Barlow Condensed',sans-serif;font-size:20px;letter-spacing:.06em;",
