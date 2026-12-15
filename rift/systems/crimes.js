@@ -206,6 +206,8 @@
       subIndex = body.sub;
       crimeId = body.crime || body.id || body.crimeId;
     }
+    /* An empty approach box is no approach, not a bad index (issue #58). */
+    if (subIndex === "") subIndex = undefined;
     var dice = rnd || RC.env.rnd;
     var crime = crimeById(crimeId);
     if (!crime) throw new util.Fail("There is no such crime.");

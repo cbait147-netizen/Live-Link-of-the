@@ -497,7 +497,22 @@
   /* The page's interview asks three questions; this verb takes the three picks
      as separate boxes so a plain form can answer them. */
   RC.actions.register("jobInterview", function (s, body) {
-    return interview(s, body.ladder, [Number(body.a1), Number(body.a2), Number(body.a3)]);
+    /* Issue #58: an empty box is not an answer. The three picks are checked
+       first, so a press with a missing box never burns the day's interview. */
+    var raw = [body.a1, body.a2, body.a3];
+    var picks = [];
+    for (var i = 0; i < raw.length; i++) {
+      var v = raw[i];
+      if (v == null || String(v).replace(/\s+/g, "") === "") {
+        throw new util.Fail("An answer is required for each of the three questions. Type 0, 1 or 2 in every box.");
+      }
+      var n = Number(v);
+      if (n !== 0 && n !== 1 && n !== 2) {
+        throw new util.Fail("An answer is required for each of the three questions. Type 0, 1 or 2 in every box.");
+      }
+      picks.push(n);
+    }
+    return interview(s, body.ladder, picks);
   });
   RC.actions.register("takeJob", function (s, body) { return takeJob(s, body.ladder); });
   RC.actions.register("quitJob", function (s) { return quit(s); });

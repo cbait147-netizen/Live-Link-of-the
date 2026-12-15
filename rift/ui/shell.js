@@ -495,10 +495,26 @@
      action reads and the name the reader sees. */
   function opt(v, l) { return { v: v, l: l == null ? v : l }; }
   function cap(s) { return String(s || "").charAt(0).toUpperCase() + String(s || "").slice(1); }
-  function itemName(id) {
-    var own = (RC.items && RC.items.ITEMS) || {};
+  /* One source for the bag: the city catalogue the inventory ids are written
+     in (RC.shops.source), with the items module's own row as the fallback. The
+     Items card, its item box and every bag-backed select read this one list. */
+  function bagEntry(id) {
     var city = (RC.shops && RC.shops.source) || {};
-    var it = own[id] || city[id];
+    var it = city[id];
+    if (it) return { id: id, name: it.name, type: it.cat || it.type || "" };
+    var own = tryCall(function () { return RC.items.itemById(id); }, null);
+    if (own) return { id: id, name: own.name, type: own.type || "" };
+    return null;
+  }
+  function bagRows(s) {
+    return ((s && s.player && s.player.inventory) || [])
+      .filter(function (r) { return r && (r.qty || 0) > 0; })
+      .map(function (r) {
+        return { id: r.id, qty: r.qty, item: bagEntry(r.id) || { id: r.id, name: String(r.id), type: "" } };
+      });
+  }
+  function itemName(id) {
+    var it = bagEntry(id);
     return (it && it.name) || String(id);
   }
   function tickers(s) {
@@ -532,9 +548,7 @@
   }
   /* The bazaar's boxes are lists of what the save already holds, not typed ids. */
   function bagItems(s) {
-    return ((s && s.player && s.player.inventory) || [])
-      .filter(function (r) { return r && r.qty > 0; })
-      .map(function (r) { return opt(r.id, itemName(r.id) + " × " + r.qty); });
+    return bagRows(s).map(function (r) { return opt(r.id, r.item.name + " × " + r.qty); });
   }
   function ownBazaarRows(s) {
     return tryCall(function () {
@@ -1587,14 +1601,14 @@
   function itemsCard(s) {
     var I = tryCall(function () { return RC.items; }, null);
     if (!I) return card("Items", "The items module is not loaded.", "", "rift-shell-card-items");
-    var inv = ((s.player && s.player.inventory) || []).filter(function (r) { return r && (r.qty || 0) > 0 && I.itemById(r.id); });
+    /* The same bag list the item box reads: every row the save holds. */
+    var inv = bagRows(s);
     var total = 0;
     inv.forEach(function (r) { total += r.qty || 0; });
     var groups = (I.GROUPS || []).map(function (g) {
-      var held = inv.filter(function (r) { return I.itemGroup(I.itemById(r.id)) === g.id; });
+      var held = inv.filter(function (r) { return I.itemGroup(r.item) === g.id; });
       var stock = held.map(function (r) {
-        var it = I.itemById(r.id);
-        return row("<div class='row-title'>" + esc(it.name) + "</div><div class='row-meta'>" + esc(I.itemCategory(it)) + "</div>",
+        return row("<div class='row-title'>" + esc(r.item.name) + "</div><div class='row-meta'>" + esc(I.itemCategory(r.item)) + "</div>",
           "<strong>× " + num(r.qty) + "</strong>");
       });
       return '<h3 class="rf-shell-h">' + esc(g.name) + '</h3>' +
@@ -1997,6 +2011,7 @@
     paintTitle();
     paintBadges();
     paintSkin();
+    paintResult();
   }
 
   /* The frame's own display and column. It is drawn after every card pass, so
@@ -2462,16 +2477,56 @@
     for (var i = 0; i < nodes.length; i++) {
       var n = nodes[i], k = n.getAttribute("data-k"), v = n.value;
       if (n.getAttribute("data-n")) {
-        v = Number(v);
-        if (v !== v) v = 0;
+        /* An empty number box stays empty, so a verb can say an answer is
+           required instead of reading the blank as zero (issue #58). */
+        v = String(v == null ? "" : v).trim();
+        if (v !== "") {
+          v = Number(v);
+          if (v !== v) v = 0;
+        }
       }
       body[k] = v;
     }
     return body;
   }
 
+  /* Issue #58: the answer to a press shows at once, under the buttons, and
+     stays there until the next press. The box sits beside the client's tree,
+     so a client redraw can never erase it. */
+  function resultBox() {
+    if (!doc || !doc.body) return null;
+    var el = doc.getElementById("rift-shell-result");
+    if (!el) {
+      el = doc.createElement("div");
+      el.id = "rift-shell-result";
+      el.className = "rf-shell-result";
+      el.setAttribute("role", "status");
+      el.setAttribute("aria-live", "polite");
+      el.setAttribute("hidden", "");
+      doc.body.appendChild(el);
+    }
+    return el;
+  }
+
+  function paintResult() {
+    var el = resultBox();
+    if (!el) return;
+    var text = lastResult ? String(lastResult.text || "") : "";
+    if (!text) {
+      el.textContent = "";
+      el.setAttribute("hidden", "");
+      el.removeAttribute("data-bad");
+      return;
+    }
+    if (el.textContent !== text) el.textContent = text;
+    el.removeAttribute("hidden");
+    if (lastResult.bad) el.setAttribute("data-bad", "1");
+    else el.removeAttribute("data-bad");
+  }
+
   function perform(name, body) {
     lastResult = null;
+    paintResult();
     return global.fetch("/api/action", {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -2479,10 +2534,12 @@
     }).then(function (r) { return r.json(); }).then(function (res) {
       lastResult = res && res.error ? { bad: true, text: res.error } : { text: "Done." };
       paint();
+      paintResult();
       return res;
     }, function (err) {
       lastResult = { bad: true, text: String((err && err.message) || err) };
       paint();
+      paintResult();
     });
   }
 
@@ -2877,6 +2934,20 @@
       ".rf-actions input,.rf-actions select{height:26px;min-width:84px;max-width:140px;padding:0 6px;",
       "  font-size:12px;background:#12100c;color:#f1e9d8;border:1px solid rgba(138,106,34,.35);border-radius:0;}",
       ".rf-actions .btn{white-space:nowrap;}",
+      /* Issue #58: one answer bar for every press on the ten pages. It stays
+         until the next press and sits above the phone rail. */
+      "#rift-shell-result{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);",
+      "  z-index:70;box-sizing:border-box;max-width:min(540px,calc(100vw - 24px));",
+      "  padding:10px 14px;background:#1a1714;color:#f1e9d8;border:1px solid #c8a24a;",
+      "  box-shadow:0 8px 24px rgba(0,0,0,.45);font-size:13px;line-height:1.35;",
+      "  text-align:center;overflow-wrap:anywhere;}",
+      "#rift-shell-result[data-bad=\"1\"]{border-color:#a3201c;background:#3a1210;color:#ffd7d2;}",
+      "#rift-shell-result[hidden]{display:none;}",
+      /* Issue #58: the Job Centre table wraps its own cells, so every column
+         (Job special included) is whole inside the card at a desk width. */
+      "#rift-shell-card-jobs .rf-frame-table thead th{white-space:normal;}",
+      "#rift-shell-card-jobs .rf-frame-table tbody td{overflow-wrap:anywhere;}",
+      "#rift-shell-card-jobs .rf-frame-table td.rf-frame-acts{white-space:normal;text-align:left;}",
       ".rf-shell-stats{display:flex;flex-wrap:wrap;gap:4px 12px;padding:7px 9px;margin:10px 0 0;",
       "  align-items:center;box-sizing:border-box;width:100%;border:1px solid rgba(26,23,20,.22);",
       "  background:rgba(26,23,20,.05);font-size:12px;color:#4b4234;}",
