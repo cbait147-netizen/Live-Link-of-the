@@ -1,6 +1,15 @@
 # Agent notes
 
 ## 2026-12-15
+Issue #63 and the owner's follow-up on #62, city page.
+- Quick Links: the three NOT BUILT YET rows (Church, Item Market, Casino) are tappable and answer in `#rift-shell-result` ("Church is not built yet."); no disabled dead row.
+- Block table: the VIEW column is gone; the second column is Racket and prints the block's racket name (Size stays once).
+- Blocks show by default (`FULL_VIEW_DEFAULT: true`, checkbox starts checked); Show territories still hides them.
+- Map prints a Territory war list with the WAR figures: 10 members, 5 energy for an empty wall spot, wall 5 to 30, goal 50,000 x spots (250,000 to 1,500,000), 72 hours, 72-hour cooldowns, 90-day re-attack window.
+- Quick Links now carries 36 Torn places in 7 groups (2/5/3/2/8/3/13 per the owner's list). The seven that left Torn's list (Travel Agency, Auction House, Missions, Raceway, Museum, Stock Market, Nikeh Performance) move to «عندنا بس» (now 23 rows: 16 pins + 7 places); nothing deleted. Key of Symbols still 52 pins.
+- Files: `rift/systems/city.js`, `rift/ui/shell.js`, `test/city.js`, `test/shell.js`, `AGENT_NOTES.md`. Tests: city 182/182, shell 374/374. Build: `city.js?v=67d6cd0d`, `shell.js?v=d02ad0fd`.
+
+## 2026-12-15
 Issue #62, the city page like Torn: two tabs, interactive map, blocks, rackets and territory war.
 - Phase 1: `citymap` has two tabs, Quick Links (default) and Map. Quick Links carries the seven Torn groups in the issue order (43 places, Template:City names) plus the extra «عندنا بس» group with our 16 pins kept; the three Torn places with no page (Casino, Church, Item Market) show disabled with "Not built yet". Sort by Area/Type/Name/Popularity; popularity is opens in the save (`s.city.opens`), ties alphabetical. Map has zoom 100%-200%, category-coloured pins and Key of Symbols with six pin counts (3/6/15/2/3/23 = 52).
 - Phase 2: `dailyRespect()` is now 15 x sector x size x density in one place with the three tables and the wiki link above it; `DENSITY_MULT` is Empty fields 1 / Buildings 2 / Landmark 3; Park rows became Landmark, Empty became Empty fields; every block has `slots` 5..30. Map has a territory layer off by default (`FULL_VIEW_DEFAULT: false`), the five views colour the blocks, and clicking a block opens the six-field panel (Name, Sector, Size, Density, Slots, Daily respect).

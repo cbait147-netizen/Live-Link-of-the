@@ -928,7 +928,7 @@
   var citySort = "area";
   var CITY_ZOOMS = [1, 1.25, 1.5, 2];
   var cityZoomIdx = 0;
-  var cityShowTerritories = false;
+  var cityShowTerritories = true;
   var cityBlock = null;
   var profileWho = null;
 
@@ -986,10 +986,14 @@
       var items = g.items.map(function (it) {
         var dot = '<span class="rf-cat-dot" style="background:' + esc(it.color) + '"></span>';
         if (!it.built) {
-          return '<button type="button" class="rf-qitem is-off" disabled aria-disabled="true" data-unbuilt="' + esc(it.id) + '">' +
+          /* Issue #63: the row stays tappable and says on screen that the place
+             is not built yet, in the same result bar. */
+          return '<button type="button" class="rf-qitem is-off" data-unbuilt="' + esc(it.id) + '" title="' + esc(it.name) + ' \u00b7 Not built yet">' +
             dot + '<span class="rf-qname">' + esc(it.name) + '</span><span class="rf-qtag">Not built yet</span></button>';
         }
-        var attr = it.ours ? ' data-open-pin="' + esc(it.pin) + '"' : ' data-open-torn="' + esc(it.id) + '"';
+        var attr = it.ours
+          ? (it.pin ? ' data-open-pin="' + esc(it.pin) + '"' : (it.route ? ' data-rift-route="' + esc(it.route) + '"' : ""))
+          : ' data-open-torn="' + esc(it.id) + '"';
         return '<button type="button" class="rf-qitem"' + attr + ' title="' + esc(it.name) + " · " + esc(it.category) + '">' +
           dot + '<span class="rf-qname">' + esc(it.name) + "</span></button>";
       }).join("");
@@ -1025,8 +1029,10 @@
       return '<button type="button" class="rf-view' + (v.id === cityView ? " is-on" : "") +
         '" data-city-view="' + esc(v.id) + '" title="' + esc(v.note) + '">' + esc(v.name) + "</button>";
     }).join("");
+    /* Issue #63: the second column is the racket on the block, not a copy of
+       the Size column. */
     var rows = RC.city.view(cityView, s).map(function (t) {
-      return [esc(t.name), esc(t.value), "Sector " + t.sector, "Size " + t.size, num(t.slots),
+      return [esc(t.name), esc(t.racket), "Sector " + t.sector, "Size " + t.size, num(t.slots),
         num(t.respect), t.held ? "Held" : "Unclaimed"];
     });
     var heldCount = RC.city.TERRITORIES.filter(function (t) { return RC.city.held(s)[t.id]; }).length;
@@ -1063,6 +1069,16 @@
         panel += "</div>";
       }
     }
+    var W = RC.city.WAR;
+    var warInfo = '<h3 class="rf-shell-h">Territory war</h3><ul class="rf-war-rules" data-war-rules>' +
+      '<li>At least ' + num(W.MIN_MEMBERS) + ' members to assault or claim territory.</li>' +
+      '<li>' + num(W.EMPTY_SLOT_ENERGY) + ' energy to join an empty wall spot.</li>' +
+      '<li>Wall: ' + num(W.WALL_MIN) + ' to ' + num(W.WALL_MAX) + ' spots.</li>' +
+      '<li>Win goal: ' + num(W.GOAL_PER_SLOT) + ' \u00d7 wall spots (' + num(W.GOAL_MIN) + ' to ' + num(W.GOAL_MAX) + ').</li>' +
+      '<li>Assault limit: ' + num(W.MAX_HOURS) + ' hours.</li>' +
+      '<li>Cooldown: ' + num(W.COOLDOWN_HOURS) + ' hours after losing all territory or losing a war on a block.</li>' +
+      '<li>Re-attack: the same territory can be attacked again inside a ' + num(W.REATTACK_DAYS) +
+      '-day window, with ' + num(W.COOLDOWN_HOURS) + ' hours between wars on it.</li></ul>';
     return '<div class="rf-map-tools"><div class="rf-zoom" role="group" aria-label="Map zoom">' +
       '<button type="button" class="rf-view" data-city-zoom="out" aria-label="Zoom out"' + (cityZoomIdx === 0 ? " disabled" : "") + ">\u2212 Zoom out</button>" +
       '<span class="rf-zoom-level" aria-live="polite">' + Math.round(zoom * 100) + "%</span>" +
@@ -1072,8 +1088,9 @@
       '<h3 class="rf-shell-h">Map views</h3><div class="rf-views">' + views + "</div>" +
       '<div class="rf-map-viewport"><div class="rf-map-stage" style="--rf-zoom:' + zoom + '">' +
       '<div class="rf-citymap" role="group" aria-label="City map">' + pins + "</div>" + blocks + "</div></div>" +
+      warInfo +
       '<h3 class="rf-shell-h">Key of Symbols</h3><ul class="rf-key">' + key + "</ul>" + panel +
-      table(["Block", "View", "Sector", "Size", "Slots", "Respect a day", "Owner"], rows) +
+      table(["Block", "Racket", "Sector", "Size", "Slots", "Respect a day", "Owner"], rows) +
       '<p class="small muted">A block pays ' + num(RC.city.BLOCK_RESPECT) + " respect a day times its sector, size and density multipliers. " +
       "Your crew holds " + num(heldCount) + " blocks for " + num(RC.city.respectOf(s)) + " respect a day. " +
       cityIncomeText(tryCall(function () { return RC.city.factionIncome(s); }, null)) + "</p>";
@@ -1089,7 +1106,7 @@
       '<div class="rf-city-panel" role="tabpanel" data-city-panel="' + esc(cityTab) + '">' +
       (cityTab === "map" ? mapHtml(s) : quickLinksHtml(s)) + "</div>";
     return frame({ id: "citymap", title: "City", sub: "Every Torn city place, and every block on the map.",
-      guide: "Quick Links lists the forty-three Torn places in their seven groups plus our own pins; Map zooms and opens every pin.",
+      guide: "Quick Links lists the thirty-six Torn places in their seven groups plus our own places; Map zooms, opens every pin and shows the blocks.",
       links: [{ route: "profile", label: "Profile" }, { route: "events", label: "Event log" }] }, body);
   }
 
@@ -3028,6 +3045,17 @@
       return;
     }
 
+    /* Issue #63: an unbuilt Quick Links row answers in the result bar. */
+    var unbuiltBtn = t.closest("[data-unbuilt]");
+    if (unbuiltBtn) {
+      e.preventDefault();
+      var unbuiltId = unbuiltBtn.getAttribute("data-unbuilt");
+      var unbuiltP = tryCall(function () { return RC.city.tornPlaceById(unbuiltId); }, null);
+      lastResult = { bad: true, text: (unbuiltP ? unbuiltP.name : "This place") + " is not built yet." };
+      paint();
+      return;
+    }
+
     /* Issue #62: Quick Links entries and the two tabs. */
     var tornBtn = t.closest("[data-open-torn]");
     if (tornBtn) {
@@ -3488,7 +3516,8 @@
       "  background:rgba(26,23,20,.04);border:1px solid rgba(26,23,20,.16);color:#1a1714;font:inherit;",
       "  font-size:12px;padding:6px 8px;text-align:left;cursor:pointer;}",
       ".rf-qitem:hover{background:rgba(138,106,34,.16);}",
-      ".rf-qitem.is-off{opacity:.55;cursor:not-allowed;}",
+      ".rf-qitem.is-off{opacity:.55;cursor:pointer;}",
+      ".rf-qitem.is-off:hover{background:rgba(163,32,28,.08);}",
       ".rf-qname{min-width:0;overflow-wrap:anywhere;}",
       ".rf-qtag{margin-left:auto;flex:0 0 auto;font-size:10px;text-transform:uppercase;letter-spacing:.04em;color:#8a6a22;}",
       ".rf-cat-dot{flex:0 0 auto;display:inline-block;width:10px;height:10px;border-radius:50%;}",
@@ -3514,6 +3543,7 @@
       ".rf-block-val{font-size:10px;opacity:.95;}",
       ".rf-block-panel{margin:0 0 10px;}",
       ".rf-war-info{margin:4px 0 0;padding:6px 8px;border-left:3px solid #a3201c;background:rgba(163,32,28,.08);color:#5c1a18;}",
+      ".rf-war-rules{margin:0 0 10px;padding-left:18px;font-size:12px;line-height:1.5;color:#4b4234;}",
       ".rf-citymap{position:relative;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));",
       "  gap:4px;padding:8px;margin-bottom:12px;box-sizing:border-box;border:1px solid rgba(26,23,20,.2);",
       "  background:radial-gradient(circle at 50% 45%,#efe7d4,#e2d8c0);}",

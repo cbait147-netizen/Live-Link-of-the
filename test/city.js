@@ -45,22 +45,22 @@ const fresh = () => { const s = RC.save.newGame(); s.player.cash = 100000; retur
   ok("the jail pin opens the rail's page", C.openPlace("jail").page === "Jail");
 }
 
-/* Issue #62 phase 1: the two tabs, the forty-three Torn places, our own pins,
-   the sort, popularity and the Key of Symbols. */
+/* Issue #62 phase 1 and #63: the two tabs, the thirty-six Torn places, our
+   own places, the sort, popularity and the Key of Symbols. */
 {
   const C = RC.city;
-  ok("the Torn table carries forty-three places", C.TORN_PLACES.length === 43, String(C.TORN_PLACES.length));
+  ok("the Torn table carries thirty-six places", C.TORN_PLACES.length === 36, String(C.TORN_PLACES.length));
   ok("the Torn table carries seven groups", C.TORN_GROUPS.length === 7, String(C.TORN_GROUPS.length));
   const counts = C.TORN_GROUPS.map((g) => g.places.length);
-  ok("the group counts match the issue table", counts.join(",") === "3,6,5,2,9,4,14", counts.join(","));
+  ok("the group counts match the owner list", counts.join(",") === "2,5,3,2,8,3,13", counts.join(","));
   ok("the group order starts at West Side", C.TORN_GROUPS[0].name === "West Side" && C.TORN_GROUPS[1].name === "North Side");
   const e = C.tornPlaceById("yourproperty");
   ok("Your Property uses the Template:City name", e && e.name === "Your Property");
   const cats = {};
   C.TORN_PLACES.forEach((p) => { cats[p.category] = (cats[p.category] || 0) + 1; });
-  ok("the category split matches the issue table",
-    cats.Financial === 6 && cats.Administrative === 6 && cats.Shopping === 17 && cats.Leisure === 5 &&
-    cats["Real Estate"] === 2 && cats.Miscellaneous === 7 && Object.keys(cats).length === 6, JSON.stringify(cats));
+  ok("the category split matches the thirty-six places",
+    cats.Financial === 5 && cats.Administrative === 6 && cats.Shopping === 15 && cats.Leisure === 3 &&
+    cats["Real Estate"] === 2 && cats.Miscellaneous === 5 && Object.keys(cats).length === 6, JSON.stringify(cats));
   ok("the six colours match the issue hex values",
     C.CATEGORIES.Financial.color === "#1D6FE0" && C.CATEGORIES.Administrative.color === "#6B46C1" &&
     C.CATEGORIES.Shopping.color === "#D97706" && C.CATEGORIES.Leisure.color === "#DB2777" &&
@@ -70,12 +70,17 @@ const fresh = () => { const s = RC.save.newGame(); s.player.cash = 100000; retur
   const area = C.quickLinks(s, "area");
   ok("area sort returns the seven groups plus ours", area.length === 8 && area[7].name === C.OUR_GROUP.name, String(area.length));
   ok("area sort puts each place under its group and sorts by name",
-    area[0].items.map((i) => i.name).join("|") === "Education|Travel Agency|Your Gym",
+    area[0].items.map((i) => i.name).join("|") === "Education|Your Gym",
     area[0].items.map((i) => i.name).join("|"));
-  ok("our own group has the sixteen pins", area[7].items.length === 16, String(area[7].items.length));
+  ok("our own group has the sixteen pins and the seven moved places",
+    area[7].items.length === 23 && C.OUR_EXTRA.length === 7 && C.OUR_PIN_IDS.length === 16,
+    String(area[7].items.length));
+  ok("the seven moved places stay in our own group",
+    ["Travel Agency", "Auction House", "Missions", "Raceway", "Museum", "Stock Market", "Nikeh Performance"]
+      .every((n) => area[7].items.some((i) => i.name === n)));
   const unbuilt = C.TORN_PLACES.filter((p) => !p.built).map((p) => p.name).sort();
-  ok("the unbuilt Torn places are marked disabled", unbuilt.join(",") === "Casino,Church,Item Market", unbuilt.join(","));
-  ok("a built place opens its screen", C.openTornPlace("museum").screen === "museum");
+  ok("the unbuilt Torn places are marked not built", unbuilt.join(",") === "Casino,Church,Item Market", unbuilt.join(","));
+  ok("a built place opens its screen", C.openTornPlace("cityhall").screen === "cityhall");
   ok("a built place opens the rail page", C.openTornPlace("bank").page === "Bank");
   ok("an unbuilt place has no destination", C.openTornPlace("church") === null);
   const type = C.quickLinks(s, "type");
@@ -114,7 +119,7 @@ const fresh = () => { const s = RC.save.newGame(); s.player.cash = 100000; retur
     Math.min(...C.TERRITORIES.map((t) => C.dailyRespect(t))) === 15 &&
     Math.max(...C.TERRITORIES.map((t) => C.dailyRespect(t))) === 150,
     Math.min(...C.TERRITORIES.map((t) => C.dailyRespect(t))) + ".." + Math.max(...C.TERRITORIES.map((t) => C.dailyRespect(t))));
-  ok("the full territory view is off by default", C.FULL_VIEW_DEFAULT === false);
+  ok("the full territory view is on by default", C.FULL_VIEW_DEFAULT === true);
   const s = fresh();
   const t = C.TERRITORIES[0];
   const colours = C.VIEWS.map((v) => C.blockColor(v.id, t, s));

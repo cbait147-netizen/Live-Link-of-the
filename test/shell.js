@@ -410,14 +410,37 @@ const ok = (label, cond, extra) => out.push((cond ? "PASS " : "FAIL ") + label +
     !!doc.querySelector('#rift-shell-slot [data-city-tab="quicklinks"][aria-selected="true"]') &&
     doc.querySelectorAll("#rift-shell-slot [data-qgroup]").length === 8,
     String(doc.querySelectorAll("#rift-shell-slot [data-qgroup]").length));
-  ok("the unbuilt Torn places are disabled in Quick Links",
-    doc.querySelectorAll("#rift-shell-slot .rf-qitem.is-off[disabled]").length === 3,
-    String(doc.querySelectorAll("#rift-shell-slot .rf-qitem.is-off[disabled]").length));
-  ok("the Quick Links list carries all forty-three Torn places and sixteen own pins",
-    doc.querySelectorAll("#rift-shell-slot [data-open-torn]").length === 40 &&
-    doc.querySelectorAll("#rift-shell-slot [data-open-pin]").length === 16,
+  ok("the unbuilt Torn places carry the Not built yet tag",
+    doc.querySelectorAll("#rift-shell-slot .rf-qitem.is-off").length === 3 &&
+    doc.querySelectorAll("#rift-shell-slot .rf-qitem.is-off[disabled]").length === 0,
+    String(doc.querySelectorAll("#rift-shell-slot .rf-qitem.is-off").length));
+  // issue #63: tapping an unbuilt row answers in the result bar
+  doc.querySelector('#rift-shell-slot [data-unbuilt="church"]').dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
+  await wait(20);
+  const churchResult = doc.getElementById("rift-shell-result");
+  ok("tapping Church says it is not built yet in the result bar",
+    !!churchResult && churchResult.textContent === "Church is not built yet." && !churchResult.hasAttribute("hidden"),
+    churchResult ? churchResult.textContent : "no result bar");
+  ok("the Quick Links tab stays open after the unbuilt tap",
+    !!doc.querySelector('#rift-shell-slot [data-city-tab="quicklinks"][aria-selected="true"]'));
+  doc.querySelector('#rift-shell-slot [data-unbuilt="casino"]').dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
+  await wait(20);
+  ok("tapping Casino says it is not built yet too",
+    doc.getElementById("rift-shell-result").textContent === "Casino is not built yet.",
+    doc.getElementById("rift-shell-result").textContent);
+  doc.querySelector('#rift-shell-slot [data-unbuilt="itemmarket"]').dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
+  await wait(20);
+  ok("tapping Item Market says it is not built yet too",
+    doc.getElementById("rift-shell-result").textContent === "Item Market is not built yet.",
+    doc.getElementById("rift-shell-result").textContent);
+  ok("the Quick Links list carries 36 Torn places and 23 own places",
+    doc.querySelectorAll("#rift-shell-slot [data-open-torn]").length === 33 &&
+    doc.querySelectorAll("#rift-shell-slot [data-open-pin]").length === 20 &&
+    doc.querySelectorAll('#rift-shell-slot [data-qgroup="ours"] [data-rift-route]').length === 3 &&
+    doc.querySelectorAll("#rift-shell-slot [data-unbuilt]").length === 3,
     doc.querySelectorAll("#rift-shell-slot [data-open-torn]").length + " + " +
-    doc.querySelectorAll("#rift-shell-slot [data-open-pin]").length);
+    doc.querySelectorAll("#rift-shell-slot [data-open-pin]").length + " + " +
+    doc.querySelectorAll('#rift-shell-slot [data-qgroup="ours"] [data-rift-route]').length);
   const sortSel = doc.querySelector("#rift-shell-slot [data-city-sort]");
   sortSel.value = "name";
   sortSel.dispatchEvent(new w.Event("change", { bubbles: true }));
@@ -445,15 +468,31 @@ const ok = (label, cond, extra) => out.push((cond ? "PASS " : "FAIL ") + label +
   doc.querySelector('#rift-shell-slot [data-city-zoom="out"]').dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
   await wait(20);
   ok("zoom never drops below its floor", doc.querySelector("#rift-shell-slot .rf-zoom-level").textContent === "100%");
-  // issue #62 phase 2: the territory layer is off by default, then opens a block panel
-  ok("the territory layer is off by default", doc.querySelectorAll("#rift-shell-slot .rf-block").length === 0);
+  // issue #63: the blocks show by default; unchecking hides them, checking shows them
+  ok("the territory layer shows sixteen blocks by default",
+    doc.querySelectorAll("#rift-shell-slot .rf-block").length === 16 &&
+    doc.querySelector("#rift-shell-slot [data-city-territories]").checked === true,
+    String(doc.querySelectorAll("#rift-shell-slot .rf-block").length));
   const terrBox = doc.querySelector("#rift-shell-slot [data-city-territories]");
-  terrBox.checked = true;
+  terrBox.checked = false;
   terrBox.dispatchEvent(new w.Event("change", { bubbles: true }));
   await wait(20);
-  ok("turning the territory layer on draws sixteen blocks",
+  ok("unchecking Show territories hides the blocks",
+    doc.querySelectorAll("#rift-shell-slot .rf-block").length === 0,
+    String(doc.querySelectorAll("#rift-shell-slot .rf-block").length));
+  doc.querySelector("#rift-shell-slot [data-city-territories]").checked = true;
+  doc.querySelector("#rift-shell-slot [data-city-territories]").dispatchEvent(new w.Event("change", { bubbles: true }));
+  await wait(20);
+  ok("checking Show territories draws sixteen blocks again",
     doc.querySelectorAll("#rift-shell-slot .rf-block").length === 16,
     String(doc.querySelectorAll("#rift-shell-slot .rf-block").length));
+  const warRules = doc.querySelector("#rift-shell-slot [data-war-rules]");
+  const warRulesText = warRules ? warRules.textContent.replace(/\s+/g, " ") : "";
+  ok("the map prints the territory war numbers on screen",
+    !!warRules && warRulesText.indexOf("10 members") > -1 && warRulesText.indexOf("5 energy") > -1 &&
+    warRulesText.indexOf("5 to 30") > -1 && warRulesText.indexOf("50,000") > -1 &&
+    warRulesText.indexOf("72 hours") > -1 && warRulesText.indexOf("90-day") > -1,
+    warRulesText.slice(0, 200));
   doc.querySelector('#rift-shell-slot [data-city-block="blk_14"]').dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
   await wait(20);
   const panel = doc.querySelector("#rift-shell-slot .rf-block-panel");
@@ -464,6 +503,11 @@ const ok = (label, cond, extra) => out.push((cond ? "PASS " : "FAIL ") + label +
   ok("the block panel prints the new daily respect",
     ptext.indexOf("150") > -1 && ptext.indexOf("Block 14") > -1 && ptext.indexOf("Buildings") > -1,
     ptext.slice(0, 180));
+  // issue #63: the block table has a Racket column, not a repeated Size view
+  const headers = Array.from(doc.querySelectorAll("#rift-shell-slot .rf-frame-table thead th")).map((th) => th.textContent);
+  ok("the block table names the Racket column instead of repeating Size",
+    headers.indexOf("Racket") > -1 && headers.indexOf("View") === -1 && headers.filter((x) => x === "Size").length === 1,
+    headers.join("|"));
   // issue #62 phase 4: the panel carries war info when the block is attacked,
   // and the map prints the faction's daily income (respect + racket)
   const wst = st();

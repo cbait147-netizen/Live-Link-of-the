@@ -1,7 +1,7 @@
 /* M28 - systems/city.js
  *
- * The city page: the two tabs (Quick Links and Map), the forty-three Torn
- * places, our own pins, the five territory views, and the respect a block
+ * The city page: the two tabs (Quick Links and Map), the thirty-six Torn
+ * places, our own places, the five territory views, and the respect a block
  * pays a day.
  *
  * Owns:  BLOCK_RESPECT, SECTOR_MULT, SIZE_MULT, DENSITY_MULT, WAR, RACKETS,
@@ -60,7 +60,8 @@
   var SECTOR_MULT = { 7: 1.00, 6: 1.25, 5: 1.50, 4: 1.75, 3: 2.00, 2: 2.25, 1: 2.50 };
   var SIZE_MULT = { 1: 1.00, 2: 1.25, 3: 1.50, 4: 1.75, 5: 2.00 };
   var DENSITY_MULT = { "Empty fields": 1.00, "Buildings": 2.00, "Landmark": 3.00 };
-  var FULL_VIEW_DEFAULT = false;
+  /* Issue #63: the blocks show by default, with no need to tick Show territories. */
+  var FULL_VIEW_DEFAULT = true;
   var HOUR = 3600000, DAY = 86400000;
 
   /* Issue #62 phase 4: Torn's territory war figures (https://wiki.torn.com/wiki/Territory,
@@ -146,17 +147,16 @@
   };
   var CATEGORY_ORDER = ["Financial", "Administrative", "Shopping", "Leisure", "Real Estate", "Miscellaneous"];
 
-  /* The forty-three Torn places, in the seven Quick Links groups of the issue
-     table (Template:City names). `route` opens a shell screen, `page` opens
-     the rail's own page, and no destination means the place is not built yet. */
+  /* Issue #63: the thirty-six Torn places, in the seven Quick Links groups of
+     the owner's list (Template:City names). `route` opens a shell screen,
+     `page` opens the rail's own page, and no destination means the place is
+     not built yet. */
   var TORN_GROUPS = [
     { id: "west-side", name: "West Side", places: [
       { id: "education",   name: "Education",     category: "Miscellaneous", pin: "education",   page: "Education" },
-      { id: "yourgym",     name: "Your Gym",      category: "Miscellaneous", pin: "gym",         page: "Gym" },
-      { id: "travelagency", name: "Travel Agency", category: "Miscellaneous", pin: "travel",      page: "Travel Agency" }
+      { id: "yourgym",     name: "Your Gym",      category: "Miscellaneous", pin: "gym",         page: "Gym" }
     ] },
     { id: "north-side", name: "North Side", places: [
-      { id: "auctionhouse",    name: "Auction House",    category: "Shopping",  route: "auction" },
       { id: "bazaardirectory", name: "Bazaar Directory", category: "Shopping",  pin: "bazaar", route: "bazaar" },
       { id: "church",          name: "Church",           category: "Leisure" },
       { id: "itemmarket",      name: "Item Market",      category: "Shopping" },
@@ -164,11 +164,9 @@
       { id: "pointsmarket",    name: "Points Market",    category: "Financial", route: "pointsmarket" }
     ] },
     { id: "red-light", name: "Red-Light", places: [
-      { id: "casino",    name: "Casino",     category: "Leisure",  },
+      { id: "casino",    name: "Casino",     category: "Leisure" },
       { id: "dump",      name: "Dump",       category: "Miscellaneous", pin: "dump", route: "dump" },
-      { id: "loanshark", name: "Loan Shark", category: "Financial", pin: "loanshark", route: "loanshark" },
-      { id: "missions",  name: "Missions",   category: "Miscellaneous", pin: "missions", page: "Missions" },
-      { id: "raceway",   name: "Raceway",    category: "Leisure",  route: "racing" }
+      { id: "loanshark", name: "Loan Shark", category: "Financial", pin: "loanshark", route: "loanshark" }
     ] },
     { id: "residential", name: "Residential", places: [
       { id: "estateagents", name: "Estate Agents", category: "Real Estate", pin: "estateagents", route: "estateagents" },
@@ -180,7 +178,6 @@
       { id: "communitycenter",   name: "Community Center",   category: "Leisure",        pin: "community", route: "community" },
       { id: "hospital",          name: "Hospital",           category: "Miscellaneous",  pin: "hospital", page: "Hospital" },
       { id: "jail",              name: "Jail",               category: "Miscellaneous",  pin: "jail", page: "Jail" },
-      { id: "museum",            name: "Museum",             category: "Leisure",        pin: "museum", route: "museum" },
       { id: "playercommittee",   name: "Player Committee",   category: "Administrative", pin: "committee", route: "committee" },
       { id: "staff",             name: "Staff",              category: "Administrative", pin: "staff", route: "staff" },
       { id: "visitorcenter",     name: "Visitor Center",     category: "Administrative", pin: "visitor", route: "visitor" }
@@ -188,8 +185,7 @@
     { id: "financial", name: "Financial", places: [
       { id: "bank",          name: "Bank",          category: "Financial", pin: "bank", page: "Bank" },
       { id: "donatorhouse",  name: "Donator House", category: "Financial", pin: "donator", route: "donator" },
-      { id: "messaginginc",  name: "Messaging Inc", category: "Financial", route: "messages" },
-      { id: "stockmarket",   name: "Stock Market",  category: "Financial", route: "exchange" }
+      { id: "messaginginc",  name: "Messaging Inc", category: "Financial", route: "messages" }
     ] },
     { id: "east-side", name: "East Side", places: [
       { id: "bigals",       name: "Big Al's Gun Shop", category: "Shopping",       pin: "bigal", route: "bigal" },
@@ -197,7 +193,6 @@
       { id: "cyberforce",   name: "Cyber Force",       category: "Shopping",       pin: "cyberforce", route: "cyberforce" },
       { id: "docks",        name: "Docks",             category: "Shopping",       pin: "docks", route: "docks" },
       { id: "jewelrystore", name: "Jewelry Store",     category: "Shopping",       pin: "jewelry", route: "jewelry" },
-      { id: "nikeh",        name: "Nikeh Performance", category: "Shopping",       pin: "nikeh", route: "nikeh" },
       { id: "pawnshop",     name: "Pawn Shop",         category: "Shopping",       pin: "pawnshop", route: "pawnshop" },
       { id: "pharmacy",     name: "Pharmacy",          category: "Shopping",       pin: "pharmacy", route: "pharmacy" },
       { id: "postoffice",   name: "Post Office",       category: "Administrative", pin: "postoffice", route: "postoffice" },
@@ -214,6 +209,18 @@
   var OUR_GROUP = { id: "ours", name: "عندنا بس", category: "Miscellaneous" };
   var OUR_PIN_IDS = ["items", "awards", "crimes", "fight", "market", "jobs", "mercenary",
     "faction", "newspaper", "hof", "armory", "events", "map", "hunting", "profile", "settings"];
+  /* Issue #63: the seven places that left Torn's thirty-six (Travel Agency,
+     Auction House, Missions, Raceway, Museum, Stock Market, Nikeh Performance)
+     are still in this game, so they move to «عندنا بس» and nothing is deleted. */
+  var OUR_EXTRA = [
+    { id: "travelagency", name: "Travel Agency",     category: "Miscellaneous", pin: "travel",   page: "Travel Agency" },
+    { id: "auctionhouse", name: "Auction House",     category: "Shopping",       route: "auction" },
+    { id: "missions",     name: "Missions",          category: "Miscellaneous", pin: "missions", page: "Missions" },
+    { id: "raceway",      name: "Raceway",           category: "Leisure",        route: "racing" },
+    { id: "museum",       name: "Museum",            category: "Leisure",        pin: "museum",   route: "museum" },
+    { id: "stockmarket",  name: "Stock Market",      category: "Financial",      route: "exchange" },
+    { id: "nikeh",        name: "Nikeh Performance", category: "Shopping",       pin: "nikeh",    route: "nikeh" }
+  ];
 
   var QUICK_SORTS = [
     { id: "area", name: "Area" },
@@ -421,9 +428,18 @@
     };
   }
 
+  function extraEntry(x, s) {
+    return {
+      id: x.id, name: x.name, category: x.category, color: CATEGORIES[x.category].color,
+      built: true, route: x.route || null, page: x.page || null, pin: x.pin || null,
+      group: OUR_GROUP.name, popularity: popularity(s, x.pin || x.id), ours: true
+    };
+  }
+
   function allQuickEntries(s) {
     var out = TORN_PLACES.map(function (p) { return quickEntry(p, s); });
     OUR_PIN_IDS.forEach(function (id) { out.push(ourEntry(id, s)); });
+    OUR_EXTRA.forEach(function (x) { out.push(extraEntry(x, s)); });
     return out;
   }
 
@@ -441,7 +457,8 @@
           .map(function (p) { return quickEntry(p, s, g.name); }).sort(byName);
         groups.push({ id: g.id, name: g.name, items: items });
       });
-      var ours = OUR_PIN_IDS.map(function (pin) { return ourEntry(pin, s); }).sort(byName);
+      var ours = OUR_PIN_IDS.map(function (pin) { return ourEntry(pin, s); })
+        .concat(OUR_EXTRA.map(function (x) { return extraEntry(x, s); })).sort(byName);
       groups.push({ id: OUR_GROUP.id, name: OUR_GROUP.name, items: ours });
       return groups;
     }
@@ -782,6 +799,7 @@
     TORN_PLACES: TORN_PLACES,
     OUR_GROUP: OUR_GROUP,
     OUR_PIN_IDS: OUR_PIN_IDS,
+    OUR_EXTRA: OUR_EXTRA,
     QUICK_SORTS: QUICK_SORTS,
     placeById: placeById,
     tornPlaceById: tornPlaceById,
