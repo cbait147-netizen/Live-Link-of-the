@@ -177,6 +177,7 @@
      card is drawn under. */
   var PAGES = {
     "Jail": "jail",
+    "Hospital": "hospital",
     "Items": "items",
     "Missions": "missions",
     "Points": "points",
@@ -321,26 +322,47 @@
       { a: "craftSpecialFruitcake", label: "Bake the Special Fruitcake" },
       { a: "sendFruitcake", label: "Send the fruitcake", fields: [{ k: "to", ph: "Player" }] }
     ],
+    hospital: [
+      { a: "hospitalRevive", label: "Revive", fields: [{ k: "patient", opts: function (s) {
+        return (tryCall(function () { return RC.hospital.patients(s); }, []) || []).map(function (r) {
+          return opt(r.name, r.name + " · " + mins(r.leftMs) + " left");
+        });
+      } }] },
+      { a: "hospitalUse", label: "Use dose", fields: [{ k: "item", opts: function (s) {
+        return (tryCall(function () { return RC.hospital.doseList(s); }, []) || [])
+          .filter(function (d) { return d.held > 0; })
+          .map(function (d) { return opt(d.id, d.name + " (" + d.held + ")"); });
+      } }] },
+      { a: "hospitalEarlyDischarge", label: "Early discharge" }
+    ],
     items: [
-      { a: "use", label: "Use", fields: [{ k: "item", ph: "Item id" }] },
+      { a: "use", label: "Use / equip", fields: [{ k: "item", opts: bagItems }] },
       { a: "buy", label: "Purchase", fields: [{ k: "shop", ph: "Shop id" }, { k: "item", ph: "Item id" }, { k: "qty", ph: "1", n: 1 }] }
     ],
     missions: [
-      { a: "accept", label: "Accept", fields: [{ k: "agent", ph: "Agent id" }, { k: "contract", ph: "Contract id" }] },
-      { a: "completeMission", label: "Collect", fields: [{ k: "contract", ph: "Contract id" }] },
-      { a: "decline", label: "Decline", fields: [{ k: "contract", ph: "Contract id" }] },
-      { a: "buyReward", label: "Buy reward", fields: [{ k: "slot", ph: "Slot", n: 1 }] }
+      { a: "accept", label: "Accept", fields: [{ k: "agent", opts: missionAgents }, { k: "contract", opts: missionContracts }] },
+      { a: "completeMission", label: "Complete / collect", fields: [{ k: "contract", opts: openContracts }] },
+      { a: "decline", label: "Decline", fields: [{ k: "contract", opts: openContracts }] },
+      { a: "buyReward", label: "Buy reward", fields: [{ k: "slot", opts: rewardSlots }] }
     ],
     points: [
       { a: "refill", label: "Refill", fields: [{ k: "which", opts: function () {
-        return ["energy", "nerve", "life"].map(function (k) { return opt(k, cap(k)); });
+        return [["energy", "Energy"], ["nerve", "Nerve"], ["casino", "Casino Tokens"]].map(function (a) { return opt(a[0], a[1]); });
       } }] },
       { a: "buyMerit", label: "Buy a merit" },
-      { a: "resetMerits", label: "Reset merits" }
+      { a: "resetMerits", label: "Reset merits" },
+      { a: "pointsPost", label: "Post points order", fields: [
+        { k: "side", opts: function () { return [opt("sell", "Sell points"), opt("buy", "Buy points")]; } },
+        { k: "price", ph: "Price per point", n: 1 }, { k: "qty", ph: "Points", n: 1 }
+      ] },
+      { a: "pointsFill", label: "Fill an order", fields: [{ k: "id", opts: pointsOrders }, { k: "qty", ph: "Points", n: 1 }] },
+      { a: "pointsCancel", label: "Remove my order", fields: [{ k: "id", opts: ownPointsOrders }] }
     ],
     merits: [
-      { a: "spendMerit", label: "Spend merit", fields: [{ k: "id", ph: "Merit id" }] },
-      { a: "buyMeritUpgrade", label: "Buy upgrade", fields: [{ k: "merit", ph: "Merit id" }] }
+      { a: "spendMerit", label: "Spend merit", fields: [{ k: "id", opts: meritChoices }] },
+      { a: "buyMeritUpgrade", label: "Buy upgrade", fields: [{ k: "merit", opts: meritChoices }] },
+      { a: "meritResetStep", label: "Ask to reset merits" },
+      { a: "meritResetStep", label: "Confirm reset", fields: [{ k: "confirm", ph: "yes" }] }
     ],
     gym: [
       { a: "train", label: "Session", fields: [
@@ -350,17 +372,19 @@
       { a: "buyGym", label: "Membership", fields: [{ k: "gym", opts: gymChoices }] }
     ],
     market: [
-      { a: "pawn", label: "Pawn", fields: [{ k: "item", ph: "Item id" }, { k: "qty", ph: "1", n: 1 }] },
-      { a: "list", label: "List on the market", fields: [{ k: "item", ph: "Item id" }, { k: "qty", ph: "1", n: 1 }, { k: "price", ph: "100", n: 1 }] }
+      { a: "pawn", label: "Pawn", fields: [{ k: "item", opts: bagItems }, { k: "qty", ph: "1", n: 1 }] },
+      { a: "list", label: "Add listing", fields: [{ k: "item", opts: bagItems }, { k: "qty", ph: "1", n: 1 }, { k: "price", ph: "Unit price", n: 1 }] }
     ],
     jobs: [
-      { a: "interview", label: "Interview", fields: [{ k: "ladder", ph: "Ladder id" }] },
-      { a: "takeJob", label: "Take the job", fields: [{ k: "ladder", ph: "Ladder id" }] },
+      { a: "interview", label: "Ask for an interview", fields: [{ k: "ladder", opts: jobLadders }] },
+      { a: "jobInterview", label: "Answer the three questions", fields: [{ k: "ladder", opts: jobLadders },
+        { k: "a1", ph: "Q1 option number", n: 1 }, { k: "a2", ph: "Q2 option number", n: 1 }, { k: "a3", ph: "Q3 option number", n: 1 }] },
+      { a: "takeJob", label: "Take the job", fields: [{ k: "ladder", opts: jobLadders }] },
       { a: "promote", label: "Ask for a promotion" },
-      { a: "jobSpecial", label: "Special" },
-      { a: "quitJob", label: "Quit" }
+      { a: "jobSpecial", label: "Use the job special" },
+      { a: "quitJob", label: "Quit the job" }
     ],
-    education: [{ a: "enroll", label: "Enrol", fields: [{ k: "course", ph: "Course id" }] }],
+    education: [{ a: "enroll", label: "Enrol in a course", fields: [{ k: "course", opts: courseChoices }] }],
     property: [
       { a: "buyProperty", label: "Buy", fields: [{ k: "property", opts: propertyIds }] },
       { a: "sellProperty", label: "Sell", fields: [{ k: "property", opts: propertyIds }] },
@@ -371,8 +395,10 @@
       { a: "rentToBot", label: "Rent to a tenant", fields: [{ k: "property", opts: propertyIds }] },
       { a: "rentCancel", label: "End the tenancy" }
     ],
-    crimes: [{ a: "crime", label: "Commit", fields: [{ k: "id", ph: "Crime id" }, { k: "sub", ph: "Approach" }] }],
+    crimes: [{ a: "crime", label: "Attempt", fields: [{ k: "id", opts: crimeChoices }, { k: "sub", ph: "Approach number (0 = first)", n: 1 }] }],
     travelagency: [
+      { a: "fly", label: "Fly", fields: [{ k: "to", opts: destIds }, { k: "speed", opts: travelSpeeds }] },
+      { a: "travelReturn", label: "Fly home" },
       { a: "casino", label: "Play a casino game", fields: [{ k: "game", ph: "Game" }, { k: "stake", ph: "1000", n: 1 }] },
       { a: "spinWheel", label: "Spin the wheel", fields: [{ k: "wheel", ph: "Wheel" }] }
     ],
@@ -592,6 +618,41 @@
     return tryCall(function () {
       return RC.invites.claimable(s).map(function (r) { return opt(r.name, r.name + " — level " + r.level); });
     }, []);
+  }
+
+  /* Choices drawn from each module's own table, so a select never carries a
+     second copy of a list. */
+  function crimeChoices() {
+    return ((RC.crimes && RC.crimes.CRIMES) || []).map(function (c) { return opt(c.id, c.name); });
+  }
+  function jobLadders() {
+    return ((RC.jobs && RC.jobs.JOB_LADDERS) || []).map(function (l) { return opt(l.id, l.name); });
+  }
+  function courseChoices() {
+    return ((RC.education && RC.education.COURSES) || []).map(function (c) { return opt(c.id, c.code + " " + c.name); });
+  }
+  function meritChoices() {
+    return ((RC.merits && RC.merits.MERITS) || []).map(function (m) { return opt(m.id, m.name); });
+  }
+  function missionAgents() {
+    return ((RC.missions && RC.missions.AGENTS) || []).filter(function (a) { return a !== "Amanda"; })
+      .map(function (a) { return opt(a, a); });
+  }
+  function missionContracts() {
+    return ((RC.missions && RC.missions.CONTRACTS) || []).map(function (c) { return opt(c.id, c.name); });
+  }
+  function openContracts(s) {
+    return tryCall(function () {
+      return ((s.player && s.player.mission) || []).filter(function (m) { return m && m.active; })
+        .map(function (m) { return opt(m.id, m.name + (m.done ? " — ready" : " — open")); });
+    }, []);
+  }
+  function rewardSlots() {
+    return [0, 1, 2, 3, 4, 5].map(function (i) { return opt(i, "Slot " + (i + 1)); });
+  }
+  function travelSpeeds() {
+    return [["standard", "Standard"], ["airstrip", "Airstrip"], ["wlt", "WLT"], ["business", "Business Class"]]
+      .map(function (a) { return opt(a[0], a[1]); });
   }
 
   /* The options that need the live save are built here, where a select is drawn. */
@@ -1454,6 +1515,19 @@
       s.player && s.player.xp, s.eventSeq, (s.faction && s.faction.respect) || 0].join("|");
   }
 
+  /* The ward's clocks move without any of the header's figures changing, so
+     the Hospital card is redrawn when one of them crosses a minute. Rounded,
+     because a repaint a second is a repaint nobody sees. */
+  function hospitalMark() {
+    var s = state();
+    if (!s || !s.player) return "";
+    var mins = function (at) { return at ? Math.ceil(at / 60000) : 0; };
+    var beds = ((s.rivals || []).filter(function (r) { return r && r.status === "hospital"; }))
+      .map(function (r) { return String(r.name || "") + ":" + mins(r.until); }).join(",");
+    return [mins(s.player.hospitalUntil), mins(s.player.jailUntil),
+      mins(s.player.medicalCooldown), beds].join("|");
+  }
+
   function show(id) {
     if (!RENDER[id]) return null;
     closeRail();
@@ -1486,9 +1560,419 @@
         ]) + "<div class='rf-actions'>" + wrap("jail")(s) + "</div>" +
         (status ? "" : '<p class="small muted">These buttons answer only inside the cell block.</p>'), "rift-shell-card-jail");
     }
+    if (pageId === "items") return itemsCard(s);
+    if (pageId === "hospital") return hospitalCard(s);
+    if (pageId === "crimes") return crimesCard(s);
+    if (pageId === "jobs") return jobsCard(s);
+    if (pageId === "education") return educationCard(s);
+    if (pageId === "merits") return meritsCard(s);
+    if (pageId === "market") return marketCard(s);
+    if (pageId === "missions") return missionsCard(s);
+    if (pageId === "points") return pointsCard(s);
+    if (pageId === "travelagency") return travelAgencyCard(s);
     var title = Object.keys(PAGES).filter(function (k) { return PAGES[k] === pageId; })[0] || pageId;
     return card(title + " actions", "Every verb this module registers, on its own page.", "<div class='rf-actions'>" +
       wrap(pageId)(s) + "</div>", "rift-shell-card-" + pageId);
+  }
+
+  /* The Items page: the stock the player holds, split into the three slots
+     the items module already knows (gear, consumables, other), then the verbs.
+     Every figure is read from RC.items; the stack cap is the module's own. */
+  var ITEM_SLOTS = [
+    { slot: "gear", label: "Equipment" },
+    { slot: "consumable", label: "Useful Supplies" },
+    { slot: "other", label: "Other items" }
+  ];
+
+  function itemsCard(s) {
+    var I = tryCall(function () { return RC.items; }, null);
+    if (!I) return card("Items", "The items module is not loaded.", "", "rift-shell-card-items");
+    var inv = ((s.player && s.player.inventory) || []).filter(function (r) { return r && (r.qty || 0) > 0 && I.itemById(r.id); });
+    var total = 0;
+    inv.forEach(function (r) { total += r.qty || 0; });
+    var groups = (I.GROUPS || []).map(function (g) {
+      var held = inv.filter(function (r) { return I.itemGroup(I.itemById(r.id)) === g.id; });
+      var stock = held.map(function (r) {
+        var it = I.itemById(r.id);
+        return row("<div class='row-title'>" + esc(it.name) + "</div><div class='row-meta'>" + esc(I.itemCategory(it)) + "</div>",
+          "<strong>× " + num(r.qty) + "</strong>");
+      });
+      return '<h3 class="rf-shell-h">' + esc(g.name) + '</h3>' +
+        '<p class="small muted">' + esc(g.categories.join(" · ")) + '</p>' +
+        rowsOf(stock.length ? stock : [row('<span class="muted">Nothing held in this group.</span>', "")]);
+    });
+    var body = row("<span>Your stock</span>", num(inv.length) + " kinds · " + num(total) + " held") +
+      groups.join("") +
+      '<p class="small muted">The categories follow the item page: the Virus and Electronics categories were removed (Patch #332, 02/04/2024). ' +
+        "Items come from the shops, the Item Market and Auction House, city finds, the Dump, NPC loot, gifts, and crime or mission rewards. " +
+        "Not published: " + esc(I.UNPUBLISHED.join("; ")) + ".</p>" +
+      '<p class="small muted">Ours, not Torn: a stack holds up to ' + num(I.STACK_CAP) + " of one item.</p>" +
+      "<div class='rf-actions'>" + wrap("items")(s) + "</div>";
+    return card("Items", "Gear, supplies and stock, in the item page's four groups.", body, "rift-shell-card-items");
+  }
+
+  /* The Hospital page: the stay, the clock, the doses and the ward, all read
+     from RC.hospital, then the module's own verbs. The published figures the
+     page cannot show (the life a revive returns) are said in words. */
+  function hospitalCard(s) {
+    var H = tryCall(function () { return RC.hospital; }, null);
+    if (!H) return card("Hospital", "The hospital module is not loaded.", "", "rift-shell-card-hospital");
+    var st = tryCall(function () { return H.state(s); }, {}) || {};
+    var R = H.REVIVE;
+    var where = st.abroad ? "Abroad" : st.away ? "Abroad" : "Torn";
+    var sub = st.inHospital ? "You are in a bed, out in " + mins(st.leftMs) + "."
+      : st.jailed ? "You are in a cell, not a bed." : "You are on the street.";
+    var status = [
+      row("<span>Your stay</span>", st.inHospital ? mins(st.leftMs) + " left" : "Not admitted"),
+      row("<span>Where</span>", esc(where)),
+      row("<span>Cause</span>", "Not recorded for a stay"),
+      row("<span>Medical clock</span>", st.medicalReady ? "Ready"
+        : mins(st.medicalLeftMs) + " left · ceiling " + mins(H.MED_CEILING_MIN * 60000)),
+      row("<span>Revive</span>", num(R.energy) + " energy · −" + num(R.perUpgrade) + " a Reviver · floor " +
+        num(R.floor) + " · yours " + num(H.reviveEnergy(s))),
+      row("<span>Life back from a revive</span>", R.lifePct == null ? "Not published" : num(R.lifePct) + "%")
+    ];
+    var doses = (H.doseList(s) || []).map(function (d) {
+      var bits = [];
+      if (d.hospitalMin) bits.push("−" + mins(d.hospitalMin * 60000));
+      if (d.lifePct) bits.push("+" + num(d.lifePct) + "% life");
+      if (d.cooldownMin) bits.push(num(d.cooldownMin) + "m clock");
+      return row("<div class='row-title'>" + esc(d.name) + "</div>" +
+        '<div class="row-meta">' + esc(bits.join(" · ")) + (d.note ? " · " + esc(d.note) : "") + "</div>",
+        d.held ? "<strong>× " + num(d.held) + "</strong>" : '<span class="muted">none</span>');
+    });
+    var ward = (tryCall(function () { return H.patients(s); }, []) || []).map(function (r) {
+      return row("<div class='row-title'>" + esc(r.name) + "</div>" +
+        '<div class="row-meta">in a bed · ' + esc(mins(r.leftMs)) + " left</div>", "");
+    });
+    var limits = H.RESTRICTIONS.map(function (t) { return row("<span>" + esc(t) + "</span>", ""); });
+    var ways = H.WAYS_IN.map(function (t) { return row("<span>" + esc(t) + "</span>", ""); });
+    var body = rowsOf(status) +
+      '<h3 class="rf-shell-h">The doses</h3>' + rowsOf(doses) +
+      '<h3 class="rf-shell-h">In the ward</h3>' + rowsOf(ward) +
+      '<p class="small muted">A stay lasts ' + mins((H.stayRange() || {}).floorMs || 0) + " to " +
+        mins((H.stayRange() || {}).ceilMs || 0) + " (the combat module's own formula). Early discharge is free and adds no clock; the war lock is not modelled here.</p>" +
+      "<div class='rf-actions'>" + wrap("hospital")(s) + "</div>" +
+      '<h3 class="rf-shell-h">What a patient may do</h3>' + rowsOf(limits) +
+      '<details class="small"><summary>Ways into a bed</summary>' + rowsOf(ways) + "</details>";
+    return card("Hospital", sub, body, "rift-shell-card-hospital");
+  }
+
+  /* The Crimes page: the nerve bar, the chain, the shared skill bar and the
+     twelve crimes, every figure read from RC.crimes. */
+  function crimesCard(s) {
+    var C = tryCall(function () { return RC.crimes; }, null);
+    if (!C) return card("Crimes", "The crimes module is not loaded.", "", "rift-shell-card-crimes");
+    var p = s.player || {};
+    var maxN = tryCall(function () { return RC.clock.maxNerve(s); }, 0);
+    var cs = Math.max(0, Math.min(100, p.crimeSkill || 0));
+    var chainPct = Math.round((tryCall(function () { return C.chainMultiplier(s); }, 0)) * 100);
+    var enh = Object.keys(p.enhancers || {}).filter(function (k) { return p.enhancers[k]; });
+    var status = [
+      row("<span>Nerve</span>", num(p.nerve || 0) + " / " + num(maxN)),
+      row("<span>Crime experience (CE)</span>", num(p.crimeXp || 0)),
+      row("<span>Crime skill (CS)</span>", "<progress max='100' value='" + cs + "'></progress> " + num(cs)),
+      row("<span>Crime chain</span>", num(p.crimeChain || 0) + " · bonus " + chainPct + "%"),
+      row("<span>Demoralised</span>", (p.demoralised || 0) > 0 ? "Yes: gains are cut" : "No"),
+      row("<span>Enhancer equipped</span>", esc(enh.length ? enh.join(", ") : "none"))
+    ];
+    var rows = (C.CRIMES || []).map(function (c) {
+      var subs = (c.subcrimes || []).map(function (sub, i) {
+        return i + ". " + esc(sub.name) + (sub.req ? " — needs " + esc(sub.req) : "");
+      }).join("<br>");
+      return [esc(c.name), esc(c.category), esc(c.enhancer || "none"),
+        c.uniqueOutcomes ? num(c.uniqueOutcomes) : "Not published",
+        "<details class='small'><summary>" + (c.subcrimes || []).length + " approaches</summary>" + subs + "</details>"];
+    });
+    var body = rowsOf(status) +
+      '<h3 class="rf-shell-h">The crimes</h3>' +
+      table(["Crime", "Category", "Enhancer", "Unique outcomes", "Approaches"], rows) +
+      '<p class="small muted">Every crime costs nerve. The approach number in the form is the number beside the approach above, starting at 0. ' +
+        "Extortion and Illegal production have no crimes released yet. Each category pays 15 medals at 10,000 crimes in it.</p>" +
+      '<p class="small muted">Crime Progression adds up: +10% faction, +10% merit, +10% education, +5% enhancer, +5% finished Law job, up to +15% company. ' +
+        "A Fail halves the chain bonus; a Critical Fail zeroes it and demoralises you until successes wear it off. Unique outcomes show as a star on the approach and a gold star when they land.</p>" +
+      '<p class="small muted">Not published: success rates and any formula, the nerve cost of each crime on the crimes page, and whether battle or work stats move the odds. ' +
+        "This city rolls one shared CS bar and its own success and critical fail rates; those odds are ours, not Torn's.</p>" +
+      "<div class='rf-actions'>" + wrap("crimes")(s) + "</div>";
+    return card("Crimes", "Twelve crimes, their approaches and the chain.", body, "rift-shell-card-crimes");
+  }
+
+  /* The Job Centre: the 41 positions in six ladders, the interview and the
+     player's own job, all read from RC.jobs. */
+  function jobsCard(s) {
+    var J = tryCall(function () { return RC.jobs; }, null);
+    if (!J) return card("Job Centre", "The jobs module is not loaded.", "", "rift-shell-card-jobs");
+    var p = s.player || {};
+    var cur = tryCall(function () { return J.currentPosition(s); }, null);
+    var ladder = p.job ? (J.JOB_LADDERS || []).filter(function (L) { return L.id === p.job.ladder; })[0] : null;
+    var iv = p.jobInterview;
+    var work = p.work || { manual: 0, intelligence: 0, endurance: 0 };
+    var status = [
+      row("<span>Current job</span>", p.job && cur ? esc(cur.name) : "Unemployed"),
+      row("<span>Employer</span>", ladder ? esc(ladder.name) : "—"),
+      row("<span>Job points</span>", p.job ? num(p.job.points || 0) : "—"),
+      row("<span>Work stats (Man / Int / End)</span>", num(work.manual) + " / " + num(work.intelligence) + " / " + num(work.endurance)),
+      row("<span>Interview today</span>", iv ? esc(iv.ladder) + " · " + (iv.passed ? "passed, take the job" : "failed, come back tomorrow") : "Not taken")
+    ];
+    var ladders = (J.JOB_LADDERS || []).map(function (L) {
+      var rows = L.positions.map(function (pos) {
+        return [esc(pos.name), pos.req.join(" / "), pos.gain.join(" / "), money(pos.pay),
+          num(pos.points), pos.promo ? num(pos.promo) : "none", esc(pos.specialText || "none")];
+      });
+      var qs = (J.INTERVIEWS[L.id] || []).map(function (q, i) {
+        return (i + 1) + ". " + esc(q.q) + "<br>" +
+          q.options.map(function (o, k) { return k + ": " + esc(o); }).join(" · ");
+      }).join("<br>");
+      return '<h3 class="rf-shell-h">' + esc(L.name) + '</h3>' +
+        table(["Position", "Required Man/Int/End", "Gained Man/Int/End", "Pay", "Job points", "Points to promote", "Job special"], rows) +
+        (qs ? '<details class="small"><summary>Interview: three questions (option numbers)</summary>' + qs + "</details>" : "");
+    });
+    var body = rowsOf(status) + ladders.join("") +
+      '<p class="small muted">A new hire starts with 5 job points, sits a three-question interview and joins at the first rank. One wrong answer sends you back tomorrow; quitting means sitting it again. A Passive special keeps working after you leave. 400 days away and the job is gone.</p>' +
+      '<p class="small muted">Not published: button names, and the interview question text. The questions in this city are its own.</p>' +
+      "<div class='rf-actions'>" + wrap("jobs")(s) + "</div>";
+    return card("Job Centre", "Six ladders, 41 positions and the interview.", body, "rift-shell-card-jobs");
+  }
+
+  /* The Education page: the twelve degrees, their courses and fees, the
+     reductions that add up, and the course the player is in. */
+  function educationCard(s) {
+    var E = tryCall(function () { return RC.education; }, null);
+    if (!E) return card("Education", "The education module is not loaded.", "", "rift-shell-card-education");
+    var p = s.player || {};
+    var done = p.courses || [];
+    var cur = p.education;
+    var curCourse = cur ? tryCall(function () { return E.courseById(cur.id); }, null) : null;
+    var red = Math.round((tryCall(function () { return E.reductionFor(s); }, 0)) * 100);
+    var meritLvl = tryCall(function () { return RC.merits.levelOf(s, "eduLength"); }, 0);
+    /* A table, not .rows: the client's own degree page already prints one .row
+       per course, and this card must not change that count. */
+    var status = [
+      ["Current course", cur ? esc(curCourse ? curCourse.name : cur.id) : "None"],
+      ["Time left", cur ? (Math.max(0, Math.ceil((cur.endsAt - now()) / 86400000)) + " days") : "—"],
+      ["Completed courses", num(done.length)],
+      ["Your reduction", red + "% (adds up, applies to new courses only)"],
+      ["Reduction sources", "Merit Education Length " + num(meritLvl) + " × 2% · Principal job 10% · WSU block 10%"]
+    ];
+    var degrees = [], seen = {};
+    (E.COURSES || []).forEach(function (c) {
+      if (!seen[c.degree]) { seen[c.degree] = 1; degrees.push(c.degree); }
+    });
+    var degHtml = degrees.map(function (deg) {
+      var list = (E.COURSES || []).filter(function (c) { return c.degree === deg; });
+      var rows = list.map(function (c) {
+        var st = done.indexOf(c.id) >= 0 ? "Done"
+          : (cur && cur.id === c.id ? "Current"
+          : ((c.req || []).some(function (r) { return done.indexOf(r) < 0; }) ? "Locked by prerequisite" : "Available"));
+        return [esc(c.code), esc(c.name), money(c.fee), num(c.days || 0) + " days (" + num(c.weeks || 0) + "w)",
+          esc((c.req || []).map(function (r) { return r.toUpperCase(); }).join(", ") || "none"), st];
+      });
+      return '<details class="small"><summary>' + esc(deg) + " — " + list.length + " courses</summary>" +
+        table(["Code", "Course", "Fee", "Length", "Prerequisite", "Status"], rows) + "</details>";
+    });
+    var body = table(["Your studies", ""], status) +
+      '<h3 class="rf-shell-h">The twelve degrees</h3>' + degHtml.join("") +
+      '<p class="small muted">The list page prints 175 days for History with no reduction: 10% → 157.5 · 20% → 140 · 30% → 122.5 · 40% → 105. ' +
+        "The merit gives 2% a level to 20%, the Principal job 10% passive and the WSU block 10%." +
+        " High addiction during a course can throw you out; you need rehab and start the course over. The IST benefit waives fees.</p>" +
+      '<p class="small muted">Not published on the education page: cancelling or changing a course. The course fees and lengths come from each degree\'s own page.</p>' +
+      "<div class='rf-actions'>" + wrap("education")(s) + "</div>";
+    return card("Education", "Twelve degrees, 131 courses, fees and the reduction you carry.", body, "rift-shell-card-education");
+  }
+
+  /* Awards & Merits: the honour sections the award page prints, and the 27
+     merit upgrades from RC.merits with their price ladder. */
+  function meritsCard(s) {
+    var M = tryCall(function () { return RC.merits; }, null);
+    if (!M) return card("Awards & Merits", "The merits module is not loaded.", "", "rift-shell-card-merits");
+    var p = s.player || {};
+    var resets = p.meritResets || 0;
+    var nextReset = tryCall(function () { return RC.points.meritResetCost(resets); }, 0);
+    var status = [
+      row("<span>Unspent merits</span>", num(p.merits || 0)),
+      row("<span>Merit resets bought</span>", num(resets)),
+      row("<span>Next reset price</span>", num(nextReset) + " points"),
+      row("<span>Reset armed</span>", (p.meritResetArm || 0) > 0 && now() - p.meritResetArm < 60000 ? "Yes: confirm within a minute" : "No")
+    ];
+    var rows = (M.MERITS || []).map(function (m) {
+      var lvl = tryCall(function () { return M.levelOf(s, m.id); }, 0);
+      return [esc(m.name), esc(m.group), esc(m.unit), num(lvl) + " / " + num(M.MAX_LEVEL), num(lvl + 1)];
+    });
+    var honors = (M.HONOR_SECTIONS || []).map(function (h) {
+      return [esc(h.name), num(h.rows)];
+    });
+    honors.push(["<strong>Total</strong>", "<strong>" + num(tryCall(function () { return M.honorTotal(); }, 0)) + "</strong>"]);
+    var body = rowsOf(status) +
+      '<h3 class="rf-shell-h">Merit upgrades</h3>' +
+      table(["Upgrade", "Group", "One level", "Level", "Next cost"], rows) +
+      '<p class="small muted">Every upgrade is incremental: each level costs one merit more than the last, to 10 levels, 55 merits for a full path. ' +
+        "A merit is 300 points in Points Building, at most one per two levels. A reset is 500 points the first time, +250 each time after (750, 1,000…), to a cap of 5,000, and takes two confirmations. A free reset comes from the book High School For Adults, the yearly Christmas gift (since 2025 it does not stack), and sometimes from staff.</p>" +
+      '<h3 class="rf-shell-h">Honors</h3>' +
+      table(["Honor section", "Rows"], honors) +
+      '<p class="small muted">The award page lists 22 sections and 358 rows, each with the badge image, the name and its condition. ' +
+        "This city holds the section counts so far, not the row-by-row table. The section split is 8 Defaults, 87 Attacking, 14 Camo, 12 Casino, 51 Crimes, 3 Dirty Bombs, 11 Drugs, 20 Education, 29 Gyms & Stats, 19 Money & Trading, 16 Jail & Hospital, 5 Level, 6 Commitment, 16 Items, 28 Miscellaneous, 2 Newspaper, 3 Properties, 3 Missions, 6 Racing, 4 Recruit Citizens, 15 Competitions/Token Shop/Points Building.</p>" +
+      '<p class="small muted">Not published: the medals and their conditions, and button names. ' + esc((M.NOT_PUBLISHED || []).join("; ")) + ".</p>" +
+      "<div class='rf-actions'>" + wrap("merits")(s) + "</div>";
+    return card("Awards & Merits", "Two tabs: Honors, and the merits you spend.", body, "rift-shell-card-merits");
+  }
+
+  /* The Marketplace (Item Market): the fees, categories and your listings,
+     read from RC.shops. No level gate. */
+  function marketCard(s) {
+    var S = tryCall(function () { return RC.shops; }, null);
+    if (!S) return card("Marketplace", "The shops module is not loaded.", "", "rift-shell-card-market");
+    var mine = tryCall(function () { return S.listingsOf(s); }, []) || [];
+    var feePct = Math.round(S.MARKET_FEE * 100);
+    var anonPct = Math.round((tryCall(function () { return S.anonFeeFor(s); }, S.ANON_FEE)) * 100);
+    var status = [
+      row("<span>Level gate</span>", "None: any player can buy and sell, level 1 included"),
+      row("<span>Sales fee</span>", feePct + "% of the sale (since 22 June 2025), taken when it sells"),
+      row("<span>Anonymous listing fee</span>", anonPct + "% · 0% with a 5★ Car Dealership or Property Broker"),
+      row("<span>Categories</span>", num(S.MARKET_CATEGORIES) + " plus one called " + esc(S.MARKET_POPULAR)),
+      row("<span>Your listings</span>", num(mine.length))
+    ];
+    var rows = mine.map(function (l) {
+      var gross = (l.unitPrice || 0) * (l.qty || 0);
+      return [esc(itemName(l.itemId)), num(l.qty), money(l.unitPrice), money(gross - Math.round(gross * S.MARKET_FEE))];
+    });
+    var body = rowsOf(status) +
+      '<h3 class="rf-shell-h">Your listings</h3>' +
+      table(["Item", "Qty", "Unit price", "You get after " + feePct + "%"], rows) +
+      '<p class="small muted">Filters on Equipment (all but Temporary): weapon, any or no bonus or a colour (yellow, orange, red), log price bands, one-unit accuracy and damage ranges. ' +
+        "No cap on the number of listings (it used to be 250). To edit a listing, list it again at the new price or quantity. Enemies cannot buy from the market or the bazaar; that can be switched off.</p>" +
+      '<p class="small muted">Not published: ' + esc((S.MARKET_NOTES || []).join("; ")) + ".</p>" +
+      "<div class='rf-actions'>" + wrap("market")(s) + "</div>";
+    return card("Marketplace", "The Item Market: fees, categories and your listings.", body, "rift-shell-card-market");
+  }
+
+  /* Missions: standing and difficulty, the held contracts and the six-slot
+     mission credit board, all from RC.missions. */
+  function missionsCard(s) {
+    var M = tryCall(function () { return RC.missions; }, null);
+    if (!M) return card("Missions", "The missions module is not loaded.", "", "rift-shell-card-missions");
+    var p = s.player || {};
+    var lvl = tryCall(function () { return M.difficultyOf(s, "Duke"); }, 0);
+    var slots = tryCall(function () { return M.dukeSlots(s); }, 3);
+    var held = (p.mission || []).filter(function (m) { return m && m.active; });
+    var standing = (M.AGENTS || []).filter(function (a) { return a !== "Amanda"; }).map(function (a) {
+      return a + " " + num(tryCall(function () { return M.standingOf(s, a); }, 0));
+    }).join(" · ");
+    var status = [
+      row("<span>Mission credits</span>", num(p.credits || 0)),
+      row("<span>Standing</span>", esc(standing)),
+      row("<span>Difficulty</span>", esc(M.DIFFICULTIES[lvl] || "Easy") + " · all start at Easy; Expert pays on average 16× money and 5× credits"),
+      row("<span>Contracts held</span>", num(held.length) + " / " + num(slots)),
+      row("<span>Duke contracts</span>", num((M.CONTRACTS || []).length) + " in the list (the main page's 67 is older)")
+    ];
+    var heldRows = held.map(function (m) {
+      return [esc(m.name || m.id), esc(m.agent || "Duke"), esc(M.DIFFICULTIES[m.level || 0] || "Easy"), m.done ? "Ready to complete" : "Open"];
+    });
+    var rewards = tryCall(function () { return M.refreshRewards(s); }, []) || [];
+    var rewardRows = rewards.map(function (r) {
+      return [esc("Slot " + ((r.slot || 0) + 1)), esc(itemName(r.item)), num(r.qty), num(r.price) + " credits"];
+    });
+    var body = rowsOf(status) +
+      '<h3 class="rf-shell-h">Your contracts</h3>' +
+      table(["Contract", "Agent", "Difficulty", "State"], heldRows) +
+      '<h3 class="rf-shell-h">Mission credit rewards</h3>' +
+      table(["Slot", "Item", "Qty", "Price"], rewardRows) +
+      '<p class="small muted">A new Duke contract comes at midnight, up to 3 at once (5 in a Logistics Management company of 3★ or more). A finished contract waits for you until you press complete. ' +
+        "The reward board has 6 rows; buying one swaps it, and unsold rows swap every 7 days. George gives new players their first contracts; Anonymous opens at level 5 with one mission: 10 contracts for an honor and 100 credits. Amanda is not released yet. Three mission awards exist: Introduction: Duke, Earn 10,000 mission credits, Complete 1,000 contracts.</p>" +
+      '<p class="small muted">Not published: button names, the standing formula, and the odds of each difficulty showing up.</p>' +
+      "<div class='rf-actions'>" + wrap("missions")(s) + "</div>";
+    return card("Missions", "Standing, contracts and the mission credit board.", body, "rift-shell-card-missions");
+  }
+
+  /* Points: the balance, the full Points Building table, the honour bars, the
+     ways to earn and the points market, all read from RC.points. */
+  function pointsCard(s) {
+    var P = tryCall(function () { return RC.points; }, null);
+    if (!P) return card("Points", "The points module is not loaded.", "", "rift-shell-card-points");
+    var p = s.player || {};
+    var resets = p.meritResets || 0;
+    var orders = tryCall(function () { return RC.pointsMarket.orders(s).length; }, 0);
+    var status = [
+      row("<span>Points balance</span>", num(p.points || 0)),
+      row("<span>Points Market orders open</span>", num(orders)),
+      row("<span>Next merit reset</span>", num(tryCall(function () { return RC.points.meritResetCost(resets); }, 0)) + " points")
+    ];
+    var build = (P.BUILDING || []).map(function (b) {
+      return [esc(b.name), num(b.cost), esc(b.note || "")];
+    });
+    var bars = (P.HONOR_BARS || []).map(function (b) {
+      return [esc(b.name), num(b.cost), "Level " + num(b.level)];
+    });
+    var earn = (P.EARN || []).map(function (t) { return row("<span>" + esc(t) + "</span>", ""); });
+    var styles = (P.OTHER_STYLES || []).map(function (t) { return "<li>" + esc(t.name) + " — " + num(t.cost) + " points</li>"; }).join("");
+    var body = rowsOf(status) +
+      '<h3 class="rf-shell-h">Points Building</h3>' +
+      table(["Item", "Price", "Notes"], build) +
+      '<p class="small muted">Also in the building: <ul>' + styles + "</ul></p>" +
+      '<h3 class="rf-shell-h">Honor bars</h3>' +
+      table(["Honor bar", "Points", "Level"], bars) +
+      '<h3 class="rf-shell-h">Ways to earn points</h3>' + rowsOf(earn) +
+      '<p class="small muted">Points Market: a point is capped at ' + money(P.MARKET_CAP) + ", the price moves with demand, your own order shows first and you can remove it. Enemies are blocked from the points market, the item market, the bazaar, property and auctions (Allow/Disallow Exchanges on the enemies list).</p>" +
+      '<p class="small muted">Not published: button names, and the shape of the buy screen.</p>' +
+      '<p class="small muted">This city wires Refill, One Merit and Reset Merits from the building table; the other rows show the published price only.</p>' +
+      "<div class='rf-actions'>" + wrap("points")(s) + "</div>";
+    return card("Points", "The Points Building, the points market and how to earn points.", body, "rift-shell-card-points");
+  }
+
+  /* Travel Agency: the eleven destinations with and without the book, the
+     travel state and the three shop kinds, all read from RC.travel. */
+  function travelAgencyCard(s) {
+    var T = tryCall(function () { return RC.travel; }, null);
+    if (!T) return card("Travel Agency", "The travel module is not loaded.", "", "rift-shell-card-travelagency");
+    var p = s.player || {};
+    var t = p.travel;
+    var dest = t ? tryCall(function () { return T.destById(t.to); }, null) : null;
+    var status = [
+      row("<span>Your level</span>", num(p.level || 1) + " · travel opens at level " + num(T.MIN_LEVEL)),
+      row("<span>Travel status</span>", t ? ((t.direction === "back" ? "Returning home from " : "In the air to ") + esc(dest ? dest.name : t.to) + " · " + mins(Math.max(0, t.landsAt - now())) + " left") : (T.isAway(s) ? "Abroad in " + esc(p.country || "?") : "On the ground in Torn")),
+      row("<span>Book Mailing Yourself Abroad</span>", tryCall(function () { return T.bookActive(s, now()); }, false) ? "Active: 25% off flight time" : "Not active"),
+      row("<span>Carry slots</span>", num(T.BASE_CAPACITY) + " base · " + num(T.PERK_CAPACITY) + " with WLT, airstrip and pilot, or Business Class · " + num(T.CAPACITY_CAP) + " cap · " + num(T.TOURISM_CAPACITY) + " on Tourism Day"),
+      row("<span>Flight variance and grace</span>", Math.round(T.VARIANCE * 100) + "% either way · " + Math.round(T.GRACE_MS / 1000) + " seconds after landing")
+    ];
+    var noBook = (T.DESTS || []).map(function (d) {
+      return [esc(d.name), mins(d.minutes * 60000), mins(d.airstrip * 60000), mins(d.wlt * 60000), mins(d.business * 60000), money(d.cost)];
+    });
+    var withBook = (T.DESTS || []).map(function (d) {
+      return [esc(d.name), mins(tryCall(function () { return T.bookMinutes(d, "standard"); }, d.minutes) * 60000),
+        mins(tryCall(function () { return T.bookMinutes(d, "airstrip"); }, d.airstrip) * 60000),
+        mins(tryCall(function () { return T.bookMinutes(d, "wlt"); }, d.wlt) * 60000),
+        mins(tryCall(function () { return T.bookMinutes(d, "business"); }, d.business) * 60000), money(d.cost)];
+    });
+    var heads = ["Destination", "Standard", "Airstrip", "WLT", "Business Class", "Price"];
+    var shops = (T.SHOP_IDS || []).map(function (id) { return esc((T.SHOP_NAMES || {})[id] || id); }).join(" · ");
+    var body = rowsOf(status) +
+      '<h3 class="rf-shell-h">Without Book</h3>' + table(heads, noBook) +
+      '<details class="small"><summary>With Book (25% less time)</summary>' + table(heads, withBook) + "</details>" +
+      '<p class="small muted">WLT flights are free and show as Private. Business Class needs a Business Class Ticket. Every kind of flight shares one carry bag: ' +
+        "base 10 slots, 15 with an airstrip and pilot, WLT or Business Class. Suitcases (largest one only): Small $2,000,000 +1, Medium $4,000,000 +2, Large $10,000,000 +3. A Lingerie Store 3★ adds 2, a Cruise Line 3★ adds 2 and 10★ adds 3, the Excursion faction branch adds 1 per upgrade to 10, and the book Smuggling For Beginners adds 10 for 31 days. Tourism Day doubles the slots. Flower Shop 7★ adds 5 for flowers and Toy Shop 7★ adds 5 for plushies (not doubled on Tourism Day). The cap is 43, or 86 on Tourism Day with Cruise Line 10★ and the book.</p>" +
+      '<p class="small muted">Shops abroad: ' + shops + ". Black Market buys at its own price; the rest pay 75% of the shop price. You can sell up to " + num(T.SELL_LIMIT) + " of each weapon or armour per trip.</p>" +
+      '<p class="small muted">Abroad you can only use the travel bag. Players in the same country can send each other items or cash if the bag has room. A player in hospital abroad must wait, get a revive, or take medicine (or have it sent). A 5★ Logistics Management company lets you fly home from hospital. Attacking is blocked while travelling; players on the same soil can fight, unless the target has not moved for 168 hours (hiding out). Weapons and armour are allowed on the plane again since October 2026; worn clothes take no slot.</p>' +
+      '<p class="small muted">Not published: a full stock list for each destination on the travel page (it sits on each destination page and the Travel Item Capacities page), and the booking button names.</p>' +
+      "<div class='rf-actions'>" + wrap("travelagency")(s) + "</div>";
+    return card("Travel Agency", "Eleven destinations, four flight kinds and the carry rules.", body, "rift-shell-card-travelagency");
+  }
+
+  /* Cards are redrawn when a figure they print moves, not only when the
+     header's own figures do. */
+  function pageMark(pageId) {
+    var s = state();
+    if (!s || !s.player) return "";
+    var p = s.player;
+    var parts = [p.nerve, p.energy, p.life, p.hospitalUntil, p.jailUntil, p.medicalCooldown,
+      p.cash, p.points, p.credits, p.crimeChain, p.crimeXp, p.crimeSkill, p.demoralised,
+      p.merits, p.education && p.education.id, p.education && p.education.endsAt,
+      p.job && p.job.ladder, p.job && p.job.idx, p.job && p.job.points,
+      p.jobInterview && p.jobInterview.passed, p.jobInterview && p.jobInterview.day,
+      (p.mission || []).length, p.dukeDay, (p.courses || []).length, p.meritResetArm,
+      (s.listings || []).length, ((s.pointsMarket && s.pointsMarket.orders) || []).length,
+      p.travel && p.travel.to, p.travel && p.travel.direction, p.travel && p.travel.landsAt, p.country];
+    parts.push((p.enhancers && Object.keys(p.enhancers).join(",")) || "");
+    if (pageId === "hospital") parts.push(hospitalMark());
+    return parts.join("|");
   }
 
   function paint() {
@@ -1549,7 +2033,7 @@
       box.id = "rift-shell-pages";
       host.appendChild(box);
     }
-    var mark = stamp() + "|" + pageId;
+    var mark = stamp() + "|" + pageId + "|" + pageMark(pageId);
     if (!force && box.getAttribute("data-rf-stamp") === mark) return;
     box.setAttribute("data-rf-stamp", mark);
     box.innerHTML = pageCardHtml(pageId, state());

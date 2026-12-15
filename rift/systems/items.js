@@ -85,6 +85,36 @@
     booster:  { type: "booster",  slot: "other" }
   };
 
+  /* Torn, https://wiki.torn.com/wiki/Item: the four groups and the categories
+     under each one, exactly as the page lists them. Virus and Electronics were
+     removed by Patch #332 (02/04/2024). */
+  var GROUPS = [
+    { id: "equipment", name: "Equipment", categories: ["Primary", "Secondary", "Melee", "Temporary", "Armor"] },
+    { id: "supplies", name: "Useful Supplies", categories: ["Medical", "Drugs", "Energy Drinks", "Alcohol", "Candy", "Other Boosters", "Enhancers", "Special", "Tools", "Materials", "Supply Packs"] },
+    { id: "shopping", name: "General Shopping", categories: ["Clothing", "Jewelry", "Flowers", "Plushies", "Cars", "Artifacts", "Collectibles", "Miscellaneous"] },
+    { id: "books", name: "Non-tradeable", categories: ["Books"] }
+  ];
+
+  /* Which published category this city's own item types fall under. Ours: the
+     catalogue does not split weapons by slot, so a weapon is shown as Weapons. */
+  var TYPE_GROUP = {
+    weapon: "equipment", armor: "equipment",
+    medical: "supplies", drug: "supplies", energy: "supplies", alcohol: "supplies",
+    candy: "supplies", booster: "supplies", material: "supplies", tool: "supplies", special: "supplies",
+    book: "books"
+  };
+  var TYPE_CATEGORY = {
+    weapon: "Weapons", armor: "Armor",
+    medical: "Medical", drug: "Drugs", energy: "Energy Drinks", alcohol: "Alcohol",
+    candy: "Candy", booster: "Other Boosters", material: "Materials", tool: "Tools", special: "Special",
+    book: "Books"
+  };
+  /* Not published: the button names and how the page sorts its rows. */
+  var UNPUBLISHED = ["Button names and labels", "The sort order of the items page"];
+
+  function itemGroup(item) { return (item && TYPE_GROUP[item.type]) || "shopping"; }
+  function itemCategory(item) { return (item && TYPE_CATEGORY[item.type]) || "Miscellaneous"; }
+
   var ITEMS = [
     { id: 'can_of_goose_juice', name: 'Can of Goose Juice', type: 'energy', energy: 5, cost: 256336, cooldown: 120 },
     { id: 'can_of_damp_valley', name: 'Can of Damp Valley', type: 'energy', energy: 10, cost: 624728, cooldown: 120 },
@@ -381,6 +411,10 @@
 
   RC.items = {
     ITEM_TYPES: ITEM_TYPES,
+    GROUPS: GROUPS,
+    UNPUBLISHED: UNPUBLISHED,
+    itemGroup: itemGroup,
+    itemCategory: itemCategory,
     ITEMS: ITEMS,
     BOOSTER: BOOSTER,
     MED_COOLDOWN_MAX: MED_COOLDOWN_MAX,

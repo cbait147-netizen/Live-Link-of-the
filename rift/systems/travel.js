@@ -1741,6 +1741,15 @@
 
   function flightCost(dest) { return dest ? dest.cost : 0; }
 
+  /* Torn, §the book: "Mailing Yourself Abroad" cuts flight time by 25 percent
+     for 31 days. The page prints two tables, Without Book and With Book. */
+  var BOOK_CUT = 0.25;
+  function bookMinutes(dest, speed) {
+    if (!dest) return 0;
+    if ((speed || "standard") === "standard" && dest.book) return dest.book;
+    return Math.round(flightMinutes(dest, speed) * (1 - BOOK_CUT));
+  }
+
   /* Torn: 3% either way. The flight is booked to the minute, so the roll is
      rounded after it is applied. */
   function timedMinutes(dest, speed, s) {
@@ -2002,6 +2011,8 @@
     VARIANCE: VARIANCE,
     GRACE_MS: GRACE_MS,
     BASE_CAPACITY: BASE_CAPACITY,
+    BOOK_CUT: BOOK_CUT,
+    bookMinutes: bookMinutes,
     PERK_CAPACITY: PERK_CAPACITY,
     CAPACITY_CAP: CAPACITY_CAP,
     TOURISM_CAPACITY: TOURISM_CAPACITY,

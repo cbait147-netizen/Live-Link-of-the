@@ -69,6 +69,35 @@
     { id: "employeeEffectiveness", name: "Employee Effectiveness", group: "misc", per: 1, unit: "effectiveness", key: "employee" }
   ];
 
+  /* Torn, https://wiki.torn.com/wiki/Award §Honors: 22 sections and 358 table
+     rows. The section names and row counts are published; the row-by-row table
+     of names and conditions is not transcribed into this city yet. */
+  var HONOR_SECTIONS = [
+    { name: "Defaults", rows: 8 }, { name: "Attacking", rows: 87 }, { name: "Camo", rows: 14 },
+    { name: "Casino", rows: 12 }, { name: "Crimes", rows: 51 }, { name: "Dirty Bombs", rows: 3 },
+    { name: "Drugs", rows: 11 }, { name: "Education", rows: 20 }, { name: "Gyms & Stats", rows: 29 },
+    { name: "Money & Trading", rows: 19 }, { name: "Jail & Hospital", rows: 16 }, { name: "Level", rows: 5 },
+    { name: "Commitment", rows: 6 }, { name: "Items", rows: 16 }, { name: "Miscellaneous", rows: 28 },
+    { name: "Newspaper", rows: 2 }, { name: "Properties", rows: 3 }, { name: "Missions", rows: 3 },
+    { name: "Racing", rows: 6 }, { name: "Recruit Citizens", rows: 4 },
+    { name: "Competitions, Token Shop and Points Building", rows: 15 }
+  ];
+  var HONORS_TOTAL = 358;
+  /* Not published on the award page: the medals and their conditions. */
+  var NOT_PUBLISHED = ["Medal count and their conditions (medals are a separate system)",
+    "Button names and labels", "Whether a full honour-row table is in this city yet: no, only the section counts are"];
+  /* Torn, https://wiki.torn.com/wiki/Merit: first reset 500 points, then +250
+     each time (750, 1000...) up to a cap of 5,000; a reset needs two confirms. */
+  var RESET_FIRST = 500;
+  var RESET_STEP = 250;
+  var RESET_CAP = 5000;
+
+  function honorTotal() {
+    var t = 0;
+    for (var i = 0; i < HONOR_SECTIONS.length; i++) t += HONOR_SECTIONS[i].rows;
+    return t;
+  }
+
   var BY_ID = {};
   (function () { for (var i = 0; i < MERITS.length; i++) BY_ID[MERITS[i].id] = MERITS[i]; })();
 
@@ -117,6 +146,22 @@
     return total;
   }
 
+  /* A reset takes two confirmations (Patch #60). The first call arms it for a
+     minute; the second call, with confirm set, hands the reset to points.js. */
+  var RESET_ARM_MS = 60000;
+  function resetStep(s, confirm) {
+    var now = RC.env.now();
+    var armed = s.player.meritResetArm || 0;
+    if (!confirm || confirm === "no" || now - armed > RESET_ARM_MS) {
+      s.player.meritResetArm = now;
+      return { ok: true, armed: true, confirmAgain: true };
+    }
+    s.player.meritResetArm = 0;
+    return RC.points.resetMerits(s);
+  }
+
+  RC.actions.register("meritResetStep", function (s, body) { return resetStep(s, body && body.confirm); });
+
   /* The app bundle's merit screen still posts "spendMerit" with the id it
      shows. The alias reaches the same table, so one name is not a second
      rule. */
@@ -126,6 +171,13 @@
 
   RC.merits = {
     MERITS: MERITS,
+    HONOR_SECTIONS: HONOR_SECTIONS,
+    HONORS_TOTAL: HONORS_TOTAL,
+    NOT_PUBLISHED: NOT_PUBLISHED,
+    RESET_FIRST: RESET_FIRST,
+    RESET_STEP: RESET_STEP,
+    RESET_CAP: RESET_CAP,
+    honorTotal: honorTotal,
     MAX_LEVEL: MAX_LEVEL,
     TOTAL_COST: TOTAL_COST,
     meritById: meritById,

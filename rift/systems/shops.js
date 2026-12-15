@@ -27,8 +27,21 @@
   var RC = global.RC = global.RC || {};
   var util = RC.util;
 
-  /* Torn: the market's cut, and the bazaar's price and per-purchase limit. */
+  /* Torn: the market's cut, and the bazaar's price and per-purchase limit.
+     https://wiki.torn.com/wiki/Item_Market: a sale is taxed 5 percent from
+     22 June 2025, an anonymous listing takes another 10 percent, and a 5-star
+     Car Dealership or Property Broker brings the anonymous fee to 0. */
   var MARKET_FEE = 0.05;
+  var ANON_FEE = 0.10;
+  var ANON_FREE_STARS = 5;
+  /* Torn: 24 categories, plus one called Popular (the most bought and sold). */
+  var MARKET_CATEGORIES = 24;
+  var MARKET_POPULAR = "Popular";
+  /* Not published: the button names and the shape of the buy screen. */
+  var MARKET_NOTES = ["Button names and labels", "The shape of the buy screen",
+    "No cap on the number of listings (it was 250).",
+    "Filters on Equipment (not Temporary): weapon, bonus or colour, log price bands, accuracy and damage ranges.",
+    "Enemies cannot buy from the market or the bazaar; this can be switched off."];
   var BAZAAR_COST = 250;
   var BAZAAR_LIMIT = 10000;
 
@@ -265,6 +278,15 @@
   }
 
   /* ----------------------------------------------------------------- market */
+  function anonFeeFor(s) {
+    var c = ["car_dealership", "property_broker"].some(function (t) {
+      return typeof RC.companies === "object" && RC.companies && typeof RC.companies.starsOf === "function" && RC.companies.starsOf(s, t) >= ANON_FREE_STARS;
+    });
+    return c ? 0 : ANON_FEE;
+  }
+
+  function listingsOf(s) { return (s.listings || []).filter(function (l) { return l && l.mine !== false; }); }
+
   function listOnMarket(s, itemId, qty, unitPrice) {
     qty = Math.max(1, Math.floor(qty || 1));
     unitPrice = Math.max(1, Math.floor(unitPrice || priceOf(itemId)));
@@ -352,6 +374,13 @@
     buy: buy,
     sellToPawn: sellToPawn,
     listOnMarket: listOnMarket,
-    processListings: processListings
+    processListings: processListings,
+    ANON_FEE: ANON_FEE,
+    ANON_FREE_STARS: ANON_FREE_STARS,
+    MARKET_CATEGORIES: MARKET_CATEGORIES,
+    MARKET_POPULAR: MARKET_POPULAR,
+    MARKET_NOTES: MARKET_NOTES,
+    anonFeeFor: anonFeeFor,
+    listingsOf: listingsOf
   };
 })(typeof window !== "undefined" ? window : globalThis);

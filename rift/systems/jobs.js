@@ -494,6 +494,11 @@
   });
 
   RC.actions.register("interview", function (s, body) { return interview(s, body.ladder, body.answers); });
+  /* The page's interview asks three questions; this verb takes the three picks
+     as separate boxes so a plain form can answer them. */
+  RC.actions.register("jobInterview", function (s, body) {
+    return interview(s, body.ladder, [Number(body.a1), Number(body.a2), Number(body.a3)]);
+  });
   RC.actions.register("takeJob", function (s, body) { return takeJob(s, body.ladder); });
   RC.actions.register("quitJob", function (s) { return quit(s); });
   RC.actions.register("promote", function (s) { return promote(s); });

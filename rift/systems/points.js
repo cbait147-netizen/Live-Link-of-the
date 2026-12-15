@@ -56,6 +56,56 @@
     bunker: "bunker"
   };
 
+  /* Torn, https://wiki.torn.com/wiki/Point §Points Building: every row of the
+     table, plus the honor bars the same page lists by price and level. */
+  var BUILDING = [
+    { key: "refillEnergy", name: "Refill Energy Bar", cost: 30, note: "Once a day, reset at 00:00" },
+    { key: "refillNerve", name: "Refill Nerve Bar", cost: 30, note: "Once a day" },
+    { key: "refillCasino", name: "Refill Casino Tokens", cost: 30, note: "Once a day" },
+    { key: "stockTicker", name: "Stock Ticker", cost: 50, note: "One time" },
+    { key: "friendCap", name: "Friend Capacity", cost: 50, note: "Up to 500" },
+    { key: "enemyCap", name: "Enemy Capacity", cost: 50, note: "Up to 500" },
+    { key: "targetCap", name: "Target Capacity", cost: 50, note: "Up to 500" },
+    { key: "loadoutCap", name: "Loadout Capacity", cost: 50, note: "Up to 6/6" },
+    { key: "racingLicense", name: "Racing License", cost: 50, note: "One time" },
+    { key: "displayCase", name: "Display Cabinet", cost: 100, note: "One time" },
+    { key: "bazaar", name: "Bazaar", cost: 250, note: "One time (sales with no tax)" },
+    { key: "merit", name: "One Merit", cost: 300, note: "Up to half your level" },
+    { key: "meritReset", name: "Reset Merits", cost: 500, note: "500 to 5,000: +250 up to 1,000, then +500 to a cap of 5,000" },
+    { key: "bunker", name: "Big Al's Bunker", cost: 2500, note: "Trade old weapons and armour for bunker bucks" }
+  ];
+
+  var HONOR_BARS = [
+    { name: "Globule", cost: 500, level: 5 }, { name: "Acute", cost: 500, level: 10 },
+    { name: "Retro", cost: 500, level: 15 }, { name: "The Socialist", cost: 600, level: 20 },
+    { name: "Jack Of All Trades", cost: 600, level: 25 }, { name: "Serenity", cost: 600, level: 30 },
+    { name: "Futurity", cost: 700, level: 35 }, { name: "Constellations", cost: 700, level: 40 },
+    { name: "Parallel", cost: 700, level: 45 }, { name: "Labyrinth", cost: 700, level: 50 },
+    { name: "Proven Capacity", cost: 800, level: 55 }, { name: "Master Of One", cost: 800, level: 60 },
+    { name: "Globally Effective", cost: 800, level: 65 }, { name: "Glimmer", cost: 800, level: 70 },
+    { name: "Supernova", cost: 900, level: 75 }, { name: "Pepperoni", cost: 900, level: 80 },
+    { name: "Resistance", cost: 1000, level: 85 }, { name: "Electric Dream", cost: 1000, level: 90 },
+    { name: "Brainz", cost: 1300, level: 95 }, { name: "Survivor", cost: 1500, level: 100 }
+  ];
+  var OTHER_STYLES = [{ name: "Hairstyles", cost: 50 }, { name: "Backdrops", cost: 100 }];
+
+  /* Torn, §How To Earn Points: every way the page lists. */
+  var EARN = [
+    "Buy from the Points Market (the main source).",
+    "Donate to the game, or subscribe: 90 points a month or 1,080 a year, with a daily withdrawal of 10,000 / 5,000 / 2,500 / 1,000.",
+    "Pawn Shop crime (Crimes 1.0, 13 nerve, Side Door): 3 to 7 points.",
+    "Newspaper writing (level 10): 250 per article or comic.",
+    "Museum (after Bachelor of History): 10 for a full flower or plushie set, up to 10,000 for the Egyptian charm.",
+    "Referrals: 250 points.",
+    "Spin The Wheel: 1 / 5 / 25 / 100.",
+    "PTS stock block: 100 points every 7 days per increment."
+  ];
+
+  /* Torn, §Points Market: a point is capped at $100,000. */
+  var MARKET_CAP = 100000;
+  var NOTES = ["A free refill must be used before the daily one.", "A free merit reset does not raise the price of the next one.",
+    "Not published: button names, and the shape of the buy screen."];
+
   function refillCost() { return POINT_COST.refillEnergy; }
 
   /* 500, then 250 more each time up to 1,000, then 500 more each time up to
@@ -160,6 +210,12 @@
 
   RC.points = {
     POINT_COST: POINT_COST,
+    BUILDING: BUILDING,
+    HONOR_BARS: HONOR_BARS,
+    OTHER_STYLES: OTHER_STYLES,
+    EARN: EARN,
+    MARKET_CAP: MARKET_CAP,
+    NOTES: NOTES,
     ONCE: ONCE,
     refillCost: refillCost,
     meritResetCost: meritResetCost,
