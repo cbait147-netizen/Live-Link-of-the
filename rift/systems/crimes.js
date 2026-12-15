@@ -194,6 +194,22 @@
     return nerveCost(crime, subcrimeFor(crime, null));
   }
 
+  /* Issue #69 part 6: Torn's two log shapes. "searching the subway",
+     "shoplifting from Bits 'n' Bobs", and a plain phrase for the rest. */
+  function attemptPhrase(crime, sub) {
+    var name = sub && sub.name ? sub.name : "";
+    if (crime.id === "search_for_cash") {
+      var the = /^search\s+the/i.test(name);
+      var place = name.replace(/^search\s+(the\s+)?/i, "").toLowerCase();
+      return "searching " + (the ? "the " : "") + place;
+    }
+    if (crime.id === "shoplifting") return "shoplifting from " + name;
+    if (crime.id === "pickpocketing") return "pickpocketing " + name;
+    if (crime.id === "graffiti") return "graffiti " + name;
+    return crime.name.toLowerCase() + (name ? " at " + name : "");
+  }
+  function logger(s, crime) { return crime.category === "Theft" ? "theft" : "crime"; }
+
   /* One attempt. Success pays, Fail costs nothing, Critical Fail takes crime
      experience and can cost time. */
   function attempt(s, crimeId, subIndex, rnd) {
@@ -235,6 +251,11 @@
       var jail = util.irnd(JAIL_MIN, JAIL_MAX);
       jail = Math.max(1, Math.round(jail * (1 - branchCut(s, "jail"))));
       pl.jailUntil = RC.env.now() + jail * util.MIN;
+      if (RC.events) {
+        RC.events.append(s, logger(s, crime),
+          "You used " + cost + " nerve and critically failed " + attemptPhrase(crime, sub) + ".",
+          { data: { crime: crimeId } });
+      }
       return { ok: true, outcome: "criticalFail", crime: crimeId, jailMinutes: jail, xpLost: lostXp };
     }
     if (roll < chance) {
@@ -250,16 +271,27 @@
       var cs = Math.round(3 * gain);
       pl.crimeXp = (pl.crimeXp || 0) + ce;
       pl.crimeSkill = Math.min(100, (pl.crimeSkill || 0) + cs / 10);
-      /* M23: a landed theft goes in the player's log, with the line its link opens. */
+      /* M23 and issue #69 part 6: the landed line takes Torn's shape, and a
+         skill-up gets its own line. */
       if (RC.events) {
-        RC.events.append(s, crime.category === "Theft" ? "theft" : "crime",
-          "You pulled off " + crime.name + " for $" + cash.toLocaleString("en-US") + ".",
+        RC.events.append(s, logger(s, crime),
+          "You used " + cost + " nerve successfully " + attemptPhrase(crime, sub) + " gaining $" + cash,
           { data: { crime: crimeId, cash: cash } });
+        if (cs > 0) {
+          RC.events.append(s, "crime",
+            "Crime skill up: " + crime.name + " +" + (Math.round(cs / 10 * 10) / 10) + ".",
+            { data: { crime: crimeId, skill: cs / 10 } });
+        }
       }
       return { ok: true, outcome: "success", crime: crimeId, cash: cash, ce: ce, cs: cs,
         chain: pl.crimeChain, gain: Math.round(gain * 100) / 100 };
     }
     pl.crimeChain = Math.floor((pl.crimeChain || 0) / 2);
+    if (RC.events) {
+      RC.events.append(s, logger(s, crime),
+        "You used " + cost + " nerve and failed " + attemptPhrase(crime, sub) + ".",
+        { data: { crime: crimeId } });
+    }
     return { ok: true, outcome: "fail", crime: crimeId, chain: pl.crimeChain };
   }
 
@@ -289,6 +321,7 @@
     attempt: attempt,
     nerveCost: nerveCost,
     pageNerveCost: pageNerveCost,
+    attemptPhrase: attemptPhrase,
     PAGE_IDS: PAGE_IDS
   };
 })(typeof window !== "undefined" ? window : globalThis);

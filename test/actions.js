@@ -1066,10 +1066,17 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
     const leaks = [];
     for (const name of closed) {
       const rr = await act(name, {});
-      if (rr.error !== w.RC.actions.HOSPITAL_MESSAGE) leaks.push(name + " -> " + (rr.error || "ok"));
+      const area = w.RC.actions.HOSPITAL_AREAS && Object.keys(w.RC.actions.HOSPITAL_AREAS)
+        .find((a) => w.RC.actions.HOSPITAL_AREAS[a].indexOf(name) >= 0);
+      const want = area === "racing" || area === "travelAgency" ? w.RC.actions.HOSPITAL_PAGE_MESSAGE : w.RC.actions.HOSPITAL_MESSAGE;
+      if (rr.error !== want) leaks.push(name + " -> " + (rr.error || "ok"));
     }
     expect("every closed-area action refuses in hospital with Torn's wording",
       closed.length >= 30 && leaks.length === 0, leaks.slice(0, 4).join("; ") || (closed.length + " actions"));
+    expect("Racing and Travel refuse with the page sentence",
+      w.RC.actions.hospitalBlocked(st(), "race") === "This page is not available while in hospital." &&
+      w.RC.actions.hospitalBlocked(st(), "fly") === "This page is not available while in hospital." &&
+      w.RC.actions.hospitalBlocked(st(), "bankDeposit") === "This area is unavailable while you're in hospital.");
     const openNames = ["use", "buy", "list", "pawn", "bazaarList", "enroll", "hospitalUse", "hospitalRevive", "hospitalEarlyDischarge", "placeBuy"];
     const blockedOpen = openNames.filter((n) => w.RC.actions.hospitalBlocked(st(), n) !== null);
     expect("the open areas are not in the hospital gate", blockedOpen.length === 0, blockedOpen.join(","));

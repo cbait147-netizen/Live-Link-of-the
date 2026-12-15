@@ -49,14 +49,22 @@ const drug = E.entries(s).rows[0];
 ok("the items module writes a drug event", !!drug && drug.type === "drug" && /Xanax/.test(drug.text),
   drug && drug.text);
 
-/* A theft that lands is written by the crimes module, and a failure is not. */
+/* Issue #69 part 6: a landed theft and a failed one take Torn's two shapes,
+   and a skill-up is written on its own line. */
 s.player.nerve = 100;
 const theft = RC.crimes.attempt(s, "shoplifting", null, () => 0.3);
 RC.crimes.attempt(s, "shoplifting", null, () => 0.99);
 const theftRows = E.entries(s, { type: "theft" }).rows;
-ok("the crimes module writes a landed theft only",
-  theft.outcome === "success" && theftRows.length === 1 && /Shoplifting/.test(theftRows[0].text),
-  theft.outcome + ", " + theftRows.length + " theft rows");
+const theftTexts = theftRows.map((r) => r.text);
+ok("the crimes module writes Torn's success line",
+  theft.outcome === "success" && theftTexts.some((t) => /^You used 4 nerve successfully shoplifting from Sally's Sweet Shop gaining \$\d+/.test(t)),
+  theftTexts.join(" | "));
+ok("the crimes module writes Torn's failure line",
+  theftTexts.some((t) => /^You used 4 nerve and failed shoplifting from Sally's Sweet Shop\.$/.test(t)),
+  theftTexts.join(" | "));
+ok("a skill-up gets its own log line",
+  E.entries(s, { type: "crime" }).rows.some((r) => /^Crime skill up/.test(r.text)),
+  E.entries(s, { type: "crime" }).rows.map((r) => r.text).join(" | "));
 
 /* A bazaar listing is written by the travel module. */
 s.player.bazaar = true;
@@ -67,6 +75,7 @@ ok("every written line carries a type, a time and a text",
   E.entries(s).rows.map((r) => r.type).join(","));
 
 /* The log is ordered, paged and never cut. */
+const baseRows = E.entries(s).total;
 for (let i = 0; i < 120; i++) {
   at += 1000;
   E.append(s, "note", "note number " + i);
@@ -77,7 +86,7 @@ ok("the log is chronological, newest first",
   page1.rows[0].at >= page1.rows[1].at && page1.rows[0].text === "note number 119",
   page1.rows[0].text);
 ok("the log loads a page at a time, with no cap on the list",
-  page1.hasMore && page2.rows.length === 25 && E.entries(s).total === 122,
+  page1.hasMore && page2.rows.length === 25 && E.entries(s).total === baseRows + 120,
   page1.total + " rows, page " + page2.rows.length);
 
 /* A date range, and a whole-word search. */
@@ -116,14 +125,14 @@ ok("and sending to a player who is not in the city is refused",
 
 /* There is no delete anywhere. */
 ok("the log has no delete and no cap",
-  typeof E.remove === "undefined" && typeof E.delete === "undefined" && E.entries(s).total === 123,
+  typeof E.remove === "undefined" && typeof E.delete === "undefined" && E.entries(s).total === baseRows + 121,
   String(E.entries(s).total));
 
 /* Unread count and its read mark. */
 const unread = E.unreadCount(s);
 E.markRead(s);
 ok("the unread count falls to zero when the log is read",
-  unread === 123 && E.unreadCount(s) === 0, unread + " -> " + E.unreadCount(s));
+  unread === baseRows + 121 && E.unreadCount(s) === 0, unread + " -> " + E.unreadCount(s));
 
 /* --------------------------------------------------------- the calendar */
 ok("the calendar lists twenty events", E.CALENDAR.length === 20, String(E.CALENDAR.length));

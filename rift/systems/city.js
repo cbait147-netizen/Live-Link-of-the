@@ -220,6 +220,39 @@
     { id: "nikeh",        name: "Nikeh Performance", category: "Shopping",       pin: "nikeh",    route: "nikeh" }
   ];
 
+  /* Issue #69 part 4: places appear as they unlock instead of always showing.
+     Travel Agency at level 15, Museum on the History bachelor (id read from
+     RC.education), Stock Market on the stockTicker item; Missions, Raceway and
+     Nikeh Performance are hidden at level 1 (reason unconfirmed); Auction House
+     does not exist in Torn and stays hidden. */
+  function historyBachelorId() {
+    var E = RC.education;
+    if (!E || !E.COURSES) return null;
+    for (var i = 0; i < E.COURSES.length; i++) {
+      var c = E.COURSES[i];
+      if (c.degree === "History" && /bachelor/i.test(c.name || "")) return c.id;
+    }
+    return null;
+  }
+  function hasHistoryBachelor(s) {
+    var id = historyBachelorId();
+    if (!id || !s || !s.player) return false;
+    return (s.player.courses || []).indexOf(id) >= 0;
+  }
+  function hasStockTicker(s) {
+    if (RC.exchange && typeof RC.exchange.hasTicker === "function") return RC.exchange.hasTicker(s);
+    return !!(s && s.player && s.player.stockTicker);
+  }
+  function placeUnlocked(s, p) {
+    if (!p) return false;
+    var level = (s && s.player && s.player.level) || 1;
+    if (p.id === "travelagency") return level >= 15;
+    if (p.id === "museum") return hasHistoryBachelor(s);
+    if (p.id === "stockmarket") return hasStockTicker(s);
+    if (p.id === "missions" || p.id === "raceway" || p.id === "nikeh") return level > 1;
+    if (p.id === "auctionhouse") return false;
+    return true;
+  }
   var QUICK_SORTS = [
     { id: "area", name: "Area" },
     { id: "type", name: "Type" },
@@ -437,7 +470,7 @@
   function allQuickEntries(s) {
     var out = TORN_PLACES.map(function (p) { return quickEntry(p, s); });
     OUR_PIN_IDS.forEach(function (id) { out.push(ourEntry(id, s)); });
-    OUR_EXTRA.forEach(function (x) { out.push(extraEntry(x, s)); });
+    OUR_EXTRA.forEach(function (x) { if (placeUnlocked(s, x)) out.push(extraEntry(x, s)); });
     return out;
   }
 
@@ -456,7 +489,8 @@
         groups.push({ id: g.id, name: g.name, items: items });
       });
       var ours = OUR_PIN_IDS.map(function (pin) { return ourEntry(pin, s); })
-        .concat(OUR_EXTRA.map(function (x) { return extraEntry(x, s); })).sort(byName);
+        .concat(OUR_EXTRA.filter(function (x) { return placeUnlocked(s, x); })
+          .map(function (x) { return extraEntry(x, s); })).sort(byName);
       groups.push({ id: OUR_GROUP.id, name: OUR_GROUP.name, items: ours });
       return groups;
     }
@@ -807,6 +841,8 @@
     popularity: popularity,
     recordOpen: recordOpen,
     quickLinks: quickLinks,
+    placeUnlocked: placeUnlocked,
+    historyBachelorId: historyBachelorId,
     territoryById: territoryById,
     placesByZone: placesByZone,
     dailyRespect: dailyRespect,

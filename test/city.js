@@ -73,12 +73,31 @@ const fresh = () => { const s = RC.save.newGame(); s.player.cash = 100000; retur
   ok("area sort puts each place under its group and sorts by name",
     area[0].items.map((i) => i.name).join("|") === "Education|Your Gym",
     area[0].items.map((i) => i.name).join("|"));
-  ok("our own group has the sixteen pins and the seven moved places",
-    area[7].items.length === 23 && C.OUR_EXTRA.length === 7 && C.OUR_PIN_IDS.length === 16,
+  /* Issue #69 part 4: locked places hide until their condition is met. */
+  ok("our own group at level 1 holds only the sixteen pins",
+    area[7].items.length === 16 && C.OUR_EXTRA.length === 7 && C.OUR_PIN_IDS.length === 16,
     String(area[7].items.length));
-  ok("the seven moved places stay in our own group",
-    ["Travel Agency", "Auction House", "Missions", "Raceway", "Museum", "Stock Market", "Nikeh Performance"]
-      .every((n) => area[7].items.some((i) => i.name === n)));
+  const countTorn = (sv) => C.quickLinks(sv, "area").slice(0, 7).reduce((n, g) => n + g.items.length, 0);
+  ok("a level 1 player sees thirty-four Torn places", countTorn(s) === 34, String(countTorn(s)));
+  s.player.level = 15;
+  ok("level 15 shows the Travel Agency without a reload",
+    C.quickLinks(s, "area")[7].items.some((i) => i.name === "Travel Agency"));
+  s.player.level = 1;
+  ok("the Museum waits for the History bachelor", !C.quickLinks(s, "area")[7].items.some((i) => i.name === "Museum"));
+  const hisId = C.historyBachelorId();
+  s.player.courses = [hisId];
+  ok("the History bachelor opens the Museum", !!hisId &&
+    C.quickLinks(s, "area")[7].items.some((i) => i.name === "Museum"), String(hisId));
+  ok("the Stock Market waits for the Stock Ticker", !C.quickLinks(s, "area")[7].items.some((i) => i.name === "Stock Market"));
+  s.player.stockTicker = true;
+  ok("the Stock Ticker opens the Stock Market",
+    C.quickLinks(s, "area")[7].items.some((i) => i.name === "Stock Market"));
+  s.player.level = 2;
+  ok("Missions, Raceway and Nikeh Performance appear after level 1",
+    ["Missions", "Raceway", "Nikeh Performance"].every((n) => C.quickLinks(s, "area")[7].items.some((i) => i.name === n)));
+  ok("the Auction House is not shown in Quick Links",
+    !C.quickLinks(s, "area")[7].items.some((i) => i.name === "Auction House"));
+  s.player.level = 1; s.player.courses = []; s.player.stockTicker = false;
   const unbuilt = C.TORN_PLACES.filter((p) => !p.built).map((p) => p.name).sort();
   ok("the unbuilt Torn places are marked not built", unbuilt.join(",") === "Item Market", unbuilt.join(","));
   ok("a built place opens its screen", C.openTornPlace("cityhall").screen === "cityhall");
@@ -90,6 +109,7 @@ const fresh = () => { const s = RC.save.newGame(); s.player.cash = 100000; retur
   ok("type sort groups by the six categories", type.length === 6 && type[0].name === "Financial", String(type.length));
   const byName = C.quickLinks(s, "name")[0].items.map((i) => i.name.toLowerCase());
   ok("name sort is alphabetical", byName.every((n, i) => i === 0 || byName[i - 1] <= n));
+  s.player.courses = [hisId];
   C.recordOpen(s, "museum"); C.recordOpen(s, "bank"); C.recordOpen(s, "museum");
   ok("popularity counts the opens", C.popularity(s, "museum") === 2, String(C.popularity(s, "museum")));
   C.recordOpen(s, "museum");

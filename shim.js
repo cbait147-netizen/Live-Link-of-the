@@ -166,6 +166,7 @@
   var QUALITY_ROLL = 0.05;
   function gearStat(it, key, piece) {
     if (!it) return 0;
+    if (piece && typeof piece[key] === "number") return piece[key];
     var roll = piece && typeof piece.roll === "number" ? 1 + piece.roll / 100 : 1;
     return Math.round((it[key] || 0) * qualityMult(it) * roll * 100) / 100;
   }

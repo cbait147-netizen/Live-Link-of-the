@@ -98,9 +98,27 @@ function files(dir, out) {
   const pieceOne = RC().gear.rollPiece(weapon);
   pin(5);
   const pieceTwo = RC().gear.rollPiece(weapon);
-  expect("a piece rolls the same figure twice",
-    pieceOne.id === pieceTwo.id && pieceOne.roll === pieceTwo.roll && pieceOne.base === pieceTwo.base,
-    pieceOne.roll + " / " + pieceTwo.roll);
+  expect("a piece rolls the same damage and accuracy twice",
+    pieceOne.id === pieceTwo.id && pieceOne.damage === pieceTwo.damage && pieceOne.accuracy === pieceTwo.accuracy,
+    pieceOne.damage + "/" + pieceOne.accuracy + " vs " + pieceTwo.damage + "/" + pieceTwo.accuracy);
+
+  // ---- Issue #69 part 7: each weapon rolls its own damage and accuracy -----
+  {
+    const hammer = RC().gear.WEAPONS.find((w) => w.name === "Hammer");
+    let seed = 7;
+    const roll = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; };
+    const ten = [];
+    for (let i = 0; i < 10; i++) ten.push(RC().gear.rollPiece(hammer, roll));
+    expect("ten Hammers roll ten different damages inside 17 to 22",
+      new Set(ten.map((p) => p.damage)).size === 10 && ten.every((p) => p.damage >= 17 && p.damage <= 22),
+      ten.map((p) => p.damage).join(","));
+    expect("every Hammer accuracy sits inside 55 to 60",
+      ten.every((p) => p.accuracy >= 55 && p.accuracy <= 60), ten.map((p) => p.accuracy).join(","));
+    expect("the equipped weapon reads its own rolled numbers",
+      RC().gear.gearStat(hammer, "damage", ten[0]) === ten[0].damage &&
+      RC().gear.gearStat(hammer, "accuracy", ten[0]) === ten[0].accuracy,
+      RC().gear.gearStat(hammer, "damage", ten[0]) + "/" + RC().gear.gearStat(hammer, "accuracy", ten[0]));
+  }
 
   // ---- a piece has a serial of its own ------------------------------------
   expect("a piece carries a serial", typeof pieceOne.serial === "string" && pieceOne.serial.indexOf("pc_") === 0,

@@ -239,7 +239,8 @@
     "Education": "education",
     "Properties": "property",
     "Crimes": "crimes",
-    "Travel Agency": "travelagency"
+    "Travel Agency": "travelagency",
+    "Bank": "bank"
   };
 
   /* ------------------------------------------------------------------ actions
@@ -1730,6 +1731,9 @@
   }
 
   var RENDER = {
+    /* Issue #69 part 3: the Bank page mounts the shim's own Rift City Mutual
+       panel into this slot. */
+    bank: function () { return '<div id="rift-bank-page"></div>'; },
     forum: forumScreen,
     friends: friendsScreen,
     invites: inviteScreen,
@@ -1933,6 +1937,8 @@
         ]) + "<div class='rf-actions'>" + wrap("jail")(s) + "</div>" +
         (status ? "" : '<p class="small muted">These buttons answer only inside the cell block.</p>'), "rift-shell-card-jail");
     }
+    if (pageId === "bank") return card("Bank", "Rift City Mutual.", '<div id="rift-bank-page"></div>', "rift-shell-card-bank");
+    if (pageId === "gym") return gymCard(s);
     if (pageId === "items") return itemsCard(s);
     if (pageId === "hospital") return hospitalCard(s);
     if (pageId === "crimes") return crimesCard(s);
@@ -1974,8 +1980,24 @@
         '<p class="small muted">' + esc(g.categories.join(" · ")) + '</p>' +
         rowsOf(stock.length ? stock : [row('<span class="muted">Nothing held in this group.</span>', "")]);
     });
+    /* Issue #69 part 7: the equipped weapon shows its own rolled damage and
+       accuracy, not the base figures. */
+    var eqRow = "";
+    var wId = s.player && s.player.equipped ? s.player.equipped.weapon : null;
+    var W = tryCall(function () { return RC.gear; }, null);
+    var wItem = wId && W ? W.weaponById(wId) : null;
+    if (wItem) {
+      var piece = W.gearStat ? tryCall(function () {
+        var slots = s.player.equipSlots || {};
+        var serial = slots[wItem.slot] || s.player.weaponPiece || null;
+        return serial && s.player.pieces ? s.player.pieces[serial] : null;
+      }, null) : null;
+      eqRow = row("<span>Equipped weapon</span>", esc(wItem.name) + " · damage " +
+        num(tryCall(function () { return W.gearStat(wItem, "damage", piece); }, 0)) + " · accuracy " +
+        num(tryCall(function () { return W.gearStat(wItem, "accuracy", piece); }, 0)));
+    }
     var body = row("<span>Your stock</span>", num(inv.length) + " kinds · " + num(total) + " held") +
-      groups.join("") +
+      eqRow + groups.join("") +
       '<p class="small muted">The categories follow the item page: the Virus and Electronics categories were removed (Patch #332, 02/04/2024). ' +
         "Items come from the shops, the Item Market and Auction House, city finds, the Dump, NPC loot, gifts, and crime or mission rewards. " +
         "Not published: " + esc(I.UNPUBLISHED.join("; ")) + ".</p>" +
@@ -2031,6 +2053,36 @@
     return card("Hospital", sub, body, "rift-shell-card-hospital");
   }
 
+  /* The Gym page: the gyms, the gym EXP and the percentage toward the next
+     gym, every figure read from RC.gym. */
+  function gymCard(s) {
+    var G = tryCall(function () { return RC.gym; }, null);
+    if (!G) return card("Gym", "The gym module is not loaded.", "", "rift-shell-card-gym");
+    var p = s.player || {};
+    var cur = Math.floor(p.gymExp || 0);
+    var b = p.battle || {};
+    var list = tryCall(function () { return G.gymList(s); }, []) || [];
+    var next = null;
+    list.forEach(function (g) { if (g.expNeeded > cur && (!next || g.expNeeded < next.expNeeded)) next = g; });
+    var nextPct = next ? Math.min(100, Math.floor(cur / next.expNeeded * 100)) : 100;
+    var statRows = (G.STAT_KEYS || []).map(function (stat) {
+      return [esc(cap(stat)), num(Math.round((b[stat] || 0) * 100) / 100), num(tryCall(function () { return G.gymGain(s, stat); }, 0)), nextPct + "% EXP"];
+    });
+    var rows = list.map(function (g) {
+      var pct = g.expNeeded > 0 ? Math.min(100, Math.floor(cur / g.expNeeded * 100)) : 100;
+      var status = g.unlocked ? "Open" : g.gateOpen ? "Buy membership" : "Locked at " + pct + "%";
+      return [esc(g.name), num(g.energy) + " energy", num(g.expNeeded), pct + "%", status];
+    });
+    var body = rowsOf([
+      row("<span>Gym EXP</span>", num(cur)),
+      row("<span>Next gym EXP</span>", next ? esc(next.name) + " at " + num(next.expNeeded) + " (" + nextPct + "%)" : "Every standard gym is open")
+    ]) + table(["Stat", "Your figure", "Gain a train", "Gym EXP %"], statRows) +
+      '<h3 class="rf-shell-h">The gyms</h3>' + table(["Gym", "Energy a train", "EXP needed", "Your EXP", "Status"], rows) +
+      '<p class="small muted">A train costs 5 or 10 energy and 40 to 60 percent of the energy it used in happiness (2 to 3 happy for 5 energy, Torn\'s published band). Gym EXP is the energy trained and opens the next gym; it stops once George\'s is open. The gain formula is Torn\'s wiki estimate: (Modifiers) x (Gym Dots) x (Energy Per Train) x [(a x ln(happy + b) + c) x stat total + d x (happy + b) + e].</p>' +
+      '<div class=\'rf-actions\'>' + wrap("gym")(s) + "</div>";
+    return card("Gym", "The gyms, your gym EXP percentage and the membership fee.", body, "rift-shell-card-gym");
+  }
+
   /* The Crimes page: the nerve bar, the chain, the shared skill bar and the
      twelve crimes, every figure read from RC.crimes. */
   function crimesCard(s) {
@@ -2050,12 +2102,14 @@
       row("<span>Enhancer equipped</span>", esc(enh.length ? enh.join(", ") : "none"))
     ];
     var rows = (C.CRIMES || []).map(function (c) {
+      var mainPct = Math.round(C.successChance(s, c) * 100);
       var subs = (c.subcrimes || []).map(function (sub, i) {
-        return i + ". " + esc(sub.name) + (sub.req ? " — needs " + esc(sub.req) : "");
+        var pct = Math.round(C.successChance(s, c, sub) * 100);
+        return i + ". " + esc(sub.name) + " — " + pct + "%" + (sub.req ? " — needs " + esc(sub.req) : "");
       }).join("<br>");
       return [esc(c.name), esc(c.category), esc(c.enhancer || "none"),
         c.uniqueOutcomes ? num(c.uniqueOutcomes) : "Not published",
-        "<details class='small'><summary>" + (c.subcrimes || []).length + " approaches</summary>" + subs + "</details>"];
+        "<details class='small'><summary>" + (c.subcrimes || []).length + " approaches · " + mainPct + "% base</summary>" + subs + "</details>"];
     });
     var body = rowsOf(status) +
       '<h3 class="rf-shell-h">The crimes</h3>' +
@@ -2348,6 +2402,34 @@
     return parts.join("|");
   }
 
+  /* Issue #69 part 8: while the player is in a bed the sidebar keeps only the
+     twelve in-bed items; the rest come back when the stay ends. */
+  var IN_BED_LABELS = ["Areas", "Items", "Missions", "Newspaper", "Hospital", "Forums",
+    "Hall of Fame", "Faction", "Recruit Citizens", "Calendar", "Rules", "Lists"];
+  function trimHospitalNav(s) {
+    if (!doc) return;
+    var inBed = !!(s && s.player && (s.player.hospitalUntil || 0) > RC.env.now());
+    var nodes = doc.querySelectorAll(".sb-nav .nav-item, .mobile-nav .mnav-item, #rift-shell-nav .nav-item");
+    for (var i = 0; i < nodes.length; i++) {
+      var el = nodes[i];
+      if (el.getAttribute("data-rf-hide") === "1") continue;
+      var label = String(el.textContent || "").trim().replace(/\s*\(\d+\)$/, "");
+      if (!inBed) { if (el.style.display === "none") el.style.display = ""; continue; }
+      if (IN_BED_LABELS.indexOf(label) < 0) {
+        el.setAttribute("data-rf-hide", "1");
+        el.style.display = "none";
+      }
+    }
+    var hidden = doc.querySelectorAll('[data-rf-hide="1"]');
+    for (var j = 0; j < hidden.length; j++) {
+      var h = hidden[j];
+      if (!inBed || IN_BED_LABELS.indexOf(String(h.textContent || "").trim().replace(/\s*\(\d+\)$/, "")) >= 0) {
+        h.removeAttribute("data-rf-hide");
+        h.style.display = "";
+      }
+    }
+  }
+
   function paint() {
     if (!doc) return;
     var s = state();
@@ -2371,6 +2453,7 @@
     paintBadges();
     paintSkin();
     paintResult();
+    trimHospitalNav(s);
   }
 
   /* The frame's own display and column. It is drawn after every card pass, so

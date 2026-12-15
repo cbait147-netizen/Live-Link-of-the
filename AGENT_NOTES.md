@@ -1,6 +1,19 @@
 # Agent notes
 
 ## 2026-12-15
+Issue #69 parts 1-9 (the executable work from the plan in #68).
+- Part 1: `faction.js` drops `RESPECT_PER_TERRITORY_DAY`; `territoryDay` sums `RC.city.dailyRespect` and `RC.city.racketDaily` for every held block (sector 7 size 1 empty = 15/day) and reports `income`.
+- Part 2: already done in #65/#66 (guide says thirty-four Torn places).
+- Part 3: `shell.js` PAGES has `"Bank": "bank"` and both `RENDER.bank` and `pageCardHtml("bank")` render `<div id="rift-bank-page"></div>` for the shim's Rift City Mutual panel.
+- Part 4: `city.js` adds `placeUnlocked`, `historyBachelorId` (id from `RC.education`) and filters `quickLinks`: Travel Agency level 15, Museum on the History bachelor, Stock Market on `stockTicker`, Missions/Raceway/Nikeh at level 2 (unconfirmed), Auction House hidden; level 1 shows 34 Torn places and the 16 own pins.
+- Part 5: gym happy cost confirmed 2-3 for 5 energy over 1,000 seeded draws; new `gymCard` in `shell.js` shows gym EXP, % toward the next gym, per-stat EXP % and the 32 gym rows with train/buyGym forms. Formula and `GYM_EXP`/`RAW` checked unchanged.
+- Part 6: crimes card prints each approach's own success percentage (`RC.crimes.successChance`); `crimes.js` logs Torn's lines (`You used N nerve successfully ... gaining $X`, `You used N nerve and failed ...`), a critical-fail line, and a separate `Crime skill up` line.
+- Part 7: `gear.js` rolls `piece.damage` and `piece.accuracy` separately inside each weapon's ranges (`rollIn`); `gearStat` in gear.js and shim.js return instance values; Items card shows the equipped weapon's rolled damage and accuracy.
+- Part 8: hospital gate now has two sentences (`This area is unavailable while you're in hospital.` for Bank/Points Market/Properties/Job/Museum/Gym/Bazaar; `This page is not available while in hospital.` for Racing and Travel); `shell.js` `trimHospitalNav` hides sidebar items outside the twelve in-bed labels while `hospitalUntil` is in the future; `combat.strike` writes the hit to the event log and a knock-out sets `target.hospitalUntil` through `hospitalFor`.
+- Part 9: already done in #65 (casino/church removed, city has 34 places, awards 346, no casino action/script/perk).
+- Tests: faction 374, city 190, shell 373, actions 205, crimes 51, events 62, online 28, items 33, fight 233, jobs; build clean.
+
+## 2026-12-15
 Issue #66, the two leftover labels from #65.
 - City quick links note now says "thirty-four Torn places" in `rift/ui/shell.js` and the `rift/systems/city.js` header (34 places: 2+4+2+2+8+3+13).
 - Awards honor section 15 renamed from "Competitions, Token Shop and Points Building" to "Competitions, Shop and Points Building" in `rift/systems/merits.js`, and the section split sentence in `rift/ui/shell.js` now reads "15 Competitions/Shop/Points Building". The internal comment in `rift/systems/places.js` no longer says "Token Shop" either. Row count stays 15 and `HONORS_TOTAL` stays 346.

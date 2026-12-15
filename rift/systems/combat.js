@@ -146,8 +146,9 @@
     };
   }
 
-  /* A full strike: pick the weapon, read its figure, take the armour off, and
-     hand back what the defender loses. */
+  /* A full strike: pick the weapon, read its figure, take the armour off, write
+     the hit into the log, and hand back what the defender loses. Issue #69
+     part 8: a knock-out puts the target in hospital through hospitalFor. */
   function strike(s, target) {
     var eq = (s && s.player && s.player.equipped) || {};
     var weapon = eq.weapon ? RC.gear.weaponById(eq.weapon) : null;
@@ -155,13 +156,34 @@
     var dmg = weapon ? RC.gear.gearStat(weapon, "damage", piece) : 0;
     var acc = weapon ? RC.gear.gearStat(weapon, "accuracy", piece) : 0;
     var rating = target && target.armourRating != null ? target.armourRating : 0;
-    return swing({
+    var out = swing({
       strength: s.player.battle.strength,
       weaponDamage: dmg,
       accuracy: acc,
       defence: target ? target.defence : 0,
       armourRating: rating
     });
+    var line = "You swing the " + (weapon ? weapon.name : "fists") + " into " + out.label +
+      " for " + out.dmg + (out.crit ? " (critical)." : ".");
+    out.line = line;
+    if (RC.events && s && s.player) RC.events.append(s, "fight", line, { data: { dmg: out.dmg, part: out.part } });
+    if (target) {
+      var maxHp = target.maxHp != null ? target.maxHp : (target.hp != null ? target.hp : (target.life != null ? target.life : 0));
+      var hp = target.hp != null ? target.hp : (target.life != null ? target.life : maxHp);
+      if (maxHp > 0 && hp != null) {
+        hp = Math.max(0, hp - out.dmg);
+        if (target.hp != null) target.hp = hp; else if (target.life != null) target.life = hp;
+        out.hp = hp;
+        if (hp <= 0) {
+          var stay = hospitalFor(maxHp || out.dmg);
+          target.hospitalUntil = RC.env.now() + stay;
+          target.status = "hospital";
+          out.knockout = true;
+          out.hospitalMs = stay;
+        }
+      }
+    }
+    return out;
   }
 
   /* Hospital time for a hit that took `damage` off a fighter, and for a

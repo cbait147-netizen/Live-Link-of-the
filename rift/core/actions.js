@@ -9,14 +9,15 @@
  * Exposes: RC.actions. Each system registers its own verbs, so this file
  *          never names a system and stays small as the city grows.
  *
- * The hospital rule (issue #64, Torn's list): while player.hospitalUntil is in
- * the future these areas are closed and refuse with Torn's own sentence,
- * "This area is unavailable while you're in hospital.": Bank, Points Market,
- * Properties, Job, Museum, Racing and the Travel Agency. Casino has no verbs
- * left after #65. Items, Item Market, Education, Newspaper and the Hospital
- * list stay open. There is no busy gate: this build has no persistent live
- * fight or timed job/crime state to lock the city with, so the dead gate and
- * its exception list were removed issue #64.
+ * The hospital rule (issue #64, Torn's list; issue #69 part 8): while
+ * player.hospitalUntil is in the future Bank, Points Market, Properties, Job,
+ * Museum, Gym and Bazaar refuse with "This area is unavailable while you're in
+ * hospital.", and Racing and the Travel Agency refuse with "This page is not
+ * available while in hospital.". Casino has no verbs left after #65. Items,
+ * Item Market, Education, Newspaper and the Hospital list stay open. There is
+ * no busy gate: this build has no persistent live fight or timed job/crime
+ * state to lock the city with, so the dead gate and its exception list were
+ * removed issue #64.
  */
 (function (global) {
   "use strict";
@@ -27,6 +28,7 @@
   var verbs = {};
 
   var HOSPITAL_MESSAGE = "This area is unavailable while you're in hospital.";
+  var HOSPITAL_PAGE_MESSAGE = "This page is not available while in hospital.";
   var HOSPITAL_AREAS = {
     bank: ["bankDeposit", "bankWithdraw", "bankTransfer", "bankInvest", "bankDivest"],
     pointsMarket: ["pointsPost", "pointsFill", "pointsCancel"],
@@ -62,8 +64,10 @@
   /* Returns Torn's sentence when the action belongs to a closed area and the
      player is still in hospital, otherwise null. */
   function hospitalBlocked(s, name) {
-    if (!HOSPITAL_BLOCKED[name] || !s || !s.player) return null;
-    return (s.player.hospitalUntil || 0) > RC.env.now() ? HOSPITAL_MESSAGE : null;
+    var area = HOSPITAL_BLOCKED[name];
+    if (!area || !s || !s.player) return null;
+    if (!((s.player.hospitalUntil || 0) > RC.env.now())) return null;
+    return area === "racing" || area === "travelAgency" ? HOSPITAL_PAGE_MESSAGE : HOSPITAL_MESSAGE;
   }
 
   /* apply(s, body) -> { ok, ... }
@@ -97,5 +101,6 @@
   }
 
   RC.actions = { register: register, has: has, list: list, hospitalBlocked: hospitalBlocked,
-    HOSPITAL_MESSAGE: HOSPITAL_MESSAGE, HOSPITAL_AREAS: HOSPITAL_AREAS, apply: apply };
+    HOSPITAL_MESSAGE: HOSPITAL_MESSAGE, HOSPITAL_PAGE_MESSAGE: HOSPITAL_PAGE_MESSAGE,
+    HOSPITAL_AREAS: HOSPITAL_AREAS, apply: apply };
 })(typeof window !== "undefined" ? window : globalThis);

@@ -94,11 +94,11 @@
  *     payment and the cooldown.
  *   - The respect a faction loses is rounded down to a whole point.
  *   - The chain cooldown sits in s.faction.cooldownUntil as a timestamp.
- *   - A held territory pays 3 respect a day, paid once at 18:00 UTC with the
- *     day's report. Torn says the payment is daily and per territory, by the
- *     territory's own stats, and prints no figure; 3 is ours. The count is the
- *     territories actually held, not the licence cap. What a challenge is
- *     worth is not modeled.
+ *   - A held territory pays its city daily respect a day, paid once at 18:00
+ *     UTC with the day's report. Issue #69: the figure is RC.city.dailyRespect
+ *     (15 x sector x size x density), not a flat number kept here. The income
+ *     is RC.city.racketDaily. The count is the territories actually held, not
+ *     the licence cap. What a challenge is worth is not modeled.
  *   - The city holds no rival factions, so the creation price counts the
  *     factions in s.factions and starts at zero.
  *   - The city has one player, so a member's leave is applied by member id,
@@ -238,9 +238,6 @@
 
   /* Torn: the faction day turns at about 18:00 TCT, like the company day. */
   var REPORT_DAY_HOUR = 18;
-  /* Ours: a held territory pays this a day. Torn says daily and per territory
-     and prints no figure. */
-  var RESPECT_PER_TERRITORY_DAY = 3;
 
   /* Torn: a faction costs 1,000 for every faction already in the game, opens
      with 5,000 respect and seats 5 members. */
@@ -979,8 +976,8 @@
     return Array.isArray(list) ? list.length : 0;
   }
 
-  /* Ours: one daily payment at 18:00 UTC, 3 respect for each held territory,
-     kept as the day's report. */
+  /* One daily payment at 18:00 UTC: the city's own daily respect and racket
+     income for every block the crew holds, kept as the day's report. */
   function territoryDay(s, now) {
     if (!hasFaction(s)) return null;
     if (now == null) now = RC.env.now();
@@ -988,11 +985,24 @@
     if (new Date(now).getUTCHours() < REPORT_DAY_HOUR) return null;
     var day = RC.clock.dayKey(now);
     if (f.lastTerritoryDay === day) return null;
-    var held = territoriesHeld(s);
-    var gained = held * RESPECT_PER_TERRITORY_DAY;
+    var rows = Array.isArray(f.territories) ? f.territories : [];
+    var held = rows.length, gained = 0, income = 0, C = RC.city;
+    function cash(v) {
+      if (typeof v === "number") return v;
+      var sum = 0, k;
+      if (v && typeof v === "object") for (k in v) if (typeof v[k] === "number") sum += v[k];
+      return sum;
+    }
+    for (var i = 0; i < rows.length; i++) {
+      var row = rows[i];
+      var block = C && C.territoryById ? C.territoryById(row && row.id != null ? row.id : row) : null;
+      if (!block) continue;
+      gained += C.dailyRespect(block);
+      income += cash(C.racketDaily(block));
+    }
     f.lastTerritoryDay = day;
     if (gained) addRespect(s, gained);
-    f.report = { day: day, at: now, held: held, respect: gained, total: respectOf(s) };
+    f.report = { day: day, at: now, held: held, respect: gained, income: income, total: respectOf(s) };
     return f.report;
   }
 
@@ -1850,7 +1860,6 @@
     FAIR_FIGHT_MIN: FAIR_FIGHT_MIN,
     FAIR_FIGHT_MAX: FAIR_FIGHT_MAX,
     REPORT_DAY_HOUR: REPORT_DAY_HOUR,
-    RESPECT_PER_TERRITORY_DAY: RESPECT_PER_TERRITORY_DAY,
     CREATE_BASE: CREATE_BASE,
     STARTING_RESPECT: STARTING_RESPECT,
     BASE_MEMBER_CAP: BASE_MEMBER_CAP,

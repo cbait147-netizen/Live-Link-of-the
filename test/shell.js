@@ -427,10 +427,11 @@ const ok = (label, cond, extra) => out.push((cond ? "PASS " : "FAIL ") + label +
     doc.getElementById("rift-shell-result").textContent);
   ok("the Quick Links tab stays open after the unbuilt tap",
     !!doc.querySelector('#rift-shell-slot [data-city-tab="quicklinks"][aria-selected="true"]'));
-  ok("the Quick Links list carries 34 Torn places and 23 own places",
+  /* Issue #69 part 4: locked places hide at level 1, so the own group holds its
+     sixteen pins only and the seven moved places wait for their conditions. */
+  ok("the Quick Links list carries 34 Torn places and 16 own pins at level 1",
     doc.querySelectorAll("#rift-shell-slot [data-open-torn]").length === 33 &&
-    doc.querySelectorAll("#rift-shell-slot [data-open-pin]").length === 20 &&
-    doc.querySelectorAll('#rift-shell-slot [data-qgroup="ours"] [data-rift-route]').length === 3 &&
+    doc.querySelectorAll('#rift-shell-slot [data-qgroup="ours"] [data-open-pin], #rift-shell-slot [data-qgroup="ours"] [data-rift-route], #rift-shell-slot [data-qgroup="ours"] [data-open-torn]').length === 16 &&
     doc.querySelectorAll("#rift-shell-slot [data-unbuilt]").length === 1,
     doc.querySelectorAll("#rift-shell-slot [data-open-torn]").length + " + " +
     doc.querySelectorAll("#rift-shell-slot [data-open-pin]").length + " + " +

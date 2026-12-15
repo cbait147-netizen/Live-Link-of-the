@@ -347,35 +347,53 @@ expect("and is not exported", typeof F.RESPECT_WIN === "undefined");
 // ---- 14. the daily territory respect ---------------------------------------
 {
   const DAY = RC.util.DAY, HOUR = RC.util.HOUR;
-  const s = fresh({ blocks: 5, territories: ["a", "b"] });
+  /* Issue #69: the payment is the city's own figure for each held block. */
+  const CITY = RC.city;
+  const blk01 = CITY.TERRITORIES.find((t) => t.sector === 7 && t.size === 1 && t.density === "Empty fields");
+  const blk16 = CITY.TERRITORIES.find((t) => t.sector === 7 && t.size === 1 && t.density === "Landmark");
+  const s = fresh({ blocks: 5, territories: [{ id: blk01.id }, { id: blk16.id }] });
   const at17 = Date.UTC(2026, 0, 4, 17, 0, 0);
   const at18 = Date.UTC(2026, 0, 4, 18, 0, 0);
+  const twoDay = CITY.dailyRespect(blk01) + CITY.dailyRespect(blk16);
+  const cashOf = (v) => typeof v === "number" ? v : Object.keys(v || {}).reduce((n, k) => n + (typeof v[k] === "number" ? v[k] : 0), 0);
+  const twoIncome = cashOf(CITY.racketDaily(blk01)) + cashOf(CITY.racketDaily(blk16));
   expect("no territory respect is paid before 18:00", F.territoryDay(s, at17) === null && s.faction.respect === 0);
   const first = F.territoryDay(s, at18);
-  expect("two held territories pay 6 respect once a day at 18:00",
-    first && first.held === 2 && first.respect === 6 && s.faction.respect === 6,
+  expect("two held blocks pay the city's daily respect once a day at 18:00",
+    first && first.held === 2 && first.respect === twoDay && s.faction.respect === twoDay,
     first ? first.held + " / " + first.respect + " / " + s.faction.respect : "no report");
+  expect("a sector 7, size 1, empty block pays 15 respect, not 3",
+    CITY.dailyRespect(blk01) === 15 && first && first.respect === 15 + CITY.dailyRespect(blk16),
+    String(CITY.dailyRespect(blk01)));
+  expect("a landmark block in sector 1 pays 15 x 2.50 x size x 3.00", (() => {
+    const t = CITY.TERRITORIES.find((x) => x.sector === 1 && x.density === "Landmark");
+    return !t || CITY.dailyRespect(t) === Math.round(15 * 2.5 * CITY.SIZE_MULT[t.size] * 3);
+  })());
+  expect("the report carries the racket income too",
+    first && first.income === twoIncome, first ? String(first.income) : "no report");
   expect("the payment counts the territories held, not the licence cap",
     first.held === 2 && s.faction.blocks === 5, first.held + " of " + s.faction.blocks);
   expect("a second call the same day pays nothing",
-    F.territoryDay(s, at18 + 60 * 1000) === null && s.faction.respect === 6, String(s.faction.respect));
+    F.territoryDay(s, at18 + 60 * 1000) === null && s.faction.respect === twoDay, String(s.faction.respect));
   expect("the payment is kept as the day's report",
-    s.faction.report && s.faction.report.day === "2026-1-4" && s.faction.report.total === 6,
+    s.faction.report && s.faction.report.day === "2026-1-4" && s.faction.report.total === twoDay,
     JSON.stringify(s.faction.report).slice(0, 90));
   const next = F.territoryDay(s, at18 + DAY);
-  expect("the next day pays again", next && next.respect === 6 && s.faction.respect === 12,
+  expect("the next day pays again", next && next.respect === twoDay && s.faction.respect === twoDay * 2,
     next ? String(next.respect) + " / " + s.faction.respect : "no report");
   const none = fresh({ blocks: 5 });
   const empty = F.territoryDay(none, at18);
   expect("a licence with no held territory pays nothing",
     empty && empty.held === 0 && empty.respect === 0 && none.faction.respect === 0);
-  const clocked = fresh({ respect: 100, territories: ["a", "b", "c"] });
+  const clocked = fresh({ respect: 100, territories: [{ id: blk01.id }, { id: blk16.id }, { id: blk16.id }] });
   RC.clock.tick(clocked, at18);
-  expect("the 18:00 clock tick pays the territories", clocked.faction.respect === 109, String(clocked.faction.respect));
+  expect("the 18:00 clock tick pays the territories", clocked.faction.respect === 100 + 15 + 45 + 45, String(clocked.faction.respect));
   RC.clock.tick(clocked, at18 + 60 * 1000);
-  expect("and the later tick the same day pays nothing more", clocked.faction.respect === 109, String(clocked.faction.respect));
+  expect("and the later tick the same day pays nothing more", clocked.faction.respect === 100 + 15 + 45 + 45, String(clocked.faction.respect));
   expect("the hourly payment is gone", typeof F.holdTerritory === "undefined" &&
     source.indexOf("RESPECT_PER_BLOCK_HOUR") === -1);
+  expect("the flat constant is gone", source.indexOf("RESPECT_PER_TERRITORY_DAY") === -1 &&
+    typeof F.RESPECT_PER_TERRITORY_DAY === "undefined");
 }
 
 // ---- 15. making a faction --------------------------------------------------

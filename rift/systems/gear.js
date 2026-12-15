@@ -19,9 +19,10 @@
  *   - The rating is read as a straight percentage off incoming damage, so a
  *     60.00 rating takes 60 percent off. https://wiki.torn.com/wiki/Armor
  *
- * Ours, not Torn's: the item ids (a slug of the name), the roll that picks a
- * figure inside the published range, and the slot a piece lands in when its
- * name does not say (a vest and a jacket both cover the body).
+ * Ours, not Torn's: the item ids (a slug of the name), the two rolls that pick
+ * a damage figure and an accuracy figure inside the published ranges (issue
+ * #69 part 7), and the slot a piece lands in when its name does not say (a
+ * vest and a jacket both cover the body).
  */
 
 (function (global) {
@@ -30,8 +31,13 @@
   var RC = global.RC = global.RC || {};
   var util = RC.util;
 
-  /* Ours: how far a single piece can roll above the bottom of its range. */
+  /* Ours: how far a legacy armor piece can roll above the bottom of its range. */
   var ROLL_TOP = 5.00;
+  function rollIn(range, v) {
+    if (!range) return 0;
+    var lo = range[0], hi = range[1];
+    return Math.round((lo + (hi - lo) * v) * 100) / 100;
+  }
 
   var WEAPONS = [
     { id: '9mm_uzi', name: '9mm Uzi', slot: 'primary', damage: [65, 70], accuracy: [43, 48], stealth: 3.4, type: 'SMG', source: 'Mexico', ammo: '9mm', clip: 30, ammoPrice: [15, 25], ammoTypes: ['HP', 'TR', 'PI', 'IN'] },
@@ -267,16 +273,22 @@
     return w && w.ammo ? w : null;
   }
 
-  /* A fresh piece rolls its own figure inside the published range, and keeps
-     that figure for life: the roll is stored on the piece, never re-drawn. A
-     piece carries a serial of its own, so two knives are two things: an equip
-     slot and a listing name the serial, not the item id. */
+  /* A fresh piece rolls its own figures inside the published ranges and keeps
+     them for life: damage and accuracy are rolled separately for a weapon, and
+     rating for armor. A piece carries a serial of its own, so two knives are
+     two things: an equip slot and a listing name the serial, not the item id. */
   function rollPiece(item, rnd) {
     if (!item) return null;
     var r = rnd || RC.env.rnd;
-    var range = item.damage || item.rating || null;
-    var lo = range ? range[0] : 0;
-    return { serial: RC.env.newId("pc"), id: item.id, roll: Math.round(r() * ROLL_TOP * 100) / 100, base: lo };
+    var piece = { serial: RC.env.newId("pc"), id: item.id };
+    if (item.damage) piece.damage = rollIn(item.damage, r());
+    if (item.accuracy) piece.accuracy = rollIn(item.accuracy, r());
+    if (item.rating) {
+      piece.rating = rollIn(item.rating, r());
+      piece.roll = Math.round(r() * ROLL_TOP * 100) / 100;
+      piece.base = item.rating[0];
+    }
+    return piece;
   }
 
   /* The serial a slot holds is looked up on the player's own piece list. */
@@ -294,10 +306,12 @@
     return piece;
   }
 
-  /* The figure a piece actually carries: somewhere in its range, raised by the
-     percentage its roll came up, never past the top of the range. */
+  /* The figure a piece actually carries: the rolled instance value when the
+     piece has one, otherwise the low end of the item's own range (legacy armor
+     keeps its old roll/base fields). */
   function gearStat(item, key, piece) {
     if (!item) return 0;
+    if (piece && typeof piece[key] === "number") return piece[key];
     var range = item[key] || null;
     if (!range) return 0;
     var lo = range[0], hi = range[1];
@@ -311,6 +325,7 @@
     WEAPONS: WEAPONS,
     ARMOR: ARMOR,
     ROLL_TOP: ROLL_TOP,
+    rollIn: rollIn,
     weaponById: weaponById,
     armorById: armorById,
     ammoFor: ammoFor,

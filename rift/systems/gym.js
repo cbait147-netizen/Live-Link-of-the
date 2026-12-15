@@ -244,8 +244,9 @@
 
   function gymGain(s, stat) { return gymGainAt(s, s.player.happiness, stat); }
 
-  /* The happy a training session costs is a roll between 1 and 1.25 energy; the
-     dice come in from the caller, so a test can pin them. */
+  /* The happy a training session costs is 40 to 60 percent of the energy it
+     used (Torn's "2 to 3 happiness a train"); the dice come in from the caller,
+     so a test can pin them. */
   function gymHappyCost(energy, rnd) {
     var r = rnd || RC.env.rnd;
     return Math.max(1, Math.round(energy * (GYM_HAPPY_MIN + r() * (GYM_HAPPY_MAX - GYM_HAPPY_MIN))));
