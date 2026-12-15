@@ -48,7 +48,7 @@
     /* Not published: the Dump's item pool. Ours, configurable: the starter
        pool is the junk the Recycling Center buys. A player's trashed items
        join the pool, one type each, as the wiki's chance rule describes. */
-    DUMP_STARTER: ["Bunch of Flowers", "Clipping", "Clippers", "Hard Drive",
+    DUMP_STARTER: ["Bunch of Flowers", "Clippers", "Hard Drive",
       "Dozen Roses", "Single Red Rose", "Soap on a Rope", "Vitamins"],
     /* Not published: the Pawn Shop's Donator Pack price. The wiki says only
        "a static, below market price (which can be adjusted when necessary)".
@@ -61,6 +61,10 @@
     LOAN_CRIME_SHARE: 0.20,
     LOAN_MAX: 2500000000,
     LOAN_ATTACK_WEEKS: 8,
+    /* Not published: how much Duke's mug takes when he attacks. Ours,
+       configurable: 25% of the wallet up to $50,000, from CONFIG only. */
+    LOAN_ATTACK_TAKE_PCT: 0.25,
+    LOAN_ATTACK_TAKE_CAP: 50000,
     /* Not published: the Sweet Shop's Trick or Treat basket price. Ours,
        configurable: null keeps the basket as an event note only. */
     HALLOWEEN_BASKET_PRICE: null,
@@ -637,7 +641,7 @@
       l.unpaidWeeks += 1;
       if (l.unpaidWeeks >= CONFIG.LOAN_ATTACK_WEEKS) {
         l.attacks += 1;
-        var take = Math.min(Math.floor((s.player.cash || 0) * 0.25), 50000);
+        var take = Math.min(Math.floor((s.player.cash || 0) * CONFIG.LOAN_ATTACK_TAKE_PCT), CONFIG.LOAN_ATTACK_TAKE_CAP);
         s.player.cash = Math.max(0, (s.player.cash || 0) - take);
         if (RC.events && RC.events.append) {
           RC.events.append(s, "attack", "Duke sent collectors after " + CONFIG.LOAN_ATTACK_WEEKS + " weeks of unpaid fees. They took $" + take.toLocaleString("en-US") + ".");
