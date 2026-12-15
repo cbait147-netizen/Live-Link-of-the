@@ -1,17 +1,22 @@
 /* M4 - core/actions.js
  *
  * The one door every button in the city knocks on. A screen never calls a
- * system directly: it posts { a: "train" } and reads the answer, so a busy
- * gate, a save and a refusal all happen in one place.
+ * system directly: it posts { a: "train" } and reads the answer, so the
+ * hospital gate, a save and a refusal all happen in one place.
  *
- * Owns:  register, has, list, busy, apply.
- * Needs: RC.util, RC.save.
+ * Owns:  register, has, list, hospitalBlocked, apply.
+ * Needs: RC.util, RC.env, RC.save.
  * Exposes: RC.actions. Each system registers its own verbs, so this file
  *          never names a system and stays small as the city grows.
  *
- * The rule the busy gate protects: a job, a crime or a fight locks the city
- * until it resolves, except for the four things a locked player may still do
- * (get out of jail, bail a friend, revive, and claim a finished mission).
+ * The hospital rule (issue #64, Torn's list): while player.hospitalUntil is in
+ * the future these areas are closed and refuse with Torn's own sentence,
+ * "This area is unavailable while you're in hospital.": Bank, Points Market,
+ * Properties, Job, Museum, Racing and the Travel Agency. Casino has no verbs
+ * left after #65. Items, Item Market, Education, Newspaper and the Hospital
+ * list stay open. There is no busy gate: this build has no persistent live
+ * fight or timed job/crime state to lock the city with, so the dead gate and
+ * its exception list were removed issue #64.
  */
 (function (global) {
   "use strict";
@@ -20,7 +25,25 @@
   var util = RC.util;
 
   var verbs = {};
-  var BUSY_OK = { bail: 1, bust: 1, revive: 1, claimMission: 1 };
+
+  var HOSPITAL_MESSAGE = "This area is unavailable while you're in hospital.";
+  var HOSPITAL_AREAS = {
+    bank: ["bankDeposit", "bankWithdraw", "bankTransfer", "bankInvest", "bankDivest"],
+    pointsMarket: ["pointsPost", "pointsFill", "pointsCancel"],
+    properties: ["buyProperty", "sellProperty", "moveIn", "rentOffer", "rentAccept",
+      "rentFromBot", "rentToBot", "rentCancel"],
+    job: ["interview", "jobInterview", "takeJob", "quitJob", "promote", "jobSpecial"],
+    museum: ["museumExchange", "museumSet"],
+    racing: ["raceLicense", "buyRacingLicense", "raceBuyCar", "raceNameCar", "raceEnlist",
+      "raceUnenlist", "raceTune", "raceStartOfficial", "raceResolve", "raceStartCustom",
+      "raceJoinCustom", "raceStartCustomRun", "raceWithdrawCustom", "raceCancelCustom",
+      "raceClaimCheque", "raceBuyPoints", "raceRandomCar", "race"],
+    travelAgency: ["fly", "travelReturn", "buyBusinessTicket", "setPilot"]
+  };
+  var HOSPITAL_BLOCKED = {};
+  Object.keys(HOSPITAL_AREAS).forEach(function (area) {
+    HOSPITAL_AREAS[area].forEach(function (name) { HOSPITAL_BLOCKED[name] = area; });
+  });
 
   function register(name, fn) {
     if (typeof fn !== "function") throw new util.Fail("action " + name + " needs a function");
@@ -36,7 +59,12 @@
     return out.sort();
   }
 
-  function busy(s) { return (s.busyUntil || 0) > RC.env.now(); }
+  /* Returns Torn's sentence when the action belongs to a closed area and the
+     player is still in hospital, otherwise null. */
+  function hospitalBlocked(s, name) {
+    if (!HOSPITAL_BLOCKED[name] || !s || !s.player) return null;
+    return (s.player.hospitalUntil || 0) > RC.env.now() ? HOSPITAL_MESSAGE : null;
+  }
 
   /* apply(s, body) -> { ok, ... }
      A refusal is a value, not a thrown error, so a card can print it. A thrown
@@ -51,7 +79,8 @@
     if (!has(name)) return { ok: false, why: "unknown-action", action: name };
     var alias = ID_ALIAS[name];
     if (alias && body[alias] === undefined && body.id !== undefined) body[alias] = body.id;
-    if (busy(s) && !BUSY_OK[name]) return { ok: false, why: "busy", until: s.busyUntil };
+    var blocked = hospitalBlocked(s, name);
+    if (blocked) return { ok: false, why: "hospital", message: blocked };
 
     var out;
     try {
@@ -67,5 +96,6 @@
     return out;
   }
 
-  RC.actions = { register: register, has: has, list: list, busy: busy, apply: apply };
+  RC.actions = { register: register, has: has, list: list, hospitalBlocked: hospitalBlocked,
+    HOSPITAL_MESSAGE: HOSPITAL_MESSAGE, HOSPITAL_AREAS: HOSPITAL_AREAS, apply: apply };
 })(typeof window !== "undefined" ? window : globalThis);

@@ -6516,6 +6516,10 @@
         result = RC.actions.apply(s, Object.assign({ a: action.action }, action));
         if (result && result.ok === false) refusal = result.message || result.why || "That did not work.";
       } else {
+        if (RC.actions && RC.actions.hospitalBlocked) {
+          var hblock = RC.actions.hospitalBlocked(s, action.action);
+          if (hblock) fail(hblock);
+        }
         result = fn(s, action) || {};
       }
       ticked = tick(s);

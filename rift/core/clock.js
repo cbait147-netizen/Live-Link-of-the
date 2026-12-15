@@ -17,6 +17,8 @@
  *           https://wiki.torn.com/wiki/Energy
  *   nerve   1 per 5 minutes, natural bar 20 growing with crime XP
  *           https://wiki.torn.com/wiki/Nerve
+ *   life    5% of maximum life every 5 minutes, paused while in hospital
+ *           https://wiki.torn.com/wiki/Life
  *   happy   5 per 15 minutes up to the property ceiling, and anything above
  *           the ceiling drops back at :00 :15 :30 :45
  *           https://wiki.torn.com/wiki/Happiness
@@ -39,7 +41,8 @@
   var NERVE_STEP_MS = 300000;       // 1 nerve per 5 minutes
   var HAPPY_STEP_MS = 15 * util.MIN;
   var HAPPY_STEP = 5;
-  var LIFE_STEP_MS = 25000;
+  var LIFE_STEP_MS = 5 * util.MIN;   // 5% of maximum life every 5 minutes
+  var LIFE_HEAL_PCT = 0.05;
 
   var phases = [];
   var restPhases = [];
@@ -163,9 +166,11 @@
     /* Nerve tops up to the natural bar and never above. */
     p.nerve = Math.min(maxNerve(s), p.nerve + (dt / NERVE_STEP_MS) * boost);
 
-    /* Life only heals outside hospital, and slowly. */
+    /* Life heals 5% of maximum life every 5 minutes outside hospital. */
     var cap = util.maxLife(s);
-    if (!(p.hospitalUntil > now) && p.life < cap) p.life = Math.min(cap, p.life + dt / LIFE_STEP_MS);
+    if (!(p.hospitalUntil > now) && p.life < cap) {
+      p.life = Math.min(cap, p.life + cap * LIFE_HEAL_PCT * (dt / LIFE_STEP_MS));
+    }
 
     /* Happiness fills 5 every quarter-hour up to the property ceiling. */
     if (!(p.hospitalUntil > now) && p.happiness < happyBase(s)) {
@@ -202,6 +207,8 @@
     ENERGY_STEP_MS: ENERGY_STEP_MS,
     ENERGY_STEP_MS_DONATOR: ENERGY_STEP_MS_DONATOR,
     NERVE_STEP_MS: NERVE_STEP_MS,
+    LIFE_STEP_MS: LIFE_STEP_MS,
+    LIFE_HEAL_PCT: LIFE_HEAL_PCT,
     donator: donator,
     property: property,
     comfort: comfort,

@@ -1029,6 +1029,74 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
     !bought.error && purseBefore - p().cash === bought.result.cost && st().prices.beer > 1,
     bought.error || ((purseBefore - p().cash) + " paid, x" + st().prices.beer));
 
+  // ---- Issue #64: life heals 5% of maximum life and the hospital gate ------
+  {
+    p().hospitalUntil = 0; p().jailUntil = 0; p().travel = null;
+    const nowL = Date.now();
+    const cap1 = w.RC.util.maxLife(st());
+    const start1 = Math.round(cap1 / 2);
+    p().life = start1;
+    w.RC.clock.regen(st(), 5 * 60000, nowL);
+    const gain1 = p().life - start1;
+    expect("life heals 5% of maximum life every 5 minutes",
+      Math.abs(gain1 - cap1 * 0.05) < 0.02, gain1 + " of " + cap1);
+    const levelBefore = p().level;
+    p().level = levelBefore + 10;
+    const cap2 = w.RC.util.maxLife(st());
+    p().life = 100;
+    p().lifeCap = cap2;
+    w.RC.clock.regen(st(), 5 * 60000, nowL);
+    const gain2 = p().life - 100;
+    expect("the heal scales with maximum life",
+      cap2 > cap1 && Math.abs(gain2 - cap2 * 0.05) < 0.02 && gain2 > gain1,
+      gain1 + " -> " + gain2 + " (cap " + cap1 + " -> " + cap2 + ")");
+    p().life = 10;
+    p().hospitalUntil = nowL + 600000;
+    w.RC.clock.regen(st(), 5 * 60000, nowL);
+    expect("life does not heal in hospital", p().life === 10, String(p().life));
+    p().level = levelBefore;
+
+    expect("the dead busy gate is removed",
+      typeof w.RC.actions.busy === "undefined" && typeof st().busyUntil === "undefined");
+    p().hospitalUntil = nowL + 3600000;
+    const closed = [];
+    Object.keys(w.RC.actions.HOSPITAL_AREAS).forEach((area) => {
+      w.RC.actions.HOSPITAL_AREAS[area].forEach((name) => closed.push(name));
+    });
+    const leaks = [];
+    for (const name of closed) {
+      const rr = await act(name, {});
+      if (rr.error !== w.RC.actions.HOSPITAL_MESSAGE) leaks.push(name + " -> " + (rr.error || "ok"));
+    }
+    expect("every closed-area action refuses in hospital with Torn's wording",
+      closed.length >= 30 && leaks.length === 0, leaks.slice(0, 4).join("; ") || (closed.length + " actions"));
+    const openNames = ["use", "buy", "list", "pawn", "bazaarList", "enroll", "hospitalUse", "hospitalRevive", "hospitalEarlyDischarge", "placeBuy"];
+    const blockedOpen = openNames.filter((n) => w.RC.actions.hospitalBlocked(st(), n) !== null);
+    expect("the open areas are not in the hospital gate", blockedOpen.length === 0, blockedOpen.join(","));
+    const marketBefore = p().cash;
+    const buyInHospital = await act("buy", { id: "beer", qty: 1, source: "shop", shop: "Drugs" });
+    expect("Item Market buying still works from a hospital bed",
+      !buyInHospital.error && p().cash < marketBefore,
+      buyInHospital.error || ("cash " + marketBefore + " -> " + p().cash));
+    p().hospitalUntil = nowL + 3600000;
+    p().cash = Math.max(p().cash, 100000000);
+    p().education = null;
+    const course = w.RC.education.COURSES.find((x) => (p().courses || []).indexOf(x.id) === -1);
+    const enrolled = course ? await act("enroll", { id: course.id }) : { error: "no course" };
+    expect("Education still enrols from a hospital bed", !enrolled.error, enrolled.error || (course && course.id));
+    p().hospitalUntil = nowL + 3600000;
+    p().medicalCooldown = 0;
+    p().inventory.push({ id: "fak", qty: 1 });
+    const used = await act("use", { id: "fak", item: "fak" });
+    expect("Items still work from a hospital bed", !used.error, used.error);
+    p().hospitalUntil = nowL + 3600000;
+    const discharged = await act("hospitalEarlyDischarge");
+    expect("the Hospital list still works from a hospital bed",
+      !discharged.error && !(p().hospitalUntil > Date.now()), discharged.error || String(p().hospitalUntil));
+    p().education = null;
+    p().hospitalUntil = 0;
+  }
+
   console.log(results.join("\n"));
   const failed = results.filter((x) => x.startsWith("FAIL"));
   console.log("\n" + (results.length - failed.length) + "/" + results.length + " actions passed");

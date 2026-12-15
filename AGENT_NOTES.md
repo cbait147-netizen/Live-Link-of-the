@@ -1,6 +1,14 @@
 # Agent notes
 
 ## 2026-12-15
+Issue #64, core timers and the hospital gate.
+- Life now heals 5% of maximum life every 5 minutes outside hospital: `clock.js` has `LIFE_STEP_MS = 5 * 60s`, `LIFE_HEAL_PCT = 0.05` and `p.life = min(cap, life + cap * 0.05 * dt/300000)`; the hospital pause stays. Energy and nerve are untouched.
+- Hospital gate added in `actions.js` with Torn's sentence `This area is unavailable while you're in hospital.` on exactly these areas: Bank (5 shim-owned actions too, gated inside the shim fetch path), Points Market (post/fill/cancel), Properties (buy/sell/moveIn/rent*), Job (interview/takeJob/quit/promote/special), Museum (exchange), Racing (all race* and licence), Travel Agency (fly/travelReturn/buyBusinessTicket/setPilot). Casino has no actions left after #65. Items, Item Market, Education, Newspaper (no verbs) and the Hospital list stay open.
+- `busy()`, `BUSY_OK` and the dead busy check are removed from `rift/core/actions.js`; the older shim `busy(s)` (hospital/pay gate) still runs for its own actions. `RC.actions.busy` is now undefined.
+- Tests: `test/actions.js` 204/204 with life regen (cap 132 -> +6.6, cap 252 -> +12.6, pause in hospital), all 46 closed action names refusing with Torn wording, Item Market buy / Education enrol / Items use / Hospital early discharge working while hospitalised, and the busy gate gone. Full suites green: harness same 3 pre-existing FAILs (56 PASS), education 28, property 51, rentals 42, missions 44, jobs 65, companies 190, faction 370, online 25, crimes 51, page 13, theme 13, market 106, economy 12, bank 106, exchange 135, mercenary 72, armor 64, fight 233, room 27, group 19, theme-guard 18, precinct 30, desk-repro 7, travel 284, racing 151, events 60, items 33, jail 46, city 183, shell 373.
+- Build: `actions.js?v=fcca286f`, `clock.js?v=7e94b264`, `shim.min.js?v=567b889c`. Measured on preview at 390 and 1280: life 5.000% of cap at both caps (132 -> 6.6, 252 -> 12.6), paused in hospital; 46/46 gated actions refused with the Torn sentence; Item Market, Education, Items and Hospital list worked; `RC.actions.busy` absent; no horizontal overflow (380/390, 1270/1280).
+
+## 2026-12-15
 Issue #65, remove the casino and the church with every reference.
 - Removed the two `casino` / `spinWheel` actions and the whole `rift/systems/casino.js` (plus its `index.html` loader line), the `grantTokens` clock hook and the daily token grant.
 - City Quick Links lost the Church row (North Side) and the Casino row (Red-Light): 34 Torn places in 7 groups (2/4/2/2/8/3/13) plus the 23 «عندنا بس» rows. The issue says 35, but 36 minus two rows is 34; no gap or empty row is left.
