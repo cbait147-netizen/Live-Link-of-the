@@ -1,6 +1,14 @@
 # Agent notes
 
 ## 2026-12-15
+Issue #62, the city page like Torn: two tabs, interactive map, blocks, rackets and territory war.
+- Phase 1: `citymap` has two tabs, Quick Links (default) and Map. Quick Links carries the seven Torn groups in the issue order (43 places, Template:City names) plus the extra «عندنا بس» group with our 16 pins kept; the three Torn places with no page (Casino, Church, Item Market) show disabled with "Not built yet". Sort by Area/Type/Name/Popularity; popularity is opens in the save (`s.city.opens`), ties alphabetical. Map has zoom 100%-200%, category-coloured pins and Key of Symbols with six pin counts (3/6/15/2/3/23 = 52).
+- Phase 2: `dailyRespect()` is now 15 x sector x size x density in one place with the three tables and the wiki link above it; `DENSITY_MULT` is Empty fields 1 / Buildings 2 / Landmark 3; Park rows became Landmark, Empty became Empty fields; every block has `slots` 5..30. Map has a territory layer off by default (`FULL_VIEW_DEFAULT: false`), the five views colour the blocks, and clicking a block opens the six-field panel (Name, Sector, Size, Density, Slots, Daily respect).
+- Phase 3: `RACKETS` holds Torn's eleven racket types with resources and level 1 figures; `racketOutput` doubles per level up to 5; every block uses one of the eleven (Casino -> Illegal Casino, Brothel -> Bordello), has `racketLevel` 1, and the sectors carry two or three rackets each.
+- Phase 4: `WAR` holds the published figures (10 members, 5 energy, wall 5..30, goal 50,000 x spots, 72h, 17 territories, 60s reservation, 1 point/s, x2 war respect, 72h cooldowns, 90-day history), with `canStartWar`, `startWar`, `joinWall`, `resolveWar`, `warStatus`, `warAttackRespect` and `factionIncome` (daily respect + racket output). The block panel shows attack info when a block is under war, and the map prints the faction's daily income.
+- Files: `rift/systems/city.js`, `rift/ui/shell.js`, `test/city.js`, `test/shell.js`, `AGENT_NOTES.md`. Tests: city 181/181, shell 367/367, theme 13/13, page 13/13, actions 194/194, items 33/33; build clean (`city.js?v=4673a408`, `shell.js?v=41bcee96`).
+
+## 2026-12-15
 Issue #61, the crowded city map and the desktop sidebar. Build `7c1cf185`.
 - City map pins now sit in one CSS grid cell each (3 columns on 390, 6 on 1280) instead of absolute percent coordinates: 52 pins, 0 overlapping boxes, 0 clipped names at both widths. Every pin is its own touch target, so Newspaper opens Newspaper and Chronicle Archives opens its own screen.
 - Desktop (1280): the client sidebar is the only sidebar; the off-screen `#rift-shell-nav` rail and its Modules tab are hidden from 981px up. The shell's screens and the 24 places are injected into `.sb-nav` (groups Modules, City Pages, Community, Areas), re-injected after React redraws. Areas carries the 24 places in issue order. All 24 buttons open their screen.

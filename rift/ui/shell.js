@@ -924,6 +924,12 @@
      table on every page wears the same dark head and the same alternating
      rows, and every row's buttons sit in its own right-hand column. */
   var cityView = "territory";
+  var cityTab = "quicklinks";
+  var citySort = "area";
+  var CITY_ZOOMS = [1, 1.25, 1.5, 2];
+  var cityZoomIdx = 0;
+  var cityShowTerritories = false;
+  var cityBlock = null;
   var profileWho = null;
 
   function frame(spec, body) {
@@ -967,29 +973,123 @@
       (args ? ' data-args="' + esc(JSON.stringify(args)) + '"' : "") + ">" + esc(label) + "</button>";
   }
 
-  function citymapScreen(s) {
-    /* Issue #61: every pin has its own grid cell, so no two touch boxes ever
-       share a spot. Names wrap whole and never cut with an ellipsis. */
+  /* Issue #62: Quick Links tab. The place list follows the chosen sort; an
+     unbuilt Torn place is disabled and tagged "Not built yet". */
+  function quickLinksHtml(s) {
+    var sorts = RC.city.QUICK_SORTS.map(function (o) {
+      return '<option value="' + esc(o.id) + '"' + (o.id === citySort ? " selected" : "") + ">" + esc(o.name) + "</option>";
+    }).join("");
+    var groups = RC.city.quickLinks(s, citySort).map(function (g) {
+      var head = g.name ? '<h3 class="rf-qgroup-head">' +
+        (g.color ? '<span class="rf-cat-dot" style="background:' + esc(g.color) + '"></span>' : "") +
+        esc(g.name) + '</h3>' : "";
+      var items = g.items.map(function (it) {
+        var dot = '<span class="rf-cat-dot" style="background:' + esc(it.color) + '"></span>';
+        if (!it.built) {
+          return '<button type="button" class="rf-qitem is-off" disabled aria-disabled="true" data-unbuilt="' + esc(it.id) + '">' +
+            dot + '<span class="rf-qname">' + esc(it.name) + '</span><span class="rf-qtag">Not built yet</span></button>';
+        }
+        var attr = it.ours ? ' data-open-pin="' + esc(it.pin) + '"' : ' data-open-torn="' + esc(it.id) + '"';
+        return '<button type="button" class="rf-qitem"' + attr + ' title="' + esc(it.name) + " · " + esc(it.category) + '">' +
+          dot + '<span class="rf-qname">' + esc(it.name) + "</span></button>";
+      }).join("");
+      return '<section class="rf-qgroup" data-qgroup="' + esc(g.id) + '">' + head + '<div class="rf-qlist">' + items + "</div></section>";
+    }).join("");
+    return '<div class="rf-city-sort"><label>Sort by <select data-city-sort aria-label="Sort by">' + sorts + "</select></label></div>" + groups;
+  }
+
+  function cityIncomeText(inc) {
+    if (!inc) return "";
+    var parts = [num(inc.respect) + " respect"];
+    if (inc.cash) parts.push(money(inc.cash) + " racket cash");
+    if (inc.points) parts.push(num(inc.points) + " racket points");
+    Object.keys(inc.goods || {}).forEach(function (k) { parts.push(k + " " + num(inc.goods[k])); });
+    return "Daily faction income: " + parts.join(" + ") + ".";
+  }
+
+  /* Issue #62: Map tab. The map zooms in and out with a floor and a ceiling,
+     each pin is a button coloured by its category, and the Key of Symbols
+     prints the six classes with their pin counts. */
+  function mapHtml(s) {
+    var zoom = CITY_ZOOMS[cityZoomIdx];
     var pins = RC.city.PLACES.map(function (p) {
-      return '<button type="button" class="rf-pin" data-place="' + esc(p.id) + '" title="' + esc(p.name) + " · " + esc(p.zone) + '">' +
-        '<span class="rf-pin-dot"></span><span class="rf-pin-name">' + esc(p.name) + "</span></button>";
+      return '<button type="button" class="rf-pin" data-place="' + esc(p.id) + '" title="' + esc(p.name) + " · " + esc(RC.city.pinCategory(p.id)) + '">' +
+        '<span class="rf-pin-dot" style="background:' + esc(RC.city.pinColor(p.id)) + '"></span>' +
+        '<span class="rf-pin-name">' + esc(p.name) + "</span></button>";
+    }).join("");
+    var key = RC.city.keyOfSymbols().map(function (k) {
+      return '<li class="rf-key-item"><span class="rf-key-dot" style="background:' + esc(k.color) + '"></span>' +
+        esc(k.name) + ' <span class="rf-key-count">' + num(k.count) + "</span></li>";
     }).join("");
     var views = RC.city.VIEWS.map(function (v) {
       return '<button type="button" class="rf-view' + (v.id === cityView ? " is-on" : "") +
         '" data-city-view="' + esc(v.id) + '" title="' + esc(v.note) + '">' + esc(v.name) + "</button>";
     }).join("");
     var rows = RC.city.view(cityView, s).map(function (t) {
-      return [esc(t.name), esc(t.value), "Sector " + t.sector, "Size " + t.size,
+      return [esc(t.name), esc(t.value), "Sector " + t.sector, "Size " + t.size, num(t.slots),
         num(t.respect), t.held ? "Held" : "Unclaimed"];
     });
-    var held = RC.city.TERRITORIES.filter(function (t) { return RC.city.held(s)[t.id]; }).length;
-    var body = '<div class="rf-citymap" role="group" aria-label="City map">' + pins + "</div>" +
+    var heldCount = RC.city.TERRITORIES.filter(function (t) { return RC.city.held(s)[t.id]; }).length;
+    var blocks = "";
+    if (cityShowTerritories) {
+      blocks = '<div class="rf-blocks" role="group" aria-label="Territory blocks">' +
+        RC.city.view(cityView, s).map(function (t) {
+          return '<button type="button" class="rf-block' + (cityBlock === t.id ? " is-on" : "") +
+            '" data-city-block="' + esc(t.id) + '" style="background:' + esc(t.color) + '" title="' +
+            esc(t.name) + " \u00b7 " + esc(t.value) + '">' +
+            '<span class="rf-block-name">' + esc(t.name) + '</span><span class="rf-block-val">' + esc(t.value) + "</span></button>";
+        }).join("") + "</div>";
+    }
+    var panel = "";
+    if (cityBlock) {
+      var blockT = RC.city.territoryById(cityBlock);
+      var det = tryCall(function () { return RC.city.blockDetails(blockT, s); }, null);
+      if (det) {
+        panel = '<h3 class="rf-shell-h">Block details</h3><div class="rf-block-panel" data-block-panel="' + esc(det.id) + '">' +
+          table(["Field", "Value"], [
+            ["Name", esc(det.name)],
+            ["Sector", "Sector " + det.sector],
+            ["Size", "Size " + det.size],
+            ["Density", esc(det.density)],
+            ["Slots", num(det.slots)],
+            ["Daily respect", num(det.dailyRespect)]
+          ]);
+        var ws = tryCall(function () { return RC.city.warStatus(blockT, s, now()); }, null);
+        if (ws) {
+          panel += '<p class="small rf-war-info" data-war-status="' + esc(ws.block) + '">Under attack by ' + esc(ws.attacker) +
+            ': ' + num(ws.participants) + ' on the wall, score ' + num(ws.score) + ' / ' + num(ws.goal) +
+            ', ' + esc(ws.hoursLeft) + 'h left.</p>';
+        }
+        panel += "</div>";
+      }
+    }
+    return '<div class="rf-map-tools"><div class="rf-zoom" role="group" aria-label="Map zoom">' +
+      '<button type="button" class="rf-view" data-city-zoom="out" aria-label="Zoom out"' + (cityZoomIdx === 0 ? " disabled" : "") + ">\u2212 Zoom out</button>" +
+      '<span class="rf-zoom-level" aria-live="polite">' + Math.round(zoom * 100) + "%</span>" +
+      '<button type="button" class="rf-view" data-city-zoom="in" aria-label="Zoom in"' + (cityZoomIdx === CITY_ZOOMS.length - 1 ? " disabled" : "") + ">+ Zoom in</button></div>" +
+      '<label class="rf-terr-toggle"><input type="checkbox" data-city-territories' + (cityShowTerritories ? " checked" : "") +
+      '> Show territories</label></div>' +
       '<h3 class="rf-shell-h">Map views</h3><div class="rf-views">' + views + "</div>" +
-      table(["Block", "View", "Sector", "Size", "Respect a day", "Owner"], rows) +
-      '<p class="small muted">A block pays ' + num(RC.city.BLOCK_RESPECT) + " respect a day before the sector and size ladders. " +
-      "Your crew holds " + num(held) + " blocks for " + num(RC.city.respectOf(s)) + " respect a day.</p>";
-    return frame({ id: "citymap", title: "City Map", sub: "Every place in the rail, and every block on the map.",
-      guide: "Click a pin to open the place. The five views under the map show the same blocks by owner, racket, sector, density and size, as the Torn map does.",
+      '<div class="rf-map-viewport"><div class="rf-map-stage" style="--rf-zoom:' + zoom + '">' +
+      '<div class="rf-citymap" role="group" aria-label="City map">' + pins + "</div>" + blocks + "</div></div>" +
+      '<h3 class="rf-shell-h">Key of Symbols</h3><ul class="rf-key">' + key + "</ul>" + panel +
+      table(["Block", "View", "Sector", "Size", "Slots", "Respect a day", "Owner"], rows) +
+      '<p class="small muted">A block pays ' + num(RC.city.BLOCK_RESPECT) + " respect a day times its sector, size and density multipliers. " +
+      "Your crew holds " + num(heldCount) + " blocks for " + num(RC.city.respectOf(s)) + " respect a day. " +
+      cityIncomeText(tryCall(function () { return RC.city.factionIncome(s); }, null)) + "</p>";
+  }
+
+  function citymapScreen(s) {
+    var tabs = [["quicklinks", "Quick Links"], ["map", "Map"]].map(function (t) {
+      var on = cityTab === t[0];
+      return '<button type="button" role="tab" aria-selected="' + (on ? "true" : "false") + '" class="rf-city-tab' + (on ? " is-on" : "") +
+        '" data-city-tab="' + t[0] + '">' + t[1] + "</button>";
+    }).join("");
+    var body = '<div class="rf-city-tabs" role="tablist" aria-label="City">' + tabs + "</div>" +
+      '<div class="rf-city-panel" role="tabpanel" data-city-panel="' + esc(cityTab) + '">' +
+      (cityTab === "map" ? mapHtml(s) : quickLinksHtml(s)) + "</div>";
+    return frame({ id: "citymap", title: "City", sub: "Every Torn city place, and every block on the map.",
+      guide: "Quick Links lists the forty-three Torn places in their seven groups plus our own pins; Map zooms and opens every pin.",
       links: [{ route: "profile", label: "Profile" }, { route: "events", label: "Event log" }] }, body);
   }
 
@@ -2828,6 +2928,26 @@
     });
   }
 
+  /* Count one open against the place it names and keep it in the save. */
+  function countOpen(id) {
+    var s0 = state();
+    if (!s0 || !id) return;
+    tryCall(function () { RC.city.recordOpen(s0, id); RC.save.save(s0); }, null);
+  }
+
+  function onChange(e) {
+    var t = e.target;
+    if (!t || !t.getAttribute) return;
+    if (t.getAttribute("data-city-sort") != null) {
+      citySort = t.value;
+      paint();
+    }
+    if (t.getAttribute("data-city-territories") != null) {
+      cityShowTerritories = !!t.checked;
+      paint();
+    }
+  }
+
   function onClick(e) {
     var t = e.target;
     if (!t || !t.closest) return;
@@ -2900,14 +3020,62 @@
     var placeBtn = t.closest("[data-place]");
     if (placeBtn) {
       e.preventDefault();
-      var dest = tryCall(function () { return RC.city.openPlace(placeBtn.getAttribute("data-place")); }, null);
+      var pinId = placeBtn.getAttribute("data-place");
+      var dest = tryCall(function () { return RC.city.openPlace(pinId); }, null);
+      if (dest) countOpen(pinId);
       if (dest && dest.screen) show(dest.screen);
       else if (dest && dest.page) openPageLabel(dest.page);
       return;
     }
 
+    /* Issue #62: Quick Links entries and the two tabs. */
+    var tornBtn = t.closest("[data-open-torn]");
+    if (tornBtn) {
+      e.preventDefault();
+      var tornId = tornBtn.getAttribute("data-open-torn");
+      var tornDest = tryCall(function () { return RC.city.openTornPlace(tornId); }, null);
+      if (tornDest) countOpen(tornId);
+      if (tornDest && tornDest.screen) show(tornDest.screen);
+      else if (tornDest && tornDest.page) openPageLabel(tornDest.page);
+      return;
+    }
+    var openPinBtn = t.closest("[data-open-pin]");
+    if (openPinBtn) {
+      e.preventDefault();
+      var opId = openPinBtn.getAttribute("data-open-pin");
+      var opDest = tryCall(function () { return RC.city.openPlace(opId); }, null);
+      if (opDest) countOpen(opId);
+      if (opDest && opDest.screen) show(opDest.screen);
+      else if (opDest && opDest.page) openPageLabel(opDest.page);
+      return;
+    }
+    var tabBtn = t.closest("[data-city-tab]");
+    if (tabBtn) {
+      e.preventDefault();
+      cityTab = tabBtn.getAttribute("data-city-tab") === "map" ? "map" : "quicklinks";
+      paint();
+      return;
+    }
+    var zoomBtn = t.closest("[data-city-zoom]");
+    if (zoomBtn) {
+      e.preventDefault();
+      if (zoomBtn.getAttribute("data-city-zoom") === "in") cityZoomIdx = Math.min(CITY_ZOOMS.length - 1, cityZoomIdx + 1);
+      else cityZoomIdx = Math.max(0, cityZoomIdx - 1);
+      paint();
+      return;
+    }
+
     var viewBtn = t.closest("[data-city-view]");
     if (viewBtn) { e.preventDefault(); cityView = viewBtn.getAttribute("data-city-view"); paint(); return; }
+
+    /* Issue #62 phase 2: a block on the territory layer opens its panel. */
+    var blockBtn = t.closest("[data-city-block]");
+    if (blockBtn) {
+      e.preventDefault();
+      cityBlock = blockBtn.getAttribute("data-city-block");
+      paint();
+      return;
+    }
 
     var profBtn = t.closest("[data-profile]");
     if (profBtn) {
@@ -3062,6 +3230,7 @@
     if (mounted || !doc) return null;
     mounted = true;
     doc.addEventListener("click", onClick, true);
+    doc.addEventListener("change", onChange, true);
     var boot = state();
     if (boot && boot.settings) tryCall(function () { RC.settings.apply(boot); }, null);
     doc.addEventListener("keydown", function (e) {
@@ -3303,6 +3472,48 @@
       ".row-side{flex:0 0 auto;max-width:100%;}",
       /* Issue #61: one grid cell per pin, so no two touch boxes overlap at
          any width and every name wraps whole instead of being cut. */
+      /* Issue #62: city tabs, Quick Links list, map zoom and Key of Symbols. */
+      ".rf-city-tabs{display:flex;gap:6px;margin:0 0 10px;}",
+      ".rf-city-tab{border:1px solid rgba(138,106,34,.4);background:transparent;color:#4b4234;font:inherit;",
+      "  font-size:12px;letter-spacing:.05em;text-transform:uppercase;padding:6px 12px;cursor:pointer;}",
+      ".rf-city-tab.is-on{background:#1a1714;color:#f1e9d8;border-color:#1a1714;}",
+      ".rf-city-sort{display:flex;align-items:center;gap:8px;margin:0 0 10px;font-size:12px;color:#4b4234;}",
+      ".rf-city-sort select{font:inherit;font-size:12px;padding:4px 6px;border:1px solid rgba(138,106,34,.45);",
+      "  background:#f4efe2;color:#1a1714;max-width:100%;}",
+      ".rf-qgroup{margin:0 0 12px;}",
+      ".rf-qgroup-head{display:flex;align-items:center;gap:6px;margin:0 0 5px;font-family:'Barlow Condensed',sans-serif;",
+      "  font-size:15px;letter-spacing:.05em;text-transform:uppercase;color:#1a1714;}",
+      ".rf-qlist{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:4px;}",
+      ".rf-qitem{display:flex;align-items:center;gap:6px;min-width:0;width:100%;box-sizing:border-box;",
+      "  background:rgba(26,23,20,.04);border:1px solid rgba(26,23,20,.16);color:#1a1714;font:inherit;",
+      "  font-size:12px;padding:6px 8px;text-align:left;cursor:pointer;}",
+      ".rf-qitem:hover{background:rgba(138,106,34,.16);}",
+      ".rf-qitem.is-off{opacity:.55;cursor:not-allowed;}",
+      ".rf-qname{min-width:0;overflow-wrap:anywhere;}",
+      ".rf-qtag{margin-left:auto;flex:0 0 auto;font-size:10px;text-transform:uppercase;letter-spacing:.04em;color:#8a6a22;}",
+      ".rf-cat-dot{flex:0 0 auto;display:inline-block;width:10px;height:10px;border-radius:50%;}",
+      ".rf-map-tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin-bottom:8px;}",
+      ".rf-zoom{display:flex;align-items:center;gap:4px;}",
+      ".rf-zoom-level{min-width:44px;text-align:center;font-size:11.5px;color:#4b4234;font-variant-numeric:tabular-nums;}",
+      ".rf-map-viewport{overflow:auto;max-width:100%;max-height:70vh;box-sizing:border-box;",
+      "  border:1px solid rgba(26,23,20,.2);margin-bottom:10px;background:#e2d8c0;}",
+      ".rf-map-stage{zoom:var(--rf-zoom,1);padding:4px;}",
+      ".rf-key{display:flex;flex-wrap:wrap;gap:4px 12px;list-style:none;padding:0;margin:0 0 10px;}",
+      ".rf-key-item{display:flex;align-items:center;gap:4px;font-size:11.5px;color:#1a1714;}",
+      ".rf-key-dot{display:inline-block;width:10px;height:10px;border-radius:50%;}",
+      ".rf-key-count{color:#5c5343;font-variant-numeric:tabular-nums;}",
+      /* Issue #62 phase 2: territory layer, five views and the block panel. */
+      ".rf-terr-toggle{display:flex;align-items:center;gap:5px;font-size:12px;color:#4b4234;cursor:pointer;}",
+      ".rf-blocks{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;margin-top:8px;}",
+      "@media(max-width:560px){.rf-blocks{grid-template-columns:repeat(2,minmax(0,1fr));}}",
+      ".rf-block{display:flex;flex-direction:column;align-items:flex-start;gap:1px;min-width:0;box-sizing:border-box;",
+      "  border:2px solid transparent;padding:6px;color:#fff;font:inherit;font-size:11px;text-align:left;cursor:pointer;",
+      "  text-shadow:0 1px 1px rgba(0,0,0,.45);overflow-wrap:anywhere;}",
+      ".rf-block.is-on{border-color:#1a1714;box-shadow:0 0 0 2px #f4efe2;}",
+      ".rf-block-name{font-weight:600;}",
+      ".rf-block-val{font-size:10px;opacity:.95;}",
+      ".rf-block-panel{margin:0 0 10px;}",
+      ".rf-war-info{margin:4px 0 0;padding:6px 8px;border-left:3px solid #a3201c;background:rgba(163,32,28,.08);color:#5c1a18;}",
       ".rf-citymap{position:relative;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));",
       "  gap:4px;padding:8px;margin-bottom:12px;box-sizing:border-box;border:1px solid rgba(26,23,20,.2);",
       "  background:radial-gradient(circle at 50% 45%,#efe7d4,#e2d8c0);}",

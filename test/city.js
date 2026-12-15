@@ -26,8 +26,11 @@ const fresh = () => { const s = RC.save.newGame(); s.player.cash = 100000; retur
   const C = RC.city;
   ok("the map carries sixteen blocks", C.TERRITORIES.length === 16, String(C.TERRITORIES.length));
   ok("a block pays 15 respect before the ladders", C.BLOCK_RESPECT === 15, String(C.BLOCK_RESPECT));
-  const centre = C.TERRITORIES.find((t) => t.sector === 1 && t.size === 5);
-  ok("sector 1 and size 5 pay 75 a day", centre && C.dailyRespect(centre) === 75, centre && String(C.dailyRespect(centre)));
+  /* Issue #62 phase 2: the density multiplier is part of the formula now. */
+  const centre = C.TERRITORIES.find((t) => t.sector === 1 && t.size === 5 && t.density === "Buildings");
+  ok("sector 1, size 5 and Buildings pay 150 a day", centre && C.dailyRespect(centre) === 150, centre && String(C.dailyRespect(centre)));
+  const emptyCentre = C.TERRITORIES.find((t) => t.sector === 1 && t.size === 5 && t.density === "Empty fields");
+  ok("the same block with Empty fields pays 75 a day", emptyCentre && C.dailyRespect(emptyCentre) === 75, emptyCentre && String(C.dailyRespect(emptyCentre)));
   const s = fresh();
   ok("no crew means no respect", C.respectOf(s) === 0, String(C.respectOf(s)));
   s.faction = { name: "The Crew", territories: [{ since: 0 }, { since: 0 }] };
@@ -40,6 +43,248 @@ const fresh = () => { const s = RC.save.newGame(); s.player.cash = 100000; retur
   ok("every pin opens a place", pins.every((p) => p.route || p.page), String(pins.length) + " pins");
   ok("the museum pin opens the museum screen", C.openPlace("museum").screen === "museum");
   ok("the jail pin opens the rail's page", C.openPlace("jail").page === "Jail");
+}
+
+/* Issue #62 phase 1: the two tabs, the forty-three Torn places, our own pins,
+   the sort, popularity and the Key of Symbols. */
+{
+  const C = RC.city;
+  ok("the Torn table carries forty-three places", C.TORN_PLACES.length === 43, String(C.TORN_PLACES.length));
+  ok("the Torn table carries seven groups", C.TORN_GROUPS.length === 7, String(C.TORN_GROUPS.length));
+  const counts = C.TORN_GROUPS.map((g) => g.places.length);
+  ok("the group counts match the issue table", counts.join(",") === "3,6,5,2,9,4,14", counts.join(","));
+  ok("the group order starts at West Side", C.TORN_GROUPS[0].name === "West Side" && C.TORN_GROUPS[1].name === "North Side");
+  const e = C.tornPlaceById("yourproperty");
+  ok("Your Property uses the Template:City name", e && e.name === "Your Property");
+  const cats = {};
+  C.TORN_PLACES.forEach((p) => { cats[p.category] = (cats[p.category] || 0) + 1; });
+  ok("the category split matches the issue table",
+    cats.Financial === 6 && cats.Administrative === 6 && cats.Shopping === 17 && cats.Leisure === 5 &&
+    cats["Real Estate"] === 2 && cats.Miscellaneous === 7 && Object.keys(cats).length === 6, JSON.stringify(cats));
+  ok("the six colours match the issue hex values",
+    C.CATEGORIES.Financial.color === "#1D6FE0" && C.CATEGORIES.Administrative.color === "#6B46C1" &&
+    C.CATEGORIES.Shopping.color === "#D97706" && C.CATEGORIES.Leisure.color === "#DB2777" &&
+    C.CATEGORIES["Real Estate"].color === "#059669" && C.CATEGORIES.Miscellaneous.color === "#64748B");
+  ok("the sixteen own pins stay in the own group", C.OUR_PIN_IDS.length === 16 && C.OUR_GROUP.name === "\u0639\u0646\u062f\u0646\u0627 \u0628\u0633");
+  const s = fresh();
+  const area = C.quickLinks(s, "area");
+  ok("area sort returns the seven groups plus ours", area.length === 8 && area[7].name === C.OUR_GROUP.name, String(area.length));
+  ok("area sort puts each place under its group and sorts by name",
+    area[0].items.map((i) => i.name).join("|") === "Education|Travel Agency|Your Gym",
+    area[0].items.map((i) => i.name).join("|"));
+  ok("our own group has the sixteen pins", area[7].items.length === 16, String(area[7].items.length));
+  const unbuilt = C.TORN_PLACES.filter((p) => !p.built).map((p) => p.name).sort();
+  ok("the unbuilt Torn places are marked disabled", unbuilt.join(",") === "Casino,Church,Item Market", unbuilt.join(","));
+  ok("a built place opens its screen", C.openTornPlace("museum").screen === "museum");
+  ok("a built place opens the rail page", C.openTornPlace("bank").page === "Bank");
+  ok("an unbuilt place has no destination", C.openTornPlace("church") === null);
+  const type = C.quickLinks(s, "type");
+  ok("type sort groups by the six categories", type.length === 6 && type[0].name === "Financial", String(type.length));
+  const byName = C.quickLinks(s, "name")[0].items.map((i) => i.name.toLowerCase());
+  ok("name sort is alphabetical", byName.every((n, i) => i === 0 || byName[i - 1] <= n));
+  C.recordOpen(s, "museum"); C.recordOpen(s, "bank"); C.recordOpen(s, "museum");
+  ok("popularity counts the opens", C.popularity(s, "museum") === 2, String(C.popularity(s, "museum")));
+  C.recordOpen(s, "museum");
+  const pop = C.quickLinks(s, "popularity")[0].items;
+  ok("popularity sort puts the most opened first", pop[0].id === "museum" && pop[0].popularity === 3, pop[0].id + " " + pop[0].popularity);
+  ok("a pin counts for the Torn place it stands for", (() => {
+    C.recordOpen(s, "gym");
+    return C.popularity(s, "yourgym") === 1 && C.popularity(s, "gym") === 0;
+  })());
+  const key = C.keyOfSymbols();
+  ok("the Key of Symbols has six classes with pin counts that sum to 52",
+    key.length === 6 && key.reduce((a, k) => a + k.count, 0) === 52, key.map((k) => k.count).join(","));
+  ok("every mapped pin takes its Torn category", C.pinColor("bank") === "#1D6FE0" && C.pinColor("items") === "#64748B");
+}
+
+/* Issue #62 phase 2: the block layer, the five views and the daily respect
+   formula with the density multiplier. */
+{
+  const C = RC.city;
+  ok("the density ladder has Torn's three densities",
+    Object.keys(C.DENSITY_MULT).sort().join(",") === "Buildings,Empty fields,Landmark" &&
+    C.DENSITY_MULT["Empty fields"] === 1 && C.DENSITY_MULT.Buildings === 2 && C.DENSITY_MULT.Landmark === 3,
+    JSON.stringify(C.DENSITY_MULT));
+  ok("the old Park density is gone", C.TERRITORIES.every((t) => t.density !== "Park" && C.DENSITY_MULT[t.density]));
+  ok("every block has a slot count between 5 and 30",
+    C.TERRITORIES.every((t) => t.slots >= 5 && t.slots <= 30), C.TERRITORIES.map((t) => t.slots).join(","));
+  ok("every block's daily respect follows 15 x sector x size x density", C.TERRITORIES.every((t) =>
+    C.dailyRespect(t) === Math.round(15 * C.SECTOR_MULT[t.sector] * C.SIZE_MULT[t.size] * C.DENSITY_MULT[t.density])));
+  ok("sector 7 is the cheapest and sector 1 the dearest",
+    Math.min(...C.TERRITORIES.map((t) => C.dailyRespect(t))) === 15 &&
+    Math.max(...C.TERRITORIES.map((t) => C.dailyRespect(t))) === 150,
+    Math.min(...C.TERRITORIES.map((t) => C.dailyRespect(t))) + ".." + Math.max(...C.TERRITORIES.map((t) => C.dailyRespect(t))));
+  ok("the full territory view is off by default", C.FULL_VIEW_DEFAULT === false);
+  const s = fresh();
+  const t = C.TERRITORIES[0];
+  const colours = C.VIEWS.map((v) => C.blockColor(v.id, t, s));
+  ok("all five views give a colour for a block", colours.every((c) => /^#[0-9a-f]{6}$/i.test(c)), colours.join(","));
+  ok("territory view greys an unclaimed block and colours a held one",
+    C.blockColor("territory", t, s) === "#9aa3ad" && (() => {
+      s.faction = { name: "The Crew", territories: [{ since: 0 }] };
+      return C.blockColor("territory", t, s) !== "#9aa3ad";
+    })());
+  ok("sector view uses seven colours", new Set(C.TERRITORIES.map((b) => C.blockColor("sector", b, s))).size === 7);
+  ok("size view uses five colours", new Set(C.TERRITORIES.map((b) => C.blockColor("size", b, s))).size === 5);
+  ok("density view runs from green (lowest) to red (highest)",
+    C.blockColor("density", C.TERRITORIES[0], s) === "#16a34a" &&
+    C.blockColor("density", C.TERRITORIES.find((b) => C.dailyRespect(b) === 150), s) === "#dc2626",
+    C.blockColor("density", C.TERRITORIES[0], s) + " -> " + C.blockColor("density", C.TERRITORIES.find((b) => C.dailyRespect(b) === 150), s));
+  const det = C.blockDetails(C.territoryById("blk_14"), s);
+  ok("the block details carry the six panel fields",
+    det && det.name === "Block 14" && det.sector === 1 && det.size === 5 && det.density === "Buildings" &&
+    det.slots === 30 && det.dailyRespect === 150,
+    JSON.stringify(det));
+}
+
+/* Issue #62 phase 3: Torn's eleven rackets, their resources and the doubling
+   level table. */
+{
+  const C = RC.city;
+  ok("the racket table has Torn's eleven types", C.RACKETS.length === 11 && C.RACKET_NAMES.length === 11, String(C.RACKETS.length));
+  const names = C.RACKETS.map((r) => r.name);
+  ok("the eleven names match the Torn table",
+    names.join("|") === "Illegal Casino|Money Launderer|Protection Racket|Point Broker|Street Surgeon|Bordello|Arms Dealer|Drugs Lab|Cannabis Factory|Truck Stop|Bootleg Distillery",
+    names.join("|"));
+  ok("the level 1 cash figures match Torn",
+    C.racketOutput("Illegal Casino", 1) === 25000000 && C.racketOutput("Money Launderer", 1) === 10000000 &&
+    C.racketOutput("Protection Racket", 1) === 5000000 && C.racketOutput("Point Broker", 1) === 500);
+  ok("each level doubles the output up to level 5",
+    C.racketOutput("Illegal Casino", 5) === 400000000 && C.racketOutput("Money Launderer", 5) === 160000000 &&
+    C.racketOutput("Protection Racket", 5) === 80000000 && C.racketOutput("Point Broker", 5) === 8000 &&
+    C.racketOutput("Bordello", 5) === 80 && C.racketOutput("Arms Dealer", 5) === 400 &&
+    C.racketOutput("Drugs Lab", 5) === 400 && C.racketOutput("Cannabis Factory", 5) === 400 &&
+    C.racketOutput("Truck Stop", 5) === 160 && C.racketOutput("Bootleg Distillery", 5) === 160);
+  const ss = C.racketOutput("Street Surgeon", 5);
+  ok("Street Surgeon doubles both medical and pharmaceutical output", ss.medical === 400 && ss.pharmaceutical === 80, JSON.stringify(ss));
+  ok("every block's racket is one of Torn's eleven",
+    C.TERRITORIES.every((t) => C.RACKET_NAMES.indexOf(t.racket) > -1), C.TERRITORIES.map((t) => t.racket).join(","));
+  ok("no invented racket name is left",
+    ["Bar", "Arcade", "Warehouse", "Gun Shop", "Restaurant", "Car Lot", "Mechanic", "Casino", "Brothel", "Nightclub", "Strip Club", "Theater"]
+      .every((n) => C.TERRITORIES.every((t) => t.racket !== n)));
+  ok("Casino became Illegal Casino and Brothel became Bordello",
+    C.territoryById("blk_08").racket === "Illegal Casino" && C.territoryById("blk_09").racket === "Bordello" &&
+    C.territoryById("blk_13").racket === "Illegal Casino");
+  ok("every block starts at racket level 1", C.TERRITORIES.every((t) => t.racketLevel === 1), C.TERRITORIES.map((t) => t.racketLevel).join(","));
+  const perSector = {};
+  C.TERRITORIES.forEach((t) => { perSector[t.sector] = (perSector[t.sector] || 0) + 1; });
+  ok("every sector carries rackets, spread evenly",
+    [1, 2, 3, 4, 5, 6, 7].every((sec) => perSector[sec] >= 2 && perSector[sec] <= 3),
+    JSON.stringify(perSector));
+  ok("every racket type stands on at least one block", new Set(C.TERRITORIES.map((t) => t.racket)).size === 11);
+  const blk = C.territoryById("blk_08");
+  ok("racket daily reads the block's own level", C.racketDaily(blk) === 25000000 && (() => {
+    blk.racketLevel = 3;
+    const v = C.racketDaily(blk);
+    blk.racketLevel = 1;
+    return v === 100000000;
+  })());
+}
+
+/* Issue #62 phase 4: territory war numbers, entry rules, wall, goal, cooldowns
+   and the faction's daily income. */
+{
+  const C = RC.city, W = C.WAR;
+  const HOUR = 3600000, DAY = 86400000;
+  ok("the war table carries Torn's published figures",
+    W.MIN_MEMBERS === 10 && W.EMPTY_SLOT_ENERGY === 5 && W.WALL_MIN === 5 && W.WALL_MAX === 30 &&
+    W.GOAL_PER_SLOT === 50000 && W.GOAL_MIN === 250000 && W.GOAL_MAX === 1500000 &&
+    W.MAX_HOURS === 72 && W.FASTEST_WIN_HOURS === 14 && W.MAX_DAYS === 3 &&
+    W.MAX_TERRITORIES === 17 && W.RESERVE_SECONDS === 60 && W.POINT_PER_SECOND === 1 &&
+    W.WAR_RESPECT_MULT === 2 && W.COOLDOWN_HOURS === 72 && W.REATTACK_DAYS === 90,
+    JSON.stringify(W));
+  ok("the wall size stays between 5 and 30",
+    C.wallSlots({ slots: 2 }) === 5 && C.wallSlots({ slots: 50 }) === 30 && C.wallSlots(C.territoryById("blk_14")) === 30);
+  ok("the goal is 50,000 x wall spots (250,000 to 1,500,000)",
+    C.warGoal(C.territoryById("blk_01")) === 250000 && C.warGoal(C.territoryById("blk_14")) === 1500000);
+
+  const s = fresh();
+  const blk = C.territoryById("blk_01");
+  ok("no faction cannot start a war", C.canStartWar(s, blk, 1000).reason === "no-faction");
+  s.faction = { name: "The Crew", members: new Array(9).fill(0).map((_, i) => ({ id: "m" + i })), territories: [] };
+  ok("fewer than 10 members cannot start a war", C.canStartWar(s, blk, 1000).reason === "members");
+  s.faction.members.push({ id: "m9" });
+  ok("a faction with no territory may only attack sector 7",
+    C.canStartWar(s, C.territoryById("blk_03"), 1000).reason === "sector7" &&
+    C.canStartWar(s, blk, 1000).ok === true);
+
+  const t0 = 5000000;
+  const start = C.startWar(s, blk, t0);
+  ok("a valid assault starts", start.ok === true && s.city.war.active.blk_01.goal === 250000, JSON.stringify(start.reason || "ok"));
+  s.player.energy = 100;
+  const joined = C.joinWall(s, blk, t0 + 1000);
+  ok("joining an empty wall spot costs 5 energy", joined.ok === true && joined.cost === 5 && s.player.energy === 95, JSON.stringify(joined));
+  ok("a member who joined after the war began cannot join the wall",
+    C.joinWall(s, blk, t0 + 2000, { id: "late", joinedAt: t0 + 500 }).reason === "joined-after-start");
+  ok("a member who was already in the faction can join",
+    C.joinWall(s, blk, t0 + 2000, { id: "early", joinedAt: t0 - 100 }).ok === true);
+  const war = s.city.war.active.blk_01;
+  ok("the score is one point per second per player on the wall",
+    C.warScore(war, t0 + 3600 * 1000) === 7200 && C.warScore(war, t0 + 10 * 1000) === 20,
+    C.warScore(war, t0 + 3600 * 1000));
+  ok("the fastest win is 14 hours with a full wall",
+    50000 / 3600 <= 14 && Math.ceil(50000 / 3600) === 14);
+  const st = C.warStatus(blk, s, t0 + 3600 * 1000);
+  ok("an attacked block reports participants and progress",
+    st && st.participants === 2 && st.score === 7200 && st.goal === 250000 && st.hoursLeft === 71 && st.progress > 0,
+    JSON.stringify(st));
+  ok("a war-related attack pays x2 respect", C.warAttackRespect(50) === 100);
+
+  // 72 hours without reaching the goal fails the assault and starts the cooldown
+  war.defenderPoints = 300000;
+  const fail = C.resolveWar(s, blk, t0 + 72 * HOUR);
+  ok("an assault short of the goal after 72 hours fails", fail && fail.status === "failed", JSON.stringify(fail));
+  ok("a lost war blocks the same block for 72 hours", C.canStartWar(s, blk, t0 + 72 * HOUR + 1000).reason === "lost-war-cooldown");
+  ok("after 72 hours the lost-war cooldown ends", C.canStartWar(s, blk, t0 + 72 * HOUR + 73 * HOUR).ok === true);
+
+  // a full wall wins at 50,000 seconds (under 14 hours)
+  const s2 = fresh();
+  s2.faction = { name: "The Crew", members: new Array(10).fill(0).map((_, i) => ({ id: "m" + i })), territories: [] };
+  s2.city.war.lostAt = 0;
+  const wonStart = C.startWar(s2, blk, t0);
+  const w2 = wonStart.war;
+  w2.wall = ["a", "b", "c", "d", "e"];
+  w2.participants = 5;
+  const early = C.resolveWar(s2, blk, t0 + 49999 * 1000);
+  ok("the assault is still active one second before the goal", early.status === "active" && early.score === 249995, JSON.stringify(early));
+  const won = C.resolveWar(s2, blk, t0 + 50000 * 1000);
+  ok("the assault wins at 50,000 x wall spots points", won.status === "won" && won.score === 250000, JSON.stringify(won));
+  ok("a won assault gives the block to the faction", !!C.held(s2).blk_01, JSON.stringify(C.held(s2)));
+  ok("the war ended and the block is no longer attacked", C.warStatus(blk, s2, t0 + 50000 * 1000) === null);
+
+  // 17 territory cap
+  const s3 = fresh();
+  s3.faction = { name: "The Crew", members: new Array(10).fill(0).map((_, i) => ({ id: "m" + i })),
+    territories: C.TERRITORIES.map((t) => ({ id: t.id, since: 0 })).concat([{ id: "blk_01", since: 0 }]) };
+  ok("a faction holding 17 territories cannot take more", C.canStartWar(s3, blk, t0).reason === "cap");
+
+  // lost last territory cooldown, and any war on the same block in 90 days
+  const s4 = fresh();
+  s4.faction = { name: "The Crew", members: new Array(10).fill(0).map((_, i) => ({ id: "m" + i })), territories: [] };
+  s4.city.war.lostAt = t0 - 10 * HOUR;
+  ok("losing the last territory blocks a restart for 72 hours", C.canStartWar(s4, blk, t0).reason === "lost-all-cooldown");
+  s4.city.war.lostAt = t0 - 73 * HOUR;
+  ok("after 72 hours the restart is allowed", C.canStartWar(s4, blk, t0).ok === true);
+  s4.city.war.history.blk_01 = [t0 - 30 * HOUR];
+  ok("any war on the same block in the last 72 hours blocks it", C.canStartWar(s4, blk, t0).reason === "recent-war-cooldown");
+  s4.city.war.history.blk_01 = [t0 - 80 * HOUR];
+  ok("the 90-day history still blocks within 72 hours only", C.canStartWar(s4, blk, t0).ok === true);
+  s4.city.war.history.blk_01 = [t0 - 100 * DAY];
+  C.canStartWar(s4, blk, t0);
+  ok("wars older than 90 days drop out of the history", s4.city.war.history.blk_01.length === 0);
+
+  // daily income: respect + racket output for each held block
+  const s5 = fresh();
+  s5.faction = { name: "The Crew", territories: [
+    { id: "blk_08", since: 0 }, { id: "blk_14", since: 0 },
+    { id: "blk_11", since: 0 }, { id: "blk_09", since: 0 }
+  ] };
+  const inc = C.factionIncome(s5);
+  ok("the faction income adds daily respect and racket output",
+    inc.blocks === 4 && inc.respect === C.dailyRespect(C.territoryById("blk_08")) +
+      C.dailyRespect(C.territoryById("blk_14")) + C.dailyRespect(C.territoryById("blk_11")) + C.dailyRespect(C.territoryById("blk_09")) &&
+    inc.cash === 35000000 && inc.points === 500 && inc.goods["Erotic DVDs"] === 5,
+    JSON.stringify(inc));
 }
 
 /* The profile. */

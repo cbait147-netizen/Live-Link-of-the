@@ -391,7 +391,7 @@ const ok = (label, cond, extra) => out.push((cond ? "PASS " : "FAIL ") + label +
       !!card && !!card.querySelector(".rf-frame-head .rf-frame-title") &&
       !!card.querySelector(".rf-frame-head .rf-frame-links .rf-frame-link") &&
       !!card.querySelector(".rf-frame-guide .rf-frame-i") &&
-      !!card.querySelector(".rf-frame-body .rf-frame-table"),
+      (id === "citymap" ? !!card.querySelector(".rf-city-tabs") : !!card.querySelector(".rf-frame-body .rf-frame-table")),
       card ? String(card.textContent).replace(/\s+/g, " ").slice(0, 60) : "no frame");
     ok("city page paints without error: " + id, !!slot && slot.textContent.length > 120 && errors.length === before,
       errors.slice(before)[0] || String(slot && slot.textContent.length));
@@ -404,15 +404,101 @@ const ok = (label, cond, extra) => out.push((cond ? "PASS " : "FAIL ") + label +
     return slot ? slot.textContent.replace(/\s+/g, " ") : "";
   };
 
-  // the map prints its own blocks and their respect
+  // the city page opens on the Quick Links tab: seven Torn groups plus ours
   let t = await cityText("citymap");
+  ok("the city page defaults to the Quick Links tab",
+    !!doc.querySelector('#rift-shell-slot [data-city-tab="quicklinks"][aria-selected="true"]') &&
+    doc.querySelectorAll("#rift-shell-slot [data-qgroup]").length === 8,
+    String(doc.querySelectorAll("#rift-shell-slot [data-qgroup]").length));
+  ok("the unbuilt Torn places are disabled in Quick Links",
+    doc.querySelectorAll("#rift-shell-slot .rf-qitem.is-off[disabled]").length === 3,
+    String(doc.querySelectorAll("#rift-shell-slot .rf-qitem.is-off[disabled]").length));
+  ok("the Quick Links list carries all forty-three Torn places and sixteen own pins",
+    doc.querySelectorAll("#rift-shell-slot [data-open-torn]").length === 40 &&
+    doc.querySelectorAll("#rift-shell-slot [data-open-pin]").length === 16,
+    doc.querySelectorAll("#rift-shell-slot [data-open-torn]").length + " + " +
+    doc.querySelectorAll("#rift-shell-slot [data-open-pin]").length);
+  const sortSel = doc.querySelector("#rift-shell-slot [data-city-sort]");
+  sortSel.value = "name";
+  sortSel.dispatchEvent(new w.Event("change", { bubbles: true }));
+  await wait(20);
+  ok("the sort control re-sorts the Quick Links",
+    doc.querySelectorAll("#rift-shell-slot [data-qgroup]").length === 1);
+  const sortSel2 = doc.querySelector("#rift-shell-slot [data-city-sort]");
+  sortSel2.value = "area";
+  sortSel2.dispatchEvent(new w.Event("change", { bubbles: true }));
+  await wait(20);
+  doc.querySelector('#rift-shell-slot [data-city-tab="map"]').dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
+  await wait(20);
+  t = doc.getElementById("rift-shell-slot").textContent.replace(/\s+/g, " ");
+  ok("the Map tab opens from its tab button",
+    !!doc.querySelector('#rift-shell-slot [data-city-tab="map"][aria-selected="true"]') &&
+    !!doc.querySelector("#rift-shell-slot .rf-map-viewport"));
+  ok("the Key of Symbols prints the six classes",
+    doc.querySelectorAll("#rift-shell-slot .rf-key-item").length === 6,
+    String(doc.querySelectorAll("#rift-shell-slot .rf-key-item").length));
+  const beforeZoom = doc.querySelector("#rift-shell-slot .rf-zoom-level").textContent;
+  doc.querySelector('#rift-shell-slot [data-city-zoom="in"]').dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
+  await wait(20);
+  const afterZoom = doc.querySelector("#rift-shell-slot .rf-zoom-level").textContent;
+  ok("the map zooms in and out", beforeZoom === "100%" && afterZoom === "125%", beforeZoom + " -> " + afterZoom);
+  doc.querySelector('#rift-shell-slot [data-city-zoom="out"]').dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
+  await wait(20);
+  ok("zoom never drops below its floor", doc.querySelector("#rift-shell-slot .rf-zoom-level").textContent === "100%");
+  // issue #62 phase 2: the territory layer is off by default, then opens a block panel
+  ok("the territory layer is off by default", doc.querySelectorAll("#rift-shell-slot .rf-block").length === 0);
+  const terrBox = doc.querySelector("#rift-shell-slot [data-city-territories]");
+  terrBox.checked = true;
+  terrBox.dispatchEvent(new w.Event("change", { bubbles: true }));
+  await wait(20);
+  ok("turning the territory layer on draws sixteen blocks",
+    doc.querySelectorAll("#rift-shell-slot .rf-block").length === 16,
+    String(doc.querySelectorAll("#rift-shell-slot .rf-block").length));
+  doc.querySelector('#rift-shell-slot [data-city-block="blk_14"]').dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
+  await wait(20);
+  const panel = doc.querySelector("#rift-shell-slot .rf-block-panel");
+  const ptext = panel ? panel.textContent.replace(/\s+/g, " ") : "";
+  ok("clicking a block opens the panel with the six fields",
+    !!panel && ["Name", "Sector", "Size", "Density", "Slots", "Daily respect"].every((k) => ptext.indexOf(k) > -1),
+    ptext.slice(0, 180));
+  ok("the block panel prints the new daily respect",
+    ptext.indexOf("150") > -1 && ptext.indexOf("Block 14") > -1 && ptext.indexOf("Buildings") > -1,
+    ptext.slice(0, 180));
+  // issue #62 phase 4: the panel carries war info when the block is attacked,
+  // and the map prints the faction's daily income (respect + racket)
+  const wst = st();
+  const savedFaction = wst.faction;
+  wst.faction = { name: "The Crew", members: new Array(10).fill(0).map((_, i) => ({ id: "m" + i })),
+    territories: [{ id: "blk_14", since: 0 }, { id: "blk_08", since: 0 }] };
+  wst.city = wst.city || {};
+  wst.city.war = wst.city.war || { active: {}, lostAt: 0, lostWarAt: {}, history: {} };
+  wst.city.war.active.blk_14 = { block: "blk_14", attacker: "Rivals", startedAt: w.RC.env.now() - 1000 * 3600,
+    slots: 30, goal: RC.city.warGoal(RC.city.territoryById("blk_14")), wall: ["a", "b"], participants: 2, defenderPoints: 0 };
+  shell.refresh();
+  await wait(20);
+  const warText = doc.getElementById("rift-shell-slot").textContent.replace(/\s+/g, " ");
+  ok("the block panel shows the attackers, the wall and the score when attacked",
+    warText.indexOf("Under attack by Rivals") > -1 && warText.indexOf("2 on the wall") > -1 &&
+    warText.indexOf("/ 1,500,000") > -1, warText.slice(warText.indexOf("Under attack"), warText.indexOf("Under attack") + 120));
+  ok("the map prints the faction's daily income from respect and rackets",
+    warText.indexOf("Daily faction income") > -1 && warText.indexOf("$35,000,000 racket cash") > -1,
+    warText.slice(warText.indexOf("Daily faction income"), warText.indexOf("Daily faction income") + 120));
+  delete wst.city.war.active.blk_14;
+  wst.faction = savedFaction;
+  // the map prints its own blocks and their respect
   ok("the map prints every block", RC.city.TERRITORIES.every((b) => t.indexOf(b.name) > -1), String(RC.city.TERRITORIES.length));
   ok("the map prints the respect of a block from the module",
     t.indexOf(String(RC.city.dailyRespect(RC.city.TERRITORIES[0]))) > -1, String(RC.city.dailyRespect(RC.city.TERRITORIES[0])));
+  doc.querySelector('#rift-shell-slot [data-city-view="racket"]').dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
+  await wait(20);
+  const racketText = doc.getElementById("rift-shell-slot").textContent;
+  ok("the racket view prints Torn's racket names",
+    RC.city.TERRITORIES.every((b) => racketText.indexOf(b.racket) > -1) && racketText.indexOf("Illegal Casino") > -1,
+    "Illegal Casino");
+  doc.querySelector('#rift-shell-slot [data-city-view="territory"]').dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
+  await wait(20);
   const pins = doc.querySelectorAll("#rift-shell-slot [data-place]");
   ok("every place is a pin on the map", pins.length === RC.city.PLACES.length, pins.length + " pins");
-  shell.show("citymap");
-  await wait(20);
   doc.querySelector('#rift-shell-slot [data-place="museum"]').dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
   await wait(30);
   ok("a pin opens the place it names", shell.current() === "museum", String(shell.current()));
