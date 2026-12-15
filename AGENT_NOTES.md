@@ -1,6 +1,12 @@
 # Agent notes
 
 ## 2026-12-15
+Issue #66, the two leftover labels from #65.
+- City quick links note now says "thirty-four Torn places" in `rift/ui/shell.js` and the `rift/systems/city.js` header (34 places: 2+4+2+2+8+3+13).
+- Awards honor section 15 renamed from "Competitions, Token Shop and Points Building" to "Competitions, Shop and Points Building" in `rift/systems/merits.js`, and the section split sentence in `rift/ui/shell.js` now reads "15 Competitions/Shop/Points Building". The internal comment in `rift/systems/places.js` no longer says "Token Shop" either. Row count stays 15 and `HONORS_TOTAL` stays 346.
+- Tests: city 183, shell 373; build clean.
+
+## 2026-12-15
 Issue #64, core timers and the hospital gate.
 - Life now heals 5% of maximum life every 5 minutes outside hospital: `clock.js` has `LIFE_STEP_MS = 5 * 60s`, `LIFE_HEAL_PCT = 0.05` and `p.life = min(cap, life + cap * 0.05 * dt/300000)`; the hospital pause stays. Energy and nerve are untouched.
 - Hospital gate added in `actions.js` with Torn's sentence `This area is unavailable while you're in hospital.` on exactly these areas: Bank (5 shim-owned actions too, gated inside the shim fetch path), Points Market (post/fill/cancel), Properties (buy/sell/moveIn/rent*), Job (interview/takeJob/quit/promote/special), Museum (exchange), Racing (all race* and licence), Travel Agency (fly/travelReturn/buyBusinessTicket/setPilot). Casino has no actions left after #65. Items, Item Market, Education, Newspaper (no verbs) and the Hospital list stay open.

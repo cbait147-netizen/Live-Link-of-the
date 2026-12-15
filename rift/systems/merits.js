@@ -81,7 +81,7 @@
     { name: "Commitment", rows: 6 }, { name: "Items", rows: 16 }, { name: "Miscellaneous", rows: 28 },
     { name: "Newspaper", rows: 2 }, { name: "Properties", rows: 3 }, { name: "Missions", rows: 3 },
     { name: "Racing", rows: 6 }, { name: "Recruit Citizens", rows: 4 },
-    { name: "Competitions, Token Shop and Points Building", rows: 15 }
+    { name: "Competitions, Shop and Points Building", rows: 15 }
   ];
   var HONORS_TOTAL = 346;
   /* Not published on the award page: the medals and their conditions. */

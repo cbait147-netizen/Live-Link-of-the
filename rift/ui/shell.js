@@ -1104,7 +1104,7 @@
       '<div class="rf-city-panel" role="tabpanel" data-city-panel="' + esc(cityTab) + '">' +
       (cityTab === "map" ? mapHtml(s) : quickLinksHtml(s)) + "</div>";
     return frame({ id: "citymap", title: "City", sub: "Every Torn city place, and every block on the map.",
-      guide: "Quick Links lists the thirty-six Torn places in their seven groups plus our own places; Map zooms, opens every pin and shows the blocks.",
+      guide: "Quick Links lists the thirty-four Torn places in their seven groups plus our own places; Map zooms, opens every pin and shows the blocks.",
       links: [{ route: "profile", label: "Profile" }, { route: "events", label: "Event log" }] }, body);
   }
 
@@ -2183,7 +2183,7 @@
       '<h3 class="rf-shell-h">Honors</h3>' +
       table(["Honor section", "Rows"], honors) +
       '<p class="small muted">The award page lists 20 sections and 346 rows in this city, each with the badge image, the name and its condition. ' +
-        "This city holds the section counts so far, not the row-by-row table. The section split is 8 Defaults, 87 Attacking, 14 Camo, 51 Crimes, 3 Dirty Bombs, 11 Drugs, 20 Education, 29 Gyms & Stats, 19 Money & Trading, 16 Jail & Hospital, 5 Level, 6 Commitment, 16 Items, 28 Miscellaneous, 2 Newspaper, 3 Properties, 3 Missions, 6 Racing, 4 Recruit Citizens, 15 Competitions/Token Shop/Points Building.</p>" +
+        "This city holds the section counts so far, not the row-by-row table. The section split is 8 Defaults, 87 Attacking, 14 Camo, 51 Crimes, 3 Dirty Bombs, 11 Drugs, 20 Education, 29 Gyms & Stats, 19 Money & Trading, 16 Jail & Hospital, 5 Level, 6 Commitment, 16 Items, 28 Miscellaneous, 2 Newspaper, 3 Properties, 3 Missions, 6 Racing, 4 Recruit Citizens, 15 Competitions/Shop/Points Building.</p>" +
       '<p class="small muted">Not published: the medals and their conditions, and button names. ' + esc((M.NOT_PUBLISHED || []).join("; ")) + ".</p>" +
       "<div class='rf-actions'>" + wrap("merits")(s) + "</div>";
     return card("Awards & Merits", "Two tabs: Honors, and the merits you spend.", body, "rift-shell-card-merits");

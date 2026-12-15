@@ -1,6 +1,6 @@
 /* M28 - systems/city.js
  *
- * The city page: the two tabs (Quick Links and Map), the thirty-six Torn
+ * The city page: the two tabs (Quick Links and Map), the thirty-four Torn
  * places, our own places, the five territory views, and the respect a block
  * pays a day.
  *

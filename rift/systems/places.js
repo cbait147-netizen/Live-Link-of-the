@@ -459,7 +459,7 @@
     if (!p) throw new util.Fail("There is no such place.");
     var now = RC.env.now();
     /* Issue: when a Dirty Bomb goes off, the Airport and all of the East Side
-       close except Estate Agents and the Token Shop. The event is not built
+       close except Estate Agents and the Points shop. The event is not built
        in this city yet; the rule reads s.dirtyBombUntil when a future event
        sets it, so the gate is here. */
     if (isEast(p) && s.dirtyBombUntil && now < s.dirtyBombUntil && p.id !== "estateagents") {
