@@ -105,7 +105,7 @@ const mult = (id) => {
       ["Weapon Shop", "Armor Shop"].concat(catalog).every((n) => cardTexts().some((t) => t.indexOf(n) === 0)),
     cardTexts().length + " boxes of " + (catalog.length + 2) + ": " + cardTexts().join(" | ").slice(0, 200));
   ok("the old city shop shelves are gone from the tab",
-    !/Bits 'n' Bobs|Buy 1|Buy 5/.test(w.document.body.textContent));
+    !/Bits 'n' Bobs|Buy 1|Buy 5/.test((w.document.querySelector(".content") || w.document.body).textContent));
   const openCounter = (name) => {
     const card = Array.from(w.document.querySelectorAll(".shop-card")).find((c) => c.textContent.indexOf(name) === 0);
     if (card) card.dispatchEvent(new w.MouseEvent("click", { bubbles: true }));

@@ -101,7 +101,31 @@
     { id: "messages", label: "Messages", icon: "more", group: "city" },
     { id: "forum", label: "Forum", icon: "newspaper", group: "community" },
     { id: "friends", label: "Friends & Enemies", icon: "coat", group: "community" },
-    { id: "invites", label: "Invite Players", icon: "tower", group: "community" }
+    { id: "invites", label: "Invite Players", icon: "tower", group: "community" },
+    { id: "pharmacy", label: "Pharmacy", icon: "hospital", group: "places" },
+    { id: "bigal", label: "Big Al's Gun Shop", icon: "armory", group: "places" },
+    { id: "dump", label: "Dump", icon: "more", group: "places" },
+    { id: "recycling", label: "Recycling Center", icon: "market", group: "places" },
+    { id: "pawnshop", label: "Pawn Shop", icon: "bank", group: "places" },
+    { id: "loanshark", label: "Loan Shark", icon: "bank", group: "places" },
+    { id: "docks", label: "Docks", icon: "travel", group: "places" },
+    { id: "bitsnbobs", label: "Bits 'n' Bobs", icon: "market", group: "places" },
+    { id: "superstore", label: "Super Store", icon: "items", group: "places" },
+    { id: "printstore", label: "Print Store", icon: "newspaper", group: "places" },
+    { id: "cyberforce", label: "Cyber Force", icon: "robot", group: "places" },
+    { id: "jewelry", label: "Jewelry Store", icon: "awards", group: "places" },
+    { id: "nikeh", label: "Nikeh Performance", icon: "gym", group: "places" },
+    { id: "sweetshop", label: "Sally's Sweet Shop", icon: "items", group: "places" },
+    { id: "tcclothing", label: "TC Clothing", icon: "coat", group: "places" },
+    { id: "postoffice", label: "Post Office", icon: "more", group: "places" },
+    { id: "estateagents", label: "Estate Agents", icon: "property", group: "places" },
+    { id: "cityhall", label: "City Hall", icon: "city", group: "places" },
+    { id: "staff", label: "Staff", icon: "coat", group: "places" },
+    { id: "committee", label: "Player Committee", icon: "faction", group: "places" },
+    { id: "chronicle", label: "Chronicle Archives", icon: "newspaper", group: "places" },
+    { id: "community", label: "Community Center", icon: "city", group: "places" },
+    { id: "visitor", label: "Visitor Center", icon: "travel", group: "places" },
+    { id: "donator", label: "Donator House", icon: "points", group: "places" }
   ];
 
   /* The rail draws two groups: the seven module pages it always had, and the
@@ -110,7 +134,8 @@
   var GROUPS = [
     { id: "modules", label: "Modules" },
     { id: "city", label: "City" },
-    { id: "community", label: "Community" }
+    { id: "community", label: "Community" },
+    { id: "places", label: "Places" }
   ];
 
   /* Issue #56: on a phone the city has one sidebar, and it holds every page
@@ -165,6 +190,32 @@
       { label: "Racing", screen: "racing", icon: "car" },
       { label: "Company", screen: "company", icon: "tower" },
       { label: "Travel Shops", screen: "travel", icon: "travel" }
+    ] },
+    { id: "places", label: "Places", items: [
+      { label: "Pharmacy", screen: "pharmacy", icon: "hospital" },
+      { label: "Big Al's Gun Shop", screen: "bigal", icon: "armory" },
+      { label: "Dump", screen: "dump", icon: "more" },
+      { label: "Recycling Center", screen: "recycling", icon: "market" },
+      { label: "Pawn Shop", screen: "pawnshop", icon: "bank" },
+      { label: "Loan Shark", screen: "loanshark", icon: "bank" },
+      { label: "Docks", screen: "docks", icon: "travel" },
+      { label: "Bits 'n' Bobs", screen: "bitsnbobs", icon: "market" },
+      { label: "Super Store", screen: "superstore", icon: "items" },
+      { label: "Print Store", screen: "printstore", icon: "newspaper" },
+      { label: "Cyber Force", screen: "cyberforce", icon: "robot" },
+      { label: "Jewelry Store", screen: "jewelry", icon: "awards" },
+      { label: "Nikeh Performance", screen: "nikeh", icon: "gym" },
+      { label: "Sally's Sweet Shop", screen: "sweetshop", icon: "items" },
+      { label: "TC Clothing", screen: "tcclothing", icon: "coat" },
+      { label: "Post Office", screen: "postoffice", icon: "more" },
+      { label: "Estate Agents", screen: "estateagents", icon: "property" },
+      { label: "City Hall", screen: "cityhall", icon: "city" },
+      { label: "Staff", screen: "staff", icon: "coat" },
+      { label: "Player Committee", screen: "committee", icon: "faction" },
+      { label: "Chronicle Archives", screen: "chronicle", icon: "newspaper" },
+      { label: "Community Center", screen: "community", icon: "city" },
+      { label: "Visitor Center", screen: "visitor", icon: "travel" },
+      { label: "Donator House", screen: "donator", icon: "points" }
     ] }
   ];
 
@@ -337,7 +388,8 @@
     ],
     items: [
       { a: "use", label: "Use / equip", fields: [{ k: "item", opts: bagItems }] },
-      { a: "buy", label: "Purchase", fields: [{ k: "shop", ph: "Shop id" }, { k: "item", ph: "Item id" }, { k: "qty", ph: "1", n: 1 }] }
+      { a: "buy", label: "Purchase", fields: [{ k: "shop", ph: "Shop id" }, { k: "item", ph: "Item id" }, { k: "qty", ph: "1", n: 1 }] },
+      { a: "dumpTrash", label: "Trash item", fields: [{ k: "item", opts: bagItems }, { k: "qty", ph: "1", n: 1 }] }
     ],
     missions: [
       { a: "accept", label: "Accept", fields: [{ k: "agent", opts: missionAgents }, { k: "contract", opts: missionContracts }] },
@@ -403,6 +455,29 @@
       { a: "spinWheel", label: "Spin the wheel", fields: [{ k: "wheel", ph: "Wheel" }] }
     ],
     citymap: [],
+    pharmacy: [{ a: "placeBuy", label: "Buy" }, { a: "placeSell", label: "Sell" }],
+    bigal: [{ a: "placeBuy", label: "Buy" }],
+    dump: [{ a: "dumpSearch", label: "Search the dump" }, { a: "dumpTrash", label: "Trash an item" }],
+    recycling: [{ a: "placeSell", label: "Sell" }],
+    pawnshop: [{ a: "placeSell", label: "Sell" }],
+    loanshark: [{ a: "loanBorrow", label: "Borrow" }, { a: "loanRepay", label: "Repay" }],
+    docks: [{ a: "dockBuy", label: "Buy" }, { a: "dockSell", label: "Sell" }],
+    bitsnbobs: [{ a: "placeBuy", label: "Buy" }],
+    superstore: [{ a: "placeBuy", label: "Buy" }, { a: "placeSell", label: "Sell" }],
+    printstore: [{ a: "placeBuy", label: "Buy" }, { a: "placeSell", label: "Sell" }],
+    cyberforce: [{ a: "placeSell", label: "Sell" }],
+    jewelry: [{ a: "placeBuy", label: "Buy" }, { a: "placeSell", label: "Sell" }],
+    nikeh: [{ a: "placeBuy", label: "Buy" }, { a: "placeSell", label: "Sell" }],
+    sweetshop: [{ a: "placeBuy", label: "Buy" }, { a: "placeSell", label: "Sell" }],
+    tcclothing: [{ a: "placeBuy", label: "Buy" }, { a: "placeSell", label: "Sell" }],
+    postoffice: [{ a: "placeBuy", label: "Buy" }],
+    cityhall: [{ a: "placeNote", label: "Refresh figures" }],
+    staff: [{ a: "placeNote", label: "Ask a Helper" }],
+    committee: [{ a: "placeNote", label: "Apply to the committee" }],
+    chronicle: [{ a: "placeNote", label: "Read a chronicle" }],
+    community: [{ a: "placeNote", label: "Check the notice board" }],
+    visitor: [{ a: "placeNote", label: "Read the visitor guide" }],
+    donator: [{ a: "placeNote", label: "Read the Donator benefits" }],
     profile: [
       { a: "profileMessage", label: "Send message", fields: [{ k: "to", ph: "Player" }, { k: "text", ph: "Message" }] },
       { a: "profileBounty", label: "Post bounty", fields: [{ k: "to", ph: "Player" }, { k: "amount", ph: "1000", n: 1 }] }
@@ -1373,6 +1448,171 @@
       links: [{ route: "friends", label: "Friends" }, { route: "forum", label: "Forum" }] }, body);
   }
 
+  /* Issue #60: the twenty-four Torn city places. One screen reads one place
+     row from RC.places: its published rules, its not-published notes, and its
+     own shelf or service, with every button posting a registered verb. */
+  var PLACE_IDS = ["pharmacy", "bigal", "dump", "recycling", "pawnshop", "loanshark", "docks",
+    "bitsnbobs", "superstore", "printstore", "cyberforce", "jewelry", "nikeh", "sweetshop",
+    "tcclothing", "postoffice", "estateagents", "cityhall", "staff", "committee",
+    "chronicle", "community", "visitor", "donator"];
+
+  function pFormBtn(verb, label, args, fields) {
+    return '<span data-form>' + (fields || "") +
+      '<button type="button" class="btn btn-sm" data-action="' + esc(verb) + '"' +
+      (args ? ' data-args="' + esc(JSON.stringify(args)) + '"' : "") + ">" + esc(label) + "</button></span>";
+  }
+
+  function placeScreen(s, id) {
+    var P = tryCall(function () { return RC.places; }, null);
+    var p = P && P.placeById(id);
+    if (!p) return card(id, "The places module is not loaded.", "", "rift-shell-card-" + id);
+    var body = "";
+    body += (p.rules || []).map(function (r) {
+      return '<p class="small rf-place-rule">' + esc(r) + "</p>";
+    }).join("");
+    if (p.note) body += '<p class="small muted">' + esc(p.note) + "</p>";
+    if (p.eventNote) body += '<p class="small muted">' + esc(p.eventNote) + "</p>";
+    if (p.notPublished && p.notPublished.length) {
+      body += '<p class="small muted">Not published: ' + esc(p.notPublished.join(" · ")) + "</p>";
+    }
+    var links = [{ route: "citymap", label: "City map" }];
+
+    if (p.kind === "shop" || p.kind === "nikeh") {
+      if (p.id === "nikeh") {
+        var done = ((s.player && s.player.courses) || []).indexOf(P.CONFIG.NIKEH_COURSE) >= 0;
+        body += '<p class="small"><strong>Sports Administration:</strong> ' +
+          (done ? "completed — the counter is open." : "not completed — the counter is locked.") + "</p>";
+      }
+      if (p.id === "pawnshop") {
+        body += '<p class="small muted">Donator Pack price: ' +
+          (P.CONFIG.PAWN_PACK_PRICE ? money(P.CONFIG.PAWN_PACK_PRICE) : "not published (CONFIG.PAWN_PACK_PRICE)") + "</p>";
+      }
+      if (p.buy.length) {
+        body += '<h3 class="rf-shell-h">For sale</h3>' + table(["Item", "Price", ""], p.buy.map(function (r) {
+          return [esc(r.name), money(r.price), pFormBtn("placeBuy", "Buy", { place: p.id, item: r.id })];
+        }));
+      } else {
+        body += '<p class="small muted">Nothing is sold here right now.</p>';
+      }
+      if (p.sell.length) {
+        body += '<h3 class="rf-shell-h">' + (p.id === "cyberforce" ? "Buys" : "Buy-back") + '</h3>' +
+          table(["Item", "Buy-back price", "Status", ""], p.sell.map(function (r) {
+            var status = r.status || (r.id && RC.items.invCount(s, r.id) ? "In your bag: " + num(RC.items.invCount(s, r.id)) : "");
+            return [esc(r.name), r.price > 0 ? money(r.price) : "Not published", esc(status),
+              pFormBtn("placeSell", "Sell", { place: p.id, item: r.id })];
+          }));
+      } else if (p.id !== "bigal" && p.id !== "bitsnbobs" && p.id !== "postoffice") {
+        body += '<p class="small muted">This place does not buy anything.</p>';
+      }
+    } else if (p.kind === "dump") {
+      var pool = tryCall(function () { return P.dumpPool(s); }, []) || [];
+      body += '<p class="small">Energy: <strong>' + num(s.player.energy || 0) + "</strong> · Pool types: <strong>" +
+        num(pool.length) + "</strong> · Level needed: " + P.CONFIG.DUMP_LEVEL + "</p>" +
+        '<h3 class="rf-shell-h">Search</h3>' +
+        pFormBtn("dumpSearch", "Search the dump (5 energy)", null) +
+        '<h3 class="rf-shell-h">Trash an item</h3>' +
+        '<p class="small muted">Trashed items leave your bag and join the Dump pool for anyone to find.</p>' +
+        '<span data-form><select data-k="item">' +
+        (bagRows(s).length ? bagRows(s).map(function (r) {
+          return '<option value="' + esc(r.id) + '">' + esc(r.item.name) + " × " + num(r.qty) + "</option>";
+        }).join("") : '<option value="">Nothing in your bag</option>') +
+        '</select><input data-k="qty" data-n="1" type="number" min="1" value="1">' +
+        '<button type="button" class="btn btn-sm" data-action="dumpTrash">Trash an item</button></span>';
+    } else if (p.kind === "loan") {
+      var l = tryCall(function () { return P.loanState(s); }, { principal: 0, fees: 0, weeks: 0, unpaidWeeks: 0, attacks: 0 });
+      var limit = tryCall(function () { return P.creditLimit(s); }, 0);
+      var ce = (s.places && s.places.crimeEarnings) || 0;
+      body += '<h3 class="rf-shell-h">Your loan with Duke</h3>' + table(["Figure", "Value"], [
+        ["Loan owed", money(l.principal)],
+        ["Fees owed", money(l.fees)],
+        ["Credit limit (20% of crime earnings)", money(limit)],
+        ["Crime earnings counted", money(ce)],
+        ["Weekly interest", (P.CONFIG.LOAN_WEEK_RATE * 100).toFixed(1) + "%"],
+        ["Weeks running", num(l.weeks)],
+        ["Weeks of fees unpaid", num(l.unpaidWeeks) + " / " + P.CONFIG.LOAN_ATTACK_WEEKS],
+        ["Duke's attacks", num(l.attacks)],
+        ["Cash in wallet", money(s.player.cash)]
+      ]) +
+        '<h3 class="rf-shell-h">Borrow</h3>' +
+        '<span data-form><input data-k="amount" data-n="1" type="number" min="1" placeholder="Amount">' +
+        '<button type="button" class="btn btn-sm" data-action="loanBorrow">Borrow from Duke</button></span>' +
+        '<h3 class="rf-shell-h">Repay</h3>' +
+        '<span data-form><input data-k="amount" data-n="1" type="number" min="1" placeholder="Amount (empty = all)">' +
+        '<button type="button" class="btn btn-sm" data-action="loanRepay">Repay Duke</button></span>';
+    } else if (p.kind === "docks") {
+      var r = tryCall(function () { return RC.racing.stateOf(s); }, { cars: [], enlisted: null });
+      var owned = r.cars || [];
+      body += '<h3 class="rf-shell-h">Cars sold at the Docks</h3>' +
+        table(["Car", "Buy price", "Sell price", ""], p.carBuy.map(function (c) {
+          var sel = null, k;
+          for (k = 0; k < p.carSell.length; k++) if (p.carSell[k].id === c.id) sel = p.carSell[k];
+          return [esc(c.name), money(c.price), sel ? money(sel.price) : "—",
+            pFormBtn("dockBuy", "Buy", { car: c.id })];
+        })) +
+        '<h3 class="rf-shell-h">Your cars</h3>' +
+        '<p class="small muted">Cars owned: ' + num(owned.length) + (r.enlisted ? " · Enlisted: " + esc((function () {
+          for (var j = 0; j < owned.length; j++) if (owned[j].key === r.enlisted) return owned[j].name;
+          return "—";
+        })()) : "") + "</p>" +
+        table(["Car", "Docks pays", ""], owned.map(function (car) {
+          var row = null, j;
+          for (j = 0; j < p.carSell.length; j++) if (p.carSell[j].id === car.carId) row = p.carSell[j];
+          return [esc(car.name), row ? money(row.price) : "—", pFormBtn("dockSell", "Sell", { key: car.key })];
+        })) +
+        (owned.length ? "" : '<p class="small muted">You own no cars.</p>' +
+          '<span data-form><button type="button" class="btn btn-sm" data-action="dockSell" data-args="' +
+          esc(JSON.stringify({ key: "" })) + '">Sell a car</button></span>') +
+        '<h3 class="rf-shell-h">Cars purchased by the Docks</h3>' +
+        table(["Car", "Sell price to the Docks"], p.carSell.map(function (c) {
+          return [esc(c.name), money(c.price)];
+        }));
+    } else if (p.kind === "estate") {
+      var props = tryCall(function () { return RC.property.PROPERTIES; }, []) || [];
+      body += '<h3 class="rf-shell-h">Property register</h3>' +
+        '<p class="small muted">Bought at the estate agency for the cost, sold back for the value; unpaid upkeep is taken off the sale.</p>' +
+        table(["Property", "Cost", "Happy", "Upkeep a day", "Sale value"], props.slice(0, 14).map(function (x) {
+          return [esc(x.name), money(x.cost), num(x.happy), money(x.upkeep), money(x.value)];
+        })) +
+        '<h3 class="rf-shell-h">Estate actions</h3><div class="rf-actions">' + wrap("property")(s) + "</div>";
+      links.push({ route: "properties", label: "Open Properties" });
+    } else if (p.kind === "cityhall") {
+      var stats = tryCall(function () { return P.snapshotStats(s); }, []) || [];
+      body += '<h3 class="rf-shell-h">City Statistics</h3>' +
+        '<p class="small muted">Snapshot every ' + P.CONFIG.CITY_HALL_SNAPSHOT_HOURS +
+        " hours at 00:00 TCT. Stats ranges: 1 month / 3 months / 6 months / 1 year / 3 years / All.</p>" +
+        table(["Section", "Figure", "Value"], stats.map(function (x) {
+          return [esc(x.group), esc(x.label), num(x.value)];
+        })) +
+        '<div class="rf-actions">' + pFormBtn("placeNote", "Refresh figures", { place: "cityhall" }) + "</div>";
+    } else if (p.kind === "chronicle") {
+      var news = (s.news || []).slice(-10).reverse();
+      body += '<h3 class="rf-shell-h">Chronicles</h3>' +
+        (news.length ? rowsOf(news.map(function (n) {
+          return row("<div class='row-title'>" + esc(n.title || n.headline || "Chronicle") + "</div>" +
+            (n.text || n.body ? "<div class='row-meta'>" + esc(n.text || n.body) + "</div>" : ""));
+        })) : '<p class="small muted">No chronicles are written yet.</p>') +
+        '<p class="small muted">Reading a chronicle earns the Historian award.</p>' +
+        '<div class="rf-actions">' + pFormBtn("placeNote", "Read a chronicle", { place: "chronicle" }) + "</div>";
+    } else {
+      if (p.groups && p.groups.length) {
+        body += '<h3 class="rf-shell-h">Sections</h3>' + table(["Section", "Members"], p.groups.map(function (g) {
+          return [esc(g[0]), esc(g[1])];
+        }));
+      }
+      var label = p.id === "donator" ? "Try to buy a Donator Pack" :
+        p.id === "staff" ? "Ask a Helper" :
+        p.id === "committee" ? "Apply to the committee" :
+        p.id === "community" ? "Check the notice board" :
+        p.id === "visitor" ? "Read the visitor guide" : "Mark as read";
+      body += '<div class="rf-actions">' + pFormBtn("placeNote", label, { place: p.id }) + "</div>";
+    }
+    if (p.wiki) {
+      links.push({ route: "citymap", label: "City map" });
+    }
+    return frame({ id: p.id, title: p.name, sub: p.zone + " · Torn city place", guide: p.summary,
+      links: links }, body);
+  }
+
   var RENDER = {
     forum: forumScreen,
     friends: friendsScreen,
@@ -1397,6 +1637,9 @@
     travel: travelScreen,
     events: eventsScreen
   };
+  PLACE_IDS.forEach(function (id) {
+    RENDER[id] = function (s) { return placeScreen(s, id); };
+  });
 
   var TITLES = {
     forum: ["Forum", "Sections, threads, replies and karma."],

@@ -242,6 +242,10 @@
       if (pl.demoralised > 0) pl.demoralised = Math.max(0, pl.demoralised - DEMORALISE_DECAY);
       var cash = Math.round(REWARD_BASE * (1 + (pl.level || 1) * 0.15) * gain);
       pl.cash += cash;
+      /* Issue #60: the Loan Shark cap is 20% of crime earnings, so every
+         landed crime adds its cash to the one running total on the save. */
+      s.places = s.places || {};
+      s.places.crimeEarnings = (s.places.crimeEarnings || 0) + cash;
       var ce = Math.round(6 * gain);
       var cs = Math.round(3 * gain);
       pl.crimeXp = (pl.crimeXp || 0) + ce;

@@ -613,7 +613,7 @@
     }
   })();
 
-  function itemById(id) { return BY_ID[id] || CITY[id] || null; }
+  function itemById(id) { return BY_ID[id] || CITY[id] || (RC.places && RC.places.itemById ? RC.places.itemById(id) : null) || null; }
   function cityItem(id) { return CITY[id] || null; }
 
   function itemsOfType(type) {
