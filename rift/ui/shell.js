@@ -162,7 +162,33 @@
       { label: "Forums", screen: "forum", icon: "newspaper" },
       { label: "My Faction", screen: "faction", icon: "faction" },
       { label: "Recruit Citizens", screen: "invites", icon: "tower" },
-      { label: "Competitions", screen: "contests", icon: "awards" }
+      { label: "Competitions", screen: "contests", icon: "awards" },
+      /* Issue #61: the twenty-four city places sit in the Areas group, in the
+         same order the issue gives them. */
+      { label: "Pharmacy", screen: "pharmacy", icon: "hospital" },
+      { label: "Big Al's Gun Shop", screen: "bigal", icon: "armory" },
+      { label: "Dump", screen: "dump", icon: "more" },
+      { label: "Recycling Center", screen: "recycling", icon: "market" },
+      { label: "Pawn Shop", screen: "pawnshop", icon: "bank" },
+      { label: "Loan Shark", screen: "loanshark", icon: "bank" },
+      { label: "Docks", screen: "docks", icon: "travel" },
+      { label: "Bits 'n' Bobs", screen: "bitsnbobs", icon: "market" },
+      { label: "Super Store", screen: "superstore", icon: "items" },
+      { label: "Print Store", screen: "printstore", icon: "newspaper" },
+      { label: "Cyber Force", screen: "cyberforce", icon: "robot" },
+      { label: "Jewelry Store", screen: "jewelry", icon: "awards" },
+      { label: "Nikeh Performance", screen: "nikeh", icon: "gym" },
+      { label: "Sally's Sweet Shop", screen: "sweetshop", icon: "items" },
+      { label: "TC Clothing", screen: "tcclothing", icon: "coat" },
+      { label: "Post Office", screen: "postoffice", icon: "more" },
+      { label: "Estate Agents", screen: "estateagents", icon: "property" },
+      { label: "City Hall", screen: "cityhall", icon: "city" },
+      { label: "Staff", screen: "staff", icon: "coat" },
+      { label: "Player Committee", screen: "committee", icon: "faction" },
+      { label: "Chronicle Archives", screen: "chronicle", icon: "newspaper" },
+      { label: "Community Center", screen: "community", icon: "city" },
+      { label: "Visitor Center", screen: "visitor", icon: "travel" },
+      { label: "Donator House", screen: "donator", icon: "points" }
     ] },
     { id: "lists", label: "Lists", items: [
       { label: "Friends & Enemies", screen: "friends", icon: "coat" }
@@ -190,32 +216,6 @@
       { label: "Racing", screen: "racing", icon: "car" },
       { label: "Company", screen: "company", icon: "tower" },
       { label: "Travel Shops", screen: "travel", icon: "travel" }
-    ] },
-    { id: "places", label: "Places", items: [
-      { label: "Pharmacy", screen: "pharmacy", icon: "hospital" },
-      { label: "Big Al's Gun Shop", screen: "bigal", icon: "armory" },
-      { label: "Dump", screen: "dump", icon: "more" },
-      { label: "Recycling Center", screen: "recycling", icon: "market" },
-      { label: "Pawn Shop", screen: "pawnshop", icon: "bank" },
-      { label: "Loan Shark", screen: "loanshark", icon: "bank" },
-      { label: "Docks", screen: "docks", icon: "travel" },
-      { label: "Bits 'n' Bobs", screen: "bitsnbobs", icon: "market" },
-      { label: "Super Store", screen: "superstore", icon: "items" },
-      { label: "Print Store", screen: "printstore", icon: "newspaper" },
-      { label: "Cyber Force", screen: "cyberforce", icon: "robot" },
-      { label: "Jewelry Store", screen: "jewelry", icon: "awards" },
-      { label: "Nikeh Performance", screen: "nikeh", icon: "gym" },
-      { label: "Sally's Sweet Shop", screen: "sweetshop", icon: "items" },
-      { label: "TC Clothing", screen: "tcclothing", icon: "coat" },
-      { label: "Post Office", screen: "postoffice", icon: "more" },
-      { label: "Estate Agents", screen: "estateagents", icon: "property" },
-      { label: "City Hall", screen: "cityhall", icon: "city" },
-      { label: "Staff", screen: "staff", icon: "coat" },
-      { label: "Player Committee", screen: "committee", icon: "faction" },
-      { label: "Chronicle Archives", screen: "chronicle", icon: "newspaper" },
-      { label: "Community Center", screen: "community", icon: "city" },
-      { label: "Visitor Center", screen: "visitor", icon: "travel" },
-      { label: "Donator House", screen: "donator", icon: "points" }
     ] }
   ];
 
@@ -968,9 +968,10 @@
   }
 
   function citymapScreen(s) {
+    /* Issue #61: every pin has its own grid cell, so no two touch boxes ever
+       share a spot. Names wrap whole and never cut with an ellipsis. */
     var pins = RC.city.PLACES.map(function (p) {
-      return '<button type="button" class="rf-pin" data-place="' + esc(p.id) + '" style="left:' +
-        Number(p.x) + "%;top:" + Number(p.y) + '%" title="' + esc(p.name) + " · " + esc(p.zone) + '">' +
+      return '<button type="button" class="rf-pin" data-place="' + esc(p.id) + '" title="' + esc(p.name) + " · " + esc(p.zone) + '">' +
         '<span class="rf-pin-dot"></span><span class="rf-pin-name">' + esc(p.name) + "</span></button>";
     }).join("");
     var views = RC.city.VIEWS.map(function (v) {
@@ -2460,6 +2461,7 @@
       tabBtn.textContent = "Modules";
       doc.body.appendChild(tabBtn);
     }
+    injectClientNav();
     paintRail();
   }
 
@@ -2541,6 +2543,45 @@
      and puts the page back when the drawer shuts. */
   var clientDrawer = null;
   function clientEl() { return doc ? doc.querySelector(".app > .sidebar") || doc.querySelector(".sidebar") : null; }
+
+  /* Issue #61: the client's own sidebar is the one sidebar on a desk. The
+     shell's screens and the twenty-four places are drawn into its nav, in one
+     Areas group, so the visible sidebar carries every page and no rail sits
+     off-screen. React redraws its nav; the dead-node watch below puts the
+     extra groups back whenever a redraw drops them. */
+  function injectClientNav() {
+    if (!doc) return;
+    var nav = doc.querySelector(".app > .sidebar .sb-nav") || doc.querySelector(".sidebar .sb-nav");
+    if (!nav || nav.querySelector(".nav-group[data-rift-extra]")) return;
+    var specs = [
+      { id: "extra-modules", label: "Modules", group: "modules" },
+      { id: "extra-city", label: "City Pages", group: "city" },
+      { id: "extra-community", label: "Community", group: "community" },
+      { id: "extra-areas", label: "Areas", group: "places" }
+    ];
+    specs.forEach(function (sp) {
+      var list = SCREENS.filter(function (sc) { return (sc.group || "modules") === sp.group; });
+      if (!list.length) return;
+      var group = doc.createElement("div");
+      group.className = "nav-group";
+      group.setAttribute("data-group", sp.id);
+      group.setAttribute("data-rift-extra", "1");
+      var title = doc.createElement("span");
+      title.className = "nav-title";
+      title.textContent = sp.label;
+      group.appendChild(title);
+      list.forEach(function (sc) {
+        var b = doc.createElement("button");
+        b.type = "button";
+        b.className = "nav-item";
+        b.setAttribute("data-rift-route", sc.id);
+        b.setAttribute("data-rift-extra", "1");
+        b.innerHTML = "<span>" + esc(sc.label) + "</span>";
+        group.appendChild(b);
+      });
+      nav.appendChild(group);
+    });
+  }
   function clientOpen() {
     var side = clientEl();
     return !!(side && side.classList && side.classList.contains("open"));
@@ -2587,7 +2628,8 @@
     if (!doc) return;
     ensureIcons();
     var lbl = active ? null : pageLabel();
-    var list = doc.querySelectorAll("#rift-shell-nav .nav-item");
+    injectClientNav();
+    var list = doc.querySelectorAll("#rift-shell-nav .nav-item, .sb-nav .nav-item[data-rift-route]");
     for (var i = 0; i < list.length; i++) {
       var route = list[i].getAttribute("data-rift-route");
       var page = list[i].getAttribute("data-rift-page");
@@ -3102,6 +3144,10 @@
       /* While the panel is open the page's own box moves aside, so the figures at
          its right edge stay readable and no card sits under the panel. */
       "@media(min-width:901px){body.rf-rail-open #rift-shell-page{padding-right:210px;}}",
+      /* Issue #61: on a desk the client's sidebar is the only sidebar, so the
+         off-screen Modules rail and its tab are gone. Their screens live in
+         that sidebar's groups. */
+      "@media(min-width:981px){#rift-shell-tab,#rift-shell-nav{display:none !important;}}",
       "@media(max-width:900px){body.rf-rail-open #rift-shell-page{padding-bottom:52vh;}}",
       "#rift-shell-nav .nav-title{font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;",
       "  color:#8d7a52;padding:4px 8px;}",
@@ -3255,14 +3301,20 @@
       ".row{flex-wrap:wrap;}",
       ".row-main{min-width:0;}",
       ".row-side{flex:0 0 auto;max-width:100%;}",
-      ".rf-citymap{position:relative;height:360px;margin-bottom:12px;border:1px solid rgba(26,23,20,.2);",
-      "  background:radial-gradient(circle at 50% 45%,#efe7d4,#e2d8c0);overflow:hidden;}",
-      ".rf-pin{position:absolute;transform:translate(-50%,-50%);background:none;border:0;padding:0;",
-      "  cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:2px;font:inherit;}",
-      ".rf-pin-dot{width:10px;height:10px;border-radius:50%;background:#a3201c;box-shadow:0 0 0 3px rgba(163,32,28,.18);}",
-      ".rf-pin-name{font-size:10px;letter-spacing:.04em;color:#1a1714;background:rgba(244,239,226,.85);",
-      "  padding:0 3px;white-space:nowrap;}",
+      /* Issue #61: one grid cell per pin, so no two touch boxes overlap at
+         any width and every name wraps whole instead of being cut. */
+      ".rf-citymap{position:relative;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));",
+      "  gap:4px;padding:8px;margin-bottom:12px;box-sizing:border-box;border:1px solid rgba(26,23,20,.2);",
+      "  background:radial-gradient(circle at 50% 45%,#efe7d4,#e2d8c0);}",
+      ".rf-pin{display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:2px;",
+      "  width:100%;min-width:0;min-height:38px;box-sizing:border-box;background:rgba(244,239,226,.55);",
+      "  border:1px solid rgba(26,23,20,.14);padding:4px 2px;cursor:pointer;font:inherit;border-radius:0;}",
+      ".rf-pin-dot{flex:0 0 auto;width:10px;height:10px;border-radius:50%;background:#a3201c;box-shadow:0 0 0 3px rgba(163,32,28,.18);}",
+      ".rf-pin-name{display:block;max-width:100%;font-size:10px;line-height:1.15;letter-spacing:.02em;",
+      "  color:#1a1714;padding:0;white-space:normal;overflow-wrap:anywhere;word-break:normal;text-align:center;}",
+      ".rf-pin:hover{background:rgba(138,106,34,.16);}",
       ".rf-pin:hover .rf-pin-dot{background:#8a6a22;}",
+      "@media(min-width:901px){.rf-citymap{grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;}}",
       ".rf-views{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;}",
       ".rf-view{border:1px solid rgba(138,106,34,.4);background:transparent;color:#4b4234;font:inherit;",
       "  font-size:11.5px;letter-spacing:.05em;text-transform:uppercase;padding:5px 9px;cursor:pointer;}",
@@ -3282,8 +3334,7 @@
       ".rf-cartoon{margin:0;padding:10px;border:1px solid rgba(26,23,20,.2);background:#f4efe2;}",
       ".rf-cartoon svg{display:block;width:100%;max-width:360px;height:auto;margin:0 auto 6px;}",
       ".rf-cartoon figcaption{font-size:12.5px;color:#4b4234;text-align:center;}",
-      "@media(max-width:900px){.rf-frame-head{flex-direction:column;}.rf-frame-links{justify-content:flex-start;}",
-      "  .rf-citymap{height:280px;}}",
+      "@media(max-width:900px){.rf-frame-head{flex-direction:column;}.rf-frame-links{justify-content:flex-start;}}",
       "#rift-shell-nav .nav-item svg{flex:0 0 auto;}",
       /* The jail's corridor photo stays a backdrop: the inmates' names and the
          action card sit on their own paper, above it and easy to read. */
