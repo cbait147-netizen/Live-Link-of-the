@@ -1,4 +1,5 @@
-/* M16: Duke's contracts. This file checks the 88 published contracts, the base
+/* M16: Duke's contracts. This file checks the 87 published contracts here (88
+   on the page; issue #65 removed Field Trip, which pointed at the casino), the base
    pay and its Easy-to-Expert multiplier, the three or five slots, the four
    contracts that open a difficulty, and the six-slot Mission shop. */
 const path = require("path");
@@ -26,7 +27,7 @@ function refuses(fn) {
 
 // ---- 1. the contract list ---------------------------------------------------
 const list = missions().CONTRACTS;
-expect("the list carries 88 contracts", list.length === 88, String(list.length));
+expect("the list carries 87 contracts", list.length === 87, String(list.length));
 const ids = new Set(list.map(c => c.id));
 expect("every contract id is unique", ids.size === list.length, ids.size + " ids");
 expect("every contract has id, name, objective and note",

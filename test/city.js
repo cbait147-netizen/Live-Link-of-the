@@ -45,21 +45,22 @@ const fresh = () => { const s = RC.save.newGame(); s.player.cash = 100000; retur
   ok("the jail pin opens the rail's page", C.openPlace("jail").page === "Jail");
 }
 
-/* Issue #62 phase 1 and #63: the two tabs, the thirty-six Torn places, our
-   own places, the sort, popularity and the Key of Symbols. */
+/* Issue #62 phase 1, #63 and #65: the two tabs, the thirty-four Torn places
+   (Church and Casino removed), our own places, the sort, popularity and the
+   Key of Symbols. */
 {
   const C = RC.city;
-  ok("the Torn table carries thirty-six places", C.TORN_PLACES.length === 36, String(C.TORN_PLACES.length));
+  ok("the Torn table carries thirty-four places", C.TORN_PLACES.length === 34, String(C.TORN_PLACES.length));
   ok("the Torn table carries seven groups", C.TORN_GROUPS.length === 7, String(C.TORN_GROUPS.length));
   const counts = C.TORN_GROUPS.map((g) => g.places.length);
-  ok("the group counts match the owner list", counts.join(",") === "2,5,3,2,8,3,13", counts.join(","));
+  ok("the group counts drop Church and Casino", counts.join(",") === "2,4,2,2,8,3,13", counts.join(","));
   ok("the group order starts at West Side", C.TORN_GROUPS[0].name === "West Side" && C.TORN_GROUPS[1].name === "North Side");
   const e = C.tornPlaceById("yourproperty");
   ok("Your Property uses the Template:City name", e && e.name === "Your Property");
   const cats = {};
   C.TORN_PLACES.forEach((p) => { cats[p.category] = (cats[p.category] || 0) + 1; });
-  ok("the category split matches the thirty-six places",
-    cats.Financial === 5 && cats.Administrative === 6 && cats.Shopping === 15 && cats.Leisure === 3 &&
+  ok("the category split matches the thirty-four places",
+    cats.Financial === 5 && cats.Administrative === 6 && cats.Shopping === 15 && cats.Leisure === 1 &&
     cats["Real Estate"] === 2 && cats.Miscellaneous === 5 && Object.keys(cats).length === 6, JSON.stringify(cats));
   ok("the six colours match the issue hex values",
     C.CATEGORIES.Financial.color === "#1D6FE0" && C.CATEGORIES.Administrative.color === "#6B46C1" &&
@@ -79,10 +80,12 @@ const fresh = () => { const s = RC.save.newGame(); s.player.cash = 100000; retur
     ["Travel Agency", "Auction House", "Missions", "Raceway", "Museum", "Stock Market", "Nikeh Performance"]
       .every((n) => area[7].items.some((i) => i.name === n)));
   const unbuilt = C.TORN_PLACES.filter((p) => !p.built).map((p) => p.name).sort();
-  ok("the unbuilt Torn places are marked not built", unbuilt.join(",") === "Casino,Church,Item Market", unbuilt.join(","));
+  ok("the unbuilt Torn places are marked not built", unbuilt.join(",") === "Item Market", unbuilt.join(","));
   ok("a built place opens its screen", C.openTornPlace("cityhall").screen === "cityhall");
   ok("a built place opens the rail page", C.openTornPlace("bank").page === "Bank");
-  ok("an unbuilt place has no destination", C.openTornPlace("church") === null);
+  ok("an unbuilt place has no destination", C.openTornPlace("itemmarket") === null);
+  ok("Church and Casino are gone from the city places",
+    C.tornPlaceById("church") === null && C.tornPlaceById("casino") === null);
   const type = C.quickLinks(s, "type");
   ok("type sort groups by the six categories", type.length === 6 && type[0].name === "Financial", String(type.length));
   const byName = C.quickLinks(s, "name")[0].items.map((i) => i.name.toLowerCase());

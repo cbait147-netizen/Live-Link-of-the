@@ -411,33 +411,27 @@ const ok = (label, cond, extra) => out.push((cond ? "PASS " : "FAIL ") + label +
     doc.querySelectorAll("#rift-shell-slot [data-qgroup]").length === 8,
     String(doc.querySelectorAll("#rift-shell-slot [data-qgroup]").length));
   ok("the unbuilt Torn places carry the Not built yet tag",
-    doc.querySelectorAll("#rift-shell-slot .rf-qitem.is-off").length === 3 &&
+    doc.querySelectorAll("#rift-shell-slot .rf-qitem.is-off").length === 1 &&
     doc.querySelectorAll("#rift-shell-slot .rf-qitem.is-off[disabled]").length === 0,
     String(doc.querySelectorAll("#rift-shell-slot .rf-qitem.is-off").length));
+  ok("Church and Casino are not in Quick Links",
+    !doc.querySelector('#rift-shell-slot [data-unbuilt="church"]') &&
+    !doc.querySelector('#rift-shell-slot [data-unbuilt="casino"]') &&
+    !doc.querySelector('#rift-shell-slot [data-open-torn="church"]') &&
+    !doc.querySelector('#rift-shell-slot [data-open-torn="casino"]'));
   // issue #63: tapping an unbuilt row answers in the result bar
-  doc.querySelector('#rift-shell-slot [data-unbuilt="church"]').dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
-  await wait(20);
-  const churchResult = doc.getElementById("rift-shell-result");
-  ok("tapping Church says it is not built yet in the result bar",
-    !!churchResult && churchResult.textContent === "Church is not built yet." && !churchResult.hasAttribute("hidden"),
-    churchResult ? churchResult.textContent : "no result bar");
-  ok("the Quick Links tab stays open after the unbuilt tap",
-    !!doc.querySelector('#rift-shell-slot [data-city-tab="quicklinks"][aria-selected="true"]'));
-  doc.querySelector('#rift-shell-slot [data-unbuilt="casino"]').dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
-  await wait(20);
-  ok("tapping Casino says it is not built yet too",
-    doc.getElementById("rift-shell-result").textContent === "Casino is not built yet.",
-    doc.getElementById("rift-shell-result").textContent);
   doc.querySelector('#rift-shell-slot [data-unbuilt="itemmarket"]').dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
   await wait(20);
-  ok("tapping Item Market says it is not built yet too",
+  ok("tapping Item Market says it is not built yet in the result bar",
     doc.getElementById("rift-shell-result").textContent === "Item Market is not built yet.",
     doc.getElementById("rift-shell-result").textContent);
-  ok("the Quick Links list carries 36 Torn places and 23 own places",
+  ok("the Quick Links tab stays open after the unbuilt tap",
+    !!doc.querySelector('#rift-shell-slot [data-city-tab="quicklinks"][aria-selected="true"]'));
+  ok("the Quick Links list carries 34 Torn places and 23 own places",
     doc.querySelectorAll("#rift-shell-slot [data-open-torn]").length === 33 &&
     doc.querySelectorAll("#rift-shell-slot [data-open-pin]").length === 20 &&
     doc.querySelectorAll('#rift-shell-slot [data-qgroup="ours"] [data-rift-route]').length === 3 &&
-    doc.querySelectorAll("#rift-shell-slot [data-unbuilt]").length === 3,
+    doc.querySelectorAll("#rift-shell-slot [data-unbuilt]").length === 1,
     doc.querySelectorAll("#rift-shell-slot [data-open-torn]").length + " + " +
     doc.querySelectorAll("#rift-shell-slot [data-open-pin]").length + " + " +
     doc.querySelectorAll('#rift-shell-slot [data-qgroup="ours"] [data-rift-route]').length);

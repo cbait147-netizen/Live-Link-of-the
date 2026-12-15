@@ -69,12 +69,13 @@
     { id: "employeeEffectiveness", name: "Employee Effectiveness", group: "misc", per: 1, unit: "effectiveness", key: "employee" }
   ];
 
-  /* Torn, https://wiki.torn.com/wiki/Award §Honors: 22 sections and 358 table
-     rows. The section names and row counts are published; the row-by-row table
-     of names and conditions is not transcribed into this city yet. */
+  /* Torn, https://wiki.torn.com/wiki/Award §Honors: 21 sections and 358 table
+     rows. Issue #65 removes the 12 Casino rows, so this city holds 20 sections
+     and 346 rows. The section names and row counts are published; the
+     row-by-row table of names and conditions is not transcribed yet. */
   var HONOR_SECTIONS = [
     { name: "Defaults", rows: 8 }, { name: "Attacking", rows: 87 }, { name: "Camo", rows: 14 },
-    { name: "Casino", rows: 12 }, { name: "Crimes", rows: 51 }, { name: "Dirty Bombs", rows: 3 },
+    { name: "Crimes", rows: 51 }, { name: "Dirty Bombs", rows: 3 },
     { name: "Drugs", rows: 11 }, { name: "Education", rows: 20 }, { name: "Gyms & Stats", rows: 29 },
     { name: "Money & Trading", rows: 19 }, { name: "Jail & Hospital", rows: 16 }, { name: "Level", rows: 5 },
     { name: "Commitment", rows: 6 }, { name: "Items", rows: 16 }, { name: "Miscellaneous", rows: 28 },
@@ -82,7 +83,7 @@
     { name: "Racing", rows: 6 }, { name: "Recruit Citizens", rows: 4 },
     { name: "Competitions, Token Shop and Points Building", rows: 15 }
   ];
-  var HONORS_TOTAL = 358;
+  var HONORS_TOTAL = 346;
   /* Not published on the award page: the medals and their conditions. */
   var NOT_PUBLISHED = ["Medal count and their conditions (medals are a separate system)",
     "Button names and labels", "Whether a full honour-row table is in this city yet: no, only the section counts are"];

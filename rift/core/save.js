@@ -32,7 +32,7 @@
   /* ------------------------------------------------------------- registration
      A system module calls RC.save.onInit(fn) once at load time. fn receives a
      fresh state and adds whatever it owns (gym counters, faction respect, a
-     casino limit). Same for onMigrate(fn): fn(s, fromVersion) lifts an older
+     daily limit). Same for onMigrate(fn): fn(s, fromVersion) lifts an older
      save. Neither is called before the module that registered it has loaded,
      because a fresh game is only built at boot.
   */
@@ -259,6 +259,10 @@
       if (s.bank.contacts) { delete s.bank.contacts; dirty = true; }
     }
     if (s.player && s.player.upgrades) { delete s.player.upgrades; dirty = true; }
+    if (s.player) {
+      if (s.player.tokens !== undefined) { delete s.player.tokens; dirty = true; }
+      if (s.player.tokenDay !== undefined) { delete s.player.tokenDay; dirty = true; }
+    }
     return dirty;
   }
 

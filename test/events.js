@@ -125,13 +125,6 @@ E.markRead(s);
 ok("the unread count falls to zero when the log is read",
   unread === 123 && E.unreadCount(s) === 0, unread + " -> " + E.unreadCount(s));
 
-/* The lottery is the one win that never reaches the log. */
-const beforeLottery = E.entries(s).total;
-try { RC.actions.apply(s, { a: "casino", game: "lottery", stake: 100, picks: [1, 2, 3] }); } catch (e) {}
-ok("a lottery win is not written to the log",
-  E.entries(s).total === beforeLottery && E.entries(s, { q: "lottery" }).total === 0,
-  (E.entries(s).total - beforeLottery) + " new rows");
-
 /* --------------------------------------------------------- the calendar */
 ok("the calendar lists twenty events", E.CALENDAR.length === 20, String(E.CALENDAR.length));
 ok("the four competitions are on the calendar but out of this order",
@@ -271,7 +264,7 @@ const AW = ["christmas_in_torn", "trick_or_treat", "torniversary", "tornication"
 ok("the five login awards are all declared",
   AW.every((id) => E.AWARDS.some((a) => a.id === id)), E.AWARDS.map((a) => a.id).join(","));
 
-/* Each of the fifteen types has a source that writes it. One source is run per
+/* Each of the fourteen types has a source that writes it. One source is run per
    type on its own save, so a row can only come from the module under test. */
 {
   const F = RC.faction, R = RC.racing, C = RC.companies, T = RC.travel;
@@ -372,12 +365,6 @@ ok("the five login awards are all declared",
   C.companyAccept(k, "rae", pos.name);
   saw("company", k, "a person is hired");
 
-  /* casino: a game that is not the lottery. */
-  const g2 = RC.save.newGame();
-  g2.player.cash = 1e9;
-  RC.actions.apply(g2, { a: "casino", game: "bookie", stake: 100, side: "a" });
-  saw("casino", g2, "a bookie bet");
-
   /* smuggle: a Special Fruitcake sent into a cell, success and failure. */
   const j = RC.save.newGame();
   j.player.name = "Bex Alton";
@@ -413,7 +400,7 @@ ok("the five login awards are all declared",
   saw("note", n, "a plain note");
 
   const missing = Object.keys(E.TYPES).filter((k) => !types[k]);
-  ok("all fifteen types have a source", missing.length === 0, missing.join(","));
+  ok("all fourteen types have a source", missing.length === 0, missing.join(","));
 }
 
 /* The UI bridge reads the same list. */

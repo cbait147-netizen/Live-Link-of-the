@@ -93,7 +93,7 @@
  *     reward once for each block held at collection.
  *   - Rewards that name an item this city does not have pay `PACK_CASH`
  *     ($1,000,000) instead: the ammo pack, the grenade pack, the hotel coupon,
- *     the lawyer card, the lottery voucher, the erotic DVD and the clothing
+ *     the lawyer card, the prize voucher, the erotic DVD and the clothing
  *     pack. A drug pack pays six Cannabis; an alcohol six-pack pays six Bottle
  *     of Beer; a medical pack pays one First Aid Kit. Every one of those
  *     mappings is ours.
@@ -158,7 +158,7 @@
     { id: "IST", ticker: "IST", block: 100000, type: "Passive", cycle: null, price: 545, vol: 0.004, bonus: "IST", label: "Free courses" },
     { id: "LAG", ticker: "LAG", block: 750000, type: "Active", cycle: 7, price: 473, vol: 0.009, reward: { kind: "pack" }, label: "A lawyer card" },
     { id: "LOS", ticker: "LOS", block: 7500000, type: "Passive", cycle: null, price: 110, vol: 0.007, bonus: "LOS", label: "25% more mission credits and cash" },
-    { id: "LSC", ticker: "LSC", block: 500000, type: "Active", cycle: 7, price: 601, vol: 0.010, reward: { kind: "pack" }, label: "A lottery voucher" },
+    { id: "LSC", ticker: "LSC", block: 500000, type: "Active", cycle: 7, price: 601, vol: 0.010, reward: { kind: "pack" }, label: "A prize voucher" },
     { id: "MCS", ticker: "MCS", block: 350000, type: "Active", cycle: 7, price: 845, vol: 0.008, cap: MCS_BLOCK_CAP, reward: { kind: "energy", amount: 100 }, label: "100 energy" },
     { id: "MSG", ticker: "MSG", block: 300000, type: "Passive", cycle: null, price: 292, vol: 0.004, bonus: "MSG", label: "Free classified ads" },
     { id: "MUN", ticker: "MUN", block: 5000000, type: "Active", cycle: 7, price: 541, vol: 0.012, reward: { kind: "item", item: "can_of_munster", qty: 1 }, label: "An energy drink" },

@@ -759,7 +759,6 @@
       [10, "Tailoring", null, "+20% armor bonus"]
     ],
     cruise_line: [
-      [1, "Bursar", 1, "25 casino tokens"],
       [3, "Portage", null, "2 extra travel items"],
       [5, "R&R", 1, "Drug addiction reduction"],
       [7, "Destination Report", 1, "View stock analysis of all items in a chosen country"],

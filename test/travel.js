@@ -373,7 +373,7 @@ expect("South Africa standard costs $40,000 and takes 282 minutes",
   expect("the three shops are General Store, Arms Dealer and Black Market",
     T.SHOP_NAMES.general === "General Store" && T.SHOP_NAMES.arms === "Arms Dealer" &&
     T.SHOP_NAMES.black === "Black Market");
-  expect("the eleven destinations carry 237 goods rows", total === 237, String(total));
+  expect("the eleven destinations carry 236 goods rows", total === 236, String(total));
   expect("Mexico has 10 General Store rows", T.goodsFor("mexico_ciudad_juarez", "general").length === 10);
   expect("Mexico has 19 Arms Dealer rows", T.goodsFor("mexico_ciudad_juarez", "arms").length === 19);
   expect("Mexico has 5 Black Market rows", T.goodsFor("mexico_ciudad_juarez", "black").length === 5);
@@ -1087,7 +1087,7 @@ expect("South Africa standard costs $40,000 and takes 282 minutes",
   const untradeable = [];
   T.DESTS.forEach((d) => T.SHOP_IDS.forEach((shop) =>
     T.goodsFor(d.id, shop).forEach((r) => { if (!T.tradeableItem(r.id)) untradeable.push(d.id + "/" + r.id); })));
-  expect("every one of the 237 destination goods trades between players",
+  expect("every one of the 236 destination goods trades between players",
     untradeable.length === 0, untradeable.slice(0, 5).join(", "));
   const cityIds = Object.keys(RC.items.ITEMS).map((k) => RC.items.ITEMS[k].id);
   const cityBad = cityIds.filter((id) => !T.tradeableItem(id));

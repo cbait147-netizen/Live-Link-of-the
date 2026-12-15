@@ -54,8 +54,7 @@
  * Who writes the log: items (a drug taken), crimes (a landed theft or any other
  * crime), travel (a booked flight), jail (a Special Fruitcake sent into a cell,
  * whether it frees the prisoner or not), racing (a finished race), faction (an
- * Organized Crime), company (a person hired or a person who quits), casino (a
- * game that is not the lottery),
+ * Organized Crime), company (a person hired or a person who quits),
  * and the shim's own fight (an attack, a break away, a rival who slips away), a
  * bought listing (a market trade, or a bazaar purchase), a posted bounty, the
  * museum's set points and the hospital's Slash Wednesday.
@@ -111,7 +110,6 @@
     travel: { label: "Travel", link: "travel" },
     company: { label: "Company", link: "jobs" },
     crime: { label: "Crime", link: "crimes" },
-    casino: { label: "Casino", link: "casino" },
     note: { label: "Note", link: null }
   };
 

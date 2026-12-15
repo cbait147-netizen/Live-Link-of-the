@@ -147,10 +147,10 @@
   };
   var CATEGORY_ORDER = ["Financial", "Administrative", "Shopping", "Leisure", "Real Estate", "Miscellaneous"];
 
-  /* Issue #63: the thirty-six Torn places, in the seven Quick Links groups of
-     the owner's list (Template:City names). `route` opens a shell screen,
-     `page` opens the rail's own page, and no destination means the place is
-     not built yet. */
+  /* Issue #63 and #65: the thirty-four Torn places, in the seven Quick Links
+     groups of the owner's list (Template:City names). Issue #65 removed Church
+     and Casino from this table. `route` opens a shell screen, `page` opens the
+     rail's own page, and no destination means the place is not built yet. */
   var TORN_GROUPS = [
     { id: "west-side", name: "West Side", places: [
       { id: "education",   name: "Education",     category: "Miscellaneous", pin: "education",   page: "Education" },
@@ -158,13 +158,11 @@
     ] },
     { id: "north-side", name: "North Side", places: [
       { id: "bazaardirectory", name: "Bazaar Directory", category: "Shopping",  pin: "bazaar", route: "bazaar" },
-      { id: "church",          name: "Church",           category: "Leisure" },
       { id: "itemmarket",      name: "Item Market",      category: "Shopping" },
       { id: "pointsbuilding",  name: "Points Building",  category: "Shopping",  pin: "points", page: "Points" },
       { id: "pointsmarket",    name: "Points Market",    category: "Financial", route: "pointsmarket" }
     ] },
     { id: "red-light", name: "Red-Light", places: [
-      { id: "casino",    name: "Casino",     category: "Leisure" },
       { id: "dump",      name: "Dump",       category: "Miscellaneous", pin: "dump", route: "dump" },
       { id: "loanshark", name: "Loan Shark", category: "Financial", pin: "loanshark", route: "loanshark" }
     ] },
@@ -209,7 +207,7 @@
   var OUR_GROUP = { id: "ours", name: "عندنا بس", category: "Miscellaneous" };
   var OUR_PIN_IDS = ["items", "awards", "crimes", "fight", "market", "jobs", "mercenary",
     "faction", "newspaper", "hof", "armory", "events", "map", "hunting", "profile", "settings"];
-  /* Issue #63: the seven places that left Torn's thirty-six (Travel Agency,
+  /* Issue #63: the seven places that left Torn's city list (Travel Agency,
      Auction House, Missions, Raceway, Museum, Stock Market, Nikeh Performance)
      are still in this game, so they move to «عندنا بس» and nothing is deleted. */
   var OUR_EXTRA = [

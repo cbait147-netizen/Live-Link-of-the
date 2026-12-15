@@ -369,9 +369,12 @@ expect("the Company Liaison keeps the page's 57,500 INT / 115,000 END and 34 / 6
 // ---- 9. the five specials --------------------------------------------------
 const badLadder = C.COMPANY_TYPES.filter((t) => {
   const rows = C.specialsOf(t.id);
+  /* Issue #65 removed the Bursar perk (25 casino tokens), the only 1-star row
+     of the Cruise Line; every other company keeps the five-step ladder. */
+  if (t.id === "cruise_line") return rows.map((r) => r.stars).join(",") !== "3,5,7,10";
   return rows.length !== 5 || rows.map((r) => r.stars).join(",") !== "1,3,5,7,10";
 });
-expect("every company has five specials at 1, 3, 5, 7 and 10 stars", badLadder.length === 0,
+expect("every company keeps its specials ladder; Cruise Line drops its 1-star Bursar", badLadder.length === 0,
   badLadder.map((t) => t.id).join(","));
 const noPassive = C.COMPANY_TYPES.filter((t) => !C.specialsOf(t.id).some((r) => r.passive));
 expect("all but the Sweet Shop have a passive special; its page lists none",

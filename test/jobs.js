@@ -123,7 +123,7 @@ function specialShape(sp) {
 }
 expect("every position's special is {kind, cost, effect}", all.every(p => specialShape(p.special)));
 expect("every position keeps its Torn wording", all.every(p => typeof p.specialText === "string" && p.specialText.length > 0));
-expect("17 positions have no special", all.filter(p => p.special.kind === "none").length === 17,
+expect("18 positions have no special", all.filter(p => p.special.kind === "none").length === 18,
   String(all.filter(p => p.special.kind === "none").length));
 expect("three specials are passive",
   all.filter(p => p.special.kind === "passive").map(p => p.name).join(",") === "Brain Surgeon,Principal,Federal Judge");

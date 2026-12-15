@@ -103,8 +103,8 @@
           special: { kind: 'cash', cost: 1, effect: { shifts: 1 } },
           specialText: 'Collect tips: + Money for 1 Casino point' },
         { name: 'Gaming Consultant', req: [35, 50, 120], gain: [2, 3, 5], pay: 350, points: 2, promo: 10,
-          special: { kind: 'tokens', cost: 1, effect: { qty: 25 } },
-          specialText: 'Pocket tokens: +25 Casino Tokens for 1 Casino point' },
+          special: { kind: 'none', cost: 0, effect: null },
+          specialText: 'none' },
         { name: 'Marketing Manager', req: [60, 115, 325], gain: [4, 7, 12], pay: 500, points: 3, promo: 15,
           special: { kind: 'none', cost: 0, effect: null },
           specialText: 'none' },
@@ -422,9 +422,6 @@
     } else if (sp.kind === 'nerve') {
       s.player.nerve = (s.player.nerve || 0) + (eff.qty || 0);
       out.nerve = eff.qty || 0;
-    } else if (sp.kind === 'tokens') {
-      s.player.tokens = (s.player.tokens || 0) + (eff.qty || 0);
-      out.tokens = eff.qty || 0;
     } else if (sp.kind === 'spy' || sp.kind === 'bust') {
       s.player.skills = s.player.skills || { revive: 0, spy: 0, bust: 0, craft: 0 };
       s.player.skills[sp.kind] = (s.player.skills[sp.kind] || 0) + 1;

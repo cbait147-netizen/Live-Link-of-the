@@ -10,8 +10,8 @@
  * Exposes: RC.points.
  *
  * Torn numbers, with the page each came from:
- *   - Energy refill, nerve refill and casino token refill are 30 points each,
- *     once per day, resetting at the new day, which is 00:00.
+ *   - Energy refill and nerve refill are 30 points each, once per day,
+ *     resetting at the new day, which is 00:00.
  *   - Stock Ticker 50 (once), Racing License 50 (once), Friend, Enemy, Target
  *     and Loadout capacity 50 each, Display Cabinet 100 (once), Bazaar 250
  *     (once), Big Al's Bunker 2,500.
@@ -32,7 +32,6 @@
   var POINT_COST = {
     refillEnergy: 30,
     refillNerve: 30,
-    refillCasino: 30,
     stockTicker: 50,
     racingLicense: 50,
     friendCap: 50,
@@ -61,7 +60,6 @@
   var BUILDING = [
     { key: "refillEnergy", name: "Refill Energy Bar", cost: 30, note: "Once a day, reset at 00:00" },
     { key: "refillNerve", name: "Refill Nerve Bar", cost: 30, note: "Once a day" },
-    { key: "refillCasino", name: "Refill Casino Tokens", cost: 30, note: "Once a day" },
     { key: "stockTicker", name: "Stock Ticker", cost: 50, note: "One time" },
     { key: "friendCap", name: "Friend Capacity", cost: 50, note: "Up to 500" },
     { key: "enemyCap", name: "Enemy Capacity", cost: 50, note: "Up to 500" },
@@ -167,7 +165,6 @@
 
     if (key === "energy") s.player.energy = RC.clock.maxEnergy(s);
     else if (key === "nerve") s.player.nerve = RC.clock.maxNerve(s);
-    else if (key === "casino") s.player.tokens = RC.clock.maxEnergy(s);
 
     return { ok: true, which: key, points: s.player.points };
   }

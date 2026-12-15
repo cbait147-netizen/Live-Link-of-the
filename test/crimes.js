@@ -219,11 +219,11 @@ const post = async (action, extra) => {
   }
 
   // Every name the modules register must reach a real reply.
-  const names = ["casino", "spinWheel", "companyReport", "stock", "factionHit", "factionUpgrade",
+  const names = ["companyReport", "stock", "factionHit", "factionUpgrade",
     "buyGym", "use", "promote", "accept", "completeMission", "decline", "refill", "buyMerit",
     "resetMerits", "sellProperty", "race", "pawn", "list", "fly"];
   const missing = names.filter((n) => !w.RC.actions.has(n));
-  expect("every module action is registered", missing.length === 0, missing.join(", ") || "20/20");
+  expect("every module action is registered", missing.length === 0, missing.join(", ") || "18/18");
   for (const name of names) {
     const reply = await post(name, {});
     expect(name + " gives a real reply", !(reply.body && reply.body.error === "Unknown action."),

@@ -521,7 +521,6 @@
     },
     china_beijing: {
       general: [
-        ["Blank Casino Chips", "Material", 20000, 15000],
         ["Jade Buddha", "Other Items", 12000, 9000],
         ["Magnesium Shavings", "Material", 22000, 16500],
         ["Panda Plushie", "Plushie", 400, 300],

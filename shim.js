@@ -12042,7 +12042,6 @@
     if (!out) return "The special is paid for.";
     if (out.money) return "The special paid " + money(out.money) + ".";
     if (out.nerve) return "The special gave " + out.nerve + " nerve.";
-    if (out.tokens) return "The special gave " + out.tokens + " tokens.";
     if (out.item) return "The special gave an item.";
     if (out.weapon) return "The special gave a weapon.";
     if (out.stat) return "The special added " + out.amount + " " + out.stat + ".";

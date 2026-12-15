@@ -30,7 +30,7 @@
  *  - The bundled pages keep their own screens. Their missing verbs show in one
  *    action card the shell puts at the top of the page: Jail, Items, Missions,
  *    Points, Awards & Merits, Gym, Marketplace, Job Centre, Education,
- *    Properties, Crimes and the Travel Agency. The Casino verbs ride with the
+ *    Properties, Crimes and the Travel Agency. The travel verbs ride with the
  *    Travel Agency card because the tables live in the destinations.
  *  - The header figures sit under the cash card on Home: points, credits, the
  *    level bar and respect, all read from the save through their modules.
@@ -399,7 +399,7 @@
     ],
     points: [
       { a: "refill", label: "Refill", fields: [{ k: "which", opts: function () {
-        return [["energy", "Energy"], ["nerve", "Nerve"], ["casino", "Casino Tokens"]].map(function (a) { return opt(a[0], a[1]); });
+        return [["energy", "Energy"], ["nerve", "Nerve"]].map(function (a) { return opt(a[0], a[1]); });
       } }] },
       { a: "buyMerit", label: "Buy a merit" },
       { a: "resetMerits", label: "Reset merits" },
@@ -450,9 +450,7 @@
     crimes: [{ a: "crime", label: "Attempt", fields: [{ k: "id", opts: crimeChoices }, { k: "sub", ph: "Approach number (0 = first)", n: 1 }] }],
     travelagency: [
       { a: "fly", label: "Fly", fields: [{ k: "to", opts: destIds }, { k: "speed", opts: travelSpeeds }] },
-      { a: "travelReturn", label: "Fly home" },
-      { a: "casino", label: "Play a casino game", fields: [{ k: "game", ph: "Game" }, { k: "stake", ph: "1000", n: 1 }] },
-      { a: "spinWheel", label: "Spin the wheel", fields: [{ k: "wheel", ph: "Wheel" }] }
+      { a: "travelReturn", label: "Fly home" }
     ],
     citymap: [],
     pharmacy: [{ a: "placeBuy", label: "Buy" }, { a: "placeSell", label: "Sell" }],
@@ -2184,8 +2182,8 @@
         "A merit is 300 points in Points Building, at most one per two levels. A reset is 500 points the first time, +250 each time after (750, 1,000…), to a cap of 5,000, and takes two confirmations. A free reset comes from the book High School For Adults, the yearly Christmas gift (since 2025 it does not stack), and sometimes from staff.</p>" +
       '<h3 class="rf-shell-h">Honors</h3>' +
       table(["Honor section", "Rows"], honors) +
-      '<p class="small muted">The award page lists 22 sections and 358 rows, each with the badge image, the name and its condition. ' +
-        "This city holds the section counts so far, not the row-by-row table. The section split is 8 Defaults, 87 Attacking, 14 Camo, 12 Casino, 51 Crimes, 3 Dirty Bombs, 11 Drugs, 20 Education, 29 Gyms & Stats, 19 Money & Trading, 16 Jail & Hospital, 5 Level, 6 Commitment, 16 Items, 28 Miscellaneous, 2 Newspaper, 3 Properties, 3 Missions, 6 Racing, 4 Recruit Citizens, 15 Competitions/Token Shop/Points Building.</p>" +
+      '<p class="small muted">The award page lists 20 sections and 346 rows in this city, each with the badge image, the name and its condition. ' +
+        "This city holds the section counts so far, not the row-by-row table. The section split is 8 Defaults, 87 Attacking, 14 Camo, 51 Crimes, 3 Dirty Bombs, 11 Drugs, 20 Education, 29 Gyms & Stats, 19 Money & Trading, 16 Jail & Hospital, 5 Level, 6 Commitment, 16 Items, 28 Miscellaneous, 2 Newspaper, 3 Properties, 3 Missions, 6 Racing, 4 Recruit Citizens, 15 Competitions/Token Shop/Points Building.</p>" +
       '<p class="small muted">Not published: the medals and their conditions, and button names. ' + esc((M.NOT_PUBLISHED || []).join("; ")) + ".</p>" +
       "<div class='rf-actions'>" + wrap("merits")(s) + "</div>";
     return card("Awards & Merits", "Two tabs: Honors, and the merits you spend.", body, "rift-shell-card-merits");

@@ -1,6 +1,17 @@
 # Agent notes
 
 ## 2026-12-15
+Issue #65, remove the casino and the church with every reference.
+- Removed the two `casino` / `spinWheel` actions and the whole `rift/systems/casino.js` (plus its `index.html` loader line), the `grantTokens` clock hook and the daily token grant.
+- City Quick Links lost the Church row (North Side) and the Casino row (Red-Light): 34 Torn places in 7 groups (2/4/2/2/8/3/13) plus the 23 «عندنا بس» rows. The issue says 35, but 36 minus two rows is 34; no gap or empty row is left.
+- Points Building lost `POINT_COST.refillCasino`, the "Refill Casino Tokens" row and the `casino` branch in `refill`; `shell.js` lost the Casino Tokens refill option and the two travel action rows (the header comment is updated too).
+- Tokens resource: jobs.js lost the "Pocket tokens" special on Gaming Consultant (now `none`) and the `tokens` handler; companies.js lost the Cruise Line's 1-star Bursar perk; `save.js` `stripRemoved` deletes `s.player.tokens` and `s.player.tokenDay` from old saves; `shim.js` `specialDone` no longer prints a tokens line.
+- Content: merits.js removed the 12 Casino honors rows, `HONORS_TOTAL` 358 -> 346 (comment corrected; this table holds 20 sections, not 22); shell's honors note now reads 20 sections and 346 rows; missions.js removed `field_trip`; events.js removed the `casino` type and its header mention (14 types now).
+- Also cleared from the player-facing text: China's "Blank Casino Chips" travel row (goods rows 237 -> 236) and LSC's "A lottery voucher" label (now "A prize voucher"). Kept: the Casino JOB, the Illegal Casino racket name and the Torn honor section "Competitions, Token Shop and Points Building" (Points Building token shop, not casino tokens).
+- Acceptance: `grep -rn "RC\.casino" .` (excluding node_modules/.git) returns 0 lines; `grep -rn "refillCasino\|player\.tokens\|grantTokens" .` returns only save.js `stripRemoved`; merits `HONORS_TOTAL` 346 === `honorTotal()` 346.
+- Tests: city 183, shell 373, jobs 65, companies 190, travel 284, missions 44, events 60, crimes 51, actions 194, exchange 135; all pass. `test/harness.js` shows the same 3 pre-existing FAILs (crime rows) as on HEAD 4fc8b7d. Build clean: `city.js?v=99d1df55`, `shell.js?v=3c11a790`, `shim.min.js?v=ae292653`.
+
+## 2026-12-15
 Issue #63 and the owner's follow-up on #62, city page.
 - Quick Links: the three NOT BUILT YET rows (Church, Item Market, Casino) are tappable and answer in `#rift-shell-result` ("Church is not built yet."); no disabled dead row.
 - Block table: the VIEW column is gone; the second column is Racket and prints the block's racket name (Size stays once).
