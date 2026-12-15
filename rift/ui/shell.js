@@ -2944,9 +2944,15 @@
       "#rift-shell-result[data-bad=\"1\"]{border-color:#a3201c;background:#3a1210;color:#ffd7d2;}",
       "#rift-shell-result[hidden]{display:none;}",
       /* Issue #58: the Job Centre table wraps its own cells, so every column
-         (Job special included) is whole inside the card at a desk width. */
+         (Job special included) is whole inside the card at a desk width.
+         Issue #59: the PAY figure never breaks mid-number. At desk width every
+         cell stays on one line and only the Job special column wraps, so the
+         table still sits whole inside the card. */
       "#rift-shell-card-jobs .rf-frame-table thead th{white-space:normal;}",
-      "#rift-shell-card-jobs .rf-frame-table tbody td{overflow-wrap:anywhere;}",
+      "@media(min-width:561px){",
+      "  #rift-shell-card-jobs .rf-frame-table tbody td{white-space:nowrap;overflow-wrap:normal;}",
+      "}",
+      "#rift-shell-card-jobs .rf-frame-table tbody td[data-th=\"Job special\"]{white-space:normal;overflow-wrap:anywhere;text-align:left;}",
       "#rift-shell-card-jobs .rf-frame-table td.rf-frame-acts{white-space:normal;text-align:left;}",
       ".rf-shell-stats{display:flex;flex-wrap:wrap;gap:4px 12px;padding:7px 9px;margin:10px 0 0;",
       "  align-items:center;box-sizing:border-box;width:100%;border:1px solid rgba(26,23,20,.22);",

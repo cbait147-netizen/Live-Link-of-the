@@ -4,10 +4,17 @@
  * action. Gear (weapons and armour) lives in systems/gear.js next to this one,
  * because combat is the only thing that reads it.
  *
- * Owns:  ITEM_TYPES, ITEMS, itemById, itemsOfType, boosterReady, boosterLeft,
- *        invCount, invAdd, invTake, use, the "use" action.
+ * Owns:  ITEM_TYPES, ITEMS, CITY, itemById, cityItem, itemsOfType,
+ *        boosterReady, boosterLeft, invCount, invAdd, invTake, use, the "use"
+ *        action.
  * Needs: RC.util, RC.clock, RC.actions, RC.save.
  * Exposes: RC.items.
+ *
+ * Issue #59: CITY is this city's own 172-row item catalogue, moved here from
+ * the shim so it is the one source every screen and action reads. Each row
+ * carries its type, weight, price and role (equip, use or sell). The Torn
+ * catalogue above keeps its own 63 rows; itemById answers from either, and a
+ * city item is never refused as unknown.
  *
  * Torn numbers, each with the page it came from:
  *   - 9 energy drinks, base energy 5 to 30, and using one adds 2 hours (120
@@ -213,12 +220,401 @@
       overdose: 'N/A' },
   ];
 
+  var CITY = {
+    knife: { id: "knife", name: "Switchblade", cat: "weapon", price: 350, damage: 5, desc: "Small, quiet, always in your pocket." },
+    bat: { id: "bat", name: "Baseball Bat", cat: "weapon", price: 700, desc: "Aluminium. Dented in the right places." },
+    pistol: { id: "pistol", name: "Glock 17", cat: "weapon", price: 4800, desc: "Reliable, unregistered, untraceable." },
+    smg: { id: "smg", name: "MP5", cat: "weapon", price: 16000, damage: 29, desc: "Spray and pray, mostly spray." },
+    /* An American blowback SMG with a double-row box magazine that slots in
+       from below. The numbers are the gun at Custom grade: 30.085 damage and
+       38.4077 accuracy off its base, raised by the quality factor to 39.11 and
+       49.93, which is what the counter and the lane show. */
+    thompson: { id: "thompson", name: "The Thompson", cat: "weapon", price: 34000, quality: "custom",
+      damage: 30.085, accuracy: 38.4077, desc: "American blowback SMG, double-row box magazine from below." },
+
+    /* The Weapon Shop's primary wall: real service rifles and SMGs, all in the
+       long lane. Every one is graded, so its base numbers below are the grade
+       taken back out, and none of them reaches the armory's red long-range
+       primary (45 damage): premium gear stays the ceiling. */
+    akm: { id: "akm", name: "AKM", cat: "weapon", price: 26000, quality: "custom",
+      damage: 16.53846, accuracy: 35.38462, desc: "Soviet stamped-receiver rifle. Loose tolerances, hard hits." },
+    m4a1: { id: "m4a1", name: "M4A1 Carbine", cat: "weapon", price: 24000, quality: "tuned",
+      damage: 16.95652, accuracy: 45.21739, desc: "Carbine-length AR with a flat-top rail." },
+    m16: { id: "m16", name: "M16A4", cat: "weapon", price: 17000, quality: "standard",
+      damage: 18.0, accuracy: 48.0, desc: "Full-length service rifle, three-round burst." },
+    g36: { id: "g36", name: "G36", cat: "weapon", price: 20000, quality: "tuned",
+      damage: 15.21739, accuracy: 47.82609, desc: "German polymer rifle with a red-dot carry handle." },
+    aug: { id: "aug", name: "Steyr AUG", cat: "weapon", price: 23000, quality: "custom",
+      desc: "Austrian bullpup with an integrated optic." },
+    famas: { id: "famas", name: "FAMAS", cat: "weapon", price: 15500, quality: "standard",
+      damage: 16.0, accuracy: 50.0, desc: "French bullpup with a wire carry handle." },
+    scar: { id: "scar", name: "SCAR-L", cat: "weapon", price: 32000, quality: "masterwork",
+      damage: 15.66667, accuracy: 38.66667, desc: "Special forces carbine in 5.56." },
+    tavor: { id: "tavor", name: "Tavor TAR-21", cat: "weapon", price: 25000, quality: "custom",
+      desc: "Israeli bullpup, compact and balanced." },
+    mp5a3: { id: "mp5a3", name: "MP5A3", cat: "weapon", price: 14000, quality: "custom",
+      damage: 11.15385, accuracy: 43.07692, desc: "Roller-delayed SMG with a retractable stock." },
+    uzi: { id: "uzi", name: "Uzi", cat: "weapon", price: 7500, quality: "standard",
+      damage: 11.0, accuracy: 42.0, desc: "Israeli open-bolt SMG, magazine in the grip." },
+    p90: { id: "p90", name: "FN P90", cat: "weapon", price: 16000, quality: "tuned",
+      damage: 11.30435, accuracy: 50.43478, desc: "Belgian bullpup PDW with a fifty-round top magazine." },
+    vector: { id: "vector", name: "KRISS Vector", cat: "weapon", price: 19000, quality: "custom",
+      damage: 11.92308, accuracy: 40.76923, desc: "Super-V recoil system, very little muzzle climb." },
+    mp40: { id: "mp40", name: "MP40", cat: "weapon", price: 4800, quality: "scrap",
+      damage: 12.0, accuracy: 42.5, desc: "German stamped SMG with a folding stock." },
+    sten: { id: "sten", name: "Sten", cat: "weapon", price: 5200, quality: "scrap",
+      damage: 13.0, accuracy: 45.0, desc: "British pipe-gun, cheap and everywhere." },
+    /* The Weapon Shop's secondary wall: real pistols, revolvers, a machine
+       pistol and a combat shotgun, all in the short lane. Graded the same way,
+       and again none of them reaches the armory's red short-range piece (50
+       damage), so premium gear stays the ceiling. */
+    reichs: { id: "reichs", name: "Reichsrevolver", cat: "weapon", price: 3800, quality: "scrap",
+      damage: 10.625, accuracy: 27.5, desc: "Single-action antique revolver, gate-loaded by hand." },
+    luger: { id: "luger", name: "Luger P08", cat: "weapon", price: 5400, quality: "scrap",
+      damage: 11.875, accuracy: 42.5, desc: "Toggle-locked German sidearm, accurate for its age." },
+    c96: { id: "c96", name: "Mauser C96", cat: "weapon", price: 6000, quality: "scrap",
+      damage: 13.125, accuracy: 40.0, desc: "Broomhandle Mauser, stripper-fed and muzzle-light." },
+    ppk: { id: "ppk", name: "Walther PPK", cat: "weapon", price: 7000, quality: "standard",
+      damage: 10.0, accuracy: 46.0, desc: "Small blowback pistol that disappears in a coat pocket." },
+    glock17: { id: "glock17", name: "Glock 17", cat: "weapon", price: 9500, quality: "standard",
+      desc: "Polymer-frame nine, seventeen rounds, no ceremony." },
+    m9: { id: "m9", name: "Beretta M9", cat: "weapon", price: 10200, quality: "standard",
+      desc: "Open-slide service pistol, fifteen rounds." },
+    m1911: { id: "m1911", name: "M1911A1", cat: "weapon", price: 11500, quality: "standard",
+      damage: 15.0, accuracy: 40.0, desc: "Forty-five automatic. Seven rounds, all of them loud." },
+    cz75: { id: "cz75", name: "CZ 75", cat: "weapon", price: 12800, quality: "tuned",
+      damage: 12.6087, accuracy: 41.73913, desc: "Czech steel-frame nine with a slide that rides inside it." },
+    usp: { id: "usp", name: "HK USP", cat: "weapon", price: 15500, quality: "tuned",
+      damage: 13.91304, accuracy: 44.34783, desc: "German polymer pistol, overbuilt and soft-shooting." },
+    p30l: { id: "p30l", name: "HK P30L", cat: "weapon", price: 17000, quality: "tuned",
+      damage: 14.34783, accuracy: 45.21739, desc: "Long-slide P30 with an ambidextrous everything." },
+    sw19: { id: "sw19", name: "S&W Model 19", cat: "weapon", price: 18500, quality: "custom",
+      damage: 14.23077, accuracy: 32.30769, desc: "Six-inch .357 revolver, hand-tuned trigger." },
+    m712: { id: "m712", name: "Mauser M712", cat: "weapon", price: 19500, quality: "custom",
+      damage: 10.76923, accuracy: 40.0, desc: "Select-fire C96 with a detachable box magazine." },
+    rem870: { id: "rem870", name: "Remington 870", cat: "weapon", price: 21500, quality: "custom",
+      damage: 16.92308, accuracy: 25.38462, desc: "Pump shotgun with a short barrel and a side saddle." },
+    deagle: { id: "deagle", name: "Desert Eagle", cat: "weapon", price: 24000, quality: "custom",
+      desc: "Gas-operated .50, mostly a very loud statement." },
+    mp7: { id: "mp7", name: "HK MP7", cat: "weapon", price: 30000, quality: "masterwork",
+      damage: 13.0, accuracy: 38.66667, desc: "Armour-piercing PDW that fits in a shoulder rig." },
+    /* The melee wall: fifteen real hand weapons in the melee lane, graded the
+       same way as the guns and again none of them reaches the armory's red
+       melee piece (56 damage), so a commissioned blade is still the ceiling. */
+    fs: { id: "fs", name: "Fairbairn-Sykes", cat: "weapon", price: 2600, quality: "scrap",
+      damage: 9.375, accuracy: 37.5, desc: "Fairbairn-Sykes fighting knife, balanced for the throat." },
+    knuckles: { id: "knuckles", name: "Brass Knuckles", cat: "weapon", price: 2200, quality: "scrap",
+      damage: 10.0, accuracy: 30.0, desc: "Cast brass, four fingers of bad news." },
+    cricket: { id: "cricket", name: "Cricket Bat", cat: "weapon", price: 3200, quality: "scrap",
+      desc: "Willow cricket bat, taped grip and a long follow-through." },
+    kabar: { id: "kabar", name: "KA-BAR", cat: "weapon", price: 6500, quality: "standard",
+      damage: 13.0, accuracy: 36.0, desc: "US combat knife, clipped point and a stacked leather grip." },
+    machete: { id: "machete", name: "Machete", cat: "weapon", price: 5600, quality: "standard",
+      damage: 14.0, accuracy: 26.0, desc: "Long blade for clearing brush and arguments." },
+    bayonet: { id: "bayonet", name: "Bayonet", cat: "weapon", price: 7400, quality: "standard",
+      damage: 15.0, accuracy: 32.0, desc: "Rifle bayonet with a blood groove and a wire cutter." },
+    crowbar: { id: "crowbar", name: "Crowbar", cat: "weapon", price: 9800, quality: "tuned",
+      desc: "Forged steel pry bar, all the weight at the hook." },
+    kukri: { id: "kukri", name: "Kukri", cat: "weapon", price: 11500, quality: "tuned",
+      damage: 15.21739, accuracy: 33.04348, desc: "Nepalese kukri, forward-weighted for a chopping cut." },
+    tomahawk: { id: "tomahawk", name: "Tomahawk", cat: "weapon", price: 13000, quality: "tuned",
+      damage: 16.52174, accuracy: 29.56522, desc: "Throwing tomahawk, hickory handle and a flat poll." },
+    nunchaku: { id: "nunchaku", name: "Nunchaku", cat: "weapon", price: 16000, quality: "custom",
+      damage: 15.38462, accuracy: 35.38462, desc: "Two sticks on a chain, fast in the right hands." },
+    pickaxe: { id: "pickaxe", name: "Pickaxe", cat: "weapon", price: 14500, quality: "custom",
+      damage: 16.92308, accuracy: 15.38462, desc: "Miner's pick, one swing and the fight is over." },
+    fireaxe: { id: "fireaxe", name: "Fire Axe", cat: "weapon", price: 18000, quality: "custom",
+      damage: 18.07692, accuracy: 23.07692, desc: "Fire brigade axe with a pick on the back." },
+    wakizashi: { id: "wakizashi", name: "Wakizashi", cat: "weapon", price: 19500, quality: "custom",
+      damage: 17.30769, accuracy: 41.53846, desc: "Short Japanese sword, drawn and cut in one motion." },
+    longsword: { id: "longsword", name: "Longsword", cat: "weapon", price: 23000, quality: "custom",
+      damage: 19.61538, accuracy: 32.30769, desc: "Two-handed longsword, crossguard and full tang." },
+    katana: { id: "katana", name: "Katana", cat: "weapon", price: 31000, quality: "masterwork",
+      desc: "Folded katana, single edge and a long curve." },
+    rifle: { id: "rifle", name: "AK-47", cat: "weapon", price: 42000, desc: "Loud enough to end an argument." },
+    chainsaw: { id: "chainsaw", name: "Chainsaw", cat: "weapon", price: 120000, desc: "Theatre. Expensive, terrifying theatre." },
+    /* Armour is a category of its own: a shell worn over the body, not a thing
+       swung with a hand, so it fills the suit slot and never a weapon lane. Its
+       rating comes straight off every hit that lands, and it is capped together
+       with the armory's pieces, so a suit is an edge and never a licence to
+       stand still. The armory's commissioned pieces are armour of this same
+       type; they are priced in coins because they are not sold for cash. */
+    /* The suit wall: fifteen real coats and suits, graded like the guns and
+       kept under the armory's green suit (7.5 armour), so a commissioned coat
+       is still the ceiling on what can be bought over a counter. */
+    denim: { id: "denim", name: "Denim Jacket", cat: "armor", price: 700, quality: "scrap",
+      armor: 1.75, desc: "Blue denim trucker jacket, copper rivets and a stiff collar." },
+    bomber: { id: "bomber", name: "Bomber Jacket", cat: "armor", price: 900, quality: "scrap",
+      armor: 2.0, desc: "MA-1 bomber, orange lining and a zip sleeve pocket." },
+    windbreaker: { id: "windbreaker", name: "Windbreaker", cat: "armor", price: 1150, quality: "scrap",
+      armor: 2.25, desc: "Nylon shell with a hood folded into the collar." },
+    motoleather: { id: "motoleather", name: "Motorcycle Jacket", cat: "armor", price: 3200, quality: "standard",
+      armor: 2.6, desc: "Asymmetric Perfecto, thick hide and a belt at the hem." },
+    fieldjacket: { id: "fieldjacket", name: "M-65 Field Jacket", cat: "armor", price: 3900, quality: "standard",
+      armor: 2.8, desc: "Olive sateen field jacket with four bellows pockets." },
+    peacoat: { id: "peacoat", name: "Peacoat", cat: "armor", price: 4600, quality: "standard",
+      armor: 3.0, desc: "Heavy melton wool, double-breasted, wide lapels." },
+    trench: { id: "trench", name: "Trench Coat", cat: "armor", price: 7200, quality: "tuned",
+      armor: 3.47826, desc: "Gabardine trench, storm flap and a buckled belt." },
+    chorecoat: { id: "chorecoat", name: "Chore Coat", cat: "armor", price: 8400, quality: "tuned",
+      armor: 3.82609, desc: "French canvas chore coat, three patch pockets and a square hem." },
+    parka: { id: "parka", name: "Parka", cat: "armor", price: 9500, quality: "tuned",
+      armor: 4.0, desc: "Olive fishtail parka, fur hood and a pocket for everything." },
+    blazer: { id: "blazer", name: "Blazer", cat: "armor", price: 14000, quality: "custom",
+      armor: 4.46154, desc: "Single-breasted blazer, notch lapel and patch pockets." },
+    frockcoat: { id: "frockcoat", name: "Frock Coat", cat: "armor", price: 16500, quality: "custom",
+      armor: 4.76923, desc: "Victorian frock coat, full skirt and a velvet collar." },
+    tuxedo: { id: "tuxedo", name: "Tuxedo", cat: "armor", price: 18000, quality: "custom",
+      armor: 4.92308, desc: "Black tie with satin lapels and a single button." },
+    bespoke: { id: "bespoke", name: "Bespoke Suit", cat: "armor", price: 23000, quality: "masterwork",
+      armor: 4.53333, desc: "Cut to the wearer: canvassed front, working cuffs." },
+    threepiece: { id: "threepiece", name: "Three-Piece Suit", cat: "armor", price: 26000, quality: "masterwork",
+      armor: 4.66667, desc: "Worsted three-piece: jacket, waistcoat and a knife-edge crease." },
+    tailcoat: { id: "tailcoat", name: "Tailcoat", cat: "armor", price: 28000, quality: "masterwork",
+      armor: 4.8, desc: "White tie tailcoat, cut away at the waist and lined in silk." },
+    /* Five more walls behind the suit: helmet, gloves, chest, boots and
+       trousers. Each carries fifteen real pieces, graded like everything else
+       and kept under the armory's green piece for its slot (helmet 4.5,
+       gloves 3.0, chest 7.5, boots 3.0, trousers 4.5), so a commission is
+       still the best thing that slot can hold. */
+    bikehelmet: { id: "bikehelmet", name: "Bicycle Helmet", cat: "armor", price: 400, quality: "scrap",
+      armor: 1.0, desc: "Moulded foam and vents, good for one bad decision." },
+    roadhelmet: { id: "roadhelmet", name: "Retro Helmet", cat: "armor", price: 520, quality: "scrap",
+      armor: 1.25, desc: "Aero road helmet, straps and a cracked shell." },
+    climbhelmet: { id: "climbhelmet", name: "Climbing Helmet", cat: "armor", price: 700, quality: "scrap",
+      armor: 1.5, desc: "Cracked-egg shell that shrugs off rockfall." },
+    hardhat: { id: "hardhat", name: "Hard Hat", cat: "armor", price: 1400, quality: "standard",
+      armor: 1.6, desc: "High-vis site helmet with a ratchet band." },
+    openface: { id: "openface", name: "Open-Face Helmet", cat: "armor", price: 2000, quality: "standard",
+      armor: 1.8, desc: "Three-quarter lid with a snap-on visor." },
+    footballhelmet: { id: "footballhelmet", name: "Football Helmet", cat: "armor", price: 2800, quality: "standard",
+      armor: 2.0, desc: "Face cage, ear holes and a chipped paint job." },
+    goaliemask: { id: "goaliemask", name: "Hockey Helmet", cat: "armor", price: 4600, quality: "tuned",
+      armor: 2.26087, desc: "Caged goalie mask, built to take a puck." },
+    motohelmet: { id: "motohelmet", name: "Motorcycle Helmet", cat: "armor", price: 5800, quality: "tuned",
+      desc: "Full-face shell with a pinlock visor." },
+    riothelmet: { id: "riothelmet", name: "Riot Helmet", cat: "armor", price: 7200, quality: "tuned",
+      desc: "Police riot lid with a full face shield." },
+    tacticalhelmet: { id: "tacticalhelmet", name: "Tactical Helmet", cat: "armor", price: 9500, quality: "custom",
+      armor: 2.53846, desc: "Hard shell helmet with a strap and a visor." },
+    combathelmet: { id: "combathelmet", name: "Combat Helmet", cat: "armor", price: 11000, quality: "custom",
+      desc: "Ballistic shell with a night-vision mount." },
+    steelhelmet: { id: "steelhelmet", name: "Steel Helmet", cat: "armor", price: 13500, quality: "custom",
+      armor: 3.0, desc: "Pressed steel pot with a chin strap." },
+    weldinghelmet: { id: "weldinghelmet", name: "Welding Helmet", cat: "armor", price: 18000, quality: "masterwork",
+      desc: "Auto-darkening shield with a leather bib." },
+    firehelmet: { id: "firehelmet", name: "Fire Helmet", cat: "armor", price: 20000, quality: "masterwork",
+      armor: 2.86667, desc: "Leather fire helmet with a long rear brim." },
+    kendomen: { id: "kendomen", name: "Kendo Men", cat: "armor", price: 22000, quality: "masterwork",
+      armor: 2.93333, desc: "Lacquered kendo helmet, steel bars and a throat flap." },
+    workgloves: { id: "workgloves", name: "Work Gloves", cat: "armor", price: 180, quality: "scrap",
+      armor: 0.625, desc: "Canvas gloves with a leather palm." },
+    gardengloves: { id: "gardengloves", name: "Garden Gloves", cat: "armor", price: 220, quality: "scrap",
+      armor: 0.75, desc: "Rubber-dipped cotton, thorn proof." },
+    dressgloves: { id: "dressgloves", name: "Dress Gloves", cat: "armor", price: 300, quality: "scrap",
+      armor: 0.875, desc: "White cotton gloves, cuffed and clean." },
+    leathergloves: { id: "leathergloves", name: "Leather Gloves", cat: "armor", price: 900, quality: "standard",
+      desc: "Thin kidskin, stitched at the back of the hand." },
+    knitmittens: { id: "knitmittens", name: "Knit Mittens", cat: "armor", price: 1100, quality: "standard",
+      armor: 1.3, desc: "Wool mittens with a folded cuff." },
+    cyclinggloves: { id: "cyclinggloves", name: "Cycling Gloves", cat: "armor", price: 1300, quality: "standard",
+      armor: 1.4, desc: "Fingerless mitts with gel palms." },
+    boxinggloves: { id: "boxinggloves", name: "Boxing Gloves", cat: "armor", price: 3400, quality: "tuned",
+      armor: 1.65217, desc: "Padded gloves, laced at the wrist." },
+    motogloves: { id: "motogloves", name: "Motorcycle Gloves", cat: "armor", price: 3900, quality: "tuned",
+      armor: 1.73913, desc: "Knuckle-armoured leather gauntlets." },
+    tacticalgloves: { id: "tacticalgloves", name: "Tactical Gloves", cat: "armor", price: 4300, quality: "tuned",
+      armor: 1.82609, desc: "Hard-knuckle gloves with a cut-resistant palm." },
+    weldinggloves: { id: "weldinggloves", name: "Snowboard Gloves", cat: "armor", price: 6800, quality: "custom",
+      armor: 1.92308, desc: "Snowboard mitts with kevlar panels across the knuckles." },
+    firegloves: { id: "firegloves", name: "Firefighter Gloves", cat: "armor", price: 7900, quality: "custom",
+      armor: 2.0, desc: "Heat-resistant gloves with a reflective cuff." },
+    fencingglove: { id: "fencingglove", name: "Kevlar Glove", cat: "armor", price: 9200, quality: "custom",
+      armor: 2.07692, desc: "Single kevlar-lined glove, cut resistant across the palm." },
+    gauntlets: { id: "gauntlets", name: "Gauntlets", cat: "armor", price: 11500, quality: "masterwork",
+      armor: 1.86667, desc: "Plate gauntlets, articulated across the fingers." },
+    plategauntlet: { id: "plategauntlet", name: "Plate Gauntlet", cat: "armor", price: 13000, quality: "masterwork",
+      armor: 1.9, desc: "Single plate gauntlet on a museum stand." },
+    riotgloves: { id: "riotgloves", name: "Riot Gloves", cat: "armor", price: 14500, quality: "masterwork",
+      desc: "Police riot gloves with a hard knuckle guard." },
+    windvest: { id: "windvest", name: "Cycling Gilet", cat: "armor", price: 380, quality: "scrap",
+      armor: 1.5, desc: "Thin cycling gilet, windproof and loud." },
+    paddedshirt: { id: "paddedshirt", name: "Quilted Jacket", cat: "armor", price: 620, quality: "scrap",
+      armor: 1.875, desc: "Quilted jacket, stitched in squares." },
+    denimvest: { id: "denimvest", name: "Denim Vest", cat: "armor", price: 900, quality: "scrap",
+      armor: 2.25, desc: "Sleeveless denim cut with a frayed hem." },
+    leathervest: { id: "leathervest", name: "Leather Vest", cat: "armor", price: 2500, quality: "standard",
+      desc: "Thick hide vest, laced at the sides." },
+    quiltedgilet: { id: "quiltedgilet", name: "Quilted Vest", cat: "armor", price: 3100, quality: "standard",
+      armor: 2.6, desc: "Padded gilet with a high collar." },
+    motoguard: { id: "motoguard", name: "Moto Chest Guard", cat: "armor", price: 3800, quality: "standard",
+      armor: 2.9, desc: "Moulded plastic chest protector on a mesh vest." },
+    flakjacket: { id: "flakjacket", name: "Flak Jacket", cat: "armor", price: 6800, quality: "tuned",
+      desc: "Canvas flak jacket with a frag collar." },
+    platecarrier: { id: "platecarrier", name: "Plate Carrier", cat: "armor", price: 8200, quality: "tuned",
+      armor: 3.56522, desc: "Plate carrier with three mag pouches." },
+    stabvest: { id: "stabvest", name: "Stab Vest", cat: "armor", price: 9600, quality: "tuned",
+      armor: 3.82609, desc: "Chain-mail lined vest, made for knives." },
+    riotvest: { id: "riotvest", name: "Riot Vest", cat: "armor", price: 14000, quality: "custom",
+      armor: 4.23077, desc: "Hard riot shell over foam padding." },
+    ballisticvest: { id: "ballisticvest", name: "Ballistic Vest", cat: "armor", price: 16000, quality: "custom",
+      armor: 4.46154, desc: "Ballistic vest with ceramic inserts." },
+    bombsuit: { id: "bombsuit", name: "Bomb Suit", cat: "armor", price: 18500, quality: "custom",
+      armor: 4.69231, desc: "EOD suit chest piece, thick and heavy." },
+    aramidvest: { id: "aramidvest", name: "Aramid Vest", cat: "armor", price: 23000, quality: "masterwork",
+      armor: 4.4, desc: "Full aramid vest, cut to the wearer." },
+    hardplate: { id: "hardplate", name: "Hard Plate Rig", cat: "armor", price: 26000, quality: "masterwork",
+      armor: 4.6, desc: "Hard plate rig with side plates and a collar." },
+    ceramicrig: { id: "ceramicrig", name: "Ceramic Plate", cat: "armor", price: 29000, quality: "masterwork",
+      armor: 4.8, desc: "Ceramic plate, rated for a rifle round." },
+    sneakers: { id: "sneakers", name: "Sneakers", cat: "armor", price: 150, quality: "scrap",
+      armor: 0.625, desc: "Canvas trainers with a rubber toe cap." },
+    canvasboots: { id: "canvasboots", name: "Canvas Boots", cat: "armor", price: 260, quality: "scrap",
+      armor: 0.875, desc: "Jungle boots in olive canvas and rubber." },
+    workboots: { id: "workboots", name: "Work Boots", cat: "armor", price: 420, quality: "scrap",
+      armor: 1.125, desc: "Brown leather work boots, scuffed toes." },
+    hikingboots: { id: "hikingboots", name: "Hiking Boots", cat: "armor", price: 1200, quality: "standard",
+      desc: "Suede hiking boots with a lugged sole." },
+    cowboyboots: { id: "cowboyboots", name: "Cowboy Boots", cat: "armor", price: 1800, quality: "standard",
+      armor: 1.6, desc: "Tooled leather boots with a stacked heel." },
+    combatboots: { id: "combatboots", name: "Combat Boots", cat: "armor", price: 2600, quality: "standard",
+      desc: "Black combat boots, speed-laced and sturdy." },
+    steeltoe: { id: "steeltoe", name: "Steel-Toe Boots", cat: "armor", price: 4200, quality: "tuned",
+      armor: 1.91304, desc: "Steel caps under oiled leather." },
+    engineerboots: { id: "engineerboots", name: "Engineer Boots", cat: "armor", price: 5400, quality: "tuned",
+      armor: 2.08696, desc: "Engineer boots with a buckled strap." },
+    motoboots: { id: "motoboots", name: "Motorcycle Boots", cat: "armor", price: 6300, quality: "tuned",
+      armor: 2.17391, desc: "Armoured road boots with a shift pad." },
+    jumpboots: { id: "jumpboots", name: "Jump Boots", cat: "armor", price: 9000, quality: "custom",
+      armor: 2.07692, desc: "Paratrooper boots, laced to the knee." },
+    riotboots: { id: "riotboots", name: "Riot Boots", cat: "armor", price: 10500, quality: "custom",
+      desc: "Tall police boots with a steel shank." },
+    tacticalboots: { id: "tacticalboots", name: "Tactical Boots", cat: "armor", price: 12000, quality: "custom",
+      armor: 2.15385, desc: "Tactical boots with a side zip and a hard toe." },
+    mountainboots: { id: "mountainboots", name: "Mountaineering Boots", cat: "armor", price: 15000, quality: "masterwork",
+      armor: 1.9, desc: "Crampon-ready boots, rigid and warm." },
+    fireboots: { id: "fireboots", name: "Firefighter Boots", cat: "armor", price: 17000, quality: "masterwork",
+      armor: 1.92, desc: "Rubber fire boots with a steel midsole." },
+    racingboots: { id: "racingboots", name: "Racing Boots", cat: "armor", price: 19000, quality: "masterwork",
+      armor: 1.93333, desc: "Track boots with sliders on the toe and heel." },
+    jeans: { id: "jeans", name: "Jeans", cat: "armor", price: 300, quality: "scrap",
+      armor: 1.0, desc: "Blue jeans, worn at the knee." },
+    cargopants: { id: "cargopants", name: "Cargo Pants", cat: "armor", price: 450, quality: "scrap",
+      armor: 1.25, desc: "Cargo pants with six pockets." },
+    workpants: { id: "workpants", name: "Work Pants", cat: "armor", price: 600, quality: "scrap",
+      armor: 1.5, desc: "Heavy cotton work trousers." },
+    chinos: { id: "chinos", name: "Chinos", cat: "armor", price: 1200, quality: "standard",
+      armor: 1.6, desc: "Cotton chinos with a crease." },
+    bikerjeans: { id: "bikerjeans", name: "Biker Jeans", cat: "armor", price: 1800, quality: "standard",
+      armor: 1.8, desc: "Denim with aramid panels at the knee." },
+    trackpants: { id: "trackpants", name: "Track Pants", cat: "armor", price: 2100, quality: "standard",
+      armor: 1.9, desc: "Tracksuit trousers with taped seams." },
+    breeches: { id: "breeches", name: "Riding Breeches", cat: "armor", price: 3600, quality: "tuned",
+      armor: 2.08696, desc: "Leather-seated riding breeches." },
+    motopants: { id: "motopants", name: "Motorcycle Pants", cat: "armor", price: 4600, quality: "tuned",
+      armor: 2.26087, desc: "Textile riding trousers with knee armour." },
+    skipants: { id: "skipants", name: "Ski Pants", cat: "armor", price: 5600, quality: "tuned",
+      armor: 2.43478, desc: "Insulated ski trousers with reinforced hems." },
+    riottrousers: { id: "riottrousers", name: "Riot Trousers", cat: "armor", price: 9000, quality: "custom",
+      armor: 2.61538, desc: "Police riot trousers with shin guards." },
+    tacticalpants: { id: "tacticalpants", name: "Tactical Pants", cat: "armor", price: 10500, quality: "custom",
+      armor: 2.76923, desc: "Tactical trousers with knee pads." },
+    firetrousers: { id: "firetrousers", name: "Firefighter Trousers", cat: "armor", price: 12000, quality: "custom",
+      armor: 2.92308, desc: "Turnout trousers with reflective trim." },
+    kevlartrousers: { id: "kevlartrousers", name: "Kevlar Trousers", cat: "armor", price: 16000, quality: "masterwork",
+      armor: 2.66667, desc: "Kevlar-lined trousers, cut for the street." },
+    racingleathers: { id: "racingleathers", name: "Racing Leathers", cat: "armor", price: 19000, quality: "masterwork",
+      armor: 2.8, desc: "Leather racing trousers with knee sliders." },
+    bombtrousers: { id: "bombtrousers", name: "Bomb Suit Trousers", cat: "armor", price: 22000, quality: "masterwork",
+      armor: 2.93333, desc: "EOD trousers, padded and impossibly heavy." },
+    jacket: { id: "jacket", name: "Leather Jacket", cat: "armor", price: 900, armor: 6, desc: "Better than skin. Barely." },
+    vest: { id: "vest", name: "Kevlar Vest", cat: "armor", price: 8500, armor: 18, desc: "Stops most of the small stuff." },
+    riot: { id: "riot", name: "Riot Gear", cat: "armor", price: 35000, armor: 34, desc: "Borrowed from a very unlucky cop." },
+    exo: { id: "exo", name: "Exo-Frame", cat: "armor", price: 110000, armor: 60, desc: "Military surplus with the serials filed off." },
+    /* The numbers on the consumables below live in systems/items.js (M6), so a
+       dose is read from one place. Only the save id, the shelf price and the
+       line the screen prints stay here. */
+    sfak: { id: "sfak", name: "Small First Aid Kit", cat: "medical", price: 260, desc: "Heals 5% life, cuts 20m of hospital time." },
+    fak: { id: "fak", name: "First Aid Kit", cat: "medical", price: 620, desc: "Heals 10% life, cuts 40m of hospital time." },
+    morphine: { id: "morphine", name: "Morphine", cat: "medical", price: 1250, desc: "Heals 15% life, cuts 70m of hospital time." },
+    blood: { id: "blood", name: "Blood Bag", cat: "medical", price: 980, desc: "Heals 30% life, cuts 2h of hospital time." },
+    beer: { id: "beer", name: "Beer", cat: "drug", price: 18, desc: "+1 nerve. Cheap courage." },
+    weed: { id: "weed", name: "Cannabis", cat: "drug", price: 400, desc: "Numb, quick, and it costs you later." },
+    lsd: { id: "lsd", name: "LSD", cat: "drug", price: 1600, desc: "Hours of colour and a lung of nerve." },
+    xanax: { id: "xanax", name: "Xanax", cat: "drug", price: 150000, desc: "A full bar and a soft head. Only the Swiss counter has it." },
+    speed: { id: "speed", name: "Amphetamine", cat: "drug", price: 900, desc: "Cheap, fast, and it sends a bill." },
+    edrink: { id: "edrink", name: "Energy Drink", cat: "booster", price: 1100, desc: "+5 energy." },
+    /* Priced between the first aid kit and the amphetamine: five attacks is
+       half an energy bar, and the swing it buys is worth well under the
+       energy those attacks already cost. */
+    smoke: { id: "smoke", name: "Smoke Grenade", cat: "booster", price: 450, smokeCover: 1,
+      desc: "Thrown into one fight: +10% speed and -10% target dexterity for fifteen seconds." },
+    fhc: { id: "fhc", name: "Feathery Hotel Coupon", cat: "booster", price: 4500, energy: 30, happiness: 260, desc: "+30 energy, +260 happiness." },
+    uk_plush: { id: "uk_plush", name: "Union Jack Plushie", cat: "collectible", price: 7570, desc: "A tourist trinket worth money back home." },
+    uk_watch: { id: "uk_watch", name: "Pocket Watch", cat: "collectible", price: 18920, desc: "Antique, engraved, probably stolen." },
+    mx_figurine: { id: "mx_figurine", name: "Aztec Figurine", cat: "collectible", price: 15100, desc: "Clay, old, and worth a flight." },
+    mx_bracelet: { id: "mx_bracelet", name: "Silver Bracelet", cat: "collectible", price: 33300, desc: "Sterling silver with a story attached." },
+    ca_syrup: { id: "ca_syrup", name: "Maple Syrup", cat: "collectible", price: 7420, desc: "Bottled contraband of the breakfast kind." },
+    ca_moose: { id: "ca_moose", name: "Moose Plushie", cat: "collectible", price: 14350, desc: "Absurd and therefore collectible." },
+    jp_sword: { id: "jp_sword", name: "Katana", cat: "collectible", price: 56600, desc: "Folded steel, export banned." },
+    jp_neon: { id: "jp_neon", name: "Neon Sign", cat: "collectible", price: 23300, desc: "A bar sign that hums." },
+    ch_gold: { id: "ch_gold", name: "Gold Bar", cat: "collectible", price: 227300, desc: "Heavy. Very, very heavy." },
+    za_diamond: { id: "za_diamond", name: "Rough Diamond", cat: "collectible", price: 143900, desc: "Uncut and entirely undocumented." },
+    mx_sombrero: { id: "mx_sombrero", name: "Charro Sombrero", cat: "collectible", price: 11000, desc: "Felt and gold braid. Impossible to fold." },
+    jp_lacquer: { id: "jp_lacquer", name: "Lacquer Box", cat: "collectible", price: 38000, desc: "Urushi, thirty coats, brittle as glass." },
+    za_beads: { id: "za_beads", name: "Trade Beads", cat: "collectible", price: 7200, desc: "Glass beads older than the borders." },
+    za_wine: { id: "za_wine", name: "Pinotage Crate", cat: "collectible", price: 16000, desc: "Six bottles, no export stamp." },
+    ch_watch: { id: "ch_watch", name: "Chronograph", cat: "collectible", price: 96000, desc: "Swiss, numbered, on no register anywhere." }
+  };
+
   var BY_ID = {};
   (function () {
     for (var i = 0; i < ITEMS.length; i++) BY_ID[ITEMS[i].id] = ITEMS[i];
   })();
 
-  function itemById(id) { return BY_ID[id] || null; }
+  /* Moved from the shim (issue #59): the city's own 172-row item catalogue.
+     The shim reads this same object as ITEMS. */
+  /* Every city row gets the four things a catalogue must state: its type, its
+     weight, its price (already on the row) and its role. Ours: the weights
+     are a nominal figure per family; the city table never published one. */
+  var CITY_FAMILY = {
+    weapon:      { type: "weapon",      slot: "gear",       role: "equip", weight: 2.5 },
+    armor:       { type: "armor",       slot: "gear",       role: "equip", weight: 2.0 },
+    medical:     { type: "medical",     slot: "consumable", role: "use",   weight: 0.5 },
+    drug:        { type: "drug",        slot: "consumable", role: "use",   weight: 0.1 },
+    booster:     { type: "booster",     slot: "other",      role: "use",   weight: 0.3 },
+    collectible: { type: "collectible", slot: "other",      role: "sell",  weight: 0.4 }
+  };
+  /* The five city-only consumables whose effect the shim knew and Torn's
+     catalogue does not carry under this id. Ours: the effects are the city's
+     own descriptions on these rows. */
+  var CITY_USE = {
+    beer:   { type: "alcohol", nerve: 1, cooldown: 60 },
+    weed:   { type: "drug", cooldown: 60, cooldownMax: 90, addiction: 1, nerveMin: 8, nerveMax: 12 },
+    edrink: { type: "energy", energy: 5, cooldown: 120 },
+    fhc:    { type: "energy", energy: 30, happy: 260, cooldown: 120 },
+    smoke:  { type: "booster", smokeCover: 1 }
+  };
+  (function () {
+    var has = Object.prototype.hasOwnProperty, id, row, fam, ov, k;
+    for (id in CITY) {
+      if (!has.call(CITY, id)) continue;
+      row = CITY[id];
+      fam = CITY_FAMILY[row.cat] || CITY_FAMILY.collectible;
+      ov = CITY_USE[id] || null;
+      row.type = (ov && ov.type) || fam.type;
+      row.role = fam.role;
+      row.slot = fam.slot;
+      row.weight = fam.weight;
+      if (ov) {
+        for (k in ov) if (has.call(ov, k) && k !== "type") row[k] = ov[k];
+        if (ITEM_TYPES[row.type]) row.slot = ITEM_TYPES[row.type].slot;
+      }
+    }
+  })();
+
+  function itemById(id) { return BY_ID[id] || CITY[id] || null; }
+  function cityItem(id) { return CITY[id] || null; }
 
   function itemsOfType(type) {
     var out = [], i;
@@ -316,6 +712,27 @@
       throw new util.Fail("You can use that only in a cell.");
     }
 
+    /* Issue #59: the city rows. A smoke grenade is loaded, a weapon or a piece
+       of armour goes into its worn slot, and a collectible is refused with its
+       own reason instead of the old "no such item". */
+    if (item.smokeCover) {
+      if (invCount(s, id) < 1) throw new util.Fail("You do not have one of those.");
+      if ((s.player.smoke || 0) > 0) throw new util.Fail(item.name + " is already loaded. Throw it in a fight first.");
+      s.player.smoke = 1;
+      invTake(s, id, 1);
+      return { ok: true, item: id, type: item.type, smoke: 1 };
+    }
+    if (item.type === "weapon" || item.type === "armor") {
+      if (invCount(s, id) < 1) throw new util.Fail("You do not have one of those.");
+      s.player.equipped = s.player.equipped || {};
+      if (item.type === "weapon") s.player.equipped.weapon = id;
+      else s.player.equipped.armor = id;
+      return { ok: true, item: id, type: item.type, equipped: id, slot: item.type };
+    }
+    if (item.type === "collectible") {
+      throw new util.Fail("Collectibles cannot be used. Sell them from the Items page.");
+    }
+
     var type = ITEM_TYPES[item.type];
     if (!type || type.slot !== "consumable") throw new util.Fail("You cannot use that.");
     if (invCount(s, id) < 1) throw new util.Fail("You do not have one of those.");
@@ -347,6 +764,11 @@
       var drink = item.energy * (ev ? ev.eventMult(s, "energyDrink", now) : 1);
       p.energy = Math.min(RC.clock.ENERGY_STORAGE, (p.energy || 0) + drink);
       out.energy = drink;
+      /* The Feathery Hotel Coupon carries happiness beside its energy. */
+      if (item.happy) {
+        p.happiness = Math.min(RC.clock.HAPPY_TEMP_MAX, (p.happiness || 0) + item.happy);
+        out.happy = item.happy;
+      }
     } else if (item.type === "alcohol") {
       var nerveGain = item.nerve * (ev ? ev.eventMult(s, "alcohol", now) : 1);
       if (item.id === "bottle_of_beer" && ev) nerveGain = item.nerve * ev.eventMult(s, "beerNerve", now);
@@ -416,6 +838,8 @@
     itemGroup: itemGroup,
     itemCategory: itemCategory,
     ITEMS: ITEMS,
+    CITY: CITY,
+    CITY_FAMILY: CITY_FAMILY,
     BOOSTER: BOOSTER,
     MED_COOLDOWN_MAX: MED_COOLDOWN_MAX,
     medicalReady: medicalReady,
@@ -424,6 +848,7 @@
     STACK_CAP: STACK_CAP,
     NERVE_GUARD: NERVE_GUARD,
     itemById: itemById,
+    cityItem: cityItem,
     itemsOfType: itemsOfType,
     invCount: invCount,
     invAdd: invAdd,

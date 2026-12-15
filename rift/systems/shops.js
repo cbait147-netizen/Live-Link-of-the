@@ -161,6 +161,9 @@
   function priceOf(itemId) {
     var it = RC.items.itemById(itemId);
     if (it) {
+      /* Issue #59: a city row carries its own price, and pawn and the market
+         both read it from the same catalogue the bag shows. */
+      if (typeof it.price === "number" && it.price > 0) return it.price;
       var curve = PRICE[it.type];
       return curve ? Math.max(10, Math.round(curve(it))) : 100;
     }
