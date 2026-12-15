@@ -271,6 +271,8 @@
   /* ------------------------------------------------------------------ pawn
      Torn's pawn shop buys at a floor of the day's price. Ours: half. */
   function sellToPawn(s, itemId, qty) {
+    /* M42: a book cannot be traded, sold or dumped. */
+    if (RC.books && RC.books.isBook(itemId)) throw new util.Fail("A book cannot be traded, sold or dumped.");
     qty = Math.max(1, Math.floor(qty || 1));
     if (RC.items.invCount(s, itemId) < qty) throw new util.Fail("You do not have that many.");
     var unit = Math.max(1, Math.round(priceOf(itemId) * PAWN_FLOOR));
@@ -291,6 +293,7 @@
   function listingsOf(s) { return (s.listings || []).filter(function (l) { return l && l.mine !== false; }); }
 
   function listOnMarket(s, itemId, qty, unitPrice) {
+    if (RC.books && RC.books.isBook(itemId)) throw new util.Fail("A book cannot be traded, sold or dumped.");
     qty = Math.max(1, Math.floor(qty || 1));
     unitPrice = Math.max(1, Math.floor(unitPrice || priceOf(itemId)));
     if (RC.items.invCount(s, itemId) < qty) throw new util.Fail("You do not have that many.");

@@ -74,7 +74,14 @@
   }
   function happyBase(s) { return comfort(s); }
   function comfortScale(s) { return 1 + comfort(s) / 10000; }
-  function maxHappy(s) { return happyBase(s); }
+  function maxHappy(s) {
+    /* M42: Ignorance Is Bliss lets happiness run to the temporary ceiling. */
+    return bookFlat(s, "happyCeiling") ? HAPPY_TEMP_MAX : happyBase(s);
+  }
+  function bookFlat(s, key) {
+    var api = RC.books;
+    return api && typeof api.flatFor === "function" ? api.flatFor(s, key) : 0;
+  }
 
   /* The bar is the base plus whatever the property adds. The 1,000 is the
      stack ceiling, not the bar: a drink can push past the bar and stops at
@@ -83,6 +90,9 @@
   function maxEnergy(s) {
     var base = donator(s) ? ENERGY_CAP_DONATOR : ENERGY_CAP;
     var ceiling = base + (property(s).energy || 0);
+    /* M42: Ugly Energy lifts the ceiling to its flat 250. */
+    var book = bookFlat(s, "maxEnergy");
+    if (book > ceiling) ceiling = book;
     return Math.min(ceiling, ENERGY_STORAGE);
   }
 
@@ -137,6 +147,9 @@
     if (now == null) now = RC.env.now();
     if (!s.lastTick) s.lastTick = now;
     var dt = util.clamp(now - s.lastTick, 0, 12 * util.HOUR);
+    /* M42: the city-find spawn asks whether the save was active in the last
+       24 hours; keep the tick before this one so it can tell. */
+    s._prevTick = s.lastTick;
     s.lastTick = now;
     var pending = runPhases(phases, s, dt, now, 0, null);
     if (pending && pending.then) return pending.then(function () { return tickRest(s, dt, now); });
@@ -156,33 +169,41 @@
     if (now == null) now = RC.env.now();
     if (dt == null) dt = 0;
     var p = s.player;
-    var boost = 1 + util.bonus(s, "regen");
+    /* M42: each bar reads its own book key, added to the faction/company regen
+       bonus the way Torn adds every bonus. */
+    var energyBoost = 1 + util.bonus(s, "regen") + util.bonus(s, "energyRegen");
+    var nerveBoost = 1 + util.bonus(s, "regen") + util.bonus(s, "nerveRegen");
+    var lifeBoost = 1 + util.bonus(s, "lifeRegen");
+    var happyBoost = 1 + util.bonus(s, "happyRegen");
 
     /* Energy: regen tops the bar up to its ceiling and stops. Energy stacked
        above the ceiling with a drink stays where it is until it is spent. */
     var stepMs = donator(s) ? ENERGY_STEP_MS_DONATOR : ENERGY_STEP_MS;
-    if (p.energy < maxEnergy(s)) p.energy = Math.min(maxEnergy(s), p.energy + (dt / stepMs) * boost);
+    if (p.energy < maxEnergy(s)) p.energy = Math.min(maxEnergy(s), p.energy + (dt / stepMs) * energyBoost);
 
     /* Nerve tops up to the natural bar and never above. */
-    p.nerve = Math.min(maxNerve(s), p.nerve + (dt / NERVE_STEP_MS) * boost);
+    p.nerve = Math.min(maxNerve(s), p.nerve + (dt / NERVE_STEP_MS) * nerveBoost);
 
     /* Life heals 5% of maximum life every 5 minutes outside hospital. */
     var cap = util.maxLife(s);
     if (!(p.hospitalUntil > now) && p.life < cap) {
-      p.life = Math.min(cap, p.life + cap * LIFE_HEAL_PCT * (dt / LIFE_STEP_MS));
+      p.life = Math.min(cap, p.life + cap * LIFE_HEAL_PCT * (dt / LIFE_STEP_MS) * lifeBoost);
     }
 
-    /* Happiness fills 5 every quarter-hour up to the property ceiling. */
-    if (!(p.hospitalUntil > now) && p.happiness < happyBase(s)) {
-      p.happiness = Math.min(happyBase(s), p.happiness + (dt / HAPPY_STEP_MS) * HAPPY_STEP);
+    /* Happiness fills 5 every quarter-hour up to the ceiling. Ignorance Is
+       Bliss lifts the ceiling to the temporary maximum while it runs. */
+    var happyCap = bookFlat(s, "happyCeiling") ? HAPPY_TEMP_MAX : happyBase(s);
+    if (!(p.hospitalUntil > now) && p.happiness < happyCap) {
+      p.happiness = Math.min(happyCap, p.happiness + (dt / HAPPY_STEP_MS) * HAPPY_STEP * happyBoost);
     }
 
     /* Anything above the ceiling is temporary: it drops back to the ceiling at
-       :00, :15, :30 and :45, on the clock, not on a personal timer. */
+       :00, :15, :30 and :45, on the clock, not on a personal timer. The book
+       keeps the bar above the property ceiling while it runs. */
     var quarter = Math.floor(now / HAPPY_STEP_MS);
     if (p.happyQuarter !== quarter) {
       p.happyQuarter = quarter;
-      p.happiness = Math.min(p.happiness, happyBase(s));
+      p.happiness = Math.min(p.happiness, happyCap);
     }
 
     /* A ceiling that has just been raised keeps the share of the bar the

@@ -250,6 +250,8 @@
       /* M19: the faction Criminality branch cuts jail time. */
       var jail = util.irnd(JAIL_MIN, JAIL_MAX);
       jail = Math.max(1, Math.round(jail * (1 - branchCut(s, "jail"))));
+      /* M42: No More Soap On A Rope halves a crime's sentence. */
+      jail = Math.max(1, Math.round(jail * Math.max(0, 1 + util.bonus(s, "jail"))));
       pl.jailUntil = RC.env.now() + jail * util.MIN;
       if (RC.events) {
         RC.events.append(s, logger(s, crime),

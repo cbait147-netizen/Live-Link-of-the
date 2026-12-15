@@ -157,7 +157,7 @@
     var acc = weapon ? RC.gear.gearStat(weapon, "accuracy", piece) : 0;
     var rating = target && target.armourRating != null ? target.armourRating : 0;
     var out = swing({
-      strength: s.player.battle.strength,
+      strength: util.stat(s, "strength", RC.env.now()),
       weaponDamage: dmg,
       accuracy: acc,
       defence: target ? target.defence : 0,
@@ -176,6 +176,8 @@
         out.hp = hp;
         if (hp <= 0) {
           var stay = hospitalFor(maxHp || out.dmg);
+          /* M42: Medical Degree cuts the stay where it is set. */
+          stay = Math.round(stay * Math.max(0, 1 + util.bonus(s, "hospital")));
           target.hospitalUntil = RC.env.now() + stay;
           target.status = "hospital";
           out.knockout = true;

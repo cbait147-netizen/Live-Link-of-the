@@ -212,13 +212,10 @@
   var TOURISM_CAPACITY = 86;
   var FLOWER_SLOTS = 5;
   var PLUSHIE_SLOTS = 5;
-  var BOOK_ITEMS = 10;
-  var BOOK_DAYS = 31;
   var EXCURSION_MAX = 10;
 
   /* Ours: the item ids the perks are read from. */
   var TICKET_ID = "business_class_ticket";
-  var BOOK_ID = "smuggling_for_beginners";
   var AIRSTRIP_ID = "airstrip";
   var PILOT_ID = "pilot";
 
@@ -1607,21 +1604,7 @@
     return Math.min(n, EXCURSION_MAX);
   }
 
-  /* Ours: the travel book is a dated flag. No shop in the city sells it yet. */
-  function bookUntil(s) {
-    var b = s.player.travelBook;
-    return b && typeof b.until === "number" ? b.until : 0;
-  }
-
-  function bookActive(s, now) {
-    return bookUntil(s) > nowOf(now);
-  }
-
-  function readTravelBook(s, now) {
-    var at = nowOf(now);
-    s.player.travelBook = { id: BOOK_ID, until: at + BOOK_DAYS * util.DAY };
-    return { ok: true, book: BOOK_ID, until: s.player.travelBook.until };
-  }
+  /* M42: the two travel books now run through RC.books. */
 
   /* Torn: only the biggest suitcase counts. */
   function suitcaseSlots(s) {
@@ -1648,7 +1631,7 @@
     var cruiseSlots = (cruise >= 3 ? 2 : 0) + (cruise >= 10 ? 3 : 0);
     var flowers = companyStars(s, "flower_shop") >= 7 ? FLOWER_SLOTS : 0;
     var plushies = companyStars(s, "toy_shop") >= 7 ? PLUSHIE_SLOTS : 0;
-    var book = bookActive(s, at) ? BOOK_ITEMS : 0;
+    var book = RC.books && RC.books.flatFor ? (RC.books.flatFor(s, "travelSlots", at) || 0) : 0;
     var plain = base + suitcaseSlots(s) + lingerie + cruiseSlots + excursionSlots(s) + book;
     /* M23: Tourism Day doubles the plain room; the company slots stay as they
        are, as the travel page prints. */
@@ -1732,27 +1715,34 @@
 
   /* ----------------------------------------------------------------- flying */
 
-  function flightMinutes(dest, speed) {
+  function flightMinutes(dest, speed, s, now) {
     if (!dest) return 0;
     var key = SPEEDS[speed || "standard"] || "minutes";
-    return dest[key] || dest.minutes;
+    var base = dest[key] || dest.minutes;
+    /* M42: Mailing Yourself Abroad cuts the flight time by 25 percent while it
+       runs; the cut lands where the time is set, once. */
+    if (s && RC.books && RC.books.bonusFor) {
+      var cut = RC.books.bonusFor(s, "travel", now);
+      if (cut) base = Math.round(base * (1 + cut));
+    }
+    return base;
   }
 
   function flightCost(dest) { return dest ? dest.cost : 0; }
 
   /* Torn, §the book: "Mailing Yourself Abroad" cuts flight time by 25 percent
-     for 31 days. The page prints two tables, Without Book and With Book. */
-  var BOOK_CUT = 0.25;
+     for 31 days. The page prints two tables, Without Book and With Book; this
+     helper is that second printed column, not the running effect. */
   function bookMinutes(dest, speed) {
     if (!dest) return 0;
     if ((speed || "standard") === "standard" && dest.book) return dest.book;
-    return Math.round(flightMinutes(dest, speed) * (1 - BOOK_CUT));
+    return Math.round(flightMinutes(dest, speed) * 0.75);
   }
 
   /* Torn: 3% either way. The flight is booked to the minute, so the roll is
      rounded after it is applied. */
-  function timedMinutes(dest, speed, s) {
-    var base = flightMinutes(dest, speed);
+  function timedMinutes(dest, speed, s, now) {
+    var base = flightMinutes(dest, speed, s, now);
     var factor = 1 + (rnd() * 2 - 1) * VARIANCE;
     if (s) factor *= 1 + watchlistSlow(s);
     return Math.max(1, Math.round(base * factor));
@@ -2010,7 +2000,6 @@
     VARIANCE: VARIANCE,
     GRACE_MS: GRACE_MS,
     BASE_CAPACITY: BASE_CAPACITY,
-    BOOK_CUT: BOOK_CUT,
     bookMinutes: bookMinutes,
     PERK_CAPACITY: PERK_CAPACITY,
     CAPACITY_CAP: CAPACITY_CAP,
@@ -2021,14 +2010,11 @@
     jobPoints: jobPoints,
     canBuyTicket: canBuyTicket,
     buyBusinessTicket: buyBusinessTicket,
-    BOOK_ID: BOOK_ID,
     destById: destById,
     hasAirstrip: hasAirstrip,
     hasWlt: hasWlt,
     companyStars: companyStars,
     excursionSlots: excursionSlots,
-    bookActive: bookActive,
-    readTravelBook: readTravelBook,
     isTourismDay: isTourismDay,
     capacity: capacity,
     bagOf: bagOf,

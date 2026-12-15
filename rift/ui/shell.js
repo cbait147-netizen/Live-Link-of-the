@@ -364,7 +364,7 @@
       { a: "sendMedicine", label: "Send medicine", fields: [{ k: "to", ph: "Player" }, { k: "item", ph: "Item id" }] },
       { a: "sendAbroad", label: "Send a parcel", fields: [{ k: "to", ph: "Player" }, { k: "item", ph: "Item id" }, { k: "qty", ph: "1", n: 1 }] }
     ],
-    events: [],
+    events: [{ a: "claimPrize", label: "Claim prize", fields: [{ k: "pick", ph: "Option number (0 = first)", n: 1 }] }],
     jail: [
       { a: "jailBail", label: "Pay bail" },
       { a: "jailBust", label: "Bust", fields: [{ k: "target", ph: "Target id" }] },
@@ -453,7 +453,7 @@
       { a: "fly", label: "Fly", fields: [{ k: "to", opts: destIds }, { k: "speed", opts: travelSpeeds }] },
       { a: "travelReturn", label: "Fly home" }
     ],
-    citymap: [],
+    citymap: [{ a: "collectFind", label: "Collect a city find", fields: [{ k: "id", ph: "Find id" }] }],
     pharmacy: [{ a: "placeBuy", label: "Buy" }, { a: "placeSell", label: "Sell" }],
     bigal: [{ a: "placeBuy", label: "Buy" }],
     dump: [{ a: "dumpSearch", label: "Search the dump" }, { a: "dumpTrash", label: "Trash an item" }],
@@ -911,9 +911,10 @@
       return row('<div class="row-title">' + esc(e.text) + "</div>" +
         '<div class="row-meta">' + esc(e.type) + " · " + esc(RC.events.stamp(e.at)) + (e.seen ? "" : " · new") + "</div>");
     });
-    return '<div class="rf-toolbar"><span class="small muted">' + num(page.total) + " entries · " + num(page.unread) +
+    var prize = tryCall(function () { return RC.books.prizePanel(s, now()); }, "") || "";
+    return prize + '<div class="rf-toolbar"><span class="small muted">' + num(page.total) + " entries · " + num(page.unread) +
       ' unread</span><button type="button" class="btn btn-sm" data-shell="read">Mark all read</button></div>' +
-      rowsOf(rows);
+      rowsOf(rows) + '<div class="rf-actions">' + wrap("events")(s) + "</div>";
   }
 
   /* ------------------------------------------------------------ the frame
@@ -1078,6 +1079,22 @@
       '<li>Cooldown: ' + num(W.COOLDOWN_HOURS) + ' hours after losing all territory or losing a war on a block.</li>' +
       '<li>Re-attack: the same territory can be attacked again inside a ' + num(W.REATTACK_DAYS) +
       '-day window, with ' + num(W.COOLDOWN_HOURS) + ' hours between wars on it.</li></ul>';
+    /* M42: a city find is a marker in the same layer as the pins, drawn only
+       past the first zoom level; a click collects it. */
+    var bookState = tryCall(function () { return RC.books.state(s); }, null);
+    var finds = (bookState && bookState.finds) || [];
+    var findHtml = "";
+    if (cityZoomIdx > 0) {
+      findHtml = finds.map(function (f) {
+        return '<button type="button" class="rf-find" data-action="collectFind" data-args=\'' +
+          esc(JSON.stringify({ id: f.id })) + '\' style="left:' + Number(f.x || 0) + '%;top:' + Number(f.y || 0) + '%" title="City find">' +
+          '<span class="rf-find-dot"></span></button>';
+      }).join("");
+    }
+    var findHint = cityZoomIdx > 0
+      ? (finds.length ? '<p class="small muted rf-find-hint">' + num(finds.length) + ' city ' + (finds.length === 1 ? "find" : "finds") + ' on the map. Click a marker to collect it.</p>'
+        : '<p class="small muted rf-find-hint">No items on the map right now.</p>')
+      : '<p class="small muted rf-find-hint">Zoom in to look for items.</p>';
     return '<div class="rf-map-tools"><div class="rf-zoom" role="group" aria-label="Map zoom">' +
       '<button type="button" class="rf-view" data-city-zoom="out" aria-label="Zoom out"' + (cityZoomIdx === 0 ? " disabled" : "") + ">\u2212 Zoom out</button>" +
       '<span class="rf-zoom-level" aria-live="polite">' + Math.round(zoom * 100) + "%</span>" +
@@ -1086,7 +1103,8 @@
       '> Show territories</label></div>' +
       '<h3 class="rf-shell-h">Map views</h3><div class="rf-views">' + views + "</div>" +
       '<div class="rf-map-viewport"><div class="rf-map-stage" style="--rf-zoom:' + zoom + '">' +
-      '<div class="rf-citymap" role="group" aria-label="City map">' + pins + "</div>" + blocks + "</div></div>" +
+      '<div class="rf-citymap" role="group" aria-label="City map">' + pins + findHtml + "</div>" + blocks + "</div></div>" +
+      findHint +
       warInfo +
       '<h3 class="rf-shell-h">Key of Symbols</h3><ul class="rf-key">' + key + "</ul>" + panel +
       table(["Block", "Racket", "Sector", "Size", "Slots", "Respect a day", "Owner"], rows) +
@@ -1103,7 +1121,8 @@
     }).join("");
     var body = '<div class="rf-city-tabs" role="tablist" aria-label="City">' + tabs + "</div>" +
       '<div class="rf-city-panel" role="tabpanel" data-city-panel="' + esc(cityTab) + '">' +
-      (cityTab === "map" ? mapHtml(s) : quickLinksHtml(s)) + "</div>";
+      (cityTab === "map" ? mapHtml(s) : quickLinksHtml(s)) + "</div>" +
+      '<div class="rf-actions">' + wrap("citymap")(s) + "</div>";
     return frame({ id: "citymap", title: "City", sub: "Every Torn city place, and every block on the map.",
       guide: "Quick Links lists the thirty-four Torn places in their seven groups plus our own places; Map zooms, opens every pin and shows the blocks.",
       links: [{ route: "profile", label: "Profile" }, { route: "events", label: "Event log" }] }, body);
@@ -1996,8 +2015,10 @@
         num(tryCall(function () { return W.gearStat(wItem, "damage", piece); }, 0)) + " · accuracy " +
         num(tryCall(function () { return W.gearStat(wItem, "accuracy", piece); }, 0)));
     }
+    var booksPanel = tryCall(function () { return RC.books.panel(s, now()); }, "") || "";
     var body = row("<span>Your stock</span>", num(inv.length) + " kinds · " + num(total) + " held") +
       eqRow + groups.join("") +
+      (booksPanel ? '<h3 class="rf-shell-h">Books</h3>' + booksPanel : "") +
       '<p class="small muted">The categories follow the item page: the Virus and Electronics categories were removed (Patch #332, 02/04/2024). ' +
         "Items come from the shops, the Item Market and Auction House, city finds, the Dump, NPC loot, gifts, and crime or mission rewards. " +
         "Not published: " + esc(I.UNPUBLISHED.join("; ")) + ".</p>" +
@@ -2296,13 +2317,16 @@
     });
     var rewards = tryCall(function () { return M.refreshRewards(s); }, []) || [];
     var rewardRows = rewards.map(function (r) {
-      return [esc("Slot " + ((r.slot || 0) + 1)), esc(itemName(r.item)), num(r.qty), num(r.price) + " credits"];
+      return [esc("Slot " + ((r.slot || 0) + 1)),
+        esc(itemName(r.item)) + (r.kind === "book" ? " · player-observed, not official" : ""),
+        num(r.qty), num(r.price) + " credits"];
     });
     var body = rowsOf(status) +
       '<h3 class="rf-shell-h">Your contracts</h3>' +
       table(["Contract", "Agent", "Difficulty", "State"], heldRows) +
       '<h3 class="rf-shell-h">Mission credit rewards</h3>' +
       table(["Slot", "Item", "Qty", "Price"], rewardRows) +
+      '<p class="small muted">Book rewards are priced from the player-observed band, not an official price. A book the player already owns is never offered, and Duke - My Story is never offered.</p>' +
       '<p class="small muted">A new Duke contract comes at midnight, up to 3 at once (5 in a Logistics Management company of 3★ or more). A finished contract waits for you until you press complete. ' +
         "The reward board has 6 rows; buying one swaps it, and unsold rows swap every 7 days. George gives new players their first contracts; Anonymous opens at level 5 with one mission: 10 contracts for an honor and 100 credits. Amanda is not released yet. Three mission awards exist: Introduction: Duke, Earn 10,000 mission credits, Complete 1,000 contracts.</p>" +
       '<p class="small muted">Not published: button names, the standing formula, and the odds of each difficulty showing up.</p>' +
@@ -3641,6 +3665,15 @@
       ".rf-view{border:1px solid rgba(138,106,34,.4);background:transparent;color:#4b4234;font:inherit;",
       "  font-size:11.5px;letter-spacing:.05em;text-transform:uppercase;padding:5px 9px;cursor:pointer;}",
       ".rf-view.is-on{background:#1a1714;color:#f1e9d8;border-color:#1a1714;}",
+      ".rf-find{position:absolute;width:24px;height:24px;margin:-12px 0 0 -12px;padding:0;border:0;background:transparent;cursor:pointer;z-index:3;}",
+      ".rf-find-dot{display:block;width:14px;height:14px;margin:5px;border-radius:50%;background:#8a6a22;box-shadow:0 0 0 3px rgba(138,106,34,.25),0 0 0 1px #1a1714;}",
+      ".rf-books-panel{display:flex;flex-direction:column;gap:6px;margin-bottom:8px;}",
+      ".rf-book-row{border:1px solid rgba(26,23,20,.14);background:rgba(244,239,226,.55);padding:7px 9px;min-width:0;overflow-wrap:anywhere;}",
+      ".rf-book-row.is-off{opacity:.62;}",
+      ".rf-book-act{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:4px;}",
+      ".rf-book-badge{font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;padding:2px 6px;border:1px solid rgba(138,106,34,.45);color:#4b4234;}",
+      ".rf-book-running{padding:6px 8px;border-left:3px solid #8a6a22;background:rgba(138,106,34,.1);}",
+      ".rf-prize-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding:7px 9px;border:1px solid rgba(26,23,20,.14);background:rgba(244,239,226,.55);margin-bottom:6px;min-width:0;overflow-wrap:anywhere;}",
       ".rf-profile-top{display:flex;gap:14px;align-items:flex-start;flex-wrap:wrap;}",
       ".rf-profile-top>div{flex:1 1 320px;min-width:0;}",
       ".rf-profile-picks{display:flex;flex-wrap:wrap;gap:6px;}",

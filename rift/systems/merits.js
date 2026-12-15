@@ -158,6 +158,12 @@
       return { ok: true, armed: true, confirmAgain: true };
     }
     s.player.meritResetArm = 0;
+    /* M42: a free reset from High School For Adults is spent before points. */
+    var bk = RC.books && RC.books.state(s);
+    if (bk && bk.freeResets > 0) {
+      bk.freeResets -= 1;
+      return RC.points.resetMerits(s, true);
+    }
     return RC.points.resetMerits(s);
   }
 
@@ -185,6 +191,7 @@
     levelOf: levelOf,
     costOf: costOf,
     buy: buy,
+    resetStep: resetStep,
     weaponBonus: weaponBonus
   };
 })(typeof window !== "undefined" ? window : globalThis);

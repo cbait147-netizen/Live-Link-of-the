@@ -118,8 +118,10 @@
       hp: Math.max(1, Math.round(hp == null ? p.life : hp)),
       maxHp: Math.max(1, Math.round(maxHp == null ? a.maxLife() : maxHp)),
       stats: {
-        strength: p.battle.strength, defense: p.battle.defense,
-        speed: p.battle.speed, dexterity: p.battle.dexterity
+        strength: (typeof RC !== "undefined" && RC.util && RC.util.stat) ? RC.util.stat(s, "strength") : p.battle.strength,
+        defense: (typeof RC !== "undefined" && RC.util && RC.util.stat) ? RC.util.stat(s, "defense") : p.battle.defense,
+        speed: (typeof RC !== "undefined" && RC.util && RC.util.stat) ? RC.util.stat(s, "speed") : p.battle.speed,
+        dexterity: (typeof RC !== "undefined" && RC.util && RC.util.stat) ? RC.util.stat(s, "dexterity") : p.battle.dexterity
       },
       armor: a.armor(),
       lanes: a.lanes().map(function (l) {

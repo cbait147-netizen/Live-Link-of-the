@@ -1,6 +1,19 @@
 # Agent notes
 
 ## 2026-12-15
+Issue #70, books: the 44-book catalogue, the four Torn sources and the 31-day read.
+- Part 1: `rift/systems/books.js` (M42) holds all 44 rows in Torn's order, pushes them into `RC.items.ITEMS`, and `items.itemById` scans `ITEMS`; loader line added after `places.js` in `index.html`. Duke - My Story stays as unavailable. 44 book rows in the panel.
+- Part 2: `player.books` added to `save.baseState` and `books.state()`; read refuses an unowned or used copy, one book at a time with the exact message, 31-day cooldown (`DAYS`, `COOLDOWN_MS`), used display copy not counted by `invCount`, completion on tick, Memories copies the resolved effect (lastEffect) and previews it.
+- Part 3: `bonusFor` registers one bonus source; all keys wired: util.stat + battleTotal, gym, crime, xp, hospital (combat strike + shim), jail (jail + crimes), travel/travelSlots, bust, happyCeiling, contract, find, addiction, energyRegen/nerveRegen/happyRegen/lifeRegen, consumableCd/medicalCd, alcohol/energyDrink/candy, maxEnergy (250), employee. Travel private book removed and migrated from `player.travelBook`. Eight payouts: stat_*, work_all, capacity +100, free reset (spent before points in merits.resetStep), sober. Escape/escapeAlways, xp and stealth keys carried (no consumer exists).
+- Part 4: books panel in `itemsCard` with 44 rows, Torn wording, length labels, badges READING/READ/OWNED/AVAILABLE, Read buttons via `use`, disabled while a book runs; pawn/market/bazaar/dump refuse a book with "A book cannot be traded, sold or dumped."
+- Part 5: Subscriber Reward: monthly, subscriber only, one of six supply packs then a book or special item, chance 0.60 ± 0.20 clamped, no duplicates, all owned -> special. Packs are item rows opened through `use`.
+- Part 6: city map finds: `spawnFinds` at dayKey, active in last 24h (`_prevTick`), FINDS_BASE 1, count floor(1+awareness) with additive six sources (25.80 total with Finders Keepers -> 26x), BOOK_FIND_WEIGHT one constant, finds never expire, marker only when zoomed in, `collectFind` action, zoom hint "Zoom in to look for items."
+- Part 7: mission shop book rows (BOOK_REWARD_CHANCE 0.05 ours), unowned only, price inside observed band labelled player-observed, buyReward grants via books and swaps the slot.
+- Part 8: `elimination` calendar row (Sep 5 12:00, 13 days); prize menu opens for 31 days after Sep 18, 1-6 options with at least one book, one pick, closes, no reopen that year, panel on the events screen.
+- Part 9: `test/books.js` 81/81; items 33/33, travel 284/284, missions 44/44, events 63/63, crimes 51/51, jail 46/46, fight 233/233, shell 373/373, actions 205/205, companies 190/190, group/room pass; build clean (shell f6badbc9, shim 4ec9f192). Not measured: live page at 390/1280 (no browser pass).
+- New tests in `package.json`: `node test/books.js`.
+
+## 2026-12-15
 Issue #69 parts 1-9 (the executable work from the plan in #68).
 - Part 1: `faction.js` drops `RESPECT_PER_TERRITORY_DAY`; `territoryDay` sums `RC.city.dailyRespect` and `RC.city.racketDaily` for every held block (sector 7 size 1 empty = 15/day) and reports `income`.
 - Part 2: already done in #65/#66 (guide says thirty-four Torn places).

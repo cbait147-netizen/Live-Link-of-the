@@ -103,6 +103,8 @@
     if (!stall.open) throw new util.Fail("Your bazaar is shut. Open it before you list.");
     var id = String(item || "").trim();
     if (!id) throw new util.Fail("Pick an item to list.");
+    /* M42: a book cannot be traded, sold or dumped. */
+    if (RC.books && RC.books.isBook(id)) throw new util.Fail("A book cannot be traded, sold or dumped.");
     var n = Math.floor(Number(qty) || 0);
     if (!(n >= 1)) throw new util.Fail("List at least one item.");
     if (stall.listings.length >= LISTING_CAP) throw new util.Fail("A stall holds at most " + LISTING_CAP + " rows.");

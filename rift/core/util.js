@@ -116,9 +116,16 @@
      formula is not published, so this is our model and it is marked as such in
      the plan; the shape is the one the fight balance was tuned against.
   */
+  /* M42: a battle stat is the raw figure times every book bonus on that stat.
+     Bonuses add, as Torn's do. */
+  function stat(s, name, now) {
+    var b = (s && s.player && s.player.battle) || {};
+    var raw = b[name] || 0;
+    return Math.round(raw * (1 + bonus(s, "stat") + bonus(s, "stat_" + name)));
+  }
+
   function battleTotal(s) {
-    var b = (s && s.player && s.player.battle) || { strength: 0, defense: 0, speed: 0, dexterity: 0 };
-    return (b.strength || 0) + (b.defense || 0) + (b.speed || 0) + (b.dexterity || 0);
+    return stat(s, "strength") + stat(s, "defense") + stat(s, "speed") + stat(s, "dexterity");
   }
 
   function lifeBase(level, total) { return 100 + level * 12 + total * 0.5; }
@@ -166,7 +173,7 @@
     num: num, money: money, pct: pct, width: width,
     esc: esc, when: when, ago: ago, countdown: countdown,
     hospitalMs: hospitalMs, hospitalText: hospitalText,
-    lifeBase: lifeBase, maxLife: maxLife, battleTotal: battleTotal,
+    lifeBase: lifeBase, maxLife: maxLife, battleTotal: battleTotal, stat: stat,
     meritSpent: meritSpent, bonus: bonus,
     fail: fail, Fail: Fail
   };

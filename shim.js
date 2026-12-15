@@ -531,6 +531,12 @@
     var bonus = Math.min(1, (piece.service || 0) / GEAR_SERVICE_FULL);
     return Math.max(1, Math.round(paid * (GEAR_REFUND_SHARE + (GEAR_REFUND_MAX - GEAR_REFUND_SHARE) * bonus)));
   }
+  /* M42: a battle stat through the books layer (util.stat), with the raw
+     figure as the fallback for any caller in a host without util.stat. */
+  function fightStat(s, name) {
+    if (RC.util && typeof RC.util.stat === "function") return RC.util.stat(s, name);
+    return (s && s.player && s.player.battle && s.player.battle[name]) || 0;
+  }
   function gearBonus(s) {
     var out = { strength: 0, speed: 0, defense: 0, dexterity: 0 };
     if (!s.merc || !s.merc.gear || !s.merc.gear.length) return out;
@@ -3127,10 +3133,10 @@
     // in with. The trade appears on the round the throw lands, not before.
     var buff = null;
     var me = four({
-      strength: p.battle.strength * (1 + gb.strength),
-      defense: p.battle.defense * (1 + gb.defense),
-      speed: p.battle.speed * (1 + gb.speed) * buffFactor(buff, "me", "speed"),
-      dexterity: p.battle.dexterity * (1 + gb.dexterity)
+      strength: fightStat(s, "strength") * (1 + gb.strength),
+      defense: fightStat(s, "defense") * (1 + gb.defense),
+      speed: fightStat(s, "speed") * (1 + gb.speed) * buffFactor(buff, "me", "speed"),
+      dexterity: fightStat(s, "dexterity") * (1 + gb.dexterity)
     });
     var them = four({
       strength: rival.stats.strength, defense: rival.stats.defense,
@@ -4661,6 +4667,7 @@
     /* M23: Slash Wednesday takes three quarters off the stay. Fortitude and
        the book multiply on top in their own places. */
     if (RC.events) stay = Math.round(stay * RC.events.hospitalScale(s));
+    stay = Math.round(stay * Math.max(0, 1 + bonus(s, "hospital")));
     p.hospitalUntil = Date.now() + stay;
     p.life = 0;
     p.stats.lost += 1;
@@ -4697,8 +4704,8 @@
         lane: lane, label: SLOT_LABEL[lane], name: w ? w.name : "Empty",
         damage: w ? w.damage : 0,
         accuracy: w ? w.accuracy : 0,
-        strength: p.battle.strength * (1 + gb.strength),
-        speed: p.battle.speed * (1 + gb.speed),
+        strength: fightStat(s, "strength") * (1 + gb.strength),
+        speed: fightStat(s, "speed") * (1 + gb.speed),
         ready: !!w, throw: false
       });
     }
@@ -4838,7 +4845,7 @@
      the moment a losing fight can turn into a lost one. */
   function fleeOdds(s, rival) {
     var p = s.player, gb = gearBonus(s);
-    var mine = p.battle.speed * (1 + gb.speed);
+    var mine = fightStat(s, "speed") * (1 + gb.speed);
     var theirs = (rival.stats.speed + rival.stats.dexterity) / 2;
     var odds = 0.5 + ((mine - theirs) / Math.max(1, mine + theirs)) * 0.45;
     // Hurt legs are slow legs: the bar you have left shapes how clean the break is.
@@ -4878,8 +4885,8 @@
     var theirWeapon = ITEMS[rival.weapon] || { damage: 0 };
     // A back turned is a back that cannot dodge: your defence still counts, your
     // footwork mostly does not.
-    var pDex = p.battle.dexterity * (1 + gb.dexterity) * 0.65 * (1 + (fightMarks().me.dexterity || 0));
-    var pDef = p.battle.defense * (1 + gb.defense);
+    var pDex = fightStat(s, "dexterity") * (1 + gb.dexterity) * 0.65 * (1 + (fightMarks().me.dexterity || 0));
+    var pDef = fightStat(s, "defense") * (1 + gb.defense);
     if (Math.random() < fightHitChance(rival.stats.speed, pDex, theirWeapon.accuracy)) {
       var t = fightDamage(rival.stats.strength, itemDamage(theirWeapon), pDef, itemArmor(armour),
         armourShare(s, "me"), function (part) { return armourShare(s, "me", part); });
@@ -4908,7 +4915,7 @@
   function rivalFleeOdds(s, rival) {
     var p = s.player, gb = gearBonus(s);
     var theirs = rival.stats.speed;
-    var mine = p.battle.speed * (1 + gb.speed);
+    var mine = fightStat(s, "speed") * (1 + gb.speed);
     var odds = 0.5 + ((theirs - mine) / Math.max(1, theirs + mine)) * 0.45;
     odds *= 0.75 + 0.25 * clamp(fightLive.theirHp / Math.max(1, fightLive.theirMaxHp), 0, 1);
     if (coverLeft(fightLive.coverUntil) > 0 || coverLeft(fightLive.theirCoverUntil) > 0) odds += 0.15;
@@ -4999,8 +5006,8 @@
     var rival = fightRivalOf(s);
     if (!rival) { fightLive = null; fail("That target is gone."); }
     var p = s.player, gb = gearBonus(s), i;
-    var pDex = p.battle.dexterity * (1 + gb.dexterity);
-    var pDef = p.battle.defense * (1 + gb.defense);
+    var pDex = fightStat(s, "dexterity") * (1 + gb.dexterity);
+    var pDef = fightStat(s, "defense") * (1 + gb.defense);
     var armour = ITEMS[p.equipped.armor] || { armor: 0 };
     var lanes = fightLanes(s), lane = null;
     for (i = 0; i < lanes.length; i++) if (lanes[i].lane === laneId) lane = lanes[i];
@@ -5410,6 +5417,7 @@
       if (a.hospital) {
         var stay = hospitalMs(Math.max(1, taken || hp));
         if (RC.events) stay = Math.round(stay * RC.events.hospitalScale(s));
+        stay = Math.round(stay * Math.max(0, 1 + bonus(s, "hospital")));
         p.hospitalUntil = Date.now() + stay;
         p.life = 0;
         var dropped = Math.round(p.cash * FIGHT_MUG_PCT);
@@ -5449,10 +5457,10 @@
       // stacks with the shop's weapon damage. A red blade is an edge in a
       // fight, never a replacement for a trained body or a bought gun.
       var gb = gearBonus(s);
-      var pStr = p.battle.strength * (1 + gb.strength);
-      var pSpd = p.battle.speed * (1 + gb.speed);
-      var pDef = p.battle.defense * (1 + gb.defense);
-      var pDex = p.battle.dexterity * (1 + gb.dexterity);
+      var pStr = fightStat(s, "strength") * (1 + gb.strength);
+      var pSpd = fightStat(s, "speed") * (1 + gb.speed);
+      var pDef = fightStat(s, "defense") * (1 + gb.defense);
+      var pDex = fightStat(s, "dexterity") * (1 + gb.dexterity);
       // The instant fight plays out in one call, so fifteen seconds of smoke has
       // no seam to land in: thrown into it, it covers the whole scrap.
       var smokeTurns = Math.max(0, p.smoke || 0) > 0 ? 1 : 0;
@@ -5972,6 +5980,7 @@
          three - Torn's rule for a bungled bust. */
       var left = Math.max(0, prisoner.until - Date.now());
       var jailedMs = clamp(Math.round(left / 2), 1 * HOUR, 3 * HOUR);
+      jailedMs = Math.round(jailedMs * Math.max(0, 1 + bonus(s, "jail")));
       s.player.jailUntil = Date.now() + jailedMs;
       s.player.jailSince = Date.now();
       s.player.bustUntil = 0;

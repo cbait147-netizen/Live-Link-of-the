@@ -111,6 +111,22 @@
         addiction: {},
         skills: { revive: 0, spy: 0, bust: 0, craft: 0 },
         awards: [],
+        /* M42: books. RC.books.state() keeps this shape and fills it in. */
+        books: {
+          owned: {},
+          reading: null,
+          last: null,
+          lastEffect: null,
+          chance: 0.60,
+          months: 0,
+          freeResets: 0,
+          capacity: 0,
+          finds: [],
+          findDay: null,
+          prize: null,
+          grantedAt: null,
+          prizeYear: null
+        },
         happyQuarter: 0,
         stats: { attacks: 0, won: 0, lost: 0, crimes: 0, crimeWins: 0, mugs: 0, busts: 0, trains: 0, work: 0, jailed: 0, meds: 0, travelled: 0, sold: 0 }
       },
@@ -262,6 +278,9 @@
     if (s.player) {
       if (s.player.tokens !== undefined) { delete s.player.tokens; dirty = true; }
       if (s.player.tokenDay !== undefined) { delete s.player.tokenDay; dirty = true; }
+      /* M42: the old private travel book is lifted into books.reading by the
+         books migrate hook, then the old key is removed here. */
+      if (s.player.travelBook !== undefined) { delete s.player.travelBook; dirty = true; }
     }
     return dirty;
   }

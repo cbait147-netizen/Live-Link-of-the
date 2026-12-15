@@ -135,9 +135,9 @@ ok("the unread count falls to zero when the log is read",
   unread === baseRows + 121 && E.unreadCount(s) === 0, unread + " -> " + E.unreadCount(s));
 
 /* --------------------------------------------------------- the calendar */
-ok("the calendar lists twenty events", E.CALENDAR.length === 20, String(E.CALENDAR.length));
-ok("the four competitions are on the calendar but out of this order",
-  E.CALENDAR.filter((e) => e.competition).map((e) => e.id).sort().join(",") === "christmas,easter,trick_or_treat",
+ok("the calendar lists twenty-one events", E.CALENDAR.length === 21, String(E.CALENDAR.length));
+ok("the five competitions are on the calendar but out of this order",
+  E.CALENDAR.filter((e) => e.competition).map((e) => e.id).sort().join(",") === "christmas,easter,elimination,trick_or_treat",
   E.CALENDAR.filter((e) => e.competition).map((e) => e.id).join(","));
 ok("Christmas Town runs 19 to 31 December",
   new Date(E.eventById("christmas").ruleStart || 0).toString() !== "Invalid Date" &&
@@ -408,8 +408,14 @@ ok("the five login awards are all declared",
   E.append(n, "note", "A plain note.");
   saw("note", n, "a plain note");
 
+  /* book: reading a book writes one line (issue #70). */
+  const bk = RC.save.newGame();
+  RC.books.grant(bk, "finders_keepers", at);
+  RC.books.read(bk, "finders_keepers", at);
+  saw("book", bk, "a book line");
+
   const missing = Object.keys(E.TYPES).filter((k) => !types[k]);
-  ok("all fourteen types have a source", missing.length === 0, missing.join(","));
+  ok("all fifteen types have a source", missing.length === 0, missing.join(","));
 }
 
 /* The UI bridge reads the same list. */

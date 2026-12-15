@@ -1933,6 +1933,10 @@
     var idle = Math.min(20, idleDays);
     var total = base + settled + edu + merit - addiction - idle;
     if (company.specials && company.specials.manager && total < 50) total += 15;
+    /* M42: Brown-nosing The Boss greatly increases personal effectiveness
+       (ours: 1.00, +100 on the 0-100 effectiveness scale). The merit key of
+       the same name is already added above, so only the book slice is read. */
+    if (total > 0 && RC.books && RC.books.bonusFor) total += Math.round(100 * Math.max(0, RC.books.bonusFor(s, "employee")));
     return util.clamp(Math.floor(total), 0, 100);
   }
 

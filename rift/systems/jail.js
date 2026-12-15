@@ -156,6 +156,8 @@
     var theirs = Math.max(1, target && target.level ? target.level : 1);
     var chance = BUST_BASE + (mine - theirs) * BUST_LEVEL_STEP +
       servedShare(target, at) * BUST_SERVED_STEP;
+    /* M42: Shawshank's large bust boost (ours: 0.50). */
+    chance += util.bonus(s, "bust") * 100;
     return Math.round(util.clamp(chance, CHANCE_FLOOR, CHANCE_CEIL));
   }
 
@@ -198,12 +200,15 @@
     /* Ours: caught at the wall. One to three hours, drawn from the roll. */
     var hours = 1 + Math.floor(dice() * 3);
     if (hours > 3) hours = 3;
-    s.player.jailUntil = at + hours * HOUR;
+    /* M42: No More Soap On A Rope halves a sentence where it is set. */
+    var jailCut = Math.max(0, 1 + util.bonus(s, "jail"));
+    var stayMs = Math.round(hours * HOUR * jailCut);
+    s.player.jailUntil = at + stayMs;
     s.player.jailSince = at;
     note(s, "escape", "You were caught trying to bust " + (target.name || "a prisoner") +
       " out. You went down for " + hours + " hour" + (hours === 1 ? "" : "s") + ".",
       { at: at, data: { target: target.id || null, success: false } });
-    return { ok: true, success: false, chance: chance, jailedMs: hours * HOUR };
+    return { ok: true, success: false, chance: chance, jailedMs: stayMs };
   }
 
   function selfBustCost(s) {
@@ -226,7 +231,7 @@
       release(s);
       return { ok: true, success: true, cost: cost, nerve: s.player.nerve };
     }
-    s.player.jailUntil = (s.player.jailUntil || 0) + SELF_BUST_EXTRA_MS;
+    s.player.jailUntil = (s.player.jailUntil || 0) + Math.round(SELF_BUST_EXTRA_MS * Math.max(0, 1 + util.bonus(s, "jail")));
     return { ok: true, success: false, cost: cost, nerve: s.player.nerve,
       extraMs: SELF_BUST_EXTRA_MS };
   }

@@ -208,11 +208,12 @@ expect("South Africa standard costs $40,000 and takes 282 minutes",
   s.faction = null;
 
   expect("the travel book adds 10 for 31 days", (() => {
-    T.readTravelBook(s, NOW);
+    w.RC.books.grant(s, "smuggling_for_beginners", NOW);
+    w.RC.books.read(s, "smuggling_for_beginners", NOW);
     return T.capacity(s) === 23;
   })(), String(T.capacity(s)));
-  expect("and it expires after 31 days", T.bookActive(s, NOW + 31 * DAY - 1) === true &&
-    T.bookActive(s, NOW + 31 * DAY) === false);
+  expect("and it expires after 31 days", w.RC.books.bonusFor(s, "travelSlots", NOW + 31 * DAY - 1) === 0 &&
+    !!w.RC.books.readingOf(s, NOW + 31 * DAY - 1) && w.RC.books.readingOf(s, NOW + 31 * DAY) === null);
 
   s.player.company = { type: "flower_shop", stars: 7 };
   expect("a 7* Flower Shop adds its five flowers", T.capacity(s) === 28, String(T.capacity(s)));
@@ -224,7 +225,8 @@ expect("South Africa standard costs $40,000 and takes 282 minutes",
   full.faction = { branches: [{ id: "excursion", slot: 1, setAt: 0, upgrades: 10 }] };
   full.player.company = { type: "cruise_line", stars: 10 };
   inv(full, "large_suitcase", 1);
-  T.readTravelBook(full, NOW);
+  w.RC.books.grant(full, "smuggling_for_beginners", NOW);
+  w.RC.books.read(full, "smuggling_for_beginners", NOW);
   expect("the full stack sits on the cap of 43", T.capacity(full) === 43, String(T.capacity(full)));
 }
 
@@ -254,10 +256,11 @@ expect("South Africa standard costs $40,000 and takes 282 minutes",
   s.faction = { branches: [{ id: "excursion", slot: 1, setAt: 0, upgrades: 10 }] };
   s.player.company = { type: "cruise_line", stars: 10 };
   inv(s, "large_suitcase", 1);
-  T.readTravelBook(s, NOW);
+  RC.books.grant(s, "smuggling_for_beginners", NOW);
+  RC.books.read(s, "smuggling_for_beginners", NOW);
   const normal = T.capacity(s);
   NOW = Date.UTC(2026, 8, 27, 12, 0, 0);
-  T.readTravelBook(s, NOW);
+  RC.books.state(s).reading = { id: "smuggling_for_beginners", from: NOW, until: NOW + 31 * DAY, effect: { bonus: {}, flat: { travelSlots: 10 }, payout: null } };
   expect("Tourism Day doubles 43 to 86", T.capacity(s) === 86, String(T.capacity(s)));
   expect("and the plain day stays 43", normal === 43, String(normal));
 
@@ -265,7 +268,8 @@ expect("South Africa standard costs $40,000 and takes 282 minutes",
   flower.faction = { branches: [{ id: "excursion", slot: 1, setAt: 0, upgrades: 10 }] };
   flower.player.company = { type: "flower_shop", stars: 7 };
   inv(flower, "large_suitcase", 1);
-  T.readTravelBook(flower, NOW);
+  RC.books.grant(flower, "smuggling_for_beginners", NOW);
+  RC.books.read(flower, "smuggling_for_beginners", NOW);
   expect("the flower slots are not doubled: 81 on Tourism Day",
     T.capacity(flower) === 81, String(T.capacity(flower)));
   NOW = Date.UTC(2026, 0, 4, 12, 0, 0);

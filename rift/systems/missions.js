@@ -312,6 +312,10 @@
     var los = 1 + (RC.exchange && RC.exchange.bonus(s, "LOS") > 0 ? 0.25 : 0);
     var credits = Math.round(pay.credits * CREDITS_FOR[level] * los);
     var money = Math.round(pay.money * MONEY_FOR[level] * los);
+    /* M42: Winking To Win doubles contract credits and cash. */
+    var wink = 1 + util.bonus(s, "contract");
+    credits = Math.round(credits * wink);
+    money = Math.round(money * wink);
     s.player.credits = (s.player.credits || 0) + credits;
     s.player.cash = (s.player.cash || 0) + money;
     shift(s, m.agent, STANDING_GAIN);
@@ -368,7 +372,17 @@
     { item: 'wwii_helmet', qty: 1, price: 13 }
   ];
 
-  function catalogRow(skipItem) {
+  /* Ours: the chance a reward row is a book. Low enough that a book is the
+     rare row among the six. */
+  var BOOK_REWARD_CHANCE = 0.05;
+
+  function catalogRow(skipItem, s) {
+    /* M42: a book is rolled first, drawn from the books the player does not
+       own, priced inside its player-observed band. */
+    if (RC.books && RC.books.missionRow && s) {
+      var bk = RC.books.missionRow(s, RC.env.now(), skipItem);
+      if (bk) return bk;
+    }
     var rows = REWARD_CATALOG, i, pick = null;
     for (i = 0; i < 12; i++) {
       pick = rows[Math.floor(RC.env.rnd() * rows.length)];
@@ -378,7 +392,14 @@
   }
 
   function rewardRow(slot, row) {
-    return { slot: slot, item: row.item, qty: row.qty, price: row.price, taken: false };
+    var out = { slot: slot, item: row.item, qty: row.qty, price: row.price, taken: false };
+    if (row.kind) {
+      out.kind = row.kind;
+      if (row.band) out.band = row.band;
+      if (row.min != null) out.min = row.min;
+      if (row.max != null) out.max = row.max;
+    }
+    return out;
   }
 
   /* Six rewards, each with its item, quantity and price; buying one replaces
@@ -390,7 +411,7 @@
       s.player.rewards.at = stamp;
       s.player.rewards.items = [];
       for (var i = 0; i < REWARD_SLOTS; i++) {
-        s.player.rewards.items.push(rewardRow(i, catalogRow(null)));
+        s.player.rewards.items.push(rewardRow(i, catalogRow(null, s)));
       }
     }
     return s.player.rewards.items;
@@ -403,8 +424,9 @@
     if (row.taken) throw new util.Fail("That reward is already gone.");
     if ((s.player.credits || 0) < row.price) throw new util.Fail("You do not have enough credits.");
     s.player.credits -= row.price;
-    RC.items.invAdd(s, row.item, row.qty);
-    var next = rewardRow(row.slot, catalogRow(row.item));
+    if (row.kind === "book" && RC.books) RC.books.grant(s, row.item, RC.env.now(), "the mission shop");
+    else RC.items.invAdd(s, row.item, row.qty);
+    var next = rewardRow(row.slot, catalogRow(row.item, s));
     for (var k in next) row[k] = next[k];
     return { ok: true, slot: row.slot, item: row.item, qty: row.qty, price: row.price, credits: s.player.credits };
   }
@@ -455,6 +477,7 @@
     REWARD_SLOTS: REWARD_SLOTS,
     REWARD_REFRESH_MS: REWARD_REFRESH_MS,
     REWARD_CATALOG: REWARD_CATALOG,
+    BOOK_REWARD_CHANCE: BOOK_REWARD_CHANCE,
     contractsOf: contractsOf,
     standingOf: standingOf,
     difficultyOf: difficultyOf,

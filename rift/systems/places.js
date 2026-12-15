@@ -571,6 +571,8 @@
   function dumpTrash(s, itemId, qty) {
     qty = Math.max(1, Math.floor(Number(qty) || 1));
     if (!itemId) throw new util.Fail("Pick an item to trash.");
+    /* M42: a book cannot be traded, sold or dumped. */
+    if (RC.books && RC.books.isBook(itemId)) throw new util.Fail("A book cannot be traded, sold or dumped.");
     if (RC.items.invCount(s, itemId) < qty) throw new util.Fail("You do not have that many.");
     var row = itemById(itemId) || (RC.items.itemById(itemId));
     RC.items.invTake(s, itemId, qty);

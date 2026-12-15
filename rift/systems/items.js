@@ -89,7 +89,10 @@
     material: { type: "material", slot: "other" },
     special:  { type: "special",  slot: "other" },
     tool:     { type: "tool",     slot: "other" },
-    booster:  { type: "booster",  slot: "other" }
+    booster:  { type: "booster",  slot: "other" },
+    /* M42: books and supply packs join the one item catalogue. */
+    book:     { type: "book",     slot: "other" },
+    supply_pack: { type: "supply_pack", slot: "other" }
   };
 
   /* Torn, https://wiki.torn.com/wiki/Item: the four groups and the categories
@@ -108,13 +111,13 @@
     weapon: "equipment", armor: "equipment",
     medical: "supplies", drug: "supplies", energy: "supplies", alcohol: "supplies",
     candy: "supplies", booster: "supplies", material: "supplies", tool: "supplies", special: "supplies",
-    book: "books"
+    supply_pack: "supplies", book: "books"
   };
   var TYPE_CATEGORY = {
     weapon: "Weapons", armor: "Armor",
     medical: "Medical", drug: "Drugs", energy: "Energy Drinks", alcohol: "Alcohol",
     candy: "Candy", booster: "Other Boosters", material: "Materials", tool: "Tools", special: "Special",
-    book: "Books"
+    supply_pack: "Supply Packs", book: "Books"
   };
   /* Not published: the button names and how the page sorts its rows. */
   var UNPUBLISHED = ["Button names and labels", "The sort order of the items page"];
@@ -613,7 +616,13 @@
     }
   })();
 
-  function itemById(id) { return BY_ID[id] || CITY[id] || (RC.places && RC.places.itemById ? RC.places.itemById(id) : null) || null; }
+  function itemById(id) {
+    if (BY_ID[id] || CITY[id]) return BY_ID[id] || CITY[id];
+    /* M42: books.js pushes its rows into ITEMS at load, so look there before
+       asking the places module. */
+    for (var i = 0; i < ITEMS.length; i++) if (ITEMS[i] && ITEMS[i].id === id) return ITEMS[i];
+    return (RC.places && RC.places.itemById ? RC.places.itemById(id) : null) || null;
+  }
   function cityItem(id) { return CITY[id] || null; }
 
   function itemsOfType(type) {
@@ -624,17 +633,23 @@
 
   /* ------------------------------------------------------------ inventory
      A list of { id, qty, at, rowId }, which is the shape save.js writes. */
+  /* M42: a used book leaves a display copy behind. `used` rows are shown in
+     the bag but never counted as usable stock and never taken by a use. */
   function invCount(s, id) {
-    var inv = s.player.inventory || [], i;
-    for (i = 0; i < inv.length; i++) if (inv[i].id === id) return inv[i].qty || 0;
-    return 0;
+    var inv = s.player.inventory || [], i, total = 0;
+    for (i = 0; i < inv.length; i++) if (inv[i].id === id && !inv[i].used) total += inv[i].qty || 0;
+    return total;
   }
 
-  function invAdd(s, id, n) {
+  function invAdd(s, id, n, opts) {
     n = n == null ? 1 : n;
     var inv = s.player.inventory || (s.player.inventory = []), i;
+    if (opts && opts.used) {
+      inv.push({ id: id, qty: Math.min(STACK_CAP, n), at: RC.env.now(), rowId: RC.env.newId("row"), used: true });
+      return Math.min(STACK_CAP, n);
+    }
     for (i = 0; i < inv.length; i++) {
-      if (inv[i].id === id && (inv[i].qty || 0) < STACK_CAP) {
+      if (inv[i].id === id && !inv[i].used && (inv[i].qty || 0) < STACK_CAP) {
         inv[i].qty = Math.min(STACK_CAP, (inv[i].qty || 0) + n);
         return inv[i].qty;
       }
@@ -647,16 +662,16 @@
 
   function invTake(s, id, n) {
     n = n == null ? 1 : n;
-    var inv = s.player.inventory || [], i;
-    for (i = 0; i < inv.length; i++) {
-      if (inv[i].id === id) {
-        if ((inv[i].qty || 0) < n) return false;
-        inv[i].qty -= n;
-        if (inv[i].qty <= 0) inv.splice(i, 1);
-        return true;
+    var inv = s.player.inventory || [], i, left = n;
+    for (i = 0; i < inv.length && left > 0; i++) {
+      if (inv[i].id === id && !inv[i].used) {
+        var take = Math.min(left, inv[i].qty || 0);
+        inv[i].qty -= take;
+        left -= take;
+        if (inv[i].qty <= 0) { inv.splice(i, 1); i--; }
       }
     }
-    return false;
+    return left === 0;
   }
 
   /* ------------------------------------------------------------- cooldown */
@@ -670,7 +685,9 @@
   function addBooster(s, minutes, now) {
     var t = now || RC.env.now();
     var base = Math.max(t, s.player.boosterUntil || 0);
-    s.player.boosterUntil = base + minutes * util.MIN;
+    /* M42: Self Control Is For Losers cuts all consumable cooldowns. */
+    var cut = Math.max(0, 1 + util.bonus(s, "consumableCd"));
+    s.player.boosterUntil = base + minutes * cut * util.MIN;
   }
 
   /* ---------------------------------------------------------- medical clock
@@ -691,7 +708,9 @@
 
   function addMedical(s, minutes, now) {
     var t = now || RC.env.now();
-    s.player.medicalCooldown = Math.max(t, s.player.medicalCooldown || 0) + minutes * util.MIN;
+    /* M42: Going Back For More cuts all medical cooldowns. */
+    var cut = Math.max(0, 1 + util.bonus(s, "medicalCd"));
+    s.player.medicalCooldown = Math.max(t, s.player.medicalCooldown || 0) + minutes * cut * util.MIN;
   }
 
   /* ----------------------------------------------------------------- use */
@@ -722,6 +741,9 @@
       invTake(s, id, 1);
       return { ok: true, item: id, type: item.type, smoke: 1 };
     }
+    /* M42: a book is used through the one use verb; a supply pack opens. */
+    if (item.type === "book") return RC.books.read(s, id, RC.env.now());
+    if (item.type === "supply_pack") return RC.books.openPack(s, id, RC.env.now());
     if (item.type === "weapon" || item.type === "armor") {
       if (invCount(s, id) < 1) throw new util.Fail("You do not have one of those.");
       s.player.equipped = s.player.equipped || {};
@@ -761,7 +783,7 @@
     var ev = RC.events;
     if (item.type === "energy") {
       /* A drink stacks past the bar and stops at the 1,000 the wiki states. */
-      var drink = item.energy * (ev ? ev.eventMult(s, "energyDrink", now) : 1);
+      var drink = item.energy * (ev ? ev.eventMult(s, "energyDrink", now) : 1) * (1 + util.bonus(s, "energyDrink"));
       p.energy = Math.min(RC.clock.ENERGY_STORAGE, (p.energy || 0) + drink);
       out.energy = drink;
       /* The Feathery Hotel Coupon carries happiness beside its energy. */
@@ -770,12 +792,12 @@
         out.happy = item.happy;
       }
     } else if (item.type === "alcohol") {
-      var nerveGain = item.nerve * (ev ? ev.eventMult(s, "alcohol", now) : 1);
-      if (item.id === "bottle_of_beer" && ev) nerveGain = item.nerve * ev.eventMult(s, "beerNerve", now);
+      var nerveGain = item.nerve * (ev ? ev.eventMult(s, "alcohol", now) : 1) * (1 + util.bonus(s, "alcohol"));
+      if (item.id === "bottle_of_beer" && ev) nerveGain = item.nerve * ev.eventMult(s, "beerNerve", now) * (1 + util.bonus(s, "alcohol"));
       p.nerve = Math.min(NERVE_GUARD, (p.nerve || 0) + nerveGain);
       out.nerve = nerveGain;
     } else if (item.type === "candy") {
-      var happyGain = item.happy * (ev ? ev.eventMult(s, "candyHappy", now) : 1);
+      var happyGain = item.happy * (ev ? ev.eventMult(s, "candyHappy", now) : 1) * (1 + util.bonus(s, "candy"));
       p.happiness = Math.min(RC.clock.HAPPY_TEMP_MAX, (p.happiness || 0) + happyGain);
       out.happy = happyGain;
     } else if (item.type === "medical") {
@@ -808,7 +830,10 @@
       if (doseNerve && item.id === "cannabis" && ev) doseNerve *= ev.eventMult(s, "cannabisNerve", now);
       if (doseNerve) p.nerve = Math.min(NERVE_GUARD, (p.nerve || 0) + Math.round(doseNerve));
       p.addiction = p.addiction || {};
-      p.addiction[item.id] = (p.addiction[item.id] || 0) + (item.addiction || 0);
+      /* M42: Hot Turkey (-1.00) adds no addiction; the merit addiction
+         mitigation key also lands here. */
+      var addictionAdd = Math.max(0, Math.round((item.addiction || 0) * Math.max(0, 1 + util.bonus(s, "addiction"))));
+      if (addictionAdd) p.addiction[item.id] = (p.addiction[item.id] || 0) + addictionAdd;
       p.activeDrugs = p.activeDrugs || {};
       /* A drug's published cooldown is a range. The roll lands inside it, the
          same way the game rolls every other range. */

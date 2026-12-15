@@ -183,11 +183,15 @@
     return { ok: true, merits: s.player.merits, bought: s.player.meritsBought, cap: cap };
   }
 
-  function resetMerits(s) {
+  function resetMerits(s, free) {
     var resets = s.player.meritResets || 0;
     var cost = meritResetCost(resets);
-    pointsSpend(s, cost, "merit reset " + (resets + 1), "meritReset:" + (resets + 1));
-    s.player.meritResets = resets + 1;
+    /* M42: a free reset does not charge points and does not raise the price
+       of the next paid one. */
+    if (!free) {
+      pointsSpend(s, cost, "merit reset " + (resets + 1), "meritReset:" + (resets + 1));
+      s.player.meritResets = resets + 1;
+    }
     /* Every spent merit comes back as an unspent one to place again. The sum is
        taken here because util.meritSpent() answers for one upgrade at a time. */
     var spent = 0, k, table = s.player.meritSpent || {};
@@ -198,7 +202,8 @@
     }
     s.player.merits = (s.player.merits || 0) + spent;
     s.player.meritSpent = {};
-    return { ok: true, cost: cost, nextCost: meritResetCost(resets + 1), merits: s.player.merits };
+    return { ok: true, cost: free ? 0 : cost, free: !!free,
+      nextCost: meritResetCost((s.player.meritResets || 0) + 1), merits: s.player.merits };
   }
 
   RC.actions.register("refill", function (s, body) { return refill(s, body.which || "energy"); });
