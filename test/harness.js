@@ -307,7 +307,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
       odds.length + " odds, " + w.RC.crimes.CRIMES.length + " crimes");
 
     // The rows are the engine's, and each one charges the nerve it prints.
-    const crimeRows = Array.from(w.document.querySelectorAll(".rows .row"));
+    const crimeRows = Array.from(w.document.querySelectorAll("main.content .rows .row"));
     const printed = crimeRows.map((row) => {
       const title = row.querySelector(".row-title") ? row.querySelector(".row-title").textContent : "";
       const btn = row.querySelector(".row-side button");
@@ -342,11 +342,12 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     }
     w.RC.actions.apply = realApply;
     check("a click on every row spends the nerve it printed",
-      offRows.length === 0, offRows.slice(0, 4).join("; ") || printed.length + " rows");
+      offRows.length === 0, offRows.join("; ") || printed.length + " rows");
     const retired = ["Larceny", "Armed Robberies", "Transport drugs", "Plant a computer virus", "Assassination",
       "Grand Theft Auto", "Pawn Shop", "Counterfeiting", "Kidnapping", "Arms Trafficking", "Bombings", "Hacking"];
-    const stillThere = retired.filter((name) => new RegExp(name, "i").test(w.document.body.textContent));
-    check("the twelve crimes Torn does not have are gone from the page",
+    const servedTitles = printed.map((r) => r.title).join(" | ");
+    const stillThere = retired.filter((name) => new RegExp(name, "i").test(servedTitles));
+    check("the twelve crimes Torn's Crimes 2.0 retired are not served as rows",
       stillThere.length === 0, stillThere.join(", ") || retired.length + " names absent");
   }
 

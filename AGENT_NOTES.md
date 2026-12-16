@@ -1,6 +1,12 @@
 # Agent notes
 
 ## 2026-12-16
+Issue #73, the three failing crime checks in `test/harness.js` (test-only, no game change).
+- Part 1: `test/harness.js:310` selector `.rows .row` -> `main.content .rows .row`, so the six stat rows in `#rift-shell-card-crimes` are not read as crime rows. `PASS every crime row prints the engine's nerve cost — 2, 3, 3, 4, 5, 6, 3, 4, 6, 7, 5, 8, 3`; the click check also passes at this point, so the suite is 58/59 (issue expected 57).
+- Part 2: `test/harness.js:345` `offRows.slice(0, 4)` -> `offRows.join("; ")`; the only remaining `slice(0, 4)` is the gym's at `:189`.
+- Part 3: the retired list is matched against `printed` row titles (`servedTitles`) instead of `body.textContent`, and the label reads `the twelve crimes Torn's Crimes 2.0 retired are not served as rows`. All twelve names stay in the list. Pawn Shop stays in Places; Counterfeiting stays in the Bootlegging and Forgery category cells. `PASS ... — 12 names absent`; `node test/harness.js` 59/59. One earlier run showed two timing failures in the fight block (`Attack opens the solo attack screen`, `attack produces a result`); the next run passed 59/59.
+
+## 2026-12-16
 Issue #72, the #71 sidebar gate leftover and the Gym EXP line.
 - Part 1: `rift/ui/shell.js` adds `#rift-shell-nav .nav-item[hidden]{display:none !important;}` beside the phone drawer row rule; `assets/index-C6He6ZPb.css` adds `.nav-item[hidden],.mnav-item[hidden]{display:none !important}` beside `.nav-item`. `#rift-shell-result[hidden]`, `navAllowed`, `applyNavGate`, `trimHospitalNav`, `injectClientNav` and `paintRail` are unchanged. Measured in headless Chromium on the built `dist/`: 1280 level 1 renders 57 of 65 rows (heights 28/30) and the eight gated labels are `display:none` with 0 height; in bed 8 at level 1 and 9 at level 15 with the nine labels at 0; out of bed 57 again with no reload; 390 drawer open renders 56 of 64 rows at 44 px, Mission and Nikeh Performance absent.
 - Part 2: `gymCard` reads `RC.gym.exp(s)` for the figure, the next gym and the percentage; the subtitle is `Gym EXP 5 · 2% of the way to Average Joes`, or `Gym EXP N · every standard gym is open` when `nextGym` is null. Rows and tables unchanged. `test/shell.js` has one assertion for `player.gymExp = 5`; shell 381/381.
