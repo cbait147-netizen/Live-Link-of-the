@@ -943,36 +943,36 @@
      file. The honours and medals are the twelve-row samples the issue lists;
      the merits are the module's own 27, read through RC.merits. */
   var AWARD_HONOURS = [
-    { name: "WOODLAND CAMO", req: "Win 5 attacks" },
-    { name: "POCKET MONEY", req: "Make an investment in the city bank" },
-    { name: "DOUBLE DRAGON", req: "Assist in a single attack" },
-    { name: "CHAINER 1", req: "Participate in a 10 length chain" },
-    { name: "CARNAGE", req: "Make a single hit that earns your faction 10 or more respect" },
-    { name: "STRONGEST LINK", req: "Make 100 hits in a single chain" },
-    { name: "DESERT STORM CAMO", req: "Win 20 attacks" },
-    { name: "BIOLOGY BACHELOR", req: "Complete all Biology courses" },
-    { name: "SMART ALEC", req: "Complete 10 Education courses" },
-    { name: "BRONZE BELT", req: "Own all lightweight gym memberships" },
-    { name: "LEAN", req: "Attain 100 total stats" },
-    { name: "MONEYBAGS", req: "Invest $100,000,000 in the stock market" }
+    { name: "WOODLAND CAMO", plate: "plate-woodland-camo.svg", req: "Win 5 attacks" },
+    { name: "POCKET MONEY", plate: "plate-pocket-money.svg", req: "Make an investment in the city bank" },
+    { name: "DOUBLE DRAGON", plate: "plate-double-dragon.svg", req: "Assist in a single attack" },
+    { name: "CHAINER 1", plate: "plate-chainer-1.svg", req: "Participate in a 10 length chain" },
+    { name: "CARNAGE", plate: "plate-carnage.svg", req: "Make a single hit that earns your faction 10 or more respect" },
+    { name: "STRONGEST LINK", plate: "plate-strongest-link.svg", req: "Make 100 hits in a single chain" },
+    { name: "DESERT STORM CAMO", plate: "plate-desert-storm-camo.svg", req: "Win 20 attacks" },
+    { name: "BIOLOGY BACHELOR", plate: "plate-biology-bachelor.svg", req: "Complete all Biology courses" },
+    { name: "SMART ALEC", plate: "plate-smart-alec.svg", req: "Complete 10 Education courses" },
+    { name: "BRONZE BELT", plate: "plate-bronze-belt.svg", req: "Own all lightweight gym memberships" },
+    { name: "LEAN", plate: "plate-lean.svg", req: "Attain 100 total stats" },
+    { name: "MONEYBAGS", plate: "plate-moneybags.svg", req: "Invest $100,000,000 in the stock market" }
   ];
   var AWARD_HONOUR_FILTERS = [
     "Latest", "Attacking", "Camo", "Weapons", "Education", "Crimes", "Drugs", "Jail", "Hospital", "Travel",
     "Gym", "Level", "Competitions", "Money", "Items", "Commitment", "Casino", "Missions", "Misc", "Defaults"
   ];
   var AWARD_MEDALS = [
-    { mark: "V", name: "Level 5", req: "Reach level 5" },
-    { mark: "X", name: "Level 10", req: "Reach level 10" },
-    { mark: "XV", name: "Level 15", req: "Reach level 15" },
-    { mark: "XX", name: "Level 20", req: "Reach level 20" },
-    { mark: "XXV", name: "Level 25", req: "Reach level 25" },
-    { mark: "XXX", name: "Level 30", req: "Reach level 30" },
-    { mark: "$", name: "Millionaire", req: "Hold a networth of $1,000,000 for 3 days" },
-    { mark: "$$", name: "Multimillionaire", req: "Hold a networth of $10,000,000 for 7 days" },
-    { mark: "$$$", name: "Billionaire", req: "Hold a networth of $1,000,000,000 for 28 days" },
-    { mark: "R", name: "Ranked", req: "Reach a rank of 10" },
-    { mark: "C", name: "Crime Wave", req: "Complete 100 crimes" },
-    { mark: "F", name: "Brawler", req: "Win 100 attacks" }
+    { mark: "V", metal: "medal-bronze.svg", name: "Level 5", req: "Reach level 5" },
+    { mark: "X", metal: "medal-silver.svg", name: "Level 10", req: "Reach level 10" },
+    { mark: "XV", metal: "medal-gold.svg", name: "Level 15", req: "Reach level 15" },
+    { mark: "XX", metal: "medal-gold.svg", name: "Level 20", req: "Reach level 20" },
+    { mark: "XXV", metal: "medal-gold.svg", name: "Level 25", req: "Reach level 25" },
+    { mark: "XXX", metal: "medal-distinguished.svg", name: "Level 30", req: "Reach level 30" },
+    { mark: "$", metal: "medal-bronze.svg", name: "Millionaire", req: "Hold a networth of $1,000,000 for 3 days" },
+    { mark: "$$", metal: "medal-silver.svg", name: "Multimillionaire", req: "Hold a networth of $10,000,000 for 7 days" },
+    { mark: "$$$", metal: "medal-gold.svg", name: "Billionaire", req: "Hold a networth of $1,000,000,000 for 28 days" },
+    { mark: "R", metal: "medal-bronze.svg", name: "Ranked", req: "Reach a rank of 10" },
+    { mark: "C", metal: "medal-bronze.svg", name: "Crime Wave", req: "Complete 100 crimes" },
+    { mark: "F", metal: "medal-bronze.svg", name: "Brawler", req: "Win 100 attacks" }
   ];
   var AWARD_MEDAL_FILTERS = ["Latest", "Combat", "Commitment", "Crimes", "Level", "Misc", "Networth", "Rank"];
   var AWARD_MERIT_IDS = [
@@ -1066,10 +1066,22 @@
     return '<div class="award-filters' + (cols === 8 ? " is-8" : "") + '" role="group" aria-label="' +
       (group === "honours" ? "Honour filters" : "Medal filters") + '">' + cells + "</div>";
   }
+  function awardPlateFile(h) {
+    return "/assets/awards/" + ((h && h.plate) || "plate-fallback.svg");
+  }
+  function awardMetalFile(m) {
+    return "/assets/awards/" + ((m && m.metal) || "medal-bronze.svg");
+  }
+  function awardMarkStyle(mark) {
+    var n = String(mark || "").length || 1;
+    return ' style="--award-mark:' + Math.min(0.40, 1.04 / n).toFixed(4) + '"';
+  }
   function awardHonoursPanel() {
     var cards = AWARD_HONOURS.map(function (h) {
-      return '<div class="award-cell award-honour"><div class="award-plate">' + esc(h.name) +
-        '</div><p class="award-req">' + esc(h.req) + "</p></div>";
+      return '<div class="award-cell award-honour"><div class="award-plate">' +
+        '<img class="award-plate-art" src="' + esc(awardPlateFile(h)) + '" width="340" height="44" alt="">' +
+        '<span class="award-plate-name">' + esc(h.name) + "</span></div>" +
+        '<p class="award-req">' + esc(h.req) + "</p></div>";
     }).join("");
     return '<div class="award-filterbox">' + awardFilterBox("honours", AWARD_HONOUR_FILTERS, 10) +
       '<p class="award-sentence">As you progress, you will unlock new honors. To add an Honor to your name, click the one you want.</p></div>' +
@@ -1077,9 +1089,10 @@
   }
   function awardMedalsPanel() {
     var cards = AWARD_MEDALS.map(function (m) {
-      return '<div class="award-cell award-medal"><span class="award-ring is-medal"><span class="award-medal-mark">' +
-        esc(m.mark) + '</span></span><strong class="award-medal-name">' + esc(m.name) +
-        '</strong><p class="award-req">' + esc(m.req) + "</p></div>";
+      return '<div class="award-cell award-medal"><span class="award-medal-art">' +
+        '<img class="award-medal-img" src="' + esc(awardMetalFile(m)) + '" width="90" height="90" alt="">' +
+        '<span class="award-medal-mark"' + awardMarkStyle(m.mark) + '>' + esc(m.mark) + "</span></span>" +
+        '<strong class="award-medal-name">' + esc(m.name) + '</strong><p class="award-req">' + esc(m.req) + "</p></div>";
     }).join("");
     return '<div class="award-filterbox">' + awardFilterBox("medals", AWARD_MEDAL_FILTERS, 8) +
       '<p class="award-sentence">As you progress, you will unlock new medals. Every medal you earn gives you a merit.</p></div>' +
