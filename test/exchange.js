@@ -223,7 +223,8 @@ const DESK = ["APLX", "MCRS", "GOGL", "AMZNX", "METO", "TSLO", "NVDO", "TSMX", "
   await wait(500);
   // The app opens on the street until it has a name, so the tab test starts a
   // character the way a player does and then walks to the bank.
-  const nameBox = doc.querySelector("#street-name");
+  let nameBox = doc.querySelector("#street-name");
+  for (let i = 0; i < 40 && !nameBox; i++) { await wait(100); nameBox = doc.querySelector("#street-name"); }
   if (nameBox) {
     const setValue = Object.getOwnPropertyDescriptor(w.HTMLInputElement.prototype, "value").set;
     setValue.call(nameBox, "Ledger Vane");

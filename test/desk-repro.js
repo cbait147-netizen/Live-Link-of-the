@@ -58,7 +58,8 @@ async function book(clock) {
   w.eval(read("assets/index-CIV6y_VA.js"));
   await new Promise((r) => setTimeout(r, 300));
   const doc = w.document;
-  const input = doc.querySelector("#street-name");
+  let input = doc.querySelector("#street-name");
+  for (let i = 0; i < 40 && !input; i++) { await new Promise((r) => setTimeout(r, 100)); input = doc.querySelector("#street-name"); }
   Object.getOwnPropertyDescriptor(w.HTMLInputElement.prototype, "value").set.call(input, "Vex Marlow");
   input.dispatchEvent(new w.Event("input", { bubbles: true }));
   await new Promise((r) => setTimeout(r, 60));

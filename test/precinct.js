@@ -35,7 +35,8 @@ const nav = (label) => Array.from(doc.querySelectorAll(".sb-nav .nav-item")).fin
   w.eval(read("assets/index-CIV6y_VA.js"));
   await wait(300);
 
-  const input = doc.querySelector("#street-name");
+  let input = doc.querySelector("#street-name");
+  for (let i = 0; i < 40 && !input; i++) { await wait(100); input = doc.querySelector("#street-name"); }
   Object.getOwnPropertyDescriptor(w.HTMLInputElement.prototype, "value").set.call(input, "Vex Marlow");
   input.dispatchEvent(new w.Event("input", { bubbles: true }));
   await wait(60);

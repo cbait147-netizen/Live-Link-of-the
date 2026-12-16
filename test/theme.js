@@ -21,7 +21,8 @@ const ok = (label, cond, extra) => out.push((cond ? "PASS " : "FAIL ") + label +
   require("./load")(w);
   w.eval(fs.readFileSync(path.join(root, "assets/index-CIV6y_VA.js"), "utf8"));
   await wait(250);
-  const input = w.document.querySelector("#street-name");
+  let input = w.document.querySelector("#street-name");
+  for (let i = 0; i < 40 && !input; i++) { await wait(100); input = w.document.querySelector("#street-name"); }
   const setter = Object.getOwnPropertyDescriptor(w.HTMLInputElement.prototype, "value").set;
   setter.call(input, "Vex Marlow");
   input.dispatchEvent(new w.Event("input", { bubbles: true }));

@@ -93,6 +93,7 @@
     { id: "bazaar", label: "Bazaar", icon: "market", group: "city" },
     { id: "museum", label: "Museum", icon: "hof", group: "city" },
     { id: "contests", label: "Contests", icon: "awards", group: "city" },
+    { id: "awards", label: "Awards", icon: "awards", group: "city" },
     { id: "settings", label: "Settings", icon: "robot", group: "city" },
     { id: "newspaper", label: "Newspaper", icon: "newspaper", group: "city" },
     { id: "bounty", label: "Bounty Board", icon: "attack", group: "city" },
@@ -203,7 +204,7 @@
       { label: "Settings", screen: "settings", icon: "robot" },
       { label: "Messages", screen: "messages", icon: "more" },
       { label: "Points", page: "Points", icon: "points" },
-      { label: "Awards & Merits", page: "Awards & Merits", icon: "awards" },
+      { label: "Awards", screen: "awards", icon: "awards" },
       { label: "Events", screen: "events", icon: "events" },
       { label: "Fight Club", page: "Fight Club", icon: "attack" },
       { label: "Marketplace", page: "Marketplace", icon: "market" },
@@ -938,6 +939,217 @@
       rowsOf(rows) + '<div class="rf-actions">' + wrap("events")(s) + "</div>";
   }
 
+  /* Issue #77: Awards. Three tabs (honours, medals, merits) drawn by this
+     file. The honours and medals are the twelve-row samples the issue lists;
+     the merits are the module's own 27, read through RC.merits. */
+  var AWARD_HONOURS = [
+    { name: "WOODLAND CAMO", req: "Win 5 attacks" },
+    { name: "POCKET MONEY", req: "Make an investment in the city bank" },
+    { name: "DOUBLE DRAGON", req: "Assist in a single attack" },
+    { name: "CHAINER 1", req: "Participate in a 10 length chain" },
+    { name: "CARNAGE", req: "Make a single hit that earns your faction 10 or more respect" },
+    { name: "STRONGEST LINK", req: "Make 100 hits in a single chain" },
+    { name: "DESERT STORM CAMO", req: "Win 20 attacks" },
+    { name: "BIOLOGY BACHELOR", req: "Complete all Biology courses" },
+    { name: "SMART ALEC", req: "Complete 10 Education courses" },
+    { name: "BRONZE BELT", req: "Own all lightweight gym memberships" },
+    { name: "LEAN", req: "Attain 100 total stats" },
+    { name: "MONEYBAGS", req: "Invest $100,000,000 in the stock market" }
+  ];
+  var AWARD_HONOUR_FILTERS = [
+    "Latest", "Attacking", "Camo", "Weapons", "Education", "Crimes", "Drugs", "Jail", "Hospital", "Travel",
+    "Gym", "Level", "Competitions", "Money", "Items", "Commitment", "Casino", "Missions", "Misc", "Defaults"
+  ];
+  var AWARD_MEDALS = [
+    { mark: "V", name: "Level 5", req: "Reach level 5" },
+    { mark: "X", name: "Level 10", req: "Reach level 10" },
+    { mark: "XV", name: "Level 15", req: "Reach level 15" },
+    { mark: "XX", name: "Level 20", req: "Reach level 20" },
+    { mark: "XXV", name: "Level 25", req: "Reach level 25" },
+    { mark: "XXX", name: "Level 30", req: "Reach level 30" },
+    { mark: "$", name: "Millionaire", req: "Hold a networth of $1,000,000 for 3 days" },
+    { mark: "$$", name: "Multimillionaire", req: "Hold a networth of $10,000,000 for 7 days" },
+    { mark: "$$$", name: "Billionaire", req: "Hold a networth of $1,000,000,000 for 28 days" },
+    { mark: "R", name: "Ranked", req: "Reach a rank of 10" },
+    { mark: "C", name: "Crime Wave", req: "Complete 100 crimes" },
+    { mark: "F", name: "Brawler", req: "Win 100 attacks" }
+  ];
+  var AWARD_MEDAL_FILTERS = ["Latest", "Combat", "Commitment", "Crimes", "Level", "Misc", "Networth", "Rank"];
+  var AWARD_MERIT_IDS = [
+    "nerveBar", "critRate", "lifePoints", "crimeProgression", "eduLength", "awareness", "bankInterest",
+    "looting", "stealth", "hospitalizing", "addictionMitigation", "employeeEffectiveness", "brawn",
+    "protection", "sharpness", "evasion", "heavyArtillery", "machineGun", "rifle", "smg", "shotgun",
+    "pistol", "club", "piercing", "slashing", "mechanical", "temporary"
+  ];
+  var AWARD_MERIT_EFFECTS = {
+    nerveBar: "Increases maximum nerve bar by 1 point",
+    critRate: "Increases critical hit rate by 0.5%",
+    lifePoints: "Increases maximum life by 5%",
+    crimeProgression: "Increases crime experience and skill gain by 1%",
+    eduLength: "Decreases education course length by 2%",
+    awareness: "Increases frequency of items appearing in the city by 20%",
+    bankInterest: "Increases bank interest by 5%",
+    looting: "Increases money gained from mugging by 5%",
+    stealth: "Increases stealth during outgoing attacks by +0.2",
+    hospitalizing: "Increases hospitalization time by 5%",
+    addictionMitigation: "Reduces the negative effects of addiction by 2%",
+    employeeEffectiveness: "Increases employee effectiveness by +1",
+    brawn: "Gives a passive bonus to strength of 3%",
+    protection: "Gives a passive bonus to defense of 3%",
+    sharpness: "Gives a passive bonus to speed of 3%",
+    evasion: "Gives a passive bonus to dexterity of 3%",
+    heavyArtillery: "Increases damage by 1% and accuracy by 0.2 with Heavy Artillery weapons",
+    machineGun: "Increases damage by 1% and accuracy by 0.2 with Machine Gun weapons",
+    rifle: "Increases damage by 1% and accuracy by 0.2 with Rifle weapons",
+    smg: "Increases damage by 1% and accuracy by 0.2 with SMG weapons",
+    shotgun: "Increases damage by 1% and accuracy by 0.2 with Shotgun weapons",
+    pistol: "Increases damage by 1% and accuracy by 0.2 with Pistol weapons",
+    club: "Increases damage by 1% and accuracy by 0.2 with Club weapons",
+    piercing: "Increases damage by 1% and accuracy by 0.2 with Piercing weapons",
+    slashing: "Increases damage by 1% and accuracy by 0.2 with Slashing weapons",
+    mechanical: "Increases damage by 1% and accuracy by 0.2 with Mechanical weapons",
+    temporary: "Increases damage by 1% and accuracy by 0.2 with Temporary weapons"
+  };
+  /* Decorative ring marks, one per merit id; a star stands in for any other id. */
+  var AWARD_MERIT_MARKS = {
+    nerveBar: '<path d="M8.5 2v5H4l5.5 8V10H14z"/>',
+    critRate: '<path d="M8.5 2l1.6 4 4.2.5-3.1 2.9.8 4.1-3.5-2-3.5 2 .8-4.1L2.7 6.5 6.9 6z"/>',
+    lifePoints: '<path d="M8.5 14S3 10.6 3 6.8A3 3 0 0 1 8.5 5a3 3 0 0 1 5.5 1.8C14 10.6 8.5 14 8.5 14z"/>',
+    crimeProgression: '<path d="M3 14l4-4 3 2 4-6"/><path d="M11 6h3v3"/>',
+    eduLength: '<path d="M3 4h4a2 2 0 0 1 2 2 2 2 0 0 1 2-2h3v9h-3a2 2 0 0 0-2 1 2 2 0 0 0-2-1H3z"/><path d="M9 6v8"/>',
+    awareness: '<path d="M2 8.5S4.5 4.5 8.5 4.5 15 8.5 15 8.5 12.5 12.5 8.5 12.5 2 8.5 2 8.5z"/><circle cx="8.5" cy="8.5" r="2"/>',
+    bankInterest: '<path d="M2.5 6.5L8.5 3l6 3.5z"/><path d="M4 7v5M8.5 7v5M13 7v5M2.5 14h12"/>',
+    looting: '<path d="M4 7h9l1 7H3z"/><path d="M6 7V5.5a2.5 2.5 0 0 1 5 0V7"/>',
+    stealth: '<path d="M2.5 5.5c3-1 9-1 12 0 0 5-2 6-6 6s-6-1-6-6z"/><path d="M5.5 8h1.5M10 8h1.5"/>',
+    hospitalizing: '<path d="M7 3h3v4h4v3h-4v4H7v-4H3V7h4z"/>',
+    addictionMitigation: '<path d="M8.5 2.5S4.5 7 4.5 10a4 4 0 0 0 8 0c0-3-4-7.5-4-7.5z"/>',
+    employeeEffectiveness: '<circle cx="8.5" cy="6" r="2.5"/><path d="M3.5 14a5 5 0 0 1 10 0"/>',
+    brawn: '<path d="M2.5 8.5h12M4 5.5v6M6 6.5v4M11 6.5v4M13 5.5v6"/>',
+    protection: '<path d="M8.5 2.5l5 2v4c0 3-2.2 5-5 6-2.8-1-5-3-5-6v-4z"/>',
+    sharpness: '<path d="M9.5 2L4 9.5h4L7 15l5.5-7.5h-4z"/>',
+    evasion: '<path d="M3 6h7a2 2 0 1 0-2-2M3 9h10a2 2 0 1 1-2 2M4 12h5a1.5 1.5 0 1 1-1.5 1.5"/>',
+    heavyArtillery: '<path d="M3 12l6-6M7 14l7-7M9 4l4 4"/><circle cx="12" cy="12" r="2"/>',
+    machineGun: '<path d="M2 7h10v3H7v4H5v-4H2z"/><path d="M12 8h3"/>',
+    rifle: '<path d="M2 9l11-4 2 2-4 3H8l-2 4H4l1-4H2z"/>',
+    smg: '<path d="M3 6h9v4H8v3H6v-3H3z"/><path d="M12 7h2M5 10v3"/>',
+    shotgun: '<path d="M2 8h12v2H8v3H6v-3H2z"/>',
+    pistol: '<path d="M4 5h9v3H9l-1 5H5l1-5H4z"/>',
+    club: '<path d="M4 13l6-7M10 3l3 4-2 2-3-4z"/><path d="M3.5 13.5l1 1"/>',
+    piercing: '<path d="M3 12L13 4M9 4h4v4"/><path d="M3 8l3 3M7 4l3 3"/>',
+    slashing: '<path d="M3 13C7 9 10 6 14 3M5 4l8 9"/><path d="M4 13l2-2"/>',
+    mechanical: '<circle cx="8.5" cy="8.5" r="2.5"/><path d="M8.5 2v2M8.5 13v2M2 8.5h2M13 8.5h2M3.9 3.9l1.4 1.4M11.7 11.7l1.4 1.4M13.1 3.9l-1.4 1.4M5.3 11.7l-1.4 1.4"/>',
+    temporary: '<path d="M4 2.5h9M4 14.5h9M5 2.5c0 3 3.5 4.5 3.5 6S5 12 5 14.5M12 2.5c0 3-3.5 4.5-3.5 6s3.5 3.5 3.5 6"/>'
+  };
+
+  function awardGlyph() {
+    return '<svg class="award-glyph" width="13" height="13" viewBox="0 0 13 13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true" focusable="false">' +
+      '<circle cx="5.5" cy="5.5" r="3.6"/><path d="M8.2 8.2L11.4 11.4"/></svg>';
+  }
+  function awardStarMark() {
+    return '<path d="M8.5 2.2l1.9 4.1 4.4.6-3.2 3.1.8 4.4-3.9-2.1-3.9 2.1.8-4.4L2.2 6.9l4.4-.6z"/>';
+  }
+  function awardMeritMark(id) {
+    return '<svg width="17" height="17" viewBox="0 0 17 17" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">' +
+      (AWARD_MERIT_MARKS[id] || awardStarMark()) + '</svg>';
+  }
+  function awardInitialTab() {
+    var h = String((global.location && global.location.hash) || "").replace(/^#/, "").toLowerCase();
+    return h === "medals" || h === "merits" ? h : "honours";
+  }
+  function awardFilterBox(group, labels, cols) {
+    var cur = awardFilter[group] || "Latest";
+    var cells = labels.map(function (label) {
+      var on = label === cur;
+      return '<button type="button" class="award-filter' + (on ? " is-on" : "") + '" data-award-filter="' + group +
+        '" data-award-value="' + esc(label) + '" aria-pressed="' + (on ? "true" : "false") + '">' + esc(label) + "</button>";
+    }).join("");
+    return '<div class="award-filters' + (cols === 8 ? " is-8" : "") + '" role="group" aria-label="' +
+      (group === "honours" ? "Honour filters" : "Medal filters") + '">' + cells + "</div>";
+  }
+  function awardHonoursPanel() {
+    var cards = AWARD_HONOURS.map(function (h) {
+      return '<div class="award-cell award-honour"><div class="award-plate">' + esc(h.name) +
+        '</div><p class="award-req">' + esc(h.req) + "</p></div>";
+    }).join("");
+    return '<div class="award-filterbox">' + awardFilterBox("honours", AWARD_HONOUR_FILTERS, 10) +
+      '<p class="award-sentence">As you progress, you will unlock new honors. To add an Honor to your name, click the one you want.</p></div>' +
+      '<div class="award-cards">' + cards + "</div>";
+  }
+  function awardMedalsPanel() {
+    var cards = AWARD_MEDALS.map(function (m) {
+      return '<div class="award-cell award-medal"><span class="award-ring is-medal"><span class="award-medal-mark">' +
+        esc(m.mark) + '</span></span><strong class="award-medal-name">' + esc(m.name) +
+        '</strong><p class="award-req">' + esc(m.req) + "</p></div>";
+    }).join("");
+    return '<div class="award-filterbox">' + awardFilterBox("medals", AWARD_MEDAL_FILTERS, 8) +
+      '<p class="award-sentence">As you progress, you will unlock new medals. Every medal you earn gives you a merit.</p></div>' +
+      '<div class="award-cards">' + cards + "</div>";
+  }
+  function awardMeritCard(s, id) {
+    var M = tryCall(function () { return RC.merits; }, null);
+    var info = M ? tryCall(function () { return M.meritById(id); }, null) : null;
+    var name = (info && info.name) || id;
+    var max = M ? Number(M.MAX_LEVEL) || 10 : 10;
+    var level = M ? tryCall(function () { return Number(M.levelOf(s, id)) || 0; }, 0) : 0;
+    var cost = M ? tryCall(function () { return Number(M.costOf(s, id)) || 0; }, 0) : level + 1;
+    var merits = Number((s.player && s.player.merits) || 0);
+    var effect = AWARD_MERIT_EFFECTS[id] || "";
+    var maxed = level >= max;
+    var short = !maxed && merits < cost;
+    var off = maxed || short;
+    var unit = cost === 1 ? "merit" : "merits";
+    var aria = maxed
+      ? name + ", level " + level + " of " + max + ". Maxed out."
+      : short
+        ? name + ", level " + level + " of " + max + ". You need " + cost + " " + unit + " for the next level."
+        : name + ", level " + level + " of " + max + ". Spend " + cost + " " + unit + ": " + effect + ".";
+    return '<button type="button" class="award-card' + (off ? " is-off" : "") + '" data-action="spendMerit" data-args=\'' +
+      esc(JSON.stringify({ id: id })) + '\'' + (off ? " disabled" : "") + ' aria-label="' + esc(aria) + '">' +
+      '<span class="award-ring is-dashed" aria-hidden="true">' + awardMeritMark(id) + '</span>' +
+      '<span class="award-card-main"><span class="award-card-line"><span class="award-card-name">' + esc(name) +
+      '</span><span class="award-count"><b>' + level + "</b> / " + max + '</span></span>' +
+      '<span class="award-card-effect">' + esc(effect) + "</span></span></button>";
+  }
+  function awardMeritsPanel(s) {
+    var p = s.player || {};
+    var available = Number(p.merits || 0);
+    var medals = Number(p.medals || 0);
+    var honors = Number(p.honors || 0);
+    var spent = 0;
+    if (p.meritSpent && typeof p.meritSpent === "object") {
+      Object.keys(p.meritSpent).forEach(function (k) { spent += Number(p.meritSpent[k]) || 0; });
+    }
+    var brief = '<div class="award-brief"><p class="award-brief-copy">You have <strong>' + available +
+      " merits</strong> to spend on anything you would like on the list below. You've earned these merits by attaining <strong>" +
+      medals + " medals</strong> and <strong>" + honors + " honors</strong>. The enhancements are incremental and will go up in cost the more you upgrade them. For example, if you pay one merit to upgrade an improvement, next time you want to upgrade it you will need to pay two merits, after that three etc.</p>" +
+      '<div class="award-stats"><span class="award-stat"><span class="award-disc is-ochre" aria-hidden="true">' +
+      '<svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"><path d="M6 1l1.3 3.7L11 6 7.3 7.3 6 11 4.7 7.3 1 6l3.7-1.3z"/></svg></span>Available Merits: <strong class="award-fig is-ochre">' +
+      available + '</strong></span><span class="award-stat"><span class="award-disc is-ink" aria-hidden="true">' +
+      '<svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"><path d="M6 1.5L10.5 6 6 10.5 1.5 6z"/></svg></span>Merits Used: <strong class="award-fig">' +
+      spent + "</strong></span></div></div>";
+    var cards = AWARD_MERIT_IDS.map(function (id) { return awardMeritCard(s, id); }).join("");
+    return brief + '<div class="award-cards">' + cards + "</div>";
+  }
+  function awardsScreen(s) {
+    if (awardsTab === null) awardsTab = awardInitialTab();
+    var tab = awardsTab === "medals" || awardsTab === "merits" ? awardsTab : "honours";
+    var tabs = [["honours", "HONORS"], ["medals", "MEDALS"], ["merits", "MERITS"]].map(function (t) {
+      var on = t[0] === tab;
+      return '<button type="button" role="tab" id="award-tab-' + t[0] + '" aria-controls="award-panel-' + t[0] +
+        '" aria-selected="' + (on ? "true" : "false") + '" class="award-tab' + (on ? " is-on" : "") +
+        '" data-award-tab="' + t[0] + '"><span>' + t[1] + "</span>" + awardGlyph() + "</button>";
+    }).join("");
+    function panel(id, html) {
+      return '<div class="award-panel" role="tabpanel" id="award-panel-' + id + '" aria-labelledby="award-tab-' + id +
+        '" data-award-panel="' + id + '"' + (tab === id ? "" : " hidden") + ">" + html + "</div>";
+    }
+    var body = '<div class="award-tabs" role="tablist" aria-label="Awards">' + tabs + "</div>" +
+      panel("honours", awardHonoursPanel()) + panel("medals", awardMedalsPanel()) + panel("merits", awardMeritsPanel(s));
+    return frame({ id: "awards", title: "Awards",
+      guide: "Honours, medals and the merits they pay for.",
+      links: [{ route: "citymap", label: "City map" }] }, body);
+  }
+
   /* ------------------------------------------------------------ the frame
      One frame for the seven city pages. A page gives it a title, a line of
      guide, a short link strip on the right and its body; the frame draws the
@@ -946,6 +1158,8 @@
      rows, and every row's buttons sit in its own right-hand column. */
   var cityView = "territory";
   var cityTab = "quicklinks";
+  var awardsTab = null;
+  var awardFilter = { honours: "Latest", medals: "Latest" };
   var citySort = "area";
   var CITY_ZOOMS = [1, 1.25, 1.5, 2];
   var cityZoomIdx = 0;
@@ -1874,6 +2088,7 @@
     bazaar: bazaarScreen,
     museum: museumScreen,
     contests: contestsScreen,
+    awards: awardsScreen,
     settings: settingsScreen,
     faction: factionScreen,
     oc: ocScreen,
@@ -2036,6 +2251,7 @@
   function show(id) {
     if (!RENDER[id]) return null;
     closeRail();
+    if (id === "awards") awardsTab = null;
     active = id;
     paint();
     return id;
@@ -3348,6 +3564,24 @@
       else if (opDest && opDest.page) openPageLabel(opDest.page);
       return;
     }
+    var awardTabBtn = t.closest("[data-award-tab]");
+    if (awardTabBtn) {
+      e.preventDefault();
+      var aTab = awardTabBtn.getAttribute("data-award-tab");
+      awardsTab = aTab === "medals" || aTab === "merits" ? aTab : "honours";
+      paint();
+      return;
+    }
+    var awardFilterBtn = t.closest("[data-award-filter]");
+    if (awardFilterBtn) {
+      e.preventDefault();
+      var aGroup = awardFilterBtn.getAttribute("data-award-filter");
+      if (aGroup === "honours" || aGroup === "medals") {
+        awardFilter[aGroup] = awardFilterBtn.getAttribute("data-award-value") || "Latest";
+      }
+      paint();
+      return;
+    }
     var tabBtn = t.closest("[data-city-tab]");
     if (tabBtn) {
       e.preventDefault();
@@ -3891,7 +4125,7 @@
       ".rf-cartoon{margin:0;padding:10px;border:1px solid rgba(26,23,20,.2);background:#f4efe2;}",
       ".rf-cartoon svg{display:block;width:100%;max-width:360px;height:auto;margin:0 auto 6px;}",
       ".rf-cartoon figcaption{font-size:12.5px;color:#4b4234;text-align:center;}",
-      "@media(max-width:900px){.rf-frame-head{flex-direction:column;}.rf-frame-links{justify-content:flex-start;}}",
+      "@media(max-width:900px){.rf-frame-head{flex-direction:column;}.rf-frame-links{justify-content:flex-start;}.rf-frame-link{display:inline-flex;align-items:center;min-height:44px;}}",
       "#rift-shell-nav .nav-item svg{flex:0 0 auto;}",
       /* The jail's corridor photo stays a backdrop: the inmates' names and the
          action card sit on their own paper, above it and easy to read. */

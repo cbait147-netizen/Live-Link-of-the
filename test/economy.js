@@ -61,7 +61,8 @@ const hush = () => st().listings.filter((l) => !l.mine && !l.parked).forEach((l)
   require("./load")(w);
   w.eval(fs.readFileSync(path.join(root, "assets/index-CIV6y_VA.js"), "utf8"));
   await wait(300);
-  const input = w.document.querySelector("#street-name");
+  let input = w.document.querySelector("#street-name");
+  for (let i = 0; i < 40 && !input; i++) { await wait(100); input = w.document.querySelector("#street-name"); }
   const setter = Object.getOwnPropertyDescriptor(w.HTMLInputElement.prototype, "value").set;
   setter.call(input, "Vex Marlow");
   input.dispatchEvent(new w.Event("input", { bubbles: true }));

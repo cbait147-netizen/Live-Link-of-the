@@ -42,7 +42,8 @@ const expect = (label, ok, extra) => results.push((ok ? "PASS " : "FAIL ") + lab
   const rows = () => prop().PROPERTIES;
 
   await act("reset");
-  const input = w.document.querySelector("#street-name");
+  let input = w.document.querySelector("#street-name");
+  for (let i = 0; i < 40 && !input; i++) { await wait(100); input = w.document.querySelector("#street-name"); }
   const setter = Object.getOwnPropertyDescriptor(w.HTMLInputElement.prototype, "value").set;
   setter.call(input, "House Test");
   input.dispatchEvent(new w.Event("input", { bubbles: true }));

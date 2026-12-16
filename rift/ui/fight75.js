@@ -30,7 +30,8 @@
     var s = Math.max(0, Math.round(ms / 1000));
     return Math.floor(s / 60) + ":" + (s % 60 < 10 ? "0" : "") + (s % 60);
   }
-  function secs() { return ((Date.now() - startedAt) / 1000).toFixed(1) + "s"; }
+  function nowMs() { return (window.RC && RC.env && typeof RC.env.now === "function") ? RC.env.now() : 0; }
+  function secs() { return ((nowMs() - startedAt) / 1000).toFixed(1) + "s"; }
 
   function css() {
     if (document.getElementById("rift-f75-style")) return;
@@ -244,7 +245,7 @@
     if (mode === "live" || mode === "over") {
       right = '<div class="t75-topright">' +
         '<span>Round <b data-t75="round">' + (live ? Math.max(0, live.round) : 0) + '/25</b></span>' +
-        '<span><b data-t75="clock">' + clockText(startedAt ? Date.now() - startedAt : 0) + '</b></span>' +
+        '<span><b data-t75="clock">' + clockText(startedAt ? nowMs() - startedAt : 0) + '</b></span>' +
         '<a href="#" data-t75="escape">Escape</a></div>';
     } else {
       right = '<a href="#" class="t75-back" data-t75="back">Back to profile</a>';
@@ -266,7 +267,7 @@
   function clockTick() {
     if (!shell || (mode !== "live" && mode !== "over")) return;
     var box = shell.querySelector('[data-t75="clock"]');
-    if (box) box.textContent = clockText(startedAt ? Date.now() - startedAt : 0);
+    if (box) box.textContent = clockText(startedAt ? nowMs() - startedAt : 0);
   }
 
   function rowText(line) {
@@ -356,7 +357,7 @@
       if (!res || res.error) { paint(); showError((res && res.error) || "That did not work."); return; }
       live = res.result;
       mode = "live";
-      startedAt = Date.now();
+      startedAt = nowMs();
       rows = []; stats = { me: { hits: 0, damage: 0 }, them: { hits: 0, damage: 0 } };
       solo.push({ name: nameOf("them"), life: Math.max(0, live.theirHp), max: live.theirMaxHp, hits: 0, damage: 0 });
       takeLines(live);

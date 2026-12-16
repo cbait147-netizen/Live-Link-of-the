@@ -46,9 +46,11 @@ const merc = () => w.__rift.mercenary;
   w.eval(fs.readFileSync(path.join(root, "assets/index-CIV6y_VA.js"), "utf8"));
   await wait(350);
 
+  let nameField = $("#street-name");
+  for (let i = 0; i < 40 && !nameField; i++) { await wait(100); nameField = $("#street-name"); }
   const setValue = Object.getOwnPropertyDescriptor(w.HTMLInputElement.prototype, "value").set;
-  setValue.call($("#street-name"), "Vex Marlow");
-  $("#street-name").dispatchEvent(new w.Event("input", { bubbles: true }));
+  setValue.call(nameField, "Vex Marlow");
+  nameField.dispatchEvent(new w.Event("input", { bubbles: true }));
   await wait(60);
   $("form.start-form").dispatchEvent(new w.Event("submit", { bubbles: true, cancelable: true }));
   await wait(700);

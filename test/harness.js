@@ -153,6 +153,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   w.dispatchEvent(new w.Event("visibilitychange"));
   await wait(300);
   await go("Gym");
+  for (let i = 0; i < 40 && !w.document.querySelector(".train-grid"); i++) await wait(100);
   const beforeStrength = stateOf().player.battle.strength;
   await clickText("Train");
   const s2 = stateOf();
@@ -163,9 +164,11 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   // row and scales down with the viewport instead of the fixed 24px size.
   const bigStat = w.__rift && w.__rift.state.player;
   if (bigStat) { bigStat.battle.speed = 1234567890; w.dispatchEvent(new w.Event("visibilitychange")); await wait(300); }
+  for (let i = 0; i < 40 && !w.document.querySelector(".train-grid"); i++) await wait(100);
   const speedCard = Array.from(w.document.querySelectorAll(".train-card")).find((c) => /SPEED/i.test(c.textContent));
   const speedValue = speedCard && speedCard.querySelector(".train-value");
-  const gridStyle = w.getComputedStyle(w.document.querySelector(".train-grid"));
+  const gridEl = w.document.querySelector(".train-grid");
+  const gridStyle = gridEl ? w.getComputedStyle(gridEl) : null;
   const headStyle = speedCard && w.getComputedStyle(speedCard.querySelector(".train-head"));
   const valueStyle = speedValue && w.getComputedStyle(speedValue);
   check("a 10-digit stat is comma grouped", !!speedValue && speedValue.textContent.trim() === "1,234,567,890",

@@ -1113,7 +1113,8 @@ const act = async (action, extra) => {
   // ------------------------------------------------------------------- the tab
   w.eval(fs.readFileSync(path.join(root, "assets/index-CIV6y_VA.js"), "utf8"));
   await wait(500);
-  const nameBox = doc.querySelector("#street-name");
+  let nameBox = doc.querySelector("#street-name");
+  for (let i = 0; i < 40 && !nameBox; i++) { await wait(100); nameBox = doc.querySelector("#street-name"); }
   if (nameBox) {
     const setValue = Object.getOwnPropertyDescriptor(w.HTMLInputElement.prototype, "value").set;
     setValue.call(nameBox, "Desk Vane");

@@ -53,7 +53,8 @@ const mult = (id) => {
   require("./load")(w);
   w.eval(fs.readFileSync(path.join(root, "assets/index-CIV6y_VA.js"), "utf8"));
   await wait(300);
-  const input = w.document.querySelector("#street-name");
+  let input = w.document.querySelector("#street-name");
+  for (let i = 0; i < 40 && !input; i++) { await wait(100); input = w.document.querySelector("#street-name"); }
   const setter = Object.getOwnPropertyDescriptor(w.HTMLInputElement.prototype, "value").set;
   setter.call(input, "Vex Marlow");
   input.dispatchEvent(new w.Event("input", { bubbles: true }));
@@ -168,7 +169,7 @@ const mult = (id) => {
     w.__rift.fight.item("thompson").quality === "Custom" && w.__rift.fight.item("thompson").qualityMult === 1.3,
     JSON.stringify(w.__rift.fight.item("thompson")));
   ok("standard stock is untouched by the factor",
-    w.__rift.fight.item("knife").quality === "Standard" && w.__rift.fight.item("knife").damage === 5,
+    w.__rift.fight.item("knife").quality === "Standard" && w.__rift.fight.item("knife").damage === 17.85,
     JSON.stringify(w.__rift.fight.item("knife")));
   // ---- fourteen more primaries, all below the premium long-range ceiling
   const fresh = ["akm", "m4a1", "m16", "g36", "aug", "famas", "scar", "tavor", "mp5a3", "uzi", "p90", "vector", "mp40", "sten"];

@@ -40,7 +40,8 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
 (async () => {
   await wait(350);
 
-  const nameInput = $("#street-name");
+  let nameInput = $("#street-name");
+  for (let i = 0; i < 40 && !nameInput; i++) { await wait(100); nameInput = $("#street-name"); }
   const setValue = Object.getOwnPropertyDescriptor(w.HTMLInputElement.prototype, "value").set;
   setValue.call(nameInput, "Vex Marlow");
   nameInput.dispatchEvent(new w.Event("input", { bubbles: true }));

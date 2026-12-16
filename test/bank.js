@@ -44,6 +44,7 @@ const cash = () => st().player.cash;
   ok("there is no floating bank button", !doc.getElementById("rift-bank-open"));
 
   // start a character
+  for (let i = 0; i < 40 && !doc.querySelector("#street-name"); i++) await wait(100);
   const input = doc.querySelector("#street-name");
   const setValue = Object.getOwnPropertyDescriptor(w.HTMLInputElement.prototype, "value").set;
   setValue.call(input, "Vex Marlow");

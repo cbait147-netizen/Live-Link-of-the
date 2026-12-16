@@ -34,7 +34,7 @@
 :root {
   color-scheme: dark;
 
-  /* the palette */
+  
   --desk: #0a0908;
   --paper: #ece4d3;
   --paper-2: #e3d9c4;
@@ -45,7 +45,7 @@
   --ledger: #2c4a37;
   --ochre: #8a6a22;
 
-  /* the names the app and the other themes already use */
+  
   --bg: var(--desk);
   --bg-2: #0f0d0b;
   --panel: var(--paper);
@@ -289,8 +289,6 @@ html[data-theme="arcade"] {
   --train-card-edge: #ff4d6d40;
 }
 
-/* ------------------------------------------------------------------ the desk */
-
 body {
   background: var(--bg);
   font-family: var(--font-entry);
@@ -301,8 +299,6 @@ body:before {
   background: var(--body-bg);
 }
 
-/* The paper grain is an inline SVG, not a file: feTurbulence at nine percent,
-   over everything, and deaf to the pointer. */
 body:after {
   content: "";
   position: fixed;
@@ -333,8 +329,6 @@ body:after {
 .content {
   background: transparent;
 }
-
-/* --------------------------------------------------------------- the sheets */
 
 .hero,
 .band,
@@ -434,9 +428,6 @@ h3,
   color: var(--ink-dim);
 }
 
-/* The figures beside a printed meter are the entry, so they are ink. The app's
-   own meter rules are a longer selector chain than a single class, so these
-   carry the root id to win without an important. */
 .meter-value,
 .meter-val,
 .band-stats .val,
@@ -466,8 +457,6 @@ h3,
   color: var(--ink);
 }
 
-/* Labels sit above their values so a right-to-left switch only has to mirror
-   the plate and the stamp. */
 .hero .chips {
   display: flex;
   flex-wrap: wrap;
@@ -501,8 +490,6 @@ h3,
   letter-spacing: 0.22em;
   color: var(--ink-dim);
 }
-
-/* ---------------------------------------------------------------- the buttons */
 
 .btn {
   font-family: var(--font-form);
@@ -562,8 +549,6 @@ h3,
   box-shadow: none;
 }
 
-/* ---------------------------------------------------------------- the meters */
-
 .meter-track {
   height: 6px;
   border-radius: 0;
@@ -593,14 +578,11 @@ h3,
   to { transform: scaleX(1); }
 }
 
-/* The old skins keep their own colours on the bars. */
 html[data-theme="neon"] .meter-fill,
 html[data-theme="mint"] .meter-fill,
 html[data-theme="arcade"] .meter-fill {
   transform-origin: left center;
 }
-
-/* -------------------------------------------------------------- the tab rows */
 
 #rift-armory .rift-tabs .btn,
 #rift-bank .rift-tabs .btn,
@@ -631,8 +613,6 @@ html[data-theme="arcade"] .meter-fill {
   color: var(--tabs-on-ink);
 }
 
-/* ------------------------------------------------------------- the money line */
-
 .chip-money {
   font-family: var(--font-entry);
   font-weight: 700;
@@ -653,8 +633,6 @@ html[data-theme="arcade"] .meter-fill {
   font-weight: 700;
   color: var(--panel-ink);
 }
-
-/* ------------------------------------------------------------ the folder tabs */
 
 .mobile-nav {
   background: var(--desk);
@@ -706,8 +684,6 @@ html[data-theme="arcade"] .mnav-item.active {
 .mnav-item.active {
   color: var(--mnav-active);
 }
-
-/* ------------------------------------------------------------------- the nav */
 
 .sb-theme {
   display: grid;
@@ -764,7 +740,6 @@ html[data-theme="arcade"] .sb-theme button.is-on {
   color: var(--tabs-on-ink);
 }
 
-/* Keyboard focus stays visible on every control the theme repaints. */
 :focus-visible {
   outline: 2px solid var(--accent-2);
   outline-offset: 2px;
@@ -777,9 +752,6 @@ html[data-theme="arcade"] .sb-theme button.is-on {
   outline-offset: 2px;
 }
 
-/* ------------------------------------------------------------- the decoration */
-
-/* The mugshot plate: a photograph pinned to the sheet. */
 .rf-plate {
   float: left;
   width: 74px;
@@ -819,7 +791,6 @@ html[data-theme="arcade"] .sb-theme button.is-on {
   color: var(--stamp);
 }
 
-/* The ACTIVE stamp lands on the top right corner of the sheet. */
 .rf-stamp {
   position: absolute;
   top: 10px;
@@ -919,7 +890,6 @@ html[data-theme="arcade"] .sb-theme button.is-on {
   color: var(--ink-dim);
 }
 
-/* A faint old city map behind the vitals card. */
 .rf-map {
   position: absolute;
   inset: 0;
@@ -940,15 +910,6 @@ html[data-theme="arcade"] .sb-theme button.is-on {
   position: relative;
 }
 
-/* The surveillance frame on the Targets card, issue #20: the photograph is the
-   background of the whole Fight Club box, edge to edge, with the paper scrim
-   over it. The frame caption stays a caption, in its own corner chip.
-
-   Amounts are chosen for the dimmest ink the box carries, not for the loudest:
-   the photograph is a 14% tint under the scrim, which keeps the sheet at about
-   236 of 255, so the muted lines that read 5.3:1 on the bare sheet still clear
-   AA. Deeper than this and those lines fall under the line before the picture
-   is even worth looking at. */
 .rf-photo-panel {
   position: relative;
   isolation: isolate;
@@ -981,8 +942,6 @@ html[data-theme="arcade"] .sb-theme button.is-on {
   opacity: 0.36;
 }
 
-/* The scrim. Paper, not black: the sheet has to stay the surface the type is
-   printed on, so the photograph reads through it as a wash. */
 .rf-surv i {
   position: absolute;
   inset: 0;
@@ -1015,8 +974,6 @@ html[data-theme="arcade"] .sb-theme button.is-on {
   background: rgba(15, 13, 11, 0.86);
 }
 
-/* ------------------------------------------------------------ the sheets land */
-
 @keyframes rf-land {
   from { transform: translateY(8px); opacity: 0; }
   to { transform: translateY(0); opacity: 1; }
@@ -1032,8 +989,6 @@ html[data-theme="arcade"] .sb-theme button.is-on {
 .stack > :nth-child(4) { animation-delay: 180ms; }
 .stack > :nth-child(5) { animation-delay: 240ms; }
 .stack > :nth-child(6) { animation-delay: 300ms; }
-
-/* --------------------------------------------------------- the arrest treatment */
 
 body.rf-busted {
   animation: rf-shake 320ms ease-in-out;
@@ -1102,15 +1057,10 @@ body.rf-busted {
   100% { filter: grayscale(1) contrast(1.15); }
 }
 
-/* The page turn: the screen being left is copied, pinned over the new one and
-   swung away on its left edge, and the new screen rises into the space it
-   uncovers. The class lands before the swap, so nothing blinks. */
 .rf-turn-stage {
   position: fixed;
   inset: 0;
-  /* Below the drawer (40), the topbar (30) and the bottom bar (45), so a turn
-     never paints over the open menu (issue #19). Above the screen layer it
-     uncovers, which sits at auto. */
+  
   z-index: 20;
   pointer-events: none;
   perspective: 1100px;
@@ -1128,7 +1078,6 @@ body.rf-busted {
   box-shadow: 14px 0 28px #0a09085c;
 }
 
-/* The copy is in place before the swap; the swing starts on the click. */
 .rf-turn-leaf.is-on {
   animation: rf-leaf-out 720ms cubic-bezier(0.42, 0.03, 0.22, 1) both;
 }
@@ -1147,14 +1096,10 @@ body.rf-busted {
   to { opacity: 1; transform: none; }
 }
 
-/* A screen already visited arrives settled: its bars and its figures are where
-   they belong, so no child animation replays on the way in. */
 .content.rf-enter * {
   animation: none !important;
   transition: none !important;
 }
-
-/* ------------------------------------------------------------------- rtl ready */
 
 [dir="rtl"] .rf-plate {
   float: right;
@@ -1205,15 +1150,10 @@ body.rf-busted {
   transform: rotate(0.3deg);
 }
 
-/* A sheet that carries a stamp or a photograph has to be a plate to pin them
-   to, and the vitals card keeps the map behind its own content. */
 .hero {
   position: relative;
 }
 
-/* On a wide screen the sheet is a grid: the photograph owns the left column and
-   the file's entries sit beside it, filling the sheet instead of floating in the
-   right half. */
 @media (min-width: 601px) {
   .hero {
     display: grid;
@@ -1251,15 +1191,13 @@ body.rf-busted {
     grid-row: 1;
   }
 
-  /* The right column belongs to the cash rail, so the stamp lands on the
-     corner of the entries column. */
+  
   .hero .rf-stamp {
     top: 14px;
     right: 320px;
   }
 }
 
-/* The sidebar keeps a small paper card for the player, so its name is ink. */
 .sb-name {
   color: var(--ink);
 }
@@ -1281,8 +1219,6 @@ body.rf-busted {
   flex: 0 0 auto;
 }
 
-/* Entries are written in Courier on a blank line of the form, never a dark
-   well: the same field serves the bank, the market and the asking prices. */
 .input,
 input.input,
 select.input,
@@ -1317,8 +1253,6 @@ textarea.input {
   letter-spacing: 0.04em;
 }
 
-/* The vitals strip is a printed slip between the desk and the sheet, so its
-   labels are ink, not paper. */
 .mob-vitals,
 .vitals {
   color: var(--ink);
@@ -1338,9 +1272,6 @@ textarea.input {
   color: var(--ink);
 }
 
-/* On a phone the sheet has to end within the screen: the photograph turns
-   into a file tab across the top, the fields pair up, and the three actions
-   sit two-and-one instead of a stack of three. */
 @media (max-width: 600px) {
   .hero {
     padding: 10px 12px 8px;
@@ -1408,7 +1339,7 @@ textarea.input {
     letter-spacing: 0.08em;
   }
 
-  /* The third action takes the full width rather than leaving a hole. */
+  
   .hero-actions .btn:nth-child(3n) {
     grid-column: 1 / -1;
   }
@@ -1435,14 +1366,6 @@ textarea.input {
   }
 }
 
-
-/* Issue #14, the last two runs the guard cannot settle on its own.
-
-   The gold button painted paper on ochre at 4.37:1, so it takes the deeper
-   ochre the issue asks for, and keeps paper. The meter labels and figures in
-   the top strip were 9.5px and 10.5px, under the 11px floor issue #11 set for
-   text a player must read, so they grow to 11px. The colours move in the
-   paper-text guard; nothing here touches the paper, the type or the layout. */
 .btn.btn-gold,
 .btn-gold { background: #80621f; }
 .meter-label,
@@ -1451,13 +1374,6 @@ textarea.input {
 .mob-vitals .meter-label,
 .mob-vitals .meter-value { font-size: 11px; line-height: 1.3; }
 
-/* Issue #14: the text the token layer never reached.
-
-   Only text colours move. The paper tones, the desk, the type and the layout
-   stay exactly as they were. Dim ink goes dark enough to clear 4.5:1 on the
-   shaded paper, small ochre gets its own darker value while the large figures
-   keep the light one, and the tags, event lines and meter extras the app still
-   paints in its old neon palette come back to ink. */
 :root {
   --ink-dim: #635b4f;
   --panel-dim: #635b4f;
@@ -1466,11 +1382,8 @@ textarea.input {
   --muted: #5d5546;
 }
 
-/* The wordmark's second word sat on the desk at 2.63:1 in stamp red, under the
-   3:1 a 24px line needs. It keeps the red, a shade lighter. */
 .brand-text span { color: #d2463e; }
 
-/* Tags and event lines inherited the neon palette; they take ink. */
 #root .tag,
 #root .tag-good,
 #root .tag-bad,
@@ -1478,12 +1391,9 @@ textarea.input {
 #root .event-row,
 #root .event-text { color: var(--ink); }
 
-/* The dim extras the app keeps in its own colours. */
 #root .meter-max,
 #root .stat-note { color: var(--ink-dim); }
 
-/* The drawer is the one dark surface in the skin: its meters and its small
-   print take paper, not ink. */
 #root .sidebar .meter-value,
 #root .sidebar .meter-val,
 #root .sb-meters .meter-value,
@@ -1497,31 +1407,22 @@ textarea.input {
 #root .sidebar .small.muted,
 #root .sidebar .ghost-link { color: #cfc4ad; }
 
-/* The topbar and the player card sit on the desk and on paper, so their small
-   print takes the light and the dark value rather than the dim ink. */
 #root .topbar .eyebrow { color: #c4b9a2; }
 #root .sb-player,
 #root .sb-player .sb-row,
 #root .sb-player .sb-sub,
 #root .sb-player .sb-sub span { color: var(--ink); }
 
-/* The drawer's compact meters keep their own rule in the app sheet, so the
-   11px floor is repeated for the chain that wins there. */
 #root .sb-meters .meter-value,
 #root .sb-meters .meter-val,
 #root .meter-compact .meter-value,
 #root .meter-compact .meter-val { font-size: 11px; line-height: 1.3; }
 
-/* The drawer's group labels and compact meter labels were the last two runs
-   under the 11px floor. */
 #root .sb-meters .meter-label,
 #root .meter-compact .meter-label { font-size: 11px; line-height: 1.3; }
 #root .sb-nav .nav-title,
 #root .sidebar .nav-title { font-size: 11px; }
 
-/* Issue #19: the drawer's close control. Body-level and above the app (z-index
-   1), so it sits over the drawer it closes and over nothing else. It only shows
-   while the drawer is open, and the docked sidebar needs none. */
 #rf-drawer-close {
   position: fixed;
   top: 10px;
@@ -1559,14 +1460,6 @@ textarea.input {
   }
 }
 
-/* Issue #18, the runs #14 left. Three blocks only: the Mercenary and Industry
-   counter strip, the Hall of Fame rank column and the Travel Agency gate
-   number. Colours move, nothing else does. */
-
-/* The counter strip at the top of the Mercenary Exchange. Its labels sat at
-   1.82:1 and its values at 1.01:1, so a zero read as a missing control. The
-   labels take the dim ink and the values take full ink, so a zero is a zero.
-   The strip's own sheet is injected after this file, hence the second id. */
 #root #rift-armory .eyebrow,
 #root #rift-armory .rift-stock,
 #root #rift-armory .rift-man-src,
@@ -1575,17 +1468,73 @@ textarea.input {
 #root #rift-armory .rift-equipped,
 #root #rift-armory .rift-h3 { color: var(--ink); }
 
-/* The rank column was #76628d at 4.35:1 on the shaded sheet. Same purple, a
-   shade deeper: 5.02:1. */
 #root .rank { color: #6b5a80; }
 
-/* The gate number was the accent orange at 50% opacity, 1.56:1. It keeps the
-   orange and drops the wash: 4.98:1. */
 #root .gate-number { color: #a8410f; }
 
-/* Once a screen has settled it stays settled: a later re-render of the same
-   screen writes the meter widths again, and without this the bars would drain
-   and refill on that write. */
 .content.rf-settled .meter-fill,
 .content.rf-settled .meter-bar > i,
 .content.rf-settled .bar-fill { transition: none !important; }
+
+/* Issue #77: the Awards page (honours, medals, merits). Tokens only; every read label is 11px or more; new classes stay in the .award- namespace. */
+#rift-shell-card-awards .rf-frame-head,#rift-shell-card-awards .rf-frame-guide{background:var(--paper);border-color:var(--line-soft)}
+#rift-shell-card-awards .rf-frame-title{color:var(--ink)}
+#rift-shell-card-awards .rf-frame-guide{color:var(--ink-dim)}
+#rift-shell-card-awards .rf-frame-link{color:var(--ochre);border-bottom-color:var(--ochre)}
+#rift-shell-card-awards .rf-frame-link:hover{color:var(--ink)}
+#rift-shell-card-awards .rf-frame-body{color:var(--ink)}
+.award-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));width:100%;margin:0 0 12px;border:1px solid var(--line-soft);border-radius:var(--radius);overflow:hidden;box-sizing:border-box}
+.award-tab{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-width:0;min-height:44px;margin:0;padding:8px 10px;border:0;border-right:1px solid var(--line-soft);border-radius:0;background:linear-gradient(180deg,var(--paper),var(--paper-2));color:var(--ink);font-family:var(--font-form);font-size:12px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;cursor:pointer;transition:background-color var(--motion) ease,color var(--motion) ease}
+.award-tab:last-child{border-right:0}
+.award-tab.is-on{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.award-glyph{flex:0 0 auto;width:13px;height:13px;visibility:hidden;opacity:0}
+.award-tab.is-on .award-glyph{visibility:visible;opacity:1}
+.award-tab:hover{border-color:var(--ochre)}
+.award-tab:focus-visible,.award-filter:focus-visible,.award-card:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.award-panel[hidden]{display:none}
+.award-filterbox{margin:0 0 12px;border:1px solid var(--line-soft);border-radius:var(--radius);background:var(--paper);overflow:hidden}
+.award-filters{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:1px;background:var(--line-soft)}
+.award-filters.is-8{grid-template-columns:repeat(8,minmax(0,1fr))}
+.award-filter{display:flex;align-items:center;justify-content:center;min-width:0;min-height:44px;margin:0;padding:6px 4px;border:0;border-radius:0;background:var(--paper);color:var(--ink-dim);font-family:var(--font-form);font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;text-align:center;line-height:1.2;overflow-wrap:anywhere;cursor:pointer;transition:background-color var(--motion) ease,color var(--motion) ease}
+.award-filter:hover{color:var(--ink)}
+.award-filter.is-on{background:var(--ink);color:var(--paper)}
+.award-sentence{margin:0;padding:9px 12px;border-top:1px solid var(--line-soft);background:var(--paper);color:var(--ink-dim);font-size:11.5px;line-height:1.4;text-align:center}
+.award-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.award-cell{display:flex;flex-direction:column;align-items:center;gap:8px;min-width:0;padding:10px;border:1px solid var(--line-soft);border-radius:var(--radius);background:var(--paper);color:var(--ink);box-sizing:border-box}
+.award-plate{width:100%;box-sizing:border-box;padding:8px;background:var(--ink);color:var(--paper);font-family:var(--font-entry);font-size:12px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;text-align:center;overflow-wrap:anywhere}
+.award-req{margin:0;max-width:26ch;color:var(--ink-dim);font-size:11px;line-height:1.4;text-align:center;overflow-wrap:anywhere}
+.award-ring{flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;box-sizing:border-box;border-radius:50%;background:var(--paper);color:var(--ochre);font-family:var(--font-entry);font-size:12px;line-height:1}
+.award-ring.is-medal{border:1px solid var(--ochre);box-shadow:inset 0 0 0 2px var(--paper),inset 0 0 0 3px var(--ochre)}
+.award-ring.is-dashed{border:1px dashed var(--ochre)}
+.award-ring svg{display:block;width:17px;height:17px}
+.award-medal-mark{font-family:var(--font-entry);font-size:12px;font-weight:700;color:var(--ink)}
+.award-medal-name{color:var(--ink);font-family:var(--font-form);font-size:12px;font-weight:700;text-align:center}
+.award-brief{margin:0 0 12px;border:1px solid var(--line-soft);border-radius:var(--radius);background:var(--paper);overflow:hidden}
+.award-brief-copy{margin:0;padding:10px 12px;color:var(--ink-dim);font-size:11.5px;line-height:1.6}
+.award-brief-copy strong{color:var(--ink);font-weight:700}
+.award-stats{display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px;padding:8px 12px;border-top:1px solid var(--line-soft);color:var(--ink);font-size:11.5px}
+.award-stat{display:inline-flex;align-items:center;gap:6px;min-width:0}
+.award-disc{flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:50%;color:var(--paper)}
+.award-disc.is-ochre{background:var(--ochre)}
+.award-disc.is-ink{background:var(--ink)}
+.award-fig{color:var(--ink);font-family:var(--font-entry);font-size:12px;font-weight:700;font-variant-numeric:tabular-nums}
+.award-fig.is-ochre{color:var(--ochre)}
+.award-card{display:flex;align-items:flex-start;gap:10px;width:100%;min-width:0;min-height:44px;box-sizing:border-box;margin:0;padding:10px;border:1px solid var(--line-soft);border-radius:var(--radius);background:var(--paper);color:var(--ink);font-family:var(--font-form);text-align:left;cursor:pointer;transition:background-color var(--motion) ease,border-color var(--motion) ease,color var(--motion) ease,opacity var(--motion) ease}
+.award-card:hover{background:var(--paper-2);border-color:var(--ochre)}
+.award-card.is-off,.award-card:disabled{cursor:default;opacity:.62}
+.award-card.is-off:hover,.award-card:disabled:hover{background:var(--paper);border-color:var(--line-soft)}
+.award-card-main{display:flex;flex-direction:column;gap:4px;flex:1 1 auto;min-width:0}
+.award-card-line{display:flex;align-items:baseline;justify-content:space-between;gap:8px;min-width:0}
+.award-card-name{min-width:0;color:var(--ink);font-family:var(--font-form);font-size:11.5px;font-weight:700;overflow-wrap:anywhere}
+.award-count{flex:0 0 auto;white-space:nowrap;color:var(--ink-dim);font-family:var(--font-entry);font-size:11px;font-variant-numeric:tabular-nums}
+.award-count b{color:var(--ink);font-weight:700}
+.award-card-effect{color:var(--ink-dim);font-family:var(--font-form);font-size:11px;line-height:1.4;overflow-wrap:anywhere}
+.award-card.is-off .award-card-name,.award-card.is-off .award-count b,.award-card:disabled .award-card-name,.award-card:disabled .award-count b{color:var(--ink-dim)}
+@media (max-width:760px){#rift-shell-card-awards .rf-frame-body{padding:9px}
+.award-tab{letter-spacing:.05em;padding:8px 4px;font-size:11px}
+.award-filters,.award-filters.is-8{grid-template-columns:repeat(4,minmax(0,1fr))}
+.award-filter{letter-spacing:.02em;padding:4px 2px}
+.award-cards{grid-template-columns:minmax(0,1fr)}
+}
+@media (prefers-reduced-motion:reduce){.award-tab,.award-filter,.award-card{transition:none}
+}
