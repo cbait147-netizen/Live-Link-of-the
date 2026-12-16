@@ -1,6 +1,15 @@
 # Agent notes
 
 ## 2026-12-15
+Issue #71, the #69 leftovers.
+- Part 1: `crimes.attempt()` returns `lines` (success, fail, critical fail; success carries the skill-up line when cs > 0) holding exactly the strings appended to the event log. `shell.perform` prints `result.lines` one per row in `#rift-shell-result` (white-space pre-line) instead of "Done."; responses with no lines keep "Done.".
+- Part 2: gym (`train`, `trainMax`, `buyGym`) added to `HOSPITAL_AREAS` in `rift/core/actions.js`; `busyGym` in `shim.js` returns `RC.actions.HOSPITAL_MESSAGE`.
+- Part 3: `shell.navAllowed(label, s)` gates the eight rows using `RC.city.placeUnlocked` (Bazaar added there via `player.bazaar`) and the in-bed list; `applyNavGate` sets/clears the `hidden` attribute on all sidebar items, called from `paintRail` and `syncNav`/observer; `PHONE_NAV` exported for counts. Counts: lvl1 57/56, lvl15 unlocked 64/63, bed 9/8 at both widths (verified in jsdom).
+- Readers: `RC.gym.exp(s)` -> `{gymExp,nextGym,expNeeded,pct}`; `RC.gear.pieceStats(s, serial)` -> `{id,serial,damage,accuracy,rating}`.
+- Follow-up commit: shim `train`/`trainMax` now add `gymExp` (energy per session, stopped by George's/jail gym) so the Gym EXP % moves after a session.
+- Tests: shell 380/380, crimes 52/52, actions 208/208, armor 66/66, city 190/190, online 28/28, items 33/33, travel 284/284, events 63/63, fight 233/233, jail 46/46, group 19/19, books 81/81. Not measured: live browser at 390/1280.
+
+## 2026-12-15
 Issue #70, books: the 44-book catalogue, the four Torn sources and the 31-day read.
 - Part 1: `rift/systems/books.js` (M42) holds all 44 rows in Torn's order, pushes them into `RC.items.ITEMS`, and `items.itemById` scans `ITEMS`; loader line added after `places.js` in `index.html`. Duke - My Story stays as unavailable. 44 book rows in the panel.
 - Part 2: `player.books` added to `save.baseState` and `books.state()`; read refuses an unowned or used copy, one book at a time with the exact message, 31-day cooldown (`DAYS`, `COOLDOWN_MS`), used display copy not counted by `invCount`, completion on tick, Memories copies the resolved effect (lastEffect) and previews it.
