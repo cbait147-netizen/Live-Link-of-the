@@ -657,3 +657,23 @@ Not done yet:
 - Issue #77 is left open: the review measures the live page at both widths and closes it.
 What I need from the user:
 - None.
+
+## 2026-12-16 19:10 UTC — issue #77 artwork amendment
+What I changed:
+- Created all 19 artwork files in `assets/awards/` byte-for-byte from the amendment: 12 honour plates, `plate-fallback.svg`, 4 metal medals, `mark-star.svg` and `mark-bars.svg`. No banner files; no text, font or raster inside any SVG.
+- Honours cells now show the picture plate with the honour name drawn over it as a text layer (Archivo 800, 11px, uppercase, .14em, white with the eight 1.4px outline shadows plus the two drop/glow shadows). An honour with no plate falls back to `plate-fallback.svg`.
+- Medals cells now show a metal SVG at 90px on desk and 40px on phone, with the mark centred on top as text in Courier Prime 700, `#ece4d3` via `--paper`, sized `min(0.40, 1.04 / characters) * medal size` (36px / 31.2px desk, 16px / 13.87px phone). Tier map: bronze for Level 5, Millionaire, Ranked, Crime Wave, Brawler; silver for Level 10, Multimillionaire; gold for Level 15, 20, 25, Billionaire; distinguished for Level 30.
+- `assets/theme.css` compacted to stay under the `precinct` weight budget; `shell.js` rebuilt so `assets/awards/` ships in `dist`.
+Files touched:
+- assets/awards/*.svg (19 new), rift/ui/shell.js, assets/theme.css, AGENT_NOTES.md
+Checks:
+- `TZ=UTC npm test`: all 34 files passed (exit 0); `TZ=Africa/Cairo npm test`: all 34 files passed (exit 0). `precinct` 30/30, `shell` 398/398, `theme-guard` 18/18.
+- Preview and production at 1280 and 390: all 12 plates and 12 medals load; plates are 3 across on desk and 1 across on phone; names fit inside their plates; marks centre at 36px/31.2px and 16px/13.87px; no text under 11px, no tap target under 44px, no sideways scroll, zero console errors. All 19 SVG files return 200 on preview; production files match `dist` hashes.
+Deploy records:
+- Preview deployed and published: https://site-c52bd58f6e1d46699b6d414ad4e7b9b8.freebuff.page (18:51 UTC)
+- Production deployed and published: https://site-88e2d05e62404bdd907886aab62b7422.freebuff.page (19:07 UTC). `shell.js?v=5c77328e`, `theme.css` sha prefix 0e2369ee5183da45.
+- Commit on main: 32143bd (artwork amendment). Issue #77 left open for the live review.
+Not done yet:
+- Issue #77 is left open: the review measures the live page at both widths and closes it.
+What I need from the user:
+- None.
