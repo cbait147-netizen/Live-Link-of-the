@@ -178,8 +178,30 @@
   }
   function lanePick() {
     var lanes = (live && live.lanes) || [], i;
-    for (i = 0; i < lanes.length; i++) if (lanes[i].ready && lanes[i].lane !== "temp") return lanes[i];
-    return null;
+    var w = { primary: 100, secondary: 100, melee: 100, temporary: 0 };
+    try {
+      if (window.RC && RC.settings && RC.settings.weights && window.__rift) w = RC.settings.weights(window.__rift.state);
+    } catch (e) { /* defaults */ }
+    var ready = [], total = 0;
+    for (i = 0; i < lanes.length; i++) {
+      var lane = lanes[i];
+      if (!lane || !lane.ready) continue;
+      var weight = lane.lane === "long" ? w.primary
+        : lane.lane === "short" ? w.secondary
+          : lane.lane === "melee" ? w.melee
+            : lane.lane === "temp" ? w.temporary : 0;
+      if (!(weight > 0)) continue;
+      ready.push({ lane: lane.lane, weight: weight, info: lane });
+      total += weight;
+    }
+    if (!ready.length) return null;
+    var rnd = (window.RC && RC.env && RC.env.rnd) ? RC.env.rnd() : 0.5;
+    var roll = rnd * total, pick = ready[ready.length - 1];
+    for (i = 0; i < ready.length; i++) {
+      roll -= ready[i].weight;
+      if (roll < 0) { pick = ready[i]; break; }
+    }
+    return pick.info;
   }
   function centreHtml() {
     if (mode === "wrong") return "";

@@ -50,7 +50,7 @@ ok("the active tab keeps the accent", /\.rift-tabs \.btn\.is-on/.test(theme) && 
 ok("the skin is the default palette", /--paper:\s*#ece4d3/.test(theme) && /--stamp:\s*#a3201c/.test(theme), "precinct file");
 ok("keyboard focus stays visible", /:focus-visible/.test(theme), "focus ring");
 ok("motion respects reduced motion", /prefers-reduced-motion/.test(theme), "reduced motion");
-ok("the switcher offers every palette", (shim.match(/data-theme-pick/g) || []).length >= 4 && /\["heist", "neon", "mint", "arcade"\]/.test(shim), "four picks");
+ok("the old sidebar skin picker is gone from the shim", !/data-theme-pick/.test(shim) && !/\["heist", "neon", "mint", "arcade"\]/.test(shim), "no picker");
 
 // The paper skin: self-hosted fonts, the grain as an inline SVG rather than a
 // file, a mirrored stamp for right-to-left, and a 44px floor on every tap.
@@ -60,7 +60,7 @@ ok("the paper grain is an inline feTurbulence, not an image", /feTurbulence/.tes
   /data:image\/svg\+xml/.test(theme) && !/url\(\/assets\/[a-z-]*grain/.test(theme), "svg grain");
 ok("the tap floor is 44px", /min-height:\s*44px/.test(theme), "44px");
 ok("the stamp and the plate mirror for rtl", /\[dir="rtl"\] \.rf-stamp/.test(theme) && /\[dir="rtl"\] \.rf-plate/.test(theme), "two direction rules");
-ok("the switcher remembers the choice", /localStorage/.test(shim), "stored");
+ok("the shim never writes data-theme", !/setAttribute\(\s*["']data-theme/.test(shim), "Record only");
 
 console.log(out.join("\n"));
 const failed = out.filter((line) => line.startsWith("FAIL"));

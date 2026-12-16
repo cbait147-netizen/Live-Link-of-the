@@ -111,7 +111,7 @@ const nav = (label) => Array.from(doc.querySelectorAll(".sb-nav .nav-item")).fin
   ok("the skin is the default paper palette",
     /--paper:\s*#ece4d3/.test(theme) && /--ink:\s*#1a1714/.test(theme) && /--stamp:\s*#a3201c/.test(theme));
   ok("the desk is the dark surface the files are pinned to", /--desk:\s*#0a0908/.test(theme));
-  ok("the switcher names the default Record", /heist:\s*"Record"/.test(read("shim.js")));
+  ok("the old skin switcher is gone from the shim", !/data-theme-pick/.test(read("shim.js")) && !/rift\.theme/.test(read("shim.js")));
   ok("every palette swaps the same tokens", (theme.match(/^html\[data-theme="[a-z]+"\]\s*\{/gm) || []).length === 3);
 
   // -------------------------------------------------------------- the type rule
@@ -121,7 +121,7 @@ const nav = (label) => Array.from(doc.querySelectorAll(".sb-nav .nav-item")).fin
     /\.eyebrow,[\s\S]*?font-size:\s*11px/.test(theme) && !/font-size:\s*(?:[0-9]|10)(?:\.\d+)?px/.test(
       theme.split("/* ------------------------------------------------------------------ the type */")[1] || ""));
   ok("tap targets have a 44px floor", /\.btn \{[\s\S]*?min-height:\s*44px/.test(theme) &&
-    /\.mnav-item \{[\s\S]*?min-height:\s*44px/.test(theme) && /\.sb-theme button \{[\s\S]*?min-height:\s*44px/.test(theme));
+    /\.mnav-item \{[\s\S]*?min-height:\s*44px/.test(theme));
 
   // ------------------------------------------------------------ rtl and motion
   ok("the stamp and the plate mirror under dir=rtl",

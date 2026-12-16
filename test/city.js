@@ -462,22 +462,66 @@ const fresh = () => { const s = RC.save.newGame(); s.player.cash = 100000; retur
 {
   const s = fresh();
   const S = RC.settings;
-  ok("there are four skins", S.THEMES.length === 4 && S.THEMES.map((t) => t.id).join(",") === "heist,neon,mint,arcade");
-  ok("notifications start on", S.notifications(s) === true);
-  ok("the language starts English", S.language(s) === "en");
-  S.set(s, "theme", "neon");
-  ok("a skin writes the page attribute", w.document.documentElement.getAttribute("data-theme") === "neon");
-  S.set(s, "theme", "heist");
-  ok("the default skin clears the attribute", !w.document.documentElement.getAttribute("data-theme"));
-  ok("an unknown skin is refused", (() => { try { S.set(s, "theme", "vapor"); return false; } catch (e) { return /skin/.test(e.message); } })());
-  S.block(s, "Rival One");
-  ok("a blocked name is kept", S.isBlocked(s, "Rival One"));
-  ok("the same name twice is refused", (() => { try { S.block(s, "Rival One"); return false; } catch (e) { return /already/.test(e.message); } })());
-  S.unblock(s, "Rival One");
-  ok("unblocking clears it", !S.isBlocked(s, "Rival One"));
-  S.set(s, "language", "ar");
-  ok("the language is saved", S.language(s) === "ar");
-  ok("a language the page does not carry is refused", (() => { try { S.set(s, "language", "fr"); return false; } catch (e) { return /language/.test(e.message); } })());
+  ok("the four skins and the block list are gone from settings",
+    typeof S.THEMES === "undefined" && typeof S.isBlocked === "undefined" && typeof S.block === "undefined" &&
+      typeof S.notifications === "undefined" && typeof S.language === "undefined");
+  ok("Honor Names starts On", S.get(s).honorNames === true);
+  ok("touchscreen navigation starts Fly-out sidebar", S.get(s).touchscreenNav === "flyout");
+  ok("Temporary Items starts Off", S.get(s).tempItems === "off");
+  ok("defending weights start 100 / 100 / 100 / 0",
+    [S.weights(s).primary, S.weights(s).secondary, S.weights(s).melee, S.weights(s).temporary].join("/") === "100/100/100/0");
+  ok("an unchosen gender reads not set", S.gender(s) === "" && S.genderLabel(s) === "not set");
+  S.set(s, "honorNames", false);
+  S.set(s, "touchscreenNav", "topbar");
+  S.set(s, "tempItems", "re-equip");
+  ok("the three switches save their values",
+    S.get(s).honorNames === false && S.get(s).touchscreenNav === "topbar" && S.get(s).tempItems === "re-equip");
+  ok("a navigation name the panel does not carry is refused", (() => {
+    try { S.set(s, "touchscreenNav", "bottom"); return false; } catch (e) { return /touchscreen/.test(e.message); }
+  })());
+  S.setWeights(s, { primary: 50, secondary: 0, melee: 25, temporary: 75 });
+  ok("the four defending weights save",
+    [S.weights(s).primary, S.weights(s).secondary, S.weights(s).melee, S.weights(s).temporary].join("/") === "50/0/25/75");
+  ok("a weight over 100 or a fraction is refused", (() => {
+    try { S.setWeights(s, { primary: 101 }); return false; } catch (e) { return /whole number/.test(e.message); }
+  })() && (() => {
+    try { S.setWeights(s, { melee: 1.5 }); return false; } catch (e) { return /whole number/.test(e.message); }
+  })());
+  S.setGender(s, "enby");
+  ok("a chosen gender and the profile word save", s.player.gender === "enby" && S.genderLabel(s) === "Enby");
+  ok("a gender outside the three is refused", (() => {
+    try { S.setGender(s, "other"); return false; } catch (e) { return /Male, Female or Enby/.test(e.message); }
+  })());
+  S.setHonor(s, "CARNAGE");
+  s.player.name = "Vex Marlow";
+  ok("the chosen honour lives on the player", s.player.honor === "CARNAGE" && RC.profile.profileOf(s, s.player.name).honor === "CARNAGE");
+  const actionOut = RC.actions.apply(s, { a: "settingsGeneral", key: "honorNames", value: true });
+  ok("the preference action saves a general switch", actionOut.ok === true && S.get(s).honorNames === true);
+  RC.actions.apply(s, { a: "settingsAttack", tempItems: "off", primary: 100, secondary: 100, melee: 100, temporary: 0 });
+  ok("the attack action saves the switches and weights",
+    S.get(s).tempItems === "off" && S.weights(s).primary === 100 && S.weights(s).temporary === 0);
+  RC.actions.apply(s, { a: "settingsGender", gender: "female" });
+  ok("the gender action saves the player's gender", s.player.gender === "female");
+  ok("no writer sets data-theme", !w.document.documentElement.getAttribute("data-theme"));
+
+  /* Old saves lose only the dead s.settings key and the dead theme key. */
+  const old = fresh();
+  old.player.name = "Old Save";
+  old.player.cash = 12345;
+  old.settings = { theme: "neon", notifications: false, language: "ar", blocked: ["Rival One"] };
+  delete old.player.gender;
+  delete old.player.honor;
+  w.localStorage.setItem("rift.theme", "neon");
+  RC.save.save(old);
+  const loaded = RC.save.load();
+  ok("an old save keeps its figures and loses s.settings",
+    loaded && loaded.player.name === "Old Save" && loaded.player.cash === 12345 && loaded.settings === undefined);
+  ok("an old save drops localStorage rift.theme", w.localStorage.getItem("rift.theme") === null);
+  S.get(loaded);
+  S.set(loaded, "honorNames", false);
+  RC.save.save(loaded);
+  const reloaded = RC.save.load();
+  ok("the new preferences survive the next load", reloaded.settings && reloaded.settings.honorNames === false);
 }
 
 /* The bounty board. */
@@ -584,10 +628,6 @@ const fresh = () => { const s = RC.save.newGame(); s.player.cash = 100000; retur
   s.faction = { name: "The Crew" };
   M.send(s, "Dock Hand", "Crew", "News from the crew.", "faction");
   ok("with a faction it sends", M.sent(s).length === 3);
-  RC.settings.block(s, "Dock Hand");
-  ok("a blocked name cannot be written to", (() => {
-    try { M.send(s, "Dock Hand", "Hi", "Hello again.", "normal"); return false; } catch (e) { return /block/.test(e.message); }
-  })());
 }
 
 /* The newspaper. */

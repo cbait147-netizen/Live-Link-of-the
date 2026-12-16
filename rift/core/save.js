@@ -65,6 +65,8 @@
       player: {
         id: null,
         name: "",
+        gender: "",
+        honor: "",
         level: 1,
         xp: 0,
         cash: 2500,

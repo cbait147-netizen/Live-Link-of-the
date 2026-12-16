@@ -4328,6 +4328,8 @@
       player: {
         id: RC.save.newId(),
         name: "",
+        gender: "",
+        honor: "",
         level: 1,
         xp: 0,
         cash: 2500,
@@ -4460,6 +4462,8 @@
       s.player.equipSlots = { primary: null, secondary: null, melee: null, temporary: null, helmet: null, chest: null, hands: null, legs: null, feet: null };
     }
     if (typeof s.player.donator !== "boolean") s.player.donator = false;
+    if (typeof s.player.gender !== "string") s.player.gender = "";
+    if (typeof s.player.honor !== "string") s.player.honor = "";
     // v4: one player id, made once and kept. A save from before it gets one here.
     if (!s.player.id) s.player.id = RC.save.newId();
     s.saveVersion = RC.save.SAVE_VERSION;
@@ -4613,8 +4617,24 @@
   /* Every fight ends the same way, whichever mode ran it: the winner takes what
      the loser was carrying, the loser wakes up in a bed. Returns the result the
      screen reports plus the lines that belong in the log. */
+  /* Issue #79: when Re-equip after fight is on, a settled fight loads one
+     Smoke Pack from the bag if the temporary slot is empty, exactly as the
+     Items page use action does. Off leaves the slot alone. */
+  function reEquipTemp(s) {
+    var p = s.player;
+    if (!p || (p.smoke || 0) > 0) return false;
+    var cfg = null;
+    try { cfg = RC.settings && RC.settings.get ? RC.settings.get(s) : null; } catch (e) { cfg = null; }
+    if (!cfg || cfg.tempItems !== "re-equip") return false;
+    if (qtyOf(s, "smoke") < 1) return false;
+    p.smoke = 1;
+    takeItem(p.inventory, "smoke", 1);
+    return true;
+  }
+
   function fightSettle(s, rival, myHp, myMaxHp, theirHp, theirMaxHp) {
     var p = s.player;
+    reEquipTemp(s);
     var win = theirHp <= 0 || (myHp > 0 && myHp / myMaxHp > theirHp / theirMaxHp);
     var lines = [];
     if (win) {
@@ -9967,16 +9987,46 @@
     });
   }
 
-  /* Issue #43: one press, one swing. The button swings the first lane that can
-     swing, in the order the card carries them, and says so if none can. */
+  function fightWeights(s) {
+    var w = { primary: 100, secondary: 100, melee: 100, temporary: 0 };
+    try { if (RC.settings && RC.settings.weights) w = RC.settings.weights(s); } catch (e) { /* defaults */ }
+    return w;
+  }
+  function laneWeight(w, lane) {
+    return lane === "long" ? w.primary
+      : lane === "short" ? w.secondary
+        : lane === "melee" ? w.melee
+          : lane === "temp" ? w.temporary : 0;
+  }
+
+  /* Issue #43/#79: one press, one swing. The button picks at random among the
+     ready lanes in proportion to the Attack settings weights; a lane at 0 is
+     never picked, and a loaded temporary item is picked only when its own
+     weight allows it. */
   function swingNow() {
     if (groupHolds()) return;
     if (running || phase !== "live" || !live) return;
     var lanes = live.lanes || [], i;
+    var w = fightWeights(state());
+    var ready = [], total = 0;
     for (i = 0; i < lanes.length; i++) {
-      if (lanes[i].ready && lanes[i].lane !== "temp") { choose(lanes[i].lane); return; }
+      var lane = lanes[i];
+      if (!lane || !lane.ready) continue;
+      var weight = laneWeight(w, lane.lane);
+      if (!(weight > 0)) continue;
+      ready.push({ lane: lane.lane, weight: weight });
+      total += weight;
     }
-    say("No weapon is ready to swing. Flee or wait out the smoke.");
+    if (!ready.length) {
+      say("No weapon is ready to swing. Flee or wait out the smoke.");
+      return;
+    }
+    var roll = Math.random() * total, pick = ready[ready.length - 1];
+    for (i = 0; i < ready.length; i++) {
+      roll -= ready[i].weight;
+      if (roll < 0) { pick = ready[i]; break; }
+    }
+    choose(pick.lane);
   }
 
   var coverUntil = 0, coverTimer = null;
@@ -10117,14 +10167,15 @@
     for (i = 0; i < lanes.length; i++) if (lanes[i].ready) ready[lanes[i].lane] = true;
     var toss = el('.rf-call [data-rf="throw"]', shell);
     if (toss) toss.hidden = !(phase === "live" && ready.temp);
-    // Issue #43: the button at the head of the panel says what it will do. It
-    // swings the first ready lane while the fight is live and it is your turn,
-    // and it says "Stepping up..." only while a request is in the air.
+    // Issue #43/#79: the button at the head of the panel is the one-press
+    // swing. It is enabled while any ready lane has weight, including a
+    // loaded temporary item, and says "Stepping up..." while a request is in
+    // the air.
     var main = el('.rf-call [data-rf="fight"]', shell);
     if (main && phase === "live") {
-      var swingLane = null, j;
+      var swingLane = null, j, mw = fightWeights(state());
       for (j = 0; j < lanes.length; j++) {
-        if (lanes[j].ready && lanes[j].lane !== "temp") { swingLane = lanes[j].lane; break; }
+        if (lanes[j].ready && laneWeight(mw, lanes[j].lane) > 0) { swingLane = lanes[j].lane; break; }
       }
       main.disabled = !(!running && swingLane);
       main.textContent = (!running && swingLane) ? "Solo attack" : "Stepping up\u2026";
@@ -11189,73 +11240,8 @@
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
   else boot();
 })();
-/* === Theme ===
-   The palette is a token sheet (assets/theme.css); this writes the choice to
-   <html data-theme> and to localStorage. ?theme=neon opens a skin directly. */
-(function () {
-  var KEY = "rift.theme";
-  var NAMES = ["heist", "neon", "mint", "arcade"];
-  var LABELS = { heist: "Record", neon: "Neon", mint: "Mint", arcade: "Arcade" };
-  var root = document.documentElement;
-
-  function pick(name) { return NAMES.indexOf(name) >= 0 ? name : "heist"; }
-  function apply(name) {
-    name = pick(name);
-    if (name === "heist") root.removeAttribute("data-theme");
-    else root.setAttribute("data-theme", name);
-    paint();
-    return name;
-  }
-  function paint() {
-    var box = document.querySelector(".sb-theme");
-    if (!box) return;
-    var current = pick(root.getAttribute("data-theme"));
-    var btns = box.querySelectorAll("[data-theme-pick]");
-    for (var i = 0; i < btns.length; i++) {
-      var on = btns[i].getAttribute("data-theme-pick") === current;
-      btns[i].className = on ? "is-on" : "";
-      btns[i].setAttribute("aria-pressed", on ? "true" : "false");
-    }
-  }
-  function mount() {
-    var card = document.querySelector(".sb-player");
-    if (!card || card.querySelector(".sb-theme")) { paint(); return; }
-    var label = document.createElement("span");
-    label.className = "sb-theme-label";
-    label.textContent = "Theme";
-    var box = document.createElement("div");
-    box.className = "sb-theme";
-    box.setAttribute("role", "group");
-    box.setAttribute("aria-label", "Theme");
-    box.innerHTML = NAMES.map(function (n) {
-      return '<button type="button" data-theme-pick="' + n + '" aria-pressed="false">' + LABELS[n] + "</button>";
-    }).join("");
-    card.appendChild(label);
-    card.appendChild(box);
-    box.addEventListener("click", function (e) {
-      var b = e.target.closest && e.target.closest("[data-theme-pick]");
-      if (!b) return;
-      var name = apply(b.getAttribute("data-theme-pick"));
-      try { localStorage.setItem(KEY, name); } catch (err) {}
-    });
-    paint();
-  }
-
-  var saved = "";
-  try { saved = localStorage.getItem(KEY) || ""; } catch (err) {}
-  var asked = "";
-  try { asked = new URLSearchParams(location.search).get("theme") || ""; } catch (err) {}
-  apply(asked || saved || "heist");
-
-  function start() {
-    if (!document.body) return;
-    mount();
-    setInterval(mount, 800);
-    if (window.MutationObserver) new window.MutationObserver(mount).observe(document.body, { childList: true, subtree: true });
-  }
-  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
-  else start();
-})();
+/* Issue #79: the old sidebar theme picker was removed from this file and
+   the page now stays on the Record skin. Nothing writes data-theme. */
 
 /* === The precinct file ===
    The skin's decoration layer. The paper, the type and the stamps live in

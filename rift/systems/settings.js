@@ -1,28 +1,24 @@
 /* M33 - systems/settings.js
  *
- * The four skins, the notification switch, the block list and the interface
- * language. One place that reads and writes them, and one place that puts the
- * skin on the page.
+ * The preferences the shell and the fight engine read: General settings,
+ * Attack settings and the player's gender and chosen honour. New fields live
+ * in DEFAULTS and get(), never in a save-version bump.
  *
- * Owns:  THEMES, LANGUAGES, DEFAULTS, get, set, apply, block, unblock,
- *        isBlocked, notifications, language, and the three "settings*" actions.
- * Needs: RC.util only.
+ * Owns:  DEFAULTS, GENDERS, get, set, setWeights, setGender, setHonor,
+ *        gender, genderLabel, honor, guardPlayer and the three preference
+ *        actions (settingsGeneral, settingsAttack, settingsGender).
+ * Needs: RC.util, RC.save, RC.actions.
  * Exposes: RC.settings.
  *
- * Torn numbers: none. Torn publishes no settings screen, so every row here is
- * ours.
+ * Torn numbers: none. Torn publishes no settings screen; the preference names
+ * and defaults are the ones issue #79 lists.
  *
- * Ours, not Torn's:
- *   - The four skins are the ones this city's stylesheet already carries:
- *     Record (the default, no attribute), Neon, Mint and Arcade. The buttons in
- *     the sidebar and this screen write the same <html data-theme> and the same
- *     localStorage key, so the two doors switch one skin.
- *   - The notification switch is read by the shell before it draws the unread
- *     badge. Off means no badge; it never hides a line from the log.
- *   - The block list is this save's own list of names. Nothing is sent and
- *     nothing is filtered out of the city yet: the screen states that.
- *   - The interface language is stored and shown. The screens are English in
- *     this build, and the screen says so instead of pretending to translate.
+ * Ours:
+ *   - The old theme, language, notification and block-list settings are gone.
+ *     A guarded migrate hook drops the dead s.settings key and the old
+ *     localStorage["rift.theme"] key from every save that still carries them.
+ *   - gender and honor belong on the player. onInit adds them to a fresh
+ *     player and the guard fills them on an old row when it is first read.
  */
 (function (global) {
   "use strict";
@@ -30,105 +26,190 @@
   var RC = global.RC = global.RC || {};
   var util = RC.util;
 
-  var THEMES = [
-    { id: "heist", label: "Record", note: "Paper, ink and stamps." },
-    { id: "neon", label: "Neon", note: "Cold cyan on deep blue." },
-    { id: "mint", label: "Mint", note: "Pale green and quiet." },
-    { id: "arcade", label: "Arcade", note: "Hard colour, hard edges." }
+  var DEFAULTS = {
+    honorNames: true,
+    touchscreenNav: "flyout",
+    tempItems: "off",
+    defendPrimary: 100,
+    defendSecondary: 100,
+    defendMelee: 100,
+    defendTemporary: 0
+  };
+  var GENDERS = [
+    { id: "male", label: "Male" },
+    { id: "female", label: "Female" },
+    { id: "enby", label: "Enby" }
   ];
-  var LANGUAGES = [{ id: "en", label: "English" }, { id: "ar", label: "Arabic" }];
-  var DEFAULTS = { theme: "heist", notifications: true, language: "en", blocked: [] };
-  var THEME_KEY = "rift.theme";
+  var WEIGHT_KEYS = { primary: "defendPrimary", secondary: "defendSecondary", melee: "defendMelee", temporary: "defendTemporary" };
 
-  function get(s) {
-    if (!s.settings || typeof s.settings !== "object") s.settings = {};
-    var out = s.settings;
-    if (!themeById(out.theme)) out.theme = DEFAULTS.theme;
-    if (typeof out.notifications !== "boolean") out.notifications = DEFAULTS.notifications;
-    if (!LANGUAGES.some(function (l) { return l.id === out.language; })) out.language = DEFAULTS.language;
-    if (!Array.isArray(out.blocked)) out.blocked = [];
-    return out;
+  function genderById(id) {
+    for (var i = 0; i < GENDERS.length; i++) if (GENDERS[i].id === id) return GENDERS[i];
+    return null;
   }
 
-  function themeById(id) {
-    for (var i = 0; i < THEMES.length; i++) if (THEMES[i].id === id) return THEMES[i];
-    return null;
+  function guardPlayer(s) {
+    if (!s || !s.player) return {};
+    var p = s.player;
+    if (typeof p.gender !== "string" || (p.gender && !genderById(p.gender))) p.gender = "";
+    if (typeof p.honor !== "string") p.honor = "";
+    return p;
+  }
+
+  function whole(v, label) {
+    var n = typeof v === "string" ? (v.trim() === "" ? NaN : Number(v)) : v;
+    if (typeof n !== "number" || !isFinite(n) || Math.floor(n) !== n || n < 0 || n > 100) {
+      throw new util.Fail(label + " must be a whole number from 0 to 100.");
+    }
+    return n;
+  }
+
+  function weightOr(cfg, key) {
+    var v = cfg[key];
+    if (typeof v === "string" && /^\d+$/.test(v.trim())) v = Number(v);
+    if (typeof v !== "number" || !isFinite(v) || Math.floor(v) !== v || v < 0 || v > 100) {
+      cfg[key] = DEFAULTS[key];
+    }
+    return cfg[key];
+  }
+
+  function get(s) {
+    guardPlayer(s);
+    if (!s.settings || typeof s.settings !== "object") s.settings = {};
+    var out = s.settings;
+    if (typeof out.honorNames !== "boolean") out.honorNames = DEFAULTS.honorNames;
+    if (out.touchscreenNav !== "flyout" && out.touchscreenNav !== "topbar") {
+      out.touchscreenNav = DEFAULTS.touchscreenNav;
+    }
+    if (out.tempItems !== "off" && out.tempItems !== "re-equip") {
+      out.tempItems = DEFAULTS.tempItems;
+    }
+    weightOr(out, "defendPrimary");
+    weightOr(out, "defendSecondary");
+    weightOr(out, "defendMelee");
+    weightOr(out, "defendTemporary");
+    return out;
   }
 
   function set(s, key, value) {
     var cfg = get(s);
-    if (key === "theme") {
-      if (!themeById(value)) throw new util.Fail("There is no skin called " + value + ".");
-      cfg.theme = value;
-      apply(s);
-    } else if (key === "notifications") {
-      cfg.notifications = value === true || value === "on" || value === "true";
-    } else if (key === "language") {
-      if (!LANGUAGES.some(function (l) { return l.id === value; })) {
-        throw new util.Fail("There is no interface language called " + value + ".");
+    if (key === "honorNames") {
+      if (value === true || value === "on" || value === "true") cfg.honorNames = true;
+      else if (value === false || value === "off" || value === "false") cfg.honorNames = false;
+      else throw new util.Fail("Honor Names is On or Off.");
+    } else if (key === "touchscreenNav") {
+      if (value !== "flyout" && value !== "topbar") {
+        throw new util.Fail("There is no touchscreen navigation called " + value + ".");
       }
-      cfg.language = value;
+      cfg.touchscreenNav = value;
+    } else if (key === "tempItems") {
+      if (value !== "off" && value !== "re-equip") {
+        throw new util.Fail("Temporary Items is Re-equip after fight or Off.");
+      }
+      cfg.tempItems = value;
     } else {
       throw new util.Fail("There is no setting called " + key + ".");
     }
     return { key: key, value: cfg[key] };
   }
 
-  /* The skin on the page. Record is the sheet with no attribute. The key is the
-     same one the sidebar's buttons write. */
-  function apply(s) {
-    var cfg = get(s), name = cfg.theme;
-    var root = global.document && global.document.documentElement;
-    if (root && root.setAttribute) {
-      if (name === "heist") { if (root.removeAttribute) root.removeAttribute("data-theme"); }
-      else root.setAttribute("data-theme", name);
-    }
-    try { if (global.localStorage) global.localStorage.setItem(THEME_KEY, name); } catch (e) { /* no store */ }
-    return name;
+  function weights(s) {
+    var cfg = get(s);
+    return {
+      primary: cfg.defendPrimary,
+      secondary: cfg.defendSecondary,
+      melee: cfg.defendMelee,
+      temporary: cfg.defendTemporary
+    };
   }
 
-  function block(s, name) {
-    var cfg = get(s), who = String(name || "").trim();
-    if (who.length < 2) throw new util.Fail("Name somebody to block.");
-    if (cfg.blocked.indexOf(who) > -1) throw new util.Fail(who + " is already on the list.");
-    cfg.blocked.push(who);
-    return cfg.blocked.slice();
+  function setWeights(s, values) {
+    var cfg = get(s), body = values || {}, any = false;
+    Object.keys(WEIGHT_KEYS).forEach(function (key) {
+      if (body[key] === undefined) return;
+      any = true;
+      var label = key.charAt(0).toUpperCase() + key.slice(1) + " weapon";
+      if (key === "temporary") label = "Temporary item";
+      cfg[WEIGHT_KEYS[key]] = whole(body[key], label);
+    });
+    if (!any) throw new util.Fail("Give at least one weapon weight.");
+    return weights(s);
   }
 
-  function unblock(s, name) {
-    var cfg = get(s), who = String(name || "").trim();
-    var at = cfg.blocked.indexOf(who);
-    if (at < 0) throw new util.Fail(who + " is not on the list.");
-    cfg.blocked.splice(at, 1);
-    return cfg.blocked.slice();
+  function setGender(s, value) {
+    var p = guardPlayer(s);
+    var id = String(value == null ? "" : value).trim().toLowerCase();
+    if (!genderById(id)) throw new util.Fail("Choose Male, Female or Enby.");
+    p.gender = id;
+    return { gender: id, label: genderById(id).label };
   }
 
-  function isBlocked(s, name) {
-    return get(s).blocked.indexOf(String(name || "").trim()) > -1;
+  function setHonor(s, name) {
+    var p = guardPlayer(s);
+    var who = String(name == null ? "" : name).trim();
+    if (!who) throw new util.Fail("Choose an honor first.");
+    if (who.length > 60) throw new util.Fail("That honor name is too long.");
+    p.honor = who;
+    return { honor: who };
   }
 
-  function notifications(s) { return get(s).notifications; }
-  function language(s) { return get(s).language; }
+  function gender(s) { return guardPlayer(s).gender || ""; }
+  function genderLabel(s) {
+    var g = genderById(gender(s));
+    return g ? g.label : "not set";
+  }
+  function honor(s) { return guardPlayer(s).honor || ""; }
 
-  RC.actions.register("settingsSet", function (s, body) {
-    return set(s, body.key, body.value);
+  RC.save.onInit(function (s) {
+    if (s && s.player) guardPlayer(s);
   });
-  RC.actions.register("settingsBlock", function (s, body) { return block(s, body.name); });
-  RC.actions.register("settingsUnblock", function (s, body) { return unblock(s, body.name); });
+
+  /* Issue #79: the old settings key and its theme picker are dead. Delete
+     s.settings only when it carries none of the new preference keys, so an old
+     save loses the dead bag while the new preferences survive a reload. Drop
+     the old localStorage theme key too; touch nothing else. */
+  var LIVE_SETTING_KEYS = ["honorNames", "touchscreenNav", "tempItems",
+    "defendPrimary", "defendSecondary", "defendMelee", "defendTemporary"];
+  RC.save.onMigrate(function (s) {
+    if (s && s.settings && typeof s.settings === "object") {
+      var live = LIVE_SETTING_KEYS.some(function (k) { return Object.prototype.hasOwnProperty.call(s.settings, k); });
+      if (!live) delete s.settings;
+    }
+    try { if (global.localStorage) global.localStorage.removeItem("rift.theme"); } catch (e) { /* no store */ }
+  });
+
+  RC.actions.register("settingsGeneral", function (s, body) {
+    if (body && body.key != null) return set(s, body.key, body.value);
+    return { saved: true, settings: get(s) };
+  });
+
+  RC.actions.register("settingsAttack", function (s, body) {
+    var out = {};
+    if (body && body.tempItems !== undefined) {
+      out.tempItems = set(s, "tempItems", body.tempItems).value;
+    }
+    if (body && Object.keys(WEIGHT_KEYS).some(function (key) { return body[key] !== undefined; })) {
+      out.weights = setWeights(s, body);
+    }
+    if (!Object.keys(out).length) throw new util.Fail("Give an attack setting to save.");
+    return out;
+  });
+
+  RC.actions.register("settingsGender", function (s, body) {
+    return setGender(s, body && body.gender);
+  });
 
   RC.settings = {
-    THEMES: THEMES,
-    LANGUAGES: LANGUAGES,
     DEFAULTS: DEFAULTS,
-    THEME_KEY: THEME_KEY,
+    GENDERS: GENDERS,
     get: get,
     set: set,
-    apply: apply,
-    block: block,
-    unblock: unblock,
-    isBlocked: isBlocked,
-    notifications: notifications,
-    language: language,
-    themeById: themeById
+    weights: weights,
+    setWeights: setWeights,
+    setGender: setGender,
+    setHonor: setHonor,
+    gender: gender,
+    genderLabel: genderLabel,
+    honor: honor,
+    guardPlayer: guardPlayer
   };
 })(typeof window !== "undefined" ? window : globalThis);

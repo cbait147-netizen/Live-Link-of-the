@@ -96,6 +96,8 @@
     return {
       id: row.id || null,
       name: row.name || "",
+      gender: typeof row.gender === "string" ? row.gender : "",
+      honor: typeof row.honor === "string" ? row.honor : "",
       level: typeof row.level === "number" ? row.level : null,
       xp: typeof row.xp === "number" ? row.xp : null,
       mine: mine,

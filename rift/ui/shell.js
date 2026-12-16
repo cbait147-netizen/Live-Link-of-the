@@ -225,11 +225,6 @@
     ] }
   ];
 
-  /* The skin's four buttons, in the owner's order. The skin itself is kept by
-     the theme layer in shim.js, so this file presses that layer's own control
-     and never writes the choice a second time. */
-  var SKINS = [["heist", "Record"], ["neon", "Neon"], ["mint", "Mint"], ["arcade", "Arcade"]];
-
   /* The bundled pages that carry an action card: the rail label, and the id the
      card is drawn under. */
   var PAGES = {
@@ -565,14 +560,9 @@
       { a: "mailRead", label: "Read", fields: [{ k: "id", opts: mailRows }] }
     ],
     settings: [
-      { a: "settingsSet", label: "Save a setting", fields: [
-        { k: "key", opts: function () {
-          return [opt("theme", "Theme"), opt("notifications", "Notifications"), opt("language", "Language")];
-        } },
-        { k: "value", ph: "value" }
-      ] },
-      { a: "settingsBlock", label: "Block", fields: [{ k: "name", ph: "Name" }] },
-      { a: "settingsUnblock", label: "Unblock", fields: [{ k: "name", ph: "Name" }] }
+      { a: "settingsGeneral", label: "Save general setting" },
+      { a: "settingsAttack", label: "Save attack setting" },
+      { a: "settingsGender", label: "Save gender" }
     ]
   };
 
@@ -1076,11 +1066,15 @@
     var n = String(mark || "").length || 1;
     return ' style="--award-mark:' + Math.min(0.40, 1.04 / n).toFixed(4) + '"';
   }
-  function awardHonoursPanel() {
+  function awardHonoursPanel(s) {
+    var chosen = tryCall(function () { return RC.settings.honor(s); }, "") || ((s.player && s.player.honor) || "");
     var cards = AWARD_HONOURS.map(function (h) {
-      return '<div class="award-cell award-honour"><div class="award-plate">' +
+      var on = chosen === h.name;
+      return '<div class="award-cell award-honour' + (on ? " is-chosen" : "") + '"><button type="button" class="award-plate' +
+        (on ? " is-chosen" : "") + '" data-award-honor="' + esc(h.name) + '" aria-pressed="' + (on ? "true" : "false") +
+        '" title="Choose ' + esc(h.name) + '">' +
         '<img class="award-plate-art" src="' + esc(awardPlateFile(h)) + '" width="340" height="44" alt="">' +
-        '<span class="award-plate-name">' + esc(h.name) + "</span></div>" +
+        '<span class="award-plate-name">' + esc(h.name) + "</span></button>" +
         '<p class="award-req">' + esc(h.req) + "</p></div>";
     }).join("");
     return '<div class="award-filterbox">' + awardFilterBox("honours", AWARD_HONOUR_FILTERS, 10) +
@@ -1157,7 +1151,7 @@
         '" data-award-panel="' + id + '"' + (tab === id ? "" : " hidden") + ">" + html + "</div>";
     }
     var body = '<div class="award-tabs" role="tablist" aria-label="Awards">' + tabs + "</div>" +
-      panel("honours", awardHonoursPanel()) + panel("medals", awardMedalsPanel()) + panel("merits", awardMeritsPanel(s));
+      panel("honours", awardHonoursPanel(s)) + panel("medals", awardMedalsPanel()) + panel("merits", awardMeritsPanel(s));
     return frame({ id: "awards", title: "Awards",
       guide: "Honours, medals and the merits they pay for.",
       links: [{ route: "citymap", label: "City map" }] }, body);
@@ -1398,8 +1392,13 @@
     var bazaar = p.bazaar.length
       ? p.bazaar.map(function (r) { return [esc(r.name || r.item), num(r.qty), money(r.price)]; })
       : [["<span class='muted small'>Empty stall.</span>", "", ""]];
+    var honorOn = true;
+    try { honorOn = RC.settings.get(s).honorNames !== false; } catch (e) { honorOn = true; }
+    var honorTag = honorOn && p.honor ? ' <span class="rf-profile-honor">' + esc(p.honor) + "</span>" : "";
+    var genderWord = p.gender === "male" ? "Male" : p.gender === "female" ? "Female" : p.gender === "enby" ? "Enby" : "not set";
     var summary = [
-      ["Name", esc(p.name)], ["Level", p.level == null ? "not published" : num(p.level)],
+      ["Name", esc(p.name) + honorTag], ["Gender", esc(genderWord)],
+      ["Level", p.level == null ? "not published" : num(p.level)],
       ["Experience", p.xp == null ? "not published" : num(p.xp)],
       ["Faction", p.faction ? esc(p.faction) : "none"],
       ["Job", p.job ? esc(typeof p.job === "string" ? p.job : (p.job.name || p.job.id)) : "none"],
@@ -1535,29 +1534,134 @@
       links: [{ route: "events", label: "Event log" }, { route: "citymap", label: "City map" }] }, body);
   }
 
+  /* Issue #79: Torn's preferences shell. The fifteen rows keep Torn's order,
+     the menu is a flyout with label-only rows, and each section is one panel
+     of the shell's own frame. One panel is open at a time. */
+  var SETTINGS_SECTIONS = [
+    { id: "settings", label: "General settings" },
+    { id: "security-settings", label: "Security settings" },
+    { id: "attack-preferences", label: "Attack settings" },
+    { id: "icon-settings", label: "Icon settings" },
+    { id: "navigation-settings", label: "Navigation settings" },
+    { id: "email-subscriptions", label: "Email subscriptions" },
+    { id: "api-keys", label: "API Keys" },
+    { id: "change-name", label: "Change name" },
+    { id: "change-email", label: "Change email" },
+    { id: "change-password", label: "Change password" },
+    { id: "sex-change", label: "Change gender" },
+    { id: "profile-signature", label: "Profile signature" },
+    { id: "forum-signature", label: "Forum signature" },
+    { id: "uploaded-images", label: "Uploaded images" },
+    { id: "close-account", label: "Close Account" }
+  ];
+  var SETTINGS_PLAIN = {
+    "security-settings": "This section arrives with accounts.",
+    "icon-settings": "This section arrives when the city has more than one icon set to choose from.",
+    "navigation-settings": "Torn's own panel for this section is empty and was never recorded, so there is nothing to copy yet.",
+    "email-subscriptions": "This section arrives with accounts.",
+    "api-keys": "This section arrives with accounts.",
+    "change-name": "This section arrives with accounts.",
+    "change-email": "This section arrives with accounts.",
+    "change-password": "This section arrives with accounts.",
+    "profile-signature": "This section arrives when a profile can carry a signature.",
+    "forum-signature": "This section arrives when a forum post can carry a signature.",
+    "uploaded-images": "This section arrives with accounts.",
+    "close-account": "This section arrives with accounts."
+  };
+  var settingsSection = null;
+  var settingsMenuOpen = false;
+
+  function settingsById(id) {
+    for (var i = 0; i < SETTINGS_SECTIONS.length; i++) {
+      if (SETTINGS_SECTIONS[i].id === id) return SETTINGS_SECTIONS[i];
+    }
+    return null;
+  }
+  function settingsSectionFromHash() {
+    var h = String((global.location && global.location.hash) || "").replace(/^#/, "").toLowerCase();
+    return h && settingsById(h) ? h : "";
+  }
+  function prefOption(on, action, args, label) {
+    return '<button type="button" class="pref-option' + (on ? " is-on" : "") + '" role="radio" aria-checked="' +
+      (on ? "true" : "false") + '" data-action="' + esc(action) + '" data-args=\'' + esc(JSON.stringify(args)) + '\'>' +
+      '<span class="pref-radio" aria-hidden="true"></span><span class="pref-option-label">' + esc(label) + "</span></button>";
+  }
+  function prefButton(text, action, args) {
+    return '<button type="button" class="pref-btn" data-action="' + esc(action) + '"' +
+      (args ? ' data-args=\'' + esc(JSON.stringify(args)) + '\'' : "") + ">" + esc(text) + "</button>";
+  }
+  function settingsMenuHtml(current) {
+    var rows = SETTINGS_SECTIONS.map(function (sec, i) {
+      var on = sec.id === current.id;
+      var html = '<button type="button" role="menuitemradio" aria-checked="' + (on ? "true" : "false") +
+        '" class="pref-menu-item' + (on ? " is-on" : "") + (sec.id === "security-settings" ? " is-security" : "") +
+        '" data-settings-section="' + sec.id + '">' + esc(sec.label) + "</button>";
+      if ((i + 1) % 7 === 0 && i < SETTINGS_SECTIONS.length - 1) html += '<div class="pref-menu-space" role="presentation"></div>';
+      return html;
+    }).join("");
+    return '<div class="pref-menu-wrap"><button type="button" class="pref-current" data-pref-menu-toggle aria-haspopup="menu" aria-expanded="' +
+      (settingsMenuOpen ? "true" : "false") + '">' + esc(current.label) + "</button>" +
+      '<div class="pref-menu" role="menu" aria-label="Settings sections"' + (settingsMenuOpen ? "" : " hidden") + ">" + rows + "</div></div>";
+  }
+  function settingsPanelHtml(sec, s, cfg, open) {
+    var html = "";
+    if (sec.id === "settings") {
+      var fly = cfg.touchscreenNav !== "topbar";
+      html = '<div class="pref-block"><h3 class="pref-heading">Honor Names</h3>' +
+        '<div class="pref-options" role="radiogroup" aria-label="Honor Names">' +
+        prefOption(cfg.honorNames === true, "settingsGeneral", { key: "honorNames", value: true }, "On") +
+        prefOption(cfg.honorNames !== true, "settingsGeneral", { key: "honorNames", value: false }, "Off") +
+        "</div></div>" +
+        '<div class="pref-block"><h3 class="pref-heading">Touchscreen Navigation</h3>' +
+        '<div class="pref-options" role="radiogroup" aria-label="Touchscreen Navigation">' +
+        prefOption(fly, "settingsGeneral", { key: "touchscreenNav", value: "flyout" }, "Fly-out sidebar") +
+        prefOption(!fly, "settingsGeneral", { key: "touchscreenNav", value: "topbar" }, "Topbar (legacy)") +
+        "</div></div>" +
+        prefButton("UPDATE SETTINGS", "settingsGeneral", { save: true });
+    } else if (sec.id === "attack-preferences") {
+      var weights = [
+        ["primary", "Primary weapon", cfg.defendPrimary],
+        ["secondary", "Secondary weapon", cfg.defendSecondary],
+        ["melee", "Melee weapon", cfg.defendMelee],
+        ["temporary", "Temporary item", cfg.defendTemporary]
+      ].map(function (w) {
+        return '<label class="pref-weight"><span>' + esc(w[1]) + '</span><input type="number" min="0" max="100" step="1" inputmode="numeric" data-k="' +
+          w[0] + '" data-n="1" value="' + esc(w[2]) + '"></label>';
+      }).join("");
+      var tempOn = cfg.tempItems === "re-equip";
+      html = '<div class="pref-block"><h3 class="pref-heading">While attacking</h3>' +
+        '<p class="pref-sub">Temporary Items</p>' +
+        '<div class="pref-options" role="radiogroup" aria-label="Temporary Items">' +
+        prefOption(tempOn, "settingsAttack", { tempItems: "re-equip" }, "Re-equip after fight") +
+        prefOption(!tempOn, "settingsAttack", { tempItems: "off" }, "Off") +
+        "</div></div>" +
+        '<div class="pref-block"><h3 class="pref-heading">While defending</h3>' + weights + "</div>" +
+        prefButton("UPDATE SETTINGS", "settingsAttack");
+    } else if (sec.id === "sex-change") {
+      var g = "";
+      try { g = RC.settings.gender(s) || ""; } catch (e) { g = ""; }
+      var genders = RC.settings.GENDERS.map(function (item) {
+        return prefOption(g === item.id, "settingsGender", { gender: item.id }, item.label);
+      }).join("");
+      html = '<div class="pref-block"><p class="pref-question">Would you like to change your gender?</p>' +
+        '<div class="pref-options pref-options-wide" role="radiogroup" aria-label="Change gender">' + genders + "</div></div>" +
+        prefButton("CHANGE GENDER", "settingsGender", { gender: g });
+    } else {
+      html = '<div class="pref-block"><p class="pref-line">' + esc(SETTINGS_PLAIN[sec.id] || "This section arrives with accounts.") + "</p></div>";
+    }
+    return '<section class="pref-panel pref-' + sec.id + '" data-settings-panel="' + sec.id + '"' + (open ? "" : " hidden") +
+      '><div data-form>' + html + "</div></section>";
+  }
   function settingsScreen(s) {
-    var S = RC.settings, cfg = S.get(s);
-    var themes = S.THEMES.map(function (t) {
-      return '<button type="button" class="rf-view' + (t.id === cfg.theme ? " is-on" : "") +
-        '" data-theme-set="' + esc(t.id) + '" title="' + esc(t.note) + '">' + esc(t.label) + "</button>";
+    var cfg = RC.settings.get(s);
+    if (!settingsSection || !settingsById(settingsSection)) settingsSection = "settings";
+    var current = settingsById(settingsSection);
+    var panels = SETTINGS_SECTIONS.map(function (sec) {
+      return settingsPanelHtml(sec, s, cfg, sec.id === current.id);
     }).join("");
-    var langs = S.LANGUAGES.map(function (l) {
-      return '<button type="button" class="rf-view' + (l.id === cfg.language ? " is-on" : "") +
-        '" data-set-lang="' + esc(l.id) + '">' + esc(l.label) + "</button>";
-    }).join("");
-    var blocked = cfg.blocked.length ? cfg.blocked.map(function (name) {
-      return [esc(name), actButton("settingsUnblock", "Unblock", { name: name })];
-    }) : [["<span class='muted small'>Nobody is blocked.</span>", ""]];
-    var body = '<h3 class="rf-shell-h">Theme</h3><div class="rf-views">' + themes + "</div>" +
-      '<h3 class="rf-shell-h">Notifications</h3><div class="rf-toolbar"><span class="small muted">The unread badge on the Events tab.</span>' +
-      actButton("settingsSet", cfg.notifications ? "Turn off" : "Turn on",
-        { key: "notifications", value: cfg.notifications ? "off" : "on" }) + "</div>" +
-      '<h3 class="rf-shell-h">Interface language</h3><div class="rf-views">' + langs + "</div>" +
-      '<p class="small muted">The choice is saved. The screens in this build are English and this line says so.</p>' +
-      '<h3 class="rf-shell-h">Blocked players</h3>' + table(["Name", ""], blocked) +
-      '<div class="rf-actions">' + wrap("settings")(s) + "</div>";
-    return frame({ id: "settings", title: "Settings", sub: "Skin, notifications, blocked names and language.",
-      guide: "The four skins are the ones the page already carries: Record, Neon, Mint and Arcade. The notification switch only hides the unread badge; no line ever leaves the log.",
+    var body = settingsMenuHtml(current) + '<div class="pref-panels">' + panels + "</div>";
+    return frame({ id: "settings", title: current.label, sub: "Account and gameplay preferences.",
+      guide: "Choose a section from the list. Each control saves as you change it.",
       links: [{ route: "profile", label: "Profile" }, { route: "events", label: "Event log" }] }, body);
   }
 
@@ -1719,7 +1823,7 @@
         return [esc(m.to), esc(m.subject), esc((M.typeById(m.type) || {}).name || m.type), esc(RC.events.stamp(m.at))];
       })) +
       '<h3 class="rf-shell-h">Write a letter</h3><div class="rf-actions">' + wrap("messages")(s) + "</div>" +
-      '<p class="small muted">The inbox is filled from the rivals on this save, because there are no human players yet. A blocked name cannot be written to.</p>';
+      '<p class="small muted">The inbox is filled from the rivals on this save, because there are no human players yet.</p>';
     return frame({ id: "messages", title: "Messages", sub: "Inbox, sent, and the four kinds of letter.",
       guide: "Write a normal letter, a faction newsletter, a company newsletter or an anonymous one. A newsletter needs the faction or the company it speaks for, and an anonymous letter hides the sender.",
       links: [{ route: "settings", label: "Settings" }, { route: "profile", label: "Profile" }] }, body);
@@ -2132,7 +2236,7 @@
     bazaar: ["Bazaar", "Your stall and every player stall in the city."],
     museum: ["Museum", "Plushies, flowers and antiques for points."],
     contests: ["Contests & Events", "What is running, when, and what it pays."],
-    settings: ["Settings", "Skin, notifications, blocked names and language."],
+    settings: ["Settings", "Torn's preference panels for this city."],
     faction: ["Faction", "Respect, upgrades, branches and the armory."],
     oc: ["Organized Crime", "The crew's job, its roles and its split."],
     exchange: ["Stock Exchange", "The tape, what you hold and what it pays."],
@@ -2264,7 +2368,10 @@
   function show(id) {
     if (!RENDER[id]) return null;
     closeRail();
+    settingsMenuOpen = false;
     if (id === "awards") awardsTab = null;
+    if (id === "profile" && active !== "profile") profileWho = null;
+    if (id === "settings") settingsSection = settingsSectionFromHash() || "settings";
     active = id;
     paint();
     return id;
@@ -2272,6 +2379,7 @@
 
   function hide() {
     closeRail();
+    settingsMenuOpen = false;
     active = null;
     paint();
   }
@@ -2814,10 +2922,26 @@
   }
   function trimHospitalNav(s) { applyNavGate(s); }
 
+  /* Issue #79: the touchscreen preference puts the rail at the top on a phone
+     when Topbar (legacy) is chosen. Above 981px the stylesheet ignores it. */
+  function applyTouchNav(s) {
+    if (!doc || !doc.documentElement) return;
+    if (!s) s = state();
+    var mode = "flyout";
+    try { if (s && RC.settings && RC.settings.get) mode = RC.settings.get(s).touchscreenNav; } catch (e) { mode = "flyout"; }
+    var root = doc.documentElement;
+    if (mode === "topbar") {
+      if (root.setAttribute && root.getAttribute("data-rf-touchnav") !== "topbar") root.setAttribute("data-rf-touchnav", "topbar");
+    } else if (root.removeAttribute && root.getAttribute("data-rf-touchnav")) {
+      root.removeAttribute("data-rf-touchnav");
+    }
+  }
+
   function paint() {
     if (!doc) return;
     var s = state();
     var body = doc.body;
+    applyTouchNav(s);
     ensureIcons();
     if (body && body.classList) body.classList.toggle("rf-shell-mode", !!active);
     var host = pageHost();
@@ -2835,7 +2959,6 @@
     paintHeader();
     paintTitle();
     paintBadges();
-    paintSkin();
     paintResult();
     trimHospitalNav(s);
   }
@@ -2931,21 +3054,6 @@
   function phoneFoot(scroll) {
     var foot = doc.createElement("div");
     foot.className = "nav-foot";
-    var label = doc.createElement("span");
-    label.className = "nav-foot-label";
-    label.textContent = "Theme";
-    foot.appendChild(label);
-    var box = doc.createElement("div");
-    box.className = "nav-theme";
-    SKINS.forEach(function (t) {
-      var b = doc.createElement("button");
-      b.type = "button";
-      b.setAttribute("data-sb-theme", t[0]);
-      b.setAttribute("aria-pressed", "false");
-      b.textContent = t[1];
-      box.appendChild(b);
-    });
-    foot.appendChild(box);
     var form = doc.createElement("form");
     form.className = "nav-signout";
     form.method = "post";
@@ -2956,19 +3064,6 @@
     form.appendChild(out);
     foot.appendChild(form);
     scroll.appendChild(foot);
-    paintSkin();
-  }
-
-  /* The skin marker on the foot's four buttons follows the root's own choice. */
-  function paintSkin() {
-    if (!doc || !doc.documentElement) return;
-    var cur = doc.documentElement.getAttribute("data-theme") || "heist";
-    var btns = doc.querySelectorAll("#rift-shell-nav [data-sb-theme]");
-    for (var i = 0; i < btns.length; i++) {
-      var on = btns[i].getAttribute("data-sb-theme") === cur;
-      btns[i].className = on ? "is-on" : "";
-      btns[i].setAttribute("aria-pressed", on ? "true" : "false");
-    }
   }
 
   /* One width, one list. A desk keeps the three groups it always had; a phone
@@ -3304,8 +3399,6 @@
     var s = state();
     if (!s) return;
     var n = tryCall(function () { return RC.events.unreadCount(s); }, 0);
-    /* The notification switch hides the badge and never hides a line. */
-    if (!tryCall(function () { return RC.settings.notifications(s); }, true)) n = 0;
     var items = doc.querySelectorAll(".sb-nav .nav-item");
     for (var i = 0; i < items.length; i++) {
       var label = String(items[i].textContent || "").trim().replace(/\s*\(\d+\)$/, "");
@@ -3463,11 +3556,36 @@
       targetsQuery = String(t.value || "");
       paint();
     }
+    /* Issue #79: a defending weight saves as soon as the field changes. */
+    if (t.closest && t.closest('[data-settings-panel="attack-preferences"]')) {
+      var ws = state();
+      if (ws) {
+        var panel = t.closest(".pref-panel");
+        var field = function (key) {
+          var box = panel && panel.querySelector('input[data-k="' + key + '"]');
+          return box ? box.value : undefined;
+        };
+        try {
+          RC.settings.setWeights(ws, { primary: field("primary"), secondary: field("secondary"), melee: field("melee"), temporary: field("temporary") });
+          RC.save.save(ws);
+        } catch (err) {
+          lastResult = { bad: true, text: err.message || "That did not work." };
+          paintResult();
+        }
+      }
+    }
   }
 
   function onClick(e) {
     var t = e.target;
     if (!t || !t.closest) return;
+
+    /* Issue #79: a press outside the preferences menu closes it. */
+    if (settingsMenuOpen && active === "settings" && !t.closest(".pref-menu-wrap")) {
+      settingsMenuOpen = false;
+      paint();
+      return;
+    }
 
     /* Issue #56: on a phone the header's own menu button is the one key. The
        client would slide its old drawer in with this press, so the press is
@@ -3500,16 +3618,6 @@
       e.preventDefault();
       closeRail();
       openPageLabel(pageItem.getAttribute("data-rift-page"));
-      return;
-    }
-
-    /* The foot's skin buttons press the skin layer's own control. */
-    var skinBtn = t.closest("#rift-shell-nav [data-sb-theme]");
-    if (skinBtn) {
-      e.preventDefault();
-      var pick = doc.querySelector('.sb-theme [data-theme-pick="' + skinBtn.getAttribute("data-sb-theme") + '"]');
-      if (pick && pick.click) pick.click();
-      paintSkin();
       return;
     }
 
@@ -3595,6 +3703,36 @@
       paint();
       return;
     }
+    var honorPlate = t.closest("[data-award-honor]");
+    if (honorPlate) {
+      e.preventDefault();
+      var hs = state(), hName = honorPlate.getAttribute("data-award-honor") || "";
+      if (hs) {
+        try { RC.settings.setHonor(hs, hName); RC.save.save(hs); lastResult = { text: hName + " is now your honor." }; }
+        catch (err) { lastResult = { bad: true, text: err.message || "That did not work." }; }
+      }
+      paint();
+      return;
+    }
+
+    /* Issue #79: the preferences menu opens, picks a section and writes its hash. */
+    var prefToggle = t.closest("[data-pref-menu-toggle]");
+    if (prefToggle) {
+      e.preventDefault();
+      settingsMenuOpen = !settingsMenuOpen;
+      paint();
+      return;
+    }
+    var prefRow = t.closest("[data-settings-section]");
+    if (prefRow) {
+      e.preventDefault();
+      var secId = prefRow.getAttribute("data-settings-section");
+      settingsSection = settingsById(secId) ? secId : "settings";
+      settingsMenuOpen = false;
+      try { if (global.location && global.location.hash !== "#" + settingsSection) global.location.hash = settingsSection; } catch (err) { /* no hash */ }
+      paint();
+      return;
+    }
     var tabBtn = t.closest("[data-city-tab]");
     if (tabBtn) {
       e.preventDefault();
@@ -3629,26 +3767,6 @@
       profileWho = profBtn.getAttribute("data-profile");
       if (active !== "profile") show("profile");
       else paint();
-      return;
-    }
-
-    var themeBtn = t.closest("[data-theme-set]");
-    if (themeBtn) {
-      e.preventDefault();
-      var save1 = state();
-      if (save1) { tryCall(function () { RC.settings.set(save1, "theme", themeBtn.getAttribute("data-theme-set")); RC.save.save(save1); }, null); }
-      lastResult = { text: "Skin saved." };
-      paint();
-      return;
-    }
-
-    var langBtn = t.closest("[data-set-lang]");
-    if (langBtn) {
-      e.preventDefault();
-      var save2 = state();
-      if (save2) { tryCall(function () { RC.settings.set(save2, "language", langBtn.getAttribute("data-set-lang")); RC.save.save(save2); }, null); }
-      lastResult = { text: "Language saved." };
-      paint();
       return;
     }
 
@@ -3811,14 +3929,29 @@
     mounted = true;
     doc.addEventListener("click", onClick, true);
     doc.addEventListener("change", onChange, true);
-    var boot = state();
-    if (boot && boot.settings) tryCall(function () { RC.settings.apply(boot); }, null);
     doc.addEventListener("keydown", function (e) {
-      if (!e || e.key !== "Escape" || !railOpen()) return;
-      e.preventDefault();
-      closeRail();
+      if (!e || e.key !== "Escape") return;
+      if (railOpen()) {
+        e.preventDefault();
+        closeRail();
+      }
+      if (settingsMenuOpen) {
+        e.preventDefault();
+        settingsMenuOpen = false;
+        paint();
+      }
     }, true);
     sync();
+    applyTouchNav(state());
+    if (!active && settingsSectionFromHash()) show("settings");
+    if (global.addEventListener) global.addEventListener("hashchange", function () {
+      var sec = settingsSectionFromHash();
+      if (!sec) return;
+      settingsSection = sec;
+      settingsMenuOpen = false;
+      if (active === "settings") paint();
+      else if (!active) show("settings");
+    });
     syncClientDrawer();
     /* The client's More drawer opens on its own state, not on a class this
        file writes, so its class is what the watch follows. */
@@ -4151,7 +4284,95 @@
       "  background:#f4efe2;border-bottom:1px solid rgba(26,23,20,.18);}",
       "body.rf-jail-open .rf-inmate-name{color:#1a1714;}",
       "body.rf-jail-open .rf-inmate-time{color:#5c5343;}",
-      "body.rf-jail-open #rift-shell-page{position:relative;z-index:2;}"
+      "body.rf-jail-open #rift-shell-page{position:relative;z-index:2;}",
+      /* Issue #79: the old bundled/sidebar skin picker is gone; anything the
+         client still paints as .sb-theme stays off the screen. The page keeps
+         the Record skin and nothing writes data-theme. */
+      ".sb-theme{display:none !important;}",
+      /* Issue #79: preferences shell, measured from Torn's preferences.php. */
+      "#rift-shell-card-settings{max-width:664px;}",
+      "#rift-shell-card-settings .rf-frame-body{padding:10px 11px 12px;}",
+      ".pref-menu-wrap{position:relative;z-index:6;margin:0 0 10px;}",
+      ".pref-current{display:inline-flex;align-items:center;box-sizing:border-box;height:34px;max-width:100%;padding:0 12px;",
+      "  border:1px solid #AAAAAA;border-radius:5px;background:#fff;color:#555555;font:400 14px/32px 'Archivo',sans-serif;cursor:pointer;}",
+      ".pref-current:hover{border-color:#666666;color:#1a1714;}",
+      ".pref-menu[hidden],.pref-panel[hidden]{display:none !important;}",
+      ".pref-menu{position:absolute;left:0;top:35px;z-index:8;width:150px;box-sizing:border-box;padding:0;",
+      "  background:#fff;border:1px solid #CCCCCC;box-shadow:0 8px 18px rgba(0,0,0,.18);}",
+      ".pref-menu-item{display:block;width:100%;height:36px;box-sizing:border-box;margin:0;padding:10px;",
+      "  border:0;border-bottom:1px solid #CCCCCC;background:transparent;color:#666666;",
+      "  font:700 12px/14px 'Archivo',sans-serif;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer;}",
+      ".pref-menu-item:last-child{border-bottom:0;}",
+      ".pref-menu-item:hover{background:#F2F2F2;}",
+      ".pref-menu-item.is-on{background:#FFFFFF;color:#999999;}",
+      ".pref-menu-item.is-security{background:rgba(228,74,27,.15);color:#666666;}",
+      ".pref-menu-item.is-security.is-on{background:rgba(228,74,27,.15);color:#666666;}",
+      ".pref-menu-space{height:10px;background:#fff;}",
+      ".pref-panel{width:100%;max-width:634px;min-height:606px;box-sizing:border-box;padding:5px 11px 10px;",
+      "  background:#F2F2F2;border-radius:5px;color:#444444;font-family:'Archivo',sans-serif;}",
+      ".pref-heading{height:30px;margin:0 0 5px;color:#666666;font:700 12px/29px 'Archivo',sans-serif;}",
+      ".pref-block + .pref-block{margin-top:11px;}",
+      ".pref-sub{margin:0;color:#444444;font:400 12px/28px 'Archivo',sans-serif;}",
+      ".pref-line,.pref-question{margin:0;color:#444444;font:400 12px/28px 'Archivo',sans-serif;}",
+      ".pref-options{display:flex;flex-direction:column;width:295px;max-width:100%;}",
+      ".pref-options-wide{width:100%;max-width:613px;}",
+      ".pref-option{display:flex;align-items:center;width:100%;height:28px;box-sizing:border-box;margin:0;padding:0;",
+      "  border:0;border-radius:0;background:transparent;color:#444444;font:400 12px/28px 'Archivo',sans-serif;",
+      "  text-align:left;cursor:pointer;}",
+      ".pref-option:hover{background:rgba(0,0,0,.04);}",
+      ".pref-radio{flex:0 0 auto;display:inline-block;width:13px;height:13px;box-sizing:border-box;",
+      "  border:1px solid #666666;border-radius:50%;background:#fff;}",
+      ".pref-option.is-on .pref-radio{box-shadow:inset 0 0 0 3px #fff;background:#444444;}",
+      ".pref-option-label{padding-left:5px;}",
+      ".pref-weight{display:flex;align-items:center;justify-content:space-between;gap:10px;width:295px;max-width:100%;",
+      "  height:28px;box-sizing:border-box;color:#444444;font:400 12px/28px 'Archivo',sans-serif;}",
+      ".pref-weight input{width:64px;height:24px;box-sizing:border-box;padding:0 6px;border:1px solid #AAAAAA;",
+      "  border-radius:3px;background:#fff;color:#444444;font:400 12px/22px 'Archivo',sans-serif;}",
+      ".pref-btn{display:inline-block;height:34px;box-sizing:border-box;margin:24px 0 0;padding:0 10px;",
+      "  border:1px solid #AAAAAA;border-radius:5px;background:transparent;color:#555555;",
+      "  font:400 14px/32px 'Archivo',sans-serif;cursor:pointer;}",
+      ".pref-btn:hover{border-color:#666666;color:#1a1714;}",
+      ".pref-sex-change .pref-btn{margin-top:10px;}",
+      ".rf-profile-honor{color:#8a6a22;font-weight:700;letter-spacing:.04em;}",
+      /* The Awards plates themselves are the honour picker. */
+      ".award-plate{border:0;margin:0;padding:0;background:transparent;color:inherit;font-family:inherit;text-align:center;cursor:pointer;}",
+      ".award-honour.is-chosen{border-color:#8a6a22;box-shadow:inset 0 0 0 2px #8a6a22;}",
+      ".award-plate.is-chosen .award-plate-name{text-decoration:underline;text-underline-offset:3px;}",
+      "@media(max-width:760px){",
+      "  #rift-shell-card-settings{max-width:100%;}",
+      "  .pref-panel{min-height:0;padding:5px 8px 10px;}",
+      "}",
+      /* Issue #79: Topbar (legacy) pins the same nav as a horizontal bar at the
+         top of a phone page, with the same rows, order, tab and own scroll. */
+      "@media(max-width:980px){",
+      "  html[data-rf-touchnav=\"topbar\"] #rift-shell-tab{display:block;position:fixed;left:0;top:0;right:auto;bottom:auto;",
+      "    transform:none;z-index:48;writing-mode:horizontal-tb;height:44px;min-height:44px;padding:0 12px;",
+      "    border:0;border-right:1px solid rgba(138,106,34,.45);border-bottom:1px solid rgba(138,106,34,.45);",
+      "    background:#1b1810;color:#ffd79a;font-size:11px;line-height:44px;}",
+      "  html[data-rf-touchnav=\"topbar\"] #rift-shell-nav{top:0;left:0;right:0;bottom:auto;width:100%;height:44px;",
+      "    max-height:44px;box-sizing:border-box;padding:0 8px 0 84px;transform:translateY(-103%);",
+      "    flex-direction:row;align-items:center;overflow-x:auto;overflow-y:hidden;border-left:0;border-right:0;",
+      "    border-bottom:1px solid rgba(138,106,34,.45);z-index:47;-webkit-overflow-scrolling:touch;scrollbar-width:none;}",
+      "  html[data-rf-touchnav=\"topbar\"] #rift-shell-nav::-webkit-scrollbar{display:none;height:0;}",
+      "  html[data-rf-touchnav=\"topbar\"] #rift-shell-nav.is-open{transform:translateY(0);visibility:visible;pointer-events:auto;}",
+      "  html[data-rf-touchnav=\"topbar\"] #rift-shell-head,",
+      "  html[data-rf-touchnav=\"topbar\"] #rift-shell-nav .nav-head,",
+      "  html[data-rf-touchnav=\"topbar\"] #rift-shell-nav .nav-title,",
+      "  html[data-rf-touchnav=\"topbar\"] #rift-shell-nav .nav-foot-label{display:none !important;}",
+      "  html[data-rf-touchnav=\"topbar\"] #rift-shell-scroll{flex:0 0 auto;display:flex;flex-direction:row;align-items:center;",
+      "    gap:0;width:max-content;min-width:0;height:44px;overflow:visible;}",
+      "  html[data-rf-touchnav=\"topbar\"] #rift-shell-nav .nav-group{display:flex;flex-direction:row;align-items:center;",
+      "    flex:0 0 auto;width:auto;gap:0;margin:0;padding:0;border:0;}",
+      "  html[data-rf-touchnav=\"topbar\"] #rift-shell-nav .nav-list{display:flex !important;flex-direction:row;align-items:center;",
+      "    flex:0 0 auto;width:auto;gap:0;padding:0;}",
+      "  html[data-rf-touchnav=\"topbar\"] #rift-shell-nav .nav-item{flex:0 0 auto;width:auto;height:44px;min-height:44px;padding:0 12px;white-space:nowrap;}",
+      "  html[data-rf-touchnav=\"topbar\"] #rift-shell-nav .nav-foot{display:flex;flex-direction:row;align-items:center;",
+      "    flex:0 0 auto;margin:0;padding:0;border:0;}",
+      "  html[data-rf-touchnav=\"topbar\"] #rift-shell-nav .nav-signout{margin:0;flex:0 0 auto;}",
+      "  html[data-rf-touchnav=\"topbar\"] #rift-shell-nav .nav-signout button{height:44px;min-height:44px;",
+      "    padding:0 12px;white-space:nowrap;border-top:0;border-bottom:0;border-right:0;}",
+      "  html[data-rf-touchnav=\"topbar\"] body.rf-rail-open #rift-shell-page{padding-bottom:56px;}",
+      "}"
     ].join("\n");
     doc.head.appendChild(el);
   }

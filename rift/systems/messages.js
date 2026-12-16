@@ -4,7 +4,7 @@
  *
  * Owns:  TYPES, mail, inbox, sent, unread, send, read, seed, and the
  *        "mailSend" and "mailRead" actions.
- * Needs: RC.util, RC.events, RC.settings.
+ * Needs: RC.util, RC.events.
  * Exposes: RC.messages.
  *
  * Torn numbers: none. Torn publishes no mailbox rule this build can copy, so
@@ -14,8 +14,6 @@
  *   - Four kinds: a normal letter, a faction newsletter, a company newsletter
  *     and an anonymous letter. A newsletter needs the faction or the company
  *     it speaks for, and an anonymous letter hides the sender from the reader.
- *   - A blocked name cannot be written to, and a letter from a blocked name is
- *     never put in the inbox. The block list is the settings screen's own.
  *   - The inbox is filled from the rivals this save already carries, because
  *     there are no human players yet. A rival is a row, not a person, and the
  *     screen says so.
@@ -75,7 +73,6 @@
       throw new util.Fail("You cannot write to yourself.");
     }
     if (!rivalNamed(s, who)) throw new util.Fail("There is no player called " + who + ".");
-    if (RC.settings && RC.settings.isBlocked(s, who)) throw new util.Fail(who + " is on your block list.");
     if (kind.id === "faction" && !(s.faction && s.faction.name)) throw new util.Fail("You are not in a faction.");
     if (kind.id === "company" && !(s.player && s.player.company)) throw new util.Fail("You do not run a company.");
     var title = String(subject || "").trim().slice(0, 80);

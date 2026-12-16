@@ -397,7 +397,7 @@ const ok = (label, cond, extra) => out.push((cond ? "PASS " : "FAIL ") + label +
       !!card && !!card.querySelector(".rf-frame-head .rf-frame-title") &&
       !!card.querySelector(".rf-frame-head .rf-frame-links .rf-frame-link") &&
       !!card.querySelector(".rf-frame-guide .rf-frame-i") &&
-      (id === "citymap" ? !!card.querySelector(".rf-city-tabs") : !!card.querySelector(".rf-frame-body .rf-frame-table")),
+      (id === "citymap" ? !!card.querySelector(".rf-city-tabs") : id === "settings" ? !!card.querySelector(".rf-frame-body .pref-panel") : !!card.querySelector(".rf-frame-body .rf-frame-table")),
       card ? String(card.textContent).replace(/\s+/g, " ").slice(0, 60) : "no frame");
     ok("city page paints without error: " + id, !!slot && slot.textContent.length > 120 && errors.length === before,
       errors.slice(before)[0] || String(slot && slot.textContent.length));
@@ -623,16 +623,165 @@ const ok = (label, cond, extra) => out.push((cond ? "PASS " : "FAIL ") + label +
     contestNames.join(","));
   ok("the contest page prints the live multiplier table", RC.contests.multRows(stt).every((m) => t.indexOf(String(m.key)) > -1));
 
-  // the settings read and write the save's own four skins
-  t = await cityText("settings");
-  ok("the settings page offers the four skins", RC.settings.THEMES.every((x) => t.indexOf(x.label) > -1));
-  doc.querySelector('#rift-shell-slot [data-theme-set="neon"]').dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
-  await wait(30);
-  ok("a skin button writes the page attribute", doc.documentElement.getAttribute("data-theme") === "neon",
-    doc.documentElement.getAttribute("data-theme"));
-  ok("and the choice lands in the save", stt.settings && stt.settings.theme === "neon", stt.settings && stt.settings.theme);
-  doc.querySelector('#rift-shell-slot [data-theme-set="heist"]').dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
-  await wait(20);
+  // Issue #79: the preferences shell, its flyout menu and its three working panels.
+  {
+    const SECTIONS = [
+      ["settings", "General settings"], ["security-settings", "Security settings"],
+      ["attack-preferences", "Attack settings"], ["icon-settings", "Icon settings"],
+      ["navigation-settings", "Navigation settings"], ["email-subscriptions", "Email subscriptions"],
+      ["api-keys", "API Keys"], ["change-name", "Change name"], ["change-email", "Change email"],
+      ["change-password", "Change password"], ["sex-change", "Change gender"],
+      ["profile-signature", "Profile signature"], ["forum-signature", "Forum signature"],
+      ["uploaded-images", "Uploaded images"], ["close-account", "Close Account"]
+    ];
+    w.location.hash = "";
+    shell.show("settings");
+    await wait(30);
+    const slot = doc.getElementById("rift-shell-slot");
+    const trigger = () => slot.querySelector("[data-pref-menu-toggle]");
+    ok("the preferences trigger names General settings and the menu starts shut",
+      !!trigger() && trigger().textContent.trim() === "General settings" && !!slot.querySelector(".pref-menu") && slot.querySelector(".pref-menu").hasAttribute("hidden"));
+    click(trigger());
+    await wait(20);
+    const items = Array.from(slot.querySelectorAll(".pref-menu-item"));
+    ok("the flyout menu lists all fifteen rows in Torn's order and label only",
+      items.length === 15 && items.every((b, i) => b.textContent.trim() === SECTIONS[i][1]) &&
+        slot.querySelectorAll(".pref-menu-item img, .pref-menu-item svg").length === 0,
+      items.length + " rows");
+    ok("Security settings is the one red row",
+      items.filter((b) => b.classList.contains("is-security")).length === 1 &&
+        items[1].classList.contains("is-security") && items[1].textContent.trim() === "Security settings");
+    ok("the menu has a ten pixel spacer after every seven rows", slot.querySelectorAll(".pref-menu-space").length === 2);
+    click(items[10]);
+    await wait(30);
+    ok("picking Change gender writes its hash and closes the menu",
+      w.location.hash === "#sex-change" && slot.querySelector(".pref-menu").hasAttribute("hidden") &&
+        slot.querySelector(".rf-frame-title").textContent.trim() === "Change gender",
+      w.location.hash + " / " + (slot.querySelector(".rf-frame-title") || {}).textContent);
+    const genderPanel = slot.querySelector('[data-settings-panel="sex-change"]');
+    ok("Change gender asks Torn's question and offers Male, Female and Enby",
+      !!genderPanel && !genderPanel.hasAttribute("hidden") &&
+        genderPanel.textContent.indexOf("Would you like to change your gender?") > -1 &&
+        Array.from(genderPanel.querySelectorAll(".pref-option-label")).map((x) => x.textContent).join(",") === "Male,Female,Enby");
+    ok("one panel is open at a time", slot.querySelectorAll(".pref-panel:not([hidden])").length === 1);
+    click(trigger());
+    await wait(10);
+    doc.dispatchEvent(new w.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    await wait(20);
+    ok("Escape closes the preferences menu", slot.querySelector(".pref-menu").hasAttribute("hidden"));
+    click(trigger());
+    await wait(10);
+    click(slot.querySelector(".rf-frame-head"));
+    await wait(20);
+    ok("a press outside closes the preferences menu", slot.querySelector(".pref-menu").hasAttribute("hidden"));
+
+    const plain = {
+      "security-settings": "This section arrives with accounts.",
+      "icon-settings": "This section arrives when the city has more than one icon set to choose from.",
+      "navigation-settings": "Torn's own panel for this section is empty and was never recorded, so there is nothing to copy yet.",
+      "email-subscriptions": "This section arrives with accounts.",
+      "api-keys": "This section arrives with accounts.",
+      "change-name": "This section arrives with accounts.",
+      "change-email": "This section arrives with accounts.",
+      "change-password": "This section arrives with accounts.",
+      "profile-signature": "This section arrives when a profile can carry a signature.",
+      "forum-signature": "This section arrives when a forum post can carry a signature.",
+      "uploaded-images": "This section arrives with accounts.",
+      "close-account": "This section arrives with accounts."
+    };
+    const plainBad = Object.keys(plain).filter((id) => {
+      const p = slot.querySelector('[data-settings-panel="' + id + '"]');
+      return !p || p.textContent.trim() !== plain[id] || p.querySelectorAll("button,input,select,textarea").length !== 0;
+    });
+    ok("the twelve deferred panels carry exactly one plain line and no controls", plainBad.length === 0, plainBad.join(","));
+
+    const realFetch = w.fetch;
+    w.fetch = (url, init) => {
+      const body = JSON.parse((init && init.body) || "{}");
+      const out = w.RC.actions.apply(stt, Object.assign({ a: body.action }, body));
+      if (out && out.ok === false) return Promise.resolve({ json: () => Promise.resolve({ error: out.message || "refused" }) });
+      return Promise.resolve({ json: () => Promise.resolve({ result: out }) });
+    };
+    w.location.hash = "#settings";
+    shell.show("settings");
+    await wait(20);
+    const panel = (id) => slot.querySelector('[data-settings-panel="' + id + '"]');
+    const optIn = (id, label) => Array.from(panel(id).querySelectorAll(".pref-option")).find((b) => b.textContent.trim() === label);
+    click(optIn("settings", "Off"));
+    await wait(30);
+    ok("Honor Names Off saves in the live state and a reload",
+      w.RC.settings.get(stt).honorNames === false && w.RC.save.load().settings.honorNames === false,
+      String(w.RC.settings.get(stt).honorNames));
+    const loadHonor = w.RC.save.load();
+    ok("the loaded save keeps the new preference fields", loadHonor && loadHonor.settings && loadHonor.settings.honorNames === false);
+    click(optIn("settings", "On"));
+    await wait(30);
+    click(optIn("settings", "Topbar (legacy)"));
+    await wait(30);
+    ok("Topbar (legacy) saves and marks the root for the phone stylesheet",
+      w.RC.settings.get(stt).touchscreenNav === "topbar" && doc.documentElement.getAttribute("data-rf-touchnav") === "topbar");
+    click(optIn("settings", "Fly-out sidebar"));
+    await wait(30);
+    ok("Fly-out sidebar removes the topbar mark", !doc.documentElement.getAttribute("data-rf-touchnav"));
+
+    w.location.hash = "#sex-change";
+    shell.show("settings");
+    await wait(20);
+    ok("an unchosen gender marks no option", panel("sex-change").querySelectorAll(".pref-option.is-on").length === 0);
+    click(optIn("sex-change", "Enby"));
+    await wait(30);
+    ok("Change gender stores Enby and marks the option chosen",
+      stt.player.gender === "enby" && optIn("sex-change", "Enby").classList.contains("is-on"));
+    shell.show("profile");
+    await wait(20);
+    let prof = slot.textContent.replace(/\s+/g, " ");
+    ok("the profile prints the chosen Gender row word", prof.indexOf("Gender") > -1 && prof.indexOf("Enby") > -1, prof.slice(0, 100));
+
+    w.location.hash = "#attack-preferences";
+    shell.show("settings");
+    await wait(20);
+    const weight = (k) => panel("attack-preferences").querySelector('input[data-k="' + k + '"]');
+    ok("Attack settings starts at Off and 100 / 100 / 100 / 0",
+      w.RC.settings.get(stt).tempItems === "off" && [weight("primary"), weight("secondary"), weight("melee"), weight("temporary")].map((x) => x.value).join("/") === "100/100/100/0");
+    click(optIn("attack-preferences", "Re-equip after fight"));
+    await wait(30);
+    ok("Temporary Items Re-equip after fight saves", w.RC.settings.get(stt).tempItems === "re-equip");
+    weight("primary").value = "50";
+    weight("secondary").value = "0";
+    weight("melee").value = "25";
+    weight("temporary").value = "75";
+    click(panel("attack-preferences").querySelector(".pref-btn"));
+    await wait(30);
+    const savedW = w.RC.settings.weights(w.RC.save.load());
+    ok("the four defending weights save and survive a reload",
+      savedW.primary === 50 && savedW.secondary === 0 && savedW.melee === 25 && savedW.temporary === 75,
+      JSON.stringify(savedW));
+
+    shell.show("awards");
+    await wait(20);
+    const plates = slot.querySelectorAll("[data-award-honor]");
+    ok("all twelve honour plates carry their data attribute", plates.length === 12);
+    const carnage = slot.querySelector('[data-award-honor="CARNAGE"]');
+    click(carnage);
+    await wait(20);
+    ok("clicking a plate sets the chosen honour and draws it chosen",
+      stt.player.honor === "CARNAGE" && slot.querySelector('[data-award-honor="CARNAGE"]').classList.contains("is-chosen"));
+    shell.show("profile");
+    await wait(20);
+    prof = slot.textContent.replace(/\s+/g, " ");
+    ok("Honor Names On prints the chosen honour beside the name", prof.indexOf("Vex Marlow") > -1 && prof.indexOf("CARNAGE") > -1, prof.slice(0, 100));
+    shell.show("settings");
+    await wait(20);
+    click(optIn("settings", "Off"));
+    await wait(30);
+    shell.show("profile");
+    await wait(20);
+    prof = slot.textContent.replace(/\s+/g, " ");
+    ok("Honor Names Off prints the name alone", prof.indexOf("Vex Marlow") > -1 && prof.indexOf("CARNAGE") < 0);
+    w.fetch = realFetch;
+    w.location.hash = "";
+    await wait(10);
+  }
 
   // the five pages of this round read their own modules
   const st5 = st();
