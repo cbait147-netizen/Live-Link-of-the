@@ -1,5 +1,12 @@
 # Agent notes
 
+## 2026-12-16
+Issue #72, the #71 sidebar gate leftover and the Gym EXP line.
+- Part 1: `rift/ui/shell.js` adds `#rift-shell-nav .nav-item[hidden]{display:none !important;}` beside the phone drawer row rule; `assets/index-C6He6ZPb.css` adds `.nav-item[hidden],.mnav-item[hidden]{display:none !important}` beside `.nav-item`. `#rift-shell-result[hidden]`, `navAllowed`, `applyNavGate`, `trimHospitalNav`, `injectClientNav` and `paintRail` are unchanged. Measured in headless Chromium on the built `dist/`: 1280 level 1 renders 57 of 65 rows (heights 28/30) and the eight gated labels are `display:none` with 0 height; in bed 8 at level 1 and 9 at level 15 with the nine labels at 0; out of bed 57 again with no reload; 390 drawer open renders 56 of 64 rows at 44 px, Mission and Nikeh Performance absent.
+- Part 2: `gymCard` reads `RC.gym.exp(s)` for the figure, the next gym and the percentage; the subtitle is `Gym EXP 5 · 2% of the way to Average Joes`, or `Gym EXP N · every standard gym is open` when `nextGym` is null. Rows and tables unchanged. `test/shell.js` has one assertion for `player.gymExp = 5`; shell 381/381.
+- Measured in headless Chromium at 390 and 1280 with a real `train`: session 1 `Gym EXP 5 · 2%`, pct 2; session 2 `Gym EXP 10 · 5%`, pct 5; the `Next gym EXP` row matches. The shell card still sits below the client's own Gym page (pre-existing card placement).
+- Screenshots: `artifacts/i72-1280-level1.png`, `artifacts/i72-1280-inbed.png`, `artifacts/i72-390-drawer.png`, `artifacts/i72-gym-390.png`, `artifacts/i72-gym-1280.png`, `artifacts/i72-gym-390-card.png`. Build hashes: shell.js `354c4f90`, assets CSS `1405aa3f`.
+
 ## 2026-12-15
 Issue #71, the #69 leftovers.
 - Part 1: `crimes.attempt()` returns `lines` (success, fail, critical fail; success carries the skill-up line when cs > 0) holding exactly the strings appended to the event log. `shell.perform` prints `result.lines` one per row in `#rift-shell-result` (white-space pre-line) instead of "Done."; responses with no lines keep "Done.".

@@ -2080,12 +2080,16 @@
     var G = tryCall(function () { return RC.gym; }, null);
     if (!G) return card("Gym", "The gym module is not loaded.", "", "rift-shell-card-gym");
     var p = s.player || {};
-    var cur = Math.floor(p.gymExp || 0);
+    /* Issue #72 part 2: the card's headline and its rows read RC.gym.exp, so
+       the figure and the percentage can never disagree. */
+    var ex = tryCall(function () { return G.exp(s); }, null);
+    var cur = ex ? ex.gymExp : Math.floor(p.gymExp || 0);
     var b = p.battle || {};
     var list = tryCall(function () { return G.gymList(s); }, []) || [];
     var next = null;
-    list.forEach(function (g) { if (g.expNeeded > cur && (!next || g.expNeeded < next.expNeeded)) next = g; });
-    var nextPct = next ? Math.min(100, Math.floor(cur / next.expNeeded * 100)) : 100;
+    if (ex) list.forEach(function (g) { if (g.id === ex.nextGym) next = g; });
+    else list.forEach(function (g) { if (g.expNeeded > cur && (!next || g.expNeeded < next.expNeeded)) next = g; });
+    var nextPct = ex ? ex.pct : (next ? Math.min(100, Math.floor(cur / next.expNeeded * 100)) : 100);
     var statRows = (G.STAT_KEYS || []).map(function (stat) {
       return [esc(cap(stat)), num(Math.round((b[stat] || 0) * 100) / 100), num(tryCall(function () { return G.gymGain(s, stat); }, 0)), nextPct + "% EXP"];
     });
@@ -2101,7 +2105,10 @@
       '<h3 class="rf-shell-h">The gyms</h3>' + table(["Gym", "Energy a train", "EXP needed", "Your EXP", "Status"], rows) +
       '<p class="small muted">A train costs 5 or 10 energy and 40 to 60 percent of the energy it used in happiness (2 to 3 happy for 5 energy, Torn\'s published band). Gym EXP is the energy trained and opens the next gym; it stops once George\'s is open. The gain formula is Torn\'s wiki estimate: (Modifiers) x (Gym Dots) x (Energy Per Train) x [(a x ln(happy + b) + c) x stat total + d x (happy + b) + e].</p>' +
       '<div class=\'rf-actions\'>' + wrap("gym")(s) + "</div>";
-    return card("Gym", "The gyms, your gym EXP percentage and the membership fee.", body, "rift-shell-card-gym");
+    var sub = ex
+      ? "Gym EXP " + num(cur) + " · " + (ex.nextGym ? ex.pct + "% of the way to " + (next ? next.name : ex.nextGym) : "every standard gym is open")
+      : "The gyms, your gym EXP percentage and the membership fee.";
+    return card("Gym", sub, body, "rift-shell-card-gym");
   }
 
   /* The Crimes page: the nerve bar, the chain, the shared skill bar and the
@@ -3478,6 +3485,8 @@
       "  color:#8d7a52;padding:4px 8px;}",
       "#rift-shell-nav .nav-item{display:flex;align-items:center;gap:9px;padding:7px 9px;",
       "  background:none;border:0;color:#cfc7b8;font:inherit;font-size:13px;text-align:left;cursor:pointer;}",
+      /* Issue #72: a gated row carries hidden and must leave the screen. */
+      "#rift-shell-nav .nav-item[hidden]{display:none !important;}",
       "#rift-shell-nav .nav-item:hover{background:rgba(138,106,34,.12);color:#f1e9d8;}",
       "#rift-shell-nav .nav-item.active{background:rgba(138,106,34,.22);color:#ffd79a;}",
       /* Issue #56: on a phone the header's hamburger is the one key, so the

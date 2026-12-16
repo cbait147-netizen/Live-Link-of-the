@@ -820,6 +820,21 @@ const ok = (label, cond, extra) => out.push((cond ? "PASS " : "FAIL ") + label +
     w.fetch = oldFetch;
   }
 
+  // Issue #72 part 2: the Gym card's top line carries the figure and its percentage.
+  {
+    const s72 = st();
+    s72.player.gymExp = 5;
+    shell.refresh();
+    await openPage("gym");
+    await wait(150);
+    const sub = doc.querySelector("#rift-shell-card-gym .panel-sub");
+    const gx = w.RC.gym.exp(s72);
+    ok("the Gym card's subtitle carries the figure, the percentage and the next gym's name",
+      !!sub && sub.textContent === "Gym EXP 5 · 2% of the way to Average Joes" &&
+        sub.textContent.indexOf(gx.pct + "%") > -1 && gx.nextGym === "averagejoes",
+      sub ? sub.textContent : "no subtitle");
+  }
+
   shell.hide();
 
   console.log(out.join("\n"));
