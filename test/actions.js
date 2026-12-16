@@ -127,6 +127,7 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   p().energy = 100; p().happiness = 285;
   const trainsBefore = p().stats.trains;
   const energyBefore = p().energy;
+  const gymExpBefore = p().gymExp || 0;
   r = await act("train", { stat: "strength" });
   const singleGain = r.error ? 0 : r.result.gain;
   expect("train spends one session",
@@ -137,6 +138,9 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
     r.error || r.result.happinessSpent + " happiness");
   expect("the happiness charged is what the bar loses",
     !r.error && p().happiness === 285 - r.result.happinessSpent, r.error || p().happiness + " left");
+  expect("train raises gym EXP by the session's energy (issue #71 follow-up)",
+    !r.error && p().gymExp === gymExpBefore + 5 && w.RC.gym.exp(w.__rift.state).pct >= 0,
+    gymExpBefore + " -> " + p().gymExp);
   p().energy = 100; p().happiness = 285;
   const trainsBeforeMax = p().stats.trains;
   r = await act("trainMax", { stat: "strength" });

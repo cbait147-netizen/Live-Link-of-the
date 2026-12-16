@@ -5323,10 +5323,16 @@
       s.player.energy -= gym.energy;
       s.player.happiness = Math.max(0, s.player.happiness - cost);
       s.player.battle[stat] += gain;
+      /* Issue #71 follow-up: gym EXP is the energy trained, the same rule the
+         gym module applies, and it stops once George's is unlocked. */
+      if ((s.player.gyms || []).indexOf("georges") < 0 && !gym.jail) {
+        s.player.gymExp = (s.player.gymExp || 0) + gym.energy;
+      }
       s.player.stats.trains += 1;
       missionAdd(s, "trains", 1);
       checkAwards(s);
-      return { stat: stat, gain: gain, happinessSpent: cost };
+      return { stat: stat, gain: gain, happinessSpent: cost,
+        gymExp: Math.floor(s.player.gymExp || 0) };
     },
 
     // One click for the bar. Energy goes in 50-point sessions; each session is
@@ -5364,10 +5370,14 @@
       // Momentum is paid once per run, on the stat the player held before it.
       s.player.battle[stat] += momentum;
       gain += momentum;
+      if ((s.player.gyms || []).indexOf("georges") < 0 && !gym.jail) {
+        s.player.gymExp = (s.player.gymExp || 0) + gym.energy * sessions;
+      }
       s.player.stats.trains += sessions;
       missionAdd(s, "trains", sessions);
       checkAwards(s);
-      return { stat: stat, gain: gain, sessions: sessions, perSession: perSession, momentum: momentum, happinessSpent: Math.round(spend) };
+      return { stat: stat, gain: gain, sessions: sessions, perSession: perSession, momentum: momentum,
+        happinessSpent: Math.round(spend), gymExp: Math.floor(s.player.gymExp || 0) };
     },
 
     /* The attack screen's live fight: open it, then play it a round at a time. */
