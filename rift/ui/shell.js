@@ -1601,7 +1601,7 @@
     }).join("");
     return '<div class="pref-menu-wrap"><button type="button" class="pref-current" data-pref-menu-toggle aria-haspopup="menu" aria-expanded="' +
       (settingsMenuOpen ? "true" : "false") + '">' + esc(current.label) + "</button>" +
-      '<div class="pref-menu" role="menu" aria-label="Settings sections"' + (settingsMenuOpen ? "" : " hidden") + ">" + rows + "</div></div>";
+      '<div class="pref-menu' + (settingsMenuOpen ? " is-open" : "") + '" role="menu" aria-label="Settings sections">' + rows + "</div></div>";
   }
   function settingsPanelHtml(sec, s, cfg, open) {
     var html = "";
@@ -1616,8 +1616,7 @@
         '<div class="pref-options" role="radiogroup" aria-label="Touchscreen Navigation">' +
         prefOption(fly, "settingsGeneral", { key: "touchscreenNav", value: "flyout" }, "Fly-out sidebar") +
         prefOption(!fly, "settingsGeneral", { key: "touchscreenNav", value: "topbar" }, "Topbar (legacy)") +
-        "</div></div>" +
-        prefButton("UPDATE SETTINGS", "settingsGeneral", { save: true });
+        "</div></div>";
     } else if (sec.id === "attack-preferences") {
       var weights = [
         ["primary", "Primary weapon", cfg.defendPrimary],
@@ -1635,8 +1634,7 @@
         prefOption(tempOn, "settingsAttack", { tempItems: "re-equip" }, "Re-equip after fight") +
         prefOption(!tempOn, "settingsAttack", { tempItems: "off" }, "Off") +
         "</div></div>" +
-        '<div class="pref-block"><h3 class="pref-heading">While defending</h3>' + weights + "</div>" +
-        prefButton("UPDATE SETTINGS", "settingsAttack");
+        '<div class="pref-block"><h3 class="pref-heading">While defending</h3>' + weights + "</div>";
     } else if (sec.id === "sex-change") {
       var g = "";
       try { g = RC.settings.gender(s) || ""; } catch (e) { g = ""; }
@@ -1659,7 +1657,7 @@
     var panels = SETTINGS_SECTIONS.map(function (sec) {
       return settingsPanelHtml(sec, s, cfg, sec.id === current.id);
     }).join("");
-    var body = settingsMenuHtml(current) + '<div class="pref-panels">' + panels + "</div>";
+    var body = '<div class="pref-shell">' + settingsMenuHtml(current) + '<div class="pref-panels">' + panels + "</div></div>";
     return frame({ id: "settings", title: current.label, sub: "Account and gameplay preferences.",
       guide: "Choose a section from the list. Each control saves as you change it.",
       links: [{ route: "profile", label: "Profile" }, { route: "events", label: "Event log" }] }, body);
@@ -4289,16 +4287,20 @@
          client still paints as .sb-theme stays off the screen. The page keeps
          the Record skin and nothing writes data-theme. */
       ".sb-theme{display:none !important;}",
-      /* Issue #79: preferences shell, measured from Torn's preferences.php. */
-      "#rift-shell-card-settings{max-width:664px;}",
+      /* Issue #79/#80: preferences shell, measured from Torn's preferences.php.
+         The section list is a permanent column beside the panel; a phone gets
+         the trigger and opens the list in the page flow above the panel. */
+      "#rift-shell-card-settings{max-width:818px;}",
       "#rift-shell-card-settings .rf-frame-body{padding:10px 11px 12px;}",
-      ".pref-menu-wrap{position:relative;z-index:6;margin:0 0 10px;}",
-      ".pref-current{display:inline-flex;align-items:center;box-sizing:border-box;height:34px;max-width:100%;padding:0 12px;",
+      ".pref-shell{display:flex;align-items:flex-start;gap:10px;}",
+      ".pref-panels{flex:1 1 auto;min-width:0;}",
+      ".pref-menu-wrap{position:relative;z-index:6;flex:0 0 150px;width:150px;margin:0;}",
+      ".pref-current{display:none;align-items:center;box-sizing:border-box;height:34px;max-width:100%;padding:0 12px;",
       "  border:1px solid #AAAAAA;border-radius:5px;background:#fff;color:#555555;font:400 14px/32px 'Archivo',sans-serif;cursor:pointer;}",
       ".pref-current:hover{border-color:#666666;color:#1a1714;}",
       ".pref-menu[hidden],.pref-panel[hidden]{display:none !important;}",
-      ".pref-menu{position:absolute;left:0;top:35px;z-index:8;width:150px;box-sizing:border-box;padding:0;",
-      "  background:#fff;border:1px solid #CCCCCC;box-shadow:0 8px 18px rgba(0,0,0,.18);}",
+      ".pref-menu{display:block;width:150px;min-height:606px;box-sizing:border-box;padding:0;",
+      "  background:#fff;border:1px solid #CCCCCC;border-left:0;}",
       ".pref-menu-item{display:block;width:100%;height:36px;box-sizing:border-box;margin:0;padding:10px;",
       "  border:0;border-bottom:1px solid #CCCCCC;background:transparent;color:#666666;",
       "  font:700 12px/14px 'Archivo',sans-serif;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer;}",
@@ -4340,6 +4342,11 @@
       ".award-plate.is-chosen .award-plate-name{text-decoration:underline;text-underline-offset:3px;}",
       "@media(max-width:760px){",
       "  #rift-shell-card-settings{max-width:100%;}",
+      "  .pref-shell{display:block;}",
+      "  .pref-menu-wrap{width:100%;flex:none;margin:0 0 10px;}",
+      "  .pref-current{display:inline-flex;}",
+      "  .pref-menu{display:none;width:150px;max-width:100%;min-height:0;margin:5px 0 0;}",
+      "  .pref-menu.is-open{display:block;}",
       "  .pref-panel{min-height:0;padding:5px 8px 10px;}",
       "}",
       /* Issue #79: Topbar (legacy) pins the same nav as a horizontal bar at the

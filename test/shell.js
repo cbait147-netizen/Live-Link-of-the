@@ -623,7 +623,7 @@ const ok = (label, cond, extra) => out.push((cond ? "PASS " : "FAIL ") + label +
     contestNames.join(","));
   ok("the contest page prints the live multiplier table", RC.contests.multRows(stt).every((m) => t.indexOf(String(m.key)) > -1));
 
-  // Issue #79: the preferences shell, its flyout menu and its three working panels.
+  // Issue #79/#80: the preferences shell, its section list and its three working panels.
   {
     const SECTIONS = [
       ["settings", "General settings"], ["security-settings", "Security settings"],
@@ -639,12 +639,12 @@ const ok = (label, cond, extra) => out.push((cond ? "PASS " : "FAIL ") + label +
     await wait(30);
     const slot = doc.getElementById("rift-shell-slot");
     const trigger = () => slot.querySelector("[data-pref-menu-toggle]");
-    ok("the preferences trigger names General settings and the menu starts shut",
-      !!trigger() && trigger().textContent.trim() === "General settings" && !!slot.querySelector(".pref-menu") && slot.querySelector(".pref-menu").hasAttribute("hidden"));
-    click(trigger());
-    await wait(20);
+    ok("the section list sits beside the panel and carries all fifteen rows without opening",
+      !!trigger() && trigger().textContent.trim() === "General settings" && !!slot.querySelector(".pref-menu") &&
+        !slot.querySelector(".pref-menu").hasAttribute("hidden") &&
+        !!slot.querySelector(".pref-shell .pref-menu-wrap") && !!slot.querySelector(".pref-shell .pref-panels"));
     const items = Array.from(slot.querySelectorAll(".pref-menu-item"));
-    ok("the flyout menu lists all fifteen rows in Torn's order and label only",
+    ok("the section list shows all fifteen rows in Torn's order and label only",
       items.length === 15 && items.every((b, i) => b.textContent.trim() === SECTIONS[i][1]) &&
         slot.querySelectorAll(".pref-menu-item img, .pref-menu-item svg").length === 0,
       items.length + " rows");
@@ -655,7 +655,7 @@ const ok = (label, cond, extra) => out.push((cond ? "PASS " : "FAIL ") + label +
     click(items[10]);
     await wait(30);
     ok("picking Change gender writes its hash and closes the menu",
-      w.location.hash === "#sex-change" && slot.querySelector(".pref-menu").hasAttribute("hidden") &&
+      w.location.hash === "#sex-change" && !slot.querySelector(".pref-menu").classList.contains("is-open") &&
         slot.querySelector(".rf-frame-title").textContent.trim() === "Change gender",
       w.location.hash + " / " + (slot.querySelector(".rf-frame-title") || {}).textContent);
     const genderPanel = slot.querySelector('[data-settings-panel="sex-change"]');
@@ -666,14 +666,15 @@ const ok = (label, cond, extra) => out.push((cond ? "PASS " : "FAIL ") + label +
     ok("one panel is open at a time", slot.querySelectorAll(".pref-panel:not([hidden])").length === 1);
     click(trigger());
     await wait(10);
+    ok("the phone trigger opens the section list", slot.querySelector(".pref-menu").classList.contains("is-open"));
     doc.dispatchEvent(new w.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     await wait(20);
-    ok("Escape closes the preferences menu", slot.querySelector(".pref-menu").hasAttribute("hidden"));
+    ok("Escape closes the preferences menu", !slot.querySelector(".pref-menu").classList.contains("is-open"));
     click(trigger());
     await wait(10);
     click(slot.querySelector(".rf-frame-head"));
     await wait(20);
-    ok("a press outside closes the preferences menu", slot.querySelector(".pref-menu").hasAttribute("hidden"));
+    ok("a press outside closes the preferences menu", !slot.querySelector(".pref-menu").classList.contains("is-open"));
 
     const plain = {
       "security-settings": "This section arrives with accounts.",
@@ -707,6 +708,8 @@ const ok = (label, cond, extra) => out.push((cond ? "PASS " : "FAIL ") + label +
     await wait(20);
     const panel = (id) => slot.querySelector('[data-settings-panel="' + id + '"]');
     const optIn = (id, label) => Array.from(panel(id).querySelectorAll(".pref-option")).find((b) => b.textContent.trim() === label);
+    ok("General settings has no save button",
+      panel("settings").querySelectorAll(".pref-btn").length === 0 && panel("settings").textContent.indexOf("UPDATE SETTINGS") < 0);
     click(optIn("settings", "Off"));
     await wait(30);
     ok("Honor Names Off saves in the live state and a reload",
@@ -743,6 +746,8 @@ const ok = (label, cond, extra) => out.push((cond ? "PASS " : "FAIL ") + label +
     const weight = (k) => panel("attack-preferences").querySelector('input[data-k="' + k + '"]');
     ok("Attack settings starts at Off and 100 / 100 / 100 / 0",
       w.RC.settings.get(stt).tempItems === "off" && [weight("primary"), weight("secondary"), weight("melee"), weight("temporary")].map((x) => x.value).join("/") === "100/100/100/0");
+    ok("Attack settings has no save button",
+      panel("attack-preferences").querySelectorAll(".pref-btn").length === 0 && panel("attack-preferences").textContent.indexOf("UPDATE SETTINGS") < 0);
     click(optIn("attack-preferences", "Re-equip after fight"));
     await wait(30);
     ok("Temporary Items Re-equip after fight saves", w.RC.settings.get(stt).tempItems === "re-equip");
@@ -750,7 +755,7 @@ const ok = (label, cond, extra) => out.push((cond ? "PASS " : "FAIL ") + label +
     weight("secondary").value = "0";
     weight("melee").value = "25";
     weight("temporary").value = "75";
-    click(panel("attack-preferences").querySelector(".pref-btn"));
+    weight("temporary").dispatchEvent(new w.Event("change", { bubbles: true }));
     await wait(30);
     const savedW = w.RC.settings.weights(w.RC.save.load());
     ok("the four defending weights save and survive a reload",
