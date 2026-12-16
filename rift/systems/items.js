@@ -224,7 +224,7 @@
   ];
 
   var CITY = {
-    knife: { id: "knife", name: "Switchblade", cat: "weapon", price: 350, damage: 5, desc: "Small, quiet, always in your pocket." },
+    knife: { id: "knife", name: "Switchblade", cat: "weapon", price: 350, damage: 17.85, accuracy: 55.35, desc: "Small, quiet, always in your pocket." },
     bat: { id: "bat", name: "Baseball Bat", cat: "weapon", price: 700, desc: "Aluminium. Dented in the right places." },
     pistol: { id: "pistol", name: "Glock 17", cat: "weapon", price: 4800, desc: "Reliable, unregistered, untraceable." },
     smg: { id: "smg", name: "MP5", cat: "weapon", price: 16000, damage: 29, desc: "Spray and pray, mostly spray." },

@@ -1637,8 +1637,7 @@
     var addForm = '<div class="rf-tadd"' + (targetsShowAdd ? "" : " hidden") + '>' +
       '<span data-form><input class="input" data-k="name" list="rift-target-rivals" placeholder="Name" aria-label="Player name">' +
       '<datalist id="rift-target-rivals">' + rivals + '</datalist>' +
-      '<button type="button" class="btn btn-sm" data-action="targetAdd">Add</button></span>' +
-      '<div class="rf-actions">' + wrap("targets")(s) + '</div></div>';
+      '<button type="button" class="btn btn-sm" data-action="targetAdd">Add</button></span></div>';
     var tutorial = targetsTutorial
       ? '<p class="small muted">A target is a saved name you plan to attack. Put up to ' + num(T.MAX) +
         " names on the list, filter by their state (Okay, Traveling, Jail, Hospital, Federal), and press ATTACK to open the fight page. REMOVE takes a name off the list." +

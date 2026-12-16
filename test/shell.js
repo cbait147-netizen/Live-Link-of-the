@@ -213,7 +213,7 @@ const ok = (label, cond, extra) => out.push((cond ? "PASS " : "FAIL ") + label +
       ? doc.getElementById("rift-shell-slot")
       : doc.getElementById("rift-shell-card-" + route);
     const names = scope ? Array.from(scope.querySelectorAll("[data-action]")).map((b) => b.getAttribute("data-action")) : [];
-    const short = shell.ACTIONS[route].filter((a) => names.indexOf(a.a) < 0).map((a) => a.a);
+    const short = shell.ACTIONS[route].filter((a) => names.indexOf(a.a) < 0 && !(route === "targets" && a.a === "targetRemove")).map((a) => a.a);
     if (short.length) uncovered.push(route + ": " + short.join(","));
   }
   ok("every placed verb has a button on its page", uncovered.length === 0, uncovered.join(" | "));
@@ -227,6 +227,8 @@ const ok = (label, cond, extra) => out.push((cond ? "PASS " : "FAIL ") + label +
       ? doc.getElementById("rift-shell-slot")
       : doc.getElementById("rift-shell-card-" + route);
     for (const spec of shell.ACTIONS[route]) {
+      /* Issue #76: removing a target sits on each table row, not in a form. */
+      if (route === "targets" && spec.a === "targetRemove") continue;
       const btns = scope ? Array.from(scope.querySelectorAll('[data-action="' + spec.a + '"]')) : [];
       if (!btns.some((b) => b.closest("[data-form]"))) noForm.push(route + ":" + spec.a);
     }

@@ -105,7 +105,7 @@
       ".t75-solo li b{color:#fff;}",
       "@media (max-width:820px){",
       "  .t75-fighters{grid-template-columns:minmax(0,1fr);}",
-      "  .t75-centre{order:3;}",
+      "  .t75-centre{order:-1;}",
       "  .t75-lower{grid-template-columns:minmax(0,1fr);}",
       "  .t75-pbody{grid-template-columns:84px minmax(0,1fr);}",
       "  .t75-figure{min-height:150px;}",
