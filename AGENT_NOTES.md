@@ -677,3 +677,22 @@ Not done yet:
 - Issue #77 is left open: the review measures the live page at both widths and closes it.
 What I need from the user:
 - None.
+
+## 2026-12-16 20:00 UTC — issue #78 filter labels
+What I changed:
+- `.award-filter`: removed `overflow-wrap:anywhere`, set `white-space:nowrap`, `letter-spacing:0` and `padding:6px 2px` on desk; on phone (`max-width:760px`) set `letter-spacing:-.05em` and `padding:4px 0`.
+- Kept the 44px cell height, 10/8 desk columns, 4/4 phone columns, all 20 honours cells and all 8 medals cells in the same order; font stays 11px.
+Files touched:
+- assets/theme.css, AGENT_NOTES.md
+Checks:
+- `TZ=UTC npm test`: all 34 files passed (exit 0); `TZ=Africa/Cairo npm test`: all 34 files passed (exit 0). `precinct` 30/30, `shell` 398/398, `theme-guard` 18/18; theme.css 39,394 bytes.
+- Live preview and production at 1280: theme.css?v=3abb2600; honours 20 cells in 10 columns, medals 8 cells in 8 columns; every label is one line, inside its cell, no overflow, cells 44px tall, no horizontal scroll.
+- Live preview and production at 390: honours 20 cells in 5 rows of 4, medals 8 cells in 2 rows of 4; COMPETITIONS and COMMITMENT stay whole and fit; no horizontal scroll.
+Deploy records:
+- Preview deployed and published: https://site-c52bd58f6e1d46699b6d414ad4e7b9b8.freebuff.page (19:58 UTC)
+- Production deployed and published: https://site-88e2d05e62404bdd907886aab62b7422.freebuff.page (20:00 UTC). `theme.css?v=3abb2600`.
+- Commit on main: acf6cff (filter labels). Issue #78 commented and closed.
+Not done yet:
+- None.
+What I need from the user:
+- None.
