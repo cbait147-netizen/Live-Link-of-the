@@ -100,7 +100,9 @@
     { id: "pointsmarket", label: "Points Market", icon: "bank", group: "city" },
     { id: "messages", label: "Messages", icon: "more", group: "city" },
     { id: "forum", label: "Forum", icon: "newspaper", group: "community" },
-    { id: "friends", label: "Friends & Enemies", icon: "coat", group: "community" },
+    { id: "friends", label: "Friends", icon: "coat", group: "lists", count: "friends" },
+    { id: "enemies", label: "Enemies", icon: "coat", group: "lists", count: "enemies" },
+    { id: "targets", label: "Targets", icon: "attack", group: "lists", count: "targets" },
     { id: "invites", label: "Invite Players", icon: "tower", group: "community" },
     { id: "pharmacy", label: "Pharmacy", icon: "hospital", group: "places" },
     { id: "bigal", label: "Big Al's Gun Shop", icon: "armory", group: "places" },
@@ -135,6 +137,7 @@
     { id: "modules", label: "Modules" },
     { id: "city", label: "City" },
     { id: "community", label: "Community" },
+    { id: "lists", label: "Lists" },
     { id: "places", label: "Places" }
   ];
 
@@ -191,7 +194,9 @@
       { label: "Donator House", screen: "donator", icon: "points" }
     ] },
     { id: "lists", label: "Lists", items: [
-      { label: "Friends & Enemies", screen: "friends", icon: "coat" }
+      { label: "Friends", screen: "friends", icon: "coat", count: "friends" },
+      { label: "Enemies", screen: "enemies", icon: "coat", count: "enemies" },
+      { label: "Targets", screen: "targets", icon: "attack", count: "targets" }
     ] },
     { id: "account", label: "Account", items: [
       { label: "Profile", screen: "profile", icon: "coat" },
@@ -538,9 +543,15 @@
     ],
     friends: [
       { a: "friendAdd", label: "Add friend", fields: [{ k: "name", opts: friendCandidates }] },
-      { a: "friendRemove", label: "Remove friend", fields: [{ k: "name", opts: friendNames }] },
+      { a: "friendRemove", label: "Remove friend", fields: [{ k: "name", opts: friendNames }] }
+    ],
+    enemies: [
       { a: "enemyAdd", label: "Add enemy", fields: [{ k: "name", opts: friendCandidates }] },
       { a: "enemyRemove", label: "Remove enemy", fields: [{ k: "name", opts: enemyNames }] }
+    ],
+    targets: [
+      { a: "targetAdd", label: "Add target", fields: [{ k: "name", opts: targetCandidates }] },
+      { a: "targetRemove", label: "Remove target", fields: [{ k: "name", opts: targetNames }] }
     ],
     invites: [
       { a: "inviteClaim", label: "Claim reward", fields: [{ k: "name", opts: inviteClaimable }] }
@@ -700,6 +711,16 @@
   function enemyNames(s) {
     return tryCall(function () {
       return RC.friends.rows(s, "enemies").map(function (r) { return opt(r.name, r.name); });
+    }, []);
+  }
+  function targetCandidates(s) {
+    return tryCall(function () {
+      return RC.targets.candidates(s).map(function (n) { return opt(n, n); });
+    }, []);
+  }
+  function targetNames(s) {
+    return tryCall(function () {
+      return RC.targets.rows(s).map(function (r) { return opt(r.name, r.name); });
     }, []);
   }
   function inviteClaimable(s) {
@@ -1537,23 +1558,108 @@
       '<p class="small muted">The forum is filled from the rivals on this save, because there are no human players yet.</p>');
   }
 
-  function friendsScreen(s) {
+  /* Issue #75 part 2.1: the Lists block carries three pages - Friends,
+     Enemies and Targets - so the old two-list page is split in two. */
+  function friendPage(s, list) {
     var B = RC.friends;
     B.seed(s);
-    var L = B.lists(s);
-    var listTable = function (rows, verb) {
-      return table(["Player", "Level", "State", ""], rows.map(function (r) {
-        return [esc(r.name), r.level == null ? "not published" : num(r.level), esc(r.status),
-          actButton(verb, "Remove", { name: r.name })];
-      }));
-    };
-    var body = '<h3 class="rf-shell-h">Friends · ' + num(L.friends.length) + "</h3>" + listTable(L.friends, "friendRemove") +
-      '<h3 class="rf-shell-h">Enemies · ' + num(L.enemies.length) + "</h3>" + listTable(L.enemies, "enemyRemove") +
-      '<h3 class="rf-shell-h">Add a name</h3><div class="rf-actions">' + wrap("friends")(s) + "</div>" +
+    var rows = B.rows(s, list);
+    var verb = list === "friends" ? "friendRemove" : "enemyRemove";
+    var add = list === "friends" ? "friends" : "enemies";
+    var title = list === "friends" ? "Friends" : "Enemies";
+    var listTable = table(["Player", "Level", "State", ""], rows.map(function (r) {
+      return [esc(r.name), r.level == null ? "not published" : num(r.level), esc(r.status),
+        actButton(verb, "Remove", { name: r.name })];
+    }));
+    var body = '<h3 class="rf-shell-h">' + title + " · " + num(rows.length) + "</h3>" + listTable +
+      '<h3 class="rf-shell-h">Add a name</h3><div class="rf-actions">' + wrap(add)(s) + "</div>" +
       '<p class="small muted">A name sits on one list at a time. The level and the state come from that player\'s own row on this save: Free, Hospital or Jail. The lists are filled from the rivals here, because there are no human players yet.</p>';
-    return frame({ id: "friends", title: "Friends & Enemies", sub: "Two lists, the add and the remove.",
+    return frame({ id: list, title: title, sub: list === "friends" ? "The people on your side." : "The people you keep an eye on.",
       guide: "A friend and an enemy are rows on this save, not people. A name on one list cannot sit on the other, and removing a name leaves the player on the street.",
-      links: [{ route: "profile", label: "Profile" }, { route: "forum", label: "Forum" }] }, body);
+      links: list === "friends"
+        ? [{ route: "enemies", label: "Enemies" }, { route: "targets", label: "Targets" }]
+        : [{ route: "friends", label: "Friends" }, { route: "targets", label: "Targets" }] }, body);
+  }
+  function friendsScreen(s) { return friendPage(s, "friends"); }
+  function enemiesScreen(s) { return friendPage(s, "enemies"); }
+
+  var targetsFilter = "all", targetsQuery = "", targetsShowAdd = false, targetsTutorial = false;
+  var TARGET_COPY = "Here you can add people to your targets list. This list can be used to save suitable targets you wish to attack in the future. They'll also appear on your sidebar (on desktop view) if you keep the list open, this will display when they're online.";
+
+  function targetsCss() {
+    if (!doc || doc.getElementById("rift-target-style")) return;
+    var st = doc.createElement("style");
+    st.id = "rift-target-style";
+    st.textContent = [
+      ".rf-theadlinks{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 10px;}",
+      ".rf-tcopy{margin:0 0 6px;font-size:13px;line-height:1.5;}",
+      ".rf-tcount{margin:0 0 10px;font-size:12.5px;color:var(--muted,#b9b3a8);}",
+      ".rf-tcontrols{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 10px;}",
+      ".rf-tcontrols .rf-tsearch{min-width:180px;flex:1 1 200px;}",
+      ".rf-tfilters{display:flex;gap:8px;flex-wrap:wrap;align-items:center;}",
+      ".rf-tfilter{display:inline-flex;align-items:center;gap:4px;font-size:12px;white-space:nowrap;}",
+      ".rf-tadd{margin:0 0 10px;}",
+      ".rf-tadd input{min-width:180px;}",
+      ".rf-target-name{background:none;border:0;padding:0;color:inherit;text-decoration:underline;cursor:pointer;font:inherit;}",
+      ".rf-target-status{display:inline-block;margin-right:6px;}",
+      ".rf-frame-table td .btn + .btn{margin-left:5px;}",
+      ".rf-tadd[hidden]{display:none;}"
+    ].join("\n");
+    (doc.head || doc.documentElement).appendChild(st);
+  }
+
+  function targetsScreen(s) {
+    var T = RC.targets;
+    targetsCss();
+    var all = T.rows(s);
+    var shown = T.filtered(s, { filter: targetsFilter, q: targetsQuery });
+    var tableRows = shown.map(function (r) {
+      var acts = '<button type="button" class="btn btn-sm" data-target-attack="' + esc(r.name) + '">ATTACK</button> ' +
+        actButton("targetRemove", "REMOVE", { name: r.name });
+      return [
+        '<button type="button" class="rf-target-name" data-profile="' + esc(r.name) + '">' + esc(r.name) + "</button>",
+        r.level == null ? "not published" : num(r.level),
+        esc(r.description),
+        '<span class="rf-target-status">' + esc(r.status) + "</span>" + acts
+      ];
+    });
+    var emptyText = all.length
+      ? "No targets match this filter."
+      : "You have not added anyone to your target list yet.";
+    if (!tableRows.length) tableRows = [['<span class="muted small">' + emptyText + "</span>", "", "", ""]];
+    var radios = T.FILTERS.map(function (f) {
+      return '<label class="rf-tfilter"><input type="radio" name="rift-target-filter" value="' + esc(f.id) + '"' +
+        (targetsFilter === f.id ? " checked" : "") + ' data-target-filter> ' + esc(f.label) + "</label>";
+    }).join("");
+    var rivals = (s.rivals || []).map(function (r) {
+      return r && r.name ? '<option value="' + esc(r.name) + '"></option>' : "";
+    }).join("");
+    var addForm = '<div class="rf-tadd"' + (targetsShowAdd ? "" : " hidden") + '>' +
+      '<span data-form><input class="input" data-k="name" list="rift-target-rivals" placeholder="Name" aria-label="Player name">' +
+      '<datalist id="rift-target-rivals">' + rivals + '</datalist>' +
+      '<button type="button" class="btn btn-sm" data-action="targetAdd">Add</button></span>' +
+      '<div class="rf-actions">' + wrap("targets")(s) + '</div></div>';
+    var tutorial = targetsTutorial
+      ? '<p class="small muted">A target is a saved name you plan to attack. Put up to ' + num(T.MAX) +
+        " names on the list, filter by their state (Okay, Traveling, Jail, Hospital, Federal), and press ATTACK to open the fight page. REMOVE takes a name off the list." +
+        " The list lives on this save, so it is still here after a reload.</p>"
+      : "";
+    var body = '<div class="rf-theadlinks">' +
+        '<button type="button" class="rf-frame-link" data-target-add>Add a target</button>' +
+        '<button type="button" class="rf-frame-link" data-target-tutorial>Tutorial</button></div>' +
+      '<p class="rf-tcopy">' + esc(TARGET_COPY) + "</p>" +
+      '<p class="rf-tcount">You currently have ' + num(all.length) + "/" + num(T.MAX) + " targets on your list. " +
+        num(T.addedMe(s)) + " people have added you to your target list.</p>" +
+      tutorial + addForm +
+      '<div class="rf-tcontrols">' +
+        '<input type="search" class="input rf-tsearch" data-target-q placeholder="Search targets list" aria-label="Search targets list" value="' + esc(targetsQuery) + '">' +
+        '<div class="rf-tfilters" role="radiogroup" aria-label="Target status">' + radios + "</div>" +
+        '<button type="button" class="btn btn-sm" data-target-search>SEARCH</button>' +
+      "</div>" +
+      table(["Name", "Level", "Description", "Status"], tableRows);
+    return frame({ id: "targets", title: "Targets List", sub: "People you plan to attack, and their state.",
+      guide: "A target is a saved name. Status shows the state the street knows: Okay, Traveling, Jail, Hospital or Federal.",
+      links: [{ route: "friends", label: "Friends" }, { route: "enemies", label: "Enemies" }] }, body);
   }
 
   function inviteScreen(s) {
@@ -1755,6 +1861,8 @@
     bank: function () { return '<div id="rift-bank-page"></div>'; },
     forum: forumScreen,
     friends: friendsScreen,
+    enemies: enemiesScreen,
+    targets: targetsScreen,
     invites: inviteScreen,
     newspaper: newspaperScreen,
     bounty: bountyScreen,
@@ -1782,7 +1890,9 @@
 
   var TITLES = {
     forum: ["Forum", "Sections, threads, replies and karma."],
-    friends: ["Friends & Enemies", "Two lists, the add and the remove."],
+    friends: ["Friends", "The people on your side."],
+    enemies: ["Enemies", "The people you keep an eye on."],
+    targets: ["Targets List", "People you plan to attack, and their state."],
     invites: ["Invite Players", "One link, its sign-ups and the reward."],
     newspaper: ["Newspaper", "The lead story, the archive, and the five tabs."],
     bounty: ["Bounty Board", "The open list, the fee, and the claim."],
@@ -2582,7 +2692,8 @@
       if (it.screen) b.setAttribute("data-rift-route", it.screen);
       else b.setAttribute("data-rift-page", it.page);
       b.setAttribute("data-rf-icon", it.icon || "");
-      b.innerHTML = icon(it.icon) + "<span>" + esc(it.label) + "</span>";
+      b.innerHTML = icon(it.icon) + "<span>" + esc(it.label) + "</span>" +
+        (it.count ? '<b class="nav-count" data-rift-count="' + it.count + '">0</b>' : "");
       list.appendChild(b);
     });
     group.appendChild(list);
@@ -2801,6 +2912,7 @@
       { id: "extra-modules", label: "Modules", group: "modules" },
       { id: "extra-city", label: "City Pages", group: "city" },
       { id: "extra-community", label: "Community", group: "community" },
+      { id: "extra-lists", label: "Lists", group: "lists" },
       { id: "extra-areas", label: "Areas", group: "places" }
     ];
     specs.forEach(function (sp) {
@@ -2821,7 +2933,8 @@
         b.setAttribute("data-rift-route", sc.id);
         b.setAttribute("data-rift-extra", "1");
         if (!navAllowed(sc.label, state())) b.setAttribute("hidden", "");
-        b.innerHTML = "<span>" + esc(sc.label) + "</span>";
+        b.innerHTML = "<span>" + esc(sc.label) + "</span>" +
+          (sc.count ? '<b class="nav-count" data-rift-count="' + sc.count + '">0</b>' : "");
         group.appendChild(b);
       });
       nav.appendChild(group);
@@ -2994,6 +3107,21 @@
       }
       if (b2.textContent !== "(" + n + ")") b2.textContent = "(" + n + ")";
     }
+    /* Issue #75: the Lists rows carry the live counts of their pages. */
+    var countOf = function (key) {
+      if (key === "friends" || key === "enemies") {
+        tryCall(function () { RC.friends.seed(s); }, null);
+        return tryCall(function () { return RC.friends.rows(s, key).length; }, 0);
+      }
+      if (key === "targets") return tryCall(function () { return RC.targets.rows(s).length; }, 0);
+      return 0;
+    };
+    var cboxes = doc.querySelectorAll("[data-rift-count]");
+    for (i = 0; i < cboxes.length; i++) {
+      var ckey = cboxes[i].getAttribute("data-rift-count");
+      var cval = String(countOf(ckey));
+      if (cboxes[i].textContent !== cval) cboxes[i].textContent = cval;
+    }
   }
 
   /* --------------------------------------------------------------- the wires */
@@ -3096,6 +3224,15 @@
     }
     if (t.getAttribute("data-city-territories") != null) {
       cityShowTerritories = !!t.checked;
+      paint();
+    }
+    if (t.getAttribute("data-target-filter") != null) {
+      targetsFilter = String(t.value || "all").toLowerCase();
+      paint();
+      return;
+    }
+    if (t.getAttribute("data-target-q") != null) {
+      targetsQuery = String(t.value || "");
       paint();
     }
   }
@@ -3310,6 +3447,40 @@
 
     var pageBtn = t.closest("[data-open-page]");
     if (pageBtn) { e.preventDefault(); openPageLabel(pageBtn.getAttribute("data-open-page")); return; }
+
+    /* Issue #75: the Targets List page's own links, search and ATTACK. */
+    var targetAddLink = t.closest("[data-target-add]");
+    if (targetAddLink) {
+      e.preventDefault();
+      targetsShowAdd = !targetsShowAdd;
+      paint();
+      return;
+    }
+    var targetTut = t.closest("[data-target-tutorial]");
+    if (targetTut) {
+      e.preventDefault();
+      targetsTutorial = !targetsTutorial;
+      paint();
+      return;
+    }
+    var targetSearch = t.closest("[data-target-search]");
+    if (targetSearch) {
+      e.preventDefault();
+      var qInput = doc.querySelector('#rift-shell-slot [data-target-q]');
+      if (qInput) targetsQuery = String(qInput.value || "");
+      paint();
+      return;
+    }
+    var targetAtk = t.closest("[data-target-attack]");
+    if (targetAtk) {
+      e.preventDefault();
+      var tName = targetAtk.getAttribute("data-target-attack"), tsv = state(), rid = null;
+      for (var tri = 0; tri < ((tsv && tsv.rivals) || []).length; tri++) {
+        if (String(tsv.rivals[tri].name).toLowerCase() === String(tName).toLowerCase()) rid = tsv.rivals[tri].id;
+      }
+      if (global.__riftFight75) global.__riftFight75.open(rid);
+      return;
+    }
 
     var shellBtn = t.closest("[data-shell]");
     if (shellBtn) {

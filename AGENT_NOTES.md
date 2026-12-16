@@ -597,3 +597,24 @@ Known bugs or risks:
 - Energy merits and property energy no longer lift the bar past 100, because Torn's cap is 100.
 What I need from the user:
 - Say go for phase 2.
+
+## 2026-12-16 12:00 UTC
+What I changed:
+- Issue #75 Part 1: rebuilt the solo fight page as `rift/ui/fight75.js` (`window.__riftFight75.open`) in Torn's own layout: ATTACK opens the pre-fight page (Attacking heading, Back to profile, our panel left / target right, hits / damage / life "X / Y" with a green / red life bar, four labelled slots Primary, Secondary, Melee, Temporary showing the weapon name or Unknown with Damage and Accuracy, five modifier boxes +0% for STRENGTH, SPEED, DEXTERITY, DEFENSE and DAMAGE per panel, START FIGHT in the centre, "25 energy per attack", an empty Action | Time table and "Solo attack 0").
+- A stale target link shows the red WRONG USER ID box, both panels at 0 hits / 0 damage / "0 / 0" life, every slot Unknown, an empty table and Solo attack 0.
+- The live fight shows round N/25, a running clock and an Escape link top right, one "Attack with <weapon>" control, an Action / Time row per exchange with its seconds, and a Solo attack counter that grows and lists the target's life, hits and damage. The fight lasts at most 25 rounds.
+- The end of a fight: the loser's panel is tinted, a green "WON <score>" banner on a win, and LEAVE / MUG / HOSPITALIZE in the centre. MUG takes the target's cash capped at 15% (FIGHT_MUG_PCT), HOSPITALIZE uses RC.combat.hospitalFor(damage), and LEAVE leaves the target on the street. No XP number or bar is printed; the three choices pay 100% / ~58% / 40% XP behind the scenes.
+- ATTACK_ENERGY is 25, charged once when START FIGHT is pressed. The picker search, level badges, IN JAIL note and log rows are left as they were.
+- Issue #75 Part 2: new `rift/systems/targets.js` (RC.targets, s.targets in the save) and a Targets List page: the copy is verbatim, counters read "You currently have N/10 targets on your list. M people have added you to your target list.", a search box with All / Okay / Traveling / Jail / Hospital / Federal radios and SEARCH, Name | Level | Description | Status columns, the empty-state line, a name that opens the profile, ATTACK (opens the pre-fight page) and REMOVE.
+- Lists block in the sidebar and the phone nav now holds Friends, Enemies and Targets with live counts; Friends and Enemies are separate pages. "Add a target" and a Tutorial link sit above the table. The 11th target is refused with a message in `#rift-shell-result` and the list stays at ten. The list and counts persist in the save.
+Files touched:
+- rift/ui/fight75.js (new), rift/systems/targets.js (new), shim.js, rift/ui/shell.js, rift/core/save.js, index.html, test/fight.js, test/harness.js, test/shell.js, AGENT_NOTES.md
+Checks:
+- node test/shell.js 394/394, node test/fight.js 53/53 (rewritten for the new page), node test/harness.js 59/59, node test/actions.js 209/209, node test/group.js 19/19.
+- Local Chromium 1280 and 390 (with whoami stubbed): pre-fight, live, 25-round win / WON banner / LEAVE / MUG / HOSPITALIZE, WRONG USER ID, targets empty / add / filter / search / ATTACK / reload, 11th refused at 10/10 with the message in #rift-shell-result, phone Lists counts shown, zero console errors, no horizontal overflow at 390, nothing off-screen at 1280.
+Not done yet:
+- No human opponents: the second target counter is always 0 and levels / descriptions read the rival rows.
+Known bugs or risks:
+- None found in the checked flows.
+What I need from the user:
+- Review the preview deploy and say whether to publish it.

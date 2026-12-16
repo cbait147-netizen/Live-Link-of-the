@@ -375,11 +375,14 @@ const ok = (label, cond, extra) => out.push((cond ? "PASS " : "FAIL ") + label +
 
   // 7. the seven city pages: one frame, and every figure read from its module
   const CITY = ["citymap", "profile", "hunting", "bazaar", "museum", "contests", "settings",
-    "newspaper", "bounty", "auction", "pointsmarket", "messages", "forum", "friends", "invites"];
+    "newspaper", "bounty", "auction", "pointsmarket", "messages", "forum", "friends", "enemies", "targets", "invites"];
   ok("the rail carries the city group", doc.querySelectorAll('#rift-shell-nav .nav-group[data-group="city"] .nav-item').length === 12,
     String(doc.querySelectorAll('#rift-shell-nav .nav-group[data-group="city"] .nav-item').length));
-  ok("the rail carries the community group", doc.querySelectorAll('#rift-shell-nav .nav-group[data-group="community"] .nav-item').length === 3,
+  ok("the rail carries the community group", doc.querySelectorAll('#rift-shell-nav .nav-group[data-group="community"] .nav-item').length === 2,
     String(doc.querySelectorAll('#rift-shell-nav .nav-group[data-group="community"] .nav-item').length));
+  ok("the rail carries the Lists group with Friends, Enemies and Targets",
+    doc.querySelectorAll('#rift-shell-nav .nav-group[data-group="lists"] .nav-item').length === 3,
+    String(doc.querySelectorAll('#rift-shell-nav .nav-group[data-group="lists"] .nav-item').length));
   for (const id of CITY) {
     const before = errors.length;
     shell.hide();
@@ -738,13 +741,18 @@ const ok = (label, cond, extra) => out.push((cond ? "PASS " : "FAIL ") + label +
 
   t = await cityText("friends");
   const FL = RC.friends.lists(st5);
-  ok("the friends page prints both lists", FL.friends.length > 0 && FL.enemies.length > 0 &&
-    FL.friends.every((r) => t.indexOf(r.name) > -1) && FL.enemies.every((r) => t.indexOf(r.name) > -1),
+  const tEnemies = await cityText("enemies");
+  t = await cityText("friends");
+  ok("the friends page prints the friends list and the enemies page prints the enemies list",
+    FL.friends.length > 0 && FL.enemies.length > 0 &&
+    FL.friends.every((r) => t.indexOf(r.name) > -1) && FL.enemies.every((r) => tEnemies.indexOf(r.name) > -1) &&
+    FL.friends.every((r) => !FL.enemies.some((e) => e.name === r.name)),
     FL.friends.length + "/" + FL.enemies.length);
   ok("a friend row prints the level and the state", t.indexOf(String(FL.friends[0].level)) > -1 && t.indexOf(FL.friends[0].status) > -1,
     FL.friends[0].status);
+  const bothText = t + " " + tEnemies;
   ok("the states come from the rival rows: free, hospital and jail",
-    ["Free", "Hospital", "Jail"].every((x) => t.indexOf(x) > -1), t.slice(0, 90));
+    ["Free", "Hospital", "Jail"].every((x) => bothText.indexOf(x) > -1), bothText.slice(0, 90));
   const cand = RC.friends.candidates(st5, "friends")[0];
   RC.friends.add(st5, "friends", cand);
   ok("adding a name puts it on the list", RC.friends.rows(st5, "friends").some((r) => r.name === cand), cand);
@@ -778,8 +786,8 @@ const ok = (label, cond, extra) => out.push((cond ? "PASS " : "FAIL ") + label +
     const deskLabels = clientLabels.concat(screenLabels);
     const phoneLabels = shell.PHONE_NAV.reduce((a, g) => a.concat(g.items.map((it) => it.label)), []);
     const count = (labels, st) => labels.filter((l) => shell.navAllowed(l, st)).length;
-    ok("level 1: 57 sidebar items at 1280 and 56 at 390",
-      count(deskLabels, s71) === 57 && count(phoneLabels, s71) === 56,
+    ok("level 1: 59 sidebar items at 1280 and 58 at 390",
+      count(deskLabels, s71) === 59 && count(phoneLabels, s71) === 58,
       count(deskLabels, s71) + " / " + count(phoneLabels, s71));
     const gated = ["Missions", "Racing", "Museum", "Stock Exchange", "Bazaar", "Nikeh Performance", "Auction", "Travel Agency"];
     ok("level 1 hides the eight gated rows", gated.every((l) => !shell.navAllowed(l, s71)),
@@ -788,8 +796,8 @@ const ok = (label, cond, extra) => out.push((cond ? "PASS " : "FAIL ") + label +
     s71.player.courses = ["his3210"];
     s71.player.stockTicker = true;
     s71.player.bazaar = true;
-    ok("level 15 unlocked: 64 sidebar items at 1280 and 63 at 390",
-      count(deskLabels, s71) === 64 && count(phoneLabels, s71) === 63 &&
+    ok("level 15 unlocked: 66 sidebar items at 1280 and 65 at 390",
+      count(deskLabels, s71) === 66 && count(phoneLabels, s71) === 65 &&
         gated.every((l) => l === "Auction" ? !shell.navAllowed(l, s71) : shell.navAllowed(l, s71)),
       count(deskLabels, s71) + " / " + count(phoneLabels, s71) + " auction=" + shell.navAllowed("Auction", s71));
     s71.player.hospitalUntil = Date.now() + 3600000;

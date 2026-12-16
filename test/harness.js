@@ -206,17 +206,18 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   await clickAvailable("Attack");
   await wait(200);
   check("Attack opens the solo attack screen", !!w.document.querySelector(".rf-backdrop"));
-  const soloBtn = w.document.querySelector('.rf-shell [data-rf="fight"]');
-  if (soloBtn) {
-    soloBtn.dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
+  // Issue #75: ATTACK opens the pre-fight page; START FIGHT runs the live fight
+  // one "Attack with <weapon>" press per exchange; a win ends on LEAVE / MUG /
+  // HOSPITALIZE and LEAVE closes the page.
+  const startBtn = w.document.querySelector('[data-t75="start"]');
+  if (startBtn) {
+    startBtn.dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
     await wait(500);
-    // The fight is played a round at a time now: click the lane that can swing
-    // until one of them goes down.
     let turns = 0;
-    while (!w.document.querySelector(".rf-outcome") && turns < 60) {
-      const pick = w.document.querySelector(".rf-side.is-me .rf-gear > .rf-gearbox.is-live");
-      if (!pick) { await wait(120); turns++; continue; }
-      pick.dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
+    while (!w.document.querySelector('[data-t75="banner"]') && turns < 60) {
+      const atk = w.document.querySelector('[data-t75="attack"]');
+      if (!atk || atk.disabled) { await wait(120); turns++; continue; }
+      atk.dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
       turns++;
       await wait(300);
     }
@@ -224,11 +225,12 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const s3 = stateOf();
   check("attack resolves and is recorded", s3 && s3.player.stats.attacks === attackBefore + 1,
     s3 ? "attacks=" + s3.player.stats.attacks + " won=" + s3.player.stats.won + " lost=" + s3.player.stats.lost : "no save");
-  const outcome = w.document.querySelector(".rf-outcome");
+  const outcome = w.document.querySelector('[data-t75="banner"]');
   check("attack produces a result", !!outcome && /WON|LOST|ESCAPED|GOT AWAY/.test(outcome.textContent),
     outcome ? outcome.textContent.slice(0, 90) : "no result");
-  const shut = w.document.querySelector(".rf-shell [data-rf=\"close\"]");
-  if (shut) { shut.dispatchEvent(new w.MouseEvent("click", { bubbles: true })); await wait(150); }
+  const leaveBtn = w.document.querySelector('[data-t75="leave"]');
+  if (leaveBtn) { leaveBtn.dispatchEvent(new w.MouseEvent("click", { bubbles: true })); await wait(300); }
+  else if (w.__riftFight75) { w.__riftFight75.close(); await wait(150); }
 
   await go("Marketplace");
   await clickText("Buy 1");

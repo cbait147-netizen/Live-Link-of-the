@@ -361,7 +361,7 @@
   ];
 
   // M5: systems/gym.js owns the gain formula; the attack cost stays here.
-  var ATTACK_ENERGY = 10;
+  var ATTACK_ENERGY = 25;
   // M3: core/clock.js owns the stack ceiling.
   // How long a smoke grenade covers you. It is fifteen seconds of the fight,
   // not fifteen swings: throw it and the clock is what spends it, whether you
@@ -4546,6 +4546,9 @@
      to save - and it is settled by the same code the instant fight uses. */
 
   var fightLive = null;
+  // Issue #75: a won fight waits for the player's ending - leave, mug or
+  // hospitalize - before the XP share and the target's state are banked.
+  var fightPending = null;
 
   /* M8: systems/combat.js owns the body table and the three rolls a fight
      makes - does it land, where does it land, and how much does it hurt. The
@@ -4615,49 +4618,17 @@
     var win = theirHp <= 0 || (myHp > 0 && myHp / myMaxHp > theirHp / theirMaxHp);
     var lines = [];
     if (win) {
-      var mug = Math.round(rival.cash * rnd(0.1, 0.25));
-      if (mug < 1) mug = 0;
-      rival.cash = Math.max(0, rival.cash - mug);
-      if (rival.holds > 0) rival.holds = Math.max(0, rival.holds - mug);
-      p.cash += mug;
-      var xp = Math.round((30 + rival.level * 8) * (1 + bonus(s, "xp")));
-      p.xp += xp;
-      p.stats.won += 1;
-      p.stats.mugs += 1;
-      // A piece that has been carried through fights is worth more back at
-      // the agency than one that sat in the locker. Use is the only thing
-      // that grows its value, so parking gear earns nothing.
-      gearService(s, 1);
-      missionAdd(s, "won", 1);
-      var respect = 0;
-      if (p.faction) {
-        var now = Date.now();
-        p.chain = p.chainUntil > now ? p.chain + 1 : 1;
-        p.chainUntil = now + 5 * MIN;
-        respect = Math.max(1, Math.round(rival.level / 2 + p.chain));
-        p.respect += respect;
-      }
-      var loot = null;
-      if (Math.random() < 0.14) {
-        loot = rival.weapon && ITEMS[rival.weapon] ? rival.weapon : "knife";
-        giveItem(s, loot, 1);
-      }
-      // The target is off the street until they are patched up, and the bed is
-      // timed off what they actually absorbed rather than a flat few minutes.
-      rival.status = "hospital";
-      rival.until = Date.now() + hospitalMs(Math.max(0, theirMaxHp - Math.max(0, theirHp)));
+      // Issue #75: the ending is the player's choice - LEAVE, MUG or
+      // HOSPITALIZE - and each pays its own share of the fight's XP (100%, 58%
+      // and 40%). Nothing is banked here: fightChoice() settles it when the
+      // screen is answered.
       p.life = Math.max(1, Math.round(myHp));
-      lines.push("You win. " + fmt(mug) + " taken.");
-      logEvent(s, "fight", "You beat " + rival.name + " and mugged " + fmt(mug) + ".");
-      /* M23: a target whose crew is five levels above the player answers a win
-         with a bounty. No board claims it yet. */
-      if (RC.events && rival.level >= (p.level || 1) + 5) {
-        RC.events.postBounty(s, rival.name, Math.max(10000, mug * 3));
-      }
-      checkLevel(s);
-      checkAwards(s);
-      return { win: true, rival: rival.name, cash: mug, xp: xp, respect: respect,
-        hospitalMs: 0, item: loot, lines: lines };
+      var xpBase = Math.round((30 + rival.level * 8) * (1 + bonus(s, "xp")));
+      var dealt = Math.round(Math.max(0, theirMaxHp - Math.max(0, theirHp)));
+      fightPending = { rivalId: rival.id, xp: xpBase, damage: dealt };
+      lines.push("You put " + rival.name + " down.");
+      return { win: true, pending: true, rival: rival.name, cash: 0, xp: 0, respect: 0,
+        hospitalMs: 0, item: null, lines: lines };
     }
 
     // What put you here is the beating you took: every point of the bar you
@@ -4907,6 +4878,77 @@
     var view = fightView(s, outcome);
     fightLive = null;
     return view;
+  }
+
+  /* Issue #75: the three endings of a won fight. LEAVE keeps the full XP and
+     leaves the target on the street; MUG takes the target's cash on hand up to
+     the city's 15% loss cap and pays 58% of the XP; HOSPITALIZE puts them in a
+     bed through RC.combat.hospitalFor(damage) and pays 40% of the XP. */
+  function fightChoice(s, a) {
+    if (!fightPending) fail("There is no fight to settle.");
+    var p = s.player, pending = fightPending, rival = null, i, out = { ok: true, lines: [] };
+    fightPending = null;
+    for (i = 0; i < (s.rivals || []).length; i++) if (s.rivals[i].id === pending.rivalId) rival = s.rivals[i];
+    var choice = a && a.choice === "mug" ? "mug" : a && a.choice === "hospitalize" ? "hospitalize" : "leave";
+    out.choice = choice;
+    var factor = choice === "mug" ? 0.58 : choice === "hospitalize" ? 0.40 : 1;
+    p.xp += Math.round(pending.xp * factor);
+    if (!rival) {
+      out.lines.push("The target is gone.");
+      checkLevel(s);
+      return { ok: true, choice: choice, lines: out.lines };
+    }
+    p.stats.won += 1;
+    if (choice === "mug") p.stats.mugs += 1;
+    // A piece that has been carried through fights is worth more back at the
+    // agency than one that sat in the locker. Use is the only thing that grows
+    // its value, so parking gear earns nothing.
+    gearService(s, 1);
+    missionAdd(s, "won", 1);
+    var now = Date.now(), respect = 0;
+    if (p.faction) {
+      p.chain = p.chainUntil > now ? p.chain + 1 : 1;
+      p.chainUntil = now + 5 * MIN;
+      respect = Math.max(1, Math.round(rival.level / 2 + p.chain));
+      p.respect += respect;
+    }
+    var loot = null;
+    if (Math.random() < 0.14) {
+      loot = rival.weapon && ITEMS[rival.weapon] ? rival.weapon : "knife";
+      giveItem(s, loot, 1);
+    }
+    var take = 0;
+    if (choice === "mug") {
+      take = Math.min(Math.max(0, rival.cash || 0), Math.round((rival.cash || 0) * FIGHT_MUG_PCT));
+      if (take < 1) take = 0;
+      rival.cash = Math.max(0, (rival.cash || 0) - take);
+      if (rival.holds > 0) rival.holds = Math.max(0, rival.holds - take);
+      p.cash += take;
+      out.cash = take;
+      out.lines.push(take > 0 ? "You mug " + fmt(take) + " from " + rival.name + "." : rival.name + " had nothing to take.");
+      logEvent(s, "fight", "You beat " + rival.name + (take > 0 ? " and mugged " + fmt(take) + "." : "."));
+    } else if (choice === "hospitalize") {
+      var stay = RC.combat.hospitalFor(pending.damage);
+      rival.status = "hospital";
+      rival.until = now + stay;
+      out.hospitalMs = stay;
+      out.lines.push(rival.name + " is in hospital for " + hospitalText(stay) + ".");
+      logEvent(s, "fight", "You put " + rival.name + " in hospital for " + hospitalText(stay) + ".");
+    } else {
+      rival.status = "ok";
+      rival.until = 0;
+      out.lines.push("You leave " + rival.name + " on the street.");
+      logEvent(s, "fight", "You beat " + rival.name + " and walked away.");
+    }
+    out.respect = respect;
+    /* M23: a target whose crew is five levels above the player answers a win
+       with a bounty. No board claims it yet. */
+    if (RC.events && rival.level >= (p.level || 1) + 5) {
+      RC.events.postBounty(s, rival.name, Math.max(10000, take * 3));
+    }
+    checkLevel(s);
+    checkAwards(s);
+    return out;
   }
 
   /* Whether they get away is the same roll you take, read from their side of the
@@ -5384,6 +5426,7 @@
     fightStart: function (s, a) { return fightBegin(s, a.targetId); },
     fightTurn: function (s, a) { return fightTakeTurn(s, a.lane); },
     fightFlee: function (s) { return fightFlee(s); },
+    fightChoice: function (s, a) { return fightChoice(s, a); },
 
     /* A group fight is decided on the server, because two people are watching the
        same bars. What comes back is this seat's share of it, and it is applied
@@ -10463,6 +10506,15 @@
     var row = rivalRow(e.target);
     if (!row) return;
     var rival = rivalIn(row);
+    // Issue #75: the Torn fight page owns a solo attack now. A row whose name
+    // no longer matches a rival is a stale target and opens the WRONG USER ID
+    // panel instead of falling through to the app's own instant fight.
+    if (window.__riftFight75) {
+      if (!window.__riftFight75.open(rival ? rival.id : null)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
     if (!rival) return;
     // Only swallow the click once the screen is actually up: if it cannot open,
     // the app's own handler still gets its fight.

@@ -132,6 +132,7 @@
       },
       mission: { idx: 0, progress: 0 },
       rivals: [],
+      targets: [],
       prisoners: [],
       listings: [],
       events: [],
