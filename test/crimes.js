@@ -242,6 +242,34 @@ const post = async (action, extra) => {
     r.status === 200 && p().merits === 2 && p().meritSpent.brawn === 2,
     r.status + " " + (r.body.error || p().merits + " merits left"));
 
+  // Issue #71 part 1: attempt returns the lines it wrote to the event log.
+  {
+    s.player.nerve = 100;
+    const seen = [];
+    const orig = w.RC.events.append;
+    w.RC.events.append = function (st, cat, text, o) { seen.push(text); return orig.apply(this, arguments); };
+    w.Math.random = LCG(18729);
+    let good = null, bad = null, crit = null, mismatch = null;
+    for (let i = 0; i < 60 && !(good && bad && crit); i++) {
+      s.player.nerve = 100;
+      s.player.jailUntil = 0;
+      seen.length = 0;
+      const res = C.attempt(s, "graffiti", 0);
+      if (!res || !Array.isArray(res.lines) || JSON.stringify(res.lines) !== JSON.stringify(seen)) {
+        mismatch = JSON.stringify(res && res.lines) + " vs " + JSON.stringify(seen);
+        break;
+      }
+      if (res.outcome === "success" && res.cs > 0 && res.lines.length === 2) good = res;
+      if (res.outcome === "fail") bad = res;
+      if (res.outcome === "criticalFail") crit = res;
+    }
+    w.RC.events.append = orig;
+    w.Math.random = real;
+    expect("attempt returns a lines array holding exactly what it logged",
+      !mismatch && !!good && !!bad && !!crit,
+      mismatch || [good && good.lines.length, bad && bad.lines[0], crit && crit.lines[0]].join(" | "));
+  }
+
   console.log(out.join("\n"));
   const failed = out.filter((x) => x.startsWith("FAIL")).length;
   console.log("\n" + (out.length - failed) + "/" + out.length + " crime checks passed");

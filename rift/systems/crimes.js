@@ -253,12 +253,13 @@
       /* M42: No More Soap On A Rope halves a crime's sentence. */
       jail = Math.max(1, Math.round(jail * Math.max(0, 1 + util.bonus(s, "jail"))));
       pl.jailUntil = RC.env.now() + jail * util.MIN;
+      var critLine = "You used " + cost + " nerve and critically failed " + attemptPhrase(crime, sub) + ".";
       if (RC.events) {
-        RC.events.append(s, logger(s, crime),
-          "You used " + cost + " nerve and critically failed " + attemptPhrase(crime, sub) + ".",
+        RC.events.append(s, logger(s, crime), critLine,
           { data: { crime: crimeId } });
       }
-      return { ok: true, outcome: "criticalFail", crime: crimeId, jailMinutes: jail, xpLost: lostXp };
+      return { ok: true, outcome: "criticalFail", crime: crimeId, jailMinutes: jail, xpLost: lostXp,
+        lines: [critLine] };
     }
     if (roll < chance) {
       pl.crimeChain = (pl.crimeChain || 0) + 1;
@@ -275,26 +276,28 @@
       pl.crimeSkill = Math.min(100, (pl.crimeSkill || 0) + cs / 10);
       /* M23 and issue #69 part 6: the landed line takes Torn's shape, and a
          skill-up gets its own line. */
+      var okLine = "You used " + cost + " nerve successfully " + attemptPhrase(crime, sub) + " gaining $" + cash;
+      var upLine = cs > 0 ? "Crime skill up: " + crime.name + " +" + (Math.round(cs / 10 * 10) / 10) + "." : null;
+      var okLines = [okLine];
+      if (upLine) okLines.push(upLine);
       if (RC.events) {
-        RC.events.append(s, logger(s, crime),
-          "You used " + cost + " nerve successfully " + attemptPhrase(crime, sub) + " gaining $" + cash,
+        RC.events.append(s, logger(s, crime), okLine,
           { data: { crime: crimeId, cash: cash } });
-        if (cs > 0) {
-          RC.events.append(s, "crime",
-            "Crime skill up: " + crime.name + " +" + (Math.round(cs / 10 * 10) / 10) + ".",
+        if (upLine) {
+          RC.events.append(s, "crime", upLine,
             { data: { crime: crimeId, skill: cs / 10 } });
         }
       }
       return { ok: true, outcome: "success", crime: crimeId, cash: cash, ce: ce, cs: cs,
-        chain: pl.crimeChain, gain: Math.round(gain * 100) / 100 };
+        chain: pl.crimeChain, gain: Math.round(gain * 100) / 100, lines: okLines };
     }
     pl.crimeChain = Math.floor((pl.crimeChain || 0) / 2);
+    var failLine = "You used " + cost + " nerve and failed " + attemptPhrase(crime, sub) + ".";
     if (RC.events) {
-      RC.events.append(s, logger(s, crime),
-        "You used " + cost + " nerve and failed " + attemptPhrase(crime, sub) + ".",
+      RC.events.append(s, logger(s, crime), failLine,
         { data: { crime: crimeId } });
     }
-    return { ok: true, outcome: "fail", crime: crimeId, chain: pl.crimeChain };
+    return { ok: true, outcome: "fail", crime: crimeId, chain: pl.crimeChain, lines: [failLine] };
   }
 
   /* The page sends the crime as id; older pages send one of their own ids, and

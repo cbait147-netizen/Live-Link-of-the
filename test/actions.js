@@ -1104,6 +1104,28 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
     p().hospitalUntil = 0;
   }
 
+  // Issue #71 part 2: the gym refuses with the one hospital area sentence.
+  {
+    const st = w.__rift.state;
+    st.player.hospitalUntil = Date.now() + 3600000;
+    const msg = w.RC.actions.hospitalBlocked(st, "train");
+    expect("the gym refuses with the area sentence in hospital",
+      msg === w.RC.actions.HOSPITAL_MESSAGE && msg === "This area is unavailable while you're in hospital.", msg);
+    st.player.hospitalUntil = 0;
+    expect("the gym gate is open out of hospital", w.RC.actions.hospitalBlocked(st, "train") === null,
+      String(w.RC.actions.hospitalBlocked(st, "train")));
+  }
+
+  // Issue #71: the gym EXP reader answers with a percentage.
+  {
+    const p0 = w.RC.save.newGame();
+    p0.player.gymExp = 50;
+    const g = w.RC.gym.exp(p0);
+    expect("RC.gym.exp returns gymExp, nextGym, expNeeded and pct",
+      typeof g === "object" && g.gymExp === 50 && typeof g.pct === "number" && typeof g.expNeeded === "number" && g.nextGym != null,
+      JSON.stringify(g));
+  }
+
   console.log(results.join("\n"));
   const failed = results.filter((x) => x.startsWith("FAIL"));
   console.log("\n" + (results.length - failed.length) + "/" + results.length + " actions passed");

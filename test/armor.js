@@ -268,6 +268,24 @@ function wear(s, id, roll) {
   ok("a hit taken in armour does not count", worn.count === 250, String(worn.count));
 }
 
+/* Eleven: issue #71, RC.gear.pieceStats reads one piece by its serial. */
+{
+  const s = fresh();
+  const hammer = G.WEAPONS.find((x) => x.name === "Hammer");
+  fixed(2 / 5);
+  const piece = G.equipPiece(s, hammer.slot, hammer);
+  const stats = G.pieceStats(s, piece.serial);
+  ok("pieceStats returns id, serial, damage, accuracy and rating for an equipped Hammer",
+    !!stats && stats.id === "hammer" && stats.serial === piece.serial &&
+      stats.damage === piece.damage && stats.accuracy === piece.accuracy &&
+      typeof stats.damage === "number" && typeof stats.accuracy === "number" && typeof stats.rating === "number",
+    JSON.stringify(stats));
+  const vest = wear(s, "combat_vest", 2.5);
+  const vs = G.pieceStats(s, vest.serial);
+  ok("pieceStats reads an armour rating too",
+    !!vs && vs.id === "combat_vest" && vs.rating === A.rating(vest), JSON.stringify(vs));
+}
+
 console.log(out.join("\n"));
 const failed = out.filter((r) => r.startsWith("FAIL"));
 console.log("\n" + (out.length - failed.length) + "/" + out.length + " armour checks passed");

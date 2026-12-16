@@ -30,6 +30,7 @@
   var HOSPITAL_MESSAGE = "This area is unavailable while you're in hospital.";
   var HOSPITAL_PAGE_MESSAGE = "This page is not available while in hospital.";
   var HOSPITAL_AREAS = {
+    gym: ["train", "trainMax", "buyGym"],
     bank: ["bankDeposit", "bankWithdraw", "bankTransfer", "bankInvest", "bankDivest"],
     pointsMarket: ["pointsPost", "pointsFill", "pointsCancel"],
     properties: ["buyProperty", "sellProperty", "moveIn", "rentOffer", "rentAccept",

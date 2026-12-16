@@ -2426,33 +2426,48 @@
     return parts.join("|");
   }
 
-  /* Issue #69 part 8: while the player is in a bed the sidebar keeps only the
-     twelve in-bed items; the rest come back when the stay ends. */
-  var IN_BED_LABELS = ["Areas", "Items", "Missions", "Newspaper", "Hospital", "Forums",
-    "Hall of Fame", "Faction", "Recruit Citizens", "Calendar", "Rules", "Lists"];
-  function trimHospitalNav(s) {
+  /* Issue #71 part 3: the sidebar gate. One table decides every gated row,
+     using the city's own placeUnlocked table so Quick Links and the sidebar
+     can never disagree, plus the Bazaar purchase. In bed only the in-bed
+     items remain, and Missions still waits for level 2. */
+  var NAV_PLACE = {
+    "Missions": "missions", "Mission": "missions",
+    "Racing": "raceway",
+    "Nikeh Performance": "nikeh",
+    "Travel Agency": "travelagency",
+    "Museum": "museum",
+    "Stock Exchange": "stockmarket",
+    "Auction": "auctionhouse"
+  };
+  var IN_BED_LABELS = ["Areas", "City Map", "City", "Items", "Missions", "Mission",
+    "Newspaper", "Hospital", "Forum", "Forums", "Hall of Fame", "Faction",
+    "My Faction", "Invite Players", "Recruit Citizens", "Calendar", "Rules", "Lists"];
+  function navAllowed(label, s) {
+    var name = String(label == null ? "" : label).trim().replace(/\s*\(\d+\)$/, "");
+    if (!s || !s.player) return true;
+    var inBed = (s.player.hospitalUntil || 0) > now();
+    if (inBed && IN_BED_LABELS.indexOf(name) < 0) return false;
+    if (name === "Bazaar") {
+      return !!(RC.bazaar && typeof RC.bazaar.owned === "function"
+        ? RC.bazaar.owned(s) : (s.player && s.player.bazaar));
+    }
+    var place = NAV_PLACE[name];
+    if (place && RC.city && RC.city.placeUnlocked) {
+      return !!RC.city.placeUnlocked(s, { id: place });
+    }
+    return true;
+  }
+  function applyNavGate(s) {
     if (!doc) return;
-    var inBed = !!(s && s.player && (s.player.hospitalUntil || 0) > RC.env.now());
     var nodes = doc.querySelectorAll(".sb-nav .nav-item, .mobile-nav .mnav-item, #rift-shell-nav .nav-item");
     for (var i = 0; i < nodes.length; i++) {
       var el = nodes[i];
-      if (el.getAttribute("data-rf-hide") === "1") continue;
       var label = String(el.textContent || "").trim().replace(/\s*\(\d+\)$/, "");
-      if (!inBed) { if (el.style.display === "none") el.style.display = ""; continue; }
-      if (IN_BED_LABELS.indexOf(label) < 0) {
-        el.setAttribute("data-rf-hide", "1");
-        el.style.display = "none";
-      }
-    }
-    var hidden = doc.querySelectorAll('[data-rf-hide="1"]');
-    for (var j = 0; j < hidden.length; j++) {
-      var h = hidden[j];
-      if (!inBed || IN_BED_LABELS.indexOf(String(h.textContent || "").trim().replace(/\s*\(\d+\)$/, "")) >= 0) {
-        h.removeAttribute("data-rf-hide");
-        h.style.display = "";
-      }
+      if (navAllowed(label, s)) el.removeAttribute("hidden");
+      else el.setAttribute("hidden", "");
     }
   }
+  function trimHospitalNav(s) { applyNavGate(s); }
 
   function paint() {
     if (!doc) return;
@@ -2798,6 +2813,7 @@
         b.className = "nav-item";
         b.setAttribute("data-rift-route", sc.id);
         b.setAttribute("data-rift-extra", "1");
+        if (!navAllowed(sc.label, state())) b.setAttribute("hidden", "");
         b.innerHTML = "<span>" + esc(sc.label) + "</span>";
         group.appendChild(b);
       });
@@ -2851,6 +2867,7 @@
     ensureIcons();
     var lbl = active ? null : pageLabel();
     injectClientNav();
+    applyNavGate(state());
     var list = doc.querySelectorAll("#rift-shell-nav .nav-item, .sb-nav .nav-item[data-rift-route]");
     for (var i = 0; i < list.length; i++) {
       var route = list[i].getAttribute("data-rift-route");
@@ -3010,6 +3027,7 @@
       el.setAttribute("role", "status");
       el.setAttribute("aria-live", "polite");
       el.setAttribute("hidden", "");
+      el.style.whiteSpace = "pre-line";
       doc.body.appendChild(el);
     }
     return el;
@@ -3039,7 +3057,12 @@
       headers: { "content-type": "application/json" },
       body: JSON.stringify(Object.assign({ action: name }, body || {}))
     }).then(function (r) { return r.json(); }).then(function (res) {
-      lastResult = res && res.error ? { bad: true, text: res.error } : { text: "Done." };
+      var result = res && !res.error ? res.result : null;
+      var lines = result && Array.isArray(result.lines) ? result.lines.filter(function (x) {
+        return String(x == null ? "" : x).trim() !== "";
+      }) : [];
+      lastResult = res && res.error ? { bad: true, text: res.error }
+        : lines.length ? { text: lines.join("\n"), lines: lines } : { text: "Done." };
       paint();
       paintResult();
       return res;
@@ -3710,6 +3733,7 @@
 
   RC.shell = {
     SCREENS: SCREENS,
+    PHONE_NAV: PHONE_NAV,
     ACTIONS: ACTIONS,
     PAGES: PAGES,
     show: show,
@@ -3721,6 +3745,7 @@
     unread: unread,
     perform: perform,
     lastResult: function () { return lastResult; },
+    navAllowed: navAllowed,
     mount: mount
   };
 

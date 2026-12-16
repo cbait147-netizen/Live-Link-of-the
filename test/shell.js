@@ -48,8 +48,9 @@ const ok = (label, cond, extra) => out.push((cond ? "PASS " : "FAIL ") + label +
   const shell = w.RC.shell;
   const st = () => w.__rift.state;
   ok("the shell is loaded and mounted", !!shell && !!doc.getElementById("rift-shell-nav"));
-  ok("the rail carries the module group", doc.querySelectorAll("#rift-shell-nav .nav-item").length === shell.SCREENS.length,
-    doc.querySelectorAll("#rift-shell-nav .nav-item").length + " items");
+  ok("the rail carries the module group",
+    doc.querySelectorAll("#rift-shell-nav .nav-item:not([hidden])").length === shell.SCREENS.filter((sc) => shell.navAllowed(sc.label, st())).length,
+    doc.querySelectorAll("#rift-shell-nav .nav-item:not([hidden])").length + " items");
 
   // 0a. the shell takes its time from RC.env, never from the machine's clock
   const shellSrc = fs.readFileSync(path.join(root, "rift/ui/shell.js"), "utf8");
@@ -767,6 +768,57 @@ const ok = (label, cond, extra) => out.push((cond ? "PASS " : "FAIL ") + label +
   ok("a reward is never paid twice", throws(() => RC.invites.claim(st5, ready[0].name)));
   ok("a player under the reward level pays nothing",
     RC.invites.rows(st5).filter((r) => r.level < RC.invites.LEVEL).every((r) => throws(() => RC.invites.claim(st5, r.name))));
+
+  // Issue #71 part 3: the sidebar gate at both widths.
+  {
+    const s71 = w.RC.save.newGame();
+    const clientLabels = Array.from(doc.querySelectorAll(".sb-nav .nav-item:not([data-rift-route])"))
+      .map((b) => String(b.textContent || "").trim());
+    const screenLabels = shell.SCREENS.map((sc) => sc.label);
+    const deskLabels = clientLabels.concat(screenLabels);
+    const phoneLabels = shell.PHONE_NAV.reduce((a, g) => a.concat(g.items.map((it) => it.label)), []);
+    const count = (labels, st) => labels.filter((l) => shell.navAllowed(l, st)).length;
+    ok("level 1: 57 sidebar items at 1280 and 56 at 390",
+      count(deskLabels, s71) === 57 && count(phoneLabels, s71) === 56,
+      count(deskLabels, s71) + " / " + count(phoneLabels, s71));
+    const gated = ["Missions", "Racing", "Museum", "Stock Exchange", "Bazaar", "Nikeh Performance", "Auction", "Travel Agency"];
+    ok("level 1 hides the eight gated rows", gated.every((l) => !shell.navAllowed(l, s71)),
+      gated.filter((l) => shell.navAllowed(l, s71)).join(", "));
+    s71.player.level = 15;
+    s71.player.courses = ["his3210"];
+    s71.player.stockTicker = true;
+    s71.player.bazaar = true;
+    ok("level 15 unlocked: 64 sidebar items at 1280 and 63 at 390",
+      count(deskLabels, s71) === 64 && count(phoneLabels, s71) === 63 &&
+        gated.every((l) => l === "Auction" ? !shell.navAllowed(l, s71) : shell.navAllowed(l, s71)),
+      count(deskLabels, s71) + " / " + count(phoneLabels, s71) + " auction=" + shell.navAllowed("Auction", s71));
+    s71.player.hospitalUntil = Date.now() + 3600000;
+    ok("in bed at level 15: 9 sidebar items at both widths",
+      count(deskLabels, s71) === 9 && count(phoneLabels, s71) === 9,
+      count(deskLabels, s71) + " / " + count(phoneLabels, s71));
+    s71.player.level = 1;
+    ok("in bed at level 1: 8 sidebar items at both widths",
+      count(deskLabels, s71) === 8 && count(phoneLabels, s71) === 8,
+      count(deskLabels, s71) + " / " + count(phoneLabels, s71));
+  }
+
+  // Issue #71 part 1: the result bar prints returned lines instead of "Done.".
+  {
+    const oldFetch = w.fetch;
+    w.fetch = () => Promise.resolve({ json: () => Promise.resolve({ result: { lines: ["You used 2 nerve successfully searching the subway gaining $29", "Crime skill up: Shoplifting +0.3."] } }) });
+    await shell.perform("crime", { id: "graffiti" });
+    const box = doc.getElementById("rift-shell-result");
+    ok("the result bar prints the crime lines instead of Done.",
+      !!box && !box.hasAttribute("hidden") &&
+        /You used 2 nerve successfully/.test(box.textContent) &&
+        /Crime skill up: Shoplifting \+0\.3\./.test(box.textContent) &&
+        box.textContent.indexOf("\n") > 0 && box.textContent !== "Done.",
+      box && box.textContent);
+    w.fetch = () => Promise.resolve({ json: () => Promise.resolve({ result: { ok: true } }) });
+    await shell.perform("train", { stat: "strength" });
+    ok("a result with no lines still prints Done.", box && box.textContent === "Done.", box && box.textContent);
+    w.fetch = oldFetch;
+  }
 
   shell.hide();
 

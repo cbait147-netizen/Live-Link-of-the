@@ -325,8 +325,23 @@
 
   RC.actions.register("buyGym", function (s, body) { return buy(s, body.gym); });
 
+  /* Issue #71: the gym EXP figures the screen reads, exposed so a caller can
+     read the same percentage before and after a session. */
+  function exp(s) {
+    var cur = Math.floor((s && s.player && s.player.gymExp) || 0);
+    var list = gymList(s);
+    var next = null;
+    for (var i = 0; i < list.length; i++) {
+      if (list[i].expNeeded > cur && (!next || list[i].expNeeded < next.expNeeded)) next = list[i];
+    }
+    var pct = next ? Math.min(100, Math.floor(cur / next.expNeeded * 100)) : 100;
+    return { gymExp: cur, nextGym: next ? next.id : null,
+      expNeeded: next ? next.expNeeded : 0, pct: pct };
+  }
+
   RC.gym = {
     GYMS: GYMS,
+    exp: exp,
     STAT_KEYS: STAT_KEYS,
     GYM_A: GYM_A, GYM_B: GYM_B, GYM_C: GYM_C, GYM_D: GYM_D, GYM_E: GYM_E,
     GYM_HAPPY_MIN: GYM_HAPPY_MIN, GYM_HAPPY_MAX: GYM_HAPPY_MAX,

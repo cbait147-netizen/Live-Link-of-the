@@ -321,6 +321,21 @@
     return Math.round(Math.min(hi, v) * 100) / 100;
   }
 
+  /* Issue #71: the per-instance figures of one piece, read by its serial. */
+  function pieceStats(s, serial) {
+    var piece = pieceOf(s, serial);
+    if (!piece) return null;
+    var item = weaponById(piece.id) || armorById(piece.id);
+    if (!item) return null;
+    return {
+      id: item.id,
+      serial: piece.serial,
+      damage: gearStat(item, "damage", piece),
+      accuracy: gearStat(item, "accuracy", piece),
+      rating: gearStat(item, "rating", piece)
+    };
+  }
+
   RC.gear = {
     WEAPONS: WEAPONS,
     ARMOR: ARMOR,
@@ -332,6 +347,7 @@
     rollPiece: rollPiece,
     pieceOf: pieceOf,
     equipPiece: equipPiece,
-    gearStat: gearStat
+    gearStat: gearStat,
+    pieceStats: pieceStats
   };
 })(typeof window !== "undefined" ? window : globalThis);

@@ -4529,7 +4529,7 @@
      still goes through busy(), which does refuse a jail. */
   function busyGym(s) {
     var now = Date.now(), p = s.player;
-    if (p.hospitalUntil > now) return "You are in hospital.";
+    if (p.hospitalUntil > now) return (RC.actions && RC.actions.HOSPITAL_MESSAGE) || "This area is unavailable while you're in hospital.";
     if (p.travel && p.travel.phase !== "abroad") return "You are in transit.";
     return null;
   }

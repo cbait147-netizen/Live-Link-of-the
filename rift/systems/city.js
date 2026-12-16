@@ -249,6 +249,7 @@
     if (p.id === "travelagency") return level >= 15;
     if (p.id === "museum") return hasHistoryBachelor(s);
     if (p.id === "stockmarket") return hasStockTicker(s);
+    if (p.id === "bazaar") return !!(s && s.player && s.player.bazaar);
     if (p.id === "missions" || p.id === "raceway" || p.id === "nikeh") return level > 1;
     if (p.id === "auctionhouse") return false;
     return true;
