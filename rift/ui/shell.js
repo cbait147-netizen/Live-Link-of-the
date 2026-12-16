@@ -4125,7 +4125,8 @@
       ".rf-cartoon{margin:0;padding:10px;border:1px solid rgba(26,23,20,.2);background:#f4efe2;}",
       ".rf-cartoon svg{display:block;width:100%;max-width:360px;height:auto;margin:0 auto 6px;}",
       ".rf-cartoon figcaption{font-size:12.5px;color:#4b4234;text-align:center;}",
-      "@media(max-width:900px){.rf-frame-head{flex-direction:column;}.rf-frame-links{justify-content:flex-start;}.rf-frame-link{display:inline-flex;align-items:center;min-height:44px;}}",
+      "#rift-shell-card-awards .rf-frame-link{display:inline-flex;align-items:center;min-height:44px;}",
+      "@media(max-width:900px){.rf-frame-head{flex-direction:column;}.rf-frame-links{justify-content:flex-start;}}",
       "#rift-shell-nav .nav-item svg{flex:0 0 auto;}",
       /* The jail's corridor photo stays a backdrop: the inmates' names and the
          action card sit on their own paper, above it and easy to read. */
