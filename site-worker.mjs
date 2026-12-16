@@ -4,11 +4,13 @@
 import {
   createRoom, joinRoom, pick, flee, view, timeout, findSeat
 } from "./room-core.mjs";
+import { createFreebuffAuth, isSameOriginRequest } from "@freebuff/auth";
+import { cleanHandle, publicPlayer } from "./player-core.mjs";
 
 const json = (body, status = 200) =>
   new Response(JSON.stringify(body), {
     status,
-    headers: { "content-type": "application/json", "cache-control": "no-store" }
+    headers: { "content-type": "application/json", "cache-control": "private, no-store" }
   });
 
 const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -30,7 +32,17 @@ function schema(env) {
     ready = env.DB.batch([
       env.DB.prepare(
         "CREATE TABLE IF NOT EXISTS rift_rooms (code TEXT PRIMARY KEY, body TEXT NOT NULL, updated_at INTEGER NOT NULL)"
-      )
+      ),
+      env.DB.prepare(
+        "CREATE TABLE IF NOT EXISTS rift_players (" +
+        "id INTEGER PRIMARY KEY AUTOINCREMENT, " +
+        "sub TEXT NOT NULL UNIQUE, " +
+        "handle TEXT NOT NULL, " +
+        "handle_key TEXT NOT NULL UNIQUE, " +
+        "created_at INTEGER NOT NULL, " +
+        "donator_until INTEGER NOT NULL DEFAULT 0, " +
+        "banned INTEGER NOT NULL DEFAULT 0)"
+      ),
     ]).catch((err) => {
       ready = null;
       throw err;
@@ -151,16 +163,80 @@ async function roomApi(request, env, url) {
   return json({ error: "Unknown room call." }, 404);
 }
 
-export default {
-  async fetch(request, env) {
-    const url = new URL(request.url);
-    if (url.pathname.startsWith("/api/room/")) {
-      try {
-        return await roomApi(request, env, url);
-      } catch (err) {
-        return json({ error: "The street is having trouble. Try again." }, 500);
-      }
-    }
-    return env.ASSETS.fetch(request);
+let auth = null;
+function authOf(env) {
+  if (!auth) {
+    auth = createFreebuffAuth({
+      clientId: env.FREEBUFF_CLIENT_ID,
+      issuer: env.FREEBUFF_ISSUER,
+      baseUrl: env.APP_ORIGIN,
+    });
   }
+  return auth;
+}
+
+async function setHandle(request, env) {
+  if (!isSameOriginRequest(request, env.APP_ORIGIN)) {
+    return json({ error: "Bad origin." }, 403);
+  }
+  const user = await authOf(env).getUser(request);
+  if (!user) return json({ error: "Sign in required" }, 401);
+  const input = await body(request);
+  const clean = cleanHandle(input && input.handle);
+  if (!clean.ok) return json({ error: clean.error }, 400);
+  await schema(env);
+  const mine = await env.DB.prepare("SELECT id FROM rift_players WHERE sub = ?1").bind(user.sub).first();
+  if (mine) return json({ error: "You already have a name in this city." }, 409);
+  try {
+    await env.DB.prepare(
+      "INSERT INTO rift_players (sub, handle, handle_key, created_at, donator_until, banned) " +
+      "VALUES (?1, ?2, ?3, ?4, 0, 0)"
+    ).bind(user.sub, clean.handle, clean.handle.toLowerCase(), Date.now()).run();
+  } catch (err) {
+    const said = String((err && err.message) || "");
+    if (/UNIQUE/i.test(said)) return json({ error: "That name is taken. Pick another." }, 409);
+    return json({ error: "The city could not file that name. Try again." }, 500);
+  }
+  const row = await env.DB.prepare(
+    "SELECT id, handle, created_at, donator_until, banned FROM rift_players WHERE sub = ?1"
+  ).bind(user.sub).first();
+  return json({ player: publicPlayer(row), needs_handle: false });
+}
+
+async function whoami(request, env) {
+  const user = await authOf(env).getUser(request);
+  if (!user) return json({ error: "Sign in required" }, 401);
+  await schema(env);
+  const row = await env.DB.prepare(
+    "SELECT id, handle, created_at, donator_until, banned FROM rift_players WHERE sub = ?1"
+  ).bind(user.sub).first();
+  if (!row) {
+    const suggested = cleanHandle(user.name || "");
+    return json({ player: null, needs_handle: true, suggested: suggested.ok ? suggested.handle : "" });
+  }
+  return json({ player: publicPlayer(row), needs_handle: false });
+}
+
+async function app(request, env) {
+  const url = new URL(request.url);
+  if (url.pathname.startsWith("/api/room/")) {
+    try {
+      return await roomApi(request, env, url);
+    } catch (err) {
+      return json({ error: "The street is having trouble. Try again." }, 500);
+    }
+  }
+  if (url.pathname === "/api/whoami" && request.method === "GET") {
+    return whoami(request, env);
+  }
+  if (url.pathname === "/api/player/handle" && request.method === "POST") {
+    return setHandle(request, env);
+  }
+  return env.ASSETS.fetch(request);
+}
+
+export default {
+  fetch(request, env) {
+    return authOf(env).wrap(app)(request, env);
+  },
 };

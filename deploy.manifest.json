@@ -1,16 +1,11 @@
 {
-  "entrypoint": "site-worker.mjs",
+  "entrypoint": "worker.mjs",
   "compatibilityDate": "2026-10-31",
   "modules": [
     {
-      "name": "site-worker.mjs",
+      "name": "worker.mjs",
       "type": "esm",
-      "path": "./site-worker.mjs"
-    },
-    {
-      "name": "room-core.mjs",
-      "type": "esm",
-      "path": "./room-core.mjs"
+      "path": "./worker.mjs"
     }
   ],
   "assetsDirectory": "./dist",

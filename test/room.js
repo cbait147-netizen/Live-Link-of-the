@@ -254,7 +254,10 @@ const steady = () => 0.5;      // hits, never crits, average variance
 
   /* ------------------------------------------------------------- over HTTP */
   const worker = (await import(path.join(__dirname, "..", "site-worker.mjs"))).default;
-  const env = { DB: fakeDB(), ASSETS: { fetch: async () => new Response("asset") } };
+  const env = {
+    DB: fakeDB(), ASSETS: { fetch: async () => new Response("asset") },
+    FREEBUFF_CLIENT_ID: "test-client", FREEBUFF_ISSUER: "https://freebuff.com/oidc", APP_ORIGIN: "https://rift.test"
+  };
   const call = (pathname, opts) => worker.fetch(new Request("https://rift.test" + pathname, opts), env);
   const post = (pathname, body) => call(pathname, {
     method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body)
