@@ -618,3 +618,10 @@ Known bugs or risks:
 - None found in the checked flows.
 What I need from the user:
 - Review the preview deploy and say whether to publish it.
+
+## 2026-12-16 12:00 UTC — issue #75 deploy
+- Fix pass after the first notes entry: Targets add panel is rendered once with `hidden` so the standard add/remove form is always on the page, Friends/Enemies keep their remove verbs registered, the stale-target page always prints "Solo attack 0", and the checks were re-run green (shell 394/394, fight 53/53, harness 59/59, actions 209/209, group 19/19).
+- Preview deployed and published: https://site-c52bd58f6e1d46699b6d414ad4e7b9b8.freebuff.page
+- Production deployed and published: https://site-88e2d05e62404bdd907886aab62b7422.freebuff.page
+- Live check on production (1280): Targets page opens with the copy, 6 filter radios and the four columns; the pre-fight page opens with START FIGHT, 25 energy per attack, 4 slots, 5 modifiers, an empty table, Solo attack 0 and no XP text; zero console errors. `fight75.js` on preview and production matches the local build (sha prefix 0af1eeaaa807de0b).
+- Issue #75 got its comment and was closed as completed.
