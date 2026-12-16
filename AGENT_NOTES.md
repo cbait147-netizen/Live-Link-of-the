@@ -634,3 +634,26 @@ What I need from the user:
 - Production deployed and published: https://site-88e2d05e62404bdd907886aab62b7422.freebuff.page
 - Live check on production (1280): Targets page opens with the copy, 6 filter radios and the four columns; the pre-fight page opens with START FIGHT, 25 energy per attack, 4 slots, 5 modifiers, an empty table, Solo attack 0 and no XP text; zero console errors. `fight75.js` on preview and production matches the local build (sha prefix 0af1eeaaa807de0b).
 - Issue #75 got its comment and was closed as completed.
+
+## 2026-12-16 18:38 UTC — issue #77
+What I changed:
+- Issue #77: built the Awards page (`HONORS | MEDALS | MERITS`) in `rift/ui/shell.js`. It opens on HONORS; the active tab is dark with a glyph; honours has 20 filters in two rows of 10, a sentence and 12 cells; medals has 8 filters, a sentence and 12 cells with ring, mark, name and requirement; merits has a brief with live merit/medal/honor figures, Available Merits / Merits Used, and all 27 merit cards in order with counter and effect.
+- Spending an enabled merit updates the level, available, used and the save's `meritSpent`; disabled and maxed cards do nothing. `#medals` and `#merits` open the matching tab. Awards sits in the desk City Pages rail and the phone Account group.
+- `assets/theme.css`: new `.award-` section using tokens only, no images, 11px minimum labels, 44px tap targets, one 760px breakpoint and reduced-motion handling. `theme.css` was compacted to stay under the `precinct` weight budget.
+- Test stabilisation for the full suite: wait for `#street-name` in the slow jsdom tests and `harness`/`bank`, knife damage 17.85 in `test/market.js`, and `nowMs()` in `fight75.js` so `online.js` sees no `Date.now()`; `test/shell.js` nav counts updated (13 city entries, 60/58 and 67/65 sidebar items).
+- Awards frame link is 44px tall at desk width too.
+Files touched:
+- rift/ui/shell.js, assets/theme.css, rift/ui/fight75.js, test/shell.js, test/market.js, test/harness.js, test/bank.js, test/theme.js, test/page.js, test/education.js, test/precinct.js, test/economy.js, test/property.js, test/desk-repro.js, test/mercenary.js, test/fight.js, test/exchange.js, test/exchange-bot.js, AGENT_NOTES.md
+Checks:
+- `TZ=UTC npm test`: all 34 files passed (exit 0); `TZ=Africa/Cairo npm test`: all 34 files passed (exit 0). Includes `shell` 398/398, `precinct` 30/30 and `theme-guard` 18/18.
+- Live preview and production at 1280: Awards opens from the desk sidebar City Pages rail; top bar says Awards; honours 12 cells in 3 columns and 20 filters in 2 rows of 10; medals 12 cells in 3 columns with 8 filters in 1 row; merits 27 cards in 3 columns with live brief figures and stats; active tab is dark with a visible glyph and 44px tall; no text under 11px, no tap target under 44px and no sideways scroll.
+- Live preview and production at 390: Awards opens from the phone hamburger sidebar Account group; honours/medals/merits stack one across; filters wrap 4 per row; tabs are 44px; no text under 11px, no tap target under 44px and no sideways scroll.
+- Live preview merit spend: Nerve Bar went 0/10 to 1/10, Available Merits 1 to 0, Merits Used 0 to 1 and save `meritSpent.nerveBar` became 1; a disabled card and a maxed 10/10 card left the save unchanged. Zero console errors on production.
+Deploy records:
+- Preview deployed and published: https://site-c52bd58f6e1d46699b6d414ad4e7b9b8.freebuff.page (18:03 and 18:18 UTC)
+- Production deployed and published: https://site-88e2d05e62404bdd907886aab62b7422.freebuff.page (18:36:52 UTC). Production assets match `dist` (`shell.js?v=6eff0e22`, `fight75.js?v=714d5eb5`, `theme.css` sha prefix c54f986d6ef26aa5).
+- Commits on main: 3b9c891 (feature) and d983e53 (44px frame link).
+Not done yet:
+- Issue #77 is left open: the review measures the live page at both widths and closes it.
+What I need from the user:
+- None.
