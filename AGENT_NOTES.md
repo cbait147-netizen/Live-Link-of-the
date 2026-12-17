@@ -756,3 +756,13 @@ What I changed:
 - `test/shell.js`: new Community block covering tabs, anchors, hash, panels, lists, empty rows, competitions, glyphs, links and banner.
 Checks:
 - `node test/shell.js` 519/519, `node test/city.js` 198/198, `node test/precinct.js` 30/30, `node test/theme-guard.js` 18/18; `node scripts/build.mjs` clean.
+
+## 2026-12-17 — issue #122 Chronicle Archives
+What I changed:
+- New `rift/systems/chronicle.js` (M47): `ARTICLES` with the five articles verbatim from issue #122 section 4 (57/28/29/23/20 paragraphs, subheadings 6/2/2/2/1, 11 plate blocks at the named paragraphs), `PLATES` captions, `DRAWERS`, `article`, `readAt`, `isRead`, `read`, `readCount`, `guard`. `s.chronicleReadAt` is stamped first-write only with `RC.env.now()`; the first opening grants `historian` once. `chronicleRead` is registered with `RC.actions`; an `onInit` guard adds `s.chronicleReadAt = {}` to fresh and old saves.
+- `rift/ui/shell.js`: `chronicleWall` carcass, `chroniclePlate` for the eleven inline 300x200 drawings, and `chronicleScreen` with the drawer wall (5 working drawers + 5 aria-hidden blank fronts) or an article page (back link, title, prose, subheadings, figures). `chronicleOpen` state, `[data-chronicle-open]` stamps, saves then paints, `[data-chronicle-back]` returns to the wall. `RENDER.chronicle`, `TITLES.chronicle`, and `chronicle` removed from `PLACE_IDS`; dead `ACTIONS.chronicle` and the `kind === "chronicle"` place branch removed.
+- `rift/systems/places.js`: removed the old chronicle `placeNote` historian grant; the Chronicle Archives route now renders its own screen.
+- `assets/theme.css`: Chronicle block scoped to `#rift-shell-card-chronicle`, including the 560px block (64px drawers, 48px blank fronts, 17px article title, 13.5px prose).
+- `test/shell.js`: new Chronicle block covering the card, header links, drawers, blank fronts, article titles/counts/subheadings/plate positions/captions, eleven unique drawings, read/unread states, saved read map, stamp idempotence, historian once, repaint from a fresh save, zero tables and no `Torn`; `chronicleRead` exempted from the standing action bar check like `staffReview`.
+Checks:
+- `node test/shell.js` 549/549, `node test/city.js` 198/198, `node test/precinct.js` 30/30, `node test/theme-guard.js` 18/18; `node scripts/build.mjs` clean.

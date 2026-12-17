@@ -477,7 +477,6 @@
     postoffice: [{ a: "placeBuy", label: "Buy" }],
     rules: [{ a: "rulesAccept", label: "CONTINUE" }],
     committee: [{ a: "placeNote", label: "Apply to the committee" }],
-    chronicle: [{ a: "placeNote", label: "Read a chronicle" }],
     visitor: [{ a: "placeNote", label: "Read the visitor guide" }],
     donator: [{ a: "placeNote", label: "Read the Donator benefits" }],
     profile: [
@@ -2198,6 +2197,7 @@
   var cityHallChartType = "all";
   var cityHallPeriod = "12";
   var communityTab = "competitions";
+  var chronicleOpen = null;
 
   function communityTabFromHash() {
     var h = String((global.location && global.location.hash) || "").replace(/^#/, "").toLowerCase();
@@ -2468,7 +2468,7 @@
   var PLACE_IDS = ["pharmacy", "bigal", "dump", "recycling", "pawnshop", "loanshark", "docks",
     "bitsnbobs", "superstore", "printstore", "cyberforce", "jewelry", "nikeh", "sweetshop",
     "tcclothing", "postoffice", "estateagents", "cityhall", "committee",
-    "chronicle", "visitor", "donator"];
+    "visitor", "donator"];
 
   function pFormBtn(verb, label, args, fields) {
     return '<span data-form>' + (fields || "") +
@@ -2589,15 +2589,6 @@
         })) +
         '<h3 class="rf-shell-h">Estate actions</h3><div class="rf-actions">' + wrap("property")(s) + "</div>";
       links.push({ route: "properties", label: "Open Properties" });
-    } else if (p.kind === "chronicle") {
-      var news = (s.news || []).slice(-10).reverse();
-      body += '<h3 class="rf-shell-h">Chronicles</h3>' +
-        (news.length ? rowsOf(news.map(function (n) {
-          return row("<div class='row-title'>" + esc(n.title || n.headline || "Chronicle") + "</div>" +
-            (n.text || n.body ? "<div class='row-meta'>" + esc(n.text || n.body) + "</div>" : ""));
-        })) : '<p class="small muted">No chronicles are written yet.</p>') +
-        '<p class="small muted">Reading a chronicle earns the Historian award.</p>' +
-        '<div class="rf-actions">' + pFormBtn("placeNote", "Read a chronicle", { place: "chronicle" }) + "</div>";
     } else {
       if (p.groups && p.groups.length) {
         body += '<h3 class="rf-shell-h">Sections</h3>' + table(["Section", "Members"], p.groups.map(function (g) {
@@ -2723,6 +2714,151 @@
     return frame({ id: "community", title: "Rift City Community",
       guide: "Six lists about this city and its players, each on its own tab, and the tab's anchor in the address bar.",
       links: [{ route: "awards", label: "Awards", glyph: "medal", count: awardsCount }, { route: "citymap", label: "City", glyph: "pin" }] }, body);
+  }
+
+  /* Issue #122: the Chronicle Archives. The wall is a cabinet of five working
+     drawers and five blank fronts; each drawer opens its article in place and
+     its first opening stamps s.chronicleReadAt and grants historian. */
+  function chronicleWall() {
+    return '<svg class="rf-cr-carcass" viewBox="0 0 320 96" preserveAspectRatio="none" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">' +
+      '<path d="M2 4H318M2 8H318M2 16H318M4 16V94M316 16V94"/>' +
+      '<path d="M4 44H316M4 58H316M4 72H316M2 82H318V94H2Z"/>' +
+      '</svg>';
+  }
+  function crPlateSvg(body) {
+    return '<svg class="rf-cr-plate" viewBox="0 0 300 200" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">' + body + '</svg>';
+  }
+  function chroniclePlate(key) {
+    var b = "";
+    if (key === "seam") {
+      b = '<path d="M6 6H118L142 170H6Z"/><path d="M294 6H182L158 170H294Z"/>' +
+        '<path d="M142 170H158"/><path d="M132 178Q142 172 152 178T172 178"/>' +
+        '<path d="M184 6L160 34V84"/><path d="M134 86H162"/><path d="M136 86L140 116H158L162 86"/><path d="M136 86Q148 74 160 86"/>' +
+        '<path d="M20 46L62 56M20 86L72 98M20 126L78 136"/><path d="M280 46L238 56M280 86L228 98M280 126L222 136"/>';
+    } else if (key === "tin") {
+      b = '<path d="M6 188H294"/><path d="M72 110H168L160 176H80Z"/><path d="M72 110L86 78H174L168 110"/>' +
+        '<path d="M96 110V48H128L142 62V110"/><path d="M128 48V62H142"/><path d="M104 74H118M104 86H120M104 98H116"/>' +
+        '<rect x="115" y="130" width="10" height="12" rx="1" fill="currentColor" stroke="none"/>' +
+        '<path d="M192 136L260 128L268 160L200 168Z"/><path d="M216 133L222 166"/>' +
+        '<path d="M40 180L78 168L98 182L60 190Z"/>';
+    } else if (key === "wards") {
+      b = '<path d="M150 82L142 98L158 112L148 128"/>' +
+        '<rect x="143" y="27" width="14" height="14"/>' +
+        '<path d="M196 42L206 60L186 60Z"/>' +
+        '<circle cx="218" cy="100" r="7"/>' +
+        '<path d="M188 140L206 154"/>' +
+        '<path d="M142 158L158 174M158 158L142 174"/>' +
+        '<path d="M104 142L94 150L104 158"/>' +
+        '<circle cx="76" cy="100" r="3" fill="currentColor" stroke="none"/><circle cx="92" cy="100" r="3" fill="currentColor" stroke="none"/>' +
+        '<path d="M94 48L112 48L104 62Z"/>';
+    } else if (key === "corner") {
+      b = '<path d="M36 20H264M36 180H264M28 28V172M272 28V172"/>' +
+        '<rect x="58" y="36" width="180" height="132"/>' +
+        '<path d="M74 90L90 66L106 90V114H74Z"/><path d="M120 82L136 58L152 82V106H120Z"/><path d="M164 96L178 78L192 96V120H164Z"/>' +
+        '<path d="M210 126V38"/><rect x="210" y="42" width="24" height="14" fill="currentColor" stroke="none"/>';
+    } else if (key === "wall") {
+      b = '<rect x="44" y="18" width="212" height="164" rx="2"/>' +
+        '<path d="M62 28Q56 62 64 98T60 172"/>' +
+        '<rect x="78" y="40" width="128" height="26" fill="currentColor" stroke="none"/>' +
+        '<path d="M78 76H240"/>' +
+        '<rect x="78" y="90" width="104" height="15"/><rect x="78" y="114" width="94" height="15"/>' +
+        '<rect x="78" y="138" width="84" height="15"/><rect x="78" y="160" width="74" height="15"/>';
+    } else if (key === "ladders") {
+      var heights = [100, 84, 108, 62, 92, 72], xs = [36, 70, 104, 138, 182, 216], i, j;
+      b = '<rect x="24" y="18" width="252" height="164"/>';
+      for (i = 0; i < xs.length; i++) {
+        var x = xs[i], top = 174 - heights[i];
+        b += '<path d="M' + x + " " + top + "V174M" + (x + 18) + " " + top + 'V174"/>';
+        for (j = top + 10; j < 172; j += 13) b += '<path d="M' + x + " " + j + "H" + (x + 18) + '"/>';
+      }
+      b += '<rect x="126" y="24" width="48" height="32"/><circle cx="150" cy="31" r="2.2" fill="currentColor" stroke="none"/>' +
+        '<path d="M134 41H166M134 48H158"/>' +
+        '<path d="M160 158H178M162 158V174M176 158V174M165 166H175"/>';
+    } else if (key === "clock") {
+      b = '<circle cx="132" cy="100" r="78"/><circle cx="132" cy="100" r="64"/>';
+      for (var t = 0; t < 12; t++) {
+        var ang = Math.PI * 2 * t / 12, sx = Math.sin(ang), cz = Math.cos(ang);
+        b += '<path d="M' + (132 + sx * 52).toFixed(1) + " " + (100 - cz * 52).toFixed(1) + "L" +
+          (132 + sx * 60).toFixed(1) + " " + (100 - cz * 60).toFixed(1) + '"/>';
+      }
+      b += '<path d="M132 100V46"/><circle cx="132" cy="100" r="3.5" fill="currentColor" stroke="none"/>' +
+        '<circle cx="234" cy="62" r="21"/><path d="M234 62V48"/><circle cx="234" cy="62" r="2" fill="currentColor" stroke="none"/>' +
+        '<circle cx="132" cy="165" r="3.5" fill="currentColor" stroke="none"/><path d="M130 168L127 176H137L134 168"/>';
+    } else if (key === "stall") {
+      b = '<path d="M40 44H260L250 72H50Z"/>' +
+        '<path d="M75 44V72M100 44V72M125 44V72M150 44V72M175 44V72M200 44V72M225 44V72"/>' +
+        '<path d="M50 72Q62.5 84 75 72Q87.5 84 100 72Q112.5 84 125 72Q137.5 84 150 72Q162.5 84 175 72Q187.5 84 200 72Q212.5 84 225 72Q237.5 84 250 72"/>' +
+        '<path d="M232 72V84"/><rect x="204" y="84" width="54" height="34"/><path d="M212 94H250M212 103H242"/>' +
+        '<path d="M24 6V28"/><path d="M16 42L20 28H28L32 42Z"/><circle cx="24" cy="47" r="4" fill="currentColor" stroke="none"/>' +
+        '<path d="M36 122H264V132H36Z"/><path d="M48 132V178M252 132V178"/>' +
+        '<rect x="72" y="146" width="44" height="30"/><path d="M72 146L116 176M116 146L72 176"/>' +
+        '<rect x="130" y="146" width="44" height="30"/><path d="M130 146L174 176M174 146L130 176"/>';
+    } else if (key === "ticker") {
+      b = '<rect x="28" y="28" width="244" height="144"/><path d="M44 48H256"/>' +
+        '<path d="M44 156H76V138H112V120H148V102H184V82H216V66H244L262 164"/>' +
+        '<circle cx="262" cy="164" r="4.5" fill="currentColor" stroke="none"/>';
+    } else if (key === "ladder") {
+      b = '<path d="M84 28V182M216 28V182"/>';
+      for (var r = 0; r < 14; r++) b += '<path d="M84 ' + (44 + r * 9.5) + 'H216"/>';
+      b += '<ellipse cx="150" cy="38" rx="36" ry="6" fill="currentColor" stroke="none"/>' +
+        '<path d="M150 34V14M150 14L141 9M150 14L159 9M132 34V18M132 18L125 14M132 18L139 14M168 34V18M168 18L161 14M168 18L175 14"/>' +
+        '<path d="M34 154H72V180H34Z"/><path d="M28 154L53 134L78 154"/><path d="M48 180V164H60V180"/>';
+    } else if (key === "bill") {
+      b = '<rect x="92" y="16" width="116" height="160"/><rect x="102" y="26" width="96" height="150"/>' +
+        '<path d="M84 178H216V188H84Z"/>' +
+        '<rect x="118" y="42" width="64" height="62"/><circle cx="150" cy="49" r="2.5" fill="currentColor" stroke="none"/>' +
+        '<path d="M128 62H172M128 74H172M128 86H160"/>' +
+        '<circle cx="176" cy="134" r="11"/>' +
+        '<circle cx="173" cy="132" r="4.5" fill="currentColor" stroke="none"/><rect x="176" y="130" width="20" height="4" fill="currentColor" stroke="none"/><rect x="190" y="134" width="4" height="6" fill="currentColor" stroke="none"/>';
+    } else {
+      return "";
+    }
+    return crPlateSvg(b);
+  }
+  function chronicleScreen(s) {
+    var C = tryCall(function () { return RC.chronicle; }, null);
+    if (!C) return card("chronicle", "The chronicle module is not loaded.", "", "rift-shell-card-chronicle");
+    C.guard(s);
+    var links = [{ route: "newspaper", label: "Newspaper" }, { route: "citymap", label: "City" }];
+    var art = chronicleOpen ? C.article(chronicleOpen) : null;
+    if (art) {
+      var blocks = art.blocks.map(function (blk) {
+        if (blk.t === "h") return '<h3 class="rf-cr-h">' + esc(blk.text) + "</h3>";
+        if (blk.t === "plate") {
+          var svg = chroniclePlate(blk.key);
+          if (!svg) return "";
+          return '<figure class="rf-cr-platefig" data-plate="' + esc(blk.key) + '">' + svg +
+            '<figcaption class="rf-cr-cap">' + esc(C.PLATES[blk.key] || "") + "</figcaption></figure>";
+        }
+        return '<p class="rf-cr-p">' + esc(blk.text) + "</p>";
+      }).join("");
+      var body = '<button type="button" class="rf-cr-back" data-chronicle-back="1">Back to Chronicle Archives</button>' +
+        '<article class="rf-cr-article"><h2 class="rf-cr-articletitle">' + esc(art.title) + "</h2>" + blocks + "</article>";
+      return frame({ id: "chronicle", title: "Chronicle Archives",
+        guide: "Five chronicles on the wall, and the drawers you have already opened.",
+        links: links }, body);
+    }
+    var drawers = C.DRAWERS.map(function (d) {
+      var read = C.isRead(s, d.id);
+      var word = read ? "read" : "unread";
+      return '<li><button type="button" class="rf-cr-drawer' + (read ? " is-read" : "") +
+        '" data-chronicle-open="' + esc(d.id) + '" aria-label="' + esc(d.label + " chronicle, " + word) + '">' +
+        '<span class="rf-cr-slip' + (d.star ? " is-star" : "") + '" aria-hidden="true">' +
+        (read ? "" : '<span class="rf-cr-dot"></span>') + (d.star ? '<span class="rf-cr-star"></span>' : "") + "</span>" +
+        '<span class="rf-cr-plate"><span class="rf-cr-label">' + esc(d.label) + "</span></span>" +
+        '<span class="rf-cr-state">' + (read ? "Read" : "Unread") + "</span>" +
+        '<span class="rf-cr-pull" aria-hidden="true"></span></button></li>';
+    }).join("");
+    var blanks = "";
+    for (var i = 0; i < 5; i++) {
+      blanks += '<span class="rf-cr-blank"><span class="rf-cr-slip"></span><span class="rf-cr-plate"></span><span class="rf-cr-pull"></span></span>';
+    }
+    var wall = '<div class="rf-cr-wall">' + chronicleWall() +
+      '<ul class="rf-cr-drawers">' + drawers + "</ul>" +
+      '<div class="rf-cr-blanks" aria-hidden="true">' + blanks + "</div></div>";
+    return frame({ id: "chronicle", title: "Chronicle Archives",
+      guide: "Five chronicles on the wall, and the drawers you have already opened.",
+      links: links }, wall);
   }
 
   /* Issue #118: the City Hall page. Fourteen panels read the day's snapshot
@@ -2877,6 +3013,7 @@
     rules: rulesScreen,
     staff: staffScreen,
     community: communityScreen,
+    chronicle: chronicleScreen,
     friends: friendsScreen,
     enemies: enemiesScreen,
     targets: targetsScreen,
@@ -2911,6 +3048,7 @@
   var TITLES = {
     forum: ["Forum", "Sections, threads, replies and karma."],
     rules: ["Rift City Rules", ""],
+    chronicle: ["Chronicle Archives", ""],
     friends: ["Friends", "The people on your side."],
     enemies: ["Enemies", "The people you keep an eye on."],
     targets: ["Targets List", "People you plan to attack, and their state."],
@@ -3064,6 +3202,7 @@
     if (id === "profile" && active !== "profile") profileWho = null;
     if (id === "settings") settingsSection = settingsSectionFromHash() || "settings";
     if (id === "community") communityTab = communityTabFromHash() || "competitions";
+    if (id === "chronicle") chronicleOpen = null;
     active = id;
     paint();
     return id;
@@ -4562,6 +4701,27 @@
 
     var newsBtn = t.closest("[data-news-tab]");
     if (newsBtn) { e.preventDefault(); newsTab = newsBtn.getAttribute("data-news-tab"); paint(); return; }
+
+    var chronOpenBtn = t.closest("[data-chronicle-open]");
+    if (chronOpenBtn) {
+      e.preventDefault();
+      var chronId = chronOpenBtn.getAttribute("data-chronicle-open");
+      var chronState = state();
+      chronicleOpen = chronId;
+      if (chronState && RC.chronicle) {
+        tryCall(function () { RC.chronicle.read(chronState, chronId); }, null);
+        tryCall(function () { RC.save.save(chronState); }, null);
+      }
+      paint();
+      return;
+    }
+    var chronBackBtn = t.closest("[data-chronicle-back]");
+    if (chronBackBtn) {
+      e.preventDefault();
+      chronicleOpen = null;
+      paint();
+      return;
+    }
 
     var mailBtn = t.closest("[data-mail-open]");
     if (mailBtn) {

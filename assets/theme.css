@@ -1741,3 +1741,52 @@ textarea.input {
   #rift-shell-card-community .rf-cc-rowglyph{width:16px;height:16px}
   #rift-shell-card-community .rf-cc-wm-svg{width:120px;height:120px}
 }
+
+/* Issue #122: the Chronicle Archives page. Every selector is scoped to its own card. */
+#rift-shell-card-chronicle .rf-cr-wall{position:relative;width:100%;max-width:100%;min-width:0;padding:14px 14px 12px;box-sizing:border-box;border:1px solid var(--ink,#1a1714);background:var(--paper-2,#e3d9c4);overflow:hidden}
+#rift-shell-card-chronicle .rf-cr-carcass{position:absolute;inset:0;display:block;width:100%;height:100%;color:var(--ink,#1a1714);pointer-events:none}
+#rift-shell-card-chronicle .rf-cr-drawers{position:relative;z-index:1;list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;min-width:0}
+#rift-shell-card-chronicle .rf-cr-drawers li{min-width:0;margin:0;padding:0}
+#rift-shell-card-chronicle .rf-cr-drawer{position:relative;display:grid;grid-template-columns:auto auto minmax(0,1fr) auto;align-items:center;gap:10px;width:100%;min-width:0;height:56px;margin:0;padding:0 12px;box-sizing:border-box;border:1px solid var(--ink,#1a1714);border-radius:1px;background:var(--paper-2,#e3d9c4);box-shadow:inset 0 1px 0 var(--paper-3,#d8ccb2);color:var(--ink,#1a1714);font:inherit;text-align:left;cursor:pointer}
+#rift-shell-card-chronicle .rf-cr-drawer:focus-visible{outline:2px solid var(--ochre,#8a6a22);outline-offset:2px}
+#rift-shell-card-chronicle .rf-cr-slip{position:relative;flex:0 0 auto;display:block;width:16px;height:22px;box-sizing:border-box;border:1px solid var(--line-soft,#cdc1a8);background:var(--paper,#f4efe2)}
+#rift-shell-card-chronicle .rf-cr-slip::before{content:"";position:absolute;left:0;right:0;top:4px;height:1px;background:var(--line-soft,#cdc1a8)}
+#rift-shell-card-chronicle .rf-cr-dot{position:absolute;left:50%;top:50%;width:6px;height:6px;margin:-3px 0 0 -3px;border-radius:50%;background:var(--ochre,#8a6a22)}
+#rift-shell-card-chronicle .rf-cr-star{position:absolute;left:50%;top:50%;width:7px;height:7px;margin:-3.5px 0 0 -3.5px;background:var(--stamp,#a3201c);clip-path:polygon(50% 0,61% 35%,98% 35%,68% 57%,79% 91%,50% 70%,21% 91%,32% 57%,2% 35%,39% 35%)}
+#rift-shell-card-chronicle .rf-cr-slip.is-star .rf-cr-dot{margin:-5px 0 0 -5px}
+#rift-shell-card-chronicle .rf-cr-plate{position:relative;display:inline-flex;align-items:center;justify-content:center;min-width:44px;height:16px;padding:0 9px;box-sizing:border-box;border:1px solid var(--ink,#1a1714);border-radius:2px;background:var(--ochre,#8a6a22);color:#f7eedb;overflow:hidden}
+#rift-shell-card-chronicle .rf-cr-plate::before{content:"";position:absolute;left:50%;top:50%;width:24px;height:2px;margin:-1px 0 0 -12px;background:var(--paper-2,#e3d9c4);opacity:.35}
+#rift-shell-card-chronicle .rf-cr-plate::after{content:"";position:absolute;left:50%;top:50%;width:2px;height:2px;margin:-1px 0 0 -1px;border-radius:50%;background:var(--paper-2,#e3d9c4);box-shadow:-17px 0 0 var(--paper-2,#e3d9c4),17px 0 0 var(--paper-2,#e3d9c4);opacity:.8}
+#rift-shell-card-chronicle .rf-cr-label{position:relative;z-index:1;color:var(--ink,#1a1714);font-family:var(--font-form);font-size:12px;font-weight:700;letter-spacing:.04em;line-height:1;white-space:nowrap}
+#rift-shell-card-chronicle .rf-cr-drawer.is-read .rf-cr-label{color:var(--ink-dim,#7a7062);font-weight:400}
+#rift-shell-card-chronicle .rf-cr-state{justify-self:end;min-width:0;color:var(--ink-dim,#7a7062);font-family:var(--font-form);font-size:11px;letter-spacing:.06em;line-height:1;text-align:right;text-transform:uppercase;white-space:nowrap}
+#rift-shell-card-chronicle .rf-cr-pull{display:block;flex:0 0 auto;width:10px;height:26px;box-sizing:border-box;border:1px solid var(--ink,#1a1714);border-radius:3px;background:rgba(138,106,34,.7)}
+#rift-shell-card-chronicle .rf-cr-blanks{position:relative;z-index:1;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin-top:8px;min-width:0}
+#rift-shell-card-chronicle .rf-cr-blank{display:flex;align-items:center;justify-content:space-between;gap:4px;min-width:0;height:56px;padding:0 8px;box-sizing:border-box;border:1px solid var(--ink,#1a1714);border-radius:1px;background:var(--paper-2,#e3d9c4);box-shadow:inset 0 1px 0 var(--paper-3,#d8ccb2);pointer-events:none;user-select:none;cursor:default}
+#rift-shell-card-chronicle .rf-cr-blank .rf-cr-plate{flex:1 1 auto;min-width:0;max-width:44px;padding:0;pointer-events:none}
+#rift-shell-card-chronicle .rf-cr-blank .rf-cr-plate::before,#rift-shell-card-chronicle .rf-cr-blank .rf-cr-plate::after{display:none}
+#rift-shell-card-chronicle .rf-cr-blank .rf-cr-pull{pointer-events:none}
+#rift-shell-card-chronicle .rf-cr-back{display:inline-flex;align-items:center;min-height:44px;margin:0 0 12px;padding:0 2px;border:0;background:none;color:var(--ochre,#8a6a22);font-family:var(--font-form);font-size:13px;line-height:1.2;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+#rift-shell-card-chronicle .rf-cr-back:focus-visible{outline:2px solid var(--ochre,#8a6a22);outline-offset:2px}
+#rift-shell-card-chronicle .rf-cr-article{width:100%;max-width:66ch;min-width:0;box-sizing:border-box}
+#rift-shell-card-chronicle .rf-cr-articletitle{margin:0 0 14px;color:var(--ink,#1a1714);font-family:var(--font-form);font-size:20px;font-weight:700;line-height:1.2}
+#rift-shell-card-chronicle .rf-cr-p{margin:0 0 10px;padding:0;color:var(--ink,#1a1714);font-size:14px;line-height:1.6;text-indent:0;overflow-wrap:anywhere}
+#rift-shell-card-chronicle .rf-cr-h{margin:18px 0 10px;padding:0 0 4px;border-bottom:1px solid var(--line-soft,#cdc1a8);color:var(--ochre,#8a6a22);font-family:var(--font-form);font-size:15px;font-weight:700;letter-spacing:.08em;line-height:1.3;text-transform:uppercase}
+#rift-shell-card-chronicle .rf-cr-platefig{margin:14px 0;padding:0;min-width:0;max-width:420px}
+#rift-shell-card-chronicle .rf-cr-plate{display:block;width:100%;height:auto;max-width:420px;color:var(--ink,#1a1714)}
+#rift-shell-card-chronicle .rf-cr-cap{margin-top:6px;color:var(--ink-dim,#7a7062);font-size:11.5px;line-height:1.4}
+@media (max-width:560px){
+  #rift-shell-card-chronicle .rf-cr-wall{padding:10px 8px 10px}
+  #rift-shell-card-chronicle .rf-cr-drawers{gap:5px}
+  #rift-shell-card-chronicle .rf-cr-drawer{height:64px;padding:0 8px;gap:7px}
+  #rift-shell-card-chronicle .rf-cr-plate{min-width:40px;height:14px;padding:0 7px}
+  #rift-shell-card-chronicle .rf-cr-label{font-size:11px}
+  #rift-shell-card-chronicle .rf-cr-blanks{gap:4px;margin-top:7px}
+  #rift-shell-card-chronicle .rf-cr-blank{height:48px;padding:0 5px}
+  #rift-shell-card-chronicle .rf-cr-blank .rf-cr-plate{height:14px}
+  #rift-shell-card-chronicle .rf-cr-articletitle{font-size:17px}
+  #rift-shell-card-chronicle .rf-cr-p{font-size:13.5px}
+  #rift-shell-card-chronicle .rf-cr-h{font-size:14px}
+  #rift-shell-card-chronicle .rf-cr-platefig{max-width:none}
+  #rift-shell-card-chronicle .rf-cr-plate{max-width:none}
+}

@@ -691,12 +691,6 @@
     var p = placeById(placeId);
     if (!p) throw new util.Fail("There is no such place.");
     var st = placeState(s);
-    if (placeId === "chronicle") {
-      if (!Array.isArray(s.player.awards)) s.player.awards = [];
-      if (s.player.awards.indexOf("historian") < 0) s.player.awards.push("historian");
-      st.notes.chronicle = RC.env.now();
-      return { ok: true, award: "historian" };
-    }
     if (placeId === "committee") {
       st.notes.committee = RC.env.now();
       if (RC.events && RC.events.append) {

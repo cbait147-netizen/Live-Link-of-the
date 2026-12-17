@@ -200,8 +200,9 @@ const ok = (label, cond, extra) => out.push((cond ? "PASS " : "FAIL ") + label +
   const registered = w.RC.actions.list();
   const declared = new Set();
   for (const route of Object.keys(shell.ACTIONS)) shell.ACTIONS[route].forEach((a) => declared.add(a.a));
-  /* Issue #93: staffReview sits in the review form opened by each row's pencil, not in a standing action bar. */
-  const missing = registered.filter((a) => !declared.has(a) && a !== "staffReview");
+  /* Issue #93: staffReview sits in the review form opened by each row's pencil, not in a standing action bar.
+     Issue #122: chronicleRead sits on each drawer press, not in a standing action bar. */
+  const missing = registered.filter((a) => !declared.has(a) && a !== "staffReview" && a !== "chronicleRead");
   ok("every registered verb is placed on a page", missing.length === 0, missing.join(", "));
   const ghost = Array.from(declared).filter((a) => registered.indexOf(a) < 0);
   ok("no button points at a verb that is not registered", ghost.length === 0, ghost.join(", "));
@@ -1425,6 +1426,155 @@ const ok = (label, cond, extra) => out.push((cond ? "PASS " : "FAIL ") + label +
       t.indexOf("CONFIG.") < 0 && t.indexOf("Not published") < 0 && t.indexOf("Torn city place") < 0 &&
         errors.length === errBefore, errors.slice(errBefore)[0]);
     if (st().community) { /* seeded empty lists are the expected fresh state */ }
+  }
+
+  // Issue #122: the Chronicle Archives wall, five drawers, five blank fronts and five articles.
+  {
+    const C = w.RC.chronicle;
+    const chronSrc = fs.readFileSync(path.join(root, "rift/systems/chronicle.js"), "utf8");
+    const errBefore = errors.length;
+    w.history.replaceState({}, "", "/");
+    shell.show("chronicle");
+    await wait(30);
+    const slot = () => doc.getElementById("rift-shell-slot");
+    const card = () => doc.getElementById("rift-shell-card-chronicle");
+    const wallButtons = () => Array.from(slot().querySelectorAll(".rf-cr-drawers li > button"));
+    ok("the chronicle card reads Chronicle Archives with no sub line and the guide",
+      !!card() && card().querySelector(".rf-frame-title").textContent.trim() === "Chronicle Archives" &&
+        !card().querySelector(".rf-frame-sub") &&
+        card().textContent.indexOf("Five chronicles on the wall, and the drawers you have already opened.") > -1);
+    const chronLinks = Array.from(card().querySelectorAll(".rf-frame-links .rf-frame-link"));
+    ok("the chronicle header carries exactly two links reading Newspaper and City",
+      chronLinks.length === 2 && chronLinks.map((b) => b.textContent.trim()).join("|") === "Newspaper|City");
+    click(chronLinks[0]);
+    await wait(20);
+    ok("the Newspaper header link opens the Newspaper page", shell.current() === "newspaper", String(shell.current()));
+    shell.show("chronicle");
+    await wait(20);
+    click(card().querySelectorAll(".rf-frame-links .rf-frame-link")[1]);
+    await wait(20);
+    ok("the City header link opens the City Map page", shell.current() === "citymap", String(shell.current()));
+    shell.show("chronicle");
+    await wait(20);
+    ok("the chronicle module and its action are loaded, with an empty fresh read map",
+      !!C && w.RC.actions.has("chronicleRead") && !!w.RC.save.newGame().chronicleReadAt &&
+        Object.keys(w.RC.save.newGame().chronicleReadAt).length === 0);
+    const freshState = w.RC.save.newGame();
+    const fr1 = C.read(freshState, "founding");
+    const atFresh = fr1 && fr1.at;
+    const fr1b = C.read(freshState, "founding");
+    const fr2 = C.read(freshState, "factions");
+    ok("read stamps once, returns first only on the first opening, and grants historian once",
+      fr1 && fr1.first === true && atFresh > 0 && fr1b.first === false && fr1b.at === atFresh &&
+        fr2.first === true && freshState.chronicleReadAt.founding === atFresh &&
+        freshState.player.awards.filter((a) => a === "historian").length === 1 &&
+        w.RC.actions.apply(freshState, { a: "chronicleRead", id: "founding" }).ok !== false,
+      JSON.stringify({ fr1, fr1b, fr2 }));
+    const drawers = Array.from(slot().querySelectorAll(".rf-cr-drawers"));
+    const lis = Array.from(slot().querySelectorAll(".rf-cr-drawers > li"));
+    ok("the wall carries one list of exactly five drawers, one button each, in order",
+      drawers.length === 1 && lis.length === 5 && lis.every((li) => li.querySelectorAll("button").length === 1) &&
+        wallButtons().map((b) => b.querySelector(".rf-cr-label").textContent.trim()).join("|") === "Founding|Factions|Employment|Markets|Real Estate" &&
+        wallButtons().map((b) => b.getAttribute("aria-label")).join("|") ===
+          "Founding chronicle, unread|Factions chronicle, unread|Employment chronicle, unread|Markets chronicle, unread|Real Estate chronicle, unread");
+    const blanks = Array.from(slot().querySelectorAll(".rf-cr-blanks .rf-cr-blank"));
+    const blanksWrap = slot().querySelector(".rf-cr-blanks");
+    ok("five blank fronts sit in one aria-hidden row with no text, no button and no tabindex",
+      blanks.length === 5 && !!blanksWrap && blanksWrap.getAttribute("aria-hidden") === "true" &&
+        blanks.every((b) => b.textContent.trim() === "" && b.tagName.toLowerCase() !== "button" &&
+          !b.hasAttribute("tabindex") && !b.hasAttribute("role") && b.querySelector("button") === null));
+    click(blanks[0]);
+    await wait(20);
+    ok("pressing a blank front changes nothing", !!slot().querySelector(".rf-cr-drawers") && wallButtons().length === 5);
+    ok("all five drawers read Unread with an ochre dot, and only Founding carries the star",
+      wallButtons().every((b) => b.querySelector(".rf-cr-state").textContent.trim() === "Unread" && !!b.querySelector(".rf-cr-dot")) &&
+        slot().querySelectorAll(".rf-cr-star").length === 1 && wallButtons()[0].querySelector(".rf-cr-star") !== null);
+    ok("the wall draws the carcass inline and carries zero tables",
+      !!slot().querySelector('svg.rf-cr-carcass[viewBox="0 0 320 96"]') && card().querySelectorAll("table").length === 0);
+    const EXPECT = [
+      { id: "founding", title: "The Rift Opens", ps: 57, hs: ["The seam under the basin", "The first hundred", "The fire and the tin", "The charter nobody signed", "The eight wards", "The mutual and the paper"],
+        plates: [["seam", "They called the crack the Rift", "The seam under the basin"], ["tin", "The tin survived.", "The tin and the ledger"], ["wards", "The Outskirts are not really a ward.", "The eight wards"]] },
+      { id: "factions", title: "Who Holds the Corners", ps: 28, hs: ["Respect, and what it buys", "The wall, and the jobs that need a crew"],
+        plates: [["corner", "That is the whole machine", "A corner and its racket"], ["wall", "So the crews hold the corners", "The wall"]] },
+      { id: "employment", title: "What the City Pays For", ps: 29, hs: ["The six ladders", "Points, specials and the clock"],
+        plates: [["ladders", "Every ladder is climbed the same way", "Six ladders"], ["clock", "The clock is the other rule.", "The Job Centre clock"]] },
+      { id: "markets", title: "The Ticker and the Stall", ps: 23, hs: ["The stalls and the clock", "What the ticker does to a city"],
+        plates: [["stall", "Every one of these places prints its prices", "A stall and its slate"], ["ticker", "The Exchange also loses.", "The board on the Exchange wall"]] },
+      { id: "realestate", title: "From Shack to Island", ps: 20, hs: ["Upkeep, and the three-quarters rule"],
+        plates: [["ladder", "Each rung costs more, holds more happiness", "The property ladder"], ["bill", "Upkeep is charged daily", "The bill on the door"]] }
+    ];
+    const plateDraws = [];
+    let firstAt = 0;
+    for (let idx = 0; idx < EXPECT.length; idx++) {
+      const ex = EXPECT[idx];
+      click(slot().querySelector('[data-chronicle-open="' + ex.id + '"]'));
+      await wait(25);
+      if (idx === 0) firstAt = C.readAt(st(), "founding");
+      const article = slot().querySelector(".rf-cr-article");
+      const back = slot().querySelector("[data-chronicle-back]");
+      const ps = article ? Array.from(article.querySelectorAll(".rf-cr-p")) : [];
+      const hs = article ? Array.from(article.querySelectorAll(".rf-cr-h")) : [];
+      const figs = article ? Array.from(article.querySelectorAll(".rf-cr-platefig")) : [];
+      const figsOk = figs.length === ex.plates.length && figs.every((f, j) => {
+        const p = f.previousElementSibling;
+        const svg = f.querySelector('svg.rf-cr-plate[viewBox="0 0 300 200"][aria-hidden="true"]');
+        if (svg) plateDraws.push(svg.innerHTML);
+        return f.getAttribute("data-plate") === ex.plates[j][0] &&
+          f.querySelector(".rf-cr-cap").textContent.trim() === ex.plates[j][2] &&
+          !!p && p.classList.contains("rf-cr-p") && p.textContent.indexOf(ex.plates[j][1]) === 0 && !!svg;
+      });
+      ok("the " + ex.id + " drawer opens its article with its title, back link and blocks",
+        !!article && article.querySelector(".rf-cr-articletitle").textContent.trim() === ex.title &&
+          !!back && back.textContent.trim() === "Back to Chronicle Archives" &&
+          ps.length === ex.ps && hs.map((h) => h.textContent.trim()).join("|") === ex.hs.join("|") && figsOk &&
+          card().querySelector(".rf-frame-title").textContent.trim() === "Chronicle Archives" &&
+          card().textContent.indexOf("Five chronicles on the wall, and the drawers you have already opened.") > -1 &&
+          article.querySelectorAll("table").length === 0,
+        ex.id + ": " + ps.length + "p/" + ex.ps + " " + hs.length + "h/" + ex.hs.length + " " + figs.length + "plates/" + ex.plates.length);
+      click(back);
+      await wait(25);
+      ok("Back to Chronicle Archives returns to the wall from " + ex.id, !!slot().querySelector(".rf-cr-drawers"));
+      if (idx === 0) {
+        const loaded0 = w.RC.save.load();
+        ok("opening the first drawer stamps s.chronicleReadAt, saves it, and the wall reads Read",
+          firstAt > 0 && C.readAt(st(), "founding") === firstAt && loaded0 && loaded0.chronicleReadAt &&
+            loaded0.chronicleReadAt.founding === firstAt &&
+            wallButtons()[0].querySelector(".rf-cr-state").textContent.trim() === "Read" &&
+            wallButtons()[0].getAttribute("aria-label") === "Founding chronicle, read" &&
+            wallButtons()[0].querySelector(".rf-cr-dot") === null && wallButtons()[0].classList.contains("is-read") &&
+            wallButtons()[0].querySelector(".rf-cr-star") !== null &&
+            wallButtons()[1].querySelector(".rf-cr-state").textContent.trim() === "Unread" &&
+            wallButtons()[1].getAttribute("aria-label") === "Factions chronicle, unread",
+          "firstAt=" + firstAt + " saved=" + (loaded0 && loaded0.chronicleReadAt && loaded0.chronicleReadAt.founding));
+      }
+      if (idx === 1) {
+        ok("opening a second article does not move the first article's stamp",
+          C.readAt(st(), "founding") === firstAt && C.readAt(st(), "factions") > 0,
+          firstAt + " vs " + C.readAt(st(), "founding"));
+        click(slot().querySelector('[data-chronicle-open="founding"]'));
+        await wait(25);
+        const backAgain = slot().querySelector("[data-chronicle-back]");
+        ok("reopening a read article keeps the wall open on it", !!backAgain);
+        click(backAgain);
+        await wait(25);
+        ok("reopening a read article does not change its own stamp", C.readAt(st(), "founding") === firstAt);
+      }
+    }
+    ok("all eleven plates are distinct inline drawings in the 300x200 grammar",
+      plateDraws.length === 11 && new Set(plateDraws).size === 11 && plateDraws.every((s) => s.length > 80), String(new Set(plateDraws).size));
+    const awardsNow = st().player.awards.filter((a) => a === "historian").length;
+    ok("historian is on the player after the first opening and is not granted twice", awardsNow === 1, "count=" + awardsNow);
+    ok("all five drawers read Read and a fresh load of the save keeps them read",
+      C.readCount(st()) === 5 && C.readCount(w.RC.save.load()) === 5 &&
+        wallButtons().every((b) => b.querySelector(".rf-cr-state").textContent.trim() === "Read" && b.getAttribute("aria-label").indexOf("chronicle, read") > -1 && !b.querySelector(".rf-cr-dot")) &&
+        w.RC.save.load().player.awards.filter((a) => a === "historian").length === 1);
+    const loadedWall = w.RC.shell.render("chronicle", w.RC.save.load());
+    ok("a repaint from a fresh load opens the wall with the same drawers read",
+      loadedWall.indexOf('data-chronicle-open="founding" aria-label="Founding chronicle, read"') > -1 &&
+        loadedWall.indexOf('aria-label="Real Estate chronicle, read"') > -1);
+    ok("the chronicle module and rendered page carry no word Torn and zero tables",
+      !/\bTorn\b/.test(chronSrc) && card().textContent.indexOf("Torn") < 0 && card().querySelectorAll("table").length === 0 &&
+        errors.length === errBefore, errors.slice(errBefore)[0]);
   }
 
   t = await cityText("friends");
