@@ -4347,14 +4347,19 @@
       "  .pref-shell{display:block;}",
       "  .pref-menu-wrap{width:100%;flex:none;margin:0 0 10px;}",
       "  .pref-current{display:inline-flex;}",
-      /* Issue #81: the open phone list hangs below the trigger without
-         entering the page flow, so the page keeps its height. Compact rows
-         and block gaps keep all fifteen rows inside the viewport; the panel
-         hides while the list is open so no visible content sits under it. */
-      "  .pref-menu{display:none;position:absolute;left:0;top:100%;z-index:20;width:150px;max-width:100%;min-height:0;margin:5px 0 0;}",
+      /* Issue #81/#82: the open phone list hangs below the trigger without
+         entering the page flow, so the page keeps its height. It wears the
+         card's paper surface, a full edge and a soft shadow, leaves room at
+         the bottom of the screen, and scrolls inside itself when needed. */
+      "  .pref-menu{display:none;position:absolute;left:0;top:100%;z-index:20;width:150px;max-width:100%;min-height:0;margin:5px 0 0;",
+      "    max-height:calc(100dvh - 344px);overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;",
+      "    -webkit-overflow-scrolling:touch;scrollbar-width:none;background:#f4efe2;",
+      "    border:1px solid #8a6a22;border-left:1px solid #8a6a22;box-shadow:0 10px 26px rgba(0,0,0,.45);}",
+      "  .pref-menu::-webkit-scrollbar{display:none;}",
       "  .pref-menu.is-open{display:block;}",
-      "  .pref-menu-item{height:32px;padding:8px 10px;}",
-      "  .pref-menu-space{height:8px;}",
+      "  .pref-menu-item{height:32px;padding:8px 10px;background:#fff;}",
+      "  .pref-menu-item.is-security,.pref-menu-item.is-security.is-on{background:#FBE4DD;}",
+      "  .pref-menu-space{height:8px;background:#f4efe2;}",
       "  .pref-shell.is-menu-open .pref-panels{visibility:hidden;}",
       "  .pref-panel{min-height:0;padding:5px 8px 10px;}",
       "}",
