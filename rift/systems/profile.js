@@ -45,9 +45,98 @@
     return null;
   }
 
+  /* The award names the city already uses on its own Awards page, plus the
+     ones the other systems hand out. */
+  var AWARD_NAMES = {
+    blooded: "First Blood", thief: "Sticky Fingers", iron: "Iron Addict",
+    earner: "Working Class", jailbird: "Jailbird", medic: "Field Medic",
+    bust: "Bail Bondsman", mugger: "Street Tax", traveller: "Frequent Flyer",
+    trader: "Market Maker", student: "Perpetual Student", rich: "Seven Figures",
+    tough: "Hard Target", level: "Climbing", veteran: "City Veteran", bare: "Bare",
+    moneybags: "Moneybags", dividend: "Dividend", monopoly: "Monopoly",
+    city_slicker: "City Slicker", tendies: "Tendies", stonks: "Stonks",
+    bullish: "Bullish", bearish: "Bearish", diamond_hands: "Diamond Hands",
+    stock_analyst: "Stock Analyst", resolution: "Resolution", tornication: "Tornication",
+    trick_or_treat: "Trick or Treat", torniversary: "Torniversary",
+    christmas_in_torn: "Christmas in Torn", mile_high_club: "Mile High Club",
+    cascado: "Cascado", tourist: "Tourist", mule: "Mule", souvenir: "Souvenir",
+    international: "International", driving_elite: "Driving Elite",
+    redline: "Redline", motorhead: "Motorhead", wrecked: "Wrecked",
+    checkered_past: "Checkered Past", on_track: "On Track", historian: "Historian",
+    hunting_50: "Hunting 50", hunting_75: "Hunting 75", hunting_100: "Hunting 100"
+  };
+
+  function awardNameOf(id) {
+    var key = String(id), lists = [], i, j;
+    if (Object.prototype.hasOwnProperty.call(AWARD_NAMES, key)) return AWARD_NAMES[key];
+    if (RC.events && RC.events.AWARDS) lists.push(RC.events.AWARDS);
+    if (RC.exchange && RC.exchange.AWARDS) lists.push(RC.exchange.AWARDS);
+    if (RC.racing && RC.racing.AWARDS) lists.push(RC.racing.AWARDS);
+    if (RC.travel && RC.travel.TRAVEL_AWARDS) lists.push(RC.travel.TRAVEL_AWARDS);
+    for (i = 0; i < lists.length; i++) {
+      for (j = 0; j < lists[i].length; j++) {
+        if (lists[i][j] && String(lists[i][j].id) === key && lists[i][j].name) {
+          return String(lists[i][j].name);
+        }
+      }
+    }
+    var words = key.replace(/_/g, " ").replace(/\s+/g, " ").trim();
+    if (!words) return "Award";
+    return words.split(" ").map(function (w) {
+      return w ? w.charAt(0).toUpperCase() + w.slice(1) : w;
+    }).join(" ");
+  }
+
   function awardsOf(row) {
     var list = Array.isArray(row.awards) ? row.awards : [];
-    return list.map(function (id) { return { id: String(id), name: String(id) }; });
+    return list.map(function (id) { return { id: String(id), name: awardNameOf(id) }; });
+  }
+
+  /* Torn prints a numeric player id in brackets after the name. The save key
+     stays internal: the page reads a stable number derived from it, and
+     rivals are folded in so no two players share one. */
+  function hashText(text) {
+    var h = 2166136261, i;
+    for (i = 0; i < text.length; i++) {
+      h ^= text.charCodeAt(i);
+      h = (h + (h << 1) + (h << 4) + (h << 7) + (h << 8) + (h << 24)) >>> 0;
+    }
+    return h >>> 0;
+  }
+
+  function numericId(key) {
+    return 1000000 + (hashText(key) % 9000000);
+  }
+
+  function publicIdOf(s, row) {
+    var rows = [s && s.player].concat((s && s.rivals) || []);
+    var taken = {}, i, r, key, n, found = null;
+    for (i = 0; i < rows.length; i++) {
+      r = rows[i];
+      if (!r) continue;
+      key = String(r.id != null ? r.id : (r.name || ""));
+      n = numericId(key);
+      while (taken[n]) n = n >= 9999999 ? 1000000 : n + 1;
+      taken[n] = true;
+      if (r === row) { found = String(n); break; }
+    }
+    if (found) return found;
+    key = String((row && (row.id != null ? row.id : row.name)) || "");
+    return key ? String(numericId(key)) : null;
+  }
+
+  function statusLabelOf(row, mine) {
+    var raw = String((row && row.status) || "ok").toLowerCase();
+    var at = RC.env && RC.env.now ? RC.env.now() : Date.now();
+    if (raw === "hospital" || raw === "in hospital") return "Hospital";
+    if (raw === "federal") return "Federal";
+    if (raw === "jail" || raw === "prison" || raw === "in jail") return row && row.federal ? "Federal" : "Jail";
+    if (row && row.federal === true) return "Federal";
+    if (mine || raw === "ok" || raw === "") {
+      if (row && (row.jailUntil || 0) > at) return "Jail";
+      if (row && (row.hospitalUntil || 0) > at) return "Hospital";
+    }
+    return "Okay";
   }
 
   /* The rows a bazaar would sell. A player's bazaar lives on s.bazaar for the
@@ -127,7 +216,7 @@
     var mine = row === s.player;
     var stats = row.stats || {};
     return {
-      id: row.id || null,
+      id: publicIdOf(s, row),
       name: row.name || "",
       gender: typeof row.gender === "string" ? row.gender : "",
       honor: typeof row.honor === "string" ? row.honor : "",
@@ -140,6 +229,7 @@
       hospitalUntil: typeof row.hospitalUntil === "number" ? row.hospitalUntil : 0,
       mine: mine,
       status: row.status || "ok",
+      statusLabel: statusLabelOf(row, mine),
       battle: battleOf(row),
       work: workOf(row),
       skills: skillsOf(row),

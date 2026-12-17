@@ -1422,12 +1422,9 @@
       infoRows.map(function (r) {
         return "<tr><td>" + esc(r[0]) + "</td><td>" + r[1] + "</td></tr>";
       }).join("") + "</tbody></table></div>";
-    var atNow = now();
-    var locked = ((p.jailUntil || 0) > atNow) || ((p.hospitalUntil || 0) > atNow) ||
-      /jail|hospital|federal/.test(String(p.status || "ok").toLowerCase());
     var actionsPanel = '<h3 class="rf-shell-h">Actions</h3><div class="rf-profile-actions">' +
       '<p class="rf-profile-history">Your self-interaction history will appear here.</p>' +
-      (locked ? "" : '<p class="rf-profile-status">Okay</p>') + "</div>";
+      '<p class="rf-profile-status">' + esc(p.statusLabel || "Okay") + '</p></div>';
     var options = '<div class="rf-profile-picks">' + (s.rivals || []).map(function (r) {
       return '<button type="button" class="rf-view' + (r.name === p.name ? " is-on" : "") +
         '" data-profile="' + esc(r.name) + '">' + esc(r.name) + "</button>";
