@@ -1394,25 +1394,48 @@
       : [["<span class='muted small'>Empty stall.</span>", "", ""]];
     var honorOn = true;
     try { honorOn = RC.settings.get(s).honorNames !== false; } catch (e) { honorOn = true; }
-    var honorTag = honorOn && p.honor ? ' <span class="rf-profile-honor">' + esc(p.honor) + "</span>" : "";
+    var honorRibbon = honorOn && p.honor
+      ? '<span class="rf-profile-ribbon rf-profile-honor">' + esc(p.honor) + "</span>" : "";
     var genderWord = p.gender === "male" ? "Male" : p.gender === "female" ? "Female" : p.gender === "enby" ? "Enby" : "not set";
     var summary = [
-      ["Name", esc(p.name) + honorTag], ["Gender", esc(genderWord)],
-      ["Level", p.level == null ? "not published" : num(p.level)],
+      ["Gender", esc(genderWord)],
       ["Experience", p.xp == null ? "not published" : num(p.xp)],
-      ["Faction", p.faction ? esc(p.faction) : "none"],
-      ["Job", p.job ? esc(typeof p.job === "string" ? p.job : (p.job.name || p.job.id)) : "none"],
       ["Attacks", p.record.attacks == null ? "not published" : num(p.record.attacks)],
       ["Won / lost", (p.record.won == null ? "not published" : num(p.record.won)) + " / " +
         (p.record.lost == null ? "not published" : num(p.record.lost))],
       ["Crimes", p.record.crimes == null ? "not published" : num(p.record.crimes)],
       ["Work sessions", p.record.work == null ? "not published" : num(p.record.work)]
     ];
+    var levelDigits = p.level == null ? "" : String(Math.max(0, Math.round(Number(p.level) || 0)));
+    while (levelDigits.length < 3) levelDigits = "0" + levelDigits;
+    var levelRibbon = p.level == null ? "" : '<span class="rf-profile-ribbon">Level ' + levelDigits + "</span>";
+    var nameValue = esc(p.name) + (p.id ? " [" + esc(p.id) + "]" : "");
+    var infoRows = [
+      ["Name", nameValue],
+      ["Faction", p.faction ? esc(p.faction) : "N/A"],
+      ["Job", p.job ? esc(p.job) : "N/A"],
+      ["Life", p.life == null ? "N/A" : num(p.life) + " / " + num(p.lifeCap == null ? p.life : p.lifeCap)],
+      ["Property", p.property ? esc(p.property) : "N/A"],
+      ["Awards", num(p.awards.length)]
+    ];
+    var infoTable = '<div class="rf-frame-tablewrap"><table class="rf-profile-info"><tbody>' +
+      infoRows.map(function (r) {
+        return "<tr><td>" + esc(r[0]) + "</td><td>" + r[1] + "</td></tr>";
+      }).join("") + "</tbody></table></div>";
+    var atNow = now();
+    var locked = ((p.jailUntil || 0) > atNow) || ((p.hospitalUntil || 0) > atNow) ||
+      /jail|hospital|federal/.test(String(p.status || "ok").toLowerCase());
+    var actionsPanel = '<h3 class="rf-shell-h">Actions</h3><div class="rf-profile-actions">' +
+      '<p class="rf-profile-history">Your self-interaction history will appear here.</p>' +
+      (locked ? "" : '<p class="rf-profile-status">Okay</p>') + "</div>";
     var options = '<div class="rf-profile-picks">' + (s.rivals || []).map(function (r) {
       return '<button type="button" class="rf-view' + (r.name === p.name ? " is-on" : "") +
         '" data-profile="' + esc(r.name) + '">' + esc(r.name) + "</button>";
     }).join("") + "</div>";
-    var body = '<div class="rf-profile-top">' + table(["Figure", "Value"], summary) +
+    var body = '<h3 class="rf-shell-h">User Information</h3><div class="rf-profile-ribbons">' +
+      levelRibbon + honorRibbon + "</div>" + actionsPanel +
+      '<h3 class="rf-shell-h">Basic Information</h3>' + infoTable +
+      '<div class="rf-profile-top">' + table(["Figure", "Value"], summary) +
       '<div class="rf-profile-side"><h3 class="rf-shell-h">Act</h3><div class="rf-actions">' +
       '<button type="button" class="btn btn-sm" data-open-page="Fight Club">Attack</button>' + wrap("profile")(s) +
       "</div></div></div>" +
@@ -1422,7 +1445,8 @@
       '<h3 class="rf-shell-h">Awards</h3>' + table(["Award"], awards) +
       '<h3 class="rf-shell-h">Bazaar</h3>' + table(["Item", "Qty", "Price"], bazaar) +
       '<h3 class="rf-shell-h">Other players</h3>' + options;
-    return frame({ id: "profile", title: p.name || "Profile", sub: (p.mine ? "Your own page" : "A player on the street") +
+    return frame({ id: "profile", title: p.name ? p.name + "'s Profile" : "Profile",
+      sub: (p.mine ? "Your own page" : "A player on the street") +
       (p.faction ? " · " + p.faction : ""),
       guide: "Attack opens the city's Fight Club page. Bounty takes the cash from you and posts it on the target. A message lands in the other player's own log; both are local to this save.",
       links: [{ route: "citymap", label: "City map" }, { route: "bazaar", label: "Bazaar" }] }, body);
@@ -4256,6 +4280,20 @@
       ".rf-book-badge{font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;padding:2px 6px;border:1px solid rgba(138,106,34,.45);color:#4b4234;}",
       ".rf-book-running{padding:6px 8px;border-left:3px solid #8a6a22;background:rgba(138,106,34,.1);}",
       ".rf-prize-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding:7px 9px;border:1px solid rgba(26,23,20,.14);background:rgba(244,239,226,.55);margin-bottom:6px;min-width:0;overflow-wrap:anywhere;}",
+      ".rf-profile-ribbons{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 10px;}",
+      ".rf-profile-ribbon{display:inline-flex;align-items:center;min-height:28px;padding:4px 10px;",
+      "  border:1px solid rgba(138,106,34,.45);background:#fff;color:#4b4234;",
+      "  font-family:'Barlow Condensed',sans-serif;font-size:14px;letter-spacing:.06em;}",
+      ".rf-profile-actions{margin:0 0 10px;padding:8px 10px;border:1px solid rgba(26,23,20,.18);",
+      "  background:rgba(26,23,20,.03);}",
+      ".rf-profile-history{margin:0;font-size:12.5px;color:#4b4234;}",
+      ".rf-profile-status{margin:8px 0 0;padding:6px 9px;border:1px solid rgba(26,23,20,.22);",
+      "  background:rgba(26,23,20,.05);font-size:12.5px;color:#1a1714;}",
+      ".rf-profile-info{width:100%;border-collapse:collapse;font-size:12.5px;}",
+      ".rf-profile-info td{padding:6px 9px;border-bottom:1px solid rgba(26,23,20,.14);",
+      "  vertical-align:top;overflow-wrap:anywhere;}",
+      ".rf-profile-info td:first-child{width:36%;color:#5c5343;white-space:nowrap;}",
+      ".rf-profile-info tr:nth-child(even){background:rgba(26,23,20,.05);}",
       ".rf-profile-top{display:flex;gap:14px;align-items:flex-start;flex-wrap:wrap;}",
       ".rf-profile-top>div{flex:1 1 320px;min-width:0;}",
       ".rf-profile-picks{display:flex;flex-wrap:wrap;gap:6px;}",

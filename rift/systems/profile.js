@@ -88,6 +88,39 @@
     return out;
   }
 
+  function jobNameOf(row, mine) {
+    var job = row && row.job;
+    if (!job) return null;
+    if (typeof job === "string") return job;
+    if (job.name) return job.name;
+    if (mine && job.ladder && RC.jobs && RC.jobs.jobLadder) {
+      var ladder = RC.jobs.jobLadder(job.ladder);
+      if (ladder && ladder.name) return ladder.name;
+    }
+    return job.id || null;
+  }
+
+  function propertyNameOf(s, row, mine) {
+    var id = row && (row.residence || row.property);
+    if (!id && mine && s.player) id = s.player.residence || s.player.property;
+    if (!id) return null;
+    var list = (RC.property && RC.property.PROPERTIES) || [];
+    for (var i = 0; i < list.length; i++) {
+      if (list[i] && list[i].id === id) return list[i].name;
+    }
+    if (mine && RC.property && RC.property.residenceRow) {
+      var home = RC.property.residenceRow(s);
+      return home ? home.name : null;
+    }
+    return null;
+  }
+
+  function lifeCapOf(s, row, mine) {
+    if (row && typeof row.lifeCap === "number") return row.lifeCap;
+    if (mine && util && typeof util.maxLife === "function") return util.maxLife(s);
+    return null;
+  }
+
   function profileOf(s, who) {
     var row = find(s, who == null ? (s.player && s.player.name) : who);
     if (!row) return null;
@@ -100,6 +133,11 @@
       honor: typeof row.honor === "string" ? row.honor : "",
       level: typeof row.level === "number" ? row.level : null,
       xp: typeof row.xp === "number" ? row.xp : null,
+      life: typeof row.life === "number" ? row.life : null,
+      lifeCap: lifeCapOf(s, row, mine),
+      property: propertyNameOf(s, row, mine),
+      jailUntil: typeof row.jailUntil === "number" ? row.jailUntil : 0,
+      hospitalUntil: typeof row.hospitalUntil === "number" ? row.hospitalUntil : 0,
       mine: mine,
       status: row.status || "ok",
       battle: battleOf(row),
@@ -108,7 +146,7 @@
       awards: awardsOf(row),
       bazaar: bazaarOf(s, row),
       faction: row.faction && row.faction.name ? row.faction.name : (mine && s.faction ? (s.faction.name || null) : null),
-      job: row.job || null,
+      job: jobNameOf(row, mine),
       record: {
         attacks: typeof stats.attacks === "number" ? stats.attacks : null,
         won: typeof stats.won === "number" ? stats.won : null,
