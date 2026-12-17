@@ -746,3 +746,13 @@ What I changed:
 - Pre-existing `index.html` carries `/rift/systems/cityhall.js` after `places.js`.
 Checks:
 - `node test/shell.js` 501/501, `node test/city.js` 198/198, `node test/precinct.js` 30/30, `node test/theme-guard.js` 18/18, `node test/theme.js` 13/13; `node scripts/build.mjs` clean.
+
+## 2026-12-17 — issue #107 Community Center
+What I changed:
+- New `rift/systems/community.js` (M46): six `LISTS`, `EMPTY`, `competitions` computed from `RC.events.CALENDAR` rows with `competition: true` (one row per opened window, newest first, `<year> <name> competition`), and `seed`/`sites`/`extras`/`knots`/`spawn`/`fallen` reading `s.community` (five empty arrays on a fresh city; no invented rows).
+- `rift/ui/shell.js`: `communityGlyph` (eleven inline 24-unit drawings, exported as `shell.glyph`), `frame()` links gain optional `glyph` and `count` (Awards medal 14x14 with award badge, City pin), `communityScreen` with the COMMUNITY banner and skyline, manager bar linking Staff, six anchor tabs with `#competitions`..`#fallen`, six panels (five hidden), six `ul` lists with a hidden last `List is empty.` row, and the paper/watermark treatment on the three narrative lists. Clicking a tab sets `communityTab`, sets the hash and repaints; `hashchange` switches tabs; `show("community")` reads the hash.
+- `community` removed from `PLACE_IDS` and `ACTIONS`; `RENDER.community = communityScreen`.
+- `assets/theme.css`: Community block scoped to `#rift-shell-card-community`; banner 150/96, tabs wrap 3 rows of 2 at 390, 44px targets.
+- `test/shell.js`: new Community block covering tabs, anchors, hash, panels, lists, empty rows, competitions, glyphs, links and banner.
+Checks:
+- `node test/shell.js` 519/519, `node test/city.js` 198/198, `node test/precinct.js` 30/30, `node test/theme-guard.js` 18/18; `node scripts/build.mjs` clean.

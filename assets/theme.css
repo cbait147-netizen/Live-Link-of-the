@@ -1693,3 +1693,51 @@ textarea.input {
   #rift-shell-card-cityhall .rf-ch-art{margin:8px 0 0}
   #rift-shell-card-cityhall .rf-ch-legend,#rift-shell-card-cityhall .rf-ch-note{margin-left:0;margin-right:0}
 }
+
+/* Issue #107: the Community Center page. Every selector is scoped to its own card. */
+#rift-shell-card-community .rf-frame-link{display:inline-flex;align-items:center;gap:5px}
+#rift-shell-card-community .rf-frame-glyph{flex:0 0 auto;display:block;width:14px;height:14px;color:var(--ochre,#8a6a22)}
+#rift-shell-card-community .rf-frame-count{display:inline-flex;align-items:center;justify-content:center;min-width:16px;height:16px;padding:0 4px;box-sizing:border-box;border-radius:8px;background:var(--stamp,#a3201c);color:#f7eedb;font-size:11px;line-height:1;font-variant-numeric:tabular-nums}
+#rift-shell-card-community .rf-cc-banner{position:relative;display:flex;align-items:center;justify-content:center;height:150px;margin:0 0 10px;overflow:hidden;background:var(--ink,#1a1714);clip-path:polygon(0 0,100% 0,100% 94%,94% 100%,88% 95%,82% 100%,76% 94%,70% 100%,64% 95%,58% 100%,52% 94%,46% 100%,40% 95%,34% 100%,28% 94%,22% 100%,16% 95%,10% 100%,4% 95%,0 100%)}
+#rift-shell-card-community .rf-cc-skyline{position:absolute;inset:0;display:block;width:100%;height:100%}
+#rift-shell-card-community .rf-cc-word{position:relative;z-index:1;color:#f4efe2;font-family:var(--font-form);font-size:34px;font-weight:700;letter-spacing:.18em;line-height:1;text-transform:uppercase;text-align:center;padding-left:.18em}
+#rift-shell-card-community .rf-cc-manager{margin:0 0 10px;padding:8px 10px;border-left:3px solid var(--ochre,#8a6a22);background:var(--paper-2,#e3d9c4);color:var(--ink,#1a1714);font-size:12.5px;line-height:1.5}
+#rift-shell-card-community .rf-cc-manager p{margin:0}
+#rift-shell-card-community .rf-cc-stafflink{display:inline;padding:0;margin:0;border:0;border-bottom:1px solid var(--ochre,#8a6a22);background:none;color:var(--ochre,#8a6a22);font:inherit;line-height:inherit;cursor:pointer}
+#rift-shell-card-community .rf-cc-tabs{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px;margin:0 0 10px;padding:5px;box-sizing:border-box;border:1px solid var(--line-soft,#cdc1a8);background:var(--paper-2,#e3d9c4)}
+#rift-shell-card-community .rf-cc-tab{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-width:0;min-height:62px;padding:5px 3px;box-sizing:border-box;border:1px solid transparent;color:var(--ink,#1a1714);text-decoration:none;cursor:pointer}
+#rift-shell-card-community .rf-cc-tab.is-on{background:#1a1714;color:#f1e9d8;border-color:#1a1714}
+#rift-shell-card-community .rf-cc-tabico{flex:0 0 auto;display:block;width:22px;height:22px;color:currentColor}
+#rift-shell-card-community .rf-cc-tablabel{min-width:0;color:currentColor;font-family:var(--font-form);font-size:11px;letter-spacing:.03em;line-height:1.15;text-align:center;text-transform:uppercase;overflow-wrap:anywhere}
+#rift-shell-card-community .rf-cc-panel{position:relative;min-width:0;max-width:100%;box-sizing:border-box}
+#rift-shell-card-community .rf-cc-panel[hidden]{display:none}
+#rift-shell-card-community .rf-cc-paper{overflow:hidden;border:1px solid var(--line-soft,#cdc1a8);background:#f4efe2;background-image:repeating-linear-gradient(to bottom,transparent 0,transparent 25px,var(--line-soft,#cdc1a8) 25px,var(--line-soft,#cdc1a8) 26px);padding:4px 0}
+#rift-shell-card-community .rf-cc-watermark{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:0;pointer-events:none;color:var(--ink,#1a1714);opacity:.05}
+#rift-shell-card-community .rf-cc-wm-svg{display:block;width:180px;height:180px}
+#rift-shell-card-community .rf-cc-list{position:relative;z-index:1;list-style:none;margin:0;padding:0;min-width:0;max-width:100%}
+#rift-shell-card-community .rf-cc-row{min-width:0;box-sizing:border-box;padding:7px 10px;border-bottom:1px solid var(--line-soft,#cdc1a8);color:var(--ink,#1a1714);font-size:12.5px;line-height:1.45;overflow-wrap:anywhere}
+#rift-shell-card-community .rf-cc-comp{display:flex;align-items:center;gap:8px;width:100%;min-width:0;min-height:44px;padding:4px 0;box-sizing:border-box;border:0;background:none;color:var(--ink,#1a1714);font:inherit;text-align:left;cursor:pointer}
+#rift-shell-card-community .rf-cc-compname{flex:1 1 auto;min-width:0;overflow-wrap:anywhere}
+#rift-shell-card-community .rf-cc-rowglyph{flex:0 0 auto;display:block;width:18px;height:18px;color:var(--ink,#1a1714)}
+#rift-shell-card-community .rf-cc-chev{flex:0 0 auto;display:block;width:12px;height:12px;color:var(--ink-dim,#7a7062)}
+#rift-shell-card-community .rf-cc-siterow{display:flex;align-items:flex-start;gap:8px}
+#rift-shell-card-community .rf-cc-rowico{flex:0 0 auto;display:flex;align-items:center;padding-top:1px}
+#rift-shell-card-community .rf-cc-rowmain{flex:1 1 auto;min-width:0;color:var(--ink-dim,#7a7062);overflow-wrap:anywhere}
+#rift-shell-card-community .rf-cc-link{color:var(--ink,#1a1714);font-weight:600;text-decoration:underline;text-underline-offset:2px}
+#rift-shell-card-community .rf-cc-line{display:flex;align-items:baseline;justify-content:space-between;gap:10px;min-width:0}
+#rift-shell-card-community .rf-cc-names{min-width:0;color:var(--ink,#1a1714);overflow-wrap:anywhere}
+#rift-shell-card-community .rf-cc-name{display:inline;padding:0;margin:0;border:0;background:none;color:var(--ink,#1a1714);font:inherit;font-weight:600;text-decoration:underline;text-underline-offset:2px;cursor:pointer}
+#rift-shell-card-community .rf-cc-year{flex:0 0 auto;color:var(--ochre,#8a6a22);font-weight:700;font-variant-numeric:tabular-nums}
+#rift-shell-card-community .rf-cc-years{flex:0 0 auto;color:var(--ink-dim,#7a7062);font-variant-numeric:tabular-nums}
+#rift-shell-card-community .rf-cc-sub{margin:4px 0 0;color:var(--ink-dim,#7a7062);font-size:12px;line-height:1.5;overflow-wrap:anywhere}
+#rift-shell-card-community .rf-cc-empty{list-style:none;padding:8px 10px;border-top:1px solid var(--line-soft,#cdc1a8);color:var(--ink-dim,#7a7062);font-size:12px}
+#rift-shell-card-community .rf-cc-empty[hidden]{display:none !important}
+@media (max-width:560px){
+  #rift-shell-card-community .rf-cc-banner{height:96px}
+  #rift-shell-card-community .rf-cc-word{font-size:20px;letter-spacing:.14em;padding-left:.14em}
+  #rift-shell-card-community .rf-cc-tabs{grid-template-columns:repeat(2,minmax(0,1fr));padding:4px;gap:4px}
+  #rift-shell-card-community .rf-cc-tab{min-height:56px;padding:5px 4px}
+  #rift-shell-card-community .rf-cc-tabico{width:20px;height:20px}
+  #rift-shell-card-community .rf-cc-rowglyph{width:16px;height:16px}
+  #rift-shell-card-community .rf-cc-wm-svg{width:120px;height:120px}
+}

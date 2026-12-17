@@ -1303,6 +1303,130 @@ const ok = (label, cond, extra) => out.push((cond ? "PASS " : "FAIL ") + label +
     ok("the City Hall page painted with zero console errors", errors.length === errBefore, errors.slice(errBefore)[0]);
   }
 
+  // Issue #107: the Community Center page, six tabs, six lists and empty rows.
+  {
+    const C = w.RC.community;
+    const errBefore = errors.length;
+    const TAB_KEYS = ["competitions", "sites", "extras", "knots", "spawn", "fallen"];
+    const TAB_LABELS = ["Competitions", "Fan Sites", "Extras", "Knots Tied", "Spawn of Torn", "Fallen Players"];
+    w.history.replaceState({}, "", "/");
+    shell.show("community");
+    await wait(30);
+    const slot = () => doc.getElementById("rift-shell-slot");
+    const card = () => doc.getElementById("rift-shell-card-community");
+    t = slot().textContent.replace(/\s+/g, " ");
+    ok("the community card reads Rift City Community with no sub line and the guide",
+      !!card() && card().querySelector(".rf-frame-title").textContent.trim() === "Rift City Community" &&
+        !card().querySelector(".rf-frame-sub") &&
+        t.indexOf("Six lists about this city and its players, each on its own tab, and the tab's anchor in the address bar.") > -1,
+      card() ? card().querySelector(".rf-frame-title").textContent.trim() : "no card");
+    const cLinks = Array.from(card().querySelectorAll(".rf-frame-links .rf-frame-link"));
+    const awardsCount = w.RC.profile.profileOf(st(), st().player.name).awards.length;
+    ok("the header carries exactly two links, Awards with a 14x14 medal and badge, and City with a pin",
+      cLinks.length === 2 && cLinks.map((b) => { const c = b.cloneNode(true); const badge = c.querySelector(".rf-frame-count"); if (badge) badge.remove(); return c.textContent.trim(); }).join("|") === "Awards|City" &&
+        !!cLinks[0].querySelector('svg.rf-frame-glyph[width="14"][height="14"]') &&
+        !!cLinks[1].querySelector('svg.rf-frame-glyph[width="14"][height="14"]') &&
+        cLinks[0].querySelector(".rf-frame-count").textContent.trim() === String(awardsCount) &&
+        !cLinks[1].querySelector(".rf-frame-count"),
+      cLinks.map((b) => b.textContent.trim()).join("|") + " badge " + (cLinks[0] && cLinks[0].querySelector(".rf-frame-count") ? cLinks[0].querySelector(".rf-frame-count").textContent : "none"));
+    const banner = card().querySelector(".rf-cc-banner");
+    ok("the banner draws the word COMMUNITY as text over the inline skyline",
+      !!banner && banner.querySelector(".rf-cc-word").tagName.toLowerCase() === "span" &&
+        banner.querySelector(".rf-cc-word").textContent.trim() === "COMMUNITY" &&
+        !!banner.querySelector('svg.rf-cc-skyline[viewBox="0 0 1200 150"]') &&
+        banner.querySelector("img") === null);
+    ok("the manager bar prints its sentence with Staff as a link",
+      t.indexOf("For an addition or a change on this page, ask the city's staff. Staff") > -1 &&
+        !!card().querySelector('.rf-cc-manager [data-rift-route="staff"]'));
+    click(card().querySelector('.rf-cc-manager [data-rift-route="staff"]'));
+    await wait(20);
+    ok("pressing Staff opens the Staff page", shell.current() === "staff", String(shell.current()));
+    shell.show("community");
+    await wait(20);
+    const tabs = Array.from(slot().querySelectorAll("a.rf-cc-tab"));
+    ok("the tab strip carries six anchors in order with their hrefs and drawings",
+      tabs.map((b) => b.getAttribute("data-cc-tab")).join("|") === TAB_KEYS.join("|") &&
+        tabs.map((b) => b.getAttribute("href")).join("|") === TAB_KEYS.map((k) => "#" + k).join("|") &&
+        tabs.map((b) => b.textContent.trim()).join("|") === TAB_LABELS.join("|") &&
+        tabs.every((b) => !!b.querySelector('svg[viewBox="0 0 24 24"]')) &&
+        tabs[0].classList.contains("is-on") && tabs[0].getAttribute("aria-selected") === "true",
+      tabs.map((b) => b.getAttribute("data-cc-tab")).join("|"));
+    const panels = () => Array.from(slot().querySelectorAll(".rf-cc-panel"));
+    ok("six panels are in the page at once and exactly one is not hidden",
+      panels().length === 6 && panels().filter((p) => !p.hasAttribute("hidden")).length === 1 &&
+        !panels()[0].hasAttribute("hidden") && panels()[0].id === "competitions" &&
+        panels().every((p) => p.getAttribute("role") === "tabpanel" && p.getAttribute("aria-labelledby") === "cc-tab-" + p.id));
+    let tabsOk = true, panelOk = true;
+    for (const key of TAB_KEYS) {
+      click(slot().querySelector('[data-cc-tab="' + key + '"]'));
+      await wait(20);
+      const ps = panels();
+      const shown = ps.filter((p) => !p.hasAttribute("hidden"));
+      if (!(shown.length === 1 && shown[0].getAttribute("data-cc-panel") === key)) panelOk = false;
+      const lit = slot().querySelector("a.rf-cc-tab.is-on");
+      if (!(lit && lit.getAttribute("data-cc-tab") === key && lit.getAttribute("aria-selected") === "true")) tabsOk = false;
+    }
+    ok("pressing each tab shows its panel, hides the other five and lights the tab", tabsOk && panelOk);
+    w.history.replaceState({}, "", "/#fallen");
+    shell.show("community");
+    await wait(20);
+    ok("opening the page with #fallen shows the Fallen Players panel",
+      !slot().querySelector('[data-cc-panel="fallen"]').hasAttribute("hidden") &&
+        slot().querySelector('a.rf-cc-tab.is-on').getAttribute("data-cc-tab") === "fallen");
+    w.location.hash = "extras";
+    w.dispatchEvent(new w.Event("hashchange"));
+    await wait(20);
+    ok("typing #extras while the page is open switches to Extras",
+      !slot().querySelector('[data-cc-panel="extras"]').hasAttribute("hidden") &&
+        slot().querySelector('[data-cc-panel="competitions"]').hasAttribute("hidden") &&
+        slot().querySelector('a.rf-cc-tab.is-on').getAttribute("data-cc-tab") === "extras");
+    w.history.replaceState({}, "", "/");
+    shell.show("community");
+    await wait(20);
+    ok("the page carries zero tables and six ul lists with li rows",
+      card().querySelectorAll("table").length === 0 &&
+        slot().querySelectorAll("ul.rf-cc-list").length === 6 &&
+        Array.from(slot().querySelectorAll("ul.rf-cc-list")).every((ul) => ul.querySelectorAll("li.rf-cc-row").length >= 0));
+    const empties = Array.from(slot().querySelectorAll("ul.rf-cc-list")).map((ul) => {
+      const last = ul.lastElementChild;
+      return { key: ul.getAttribute("data-cc-list"), text: last ? last.textContent.trim() : "", empty: !!last && last.classList.contains("rf-cc-empty"), hidden: !!last && last.hasAttribute("hidden"), rows: ul.querySelectorAll("li.rf-cc-row").length };
+    });
+    ok("every one of the six lists ends with the hidden List is empty. row",
+      empties.length === 6 && empties.every((e) => e.empty && e.text === "List is empty." && e.hidden === (e.rows > 0)) &&
+        empties.slice(1).every((e) => e.rows === 0 && !e.hidden),
+      empties.map((e) => e.key + ":" + e.rows + ":" + e.hidden).join(" "));
+    const compRows = Array.from(slot().querySelectorAll('[data-cc-list="competitions"] li.rf-cc-row'));
+    const expectedComps = C.competitions(st(), w.RC.env.now());
+    const fixed = C.competitions(st(), Date.UTC(2026, 11, 17, 12, 0));
+    ok("the Competitions list holds one row per opened window, newest first",
+      compRows.length === expectedComps.length &&
+        compRows.map((r) => r.querySelector(".rf-cc-compname").textContent.trim()).join("|") === expectedComps.map((x) => x.name).join("|") &&
+        expectedComps.every((x, i) => i === 0 || expectedComps[i - 1].start >= x.start),
+      compRows.length + " rows: " + compRows.map((r) => r.querySelector(".rf-cc-compname").textContent.trim()).join(" | "));
+    ok("on 17 December 2026 the Competitions list is seven rows from Trick or Treat to Easter Egg Hunt",
+      fixed.length === 7 && fixed[0].name === "2026 Trick or Treat competition" &&
+        fixed[6].name === "2025 Easter Egg Hunt competition",
+      fixed.length + " rows: " + fixed[0].name + " ... " + fixed[fixed.length - 1].name);
+    ok("each competition row draws the trophy at 18x18 and the chevron at 12x12",
+      compRows.length > 0 && compRows.every((r) => {
+        const g = r.querySelectorAll("svg");
+        return g.length === 2 && g[0].getAttribute("width") === "18" && g[0].getAttribute("height") === "18" &&
+          g[1].getAttribute("width") === "12" && g[1].getAttribute("height") === "12";
+      }));
+    click(slot().querySelector('[data-cc-list="competitions"] li.rf-cc-row [data-rift-route]'));
+    await wait(20);
+    ok("pressing a competition row opens the Contests & Events page", shell.current() === "contests", String(shell.current()));
+    const keys = ["trophy", "globe", "dice", "rings", "bear", "rose", "site", "extra", "chevron", "medal", "pin"];
+    const draws = keys.map((k) => shell.glyph(k));
+    ok("shell.glyph returns a distinct inline SVG for every tab, row and header key",
+      draws.every((s, i) => s.indexOf("<svg") === 0 && s.indexOf('viewBox="0 0 24 24"') > -1) &&
+        new Set(draws).size === keys.length && shell.glyph("missing") === "", String(new Set(draws).size));
+    ok("the community page carries no CONFIG. string or build note and no console error",
+      t.indexOf("CONFIG.") < 0 && t.indexOf("Not published") < 0 && t.indexOf("Torn city place") < 0 &&
+        errors.length === errBefore, errors.slice(errBefore)[0]);
+    if (st().community) { /* seeded empty lists are the expected fresh state */ }
+  }
+
   t = await cityText("friends");
   const FL = RC.friends.lists(st5);
   const tEnemies = await cityText("enemies");

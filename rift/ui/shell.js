@@ -478,7 +478,6 @@
     rules: [{ a: "rulesAccept", label: "CONTINUE" }],
     committee: [{ a: "placeNote", label: "Apply to the committee" }],
     chronicle: [{ a: "placeNote", label: "Read a chronicle" }],
-    community: [{ a: "placeNote", label: "Check the notice board" }],
     visitor: [{ a: "placeNote", label: "Read the visitor guide" }],
     donator: [{ a: "placeNote", label: "Read the Donator benefits" }],
     profile: [
@@ -1179,8 +1178,10 @@
 
   function frame(spec, body) {
     var links = (spec.links || []).map(function (l) {
+      var glyph = l.glyph ? communityGlyph(l.glyph, 14, "rf-frame-glyph") : (l.icon ? cityHallGlyph(l.icon) : "");
+      var badge = l.count !== undefined && l.count !== null ? '<span class="rf-frame-count">' + esc(String(l.count)) + "</span>" : "";
       return '<button type="button" class="rf-frame-link" data-rift-route="' + esc(l.route) + '">' +
-        (l.icon ? cityHallGlyph(l.icon) : "") + esc(l.label) + "</button>";
+        glyph + esc(l.label) + badge + "</button>";
     }).join("");
     return '<section class="rf-frame" id="rift-shell-card-' + esc(spec.id) + '">' +
       '<header class="rf-frame-head"><div class="rf-frame-titles">' +
@@ -1741,6 +1742,44 @@
       'role="img" aria-label="Historical graph" focusable="false">' + grid + axis + xTicks + line + dot + "</svg>";
   }
 
+  /* Issue #107: the eleven Community Center drawings, one viewBox in the
+     shell's inline icon grammar. The row and the tab carry only the key. */
+  var COMMUNITY_GLYPHS = {
+    trophy: '<path d="M7 3.5h10v4.5c0 3-2.2 5.1-5 5.1s-5-2.1-5-5.1z"/>' +
+      '<path d="M7 5H4.5c0 2.6 1 4.2 2.6 4.7M17 5h2.5c0 2.6-1 4.2-2.6 4.7"/>' +
+      '<path d="M12 13.1v4.2M8.5 19.5h7"/>',
+    globe: '<circle cx="12" cy="12" r="8.5"/><ellipse cx="12" cy="12" rx="3.8" ry="8.5"/><path d="M3.8 12h16.4"/>',
+    dice: '<rect x="4" y="4" width="16" height="16" rx="2"/>' +
+      '<circle cx="8.5" cy="8.5" r="1.1" fill="currentColor" stroke="none"/>' +
+      '<circle cx="12" cy="12" r="1.1" fill="currentColor" stroke="none"/>' +
+      '<circle cx="15.5" cy="15.5" r="1.1" fill="currentColor" stroke="none"/>',
+    rings: '<circle cx="9" cy="12" r="4.3"/><circle cx="15" cy="12" r="4.3"/>',
+    bear: '<circle cx="7.5" cy="6.5" r="2.5"/><circle cx="16.5" cy="6.5" r="2.5"/>' +
+      '<circle cx="12" cy="13" r="6"/><ellipse cx="12" cy="15" rx="3.1" ry="2.3"/>' +
+      '<circle cx="12" cy="14.2" r="1" fill="currentColor" stroke="none"/>',
+    rose: '<path d="M12 4.8c-3.6-.5-6 1.7-6 4.2 0 2.2 2.2 3.8 6 3.8s6-1.6 6-3.8c0-2.5-2.4-4.7-6-4.2z"/>' +
+      '<path d="M12 4.8c2.1.8 3 2.4 3 4.2-1 1.7-2 2.5-3 2.5s-2-.8-3-2.5c0-1.8.9-3.4 3-4.2z" fill="currentColor" stroke="none"/>' +
+      '<path d="M12 13v7M12 16.6c-2.4-.6-3.6.5-4 2 2.2.3 3.5-.3 4-2z"/>',
+    site: '<circle cx="10.5" cy="10.5" r="6.5"/><ellipse cx="10.5" cy="10.5" rx="2.8" ry="6.5"/>' +
+      '<path d="M4 10.5h13M14.5 15.5l2.2-2.2a2.1 2.1 0 0 1 3 3l-2.2 2.2"/>' +
+      '<path d="M17.8 19.8l-1.2 1.2a2.1 2.1 0 0 1-3-3l1.2-1.2"/>',
+    extra: '<path d="M4 11.5V5.5A1.5 1.5 0 0 1 5.5 4h6l8.5 8.5-7.5 7.5z"/>' +
+      '<circle cx="8" cy="8" r="1.2" fill="currentColor" stroke="none"/><path d="M18.5 12.5l1.8 1.8"/>',
+    chevron: '<path d="M9 5.5l6.5 6.5L9 18.5"/>',
+    medal: '<circle cx="12" cy="9" r="4.8"/><circle cx="12" cy="9" r="1.6" fill="currentColor" stroke="none"/>' +
+      '<path d="M9.5 13.2L7 20l3-1.5M14.5 13.2L17 20l-3-1.5"/>',
+    pin: '<path d="M12 21c-3.6-3.4-6-6.4-6-9.6A6 6 0 0 1 18 11.4c0 3.2-2.4 6.2-6 9.6z"/>' +
+      '<circle cx="12" cy="11.2" r="2.1" fill="currentColor" stroke="none"/>'
+  };
+  function communityGlyph(key, size, cls) {
+    var body = COMMUNITY_GLYPHS[key] || "";
+    if (!body) return "";
+    var px = Number(size) || 22;
+    return '<svg class="' + esc(cls || "rf-cc-glyph") + '" width="' + px + '" height="' + px +
+      '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" ' +
+      'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">' + body + "</svg>";
+  }
+
   function calYearRows(s, at) {
     var E = RC.events, year = calStampParts(at).year, rows = [];
     (E.CALENDAR || []).forEach(function (e) {
@@ -2158,6 +2197,13 @@
   var forumThread = null;
   var cityHallChartType = "all";
   var cityHallPeriod = "12";
+  var communityTab = "competitions";
+
+  function communityTabFromHash() {
+    var h = String((global.location && global.location.hash) || "").replace(/^#/, "").toLowerCase();
+    var keys = ["competitions", "sites", "extras", "knots", "spawn", "fallen"];
+    return keys.indexOf(h) >= 0 ? h : null;
+  }
 
   function forumScreen(s) {
     var F = RC.forum;
@@ -2422,7 +2468,7 @@
   var PLACE_IDS = ["pharmacy", "bigal", "dump", "recycling", "pawnshop", "loanshark", "docks",
     "bitsnbobs", "superstore", "printstore", "cyberforce", "jewelry", "nikeh", "sweetshop",
     "tcclothing", "postoffice", "estateagents", "cityhall", "committee",
-    "chronicle", "community", "visitor", "donator"];
+    "chronicle", "visitor", "donator"];
 
   function pFormBtn(verb, label, args, fields) {
     return '<span data-form>' + (fields || "") +
@@ -2570,6 +2616,113 @@
     }
     return frame({ id: p.id, title: p.name, sub: p.zone + " · Torn city place", guide: p.summary,
       links: links }, body);
+  }
+
+  /* Issue #107: the Community Center page. Six tabs, six lists and a hidden
+     empty row last in every list; Competitions come from the calendar and the
+     other five read s.community, empty until a real row arrives. */
+  function ccProfileName(name) {
+    return '<button type="button" class="rf-cc-name" data-profile="' + esc(name || "") + '">' + esc(name || "") + "</button>";
+  }
+  function ccBanner() {
+    var rects = "", x = 0, heights = [92, 68, 104, 54, 82, 118, 72, 96, 58, 110, 76, 100, 64, 88, 50, 114, 70, 98, 60, 86, 74, 106, 56, 90];
+    for (var i = 0; i < heights.length; i++) {
+      var w = 50, h = heights[i];
+      rects += '<rect x="' + x + '" y="' + (150 - h) + '" width="' + w + '" height="' + h + '"/>';
+      x += w;
+    }
+    var tear = "0,24 36,17 72,28 108,15 146,26 184,19 222,31 260,16 298,27 336,20 374,32 412,18 450,29 488,14 526,25 564,19 602,30 640,17 678,28 716,15 754,26 792,20 830,32 868,18 906,29 944,16 982,27 1020,21 1058,33 1096,19 1134,28 1172,16 1200,24";
+    return '<div class="rf-cc-banner"><svg class="rf-cc-skyline" viewBox="0 0 1200 150" preserveAspectRatio="none" aria-hidden="true" focusable="false">' +
+      '<g fill="var(--ink-dim)" opacity=".45">' + rects + '</g>' +
+      '<polyline points="' + tear + '" fill="none" stroke="var(--ink-dim)" stroke-opacity=".45" stroke-width="2"/></svg>' +
+      '<span class="rf-cc-word">COMMUNITY</span></div>';
+  }
+  function ccRowList(list, rows) {
+    var body = rows.join("");
+    return '<ul class="rf-cc-list" data-cc-list="' + esc(list.key) + '">' + body +
+      '<li class="rf-cc-empty"' + (rows.length ? " hidden" : "") + '>' + esc(RC.community.EMPTY) + "</li></ul>";
+  }
+  function ccPanelHtml(list, rows, rowHtml, isPaper) {
+    var on = list.key === communityTab;
+    return '<section class="rf-cc-panel' + (isPaper ? " rf-cc-paper" : "") + '" id="' + esc(list.key) +
+      '" data-cc-panel="' + esc(list.key) + '" role="tabpanel" aria-labelledby="cc-tab-' + esc(list.key) + '"' +
+      (on ? "" : " hidden") + '>' +
+      (isPaper ? '<span class="rf-cc-watermark" aria-hidden="true">' + communityGlyph(list.glyph, 180, "rf-cc-wm-svg") + "</span>" : "") +
+      ccRowList(list, rowHtml) + "</section>";
+  }
+  function communityScreen(s) {
+    var C = RC.community;
+    C.seed(s);
+    var at = now();
+    var LISTS = C.LISTS;
+    var comps = C.competitions(s, at);
+    var compRows = comps.map(function (c) {
+      return '<li class="rf-cc-row"><button type="button" class="rf-cc-comp" data-rift-route="contests">' +
+        communityGlyph("trophy", 18, "rf-cc-rowglyph") + '<span class="rf-cc-compname">' + esc(c.name) + "</span>" +
+        communityGlyph("chevron", 12, "rf-cc-chev") + "</button></li>";
+    });
+    function siteRows(list, rows) {
+      return rows.map(function (r) {
+        if (!r) return "";
+        var name = String(r.name || "");
+        var link = r.url
+          ? '<a class="rf-cc-link" href="' + esc(r.url) + '" rel="noopener noreferrer">' + esc(name) + "</a>"
+          : '<span class="rf-cc-link">' + esc(name) + "</span>";
+        var desc = String(r.desc || r.description || "");
+        return '<li class="rf-cc-row rf-cc-siterow"><span class="rf-cc-rowico">' +
+          communityGlyph(r.glyph || list.rowGlyph, 18, "rf-cc-rowglyph") + '</span><span class="rf-cc-rowmain">' +
+          link + (desc ? " - " + esc(desc) : "") + "</span></li>";
+      });
+    }
+    var knotRows = C.knots(s).map(function (r) {
+      if (!r) return "";
+      var names = Array.isArray(r.names) ? r.names : [r.a || r.first || r.one, r.b || r.second || r.two];
+      return '<li class="rf-cc-row rf-cc-knot"><div class="rf-cc-line"><span class="rf-cc-names">' +
+        ccProfileName(names[0]) + " &amp; " + ccProfileName(names[1]) + '</span><span class="rf-cc-year">' +
+        esc(String(r.year == null ? "" : r.year)) + '</span></div>' +
+        (r.message || r.text ? '<p class="rf-cc-sub">' + esc(r.message || r.text) + "</p>" : "") + "</li>";
+    });
+    var spawnRows = C.spawn(s).map(function (r) {
+      if (!r) return "";
+      var parents = Array.isArray(r.parents) ? r.parents : [r.a || r.parentA || r.first, r.b || r.parentB || r.second];
+      return '<li class="rf-cc-row rf-cc-spawn"><div class="rf-cc-line"><span class="rf-cc-names">' +
+        ccProfileName(parents[0]) + " + " + ccProfileName(parents[1]) + " = " + ccProfileName(r.child || r.name) +
+        '</span><span class="rf-cc-year">' + esc(String(r.year == null ? "" : r.year)) + '</span></div>' +
+        (r.born ? '<p class="rf-cc-sub">Born ' + esc(r.born) + "</p>" : "") + "</li>";
+    });
+    var fallenRows = C.fallen(s).map(function (r) {
+      if (!r) return "";
+      var range = (r.born || r.birth || "") + "\u2013" + (r.died || r.death || "");
+      return '<li class="rf-cc-row rf-cc-fallen"><div class="rf-cc-line">' + ccProfileName(r.name) +
+        '<span class="rf-cc-years">' + esc(range) + '</span></div>' +
+        (r.tribute || r.text ? '<p class="rf-cc-sub">' + esc(r.tribute || r.text) + "</p>" : "") + "</li>";
+    });
+    var rowSets = {
+      competitions: [compRows, false],
+      sites: [siteRows(LISTS[1], C.sites(s)), false],
+      extras: [siteRows(LISTS[2], C.extras(s)), false],
+      knots: [knotRows, true],
+      spawn: [spawnRows, true],
+      fallen: [fallenRows, true]
+    };
+    var tabs = '<div class="rf-cc-tabs" role="tablist" aria-label="Community">' + LISTS.map(function (l) {
+      var on = l.key === communityTab;
+      return '<a class="rf-cc-tab' + (on ? " is-on" : "") + '" id="cc-tab-' + esc(l.key) + '" href="#' + esc(l.key) +
+        '" data-cc-tab="' + esc(l.key) + '" role="tab" aria-controls="' + esc(l.key) + '" aria-selected="' +
+        (on ? "true" : "false") + '">' + communityGlyph(l.glyph, 22, "rf-cc-tabico") +
+        '<span class="rf-cc-tablabel">' + esc(l.label) + "</span></a>";
+    }).join("") + "</div>";
+    var panels = LISTS.map(function (l) { return ccPanelHtml(l, rowSets[l.key][0], rowSets[l.key][0], rowSets[l.key][1]); }).join("");
+    var manager = '<div class="rf-cc-manager"><p>For an addition or a change on this page, ask the city\'s staff. ' +
+      '<button type="button" class="rf-cc-stafflink" data-rift-route="staff">Staff</button></p></div>';
+    var awardsCount = tryCall(function () {
+      var p = RC.profile.profileOf(s, s.player && s.player.name);
+      return p ? p.awards.length : null;
+    }, null);
+    var body = ccBanner() + manager + tabs + panels;
+    return frame({ id: "community", title: "Rift City Community",
+      guide: "Six lists about this city and its players, each on its own tab, and the tab's anchor in the address bar.",
+      links: [{ route: "awards", label: "Awards", glyph: "medal", count: awardsCount }, { route: "citymap", label: "City", glyph: "pin" }] }, body);
   }
 
   /* Issue #118: the City Hall page. Fourteen panels read the day's snapshot
@@ -2723,6 +2876,7 @@
     forum: forumScreen,
     rules: rulesScreen,
     staff: staffScreen,
+    community: communityScreen,
     friends: friendsScreen,
     enemies: enemiesScreen,
     targets: targetsScreen,
@@ -2909,6 +3063,7 @@
     if (id === "awards") awardsTab = null;
     if (id === "profile" && active !== "profile") profileWho = null;
     if (id === "settings") settingsSection = settingsSectionFromHash() || "settings";
+    if (id === "community") communityTab = communityTabFromHash() || "competitions";
     active = id;
     paint();
     return id;
@@ -4344,6 +4499,17 @@
       return;
     }
 
+    var ccTabBtn = t.closest("[data-cc-tab]");
+    if (ccTabBtn) {
+      e.preventDefault();
+      var ccKey = communityTabFromHash();
+      var pressed = ccTabBtn.getAttribute("data-cc-tab") || "";
+      communityTab = ["competitions", "sites", "extras", "knots", "spawn", "fallen"].indexOf(pressed) >= 0 ? pressed : "competitions";
+      try { if (global.location && global.location.hash !== "#" + communityTab) global.location.hash = communityTab; } catch (err) { /* no hash */ }
+      paint();
+      return;
+    }
+
     var staffTabBtn = t.closest("[data-staff-tab]");
     if (staffTabBtn) {
       e.preventDefault();
@@ -4550,6 +4716,12 @@
     applyTouchNav(state());
     if (!active && settingsSectionFromHash()) show("settings");
     if (global.addEventListener) global.addEventListener("hashchange", function () {
+      var cc = communityTabFromHash();
+      if (cc && active === "community") {
+        communityTab = cc;
+        paint();
+        return;
+      }
       var sec = settingsSectionFromHash();
       if (!sec) return;
       settingsSection = sec;
@@ -5033,6 +5205,7 @@
     show: show,
     hide: hide,
     current: current,
+    glyph: communityGlyph,
     render: screenHtml,
     refresh: refresh,
     now: now,
