@@ -376,9 +376,9 @@ const ok = (label, cond, extra) => out.push((cond ? "PASS " : "FAIL ") + label +
   shell.hide();
 
   // 7. the seven city pages: one frame, and every figure read from its module
-  const CITY = ["citymap", "profile", "hunting", "bazaar", "museum", "contests", "settings",
+  const CITY = ["citymap", "profile", "hunting", "bazaar", "museum", "contests", "calendar", "settings",
     "newspaper", "bounty", "auction", "pointsmarket", "messages", "forum", "friends", "enemies", "targets", "invites"];
-  ok("the rail carries the city group", doc.querySelectorAll('#rift-shell-nav .nav-group[data-group="city"] .nav-item').length === 13,
+  ok("the rail carries the city group", doc.querySelectorAll('#rift-shell-nav .nav-group[data-group="city"] .nav-item').length === 14,
     String(doc.querySelectorAll('#rift-shell-nav .nav-group[data-group="city"] .nav-item').length));
   ok("the rail carries the community group", doc.querySelectorAll('#rift-shell-nav .nav-group[data-group="community"] .nav-item').length === 2,
     String(doc.querySelectorAll('#rift-shell-nav .nav-group[data-group="community"] .nav-item').length));
@@ -950,8 +950,8 @@ const ok = (label, cond, extra) => out.push((cond ? "PASS " : "FAIL ") + label +
     const deskLabels = clientLabels.concat(screenLabels);
     const phoneLabels = shell.PHONE_NAV.reduce((a, g) => a.concat(g.items.map((it) => it.label)), []);
     const count = (labels, st) => labels.filter((l) => shell.navAllowed(l, st)).length;
-    ok("level 1: 60 sidebar items at 1280 and 58 at 390",
-      count(deskLabels, s71) === 60 && count(phoneLabels, s71) === 58,
+    ok("level 1: 61 sidebar items at 1280 and 59 at 390",
+      count(deskLabels, s71) === 61 && count(phoneLabels, s71) === 59,
       count(deskLabels, s71) + " / " + count(phoneLabels, s71));
     const gated = ["Missions", "Racing", "Museum", "Stock Exchange", "Bazaar", "Nikeh Performance", "Auction", "Travel Agency"];
     ok("level 1 hides the eight gated rows", gated.every((l) => !shell.navAllowed(l, s71)),
@@ -960,17 +960,17 @@ const ok = (label, cond, extra) => out.push((cond ? "PASS " : "FAIL ") + label +
     s71.player.courses = ["his3210"];
     s71.player.stockTicker = true;
     s71.player.bazaar = true;
-    ok("level 15 unlocked: 67 sidebar items at 1280 and 65 at 390",
-      count(deskLabels, s71) === 67 && count(phoneLabels, s71) === 65 &&
+    ok("level 15 unlocked: 68 sidebar items at 1280 and 66 at 390",
+      count(deskLabels, s71) === 68 && count(phoneLabels, s71) === 66 &&
         gated.every((l) => l === "Auction" ? !shell.navAllowed(l, s71) : shell.navAllowed(l, s71)),
       count(deskLabels, s71) + " / " + count(phoneLabels, s71) + " auction=" + shell.navAllowed("Auction", s71));
     s71.player.hospitalUntil = Date.now() + 3600000;
-    ok("in bed at level 15: 9 sidebar items at both widths",
-      count(deskLabels, s71) === 9 && count(phoneLabels, s71) === 9,
+    ok("in bed at level 15: 10 sidebar items at both widths",
+      count(deskLabels, s71) === 10 && count(phoneLabels, s71) === 10,
       count(deskLabels, s71) + " / " + count(phoneLabels, s71));
     s71.player.level = 1;
-    ok("in bed at level 1: 8 sidebar items at both widths",
-      count(deskLabels, s71) === 8 && count(phoneLabels, s71) === 8,
+    ok("in bed at level 1: 9 sidebar items at both widths",
+      count(deskLabels, s71) === 9 && count(phoneLabels, s71) === 9,
       count(deskLabels, s71) + " / " + count(phoneLabels, s71));
   }
 

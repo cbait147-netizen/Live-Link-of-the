@@ -1,5 +1,14 @@
 # Agent notes
 
+## 2026-12-17
+Issue #86, Torn's Calendar page and the profile's Federal Jail.
+- `rift/systems/profile.js`: `statusLabelOf` answers `Federal Jail` in all three federal branches. Measured at 1280: own profile `Federal Jail` / `Hospital` / `Jail` / `Okay` and rival rows the same.
+- `rift/systems/events.js`: `CALENDAR` has Torn's 21 descriptions (`desc`); Awareness Week 168 hours and its ours note dropped (mult stays 1.10), Trick or Treat 8 days, Christmas Town 13 days, Easter unchanged. Added `setSlot(s, slot)` for the 25 slots from 10:00 to 16:00 in 15-minute steps.
+- `rift/ui/shell.js`: `Calendar` in `SCREENS` after `Contests` (`city`) and `PHONE_NAV` after `Competitions` (`areas`); `calendarScreen` frame with `Event start time HH:MM TCT`, 25-slot drop-down, twelve Mon-Sun month blocks (days in weekday columns, event names and stamps on marked cells), and the 21-row Date/Name/Description table. The slot change saves and redraws. Contests and Event Log untouched.
+- `assets/theme.css`: calendar styles, two month columns on desk and one at 760 down.
+- Tests: events 63/63, city 198/198, shell 428/428; nav counts updated to 61/59 at level 1, 68/66 at level 15, 10/10 in bed at level 15, 9/9 at level 1; city group 14. Build clean: `theme.css?v=8a3a8c8e`, `profile.js?v=2eeefeae`, `shell.js?v=ed2d5e27`.
+- Measured on the local dist at 1280x900 and 390x844: Calendar opens from the nav; 12 months with 31/28/31/30/31/30/31/31/30/31/30/31 days and 2026 first-day columns 3/6/6/2/4/0/2/5/1/3/6/1; slot 15 reads 13:45 TCT and slot 0 reads 10:00 TCT with Slash Wednesday moving from 13:45 to 10:00 and dates unchanged (10 Dec - 12 Dec 2026); December marks Slash 10-12 and Christmas 19-31 (13 cells), January Awareness 15-21, October/November Trick or Treat 25 Oct-1 Nov; 21 table rows; 380/390 at phone with no clipped month, day or cell; profile strip prints Federal Jail, Hospital, Jail, Okay.
+
 ## 2026-12-16
 Issue #76, four fixes from #75 (picker copy, Switchblade stats, duplicate add row, START FIGHT at 390).
 - Part 1: `assets/index-CIV6y_VA.js` `_c=10` -> `_c=window.__rift.fight.cost`, so the picker line "Attacks cost 25 energy. Winning lets you mug their cash." and the Attack button's energy gate read `ATTACK_ENERGY` (25) from shim; no second copy of the number. Measured at 1280 and 390; START FIGHT took 100 -> 75 once per fight.

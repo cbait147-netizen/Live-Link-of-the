@@ -129,9 +129,9 @@
     var raw = String((row && row.status) || "ok").toLowerCase();
     var at = RC.env && RC.env.now ? RC.env.now() : Date.now();
     if (raw === "hospital" || raw === "in hospital") return "Hospital";
-    if (raw === "federal") return "Federal";
-    if (raw === "jail" || raw === "prison" || raw === "in jail") return row && row.federal ? "Federal" : "Jail";
-    if (row && row.federal === true) return "Federal";
+    if (raw === "federal") return "Federal Jail";
+    if (raw === "jail" || raw === "prison" || raw === "in jail") return row && row.federal ? "Federal Jail" : "Jail";
+    if (row && row.federal === true) return "Federal Jail";
     if (mine || raw === "ok" || raw === "") {
       if (row && (row.jailUntil || 0) > at) return "Jail";
       if (row && (row.hospitalUntil || 0) > at) return "Hospital";

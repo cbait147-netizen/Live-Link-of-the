@@ -38,10 +38,9 @@
  *     below are the wiki's wording: "first Friday of March" is the first Friday
  *     in March; the Friday events start the Thursday before at 12:00 and run 48
  *     hours, which is the three-day window the wiki describes.
- *   - The 48 hour length of Awareness Week. Torn's page prints a week; the plan
- *     for this city says every event runs 48 hours, and that is what it does.
- *     Black Friday keeps its own 24 hours, and Torn Anniversary its own day, as
- *     their pages print.
+ *   - Awareness Week's +10% figure is ours (above); its length is Torn's, the
+ *     week of 15-21 January. Black Friday keeps its own 24 hours, and Torn
+ *     Anniversary its own day, as their pages print.
  *   - Torn Anniversary's letter cooldown is 15 minutes, at most 10 presses of
  *     each letter, and each letter's own effect. The "N" press heals 25% and
  *     takes 100 minutes off a hospital stay.
@@ -380,59 +379,92 @@
 
   function assignSlot(s) { return slotOf(s) * 15 * MIN + 10 * HOUR; }
 
+  /* Issue #86: the player's own choice of slot, 0 = 10:00 through 24 = 16:00
+     in 15 minute steps. While the city is local every slot is selectable. */
+  function setSlot(s, slot) {
+    slot = Number(slot);
+    if (!isFinite(slot) || Math.floor(slot) !== slot || slot < 0 || slot > 24) {
+      throw new util.Fail("The event start time must be one of the 25 slots from 10:00 to 16:00.");
+    }
+    s.eventSlot = slot;
+    return slot;
+  }
+
   /* --------------------------------------------------------- the calendar
-     Twenty entries. Christmas Town, Trick or Treat and Easter are on the
+     Twenty-one entries. Christmas Town, Trick or Treat and Easter are on the
      calendar as competitions: their date is here, their effects are not, and
-     they wait for the order that serves them. */
+     they wait for the order that serves them. `desc` is Torn's own sentence
+     from the Calendar page; Easter Egg Hunt is not on Torn's events table, so
+     its description is left empty and the page prints what the module holds. */
   var CALENDAR = [
     { id: "awareness", name: "Awareness Week", rule: { kind: "range", month: 1, day: 15, hour: 0 },
-      hours: 48, slot: false, mult: { awareness: 1.10 }, note: "Ours: awareness +10%" },
+      hours: 168, slot: false, mult: { awareness: 1.10 },
+      desc: "Temporary increase in Torn's citizens' Awareness." },
     { id: "road_trip", name: "Weekend Road Trip", rule: { kind: "fixed", month: 1, day: 31, hour: 12 },
-      hours: 48, slot: false, mult: { racingPoints: 2, racingSkill: 2 } },
+      hours: 48, slot: false, mult: { racingPoints: 2, racingSkill: 2 },
+      desc: "Double racing points & racing skill." },
     { id: "valentine", name: "Valentine's Day", rule: { kind: "fixed", month: 2, day: 13, hour: 0 },
-      hours: 48, slot: true, mult: {}, note: "Love Juice takes 15 energy off attacks and revives" },
+      hours: 48, slot: true, mult: {}, note: "Love Juice takes 15 energy off attacks and revives",
+      desc: "Love Juice reduces attacking and reviving by 15 energy and is usable during this event only." },
     { id: "employee", name: "Employee Appreciation Day",
       rule: { kind: "nth", month: 3, weekday: 5, nth: 1, hour: 12, back: 24 },
-      hours: 48, slot: false, mult: { workStats: 3, jobPoints: 3 } },
+      hours: 48, slot: false, mult: { workStats: 3, jobPoints: 3 },
+      desc: "Three times as much work stats from getting trained in a company, and three times as many job points." },
     { id: "st_patrick", name: "St Patrick's Day", rule: { kind: "fixed", month: 3, day: 16, hour: 0 },
-      hours: 48, slot: true, mult: { alcohol: 2 } },
+      hours: 48, slot: true, mult: { alcohol: 2 },
+      desc: "Double the effects of Alcohol, introduced the Bottle of Green Stout item." },
     { id: "easter", name: "Easter Egg Hunt", rule: { kind: "easter", hour: 0 },
       hours: 48, slot: true, competition: true, mult: {} },
     { id: "420", name: "420 Day", rule: { kind: "fixed", month: 4, day: 19, hour: 0 },
-      hours: 48, slot: true, mult: { cannabisNerve: 3, overdose: 5 } },
+      hours: 48, slot: true, mult: { cannabisNerve: 3, overdose: 5 },
+      desc: "Three times as much nerve from Cannabis, and quintuple the OD chance." },
     { id: "museum", name: "Museum Day", rule: { kind: "fixed", month: 5, day: 17, hour: 0 },
-      hours: 48, slot: true, mult: { museum: 1.10 } },
+      hours: 48, slot: true, mult: { museum: 1.10 },
+      desc: "10% more points from flower sets, plushie sets and all other things exchangeable at the Museum." },
     { id: "blood", name: "World Blood Donor Day", rule: { kind: "fixed", month: 6, day: 13, hour: 0 },
-      hours: 48, slot: true, mult: {} },
+      hours: 48, slot: true, mult: {},
+      desc: "Medical Cooldown and Life loss reduced by 50%, from Blood bags." },
     { id: "population", name: "World Population Day", rule: { kind: "fixed", month: 7, day: 10, hour: 0 },
-      hours: 48, slot: true, mult: { levelXp: 2, weaponXp: 2 } },
+      hours: 48, slot: true, mult: { levelXp: 2, weaponXp: 2 },
+      desc: "2x level and weapon experience from attacking regardless hospitalization/mugging/leaving on the street." },
     { id: "tiger", name: "World Tiger Day", rule: { kind: "fixed", month: 7, day: 28, hour: 0 },
-      hours: 48, slot: true, mult: { hunting: 5 } },
+      hours: 48, slot: true, mult: { hunting: 5 },
+      desc: "5x hunting experience." },
     { id: "beer", name: "International Beer Day",
       rule: { kind: "nth", month: 8, weekday: 5, nth: 1, hour: 12, back: 24 },
-      hours: 48, slot: true, mult: { beerNerve: 5 } },
+      hours: 48, slot: true, mult: { beerNerve: 5 },
+      desc: "5x nerve gain from drinking beer." },
     { id: "elimination", name: "Elimination", rule: { kind: "fixed", month: 9, day: 5, hour: 12 },
       hours: 13 * 24, slot: false, competition: true, mult: {},
-      note: "From 2026 onward, Elimination runs from September 5-18, starts 12:00 TCT on September 5, ends September 18." },
+      note: "From 2026 onward, Elimination runs from September 5-18, starts 12:00 TCT on September 5, ends September 18.",
+      desc: "12 teams enter. One team survives." },
     { id: "tourism", name: "Tourism Day", rule: { kind: "fixed", month: 9, day: 26, hour: 0 },
-      hours: 48, slot: true, mult: { travelCapacity: 2 } },
+      hours: 48, slot: true, mult: { travelCapacity: 2 },
+      desc: "Travel item capacity doubled for flights leaving on this day." },
     { id: "caffeine", name: "CaffeineCon", rule: { kind: "fixed", month: 10, day: 14, hour: 0 },
-      hours: 48, slot: true, mult: { energyDrink: 2 } },
+      hours: 48, slot: true, mult: { energyDrink: 2 },
+      desc: "Energy Drink effects are doubled." },
     { id: "diabetes", name: "World Diabetes Day", rule: { kind: "fixed", month: 11, day: 13, hour: 0 },
-      hours: 48, slot: true, mult: { candyHappy: 3 } },
+      hours: 48, slot: true, mult: { candyHappy: 3 },
+      desc: "3x happy gain from eating candy." },
     { id: "anniversary", name: "Torn Anniversary", rule: { kind: "fixed", month: 11, day: 15, hour: 0 },
-      hours: 24, slot: false, mult: {} },
+      hours: 24, slot: false, mult: {},
+      desc: "Torn began on November 15th, 2004!" },
     { id: "black_friday", name: "Black Friday",
       rule: { kind: "nth", month: 11, weekday: 5, nth: 4, hour: 0 },
-      hours: 24, slot: false, mult: {} },
+      hours: 24, slot: false, mult: {},
+      desc: "Torn's yearly dollar sale sees many bazaars listing goods for $1." },
     { id: "slash", name: "Slash Wednesday", rule: { kind: "fixed", month: 12, day: 10, hour: 0 },
-      hours: 48, slot: true, mult: { hospital: 0.25 } },
+      hours: 48, slot: true, mult: { hospital: 0.25 },
+      desc: "Hospital times reduced by 75%." },
     { id: "christmas", name: "Christmas Town",
       rule: { kind: "range", month: 12, day: 19, hour: 0 },
-      hours: 12 * 24, slot: false, competition: true, mult: {} },
+      hours: 13 * 24, slot: false, competition: true, mult: {},
+      desc: "Torn's very own festive theme park opens its doors to the public, with citizens able to scour both official and player-created maps to search for treasure and avoid traps!" },
     { id: "trick_or_treat", name: "Trick or Treat",
       rule: { kind: "range", month: 10, day: 25, hour: 0 },
-      hours: 7 * 24, slot: false, competition: true, mult: {} }
+      hours: 8 * 24, slot: false, competition: true, mult: {},
+      desc: "When purchasing a Halloween Basket from Sally's sweet shop you can obtain treats by defeating other players. Treats can be exchanged for basket upgrades and prizes." }
   ];
 
   var BY_ID = {};
@@ -609,6 +641,7 @@
     eventById: eventById,
     slotOf: slotOf,
     assignSlot: assignSlot,
+    setSlot: setSlot,
     ruleStart: ruleStart,
     windowsOf: windowsOf,
     windowAt: windowAt,

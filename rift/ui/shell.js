@@ -93,6 +93,7 @@
     { id: "bazaar", label: "Bazaar", icon: "market", group: "city" },
     { id: "museum", label: "Museum", icon: "hof", group: "city" },
     { id: "contests", label: "Contests", icon: "awards", group: "city" },
+    { id: "calendar", label: "Calendar", icon: "events", group: "city" },
     { id: "awards", label: "Awards", icon: "awards", group: "city" },
     { id: "settings", label: "Settings", icon: "robot", group: "city" },
     { id: "newspaper", label: "Newspaper", icon: "newspaper", group: "city" },
@@ -167,6 +168,7 @@
       { label: "My Faction", screen: "faction", icon: "faction" },
       { label: "Recruit Citizens", screen: "invites", icon: "tower" },
       { label: "Competitions", screen: "contests", icon: "awards" },
+      { label: "Calendar", screen: "calendar", icon: "events" },
       /* Issue #61: the twenty-four city places sit in the Areas group, in the
          same order the issue gives them. */
       { label: "Pharmacy", screen: "pharmacy", icon: "hospital" },
@@ -1555,6 +1557,124 @@
       links: [{ route: "events", label: "Event log" }, { route: "citymap", label: "City map" }] }, body);
   }
 
+  /* Issue #86: Torn's Calendar page. Twelve month blocks with the weekdays on
+     top, the player's own event start time above them, and the year's events
+     in a three-column table below. All dates and stamps are read through
+     RC.events; the shell never touches Date itself. */
+  var CAL_MONTHS = ["January", "February", "March", "April", "May", "June",
+    "July", "August", "September", "October", "November", "December"];
+  var CAL_MON_ABBR = ["Jan", "Feb", "Mar", "Apr", "May", "Jun",
+    "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  var CAL_WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+  function calTwo(n) { n = Number(n) || 0; return (n < 10 ? "0" : "") + n; }
+  function calStampParts(ms) {
+    var t = RC.events.stamp(ms);
+    return {
+      year: Number(t.slice(0, 4)), month: Number(t.slice(5, 7)), day: Number(t.slice(8, 10)),
+      hm: t.slice(11, 16)
+    };
+  }
+  function calStamp(ms) {
+    var p = calStampParts(ms);
+    var yy = String(p.year % 100);
+    if (yy.length < 2) yy = "0" + yy;
+    return p.hm + ":00 - " + calTwo(p.day) + "/" + calTwo(p.month) + "/" + yy;
+  }
+  function calDaysInMonth(year, month) {
+    if (month === 2) return (year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0)) ? 29 : 28;
+    return [31, 0, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
+  }
+  /* Days since 1 January 1970, by Howard Hinnant's civil calendar formula. */
+  function calCivilDays(y, m, d) {
+    y -= m <= 2 ? 1 : 0;
+    var era = Math.floor(y / 400), yoe = y - era * 400;
+    var doy = Math.floor((153 * (m + (m > 2 ? -3 : 9)) + 2) / 5) + d - 1;
+    var doe = yoe * 365 + Math.floor(yoe / 4) - Math.floor(yoe / 100) + doy;
+    return era * 146097 + doe - 719468;
+  }
+  function calSlotLabel(slot) {
+    var m = 10 * 60 + (Number(slot) || 0) * 15;
+    return calTwo(Math.floor(m / 60)) + ":" + calTwo(m % 60);
+  }
+  function calWindowStamp(r) {
+    return calStamp(r.win.start) + " until " + calStamp(r.win.end);
+  }
+  function calYearRows(s, at) {
+    var E = RC.events, year = calStampParts(at).year, rows = [];
+    (E.CALENDAR || []).forEach(function (e) {
+      var wins = E.windowsOf(e, s, at), win = null, i;
+      for (i = 0; i < wins.length; i++) {
+        if (calStampParts(wins[i].start).year === year) { win = wins[i]; break; }
+      }
+      /* windowsOf adds the slot's 15-minute step to the day's midnight; the
+         slot itself is 10:00 plus that step, as assignSlot gives. The calendar
+         adds the 10:00 base for a slot event so its window, its printed stamp
+         and the line at the top all agree. Contests keeps its own stamps. */
+      if (win && e.slot) {
+        var add = 10 * 60 * 60 * 1000;
+        win = { start: win.start + add, end: win.end + add };
+      }
+      if (win) rows.push({ e: e, win: win });
+    });
+    rows.sort(function (a, b) { return a.win.start - b.win.start; });
+    return rows;
+  }
+  function calendarScreen(s) {
+    var at = now();
+    var slot = tryCall(function () { return RC.events.slotOf(s); }, 0) || 0;
+    var year = calStampParts(at).year;
+    var rows = calYearRows(s, at);
+    var opts = [];
+    for (var oi = 0; oi <= 24; oi++) {
+      opts.push('<option value="' + oi + '"' + (oi === slot ? " selected" : "") + ">" + calSlotLabel(oi) + "</option>");
+    }
+    var slotBar = '<div class="rf-cal-slot"><p class="rf-cal-start">Event start time ' + calSlotLabel(slot) + ' TCT</p>' +
+      '<label class="rf-cal-slot-pick"><span class="small muted">Change start time</span>' +
+      '<select data-cal-slot aria-label="Event start time">' + opts.join("") + "</select></label></div>";
+    var months = [];
+    for (var m = 1; m <= 12; m++) {
+      var firstCol = ((calCivilDays(year, m, 1) + 3) % 7 + 7) % 7;
+      var days = calDaysInMonth(year, m);
+      var cells = [];
+      for (var b = 0; b < firstCol; b++) cells.push('<span class="rf-cal-blank" aria-hidden="true"></span>');
+      for (var d = 1; d <= days; d++) {
+        var dayStart = calCivilDays(year, m, d) * 86400000;
+        var dayEnd = dayStart + 86400000;
+        var dateStr = year + "-" + calTwo(m) + "-" + calTwo(d);
+        var evs = [];
+        rows.forEach(function (r) {
+          if (r.win.start < dayEnd && r.win.end > dayStart) evs.push(r);
+        });
+        var marks = "";
+        evs.forEach(function (r) {
+          var stamp = calWindowStamp(r);
+          marks += '<span class="rf-cal-event" data-cal-event="' + esc(r.e.id) + '" title="' + esc(stamp) + '">' +
+            '<span class="rf-cal-event-name">' + esc(r.e.name) + "</span>" +
+            '<span class="rf-cal-stamp">' + esc(stamp) + "</span></span>";
+        });
+        cells.push('<div class="rf-cal-day' + (evs.length ? " has-event" : "") + '" data-cal-day="' + dateStr + '">' +
+          '<span class="rf-cal-num">' + d + "</span>" + marks + "</div>");
+      }
+      months.push('<section class="rf-cal-month" data-cal-month="' + m + '">' +
+        '<h3 class="rf-cal-month-name">' + CAL_MONTHS[m - 1] + "</h3>" +
+        '<div class="rf-cal-weekdays">' + CAL_WEEKDAYS.map(function (w) { return "<span>" + w + "</span>"; }).join("") + "</div>" +
+        '<div class="rf-cal-days">' + cells.join("") + "</div></section>");
+    }
+    var evRows = rows.map(function (r) {
+      var a = calStampParts(r.win.start), b = calStampParts(r.win.end - 1);
+      var dateLabel = a.day + " " + CAL_MON_ABBR[a.month - 1] + " - " + b.day + " " + CAL_MON_ABBR[b.month - 1] + " " + b.year;
+      var stamp = calWindowStamp(r);
+      return ['<span class="rf-cal-daterange" data-stamp="' + esc(stamp) + '" title="' + esc(stamp) + '">' + esc(dateLabel) + "</span>",
+        esc(r.e.name), esc(r.e.desc || "")];
+    });
+    var body = slotBar + '<div class="rf-cal-months">' + months.join("") + "</div>" +
+      '<h3 class="rf-shell-h">Events of ' + year + "</h3>" +
+      table(["Date", "Name", "Description"], evRows);
+    return frame({ id: "calendar", title: "Calendar", sub: "The year's events, month by month.",
+      guide: "The dates come from Torn's event calendar, which is in Torn City Time (UTC). A slot event starts at your own event start time, and its end moves with it.",
+      links: [{ route: "contests", label: "Contests" }, { route: "events", label: "Event log" }] }, body);
+  }
+
   /* Issue #79: Torn's preferences shell. The fifteen rows keep Torn's order,
      the menu is a flyout with label-only rows, and each section is one panel
      of the shell's own frame. One panel is open at a time. */
@@ -2226,6 +2346,7 @@
     bazaar: bazaarScreen,
     museum: museumScreen,
     contests: contestsScreen,
+    calendar: calendarScreen,
     awards: awardsScreen,
     settings: settingsScreen,
     faction: factionScreen,
@@ -2257,6 +2378,7 @@
     bazaar: ["Bazaar", "Your stall and every player stall in the city."],
     museum: ["Museum", "Plushies, flowers and antiques for points."],
     contests: ["Contests & Events", "What is running, when, and what it pays."],
+    calendar: ["Calendar", "The year's events, month by month."],
     settings: ["Settings", "Torn's preference panels for this city."],
     faction: ["Faction", "Respect, upgrades, branches and the armory."],
     oc: ["Organized Crime", "The crew's job, its roles and its split."],
@@ -3563,6 +3685,19 @@
     if (t.getAttribute("data-city-sort") != null) {
       citySort = t.value;
       paint();
+    }
+    if (t.getAttribute("data-cal-slot") != null) {
+      var cs = state();
+      if (cs) {
+        try {
+          RC.events.setSlot(cs, Number(t.value));
+          RC.save.save(cs);
+        } catch (err) {
+          lastResult = { bad: true, text: err.message || "That did not work." };
+        }
+        paint();
+      }
+      return;
     }
     if (t.getAttribute("data-city-territories") != null) {
       cityShowTerritories = !!t.checked;

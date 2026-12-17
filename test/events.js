@@ -142,7 +142,7 @@ ok("the five competitions are on the calendar but out of this order",
 ok("Christmas Town runs 19 to 31 December",
   new Date(E.eventById("christmas").ruleStart || 0).toString() !== "Invalid Date" &&
   E.eventById("christmas").rule.month === 12 && E.eventById("christmas").rule.day === 19 &&
-  E.eventById("christmas").hours === 12 * 24);
+  E.eventById("christmas").hours === 13 * 24);
 
 /* The date rules, not fixed days. */
 const firstFriday = E.ruleStart({ kind: "nth", month: 3, weekday: 5, nth: 1, hour: 12, back: 24 }, 2026);

@@ -1530,3 +1530,30 @@ textarea.input {
 }
 @media (prefers-reduced-motion:reduce){.award-tab,.award-filter,.award-card{transition:none}
 }
+
+/* Issue #86: the Calendar page. */
+.rf-cal-slot{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin:0 0 12px;padding:8px 10px;border:1px solid rgba(26,23,20,.18);background:rgba(26,23,20,.03)}
+.rf-cal-start{margin:0;color:#1a1714;font-family:var(--font-form);font-size:16px;font-weight:700;letter-spacing:.04em}
+.rf-cal-slot-pick{display:inline-flex;align-items:center;gap:6px;min-width:0;min-height:44px;color:#5c5343;font-size:12px}
+.rf-cal-slot-pick select{min-height:36px;max-width:100%;padding:5px 8px;border:1px solid rgba(138,106,34,.45);background:#f4efe2;color:#1a1714;font:inherit;font-size:12.5px}
+.rf-cal-months{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:0 0 12px}
+.rf-cal-month{min-width:0;box-sizing:border-box;padding:8px;border:1px solid rgba(26,23,20,.18);background:rgba(244,239,226,.55)}
+.rf-cal-month-name{margin:0 0 6px;color:#1a1714;font-family:var(--font-form);font-size:15px;letter-spacing:.05em;text-transform:uppercase}
+.rf-cal-weekdays,.rf-cal-days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px}
+.rf-cal-weekdays{margin:0 0 3px}
+.rf-cal-weekdays span{text-align:center;color:#5c5343;font-size:10px;font-weight:700;letter-spacing:.02em;text-transform:uppercase}
+.rf-cal-day{min-width:0;min-height:46px;box-sizing:border-box;padding:3px 2px;border:1px solid rgba(26,23,20,.10);background:rgba(244,239,226,.7);color:#1a1714;font-size:11px;line-height:1.15;overflow-wrap:anywhere}
+.rf-cal-day.has-event{border-color:rgba(138,106,34,.45);background:rgba(138,106,34,.16)}
+.rf-cal-num{display:block;font-family:var(--font-entry);font-size:11px;font-weight:700}
+.rf-cal-event{display:block;min-width:0;margin-top:2px}
+.rf-cal-event-name{display:block;color:#1a1714;font-size:9.5px;font-weight:700;line-height:1.15;overflow-wrap:anywhere}
+.rf-cal-stamp{display:block;color:#6b6355;font-family:var(--font-entry);font-size:7px;line-height:1.1;overflow-wrap:anywhere}
+#rift-shell-card-calendar .rf-frame-acts{text-align:left;white-space:normal}
+#rift-shell-card-calendar .rf-frame-table tbody td{vertical-align:top}
+.rf-cal-daterange{display:block;font-weight:700;color:#1a1714}
+.rf-cal-daterange::after{content:attr(data-stamp);display:block;margin-top:2px;color:#6b6355;font-family:var(--font-entry);font-size:9px;font-weight:400;line-height:1.25;overflow-wrap:anywhere}
+@media (max-width:760px){.rf-cal-months{grid-template-columns:minmax(0,1fr)}
+#rift-shell-card-calendar .rf-frame-body{padding:9px}
+.rf-cal-month{padding:6px}
+.rf-cal-stamp{font-size:6.5px}
+}
