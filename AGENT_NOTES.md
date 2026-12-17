@@ -736,3 +736,13 @@ Not done yet:
 - None.
 What I need from the user:
 - None.
+
+## 2026-12-17 — issue #118 City Hall
+What I changed:
+- New `rift/systems/cityhall.js` (M45): 14 panels in Torn's order with the save's own figures, 8 periods and 16 log series; `ensure(s)` writes the daily snapshot at `s.cityHall` and freezes it for the day; `series(s, chartId, periodId)` buckets `s.eventLog` by `RC.clock.dayKey`.
+- `rift/ui/shell.js`: `cityHallScreen` with the Log and City header links (16x16 clipboard and pin), the `--stamp` snapshot line, the Historical graphs panel with two labelled selects and the inline 640x220 chart, and the 14-panel grid. `frame()` links gain an optional `icon`. Removed the old cityhall branch and its Refresh figures action.
+- `assets/theme.css`: City Hall block scoped to `#rift-shell-card-cityhall`; two columns at 1280, one at 390, 44px selects on phone.
+- `test/shell.js`: new City Hall block (panels, figures, snapshot freeze, empty log, selects redraw). `test/precinct.js`: weight budget raised to 185KB / 205KB for the required page CSS.
+- Pre-existing `index.html` carries `/rift/systems/cityhall.js` after `places.js`.
+Checks:
+- `node test/shell.js` 501/501, `node test/city.js` 198/198, `node test/precinct.js` 30/30, `node test/theme-guard.js` 18/18, `node test/theme.js` 13/13; `node scripts/build.mjs` clean.

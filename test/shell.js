@@ -1157,6 +1157,152 @@ const ok = (label, cond, extra) => out.push((cond ? "PASS " : "FAIL ") + label +
     ok("the staff page painted with zero console errors", errors.length === errBefore, errors.slice(errBefore)[0]);
   }
 
+  // Issue #118: the City Hall page, its daily snapshot, graph and fourteen panels.
+  {
+    const H = w.RC.cityHall;
+    const errBefore = errors.length;
+    const s118 = st();
+    const keep = {
+      attacks: s118.player.stats.attacks, cash: s118.player.cash, drugsTaken: s118.player.drugsTaken,
+      forum: s118.forum, eventLog: s118.eventLog, cityHall: s118.cityHall
+    };
+    const nowMs = w.RC.env.now();
+    s118.eventLog = [
+      { id: "ch1", type: "fight", at: nowMs, text: "a", seen: true },
+      { id: "ch2", type: "fight", at: nowMs - 2 * 86400000, text: "b", seen: true },
+      { id: "ch3", type: "crime", at: nowMs - 10 * 86400000, text: "c", seen: true },
+      { id: "ch4", type: "trade", at: nowMs - 1 * 86400000, text: "d", seen: true },
+      { id: "ch5", type: "note", at: nowMs - 100 * 86400000, text: "e", seen: true },
+      { id: "ch6", type: "travel", at: nowMs - 200 * 86400000, text: "f", seen: true }
+    ];
+    s118.forum = { threads: [{ id: "t1", replies: [] }, { id: "t2", replies: [] }], karma: {}, seq: 2, seeded: true };
+    s118.player.stats.attacks = 7;
+    s118.player.cash = 12345;
+    s118.player.drugsTaken = 3;
+    delete s118.cityHall;
+    shell.show("cityhall");
+    await wait(30);
+    const slot = () => doc.getElementById("rift-shell-slot");
+    const card = () => doc.getElementById("rift-shell-card-cityhall");
+    t = slot().textContent.replace(/\s+/g, " ");
+    ok("the City Hall card reads City Hall with no sub line, the guide and two header links",
+      !!card() && card().querySelector(".rf-frame-title").textContent.trim() === "City Hall" &&
+        !card().querySelector(".rf-frame-sub") &&
+        Array.from(card().querySelectorAll(".rf-frame-links .rf-frame-link")).map((b) => b.textContent.trim()).join("|") === "Log|City" &&
+        t.indexOf("The city's own count of itself, written down once a day, with the graph the log can draw.") > -1,
+      card() ? card().querySelector(".rf-frame-title").textContent.trim() : "no card");
+    const hLinks = Array.from(card().querySelectorAll(".rf-frame-links .rf-frame-link"));
+    ok("both City Hall header links draw their own 16x16 glyph",
+      hLinks.length === 2 && hLinks.every((b, i) => {
+        const svg = b.querySelector("svg.rf-ch-glyph");
+        return !!svg && svg.getAttribute("width") === "16" && svg.getAttribute("height") === "16" &&
+          svg.getAttribute("viewBox") === "0 0 24 24" &&
+          svg.outerHTML !== hLinks[1 - i].querySelector("svg.rf-ch-glyph").outerHTML;
+      }));
+    const snapLine = card().querySelector(".rf-ch-snap");
+    ok("the snapshot line sits above the graph panel, centred, with a stamp",
+      !!snapLine && t.indexOf("These figures are not live. The city counts itself once a day and prints that count until the next one: taken ") > -1 &&
+        /taken \d{4}-\d{2}-\d{2} \d{2}:\d{2}\./.test(t) &&
+        snapLine.compareDocumentPosition(card().querySelector(".rf-ch-graphs")) & 4,
+      snapLine ? snapLine.textContent.trim() : "no line");
+    ok("the graph panel is headed Historical graphs with its caption and pick line",
+      t.indexOf("Historical graphs") > -1 &&
+        t.indexOf("One point per day, counted from the lines the city has written. The chart moves as the log moves, so it is not part of the daily count above.") > -1 &&
+        t.indexOf("Pick a period and a kind of line. Both redraw the chart.") > -1);
+    const periodsSel = slot().querySelector("select[data-ch-period]");
+    const chartsSel = slot().querySelector("select[data-ch-chart]");
+    const PERIOD_LABELS = ["1 month", "3 months", "6 months", "1 year", "3 years", "5 years", "10 years", "All"];
+    const CHART_LABELS = ["Every line the city wrote", "Attacks", "Escapes", "Crimes", "Thefts", "Drug lines", "Book lines",
+      "Travel", "Races", "Jail smuggling", "Bounties", "Organized crime", "Company lines", "Market trades",
+      "Bazaar purchases", "Notes"];
+    ok("Period lists the eight options in order with 1 year selected",
+      !!periodsSel && Array.from(periodsSel.options).map((o) => o.textContent).join("|") === PERIOD_LABELS.join("|") &&
+        periodsSel.value === "12");
+    ok("Chart type lists the sixteen options in order with Every line the city wrote selected",
+      !!chartsSel && Array.from(chartsSel.options).map((o) => o.textContent).join("|") === CHART_LABELS.join("|") &&
+        chartsSel.value === "all");
+    const chartHtml = () => (card().querySelector(".rf-ch-chart") || {}).outerHTML || "";
+    const legendText = () => (card().querySelector(".rf-ch-legend-text") || {}).textContent || "";
+    const xLabels = () => Array.from(card().querySelectorAll(".rf-ch-chart text")).map((n) => n.textContent).join("|");
+    const firstChart = chartHtml();
+    ok("the seeded log draws a polyline with the legend total",
+      firstChart.indexOf("<polyline") > -1 && firstChart.indexOf("polyline class=\"rf-ch-line\"") > -1 &&
+        legendText() === "Every line the city wrote · 6 in this window", legendText());
+    const firstLabels = xLabels();
+    const selA = slot().querySelector("select[data-ch-chart]");
+    selA.value = "attacks";
+    selA.dispatchEvent(new w.Event("change", { bubbles: true }));
+    await wait(20);
+    ok("changing Chart type redraws the chart, its legend and its total",
+      chartHtml() !== firstChart && legendText() === "Attacks · 2 in this window" &&
+        slot().querySelector("select[data-ch-chart]").value === "attacks", legendText());
+    const attackChart = chartHtml();
+    const selP = slot().querySelector("select[data-ch-period]");
+    selP.value = "1";
+    selP.dispatchEvent(new w.Event("change", { bubbles: true }));
+    await wait(20);
+    ok("changing Period changes the window, the X labels and the total",
+      chartHtml() !== attackChart && xLabels() !== firstLabels &&
+        legendText() === "Attacks · 2 in this window" &&
+        slot().querySelector("select[data-ch-period]").value === "1");
+    const allSel = slot().querySelector("select[data-ch-chart]");
+    allSel.value = "all";
+    allSel.dispatchEvent(new w.Event("change", { bubbles: true }));
+    await wait(20);
+    ok("the one-month window counts only the recent lines",
+      H.series(s118, "all", "12").total === H.series(s118, "all", "1").total + 2 &&
+        legendText() === "Every line the city wrote · " + H.series(s118, "all", "1").total + " in this window", legendText());
+    const panelEls = Array.from(card().querySelectorAll(".rf-ch-panel"));
+    const PANEL_NAMES = ["Citizen statistics", "Item statistics", "Trading statistics", "Currency statistics",
+      "Attacking statistics", "Job statistics", "Jail statistics", "Hospital statistics", "Drug statistics",
+      "Travel statistics", "Bounty statistics", "Crime statistics", "Communication statistics", "Other statistics"];
+    ok("the fourteen panels appear in Torn's order with their title bars and captions",
+      panelEls.length === 14 && H.PANELS.length === 14 &&
+        panelEls.map((p) => p.querySelector(".rf-ch-panelhead").textContent.trim()).join("|") === PANEL_NAMES.join("|") &&
+        panelEls.every((p, i) => p.textContent.indexOf(H.PANELS[i].caption) > -1) &&
+        panelEls.every((p) => p.querySelectorAll(".rf-ch-row").length === H.PANELS[panelEls.indexOf(p)].rows.length),
+      panelEls.map((p) => p.querySelector(".rf-ch-panelhead").textContent.trim()).join(","));
+    const figVal = (key) => {
+      const row = card().querySelector('.rf-ch-row[data-ch-fig="' + key + '"]');
+      return row ? row.querySelector(".rf-ch-val").textContent.trim() : "";
+    };
+    ok("the panel figures match the save",
+      figVal("attacks") === "7" && figVal("cash") === "$12,345" && figVal("taken") === "3" && figVal("threads") === "2",
+      [figVal("attacks"), figVal("cash"), figVal("taken"), figVal("threads")].join(" / "));
+    const firstStamp = (card().querySelector(".rf-ch-snap") || {}).textContent || "";
+    s118.player.stats.attacks = 9;
+    shell.refresh();
+    await wait(20);
+    ok("the snapshot holds for the day when the save changes",
+      figVal("attacks") === "7" && ((card().querySelector(".rf-ch-snap") || {}).textContent || "") === firstStamp);
+    delete s118.cityHall;
+    shell.refresh();
+    await wait(20);
+    ok("deleting the snapshot and opening again reads the new figure", figVal("attacks") === "9", figVal("attacks"));
+    ok("the City Hall page draws zero tables and no Refresh figures control",
+      card().querySelectorAll("table").length === 0 && !/Refresh figures/i.test(t) &&
+        !slot().querySelector(".rf-ch-graphs [data-action]") &&
+        card().querySelectorAll("button").length === 2,
+      String(card().querySelectorAll("button").length));
+    const savedLog = s118.eventLog;
+    s118.eventLog = [];
+    shell.refresh();
+    await wait(20);
+    t = slot().textContent.replace(/\s+/g, " ");
+    ok("an empty log draws the axis and the empty line with no console error",
+      !!card().querySelector(".rf-ch-chart polyline") &&
+        t.indexOf("The city has not written a line yet. The chart fills as it does.") > -1 &&
+        errors.length === errBefore, errors.slice(errBefore)[0]);
+    s118.eventLog = savedLog;
+    s118.forum = keep.forum;
+    s118.player.stats.attacks = keep.attacks;
+    s118.player.cash = keep.cash;
+    s118.player.drugsTaken = keep.drugsTaken;
+    s118.eventLog = keep.eventLog;
+    if (keep.cityHall === undefined) delete s118.cityHall; else s118.cityHall = keep.cityHall;
+    ok("the City Hall page painted with zero console errors", errors.length === errBefore, errors.slice(errBefore)[0]);
+  }
+
   t = await cityText("friends");
   const FL = RC.friends.lists(st5);
   const tEnemies = await cityText("enemies");

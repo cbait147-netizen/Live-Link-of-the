@@ -1657,3 +1657,39 @@ textarea.input {
   #rift-shell-card-staff .rf-staff-pencilbtn{min-width:44px;min-height:44px;padding:8px}
   #rift-shell-card-staff .rf-staff-formacts .btn{min-height:44px}
 }
+
+/* Issue #118: the City Hall page. Every selector is scoped to its own card. */
+#rift-shell-card-cityhall .rf-frame-link{display:inline-flex;align-items:center;gap:6px;min-height:32px}
+#rift-shell-card-cityhall .rf-ch-glyph{flex:0 0 auto;display:block;width:16px;height:16px;color:var(--ochre,#8a6a22)}
+#rift-shell-card-cityhall .rf-ch-snap{margin:0 0 10px;padding:8px 10px;border-top:1px solid var(--line-soft);border-bottom:1px solid var(--line-soft);color:var(--stamp,#a3201c);font-size:12px;line-height:1.5;text-align:center;overflow-wrap:anywhere}
+#rift-shell-card-cityhall .rf-ch-graphs,#rift-shell-card-cityhall .rf-ch-panel{min-width:0;box-sizing:border-box;border:1px solid var(--line-soft);background:rgba(244,239,226,.55)}
+#rift-shell-card-cityhall .rf-ch-graphs{margin:0 0 12px;padding-bottom:8px}
+#rift-shell-card-cityhall .rf-ch-panelhead{margin:0;padding:7px 10px;background:var(--ink,#1a1714);color:#f1e9d8;font-family:var(--font-form);font-size:12.5px;font-weight:700;letter-spacing:.06em;line-height:1.3;text-transform:uppercase;overflow-wrap:anywhere}
+#rift-shell-card-cityhall .rf-ch-caption{margin:0;padding:7px 10px 2px;color:var(--ink-dim,#7a7062);font-size:11.5px;line-height:1.45;overflow-wrap:anywhere}
+#rift-shell-card-cityhall .rf-ch-pick{margin:6px 10px 4px;color:var(--ink);font-size:12px;line-height:1.45}
+#rift-shell-card-cityhall .rf-ch-fields{display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px 12px;margin:6px 10px 2px;min-width:0}
+#rift-shell-card-cityhall .rf-ch-field{display:flex;flex-direction:column;gap:3px;min-width:0;flex:1 1 190px;color:var(--ink-dim,#7a7062);font-size:11px;letter-spacing:.04em;text-transform:uppercase}
+#rift-shell-card-cityhall .rf-ch-field select{min-height:36px;width:100%;max-width:100%;box-sizing:border-box;padding:5px 8px;border:1px solid var(--line-soft);background:var(--paper,#f7eedb);color:var(--ink,#1a1714);font:inherit;font-size:12.5px;text-transform:none}
+#rift-shell-card-cityhall .rf-ch-art{margin:8px 10px 0;padding:4px;border:1px solid var(--line-soft);background:#f4efe2;box-sizing:border-box;max-width:100%;overflow:hidden}
+#rift-shell-card-cityhall .rf-ch-chart{display:block;width:100%;max-width:100%;height:auto}
+#rift-shell-card-cityhall .rf-ch-legend{display:flex;align-items:center;gap:6px;margin:6px 10px 0;min-width:0;color:var(--ink);font-size:12px;flex-wrap:wrap}
+#rift-shell-card-cityhall .rf-ch-swatch{flex:0 0 auto;display:inline-block;width:18px;height:2px;background:var(--ink)}
+#rift-shell-card-cityhall .rf-ch-legend-text{min-width:0;overflow-wrap:anywhere}
+#rift-shell-card-cityhall .rf-ch-note{margin:5px 10px 0;color:var(--ink-dim,#7a7062);font-size:11.5px;line-height:1.45}
+#rift-shell-card-cityhall .rf-ch-panels{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+#rift-shell-card-cityhall .rf-ch-row{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin:0 10px;padding:4px 0;border-top:1px solid var(--line-soft);font-size:12px;line-height:1.35;min-width:0}
+#rift-shell-card-cityhall .rf-ch-row:last-child{margin-bottom:4px}
+#rift-shell-card-cityhall .rf-ch-val{flex:0 0 auto;color:var(--ink,#1a1714);font-weight:700;font-variant-numeric:tabular-nums}
+#rift-shell-card-cityhall .rf-ch-lbl{min-width:0;color:var(--ink-dim,#7a7062);text-align:right;overflow-wrap:anywhere}
+@media (max-width:980px){
+  #rift-shell-card-cityhall .rf-ch-panels{grid-template-columns:minmax(0,1fr)}
+}
+@media (max-width:560px){
+  #rift-shell-card-cityhall .rf-frame-link{min-height:44px}
+  #rift-shell-card-cityhall .rf-ch-graphs{padding-bottom:6px}
+  #rift-shell-card-cityhall .rf-ch-fields{flex-direction:column;align-items:stretch;gap:8px}
+  #rift-shell-card-cityhall .rf-ch-field{flex:1 1 auto}
+  #rift-shell-card-cityhall .rf-ch-field select{min-height:44px}
+  #rift-shell-card-cityhall .rf-ch-art{margin:8px 0 0}
+  #rift-shell-card-cityhall .rf-ch-legend,#rift-shell-card-cityhall .rf-ch-note{margin-left:0;margin-right:0}
+}

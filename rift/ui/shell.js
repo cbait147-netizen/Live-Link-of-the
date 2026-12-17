@@ -475,7 +475,6 @@
     sweetshop: [{ a: "placeBuy", label: "Buy" }, { a: "placeSell", label: "Sell" }],
     tcclothing: [{ a: "placeBuy", label: "Buy" }, { a: "placeSell", label: "Sell" }],
     postoffice: [{ a: "placeBuy", label: "Buy" }],
-    cityhall: [{ a: "placeNote", label: "Refresh figures" }],
     rules: [{ a: "rulesAccept", label: "CONTINUE" }],
     committee: [{ a: "placeNote", label: "Apply to the committee" }],
     chronicle: [{ a: "placeNote", label: "Read a chronicle" }],
@@ -1181,7 +1180,7 @@
   function frame(spec, body) {
     var links = (spec.links || []).map(function (l) {
       return '<button type="button" class="rf-frame-link" data-rift-route="' + esc(l.route) + '">' +
-        esc(l.label) + "</button>";
+        (l.icon ? cityHallGlyph(l.icon) : "") + esc(l.label) + "</button>";
     }).join("");
     return '<section class="rf-frame" id="rift-shell-card-' + esc(spec.id) + '">' +
       '<header class="rf-frame-head"><div class="rf-frame-titles">' +
@@ -1680,6 +1679,68 @@
       'aria-hidden="true" focusable="false">' + body + "</svg>";
   }
 
+  /* Issue #118: City Hall's two header glyphs: a clipboard for Log and a pin
+     for City. One viewBox for both, ink kept 1.5 units inside the edge. */
+  var CITY_HALL_GLYPHS = {
+    log: '<rect x="5" y="4.5" width="14" height="17" rx="2"/>' +
+      '<path d="M9 4.5V3.5a1.5 1.5 0 0 1 1.5-1.5h3A1.5 1.5 0 0 1 15 3.5v1"/>' +
+      '<path d="M8.5 10h7M8.5 13.5h7M8.5 17h4.5"/>',
+    city: '<path d="M12 21c-3.6-3.4-6-6.4-6-9.6A6 6 0 0 1 18 11.4c0 3.2-2.4 6.2-6 9.6z"/>' +
+      '<circle cx="12" cy="11.2" r="2.1"/>'
+  };
+  function cityHallGlyph(key) {
+    var body = CITY_HALL_GLYPHS[key] || "";
+    if (!body) return "";
+    return '<svg class="rf-ch-glyph" width="16" height="16" viewBox="0 0 24 24" fill="none" ' +
+      'stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" ' +
+      'aria-hidden="true" focusable="false">' + body + "</svg>";
+  }
+
+  /* Issue #118: the City Hall line chart, 640 by 220 units. It reads only the
+     series it is handed: horizontal grid, the polyline, the last-point disc,
+     the Y ticks and the X month or week ticks. */
+  var CH_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  function cityHallChart(series) {
+    var W = 640, H = 220, left = 46, right = 24, top = 16, bottom = 176;
+    var plotW = W - left - right, plotH = bottom - top;
+    var days = (series && series.days) || [], max = Number(series && series.max) || 0, i;
+    var ticks = max > 0 ? [0, Math.round(max / 3), Math.round(max * 2 / 3), max] : [0];
+    ticks = ticks.filter(function (v, idx) { return ticks.indexOf(v) === idx; });
+    function yOf(v) { return max > 0 ? bottom - (v / max) * plotH : bottom; }
+    var grid = ticks.map(function (v) {
+      var y = yOf(v).toFixed(1);
+      return '<line x1="' + left + '" y1="' + y + '" x2="' + (W - right) + '" y2="' + y + '" stroke="var(--line-soft)" stroke-width="1"/>' +
+        '<text x="' + (left - 8) + '" y="' + (Number(y) + 3) + '" text-anchor="end" font-size="10" fill="var(--ink-dim)">' + v + '</text>';
+    }).join("");
+    var axis = '<line x1="' + left + '" y1="' + top + '" x2="' + left + '" y2="' + bottom + '" stroke="var(--line-soft)" stroke-width="1"/>';
+    var starts = [];
+    for (i = 0; i < days.length; i++) {
+      var parts = String(days[i].day || "").split("-");
+      if (Number(parts[2]) === 1) starts.push(i);
+    }
+    if (starts.length < 2) {
+      starts = [];
+      for (i = days.length - 1; i >= 0; i -= 7) starts.unshift(i);
+    }
+    function xOf(idx) { return days.length <= 1 ? left + plotW / 2 : left + (idx / (days.length - 1)) * plotW; }
+    var xTicks = starts.map(function (idx) {
+      var d = days[idx], p = String(d.day || "").split("-"), x = xOf(idx).toFixed(1);
+      var label = (p[2] && p[2].length < 2 ? "0" + p[2] : p[2]) + " " + (CH_MONTHS[Number(p[1]) - 1] || "");
+      return '<line x1="' + x + '" y1="' + bottom + '" x2="' + x + '" y2="' + (bottom + 4) + '" stroke="var(--line-soft)" stroke-width="1"/>' +
+        '<text x="' + x + '" y="' + (bottom + 18) + '" text-anchor="middle" font-size="10" fill="var(--ink-dim)">' + esc(label) + '</text>';
+    }).join("");
+    var pts = [], last = null;
+    for (i = 0; i < days.length; i++) {
+      last = { x: xOf(i), y: yOf(Number(days[i].count) || 0) };
+      pts.push(last.x.toFixed(1) + "," + last.y.toFixed(1));
+    }
+    if (!pts.length) { last = { x: left, y: bottom }; pts.push(left + "," + bottom); }
+    var line = '<polyline class="rf-ch-line" points="' + pts.join(" ") + '" fill="none" stroke="var(--ink)" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round"/>';
+    var dot = '<circle class="rf-ch-last" cx="' + last.x.toFixed(1) + '" cy="' + last.y.toFixed(1) + '" r="3.2" fill="var(--ochre)"/>';
+    return '<svg class="rf-ch-chart" width="640" height="220" viewBox="0 0 640 220" preserveAspectRatio="xMidYMid meet" ' +
+      'role="img" aria-label="Historical graph" focusable="false">' + grid + axis + xTicks + line + dot + "</svg>";
+  }
+
   function calYearRows(s, at) {
     var E = RC.events, year = calStampParts(at).year, rows = [];
     (E.CALENDAR || []).forEach(function (e) {
@@ -2095,6 +2156,8 @@
 
   var forumSection = null;
   var forumThread = null;
+  var cityHallChartType = "all";
+  var cityHallPeriod = "12";
 
   function forumScreen(s) {
     var F = RC.forum;
@@ -2480,15 +2543,6 @@
         })) +
         '<h3 class="rf-shell-h">Estate actions</h3><div class="rf-actions">' + wrap("property")(s) + "</div>";
       links.push({ route: "properties", label: "Open Properties" });
-    } else if (p.kind === "cityhall") {
-      var stats = tryCall(function () { return P.snapshotStats(s); }, []) || [];
-      body += '<h3 class="rf-shell-h">City Statistics</h3>' +
-        '<p class="small muted">Snapshot every ' + P.CONFIG.CITY_HALL_SNAPSHOT_HOURS +
-        " hours at 00:00 TCT. Stats ranges: 1 month / 3 months / 6 months / 1 year / 3 years / All.</p>" +
-        table(["Section", "Figure", "Value"], stats.map(function (x) {
-          return [esc(x.group), esc(x.label), num(x.value)];
-        })) +
-        '<div class="rf-actions">' + pFormBtn("placeNote", "Refresh figures", { place: "cityhall" }) + "</div>";
     } else if (p.kind === "chronicle") {
       var news = (s.news || []).slice(-10).reverse();
       body += '<h3 class="rf-shell-h">Chronicles</h3>' +
@@ -2516,6 +2570,63 @@
     }
     return frame({ id: p.id, title: p.name, sub: p.zone + " · Torn city place", guide: p.summary,
       links: links }, body);
+  }
+
+  /* Issue #118: the City Hall page. Fourteen panels read the day's snapshot
+     written by RC.cityHall.ensure; the graph is live from the city's log and
+     redraws from the period and chart type selects. */
+  function cityHallPanelHtml(panel, figures) {
+    var rows = panel.rows.map(function (r) {
+      var val = figures ? figures[r.key] : 0;
+      var text = typeof val === "string" ? val : (r.money ? money(val) : num(val));
+      return '<div class="rf-ch-row" data-ch-fig="' + esc(r.key) + '"><span class="rf-ch-val">' + esc(text) +
+        '</span><span class="rf-ch-lbl">' + esc(r.label) + "</span></div>";
+    }).join("");
+    return '<section class="rf-ch-panel" data-ch-panel="' + esc(panel.id) + '">' +
+      '<h3 class="rf-ch-panelhead">' + esc(panel.name) + '</h3>' +
+      '<p class="rf-ch-caption">' + esc(panel.caption) + '</p>' + rows + "</section>";
+  }
+
+  function cityHallScreen(s) {
+    var C = RC.cityHall;
+    var snap = C.ensure(s);
+    var stamp = tryCall(function () { return RC.events.stamp(snap.at); }, "");
+    var chart = null, period = null, i;
+    for (i = 0; i < C.CHARTS.length; i++) if (C.CHARTS[i].id === cityHallChartType) chart = C.CHARTS[i];
+    if (!chart) chart = C.CHARTS[0];
+    for (i = 0; i < C.PERIODS.length; i++) if (C.PERIODS[i].id === cityHallPeriod) period = C.PERIODS[i];
+    if (!period) period = C.PERIODS[3];
+    cityHallChartType = chart.id;
+    cityHallPeriod = period.id;
+    var periodOpts = C.PERIODS.map(function (p) {
+      return '<option value="' + esc(p.id) + '"' + (p.id === period.id ? " selected" : "") + ">" + esc(p.label) + "</option>";
+    }).join("");
+    var chartOpts = C.CHARTS.map(function (c) {
+      return '<option value="' + esc(c.id) + '"' + (c.id === chart.id ? " selected" : "") + ">" + esc(c.label) + "</option>";
+    }).join("");
+    var ser = C.series(s, chart.id, period.id);
+    var hasLog = (s.eventLog || []).length > 0;
+    var note = !hasLog ? "The city has not written a line yet. The chart fills as it does."
+      : ser.total === 0 ? "The city has not written a line of this kind in this window." : "";
+    var graphs = '<section class="rf-ch-graphs">' +
+      '<h3 class="rf-ch-panelhead">Historical graphs</h3>' +
+      '<p class="rf-ch-caption">One point per day, counted from the lines the city has written. The chart moves as the log moves, so it is not part of the daily count above.</p>' +
+      '<p class="rf-ch-pick">Pick a period and a kind of line. Both redraw the chart.</p>' +
+      '<div class="rf-ch-fields">' +
+      '<label class="rf-ch-field"><span>Period</span><select data-ch-period>' + periodOpts + "</select></label>" +
+      '<label class="rf-ch-field"><span>Chart type</span><select data-ch-chart>' + chartOpts + "</select></label>" +
+      "</div>" +
+      '<div class="rf-ch-art">' + cityHallChart(ser) + "</div>" +
+      '<div class="rf-ch-legend"><span class="rf-ch-swatch" aria-hidden="true"></span><span class="rf-ch-legend-text">' +
+      esc(ser.label) + " · " + num(ser.total) + " in this window</span></div>" +
+      (note ? '<p class="rf-ch-note">' + esc(note) + "</p>" : "") +
+      "</section>";
+    var panels = C.PANELS.map(function (p) { return cityHallPanelHtml(p, snap.figures); }).join("");
+    var body = '<p class="rf-ch-snap">These figures are not live. The city counts itself once a day and prints that count until the next one: taken ' +
+      esc(stamp) + '.</p>' + graphs + '<div class="rf-ch-panels">' + panels + "</div>";
+    return frame({ id: "cityhall", title: "City Hall",
+      guide: "The city's own count of itself, written down once a day, with the graph the log can draw.",
+      links: [{ route: "events", label: "Log", icon: "log" }, { route: "citymap", label: "City", icon: "city" }] }, body);
   }
 
   /* Issue #93: the Staff page. The roster is drawn from RC.staff in role
@@ -2641,6 +2752,7 @@
   PLACE_IDS.forEach(function (id) {
     RENDER[id] = function (s) { return placeScreen(s, id); };
   });
+  RENDER.cityhall = cityHallScreen;
 
   var TITLES = {
     forum: ["Forum", "Sections, threads, replies and karma."],
@@ -3967,6 +4079,16 @@
     if (t.getAttribute("data-city-sort") != null) {
       citySort = t.value;
       paint();
+    }
+    if (t.getAttribute("data-ch-period") != null) {
+      cityHallPeriod = String(t.value || "12");
+      paint();
+      return;
+    }
+    if (t.getAttribute("data-ch-chart") != null) {
+      cityHallChartType = String(t.value || "all");
+      paint();
+      return;
     }
     if (t.getAttribute("data-rules-agree") != null) {
       rulesAgreed = !!t.checked;

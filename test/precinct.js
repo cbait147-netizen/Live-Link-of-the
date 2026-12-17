@@ -140,10 +140,10 @@ const nav = (label) => Array.from(doc.querySelectorAll(".sb-nav .nav-item")).fin
   const home = size(files[0]) + size(files[1]) + size(files[2]) + size(files[3]) + size(files[4]) + size(files[5]);
   const all = files.reduce((n, f) => n + size(f), 0);
   const kb = (n) => Math.round(n / 1024) + " KB";
-  ok("everything the skin shows on Home is under 165KB",
-    home < 165 * 1024, kb(home) + " (css, both fonts, mugshot, map)");
+  ok("everything the skin shows on Home is under 185KB",
+    home < 185 * 1024, kb(home) + " (css, both fonts, mugshot, map)");
   ok("the whole skin, all three photographs included, stays usable",
-    all < 185 * 1024, kb(all) + " total");
+    all < 205 * 1024, kb(all) + " total");
 
   console.log(results.join("\n"));
   const failed = results.filter((r) => r.startsWith("FAIL"));
