@@ -1596,7 +1596,9 @@
       var html = '<button type="button" role="menuitemradio" aria-checked="' + (on ? "true" : "false") +
         '" class="pref-menu-item' + (on ? " is-on" : "") + (sec.id === "security-settings" ? " is-security" : "") +
         '" data-settings-section="' + sec.id + '">' + esc(sec.label) + "</button>";
-      if ((i + 1) % 7 === 0 && i < SETTINGS_SECTIONS.length - 1) html += '<div class="pref-menu-space" role="presentation"></div>';
+      /* Issue #81: Torn splits the column into four blocks, with the gaps after
+         rows 7, 11 and 14. Self-exclusion is absent, so the last block is one row. */
+      if (i === 6 || i === 10 || i === 13) html += '<div class="pref-menu-space" role="presentation"></div>';
       return html;
     }).join("");
     return '<div class="pref-menu-wrap"><button type="button" class="pref-current" data-pref-menu-toggle aria-haspopup="menu" aria-expanded="' +
@@ -1657,7 +1659,7 @@
     var panels = SETTINGS_SECTIONS.map(function (sec) {
       return settingsPanelHtml(sec, s, cfg, sec.id === current.id);
     }).join("");
-    var body = '<div class="pref-shell">' + settingsMenuHtml(current) + '<div class="pref-panels">' + panels + "</div></div>";
+    var body = '<div class="pref-shell' + (settingsMenuOpen ? " is-menu-open" : "") + '">' + settingsMenuHtml(current) + '<div class="pref-panels">' + panels + "</div></div>";
     return frame({ id: "settings", title: current.label, sub: "Account and gameplay preferences.",
       guide: "Choose a section from the list. Each control saves as you change it.",
       links: [{ route: "profile", label: "Profile" }, { route: "events", label: "Event log" }] }, body);
@@ -4345,8 +4347,15 @@
       "  .pref-shell{display:block;}",
       "  .pref-menu-wrap{width:100%;flex:none;margin:0 0 10px;}",
       "  .pref-current{display:inline-flex;}",
-      "  .pref-menu{display:none;width:150px;max-width:100%;min-height:0;margin:5px 0 0;}",
+      /* Issue #81: the open phone list hangs below the trigger without
+         entering the page flow, so the page keeps its height. Compact rows
+         and block gaps keep all fifteen rows inside the viewport; the panel
+         hides while the list is open so no visible content sits under it. */
+      "  .pref-menu{display:none;position:absolute;left:0;top:100%;z-index:20;width:150px;max-width:100%;min-height:0;margin:5px 0 0;}",
       "  .pref-menu.is-open{display:block;}",
+      "  .pref-menu-item{height:32px;padding:8px 10px;}",
+      "  .pref-menu-space{height:8px;}",
+      "  .pref-shell.is-menu-open .pref-panels{visibility:hidden;}",
       "  .pref-panel{min-height:0;padding:5px 8px 10px;}",
       "}",
       /* Issue #79: Topbar (legacy) pins the same nav as a horizontal bar at the

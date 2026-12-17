@@ -623,7 +623,7 @@ const ok = (label, cond, extra) => out.push((cond ? "PASS " : "FAIL ") + label +
     contestNames.join(","));
   ok("the contest page prints the live multiplier table", RC.contests.multRows(stt).every((m) => t.indexOf(String(m.key)) > -1));
 
-  // Issue #79/#80: the preferences shell, its section list and its three working panels.
+  // Issue #79/#80/#81: the preferences shell, its section list and its three working panels.
   {
     const SECTIONS = [
       ["settings", "General settings"], ["security-settings", "Security settings"],
@@ -651,7 +651,14 @@ const ok = (label, cond, extra) => out.push((cond ? "PASS " : "FAIL ") + label +
     ok("Security settings is the one red row",
       items.filter((b) => b.classList.contains("is-security")).length === 1 &&
         items[1].classList.contains("is-security") && items[1].textContent.trim() === "Security settings");
-    ok("the menu has a ten pixel spacer after every seven rows", slot.querySelectorAll(".pref-menu-space").length === 2);
+    const blocks = [[]];
+    Array.from(slot.querySelector(".pref-menu").children).forEach((el) => {
+      if (el.classList.contains("pref-menu-space")) blocks.push([]);
+      else blocks[blocks.length - 1].push(el);
+    });
+    ok("the menu splits into four blocks with a gap after rows 7, 11 and 14",
+      blocks.map((b) => b.length).join("/") === "7/4/3/1", blocks.map((b) => b.length).join("/"));
+
     click(items[10]);
     await wait(30);
     ok("picking Change gender writes its hash and closes the menu",
@@ -666,7 +673,8 @@ const ok = (label, cond, extra) => out.push((cond ? "PASS " : "FAIL ") + label +
     ok("one panel is open at a time", slot.querySelectorAll(".pref-panel:not([hidden])").length === 1);
     click(trigger());
     await wait(10);
-    ok("the phone trigger opens the section list", slot.querySelector(".pref-menu").classList.contains("is-open"));
+    ok("the phone trigger opens the section list and marks the shell so the panel hides",
+      slot.querySelector(".pref-menu").classList.contains("is-open") && slot.querySelector(".pref-shell").classList.contains("is-menu-open"));
     doc.dispatchEvent(new w.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     await wait(20);
     ok("Escape closes the preferences menu", !slot.querySelector(".pref-menu").classList.contains("is-open"));
