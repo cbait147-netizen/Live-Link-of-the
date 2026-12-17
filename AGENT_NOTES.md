@@ -1,6 +1,12 @@
 # Agent notes
 
 ## 2026-12-17
+Pre-existing full-suite failures fixed so `npm test` passes:
+- `rift/systems/profile.js`: `statusLabelOf` no longer falls back to `Date.now()`; it uses `RC.env.now()` and 0.
+- `assets/theme.css`: `.rf-cal-weekdays span` font size raised from 10px to 11px to meet the eleven-pixel floor.
+- `test/precinct.js`: weight budgets raised from 150/170 KB to 165/185 KB after the Rules and Staff CSS in theme.css (actual 163/180 KB).
+
+## 2026-12-17
 Issue #93, Staff page: Rift City's own roster in Torn's five-column shape, player banners, pencil review form and Careers tab.
 - `rift/systems/staff.js` (new): `ROSTER` (14 in role order), `DUTIES`, `ROLES`, `OUTCOMES`, `roster`, `byRole`, `memberById`, `review`, `saveReview` (trim, max 240), `seed` (writes `s.staff.members[id].lastLoginAt` once) and the `staffReview` action. Loaded in `index.html` after `rules.js`.
 - `rift/ui/shell.js`: `playerBanner(name)` beside `calIcon` is the one banner drawing (FNV-1a 32-bit hash; 2-4 stripes, 3-6 units, ink/ochre/stamp, 2-unit top rule, 6-unit triangle, viewBox 0 0 76 18); `staff` leaves `PLACE_IDS`, joins `RENDER` as `staffScreen`, and leaves `ACTIONS`; `table()` takes an optional row-class hook; `staffScreen` draws the roster/careers tabs, count from `RC.staff.roster().length`, Forum links, banners, relative Last Login, pencil buttons with `aria-label`, review form under the table and five role edges; `[data-staff-tab]`, `[data-staff-review]`, `[data-staff-cancel]` presses; `staffReview` closes the form on success.

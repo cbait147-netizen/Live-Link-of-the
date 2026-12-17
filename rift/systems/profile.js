@@ -127,7 +127,7 @@
 
   function statusLabelOf(row, mine) {
     var raw = String((row && row.status) || "ok").toLowerCase();
-    var at = RC.env && RC.env.now ? RC.env.now() : Date.now();
+    var at = RC.env && RC.env.now ? RC.env.now() : 0;
     if (raw === "hospital" || raw === "in hospital") return "Hospital";
     if (raw === "federal") return "Federal Jail";
     if (raw === "jail" || raw === "prison" || raw === "in jail") return row && row.federal ? "Federal Jail" : "Jail";
