@@ -1562,3 +1562,45 @@ textarea.input {
 #rift-shell-card-calendar .rf-frame-body{padding:9px}
 .rf-cal-month{padding:6px}
 }
+
+/* Issue #98: the Rules page. Every selector is scoped to its own card. */
+#rift-shell-card-rules .rf-rules-tabs{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px;padding:6px;border:1px solid var(--line-soft);background:var(--paper-2);box-sizing:border-box;max-width:100%}
+#rift-shell-card-rules .rf-rules-tab{min-height:36px;min-width:0;padding:6px 12px;border:1px solid var(--line-soft);background:transparent;color:#4b4234;font-family:var(--font-form);font-size:12px;letter-spacing:.05em;text-transform:uppercase;line-height:1.2;white-space:normal;overflow-wrap:anywhere;cursor:pointer}
+#rift-shell-card-rules .rf-rules-tab.is-on{background:#1a1714;color:#f1e9d8;border-color:#1a1714}
+#rift-shell-card-rules .rf-rules-banner{padding:9px 12px;margin:0 0 8px;background:var(--stamp);color:#f7eedb;font-family:var(--font-form);font-size:12px;font-weight:700;letter-spacing:.05em;line-height:1.4;text-align:center;text-transform:uppercase;overflow-wrap:anywhere}
+#rift-shell-card-rules .rf-rules-accepted{padding:9px 12px;margin:0 0 8px;border:1px solid var(--ledger);color:var(--ledger);font-family:var(--font-form);font-size:13px;font-weight:700;line-height:1.4;text-align:center;overflow-wrap:anywhere}
+#rift-shell-card-rules .rf-rules-bar{padding:8px 12px;margin:0 0 2px;background:var(--ochre);color:#f7eedb;font-family:var(--font-form);font-size:13px;font-weight:700;letter-spacing:.08em;line-height:1.35;text-align:center;text-transform:uppercase;overflow-wrap:anywhere}
+#rift-shell-card-rules .rf-rules-block{display:grid;grid-template-columns:132px minmax(0,1fr);gap:14px;align-items:start;padding:14px 0;border-top:1px solid var(--line-soft);min-width:0}
+#rift-shell-card-rules .rf-rules-blocks>.rf-rules-block:first-child{border-top:0}
+#rift-shell-card-rules .rf-rules-icon{display:flex;align-items:flex-start;justify-content:flex-start;color:var(--ink)}
+#rift-shell-card-rules .rf-rules-glyph{display:block;width:64px;height:64px;flex:0 0 auto;color:var(--ink)}
+#rift-shell-card-rules .rf-rules-copy{min-width:0}
+#rift-shell-card-rules .rf-rules-heading{margin:0 0 6px;color:var(--ochre);font-family:var(--font-form);font-size:14px;font-weight:700;letter-spacing:.04em;line-height:1.3;text-transform:uppercase;overflow-wrap:anywhere}
+#rift-shell-card-rules .rf-rules-body{margin:0;color:var(--ink);font-size:12.5px;line-height:1.6;overflow-wrap:anywhere}
+#rift-shell-card-rules .rf-rules-subs{margin:12px 0 0;padding:0;min-width:0}
+#rift-shell-card-rules .rf-rules-sub{display:grid;grid-template-columns:18px minmax(0,1fr);gap:7px;align-items:start;margin:0 0 10px;min-width:0}
+#rift-shell-card-rules .rf-rules-subico{display:flex;align-items:center;justify-content:flex-start;padding-top:1px;color:var(--ink)}
+#rift-shell-card-rules .rf-rules-subglyph{display:block;width:18px;height:18px;flex:0 0 auto;color:var(--ink)}
+#rift-shell-card-rules .rf-rules-subcopy{min-width:0}
+#rift-shell-card-rules .rf-rules-subhead{margin:0 0 3px;color:var(--ink-dim);font-family:var(--font-form);font-size:12px;font-weight:700;letter-spacing:.02em;line-height:1.3;overflow-wrap:anywhere}
+#rift-shell-card-rules .rf-rules-subbody{margin:0;color:var(--ink);font-size:12px;line-height:1.55;overflow-wrap:anywhere}
+#rift-shell-card-rules .rf-rules-footer{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 14px;margin-top:10px;padding-top:12px;border-top:1px solid var(--line-soft)}
+#rift-shell-card-rules .rf-rules-agree{display:inline-flex;align-items:center;gap:8px;min-height:44px;color:var(--ink);font-size:12.5px;cursor:pointer}
+#rift-shell-card-rules .rf-rules-agree input{appearance:none;-webkit-appearance:none;flex:0 0 auto;width:18px;height:18px;margin:0;box-sizing:border-box;border:1px solid var(--stamp);background:transparent;cursor:pointer}
+#rift-shell-card-rules .rf-rules-agree input:checked{border-color:var(--ledger);background:var(--ledger) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2 6.5l2.6 2.6L10 3.5' fill='none' stroke='%23f7eedb' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/12px 12px no-repeat}
+#rift-shell-card-rules .rf-rules-agree input:disabled{cursor:default}
+#rift-shell-card-rules .rf-rules-continue{min-height:36px;padding:6px 14px;border:1px solid var(--ink);background:var(--primary-bg);color:var(--primary-ink);font-family:var(--font-form);font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
+#rift-shell-card-rules .rf-rules-continue:disabled{opacity:.55;filter:grayscale(1);cursor:not-allowed}
+#rift-shell-card-rules .rf-rules-doc{min-width:0}
+#rift-shell-card-rules .rf-rules-dochead{margin:0 0 10px;color:var(--ink);font-family:var(--font-form);font-size:18px;font-weight:700;letter-spacing:.03em;line-height:1.3;text-transform:uppercase;overflow-wrap:anywhere}
+#rift-shell-card-rules .rf-rules-docp{margin:0 0 9px;color:var(--ink);font-size:12.5px;line-height:1.6;overflow-wrap:anywhere}
+@media (max-width:981px){
+  #rift-shell-card-rules .rf-rules-block{grid-template-columns:minmax(0,1fr);gap:8px}
+  #rift-shell-card-rules .rf-rules-glyph{width:40px;height:40px}
+  #rift-shell-card-rules .rf-rules-sub{grid-template-columns:16px minmax(0,1fr)}
+  #rift-shell-card-rules .rf-rules-subglyph{width:16px;height:16px}
+}
+@media (max-width:560px){
+  #rift-shell-card-rules .rf-rules-tab{min-height:44px}
+  #rift-shell-card-rules .rf-rules-continue{min-height:44px}
+}

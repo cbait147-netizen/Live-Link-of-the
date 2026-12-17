@@ -1,6 +1,14 @@
 # Agent notes
 
 ## 2026-12-17
+Issue #98, Rules page: six tabs, eight offence blocks, eleven social sub-items, nine inline SVG glyphs and the saved acceptance.
+- `rift/systems/rules.js` (new): `BLOCKS` (8), `SUBITEMS` (11), `DOCUMENTS` (5), `document`, `acceptedAt`, `accepted`, `accept`, and the `rulesAccept` action writing `s.rulesAcceptedAt` once (repeat accepts keep the first stamp). Loaded in `index.html` directly after `forum.js`.
+- `rift/ui/shell.js`: `rules` row after `forum` in `SCREENS` and after `Forums` in `PHONE_NAV` Areas; `rules` added to `ACTIONS`, `RENDER` and `TITLES`; `rulesGlyph(key)` holds the nine drawings in the 24 viewBox grammar; `rulesScreen` draws the six tabs, rules tab (banner, bar, eight blocks, social sub-items, footer), document tabs, and the accepted state; `[data-rules-tab]` press and `[data-rules-agree]` change branches. No table is drawn.
+- `assets/theme.css`: rules tab strip, banner/bar, two-column block rows at 132px with 981px stack, sub-item indent, footer and disabled CONTINUE; every selector scoped to `#rift-shell-card-rules`.
+- `test/shell.js`: community group 2 -> 3; sidebar counts 62/60, 69/67, 11/11, 10/10; new Rules block covers tabs, headings, grades, sub-items, nine glyphs, zero tables, disabled/enabled CONTINUE and saved acceptance.
+- Checks: shell 459/459, theme-guard 18/18, build clean (`rules.js?v=cc37d4e0`, `shell.js?v=264c4c17`).
+
+## 2026-12-17
 Issue #88, Calendar page rebuild: day numbers only, event bands, heading icon and name, no table.
 - `rift/systems/events.js`: the four competition rows carry their `icon` (`egg` Easter Egg Hunt, `skull` Elimination, `pumpkin` Trick or Treat, `snowflake` Christmas Town); Christmas Town carries `band: "lavender"`, absent means grey. No other row gained an icon or band.
 - `rift/ui/shell.js`: each day cell holds only `<span class="rf-cal-num">N</span>` with no event name or stamp; the 21-row Date/Name/Description table and `Events of <year>` heading are gone; every month pads to 42 cells (six week rows) with the neighbouring month's numbers in `#CCCCCC` and no `data-cal-day`; the month heading is one row with competition icon and name left and Title Case month name right; multi-day windows draw a grey or lavender band from the event row, with 1px border on outer edges only and later-starting windows on top; single-day windows draw the `#C1C1C1` ring and win over a band on the same day (15 Nov); today draws the `#797979` disc with white numeral. The frame subtitle is removed.

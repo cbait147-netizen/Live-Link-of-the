@@ -102,6 +102,7 @@
     { id: "pointsmarket", label: "Points Market", icon: "bank", group: "city" },
     { id: "messages", label: "Messages", icon: "more", group: "city" },
     { id: "forum", label: "Forum", icon: "newspaper", group: "community" },
+    { id: "rules", label: "Rules", icon: "newspaper", group: "community" },
     { id: "friends", label: "Friends", icon: "coat", group: "lists", count: "friends" },
     { id: "enemies", label: "Enemies", icon: "coat", group: "lists", count: "enemies" },
     { id: "targets", label: "Targets", icon: "attack", group: "lists", count: "targets" },
@@ -165,6 +166,7 @@
       { label: "Hospital", page: "Hospital", icon: "hospital" },
       { label: "Hall of Fame", page: "Hall of Fame", icon: "hof" },
       { label: "Forums", screen: "forum", icon: "newspaper" },
+      { label: "Rules", screen: "rules", icon: "newspaper" },
       { label: "My Faction", screen: "faction", icon: "faction" },
       { label: "Recruit Citizens", screen: "invites", icon: "tower" },
       { label: "Competitions", screen: "contests", icon: "awards" },
@@ -475,6 +477,7 @@
     postoffice: [{ a: "placeBuy", label: "Buy" }],
     cityhall: [{ a: "placeNote", label: "Refresh figures" }],
     staff: [{ a: "placeNote", label: "Ask a Helper" }],
+    rules: [{ a: "rulesAccept", label: "CONTINUE" }],
     committee: [{ a: "placeNote", label: "Apply to the committee" }],
     chronicle: [{ a: "placeNote", label: "Read a chronicle" }],
     community: [{ a: "placeNote", label: "Check the notice board" }],
@@ -1611,6 +1614,43 @@
       'stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" ' +
       'aria-hidden="true" focusable="false">' + body + "</svg>";
   }
+  /* Issue #98: the nine Rules drawings, in the shell's inline icon grammar.
+     One viewBox for all nine; the block icon and the sub-item glyph are the
+     same drawings at two sizes. The row carries the key, never the drawing. */
+  var RULES_GLYPHS = {
+    money: '<rect x="2.5" y="6" width="19" height="12" rx="2"/>' +
+      '<circle cx="12" cy="12" r="2.6"/><path d="M5.5 9.5l1.4 1.4M18.5 14.5l-1.4-1.4"/>',
+    account: '<circle cx="9" cy="8" r="3"/>' +
+      '<path d="M3.5 19.5c0-3.3 2.5-5.5 5.5-5.5s5.5 2.2 5.5 5.5"/>' +
+      '<path d="M15.5 10l2.5-2.5 2.5 2.5-2.5 2.5z"/><circle cx="17.2" cy="8.8" r=".5"/>' +
+      '<path d="M13.2 11.5l2.3-1.5"/>',
+    bug: '<ellipse cx="12" cy="13" rx="3.8" ry="5.5"/>' +
+      '<path d="M8.2 9.5L4 8M8.2 13H3.5M8.2 16.5L4 18M15.8 9.5L20 8M15.8 13H20.5M15.8 16.5L20 18"/>' +
+      '<path d="M10.5 7.8L8.5 4.5M13.5 7.8l2-3.3"/>',
+    multiple: '<circle cx="8" cy="8" r="3" fill="currentColor" stroke="currentColor"/>' +
+      '<circle cx="16" cy="8.5" r="2.6"/>' +
+      '<path d="M2.5 20c0-2.8 2-5 5.5-5s5.5 2.2 5.5 5M13.5 20c0-2.3 1.5-4 3.5-4s3.5 1.7 3.5 4"/>',
+    sharing: '<circle cx="12" cy="12" r="2.6"/>' +
+      '<path d="M7.8 18.5c0-2.6 1.8-4.4 4.2-4.4s4.2 1.8 4.2 4.4"/>' +
+      '<path d="M19.2 8.5A8 8 0 1 0 20 12"/><path d="M20.5 4.5v4.2h-4.2"/>',
+    abetting: '<path d="M2.5 12.5l4.2-3.2 4 2.8 3.4-2.4 5.4 3.8"/>' +
+      '<path d="M6.7 9.3l3.2 2.2a1.8 1.8 0 0 0 2.3-.1l1.8-1.6"/>' +
+      '<path d="M7 14.5l2.6 2.2a1.6 1.6 0 0 0 2.1-.1l4.8-4.3"/>' +
+      '<path d="M8.5 5.5l1.5-2M15.5 5.5l-1.5-2"/>',
+    scripting: '<path d="M8 7l-5 5 5 5M16 7l5 5-5 5M13.5 4.5l-3 15"/>',
+    social: '<path d="M5 4.5h14a2.5 2.5 0 0 1 2.5 2.5v7a2.5 2.5 0 0 1-2.5 2.5h-9L6 20l1-3.5H5A2.5 2.5 0 0 1 2.5 14V7A2.5 2.5 0 0 1 5 4.5z"/>' +
+      '<path d="M8 10.5h8M10 8.5v4M12 8.5v4M14 8.5v4"/>',
+    tag: '<path d="M4.5 5.5H19l-3 6.5 3 6.5H4.5a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2z"/>' +
+      '<circle cx="7" cy="12" r="1.2" fill="currentColor" stroke="none"/>'
+  };
+  function rulesGlyph(name, cls) {
+    var body = RULES_GLYPHS[name] || "";
+    if (!body) return "";
+    return '<svg class="' + esc(cls || "rf-rules-glyph") + '" width="64" height="64" viewBox="0 0 24 24" fill="none" ' +
+      'stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" ' +
+      'aria-hidden="true" focusable="false">' + body + "</svg>";
+  }
+
   function calYearRows(s, at) {
     var E = RC.events, year = calStampParts(at).year, rows = [];
     (E.CALENDAR || []).forEach(function (e) {
@@ -2084,6 +2124,75 @@
       '<p class="small muted">The forum is filled from the rivals on this save, because there are no human players yet.</p>');
   }
 
+  /* Issue #98: the Rules page. Six tabs, the eight offence blocks with their
+     three punishment grades, the eleven social sub-items and the one saved
+     acceptance. No table is drawn on this page. */
+  var rulesTab = "rules";
+  var rulesAgreed = false;
+
+  function rulesTabList() {
+    var D = (RC.rules && RC.rules.DOCUMENTS) || [];
+    return [{ id: "rules", label: "City rules" }].concat(D.map(function (d) {
+      return { id: d.id, label: d.tab };
+    }));
+  }
+
+  function rulesScreen(s) {
+    var R = RC.rules;
+    var tabsList = rulesTabList();
+    var current = rulesTab;
+    if (current !== "rules" && !(R && R.document(current))) current = "rules";
+    var tabs = '<div class="rf-city-tabs rf-rules-tabs" role="tablist" aria-label="Rules">' +
+      tabsList.map(function (t) {
+        var on = t.id === current;
+        return '<button type="button" role="tab" aria-selected="' + (on ? "true" : "false") +
+          '" class="rf-city-tab rf-rules-tab' + (on ? " is-on" : "") + '" data-rules-tab="' + esc(t.id) + '">' +
+          esc(t.label) + "</button>";
+      }).join("") + "</div>";
+    var body = tabs;
+    if (current !== "rules") {
+      var doc = R && R.document(current);
+      if (doc) {
+        body += '<div class="rf-rules-doc"><h3 class="rf-rules-dochead">' + esc(doc.heading) + "</h3>" +
+          (doc.paragraphs || []).map(function (p) {
+            return '<p class="rf-rules-docp">' + esc(p) + "</p>";
+          }).join("") + "</div>";
+      }
+    } else {
+      var acceptedAt = R ? R.acceptedAt(s) : 0;
+      var accepted = acceptedAt > 0;
+      var stampText = accepted ? tryCall(function () { return RC.events.stamp(acceptedAt); }, "") : "";
+      body += accepted
+        ? '<div class="rf-rules-accepted">You accepted the city\'s rules on ' + esc(stampText) + ".</div>"
+        : '<div class="rf-rules-banner">READ THE CITY\'S RULES, THEN TICK THE BOX AT THE FOOT OF THE PAGE AND PRESS CONTINUE</div>';
+      body += '<div class="rf-rules-bar">THE CITY\'S OFFENCES AND THEIR PUNISHMENTS</div>';
+      body += '<div class="rf-rules-blocks">' + ((R && R.BLOCKS) || []).map(function (b) {
+        var html = '<section class="rf-rules-block" data-rules-block="' + esc(b.id) + '">' +
+          '<div class="rf-rules-icon">' + rulesGlyph(b.glyph, "rf-rules-glyph") + "</div>" +
+          '<div class="rf-rules-copy"><h3 class="rf-rules-heading">' + esc(b.name + ": " + b.punishment) + "</h3>" +
+          '<p class="rf-rules-body">' + esc(b.body) + "</p>";
+        if (b.id === "social") {
+          html += '<div class="rf-rules-subs">' + ((R && R.SUBITEMS) || []).map(function (it) {
+            return '<div class="rf-rules-sub" data-rules-sub="' + esc(it.id) + '">' +
+              '<span class="rf-rules-subico">' + rulesGlyph("tag", "rf-rules-subglyph") + "</span>" +
+              '<div class="rf-rules-subcopy"><h4 class="rf-rules-subhead">' + esc(it.name) + "</h4>" +
+              '<p class="rf-rules-subbody">' + esc(it.body) + "</p></div></div>";
+          }).join("") + "</div>";
+        }
+        return html + "</div></section>";
+      }).join("") + "</div>";
+      var ticked = accepted || rulesAgreed;
+      body += '<div class="rf-rules-footer">' +
+        '<label class="rf-rules-agree"><input type="checkbox" data-rules-agree' +
+        (ticked ? " checked" : "") + (accepted ? " disabled" : "") + '><span>I accept the city\'s rules</span></label>' +
+        '<span data-form><button type="button" class="btn btn-sm rf-rules-continue" data-action="rulesAccept"' +
+        (ticked ? "" : " disabled") + ">CONTINUE</button></span></div>";
+    }
+    return frame({ id: "rules", title: "Rift City Rules",
+      guide: "Six tabs, the city\'s rules and the punishment each one carries, and the box that accepts them.",
+      links: [] }, body);
+  }
+
   /* Issue #75 part 2.1: the Lists block carries three pages - Friends,
      Enemies and Targets - so the old two-list page is split in two. */
   function friendPage(s, list) {
@@ -2385,6 +2494,7 @@
        panel into this slot. */
     bank: function () { return '<div id="rift-bank-page"></div>'; },
     forum: forumScreen,
+    rules: rulesScreen,
     friends: friendsScreen,
     enemies: enemiesScreen,
     targets: targetsScreen,
@@ -2417,6 +2527,7 @@
 
   var TITLES = {
     forum: ["Forum", "Sections, threads, replies and karma."],
+    rules: ["Rift City Rules", ""],
     friends: ["Friends", "The people on your side."],
     enemies: ["Enemies", "The people you keep an eye on."],
     targets: ["Targets List", "People you plan to attack, and their state."],
@@ -3740,6 +3851,11 @@
       citySort = t.value;
       paint();
     }
+    if (t.getAttribute("data-rules-agree") != null) {
+      rulesAgreed = !!t.checked;
+      paint();
+      return;
+    }
     if (t.getAttribute("data-cal-slot") != null) {
       var cs = state();
       if (cs) {
@@ -3980,6 +4096,15 @@
       return;
     }
 
+    var rulesTabBtn = t.closest("[data-rules-tab]");
+    if (rulesTabBtn) {
+      e.preventDefault();
+      var rTab = rulesTabBtn.getAttribute("data-rules-tab") || "rules";
+      rulesTab = rTab === "rules" || (RC.rules && RC.rules.document(rTab)) ? rTab : "rules";
+      paint();
+      return;
+    }
+
     var forumSec = t.closest("[data-forum-section]");
     if (forumSec) {
       e.preventDefault();
@@ -4070,6 +4195,7 @@
     var actBtn = t.closest("[data-action]");
     if (actBtn) {
       e.preventDefault();
+      if (actBtn.disabled) return;
       perform(actBtn.getAttribute("data-action"), collect(actBtn));
       return;
     }

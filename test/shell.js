@@ -380,7 +380,7 @@ const ok = (label, cond, extra) => out.push((cond ? "PASS " : "FAIL ") + label +
     "newspaper", "bounty", "auction", "pointsmarket", "messages", "forum", "friends", "enemies", "targets", "invites"];
   ok("the rail carries the city group", doc.querySelectorAll('#rift-shell-nav .nav-group[data-group="city"] .nav-item').length === 14,
     String(doc.querySelectorAll('#rift-shell-nav .nav-group[data-group="city"] .nav-item').length));
-  ok("the rail carries the community group", doc.querySelectorAll('#rift-shell-nav .nav-group[data-group="community"] .nav-item').length === 2,
+  ok("the rail carries the community group", doc.querySelectorAll('#rift-shell-nav .nav-group[data-group="community"] .nav-item').length === 3,
     String(doc.querySelectorAll('#rift-shell-nav .nav-group[data-group="community"] .nav-item').length));
   ok("the rail carries the Lists group with Friends, Enemies and Targets",
     doc.querySelectorAll('#rift-shell-nav .nav-group[data-group="lists"] .nav-item').length === 3,
@@ -903,6 +903,105 @@ const ok = (label, cond, extra) => out.push((cond ? "PASS " : "FAIL ") + label +
   t = doc.getElementById("rift-shell-slot").textContent.replace(/\s+/g, " ");
   ok("Sections returns to the forum's section table", secs.every((x) => t.indexOf(x.name) > -1));
 
+  // Issue #98: the Rules page, its six tabs, eight blocks, eleven sub-items and acceptance.
+  {
+    const R = w.RC.rules;
+    const errBefore = errors.length;
+    const RTABS = ["City rules", "Privacy policy", "Terms of use", "Acceptable use", "Terms of supply", "Odds disclosure"];
+    const RHEAD = [
+      "REAL MONEY TRADING: DELETION", "ACCOUNT TRADING: DELETION", "BUG / EXPLOIT ABUSE: GAME BAN",
+      "MULTIPLE ACCOUNTS: GAME BAN", "ACCOUNT SHARING: GAME BAN", "ABETTING: GAME BAN",
+      "SCRIPTING ABUSE: GAME BAN", "SOCIAL VIOLATIONS: AREA BAN"
+    ];
+    const RSUBS = ["Discrimination", "Harassment", "Extreme Flaming", "Obscene Content", "Compromising Security",
+      "Ignoring Staff Warnings", "Impersonation", "Enticement", "Flooding / Spamming", "Advertising", "Language"];
+    t = await cityText("rules");
+    const rulesCard = doc.getElementById("rift-shell-card-rules");
+    ok("the rules card wears Rift City Rules and the six tabs in order",
+      !!rulesCard && rulesCard.querySelector(".rf-frame-title").textContent.trim() === "Rift City Rules" &&
+        Array.from(doc.querySelectorAll("#rift-shell-slot [data-rules-tab]")).map((b) => b.textContent.trim()).join("|") === RTABS.join("|") &&
+        !!doc.querySelector('#rift-shell-slot [data-rules-tab="rules"][aria-selected="true"]'),
+      rulesCard ? rulesCard.querySelector(".rf-frame-title").textContent.trim() : "no card");
+    ok("the rules tab prints the red banner then the orange bar above the first block",
+      /READ THE CITY'S RULES, THEN TICK THE BOX AT THE FOOT OF THE PAGE AND PRESS CONTINUE/.test(t) &&
+        t.indexOf("THE CITY'S OFFENCES AND THEIR PUNISHMENTS") > t.indexOf("READ THE CITY'S RULES"));
+    const rHeads = Array.from(doc.querySelectorAll("#rift-shell-slot .rf-rules-heading")).map((h) => h.textContent.trim());
+    ok("the eight offence headings print in order with their punishment words",
+      rHeads.join("|") === RHEAD.join("|"), rHeads.join("|"));
+    ok("the three grades appear twice, five times and once",
+      rHeads.filter((h) => /DELETION$/.test(h)).length === 2 &&
+        rHeads.filter((h) => /GAME BAN$/.test(h)).length === 5 &&
+        rHeads.filter((h) => /AREA BAN$/.test(h)).length === 1);
+    ok("the punishment word is inside its heading only, never a badge or chip",
+      doc.querySelectorAll("#rift-shell-slot .rf-rules-block").length === 8 &&
+        doc.querySelectorAll("#rift-shell-slot .rf-rules-block .rf-rules-heading").length === 8 &&
+        doc.querySelectorAll("#rift-shell-slot .rf-rules-badge, #rift-shell-slot .rf-rules-chip").length === 0);
+    const rSubs = Array.from(doc.querySelectorAll("#rift-shell-slot .rf-rules-subhead")).map((h) => h.textContent.trim());
+    const rSocial = doc.querySelector('#rift-shell-slot [data-rules-block="social"] .rf-rules-body');
+    ok("block eight prints its intro then the eleven sub-items in order",
+      rSubs.join("|") === RSUBS.join("|") && !!rSocial && rSocial.textContent.indexOf("This covers everything a player writes") === 0,
+      rSubs.join("|"));
+    ok("the eight block icons and eleven sub-item glyphs are inline SVG",
+      doc.querySelectorAll("#rift-shell-slot .rf-rules-glyph").length === 8 &&
+        doc.querySelectorAll("#rift-shell-slot .rf-rules-subglyph").length === 11 &&
+        Array.from(doc.querySelectorAll("#rift-shell-slot .rf-rules-glyph, #rift-shell-slot .rf-rules-subglyph")).every((s) => s.tagName.toLowerCase() === "svg" && s.getAttribute("viewBox") === "0 0 24 24"),
+      doc.querySelectorAll("#rift-shell-slot .rf-rules-glyph").length + "/" + doc.querySelectorAll("#rift-shell-slot .rf-rules-subglyph").length);
+    ok("the rules page draws zero tables", !!rulesCard && rulesCard.querySelectorAll("table").length === 0,
+      rulesCard ? String(rulesCard.querySelectorAll("table").length) : "no card");
+    const rBox = doc.querySelector('#rift-shell-slot [data-rules-agree]');
+    const rBtn = doc.querySelector('#rift-shell-slot [data-action="rulesAccept"]');
+    ok("the box starts unticked and CONTINUE is disabled and greyed",
+      !!rBox && !rBox.checked && !!rBtn && rBtn.disabled && rBtn.closest("[data-form]") !== null);
+    rBox.checked = true; rBox.dispatchEvent(new w.Event("change", { bubbles: true }));
+    await wait(20);
+    ok("ticking the box enables CONTINUE", doc.querySelector('#rift-shell-slot [data-action="rulesAccept"]').disabled === false);
+    const rBox2 = doc.querySelector('#rift-shell-slot [data-rules-agree]');
+    rBox2.checked = false; rBox2.dispatchEvent(new w.Event("change", { bubbles: true }));
+    await wait(20);
+    ok("unticking the box greys CONTINUE again", doc.querySelector('#rift-shell-slot [data-action="rulesAccept"]').disabled === true);
+    const rBox3 = doc.querySelector('#rift-shell-slot [data-rules-agree]');
+    rBox3.checked = true; rBox3.dispatchEvent(new w.Event("change", { bubbles: true }));
+    await wait(20);
+    const realFetchR = w.fetch;
+    w.fetch = (url, init) => {
+      const body = JSON.parse((init && init.body) || "{}");
+      const out = w.RC.actions.apply(st(), Object.assign({ a: body.action }, body));
+      if (out && out.ok === false) return Promise.resolve({ json: () => Promise.resolve({ error: out.message || "refused" }) });
+      return Promise.resolve({ json: () => Promise.resolve({ result: out }) });
+    };
+    doc.querySelector('#rift-shell-slot [data-action="rulesAccept"]').dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
+    await wait(30);
+    t = doc.getElementById("rift-shell-slot").textContent.replace(/\s+/g, " ");
+    const rStamp = R.acceptedAt(st());
+    ok("CONTINUE writes the acceptance and the page shows the accepted line",
+      rStamp > 0 && t.indexOf("You accepted the city's rules on " + RC.events.stamp(rStamp) + ".") > -1 &&
+        !doc.querySelector("#rift-shell-slot .rf-rules-banner"), t.slice(0, 120));
+    const rBox4 = doc.querySelector('#rift-shell-slot [data-rules-agree]');
+    ok("after accepting the box is ticked and locked and CONTINUE is enabled",
+      !!rBox4 && rBox4.checked && rBox4.disabled && doc.querySelector('#rift-shell-slot [data-action="rulesAccept"]').disabled === false);
+    const rAgain = R.accept(st());
+    ok("accepting twice keeps the original stamp", rAgain.acceptedAt === rStamp && R.accepted(st()) === true,
+      rAgain.acceptedAt + " vs " + rStamp);
+    ok("the acceptance survives a fresh read through RC.rules.accepted", R.accepted(JSON.parse(JSON.stringify(st()))) === true);
+    w.fetch = realFetchR;
+    for (const d of R.DOCUMENTS) {
+      click(doc.querySelector('#rift-shell-slot [data-rules-tab="' + d.id + '"]'));
+      await wait(20);
+      const dt = doc.getElementById("rift-shell-slot").textContent.replace(/\s+/g, " ");
+      ok("the " + d.tab + " tab prints its own heading and two paragraphs",
+        doc.querySelector('#rift-shell-slot [data-rules-tab="' + d.id + '"]').getAttribute("aria-selected") === "true" &&
+          dt.indexOf(d.heading) > -1 && d.paragraphs.every((p) => dt.indexOf(p) > -1));
+      ok("the " + d.tab + " tab prints no red banner, orange bar, offence block or footer",
+        !doc.querySelector("#rift-shell-slot .rf-rules-banner, #rift-shell-slot .rf-rules-bar, #rift-shell-slot .rf-rules-block, #rift-shell-slot .rf-rules-footer"));
+    }
+    click(doc.querySelector('#rift-shell-slot [data-rules-tab="rules"]'));
+    await wait(20);
+    t = doc.getElementById("rift-shell-slot").textContent.replace(/\s+/g, " ");
+    ok("pressing City rules brings the rules back", t.indexOf("THE CITY'S OFFENCES AND THEIR PUNISHMENTS") > -1 &&
+      !!doc.querySelector('#rift-shell-slot [data-rules-tab="rules"][aria-selected="true"]'));
+    ok("the rules page painted with zero console errors", errors.length === errBefore, errors.slice(errBefore)[0]);
+  }
+
   t = await cityText("friends");
   const FL = RC.friends.lists(st5);
   const tEnemies = await cityText("enemies");
@@ -950,8 +1049,8 @@ const ok = (label, cond, extra) => out.push((cond ? "PASS " : "FAIL ") + label +
     const deskLabels = clientLabels.concat(screenLabels);
     const phoneLabels = shell.PHONE_NAV.reduce((a, g) => a.concat(g.items.map((it) => it.label)), []);
     const count = (labels, st) => labels.filter((l) => shell.navAllowed(l, st)).length;
-    ok("level 1: 61 sidebar items at 1280 and 59 at 390",
-      count(deskLabels, s71) === 61 && count(phoneLabels, s71) === 59,
+    ok("level 1: 62 sidebar items at 1280 and 60 at 390",
+      count(deskLabels, s71) === 62 && count(phoneLabels, s71) === 60,
       count(deskLabels, s71) + " / " + count(phoneLabels, s71));
     const gated = ["Missions", "Racing", "Museum", "Stock Exchange", "Bazaar", "Nikeh Performance", "Auction", "Travel Agency"];
     ok("level 1 hides the eight gated rows", gated.every((l) => !shell.navAllowed(l, s71)),
@@ -960,17 +1059,17 @@ const ok = (label, cond, extra) => out.push((cond ? "PASS " : "FAIL ") + label +
     s71.player.courses = ["his3210"];
     s71.player.stockTicker = true;
     s71.player.bazaar = true;
-    ok("level 15 unlocked: 68 sidebar items at 1280 and 66 at 390",
-      count(deskLabels, s71) === 68 && count(phoneLabels, s71) === 66 &&
+    ok("level 15 unlocked: 69 sidebar items at 1280 and 67 at 390",
+      count(deskLabels, s71) === 69 && count(phoneLabels, s71) === 67 &&
         gated.every((l) => l === "Auction" ? !shell.navAllowed(l, s71) : shell.navAllowed(l, s71)),
       count(deskLabels, s71) + " / " + count(phoneLabels, s71) + " auction=" + shell.navAllowed("Auction", s71));
     s71.player.hospitalUntil = Date.now() + 3600000;
-    ok("in bed at level 15: 10 sidebar items at both widths",
-      count(deskLabels, s71) === 10 && count(phoneLabels, s71) === 10,
+    ok("in bed at level 15: 11 sidebar items at both widths",
+      count(deskLabels, s71) === 11 && count(phoneLabels, s71) === 11,
       count(deskLabels, s71) + " / " + count(phoneLabels, s71));
     s71.player.level = 1;
-    ok("in bed at level 1: 9 sidebar items at both widths",
-      count(deskLabels, s71) === 9 && count(phoneLabels, s71) === 9,
+    ok("in bed at level 1: 10 sidebar items at both widths",
+      count(deskLabels, s71) === 10 && count(phoneLabels, s71) === 10,
       count(deskLabels, s71) + " / " + count(phoneLabels, s71));
   }
 
