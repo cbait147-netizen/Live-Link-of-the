@@ -476,7 +476,6 @@
     tcclothing: [{ a: "placeBuy", label: "Buy" }, { a: "placeSell", label: "Sell" }],
     postoffice: [{ a: "placeBuy", label: "Buy" }],
     cityhall: [{ a: "placeNote", label: "Refresh figures" }],
-    staff: [{ a: "placeNote", label: "Ask a Helper" }],
     rules: [{ a: "rulesAccept", label: "CONTINUE" }],
     committee: [{ a: "placeNote", label: "Apply to the committee" }],
     chronicle: [{ a: "placeNote", label: "Read a chronicle" }],
@@ -1196,7 +1195,7 @@
 
   /* A table: a dark head, alternating rows, and the last cell of every row as
      the action column on the right. A cell is HTML the caller already built. */
-  function table(head, rows) {
+  function table(head, rows, rowClass) {
     /* An empty table still wears the frame: one row that says so, so a page
        never loses its shape when the city has nothing to print yet. */
     if (!rows.length) {
@@ -1206,8 +1205,8 @@
     }
     return '<div class="rf-frame-tablewrap"><table class="rf-frame-table"><thead><tr>' +
       head.map(function (h) { return "<th>" + esc(h) + "</th>"; }).join("") + "</tr></thead><tbody>" +
-      rows.map(function (r) {
-        return "<tr>" + r.map(function (c, i) {
+      rows.map(function (r, ri) {
+        return "<tr" + (rowClass ? ' class="' + esc(rowClass(r, ri)) + '"' : "") + ">" + r.map(function (c, i) {
           return '<td data-th="' + esc(head[i] == null ? "" : head[i]) + '"' +
             (i === r.length - 1 ? ' class="rf-frame-acts"' : "") + ">" +
             (c == null ? "" : c) + "</td>";
@@ -1613,6 +1612,36 @@
     return '<svg class="rf-cal-icon" width="14" height="14" viewBox="0 0 16 16" fill="none" ' +
       'stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" ' +
       'aria-hidden="true" focusable="false">' + body + "</svg>";
+  }
+
+  /* Issue #93: one player banner drawing for the whole city. The FNV-1a
+     32-bit hash of the name picks the stripe count, widths, positions and
+     colours; the drawing carries no text, so the name is printed beside it. */
+  function playerBanner(name) {
+    var text = String(name == null ? "" : name);
+    var h = 0x811c9dc5;
+    for (var i = 0; i < text.length; i++) {
+      h ^= text.charCodeAt(i);
+      h = Math.imul(h, 0x01000193) >>> 0;
+    }
+    var count = 2 + (h % 3);
+    var cols = ["var(--ink)", "var(--ochre)", "var(--stamp)"];
+    var stripes = "";
+    var last = -1;
+    for (var s = 0; s < count; s++) {
+      var sw = 3 + ((h >>> ((s * 5) % 24)) % 4);
+      var lane = 6 + s * 15;
+      var off = (h >>> ((s * 4 + 2) % 24)) % 9;
+      var x = lane + off;
+      if (x + sw > 64) x = 64 - sw;
+      var pick = s === 0 ? (h >>> 8) % 3 : (last + 1 + ((h >>> ((s * 3 + 12) % 24)) % 2)) % 3;
+      last = pick;
+      stripes += '<rect x="' + x + '" y="4" width="' + sw + '" height="12" fill="' + cols[pick] + '"/>';
+    }
+    return '<svg class="rf-player-banner" width="76" height="18" viewBox="0 0 76 18" fill="none" aria-hidden="true" focusable="false">' +
+      '<rect x="0" y="0" width="76" height="18" fill="var(--paper-2)"/>' +
+      '<rect x="0" y="0" width="76" height="2" fill="var(--ink)"/>' +
+      stripes + '<path d="M70 3l6 6-6 6z" fill="var(--ink)"/>' + "</svg>";
   }
   /* Issue #98: the nine Rules drawings, in the shell's inline icon grammar.
      One viewBox for all nine; the block icon and the sub-item glyph are the
@@ -2329,7 +2358,7 @@
      own shelf or service, with every button posting a registered verb. */
   var PLACE_IDS = ["pharmacy", "bigal", "dump", "recycling", "pawnshop", "loanshark", "docks",
     "bitsnbobs", "superstore", "printstore", "cyberforce", "jewelry", "nikeh", "sweetshop",
-    "tcclothing", "postoffice", "estateagents", "cityhall", "staff", "committee",
+    "tcclothing", "postoffice", "estateagents", "cityhall", "committee",
     "chronicle", "community", "visitor", "donator"];
 
   function pFormBtn(verb, label, args, fields) {
@@ -2489,12 +2518,100 @@
       links: links }, body);
   }
 
+  /* Issue #93: the Staff page. The roster is drawn from RC.staff in role
+     order; the pencil opens the review form under the table. */
+  var staffTab = "staff";
+  var staffReviewFor = null;
+
+  function staffPencil() {
+    return '<svg class="rf-staff-pencil" width="14" height="14" viewBox="0 0 16 16" fill="none" ' +
+      'stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" ' +
+      'aria-hidden="true" focusable="false">' +
+      '<path d="M11.3 2.1l2.6 2.6-7.9 7.9-3.4.8.8-3.4z"/><path d="M9.9 3.5l2.6 2.6"/></svg>';
+  }
+  function staffAge(delta) {
+    if (typeof delta !== "number" || !isFinite(delta) || delta < 0) return "0 secs";
+    var secs = Math.floor(delta / 1000);
+    if (secs < 60) return secs + " secs";
+    var minsN = Math.floor(secs / 60);
+    if (minsN < 60) return minsN + " mins";
+    var hrs = Math.floor(minsN / 60);
+    if (hrs < 24) return hrs + " hrs";
+    var days = Math.floor(hrs / 24);
+    return days + (days === 1 ? " day" : " days");
+  }
+  function staffRoleClass(role) {
+    return "rf-staff-row rf-staff-role-" + String(role || "").toLowerCase();
+  }
+  function staffScreen(s) {
+    var S = RC.staff;
+    S.seed(s);
+    var at = now();
+    var tabs = '<div class="rf-city-tabs rf-staff-tabs" role="tablist" aria-label="Staff">' +
+      [["staff", "Rift City Staff"], ["careers", "Careers at Rift City"]].map(function (t) {
+        var on = (staffTab === "careers" ? "careers" : "staff") === t[0];
+        return '<button type="button" role="tab" aria-selected="' + (on ? "true" : "false") +
+          '" class="rf-city-tab rf-staff-tab' + (on ? " is-on" : "") + '" data-staff-tab="' + t[0] + '">' +
+          esc(t[1]) + "</button>";
+      }).join("") + "</div>";
+    var body = tabs;
+    if (staffTab === "careers") {
+      body += '<div class="rf-staff-careers">' +
+        '<p class="rf-staff-copy">The people who run Rift City give their time to the city, not to a job. Each role asks for a clear head, a fair hand and the patience to hear both sides.</p>' +
+        table(["Role", "What the role does", "What it asks for"], S.ROLES.map(function (r) {
+          return [esc(r.role), esc(r.does), esc(r.asks)];
+        }), function (row, i) { return staffRoleClass(S.ROLES[i].role); }) +
+        '<p class="rf-staff-copy">If a role suits you, raise your hand in the Forum: <button type="button" class="rf-staff-link" data-rift-route="forum">open the Forum</button>.</p></div>';
+      return frame({ id: "staff", title: "Rift City Staff",
+        guide: "The people who run Rift City, what each of them does, and when they were last here.",
+        links: [{ route: "citymap", label: "City map" }] }, body);
+    }
+    var roster = S.roster();
+    var info = '<div class="rf-staff-bar"><p>Below is the staff of Rift City. There are ' + roster.length + ' staff members working in Rift City.</p>' +
+      "<p>If you have an issue and you're not sure who to contact, <button type=\"button\" class=\"rf-staff-link\" data-rift-route=\"forum\">open the Forum</button>.</p></div>";
+    var rows = roster.map(function (m) {
+      var rec = s.staff.members[m.id] || {};
+      var login = staffAge(at - rec.lastLoginAt);
+      var rev = S.review(s, m.id);
+      var tag = rev ? '<span class="rf-staff-review-tag">' + esc(rev.outcome + " · " + staffAge(at - rev.at)) + "</span>" : "";
+      return [
+        '<span class="rf-staff-name">' + playerBanner(m.name) + '<span class="rf-staff-nm">' + esc(m.name) + "</span></span>",
+        esc(m.role), esc(m.duty), esc(login),
+        tag + '<button type="button" class="btn btn-sm rf-staff-pencilbtn" data-staff-review="' + esc(m.id) +
+          '" aria-label="Review ' + esc(m.name) + '">' + staffPencil() + "</button>"
+      ];
+    });
+    var list = table(["Name", "Role", "Specific Duties", "Last Login", "Review"], rows,
+      function (row, i) { return staffRoleClass(roster[i].role); });
+    var form = "";
+    var picked = staffReviewFor && S.memberById(staffReviewFor);
+    if (picked) {
+      var current = S.review(s, picked.id) || {};
+      var options = S.OUTCOMES.map(function (o) {
+        return '<option value="' + esc(o) + '"' + (current.outcome === o ? " selected" : "") + ">" + esc(o) + "</option>";
+      }).join("");
+      form = '<div class="rf-staff-reviewform">' +
+        '<h3 class="rf-shell-h rf-staff-reviewtitle">' + esc(picked.name) + "</h3>" +
+        '<div class="rf-staff-reviewbox" data-form>' +
+        '<label class="rf-staff-field"><span>Outcome</span><select data-k="outcome">' + options + "</select></label>" +
+        '<label class="rf-staff-field rf-staff-notefield"><span>Note</span><textarea data-k="note" maxlength="240" rows="3">' + esc(current.note || "") + "</textarea></label>" +
+        '<span class="rf-staff-formacts"><button type="button" class="btn btn-sm" data-action="staffReview" data-args=\'' +
+        esc(JSON.stringify({ id: picked.id })) + '\'>Save review</button>' +
+        '<button type="button" class="btn btn-sm" data-staff-cancel="1">Cancel</button></span></div></div>';
+    }
+    body += info + list + form;
+    return frame({ id: "staff", title: "Rift City Staff",
+      guide: "The people who run Rift City, what each of them does, and when they were last here.",
+      links: [{ route: "citymap", label: "City map" }] }, body);
+  }
+
   var RENDER = {
     /* Issue #69 part 3: the Bank page mounts the shim's own Rift City Mutual
        panel into this slot. */
     bank: function () { return '<div id="rift-bank-page"></div>'; },
     forum: forumScreen,
     rules: rulesScreen,
+    staff: staffScreen,
     friends: friendsScreen,
     enemies: enemiesScreen,
     targets: targetsScreen,
@@ -4105,6 +4222,30 @@
       return;
     }
 
+    var staffTabBtn = t.closest("[data-staff-tab]");
+    if (staffTabBtn) {
+      e.preventDefault();
+      staffTab = staffTabBtn.getAttribute("data-staff-tab") === "careers" ? "careers" : "staff";
+      staffReviewFor = null;
+      paint();
+      return;
+    }
+    var staffRevBtn = t.closest("[data-staff-review]");
+    if (staffRevBtn) {
+      e.preventDefault();
+      var staffId = staffRevBtn.getAttribute("data-staff-review");
+      staffReviewFor = staffReviewFor === staffId ? null : staffId;
+      paint();
+      return;
+    }
+    var staffCancel = t.closest("[data-staff-cancel]");
+    if (staffCancel) {
+      e.preventDefault();
+      staffReviewFor = null;
+      paint();
+      return;
+    }
+
     var forumSec = t.closest("[data-forum-section]");
     if (forumSec) {
       e.preventDefault();
@@ -4196,7 +4337,13 @@
     if (actBtn) {
       e.preventDefault();
       if (actBtn.disabled) return;
-      perform(actBtn.getAttribute("data-action"), collect(actBtn));
+      var actName = actBtn.getAttribute("data-action");
+      var acted = perform(actName, collect(actBtn));
+      if (actName === "staffReview" && acted && acted.then) {
+        acted.then(function (res) {
+          if (res && !res.error) { staffReviewFor = null; paint(); }
+        });
+      }
       return;
     }
 

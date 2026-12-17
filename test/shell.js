@@ -200,7 +200,8 @@ const ok = (label, cond, extra) => out.push((cond ? "PASS " : "FAIL ") + label +
   const registered = w.RC.actions.list();
   const declared = new Set();
   for (const route of Object.keys(shell.ACTIONS)) shell.ACTIONS[route].forEach((a) => declared.add(a.a));
-  const missing = registered.filter((a) => !declared.has(a));
+  /* Issue #93: staffReview sits in the review form opened by each row's pencil, not in a standing action bar. */
+  const missing = registered.filter((a) => !declared.has(a) && a !== "staffReview");
   ok("every registered verb is placed on a page", missing.length === 0, missing.join(", "));
   const ghost = Array.from(declared).filter((a) => registered.indexOf(a) < 0);
   ok("no button points at a verb that is not registered", ghost.length === 0, ghost.join(", "));
@@ -1000,6 +1001,160 @@ const ok = (label, cond, extra) => out.push((cond ? "PASS " : "FAIL ") + label +
     ok("pressing City rules brings the rules back", t.indexOf("THE CITY'S OFFENCES AND THEIR PUNISHMENTS") > -1 &&
       !!doc.querySelector('#rift-shell-slot [data-rules-tab="rules"][aria-selected="true"]'));
     ok("the rules page painted with zero console errors", errors.length === errBefore, errors.slice(errBefore)[0]);
+  }
+
+  // Issue #93: the Staff page, its roster, banners, pencil review form and Careers tab.
+  {
+    const S = w.RC.staff;
+    const errBefore = errors.length;
+    const roster = S.roster();
+    const roleOrder = ["Admin", "Officer", "Moderator", "Helper", "Developer"];
+    const edgeCols = ["#2c4a37", "#8a6a22", "#1a1714", "#635b4f", "#a3201c"];
+    shell.show("staff");
+    await wait(30);
+    const slot = doc.getElementById("rift-shell-slot");
+    const card = doc.getElementById("rift-shell-card-staff");
+    const txt = () => slot.textContent.replace(/\s+/g, " ");
+    t = txt();
+    ok("the staff card reads Rift City Staff with no sub line, one City map link and the guide",
+      !!card && card.querySelector(".rf-frame-title").textContent.trim() === "Rift City Staff" &&
+        !card.querySelector(".rf-frame-sub") &&
+        Array.from(card.querySelectorAll(".rf-frame-links .rf-frame-link")).map((b) => b.textContent.trim()).join("|") === "City map" &&
+        !!card.querySelector(".rf-frame-guide") && t.indexOf("The people who run Rift City, what each of them does, and when they were last here.") > -1,
+      card ? card.querySelector(".rf-frame-title").textContent.trim() : "no card");
+    const sTabs = Array.from(slot.querySelectorAll("[data-staff-tab]"));
+    ok("the two staff tabs read Rift City Staff and Careers at Rift City, first lit",
+      sTabs.map((b) => b.textContent.trim()).join("|") === "Rift City Staff|Careers at Rift City" &&
+        sTabs[0].getAttribute("aria-selected") === "true" && sTabs[0].classList.contains("is-on") &&
+        sTabs[1].getAttribute("aria-selected") === "false");
+    const sRows = Array.from(slot.querySelectorAll(".rf-frame-table tbody tr"));
+    ok("the staff bar count equals the rendered rows and the roster length",
+      sRows.length === roster.length && roster.length === 14 &&
+        t.indexOf("Below is the staff of Rift City. There are " + sRows.length + " staff members working in Rift City.") > -1 &&
+        shellSrc.indexOf("There are 14 staff members") < 0,
+      sRows.length + " rows, roster " + roster.length);
+    ok("the staff bar links to the Forum on the second line",
+      t.indexOf("If you have an issue and you're not sure who to contact, open the Forum.") > -1 &&
+        !!slot.querySelector('.rf-staff-bar [data-rift-route="forum"]'));
+    const sHeads = Array.from(slot.querySelectorAll(".rf-frame-table thead th")).map((th) => th.textContent.trim());
+    ok("the staff table has the five headers in order",
+      sHeads.join("|") === "Name|Role|Specific Duties|Last Login|Review", sHeads.join("|"));
+    const seq = roster.map((m) => m.role);
+    ok("the rows run Admin, Officer, Moderator, Helper, Developer with role classes",
+      sRows.length === 14 && sRows.every((r, i) => r.classList.contains("rf-staff-row") &&
+        r.classList.contains("rf-staff-role-" + roster[i].role.toLowerCase())) &&
+        roleOrder.every((role, i) => i === 0 || seq.indexOf(role) > seq.indexOf(roleOrder[i - 1])) &&
+        new Set(seq).size === 5,
+      seq.join(","));
+    const themeCss = fs.readFileSync(path.join(root, "assets/theme.css"), "utf8");
+    ok("the five staff role edges carry five distinct palette colours",
+      edgeCols.every((hex) => themeCss.indexOf("box-shadow:inset -3px 0 0 " + hex) > -1) && new Set(edgeCols).size === 5 &&
+        roleOrder.every((role, i) => themeCss.indexOf("#rift-shell-card-staff .rf-staff-role-" + role.toLowerCase() + "{box-shadow:inset -3px 0 0 " + edgeCols[i] + "}") > -1));
+    const nameCells = Array.from(slot.querySelectorAll(".rf-staff-name"));
+    ok("every Name cell draws its banner SVG and prints the player's name",
+      nameCells.length === 14 && nameCells.every((cell, i) => {
+        const svg = cell.querySelector("svg.rf-player-banner");
+        return !!svg && svg.getAttribute("viewBox") === "0 0 76 18" &&
+          svg.getAttribute("width") === "76" && svg.getAttribute("height") === "18" &&
+          cell.textContent.trim() === roster[i].name &&
+          svg.querySelectorAll("rect").length >= 4 && svg.querySelectorAll("path").length >= 1;
+      }));
+    ok("no staff cell prints a member id or key",
+      roster.every((m) => slot.textContent.indexOf(m.id) < 0) &&
+        slot.textContent.indexOf("staff-") < 0 && slot.textContent.indexOf("wren-calloway") < 0);
+    const firstBanner = slot.querySelector(".rf-player-banner") ? slot.querySelector(".rf-player-banner").outerHTML : "";
+    const secondBanner = slot.querySelectorAll(".rf-player-banner")[1] ? slot.querySelectorAll(".rf-player-banner")[1].outerHTML : "";
+    const loginCells = Array.from(slot.querySelectorAll('td[data-th="Last Login"]')).map((td) => td.textContent.trim());
+    ok("every Last Login cell matches the relative grammar with no date or time",
+      loginCells.length === 14 && loginCells.every((v) => /^[0-9]+ (secs|mins|hrs|day|days)$/.test(v)) &&
+        loginCells.every((v) => !/[-:]/.test(v)), loginCells.join(", "));
+    const realNow = w.RC.env.now();
+    const irisBefore = loginCells[2];
+    w.RC.env.provide(() => realNow + 3600000, () => 0.5);
+    shell.refresh();
+    await wait(20);
+    const loginAfter = Array.from(doc.querySelectorAll('#rift-shell-slot td[data-th="Last Login"]')).map((td) => td.textContent.trim());
+    ok("moving the save clock forward an hour ages Last Login by an hour",
+      irisBefore === "2 hrs" && loginAfter[2] === "3 hrs", irisBefore + " -> " + loginAfter[2]);
+    const refreshedBanner = doc.querySelector("#rift-shell-slot .rf-player-banner") ? doc.querySelector("#rift-shell-slot .rf-player-banner").outerHTML : "";
+    ok("the same player draws a byte-identical banner across renders and another name differs",
+      refreshedBanner === firstBanner && secondBanner !== firstBanner);
+    w.RC.env.provide(() => Date.now(), () => Math.random());
+    shell.refresh();
+    await wait(20);
+    const pencils = Array.from(doc.querySelectorAll("#rift-shell-slot button[data-staff-review]"));
+    ok("there is one pencil button per row with its aria label",
+      pencils.length === 14 && pencils.every((b, i) => b.getAttribute("aria-label") === "Review " + roster[i].name));
+    ok("each pencil draws the inline SVG pencil",
+      doc.querySelectorAll("#rift-shell-slot .rf-staff-pencil").length === 14 &&
+        Array.from(doc.querySelectorAll("#rift-shell-slot .rf-staff-pencil")).every((s) => s.tagName.toLowerCase() === "svg" && s.getAttribute("viewBox") === "0 0 16 16"));
+    click(doc.querySelector('#rift-shell-slot button[data-staff-review="' + roster[0].id + '"]'));
+    await wait(20);
+    let form = doc.querySelector("#rift-shell-slot .rf-staff-reviewform");
+    ok("pressing a pencil opens the review form with the member's name as heading, three outcomes and a note field",
+      !!form && form.textContent.indexOf(roster[0].name) > -1 &&
+        Array.from(form.querySelectorAll('select[data-k="outcome"] option')).map((o) => o.value).join("|") === "Commended|Noted|Complaint" &&
+        !!form.querySelector('textarea[data-k="note"]') && !!form.querySelector('[data-action="staffReview"]'));
+    click(doc.querySelector('#rift-shell-slot button[data-staff-review="' + roster[0].id + '"]'));
+    await wait(20);
+    ok("pressing the same pencil again closes the form", !doc.querySelector("#rift-shell-slot .rf-staff-reviewform"));
+    click(doc.querySelector('#rift-shell-slot button[data-staff-review="' + roster[0].id + '"]'));
+    await wait(20);
+    form = doc.querySelector("#rift-shell-slot .rf-staff-reviewform");
+    form.querySelector('select[data-k="outcome"]').value = "Noted";
+    form.querySelector('textarea[data-k="note"]').value = "  A test note  ";
+    const realFetchS = w.fetch;
+    w.fetch = (url, init) => {
+      const body = JSON.parse((init && init.body) || "{}");
+      const out = w.RC.actions.apply(st(), Object.assign({ a: body.action }, body));
+      if (out && out.ok === false) return Promise.resolve({ json: () => Promise.resolve({ error: out.message || "refused" }) });
+      return Promise.resolve({ json: () => Promise.resolve({ result: out }) });
+    };
+    click(form.querySelector('[data-action="staffReview"]'));
+    await wait(30);
+    const savedRev = S.review(st(), roster[0].id);
+    ok("Save review writes the trimmed review and closes the form",
+      !!savedRev && savedRev.outcome === "Noted" && savedRev.note === "A test note" && typeof savedRev.at === "number" &&
+        !doc.querySelector("#rift-shell-slot .rf-staff-reviewform"));
+    const row0Text = doc.querySelector("#rift-shell-slot .rf-frame-table tbody tr").textContent.replace(/\s+/g, " ");
+    ok("the row prints the review outcome and its relative age beside the pencil",
+      /Noted · [0-9]+ (secs|mins|hrs|day|days)/.test(row0Text), row0Text);
+    const resultTxt = doc.getElementById("rift-shell-result").textContent;
+    ok("the review answers in the result bar and no unbuilt note is printed",
+      /Saved a noted review for Wren Calloway\./.test(resultTxt) && !/not built/i.test(resultTxt), resultTxt);
+    click(doc.querySelector('#rift-shell-slot button[data-staff-review="' + roster[0].id + '"]'));
+    await wait(20);
+    const form3 = doc.querySelector("#rift-shell-slot .rf-staff-reviewform");
+    ok("reopening the form shows the saved outcome and note already filled in",
+      !!form3 && form3.querySelector('select[data-k="outcome"]').value === "Noted" &&
+        form3.querySelector('textarea[data-k="note"]').value === "A test note");
+    click(form3.querySelector("[data-staff-cancel]"));
+    await wait(20);
+    ok("Cancel closes the review form", !doc.querySelector("#rift-shell-slot .rf-staff-reviewform"));
+    w.fetch = realFetchS;
+    click(doc.querySelector('#rift-shell-slot [data-staff-tab="careers"]'));
+    await wait(20);
+    const cSlot = doc.getElementById("rift-shell-slot");
+    const cHeads = Array.from(cSlot.querySelectorAll(".rf-frame-table thead th")).map((th) => th.textContent.trim());
+    const cRows = Array.from(cSlot.querySelectorAll(".rf-frame-table tbody tr"));
+    ok("Careers at Rift City opens in the same card with three headers and five rows in role order",
+      cSlot.querySelector(".rf-frame-title").textContent.trim() === "Rift City Staff" &&
+        cHeads.join("|") === "Role|What the role does|What it asks for" && cRows.length === 5 &&
+        cRows.every((r, i) => r.classList.contains("rf-staff-row") && r.classList.contains("rf-staff-role-" + roleOrder[i].toLowerCase())) &&
+        cRows.map((r) => r.querySelector("td").textContent.trim()).join("|") === roleOrder.join("|") &&
+        !!cSlot.querySelector('[data-staff-tab="careers"][aria-selected="true"]'),
+      cHeads.join("|"));
+    ok("the careers tab has its Forum link and no form, field or review control",
+      !!cSlot.querySelector('.rf-staff-careers [data-rift-route="forum"]') &&
+        cSlot.querySelectorAll(".rf-staff-careers select, .rf-staff-careers textarea, .rf-staff-careers input, .rf-staff-careers form, .rf-staff-careers [data-action], .rf-staff-careers [data-staff-review], .rf-staff-careers [data-staff-cancel]").length === 0);
+    click(doc.querySelector('#rift-shell-slot [data-staff-tab="staff"]'));
+    await wait(20);
+    t = doc.getElementById("rift-shell-slot").textContent.replace(/\s+/g, " ");
+    ok("pressing Rift City Staff returns to the roster and lights its tab",
+      t.indexOf("Below is the staff of Rift City.") > -1 &&
+        !!doc.querySelector('#rift-shell-slot [data-staff-tab="staff"][aria-selected="true"]') &&
+        doc.querySelectorAll("#rift-shell-slot .rf-frame-table tbody tr").length === 14);
+    ok("the staff page painted with zero console errors", errors.length === errBefore, errors.slice(errBefore)[0]);
   }
 
   t = await cityText("friends");

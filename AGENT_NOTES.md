@@ -1,6 +1,14 @@
 # Agent notes
 
 ## 2026-12-17
+Issue #93, Staff page: Rift City's own roster in Torn's five-column shape, player banners, pencil review form and Careers tab.
+- `rift/systems/staff.js` (new): `ROSTER` (14 in role order), `DUTIES`, `ROLES`, `OUTCOMES`, `roster`, `byRole`, `memberById`, `review`, `saveReview` (trim, max 240), `seed` (writes `s.staff.members[id].lastLoginAt` once) and the `staffReview` action. Loaded in `index.html` after `rules.js`.
+- `rift/ui/shell.js`: `playerBanner(name)` beside `calIcon` is the one banner drawing (FNV-1a 32-bit hash; 2-4 stripes, 3-6 units, ink/ochre/stamp, 2-unit top rule, 6-unit triangle, viewBox 0 0 76 18); `staff` leaves `PLACE_IDS`, joins `RENDER` as `staffScreen`, and leaves `ACTIONS`; `table()` takes an optional row-class hook; `staffScreen` draws the roster/careers tabs, count from `RC.staff.roster().length`, Forum links, banners, relative Last Login, pencil buttons with `aria-label`, review form under the table and five role edges; `[data-staff-tab]`, `[data-staff-review]`, `[data-staff-cancel]` presses; `staffReview` closes the form on success.
+- `assets/theme.css`: staff tab strip, info bar, fixed five columns at 1280, five role edge colours, banner 76x18 / 56x14, pencil cell, review form and phone block; every selector scoped to `#rift-shell-card-staff`.
+- `test/shell.js`: `staffReview` exempted from the standing action-bar check and covered in the new Staff block (title/tabs, count equals rows, headers, role order, distinct edges, banner identity, relative clock +1 hour, pencil count/aria, review save/reopen/cancel, careers tab, zero errors).
+- Checks: shell 484/484, build clean (`staff.js?v=15218996`, `shell.js?v=2a0cbf3f`, `theme.css?v=a6cf8c24`).
+
+## 2026-12-17
 Issue #98, Rules page: six tabs, eight offence blocks, eleven social sub-items, nine inline SVG glyphs and the saved acceptance.
 - `rift/systems/rules.js` (new): `BLOCKS` (8), `SUBITEMS` (11), `DOCUMENTS` (5), `document`, `acceptedAt`, `accepted`, `accept`, and the `rulesAccept` action writing `s.rulesAcceptedAt` once (repeat accepts keep the first stamp). Loaded in `index.html` directly after `forum.js`.
 - `rift/ui/shell.js`: `rules` row after `forum` in `SCREENS` and after `Forums` in `PHONE_NAV` Areas; `rules` added to `ACTIONS`, `RENDER` and `TITLES`; `rulesGlyph(key)` holds the nine drawings in the 24 viewBox grammar; `rulesScreen` draws the six tabs, rules tab (banner, bar, eight blocks, social sub-items, footer), document tabs, and the accepted state; `[data-rules-tab]` press and `[data-rules-agree]` change branches. No table is drawn.
