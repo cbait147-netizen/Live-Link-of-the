@@ -101,7 +101,7 @@
     { id: "auction", label: "Auction", icon: "market", group: "city" },
     { id: "pointsmarket", label: "Points Market", icon: "bank", group: "city" },
     { id: "messages", label: "Messages", icon: "more", group: "city" },
-    { id: "forum", label: "Forum", icon: "newspaper", group: "community" },
+    { id: "forum", label: "Forums", icon: "newspaper", group: "community" },
     { id: "rules", label: "Rules", icon: "newspaper", group: "community" },
     { id: "friends", label: "Friends", icon: "coat", group: "lists", count: "friends" },
     { id: "enemies", label: "Enemies", icon: "coat", group: "lists", count: "enemies" },
@@ -536,6 +536,9 @@
       { a: "forumVote", label: "Vote", fields: [
         { k: "thread", opts: forumThreadOptions },
         { k: "dir", opts: function () { return [opt("up", "Up"), opt("down", "Down")]; } }
+      ] },
+      { a: "forumNewThread", label: "Post thread", fields: [
+        { k: "board", opts: forumBoardOptions }, { k: "title", ph: "Title" }, { k: "text", ph: "First post" }
       ] }
     ],
     friends: [
@@ -688,6 +691,11 @@
   function forumThreadOptions(s) {
     return tryCall(function () {
       return RC.forum.threads(s).map(function (t) { return opt(t.id, t.title); });
+    }, []);
+  }
+  function forumBoardOptions() {
+    return tryCall(function () {
+      return RC.forum.allBoards().map(function (b) { return opt(b.id, b.name); });
     }, []);
   }
   function friendCandidates(s) {
@@ -1613,6 +1621,74 @@
       'aria-hidden="true" focusable="false">' + body + "</svg>";
   }
 
+  /* Issue #92: one inline glyph for each of the forty-six forum board rows.
+     The board carries the key; the shell draws the shape. Every glyph shares
+     calIcon's grammar and stays inside the 16-unit box with a 1.5 margin. */
+  var FORUM_GLYPHS = {
+    megaphone: '<path d="M2.5 6.2h3l5-2.8v9.2l-5-2.8h-3z"/><path d="M12.2 5.4a3.2 3.2 0 0 1 0 5.2"/><path d="M13.6 4a5 5 0 0 1 0 8"/>',
+    sprout: '<path d="M8 14V7"/><path d="M8 9C5.4 9 3.8 7.6 3.6 5.2 6.2 5.2 8 6.6 8 9z"/><path d="M8 7.6c0-2.4 1.8-4 4.4-4 0 2.6-1.8 4.2-4.4 4.2z"/>',
+    bubble: '<path d="M2.5 3.5h11v7h-6l-3.2 2.5v-2.5h-1.8z"/>',
+    grid4: '<rect x="2.5" y="2.5" width="4" height="4"/><rect x="9.5" y="2.5" width="4" height="4"/><rect x="2.5" y="9.5" width="4" height="4"/><rect x="10.5" y="10.5" width="3" height="3"/>',
+    question: '<circle cx="8" cy="8" r="6"/><path d="M6.2 6.2c0-1 .8-1.8 1.8-1.8s1.8.8 1.8 1.8c0 1.4-1.8 1.5-1.8 3"/><circle cx="8" cy="11.7" r=".7" fill="currentColor" stroke="none"/>',
+    book: '<path d="M2.2 3.8c2.3-.5 4.2 0 5.8 1.4 1.6-1.4 3.5-1.9 5.8-1.4v8.4c-2.3-.5-4.2 0-5.8 1.4-1.6-1.4-3.5-1.9-5.8-1.4z"/><path d="M8 5.2v8.4"/>',
+    arrows: '<path d="M2.5 6.2h10M10.5 4l2 2.2-2 2.2"/><path d="M13.5 9.8h-10M5.5 7.6l-2 2.2 2 2.2"/>',
+    die: '<rect x="2.5" y="2.5" width="11" height="11" rx="2"/><circle cx="5.4" cy="5.4" r="1" fill="currentColor" stroke="none"/><circle cx="8" cy="8" r="1" fill="currentColor" stroke="none"/><circle cx="10.6" cy="10.6" r="1" fill="currentColor" stroke="none"/>',
+    pennant: '<path d="M4 14V2.5"/><path d="M4 3h8l-2 2.7 2 2.7H4"/>',
+    rosette: '<circle cx="8" cy="6" r="3.2"/><path d="M6.2 8.7L5 14l3-1.6 3 1.6-1.2-5.3"/>',
+    shieldchat: '<path d="M8 2l4.8 1.8v3.9c0 3-2.1 4.9-4.8 6-2.7-1.1-4.8-3-4.8-6V3.8z"/><path d="M5.5 5.8h5v2.8H8.2l-1.4 1.1V8.6H5.5z"/>',
+    shieldplus: '<path d="M8 2l4.8 1.8v3.9c0 3-2.1 4.9-4.8 6-2.7-1.1-4.8-3-4.8-6V3.8z"/><path d="M8 5v4M6 7h4"/>',
+    towerchat: '<rect x="2.5" y="2.5" width="6.5" height="11"/><path d="M4.4 4.8h2.7M4.4 7.2h2.7M4.4 9.6h2.7"/><path d="M10 6.5h3.5v3.5h-2l-1.5 1.4V10H10z"/>',
+    towerplus: '<rect x="2.5" y="2.5" width="6.5" height="11"/><path d="M4.4 4.8h2.7M4.4 7.2h2.7M4.4 9.6h2.7"/><path d="M11.8 5.8v4M9.8 7.8h4"/>',
+    batons: '<path d="M3 3l10 10M13 3L3 13"/><path d="M2.2 4.2l2-2M11.8 14.8l2-2M11.8 2.2l2 2M4.2 13.8l-2-2"/>',
+    bars: '<path d="M3 13V9.5M6.5 13V7M10 13V5"/><path d="M2.5 6.5l4-3 2.5 1.8 4-3.2"/><path d="M10.5 2h2.8v2.8"/>',
+    house: '<path d="M2.5 8L8 3l5.5 5"/><path d="M3.8 7.5v6h8.4v-6"/><path d="M7 13.5v-3h2v3"/>',
+    chips: '<ellipse cx="7.5" cy="10" rx="4.8" ry="2.2" fill="currentColor" stroke="none"/><ellipse cx="8.5" cy="6.5" rx="4.8" ry="2.2"/><ellipse cx="8.5" cy="6.5" rx="2.8" ry="1.1"/>',
+    card: '<rect x="4" y="2.5" width="8" height="11" rx="1"/><path d="M8 5.2c-1.2 1.3-2.2 2.2-2.2 3.3 0 .8.6 1.4 1.4 1.4.4 0 .7-.1.8-.3-.1.7-.2 1.2-.6 1.7h1.2c-.4-.5-.5-1-.6-1.7.1.2.4.3.8.3.8 0 1.4-.6 1.4-1.4 0-1.1-1-2-2.2-3.3z" fill="currentColor" stroke="none"/>',
+    chequer: '<path d="M4 14V2.5"/><path d="M4 3h8v6H4z"/><rect x="4" y="3" width="4" height="3" fill="currentColor" stroke="none"/><rect x="8" y="6" width="4" height="3" fill="currentColor" stroke="none"/>',
+    target: '<circle cx="8" cy="8" r="5.8"/><circle cx="8" cy="8" r="3.2"/><circle cx="8" cy="8" r="1" fill="currentColor" stroke="none"/>',
+    frame: '<rect x="2.5" y="2.5" width="9.5" height="9.5"/><path d="M8.5 13.5l5-5 .9 2.1-1.9 1.9-2 .9z"/><path d="M9.6 12.4l1.9 1.9"/>',
+    wrench: '<path d="M4.2 2.5a3 3 0 0 0-1 4.6l1.1-1.8 1.8-.5.5-1.8A3 3 0 0 0 4.2 2.5z"/><path d="M5.8 6.2l7 7"/><path d="M4.8 7.2l-2.3 2.3 1.6 1.6 2.3-2.3"/>',
+    headset: '<path d="M3 8.5V7a5 5 0 0 1 10 0v1.5"/><rect x="2.2" y="8" width="2.4" height="4" rx="1"/><rect x="11.4" y="8" width="2.4" height="4" rx="1"/>',
+    code: '<path d="M4.8 4.5L2.2 8l2.6 3.5"/><path d="M11.2 4.5L13.8 8l-2.6 3.5"/><path d="M9.2 3.5L6.8 12.5"/>',
+    beetle: '<ellipse cx="8" cy="8.5" rx="3.3" ry="4.5"/><path d="M8 4v9M4.7 6.5L2.5 5.5M4.7 8.5H2.2M4.7 10.5L2.5 11.5M11.3 6.5l2.2-1M11.3 8.5h2.5M11.3 10.5l2.2 1"/><path d="M6.5 4.3L5.5 2.3M9.5 4.3l1-2"/>',
+    bulb: '<path d="M8 2.2a4.2 4.2 0 0 0-2.7 7.4c.5.4.8.9.8 1.5h3.8c0-.6.3-1.1.8-1.5A4.2 4.2 0 0 0 8 2.2z"/><path d="M6.1 12.7h3.8M6.8 14.3h2.4"/>',
+    headstone: '<path d="M3.5 14V7a4.5 4.5 0 0 1 9 0v7z"/><path d="M5.5 9h5M2.5 14h11"/>',
+    balance: '<path d="M8 2.5v11M2.5 13.5h11M2.2 5h11.6"/><path d="M2.2 5v2.5M13.8 5v2.5"/><path d="M1 7.5h2.4l-.6 2H1.6z"/><path d="M12.6 7.5H15l-.6 2h-1.2z"/>',
+    shapes: '<rect x="2.2" y="2.2" width="3.2" height="3.2"/><path d="M11.2 2.6l2.4 3.8H8.8z"/><circle cx="12.8" cy="12.6" r="1" fill="currentColor" stroke="none"/>',
+    gamepad: '<path d="M4.2 5.2h7.6a2.7 2.7 0 0 1 2.6 3.3l-.6 2.3a1.8 1.8 0 0 1-3 .7L9.8 10H6.2l-1 1.5a1.8 1.8 0 0 1-3-.7l-.6-2.3a2.7 2.7 0 0 1 2.6-3.3z"/><path d="M5.4 7v2.2M4.3 8.1h2.2"/><circle cx="10.4" cy="7.3" r=".7" fill="currentColor" stroke="none"/><circle cx="11.7" cy="8.7" r=".7" fill="currentColor" stroke="none"/>',
+    note: '<path d="M6.2 12.2V3.5l5.2 2.2v2.1L6.2 5.7"/><ellipse cx="4.5" cy="12.2" rx="2" ry="1.5" fill="currentColor" stroke="none"/>',
+    mask: '<ellipse cx="8" cy="8" rx="4.3" ry="5.6"/><path d="M5.6 6.8c.4-.6 1.2-.6 1.6 0M8.8 6.8c.4-.6 1.2-.6 1.6 0"/><path d="M5.5 10.2c1.5 1.5 3.5 1.5 5 0"/>',
+    screen: '<rect x="2.2" y="3.2" width="11.6" height="8.6" rx="1"/><path d="M6.8 5.6v4.8L10.4 8z"/><path d="M5.5 13.5h5"/>',
+    ball: '<circle cx="8" cy="8" r="5.8"/><path d="M4 3.3c1.4 2.6 1.4 6.8 0 9.4M12 3.3c-1.4 2.6-1.4 6.8 0 9.4"/>',
+    quill: '<path d="M2.5 12.5l4-4M4 13.5h8V6.5H9"/><path d="M7 10c1.5-4.2 4-6.5 6.8-6.8-.2 3-2.2 5.6-6.8 6.8z"/><path d="M7 10l3-3"/>',
+    chip: '<rect x="4.5" y="4.5" width="7" height="7"/><path d="M6.5 4.5V2.5M8 4.5V2.5M9.5 4.5V2.5M6.5 13.5v-2M8 13.5v-2M9.5 13.5v-2"/>',
+    cutlery: '<path d="M4.5 2.5v4M3.2 2.5v3c0 .8.5 1.3 1.3 1.3s1.3-.5 1.3-1.3v-3M4.5 6.8V13.5"/><path d="M10.3 13.5V2.5c1.6 1.8 2.2 3.5 1.7 6.3h-1.7"/>',
+    kite: '<path d="M8 2l4 4.5-4 4.5-4-4.5z"/><path d="M4 6.5h8M8 2v9"/><path d="M8 11c0 1.3.8 1.7.4 2.8L7.4 14"/>',
+    dumbbell: '<path d="M4.5 8h7"/><rect x="2.2" y="5.2" width="2" height="5.6" rx=".6"/><rect x="11.8" y="5.2" width="2" height="5.6" rx=".6"/><path d="M4.2 4.2v7.6M11.8 4.2v7.6"/>',
+    ghost: '<path d="M3.2 13V7.2a4.8 4.8 0 0 1 9.6 0V13l-1.6-1.3L9.6 13 8 11.7 6.4 13 4.8 11.7z"/><circle cx="6.3" cy="7.4" r=".7" fill="currentColor" stroke="none"/><circle cx="9.7" cy="7.4" r=".7" fill="currentColor" stroke="none"/>',
+    globe: '<circle cx="8" cy="8" r="5.8"/><path d="M8 2.2c-2.2 1.7-2.2 9.9 0 11.6"/><path d="M2.4 8h11.2"/>',
+    paw: '<ellipse cx="8" cy="10.2" rx="3.4" ry="2.8" fill="currentColor" stroke="none"/><ellipse cx="4.5" cy="6.4" rx="1.3" ry="1.7"/><ellipse cx="6.8" cy="4.6" rx="1.3" ry="1.7"/><ellipse cx="9.2" cy="4.6" rx="1.3" ry="1.7"/><ellipse cx="11.5" cy="6.4" rx="1.3" ry="1.7"/>',
+    flask: '<path d="M6 2.5h4M6.8 2.5v3.2L3.2 12.6c-.3.6.1 1.4.9 1.4h7.8c.8 0 1.2-.8.9-1.4L9.2 5.7V2.5"/><circle cx="7.2" cy="11.4" r="1"/><path d="M5.8 9.2h4.4"/>',
+    wheel: '<circle cx="8" cy="8" r="5.8"/><circle cx="8" cy="8" r="1.6"/><path d="M8 6.4V2.2M9.4 9l3.6 2.2M6.6 9L3 11.2"/>'
+  };
+  function forumSvg(body, size, cls) {
+    return '<svg class="' + esc(cls || "") + '" width="' + size + '" height="' + size + '" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">' + body + '</svg>';
+  }
+  function forumGlyph(key) {
+    return forumSvg(FORUM_GLYPHS[key] || FORUM_GLYPHS.bubble, 18, "rf-forum-glyph");
+  }
+  function forumSpeech() {
+    return forumSvg('<path d="M2.5 3.5h11v7h-6l-3.2 2.5v-2.5h-1.8z"/>', 14, "rf-forum-bubble");
+  }
+  function forumThumb(karma) {
+    var k = Number(karma) || 0;
+    var cls = k > 0 ? "pos" : k < 0 ? "neg" : "zero";
+    var body = k < 0
+      ? '<path d="M5.2 7.5v5H3.2V7.5z"/><path d="M5.2 7.5l2.6-4.2c.4-.7 1.5-.5 1.6.4l-.2 2.8h2.8c.9 0 1.4.8 1.2 1.6l-1 3.8c-.2.6-.8 1-1.4 1H5.2"/>'
+      : '<path d="M10.8 8.5v-5h2v5z"/><path d="M10.8 8.5L8.2 12.7c-.4.7-1.5.5-1.6-.4l.2-2.8H4c-.9 0-1.4-.8-1.2-1.6l1-3.8c.2-.6.8-1 1.4-1h5.6"/>';
+    return forumSvg(body, 14, "rf-forum-thumb is-" + cls);
+  }
+
   /* Issue #93: one player banner drawing for the whole city. The FNV-1a
      32-bit hash of the name picks the stripe count, widths, positions and
      colours; the drawing carries no text, so the name is printed beside it. */
@@ -1642,6 +1718,7 @@
       '<rect x="0" y="0" width="76" height="2" fill="var(--ink)"/>' +
       stripes + '<path d="M70 3l6 6-6 6z" fill="var(--ink)"/>' + "</svg>";
   }
+  function forumBanner(name) { return playerBanner(name); }
   /* Issue #98: the nine Rules drawings, in the shell's inline icon grammar.
      One viewBox for all nine; the block icon and the sub-item glyph are the
      same drawings at two sizes. The row carries the key, never the drawing. */
@@ -2194,6 +2271,10 @@
 
   var forumSection = null;
   var forumThread = null;
+  var forumBoard = null;
+  var forumPage = 1;
+  var forumNew = false;
+  var forumQuery = "";
   var cityHallChartType = "all";
   var cityHallPeriod = "12";
   var communityTab = "competitions";
@@ -2205,6 +2286,57 @@
     return keys.indexOf(h) >= 0 ? h : null;
   }
 
+  function forumWrite(s) {
+    return (ACTIONS.forum || []).filter(function (sp) { return sp.a !== "forumNewThread"; })
+      .map(function (sp) { return form(sp, s); }).join("");
+  }
+  function forumSigned(n) {
+    n = Number(n) || 0;
+    return n > 0 ? "+" + n : String(n);
+  }
+  function forumCut(text, max) {
+    var t = String(text == null ? "" : text);
+    return t.length <= max ? t : t.slice(0, max) + "\u2026";
+  }
+  function forumPosterHtml(name) {
+    var full = String(name == null ? "" : name);
+    return '<span class="rf-forum-posterwrap">' + forumBanner(full) +
+      '<span class="rf-forum-poster" title="' + esc(full) + '">' + esc(forumCut(full, 14)) + "</span></span>";
+  }
+  function forumReplyLinks(n) {
+    n = Number(n) || 0;
+    if (n <= 30) return "";
+    var pages = Math.ceil(n / 30), text, i;
+    if (pages <= 3) {
+      var nums = [];
+      for (i = 1; i <= pages; i++) nums.push(i);
+      text = "( " + nums.join(" ") + " )";
+    } else {
+      text = "( 1... " + (pages - 1) + " " + pages + " )";
+    }
+    return '<span class="rf-forum-plinks">' + esc(text) + "</span>";
+  }
+  function forumPageNums(cur, total) {
+    if (total <= 7) {
+      var all = [];
+      for (var i = 1; i <= total; i++) all.push(i);
+      return all;
+    }
+    var keep = {};
+    keep[1] = true;
+    keep[total] = true;
+    for (var n = Math.max(1, cur - 2); n <= Math.min(total, cur + 2); n++) keep[n] = true;
+    if (cur <= 3) { keep[2] = true; keep[3] = true; keep[4] = true; }
+    if (cur >= total - 2) { keep[total - 3] = true; keep[total - 2] = true; keep[total - 1] = true; }
+    var sorted = Object.keys(keep).map(Number).sort(function (a, b) { return a - b; });
+    var out = [];
+    for (var j = 0; j < sorted.length; j++) {
+      if (j && sorted[j] - sorted[j - 1] > 1) out.push("...");
+      out.push(sorted[j]);
+    }
+    return out;
+  }
+
   function forumScreen(s) {
     var F = RC.forum;
     F.seed(s);
@@ -2213,8 +2345,8 @@
       var th = F.thread(s, forumThread);
       if (th) {
         var rep = F.replies(th);
-        var sec = F.sectionById(th.section);
-        var threadBody = '<div class="rf-toolbar"><span class="small muted">' + esc(sec ? sec.name : "") +
+        var thBoard = F.boardById(th.section);
+        var threadBody = '<div class="rf-toolbar"><span class="small muted">' + esc(thBoard ? thBoard.name : "") +
           " · " + num(th.karma) + ' karma</span>' +
           '<button type="button" class="btn btn-sm" data-forum-back="1">Sections</button></div>' +
           '<article class="rf-story"><h3>' + esc(th.title) + '</h3>' +
@@ -2226,40 +2358,142 @@
           })) +
           '<h3 class="rf-shell-h">Karma for ' + esc(th.author) + "</h3>" +
           '<p class="small muted">' + num(F.karmaOf(s, th.author)) + " points on this save.</p>" +
-          '<div class="rf-actions">' + wrap("forum")(s) + "</div>";
-        return frame({ id: "forum", title: "Forum", sub: th.title,
+          '<div class="rf-actions">' + forumWrite(s) + "</div>";
+        return frame({ id: "forum", title: "Forums", sub: th.title,
           guide: "A reply lands on the thread at once. One vote moves the thread and its author by one karma point, and a reader may vote a thread up again.",
           links: links }, threadBody);
       }
       forumThread = null;
     }
-    if (forumSection) {
-      var list = F.threadsOf(s, forumSection);
-      var name = (F.sectionById(forumSection) || {}).name || "";
-      var rows = list.map(function (t) {
-        var last = F.replies(t);
-        return [esc(t.title), esc(t.author), num((t.replies || []).length), num(t.karma),
-          esc(RC.events.stamp(last.length ? last[last.length - 1].at : t.at)),
-          '<button type="button" class="btn btn-sm" data-forum-thread="' + esc(t.id) + '">Open</button>'];
-      });
-      var sectBody = '<div class="rf-toolbar"><span class="small muted">' + esc(name) + " · " + num(list.length) +
-        ' threads</span><button type="button" class="btn btn-sm" data-forum-back="1">Sections</button></div>' +
-        table(["Thread", "Author", "Replies", "Karma", "Last reply", ""], rows);
-      return frame({ id: "forum", title: "Forum", sub: name,
-        guide: "Every thread here prints its reply count, its karma and the stamp of its last reply. Open a thread to read it and answer.",
-        links: links }, sectBody);
+    if (forumBoard) {
+      var board = F.boardById(forumBoard);
+      if (!board) {
+        forumBoard = null;
+        forumPage = 1;
+        forumNew = false;
+      } else {
+        var list = F.threadsOf(s, board.id);
+        var pages = Math.max(1, Math.ceil(list.length / 30));
+        if (forumPage < 1) forumPage = 1;
+        if (forumPage > pages) forumPage = pages;
+        var pageRows = list.slice((forumPage - 1) * 30, forumPage * 30);
+        var strip = '<div class="rf-forum-pager" role="navigation" aria-label="Pages">' +
+          '<button type="button" class="rf-forum-pgbtn" data-forum-page="prev"' + (forumPage <= 1 ? " disabled" : "") + ' aria-label="Previous page">&#8249;</button>' +
+          forumPageNums(forumPage, pages).map(function (n) {
+            if (n === "...") return '<span class="rf-forum-gap">...</span>';
+            var on = n === forumPage;
+            return '<button type="button" class="rf-forum-pgnum' + (on ? " is-on" : "") + '" data-forum-page="' + n +
+              '"' + (on ? ' aria-current="page"' : "") + ">" + n + "</button>";
+          }).join("") +
+          '<button type="button" class="rf-forum-pgbtn" data-forum-page="next"' + (forumPage >= pages ? " disabled" : "") + ' aria-label="Next page">&#8250;</button></div>';
+        var tabs = '<div class="rf-forum-tabs" role="tablist" aria-label="Forum">' +
+          '<button type="button" class="rf-city-tab rf-forum-tab" role="tab" aria-selected="false" data-forum-back="1">Forum Main</button>' +
+          '<button type="button" class="rf-city-tab rf-forum-tab is-on" role="tab" aria-selected="true">' + esc(board.name) + '</button></div>';
+        var rows = pageRows.map(function (t) {
+          var rep = F.replies(t), nr = rep.length, k = Number(t.karma) || 0;
+          var postCell = nr ? forumPosterHtml(rep[nr - 1].author) : "No posts";
+          return [
+            '<span class="rf-forum-threadcell">' + forumSpeech() +
+              '<a class="rf-forum-threadlink" href="#" data-forum-thread="' + esc(t.id) + '" title="' + esc(t.title) + '">' + esc(t.title) + '</a>' +
+              forumReplyLinks(nr) + "</span>",
+            '<span class="rf-forum-rating">' + forumThumb(k) + '<span>' + esc(forumSigned(k)) + "</span></span>",
+            num(nr),
+            forumPosterHtml(t.author),
+            postCell
+          ];
+        });
+        var tableHtml = '<div class="rf-forum-table">' + table(["Threads", "Rating", "Replies", "Starter", "Last Post"], rows) + "</div>";
+        var formHtml = "";
+        if (forumNew) {
+          var opts = F.allBoards().map(function (b) {
+            return '<option value="' + esc(b.id) + '"' + (b.id === board.id ? " selected" : "") + ">" + esc(b.name) + "</option>";
+          }).join("");
+          formHtml = '<div class="rf-forum-newform"><h3 class="rf-shell-h">New thread</h3>' +
+            '<div class="rf-forum-form" data-form>' +
+            '<label class="rf-forum-field"><span>Board</span><select data-k="board">' + opts + '</select></label>' +
+            '<label class="rf-forum-field"><span>Title</span><input data-k="title" maxlength="120" placeholder="Title"></label>' +
+            '<label class="rf-forum-field rf-forum-first"><span>First post</span><textarea data-k="text" maxlength="1000" rows="4" placeholder="First post"></textarea></label>' +
+            '<span class="rf-forum-formacts"><button type="button" class="btn btn-sm" data-action="forumNewThread">Post thread</button></span></div></div>';
+        }
+        var bar = '<div class="rf-forum-bar"><button type="button" class="btn btn-sm rf-forum-mainbtn" data-forum-back="1">Back to Main</button>' +
+          '<button type="button" class="btn btn-sm rf-forum-newbtn" data-forum-new="1" aria-expanded="' + (forumNew ? "true" : "false") + '">New Thread</button></div>';
+        var boardBody = bar + strip + tabs + tableHtml + formHtml;
+        return frame({ id: "forum", title: "Forums",
+          guide: "Four sections, every board and its thread count, and the threads inside a board.",
+          links: [] }, boardBody);
+      }
     }
-    var sections = F.sections(s).map(function (sec) {
-      var last = sec.last ? esc(sec.last.author) + " · " + esc(RC.events.stamp(sec.last.at)) : "No thread yet";
-      return [esc(sec.name) + '<div class="row-meta">' + esc(sec.note) + "</div>", num(sec.threads), last,
-        '<button type="button" class="btn btn-sm" data-forum-section="' + esc(sec.id) + '">Open</button>'];
+    var playerName = (s.player && s.player.name) || "You";
+    var allThreads = F.threads(s);
+    var mineThreads = allThreads.filter(function (t) { return t.author === playerName; });
+    var myReplyCount = 0;
+    allThreads.forEach(function (t) {
+      F.replies(t).forEach(function (r) { if (r.mine || r.author === playerName) myReplyCount += 1; });
     });
-    return frame({ id: "forum", title: "Forum", sub: "Sections, threads, replies and karma.",
-      guide: "A section prints its thread count and the last reply in it. A thread opens on its own page with every reply, and the karma a reader can move.",
-      links: links },
-      table(["Section", "Threads", "Last reply", ""], sections) +
-      '<h3 class="rf-shell-h">Write</h3><div class="rf-actions">' + wrap("forum")(s) + "</div>" +
-      '<p class="small muted">The forum is filled from the rivals on this save, because there are no human players yet.</p>');
+    var friendsRows = tryCall(function () {
+      RC.friends.seed(s);
+      return RC.friends.rows(s, "friends");
+    }, []) || [];
+    var friendsCount = friendsRows.length;
+    var q = String(forumQuery || "").trim().toLowerCase();
+    var groups = F.sections(s).map(function (sec) {
+      var boards = q ? sec.boards.filter(function (b) { return b.name.toLowerCase().indexOf(q) > -1; }) : sec.boards;
+      var rows = boards.map(function (b) {
+        var first = '<button type="button" class="rf-forum-boardbtn" data-forum-section="' + esc(b.id) + '">' +
+          forumGlyph(b.glyph) + '<span class="rf-forum-bname">' + esc(b.name) + '</span>' +
+          '<span class="rf-forum-count">' + esc(String(b.count)) + "</span></button>";
+        return [first, b.last ? forumPosterHtml(b.last.author) : "No posts"];
+      });
+      return '<section class="rf-forum-sec" data-forum-sec="' + esc(sec.id) + '">' +
+        '<h3 class="rf-shell-h">' + esc(sec.name) + "</h3>" +
+        table(["Threads", "Last Poster"], rows, function () { return "rf-forum-brow"; }) + "</section>";
+    }).join("");
+    var karma = F.karmaOf(s, playerName);
+    var topKarma = Math.max(1, F.maxKarma(s));
+    var fill = karma > 0 ? Math.min(100, Math.round(karma / topKarma * 100)) : 0;
+    var totalPosts = mineThreads.length + myReplyCount;
+    var popular = allThreads.slice().sort(function (a, b) {
+      var d = F.replies(b).length - F.replies(a).length;
+      return d || b.at - a.at;
+    }).slice(0, 5);
+    var rail =
+      '<div class="rf-forum-block"><h3 class="rf-shell-h">Search Forum</h3><div class="rf-forum-search">' +
+        '<select aria-label="Search where"><option>All Forums</option></select>' +
+        '<select aria-label="Search what"><option>All Posts</option></select>' +
+        '<input type="search" data-forum-q placeholder="Enter search term" aria-label="Enter search term" value="' + esc(forumQuery) + '">' +
+        '<button type="button" class="btn btn-sm" data-forum-search="1">SEARCH</button></div></div>' +
+      '<div class="rf-forum-block"><h3 class="rf-shell-h">Karma Rating</h3>' +
+        '<div class="rf-forum-karma"><span class="rf-forum-kval">' + esc(forumSigned(karma)) + '</span>' +
+        '<span class="rf-forum-kbar" aria-hidden="true"><span style="width:' + fill + '%"></span></span></div>' +
+        '<p class="rf-forum-note">Total Post Count: ' + String(totalPosts) + '</p></div>' +
+      '<div class="rf-forum-block"><h3 class="rf-shell-h">My Threads (' + String(mineThreads.length) + ')</h3>' +
+        (mineThreads.length
+          ? '<ul class="rf-forum-list">' + mineThreads.map(function (t) {
+            return '<li><button type="button" class="rf-forum-link" data-forum-thread="' + esc(t.id) + '" title="' + esc(t.title) + '">' + esc(forumCut(t.title, 38)) + '</button></li>';
+          }).join("") + '</ul>'
+          : '<p class="rf-forum-note">You have not made any threads recently.</p>') + '</div>' +
+      '<div class="rf-forum-block"><h3 class="rf-shell-h">Subscribed Threads (0)</h3>' +
+        '<p class="rf-forum-note">You have no subscribed threads</p></div>' +
+      '<div class="rf-forum-block"><h3 class="rf-shell-h">Feed (0)</h3>' +
+        '<p class="rf-forum-note">You do not have any recent feeds.</p></div>' +
+      '<div class="rf-forum-block"><h3 class="rf-shell-h">Friends (' + String(friendsCount) + ')</h3>' +
+        (friendsCount
+          ? '<ul class="rf-forum-list">' + friendsRows.map(function (r) { return '<li>' + esc(r.name) + '</li>'; }).join("") + '</ul>'
+          : '<p class="rf-forum-note">You do not have any recent feeds.</p>') + '</div>' +
+      '<div class="rf-forum-block"><h3 class="rf-shell-h">Popular Threads</h3>' +
+        (popular.length
+          ? '<ul class="rf-forum-pop">' + popular.map(function (t) {
+            var n = F.replies(t).length;
+            return '<li><button type="button" class="rf-forum-link" data-forum-thread="' + esc(t.id) + '" title="' + esc(t.title) + '">' +
+              esc(forumCut(t.title, 38)) + '</button><span class="rf-forum-replies">' + num(n) + ' replies</span></li>';
+          }).join("") + '</ul>'
+          : '<p class="rf-forum-note">No thread yet.</p>') + '</div>';
+    var write = '<h3 class="rf-shell-h">Write</h3><div class="rf-actions">' + forumWrite(s) + '</div>';
+    var body = '<div class="rf-forum-layout"><div class="rf-forum-main">' + groups + write + '</div>' +
+      '<aside class="rf-forum-rail">' + rail + '</aside></div>';
+    return frame({ id: "forum", title: "Forums",
+      guide: "Four sections, every board and its thread count, and the threads inside a board.",
+      links: [] }, body);
   }
 
   /* Issue #98: the Rules page. Six tabs, the eight offence blocks with their
@@ -2459,7 +2693,7 @@
       "The sign-ups are the rivals on this save, because there are no human players yet.</p>";
     return frame({ id: "invites", title: "Invite Players", sub: "One link, its sign-ups and the reward.",
       guide: "Send the link and the page counts every player who signed up with it. When one of them reaches the reward level, the claim pays the points once.",
-      links: [{ route: "friends", label: "Friends" }, { route: "forum", label: "Forum" }] }, body);
+      links: [{ route: "friends", label: "Friends" }, { route: "forum", label: "Forums" }] }, body);
   }
 
   /* Issue #60: the twenty-four Torn city places. One screen reads one place
@@ -3044,7 +3278,7 @@
   RENDER.cityhall = cityHallScreen;
 
   var TITLES = {
-    forum: ["Forum", "Sections, threads, replies and karma."],
+    forum: ["Forums", "Four sections, every board and its thread count, and the threads inside a board."],
     rules: ["Rift City Rules", ""],
     chronicle: ["Chronicle Archives", ""],
     friends: ["Friends", "The people on your side."],
@@ -4675,7 +4909,10 @@
     if (forumSec) {
       e.preventDefault();
       forumSection = forumSec.getAttribute("data-forum-section");
+      forumBoard = forumSection;
       forumThread = null;
+      forumPage = 1;
+      forumNew = false;
       paint();
       return;
     }
@@ -4692,7 +4929,45 @@
     if (forumBack) {
       e.preventDefault();
       forumSection = null;
+      forumBoard = null;
       forumThread = null;
+      forumPage = 1;
+      forumNew = false;
+      paint();
+      return;
+    }
+
+    var forumNewBtn = t.closest("[data-forum-new]");
+    if (forumNewBtn) {
+      e.preventDefault();
+      forumNew = !forumNew;
+      paint();
+      return;
+    }
+
+    var forumPageBtn = t.closest("[data-forum-page]");
+    if (forumPageBtn) {
+      e.preventDefault();
+      var sv = state();
+      var pgList = sv && forumBoard ? RC.forum.threadsOf(sv, forumBoard) : [];
+      var pgCount = Math.max(1, Math.ceil(pgList.length / 30));
+      var pgVal = forumPageBtn.getAttribute("data-forum-page");
+      if (pgVal === "prev") forumPage = Math.max(1, forumPage - 1);
+      else if (pgVal === "next") forumPage = Math.min(pgCount, forumPage + 1);
+      else {
+        var pgNum = parseInt(pgVal, 10);
+        if (pgNum >= 1 && pgNum <= pgCount) forumPage = pgNum;
+      }
+      forumNew = false;
+      paint();
+      return;
+    }
+
+    var forumSearchBtn = t.closest("[data-forum-search]");
+    if (forumSearchBtn) {
+      e.preventDefault();
+      var fq = doc.querySelector("#rift-shell-slot [data-forum-q]");
+      forumQuery = fq ? String(fq.value || "").trim() : "";
       paint();
       return;
     }
@@ -4788,6 +5063,16 @@
       if (actName === "staffReview" && acted && acted.then) {
         acted.then(function (res) {
           if (res && !res.error) { staffReviewFor = null; paint(); }
+        });
+      }
+      if (actName === "forumNewThread" && acted && acted.then) {
+        acted.then(function (res) {
+          if (res && !res.error) {
+            if (res.result && res.result.board) forumBoard = res.result.board;
+            forumNew = false;
+            forumPage = 1;
+            paint();
+          }
         });
       }
       return;

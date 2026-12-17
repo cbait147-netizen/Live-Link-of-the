@@ -215,7 +215,7 @@ const ok = (label, cond, extra) => out.push((cond ? "PASS " : "FAIL ") + label +
       ? doc.getElementById("rift-shell-slot")
       : doc.getElementById("rift-shell-card-" + route);
     const names = scope ? Array.from(scope.querySelectorAll("[data-action]")).map((b) => b.getAttribute("data-action")) : [];
-    const short = shell.ACTIONS[route].filter((a) => names.indexOf(a.a) < 0 && !(route === "targets" && a.a === "targetRemove")).map((a) => a.a);
+    const short = shell.ACTIONS[route].filter((a) => names.indexOf(a.a) < 0 && !(route === "targets" && a.a === "targetRemove") && !(route === "forum" && a.a === "forumNewThread")).map((a) => a.a);
     if (short.length) uncovered.push(route + ": " + short.join(","));
   }
   ok("every placed verb has a button on its page", uncovered.length === 0, uncovered.join(" | "));
@@ -229,8 +229,10 @@ const ok = (label, cond, extra) => out.push((cond ? "PASS " : "FAIL ") + label +
       ? doc.getElementById("rift-shell-slot")
       : doc.getElementById("rift-shell-card-" + route);
     for (const spec of shell.ACTIONS[route]) {
-      /* Issue #76: removing a target sits on each table row, not in a form. */
+      /* Issue #76: removing a target sits on each table row, not in a form.
+         Issue #92: the new-thread form opens under a board table, not on the index. */
       if (route === "targets" && spec.a === "targetRemove") continue;
+      if (route === "forum" && spec.a === "forumNewThread") continue;
       const btns = scope ? Array.from(scope.querySelectorAll('[data-action="' + spec.a + '"]')) : [];
       if (!btns.some((b) => b.closest("[data-form]"))) noForm.push(route + ":" + spec.a);
     }
@@ -397,7 +399,7 @@ const ok = (label, cond, extra) => out.push((cond ? "PASS " : "FAIL ") + label +
     const card = slot ? slot.querySelector(".rf-frame") : null;
     ok("city page wears the shared frame: " + id,
       !!card && !!card.querySelector(".rf-frame-head .rf-frame-title") &&
-      !!card.querySelector(".rf-frame-head .rf-frame-links .rf-frame-link") &&
+      (id === "forum" ? !!card.querySelector(".rf-frame-head .rf-frame-links") : !!card.querySelector(".rf-frame-head .rf-frame-links .rf-frame-link")) &&
       !!card.querySelector(".rf-frame-guide .rf-frame-i") &&
       (id === "citymap" ? !!card.querySelector(".rf-city-tabs") : id === "settings" ? !!card.querySelector(".rf-frame-body .pref-panel") : id === "calendar" ? !!card.querySelector(".rf-frame-body .rf-cal-months") : !!card.querySelector(".rf-frame-body .rf-frame-table")),
       card ? String(card.textContent).replace(/\s+/g, " ").slice(0, 60) : "no frame");
@@ -873,37 +875,179 @@ const ok = (label, cond, extra) => out.push((cond ? "PASS " : "FAIL ") + label +
   const throws = (fn) => { try { fn(); return false; } catch (e) { return true; } };
 
   t = await cityText("forum");
-  const secs = RC.forum.sections(st5);
-  ok("the forum prints every section", secs.length === 5 && secs.every((x) => t.indexOf(x.name) > -1),
-    secs.map((x) => x.name).join(","));
-  ok("a forum section row prints its thread count", secs.some((x) => x.threads > 0) && t.indexOf(String(secs[0].threads)) > -1,
-    String(secs[0].threads));
-  ok("the forum is filled from the rivals on the save", RC.forum.threads(st5).length > 5 &&
-    RC.forum.threads(st5).every((x) => x.replies.length > 0), String(RC.forum.threads(st5).length));
-  doc.querySelector('#rift-shell-slot [data-forum-section="general"]').dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
-  await wait(30);
-  t = doc.getElementById("rift-shell-slot").textContent.replace(/\s+/g, " ");
-  const genThread = RC.forum.threadsOf(st5, "general")[0];
-  ok("a section opens its own threads", t.indexOf(genThread.title) > -1, t.slice(0, 80));
-  doc.querySelector('#rift-shell-slot [data-forum-thread="' + genThread.id + '"]').dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
-  await wait(30);
-  t = doc.getElementById("rift-shell-slot").textContent.replace(/\s+/g, " ");
-  ok("a thread opens with its replies", t.indexOf(RC.forum.replies(genThread)[0].text.slice(0, 12)) > -1, t.slice(0, 90));
-  ok("a thread prints its karma from the module", t.indexOf(String(genThread.karma)) > -1, String(genThread.karma));
-  const repliesBefore = RC.forum.replies(genThread).length;
-  RC.forum.reply(st5, genThread.id, "A test reply from the shell.");
-  ok("a reply lands on the thread", RC.forum.replies(RC.forum.thread(st5, genThread.id)).length === repliesBefore + 1);
-  const karmaBefore = RC.forum.thread(st5, genThread.id).karma;
-  RC.forum.vote(st5, genThread.id, "up");
-  ok("a vote moves the thread's karma", RC.forum.thread(st5, genThread.id).karma === karmaBefore + RC.forum.KARMA_STEP);
-  shell.refresh();
-  await wait(20);
-  t = doc.getElementById("rift-shell-slot").textContent.replace(/\s+/g, " ");
-  ok("the thread prints the new reply", t.indexOf("A test reply from the shell.") > -1, t.slice(0, 90));
-  doc.querySelector("#rift-shell-slot [data-forum-back]").dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
-  await wait(20);
-  t = doc.getElementById("rift-shell-slot").textContent.replace(/\s+/g, " ");
-  ok("Sections returns to the forum's section table", secs.every((x) => t.indexOf(x.name) > -1));
+  {
+    const F = RC.forum;
+    const errBefore = errors.length;
+    const slot = () => doc.getElementById("rift-shell-slot");
+    const card = () => doc.getElementById("rift-shell-card-forum");
+    const secs = F.sections(st5);
+    const SEC_NAMES = ["Announcements", "My Forums", "Main Forums", "Other Forums"];
+    const SEC_COUNTS = [1, 1, 26, 18];
+    ok("the forum card reads Forums with no sub line, no header links and its guide",
+      !!card() && card().querySelector(".rf-frame-title").textContent.trim() === "Forums" &&
+        !card().querySelector(".rf-frame-sub") && card().querySelectorAll(".rf-frame-links .rf-frame-link").length === 0 &&
+        card().textContent.indexOf("Four sections, every board and its thread count, and the threads inside a board.") > -1 &&
+        shell.SCREENS.find((s) => s.id === "forum").label === "Forums",
+      card() ? card().querySelector(".rf-frame-title").textContent.trim() : "no card");
+    ok("the forum has four sections with 46 board rows in order",
+      secs.length === 4 && secs.map((x) => x.name).join("|") === SEC_NAMES.join("|") &&
+        secs.map((x) => x.boards.length).join("|") === SEC_COUNTS.join("|") &&
+        Array.from(card().querySelectorAll(".rf-forum-sec .rf-shell-h")).map((h) => h.textContent.trim()).join("|") === SEC_NAMES.join("|") &&
+        card().querySelectorAll(".rf-forum-boardbtn").length === 46,
+      secs.map((x) => x.boards.length).join("/"));
+    const boardNames = secs.reduce((a, sec) => a.concat(sec.boards.map((b) => b.name)), []);
+    ok("every board prints its name and its captured count without a thousands separator",
+      boardNames.every((n) => t.indexOf(n) > -1) && t.indexOf("28050") > -1 && t.indexOf("28,050") < 0 &&
+        t.indexOf("10087") > -1 && card().querySelector('.rf-forum-boardbtn[data-forum-section="general"] .rf-forum-count').textContent.trim() === "28050",
+      boardNames.length + " boards");
+    const nonRel = Array.from(card().querySelectorAll(".rf-forum-boardbtn")).filter((b) => b.querySelector(".rf-forum-bname").textContent.trim() === "Non-related Forums");
+    ok("Non-related Forums appears once in Main and once in Other with the same count",
+      nonRel.length === 2 && nonRel.every((b) => b.querySelector(".rf-forum-count").textContent.trim() === "17034") &&
+        nonRel[0].closest(".rf-forum-sec").getAttribute("data-forum-sec") === "main" &&
+        nonRel[1].closest(".rf-forum-sec").getAttribute("data-forum-sec") === "other");
+    const tables = Array.from(card().querySelectorAll(".rf-forum-sec .rf-frame-table"));
+    ok("each of the four section tables has exactly Threads and Last Poster headers",
+      tables.length === 4 && tables.every((tb) => Array.from(tb.querySelectorAll("thead th")).map((h) => h.textContent.trim()).join("|") === "Threads|Last Poster"));
+    const glyphs = Array.from(card().querySelectorAll(".rf-forum-boardbtn .rf-forum-glyph"));
+    ok("every board row draws an 18x18 inline glyph and only the two Non-related rows share one",
+      glyphs.length === 46 && glyphs.every((g) => g.tagName.toLowerCase() === "svg" && g.getAttribute("width") === "18" &&
+        g.getAttribute("height") === "18" && g.getAttribute("viewBox") === "0 0 16 16" && g.innerHTML.length > 20) &&
+        new Set(glyphs.map((g) => g.outerHTML)).size === 45,
+      String(new Set(glyphs.map((g) => g.outerHTML)).size));
+    const banners = Array.from(card().querySelectorAll(".rf-forum-brow .rf-player-banner"));
+    ok("every board row prints a 76x18 player banner and a name beside it",
+      banners.length === 46 && banners.every((b) => b.getAttribute("width") === "76" && b.getAttribute("height") === "18" &&
+        b.getAttribute("viewBox") === "0 0 76 18") &&
+        Array.from(card().querySelectorAll(".rf-forum-brow .rf-forum-poster")).every((p) => p.textContent.trim().length > 0),
+      String(banners.length));
+    const firstBanner = banners[0] ? banners[0].outerHTML : "";
+    const railHeads = Array.from(card().querySelectorAll(".rf-forum-rail .rf-shell-h")).map((h) => h.textContent.trim());
+    ok("the right rail prints the seven blocks in order",
+      railHeads.length === 7 && railHeads[0] === "Search Forum" && railHeads[1] === "Karma Rating" &&
+        railHeads[2] === "My Threads (0)" && railHeads[3] === "Subscribed Threads (0)" &&
+        railHeads[4] === "Feed (0)" && /^Friends \(\d+\)$/.test(railHeads[5]) && railHeads[6] === "Popular Threads",
+      railHeads.join("|"));
+    const search = card().querySelector(".rf-forum-search");
+    ok("Search Forum carries its two one-option selects, its field and its SEARCH button",
+      !!search && Array.from(search.querySelectorAll("select")).map((s) => Array.from(s.options).map((o) => o.textContent).join("/")).join("|") === "All Forums|All Posts" &&
+        search.querySelector("input").getAttribute("placeholder") === "Enter search term" &&
+        search.querySelector("[data-forum-search]").textContent.trim() === "SEARCH");
+    ok("the rail prints the captured empty sentences and the total post count word for word",
+      t.indexOf("You have not made any threads recently.") > -1 && t.indexOf("You have no subscribed threads") > -1 &&
+        t.indexOf("You do not have any recent feeds.") > -1 && t.indexOf("Total Post Count: 0") > -1);
+    const popEntries = Array.from(card().querySelectorAll(".rf-forum-pop li"));
+    const popCounts = popEntries.map((li) => { const m = /(\d+) replies/.exec(li.textContent); return m ? Number(m[1]) : -1; });
+    ok("Popular Threads lists five entries with <n> replies in descending order",
+      popEntries.length === 5 && popCounts.every((n) => n >= 0) &&
+        popCounts.every((n, i) => i === 0 || popCounts[i - 1] >= n) &&
+        popEntries.every((li) => li.querySelector(".rf-forum-link").textContent.trim().length > 0),
+      popCounts.join(","));
+    const q = card().querySelector("[data-forum-q]");
+    q.value = "Poker";
+    click(card().querySelector("[data-forum-search]"));
+    await wait(20);
+    const filtered = Array.from(slot().querySelectorAll(".rf-forum-boardbtn .rf-forum-bname")).map((n) => n.textContent.trim());
+    ok("Search Forum filters the tables to the boards whose names contain the text",
+      filtered.length === 1 && filtered[0] === "Poker", filtered.join(","));
+    card().querySelector("[data-forum-q]").value = "";
+    click(card().querySelector("[data-forum-search]"));
+    await wait(20);
+    ok("clearing Search Forum restores all 46 boards", slot().querySelectorAll(".rf-forum-boardbtn").length === 46);
+    shell.refresh();
+    await wait(20);
+    ok("the same player draws a byte-identical banner on a refresh",
+      card().querySelector(".rf-forum-brow .rf-player-banner").outerHTML === firstBanner);
+
+    click(card().querySelector('[data-forum-section="general"]'));
+    await wait(25);
+    t = slot().textContent.replace(/\s+/g, " ");
+    const genThread = F.threadsOf(st5, "general")[0];
+    ok("a board opens with its two toolbar buttons, page strip, two tabs and five headers",
+      !!card() && card().querySelector(".rf-frame-title").textContent.trim() === "Forums" && !card().querySelector(".rf-frame-sub") &&
+        card().querySelectorAll(".rf-frame-links .rf-frame-link").length === 0 &&
+        Array.from(card().querySelectorAll(".rf-forum-bar .btn")).map((b) => b.textContent.trim()).join("|") === "Back to Main|New Thread" &&
+        card().querySelectorAll(".rf-forum-pager .rf-forum-pgnum").length >= 1 &&
+        !!card().querySelector(".rf-forum-pgnum.is-on") && card().querySelectorAll(".rf-forum-pgbtn").length === 2 &&
+        Array.from(card().querySelectorAll(".rf-forum-tabs .rf-forum-tab")).map((b) => b.textContent.trim()).join("|") === "Forum Main|General Discussion" &&
+        card().querySelector(".rf-forum-tab.is-on").textContent.trim() === "General Discussion" &&
+        Array.from(card().querySelectorAll(".rf-forum-table thead th")).map((h) => h.textContent.trim()).join("|") === "Threads|Rating|Replies|Starter|Last Post",
+      card() ? slot().textContent.slice(0, 90) : "no card");
+    ok("a board row carries the title link, speech icon, signed rating, reply count, starter and last post",
+      t.indexOf(genThread.title) > -1 &&
+        !!card().querySelector('.rf-forum-threadlink[data-forum-thread="' + genThread.id + '"]') &&
+        card().querySelectorAll(".rf-forum-bubble[width=\"14\"][height=\"14\"]").length >= 1 &&
+        card().querySelectorAll(".rf-forum-thumb[width=\"14\"][height=\"14\"]").length >= 1 &&
+        card().querySelectorAll(".rf-forum-table tbody tr").length >= 1,
+      t.slice(0, 100));
+    ok("the forum is filled from the rivals on the save, every board with two replies",
+      F.threads(st5).length === 45 && F.threads(st5).every((x) => x.replies.length === 2),
+      String(F.threads(st5).length));
+    const fresh = F.newThread(st5, "general", "A fresh thread with no replies", "First post body here.");
+    F.thread(st5, genThread.id).karma = -2;
+    shell.refresh();
+    await wait(20);
+    const freshRow = Array.from(card().querySelectorAll(".rf-forum-table tbody tr")).find((tr) => tr.textContent.indexOf("A fresh thread with no replies") > -1);
+    const genRow = Array.from(card().querySelectorAll(".rf-forum-table tbody tr")).find((tr) => tr.textContent.indexOf(genThread.title) > -1);
+    ok("a thread with zero replies prints No posts in Last Post as plain text with no banner",
+      !!freshRow && freshRow.querySelector('td[data-th="Last Post"]').textContent.trim() === "No posts" &&
+        !freshRow.querySelector('td[data-th="Last Post"] .rf-player-banner'),
+      freshRow ? freshRow.querySelector('td[data-th="Last Post"]').textContent.trim() : "no row");
+    ok("a rating prints signed with one thumb coloured by its sign",
+      !!freshRow && freshRow.querySelector('td[data-th="Rating"]').textContent.trim() === "0" &&
+        !!freshRow.querySelector('td[data-th="Rating"] .rf-forum-thumb.is-zero') &&
+        !!genRow && genRow.querySelector('td[data-th="Rating"]').textContent.trim() === "-2" &&
+        !!genRow.querySelector('td[data-th="Rating"] .rf-forum-thumb.is-neg') &&
+        /is-pos/.test(fs.readFileSync(path.join(root, "assets/theme.css"), "utf8")),
+      (freshRow ? freshRow.querySelector('td[data-th="Rating"]').textContent.trim() : "?") + " / " + (genRow ? genRow.querySelector('td[data-th="Rating"]').textContent.trim() : "?"));
+    click(genRow.querySelector(".rf-forum-threadlink"));
+    await wait(25);
+    t = slot().textContent.replace(/\s+/g, " ");
+    ok("the thread title link opens the existing thread page with its replies",
+      t.indexOf(F.replies(genThread)[0].text.slice(0, 12)) > -1 && !!slot().querySelector("[data-forum-back]"), t.slice(0, 90));
+    const repliesBefore = F.replies(genThread).length;
+    F.reply(st5, genThread.id, "A test reply from the shell.");
+    ok("a reply lands on the thread", F.replies(F.thread(st5, genThread.id)).length === repliesBefore + 1);
+    const karmaBefore = F.thread(st5, genThread.id).karma;
+    F.vote(st5, genThread.id, "up");
+    ok("a vote moves the thread's karma", F.thread(st5, genThread.id).karma === karmaBefore + F.KARMA_STEP);
+    click(slot().querySelector("[data-forum-back]"));
+    await wait(20);
+    ok("the thread Back button returns to the forum index", slot().querySelectorAll(".rf-forum-sec").length === 4 &&
+      slot().querySelectorAll(".rf-forum-boardbtn").length === 46);
+
+    click(slot().querySelector('[data-forum-section="general"]'));
+    await wait(20);
+    click(card().querySelector("[data-forum-new]"));
+    await wait(20);
+    let form = card().querySelector(".rf-forum-newform");
+    ok("New Thread opens the form under the table with the board already selected",
+      !!form && form.querySelector('select[data-k="board"]').value === "general" &&
+        !!form.querySelector('input[data-k="title"]') && !!form.querySelector('textarea[data-k="text"]') &&
+        !!form.querySelector('[data-action="forumNewThread"]'));
+    click(card().querySelector("[data-forum-new]"));
+    await wait(20);
+    ok("pressing New Thread again closes the form", !card().querySelector(".rf-forum-newform"));
+    click(card().querySelector("[data-forum-new]"));
+    await wait(20);
+    form = card().querySelector(".rf-forum-newform");
+    form.querySelector('input[data-k="title"]').value = "A new thread from the form";
+    form.querySelector('textarea[data-k="text"]').value = "The first post from the form.";
+    const realFetchF = w.fetch;
+    w.fetch = (url, init) => {
+      const body = JSON.parse((init && init.body) || "{}");
+      const out = w.RC.actions.apply(st5, Object.assign({ a: body.action }, body));
+      if (out && out.ok === false) return Promise.resolve({ json: () => Promise.resolve({ error: out.message || "refused" }) });
+      return Promise.resolve({ json: () => Promise.resolve({ result: out }) });
+    };
+    click(form.querySelector('[data-action="forumNewThread"]'));
+    await wait(30);
+    t = slot().textContent.replace(/\s+/g, " ");
+    ok("submitting the form puts the new thread in the board list and closes the form",
+      !card().querySelector(".rf-forum-newform") && t.indexOf("A new thread from the form") > -1 &&
+        F.threadsOf(st5, "general").some((x) => x.title === "A new thread from the form"), t.slice(0, 110));
+    w.fetch = realFetchF;
+    ok("the forum page painted with zero console errors", errors.length === errBefore, errors.slice(errBefore)[0]);
+  }
 
   // Issue #98: the Rules page, its six tabs, eight blocks, eleven sub-items and acceptance.
   {
