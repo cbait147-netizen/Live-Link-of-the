@@ -1738,7 +1738,6 @@ textarea.input {
   #rift-shell-card-community .rf-cc-tabs{grid-template-columns:repeat(2,minmax(0,1fr));padding:4px;gap:4px}
   #rift-shell-card-community .rf-cc-tab{min-height:56px;padding:5px 4px}
   #rift-shell-card-community .rf-cc-tabico{width:20px;height:20px}
-  #rift-shell-card-community .rf-cc-rowglyph{width:16px;height:16px}
   #rift-shell-card-community .rf-cc-wm-svg{width:120px;height:120px}
 }
 
@@ -1757,8 +1756,8 @@ textarea.input {
 #rift-shell-card-chronicle .rf-cr-plate{position:relative;display:inline-flex;align-items:center;justify-content:center;min-width:44px;height:16px;padding:0 9px;box-sizing:border-box;border:1px solid var(--ink,#1a1714);border-radius:2px;background:var(--ochre,#8a6a22);color:#f7eedb;overflow:hidden}
 #rift-shell-card-chronicle .rf-cr-plate::before{content:"";position:absolute;left:50%;top:50%;width:24px;height:2px;margin:-1px 0 0 -12px;background:var(--paper-2,#e3d9c4);opacity:.35}
 #rift-shell-card-chronicle .rf-cr-plate::after{content:"";position:absolute;left:50%;top:50%;width:2px;height:2px;margin:-1px 0 0 -1px;border-radius:50%;background:var(--paper-2,#e3d9c4);box-shadow:-17px 0 0 var(--paper-2,#e3d9c4),17px 0 0 var(--paper-2,#e3d9c4);opacity:.8}
-#rift-shell-card-chronicle .rf-cr-label{position:relative;z-index:1;color:var(--ink,#1a1714);font-family:var(--font-form);font-size:12px;font-weight:700;letter-spacing:.04em;line-height:1;white-space:nowrap}
-#rift-shell-card-chronicle .rf-cr-drawer.is-read .rf-cr-label{color:var(--ink-dim,#7a7062);font-weight:400}
+#rift-shell-card-chronicle .rf-cr-label{position:relative;z-index:1;color:#f7eedb;font-family:var(--font-form);font-size:12px;font-weight:700;letter-spacing:.04em;line-height:1;white-space:nowrap}
+#rift-shell-card-chronicle .rf-cr-drawer.is-read .rf-cr-label{color:#f7eedb;font-weight:400}
 #rift-shell-card-chronicle .rf-cr-state{justify-self:end;min-width:0;color:var(--ink-dim,#7a7062);font-family:var(--font-form);font-size:11px;letter-spacing:.06em;line-height:1;text-align:right;text-transform:uppercase;white-space:nowrap}
 #rift-shell-card-chronicle .rf-cr-pull{display:block;flex:0 0 auto;width:10px;height:26px;box-sizing:border-box;border:1px solid var(--ink,#1a1714);border-radius:3px;background:rgba(138,106,34,.7)}
 #rift-shell-card-chronicle .rf-cr-blanks{position:relative;z-index:1;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin-top:8px;min-width:0}
@@ -1773,14 +1772,13 @@ textarea.input {
 #rift-shell-card-chronicle .rf-cr-p{margin:0 0 10px;padding:0;color:var(--ink,#1a1714);font-size:14px;line-height:1.6;text-indent:0;overflow-wrap:anywhere}
 #rift-shell-card-chronicle .rf-cr-h{margin:18px 0 10px;padding:0 0 4px;border-bottom:1px solid var(--line-soft,#cdc1a8);color:var(--ochre,#8a6a22);font-family:var(--font-form);font-size:15px;font-weight:700;letter-spacing:.08em;line-height:1.3;text-transform:uppercase}
 #rift-shell-card-chronicle .rf-cr-platefig{margin:14px 0;padding:0;min-width:0;max-width:420px}
-#rift-shell-card-chronicle .rf-cr-plate{display:block;width:100%;height:auto;max-width:420px;color:var(--ink,#1a1714)}
+#rift-shell-card-chronicle .rf-cr-plateart{display:block;width:100%;height:auto;max-width:420px;color:var(--ink,#1a1714)}
 #rift-shell-card-chronicle .rf-cr-cap{margin-top:6px;color:var(--ink-dim,#7a7062);font-size:11.5px;line-height:1.4}
 @media (max-width:560px){
   #rift-shell-card-chronicle .rf-cr-wall{padding:10px 8px 10px}
   #rift-shell-card-chronicle .rf-cr-drawers{gap:5px}
   #rift-shell-card-chronicle .rf-cr-drawer{height:64px;padding:0 8px;gap:7px}
   #rift-shell-card-chronicle .rf-cr-plate{min-width:40px;height:14px;padding:0 7px}
-  #rift-shell-card-chronicle .rf-cr-label{font-size:11px}
   #rift-shell-card-chronicle .rf-cr-blanks{gap:4px;margin-top:7px}
   #rift-shell-card-chronicle .rf-cr-blank{height:48px;padding:0 5px}
   #rift-shell-card-chronicle .rf-cr-blank .rf-cr-plate{height:14px}
@@ -1788,5 +1786,5 @@ textarea.input {
   #rift-shell-card-chronicle .rf-cr-p{font-size:13.5px}
   #rift-shell-card-chronicle .rf-cr-h{font-size:14px}
   #rift-shell-card-chronicle .rf-cr-platefig{max-width:none}
-  #rift-shell-card-chronicle .rf-cr-plate{max-width:none}
+  #rift-shell-card-chronicle .rf-cr-plateart{max-width:none}
 }

@@ -1292,7 +1292,7 @@ const ok = (label, cond, extra) => out.push((cond ? "PASS " : "FAIL ") + label +
     t = slot().textContent.replace(/\s+/g, " ");
     ok("an empty log draws the axis and the empty line with no console error",
       !!card().querySelector(".rf-ch-chart polyline") &&
-        t.indexOf("The city has not written a line yet. The chart fills as it does.") > -1 &&
+        t.indexOf("The city has not written a line of this kind in this window.") > -1 &&
         errors.length === errBefore, errors.slice(errBefore)[0]);
     s118.eventLog = savedLog;
     s118.forum = keep.forum;
@@ -1517,7 +1517,7 @@ const ok = (label, cond, extra) => out.push((cond ? "PASS " : "FAIL ") + label +
       const figs = article ? Array.from(article.querySelectorAll(".rf-cr-platefig")) : [];
       const figsOk = figs.length === ex.plates.length && figs.every((f, j) => {
         const p = f.previousElementSibling;
-        const svg = f.querySelector('svg.rf-cr-plate[viewBox="0 0 300 200"][aria-hidden="true"]');
+        const svg = f.querySelector('svg.rf-cr-plateart[viewBox="0 0 300 200"][aria-hidden="true"]');
         if (svg) plateDraws.push(svg.innerHTML);
         return f.getAttribute("data-plate") === ex.plates[j][0] &&
           f.querySelector(".rf-cr-cap").textContent.trim() === ex.plates[j][2] &&

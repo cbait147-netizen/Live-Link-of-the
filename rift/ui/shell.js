@@ -2725,10 +2725,10 @@
       '<path d="M4 44H316M4 58H316M4 72H316M2 82H318V94H2Z"/>' +
       '</svg>';
   }
-  function crPlateSvg(body) {
-    return '<svg class="rf-cr-plate" viewBox="0 0 300 200" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">' + body + '</svg>';
+  function crPlateSvg(body, cls) {
+    return '<svg class="' + esc(cls || "rf-cr-plate") + '" viewBox="0 0 300 200" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">' + body + '</svg>';
   }
-  function chroniclePlate(key) {
+  function chroniclePlate(key, cls) {
     var b = "";
     if (key === "seam") {
       b = '<path d="M6 6H118L142 170H6Z"/><path d="M294 6H182L158 170H294Z"/>' +
@@ -2813,7 +2813,7 @@
     } else {
       return "";
     }
-    return crPlateSvg(b);
+    return crPlateSvg(b, cls);
   }
   function chronicleScreen(s) {
     var C = tryCall(function () { return RC.chronicle; }, null);
@@ -2825,7 +2825,7 @@
       var blocks = art.blocks.map(function (blk) {
         if (blk.t === "h") return '<h3 class="rf-cr-h">' + esc(blk.text) + "</h3>";
         if (blk.t === "plate") {
-          var svg = chroniclePlate(blk.key);
+          var svg = chroniclePlate(blk.key, "rf-cr-plateart");
           if (!svg) return "";
           return '<figure class="rf-cr-platefig" data-plate="' + esc(blk.key) + '">' + svg +
             '<figcaption class="rf-cr-cap">' + esc(C.PLATES[blk.key] || "") + "</figcaption></figure>";
@@ -2894,9 +2894,7 @@
       return '<option value="' + esc(c.id) + '"' + (c.id === chart.id ? " selected" : "") + ">" + esc(c.label) + "</option>";
     }).join("");
     var ser = C.series(s, chart.id, period.id);
-    var hasLog = (s.eventLog || []).length > 0;
-    var note = !hasLog ? "The city has not written a line yet. The chart fills as it does."
-      : ser.total === 0 ? "The city has not written a line of this kind in this window." : "";
+    var note = ser.total === 0 ? "The city has not written a line of this kind in this window." : "";
     var graphs = '<section class="rf-ch-graphs">' +
       '<h3 class="rf-ch-panelhead">Historical graphs</h3>' +
       '<p class="rf-ch-caption">One point per day, counted from the lines the city has written. The chart moves as the log moves, so it is not part of the daily count above.</p>' +
@@ -4874,6 +4872,10 @@
     }, true);
     sync();
     applyTouchNav(state());
+    if (!active && communityTabFromHash()) {
+      communityTab = communityTabFromHash();
+      show("community");
+    }
     if (!active && settingsSectionFromHash()) show("settings");
     if (global.addEventListener) global.addEventListener("hashchange", function () {
       var cc = communityTabFromHash();
