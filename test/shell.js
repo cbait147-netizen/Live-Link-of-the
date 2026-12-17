@@ -397,7 +397,7 @@ const ok = (label, cond, extra) => out.push((cond ? "PASS " : "FAIL ") + label +
       !!card && !!card.querySelector(".rf-frame-head .rf-frame-title") &&
       !!card.querySelector(".rf-frame-head .rf-frame-links .rf-frame-link") &&
       !!card.querySelector(".rf-frame-guide .rf-frame-i") &&
-      (id === "citymap" ? !!card.querySelector(".rf-city-tabs") : id === "settings" ? !!card.querySelector(".rf-frame-body .pref-panel") : !!card.querySelector(".rf-frame-body .rf-frame-table")),
+      (id === "citymap" ? !!card.querySelector(".rf-city-tabs") : id === "settings" ? !!card.querySelector(".rf-frame-body .pref-panel") : id === "calendar" ? !!card.querySelector(".rf-frame-body .rf-cal-months") : !!card.querySelector(".rf-frame-body .rf-frame-table")),
       card ? String(card.textContent).replace(/\s+/g, " ").slice(0, 60) : "no frame");
     ok("city page paints without error: " + id, !!slot && slot.textContent.length > 120 && errors.length === before,
       errors.slice(before)[0] || String(slot && slot.textContent.length));

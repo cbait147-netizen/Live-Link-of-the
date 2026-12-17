@@ -1557,14 +1557,14 @@
       links: [{ route: "events", label: "Event log" }, { route: "citymap", label: "City map" }] }, body);
   }
 
-  /* Issue #86: Torn's Calendar page. Twelve month blocks with the weekdays on
-     top, the player's own event start time above them, and the year's events
-     in a three-column table below. All dates and stamps are read through
-     RC.events; the shell never touches Date itself. */
+  /* Issue #86/#88: Torn's Calendar page. Twelve month blocks with the event
+     name on the month heading, the weekdays on top, and the player's own
+     event start time above them. A day cell holds only its number; event
+     windows draw as bands behind the numbers, today as a dark disc and a
+     single-day window as a ring. All dates are read through RC.events; the
+     shell never touches Date itself. */
   var CAL_MONTHS = ["January", "February", "March", "April", "May", "June",
     "July", "August", "September", "October", "November", "December"];
-  var CAL_MON_ABBR = ["Jan", "Feb", "Mar", "Apr", "May", "Jun",
-    "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   var CAL_WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
   function calTwo(n) { n = Number(n) || 0; return (n < 10 ? "0" : "") + n; }
   function calStampParts(ms) {
@@ -1573,12 +1573,6 @@
       year: Number(t.slice(0, 4)), month: Number(t.slice(5, 7)), day: Number(t.slice(8, 10)),
       hm: t.slice(11, 16)
     };
-  }
-  function calStamp(ms) {
-    var p = calStampParts(ms);
-    var yy = String(p.year % 100);
-    if (yy.length < 2) yy = "0" + yy;
-    return p.hm + ":00 - " + calTwo(p.day) + "/" + calTwo(p.month) + "/" + yy;
   }
   function calDaysInMonth(year, month) {
     if (month === 2) return (year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0)) ? 29 : 28;
@@ -1596,8 +1590,26 @@
     var m = 10 * 60 + (Number(slot) || 0) * 15;
     return calTwo(Math.floor(m / 60)) + ":" + calTwo(m % 60);
   }
-  function calWindowStamp(r) {
-    return calStamp(r.win.start) + " until " + calStamp(r.win.end);
+  /* The month heading's icon, drawn inline in this shell's own icon style.
+     The row decides whether it has one; no icon is invented for a row. */
+  function calIcon(name) {
+    var body = "";
+    if (name === "egg") {
+      body = '<path d="M8 1.8C5.4 1.8 3.4 5 3.4 8.1c0 3.3 2 5.7 4.6 5.7s4.6-2.4 4.6-5.7C12.6 5 10.6 1.8 8 1.8z"/>';
+    } else if (name === "skull") {
+      body = '<path d="M8 1.8c-3.1 0-5.3 2.2-5.3 5.1 0 1.8.8 3.1 2 3.9v2.4c0 .6.5 1 1 1h4.6c.5 0 1-.4 1-1v-2.4c1.2-.8 2-2.1 2-3.9 0-2.9-2.2-5.1-5.3-5.1z"/>' +
+        '<circle cx="5.9" cy="7.4" r="1"/><circle cx="10.1" cy="7.4" r="1"/><path d="M8 8.7v2.3"/>';
+    } else if (name === "pumpkin") {
+      body = '<path d="M8 4.1c-2.8 0-5 2-5 4.6s2.2 4.5 5 4.5 5-1.9 5-4.5-2.2-4.6-5-4.6z"/>' +
+        '<path d="M8 4.1c0-1.5.9-2.5 2-2.9"/><path d="M8 4.1v9.1"/>';
+    } else if (name === "snowflake") {
+      body = '<path d="M8 1.6v12.8M2.5 4.8l11 6.4M13.5 4.8l-11 6.4"/>' +
+        '<path d="M6.4 2.7L8 4.2l1.6-1.5M6.4 13.3L8 11.8l1.6 1.5"/>';
+    }
+    if (!body) return "";
+    return '<svg class="rf-cal-icon" width="14" height="14" viewBox="0 0 16 16" fill="none" ' +
+      'stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" ' +
+      'aria-hidden="true" focusable="false">' + body + "</svg>";
   }
   function calYearRows(s, at) {
     var E = RC.events, year = calStampParts(at).year, rows = [];
@@ -1622,8 +1634,13 @@
   function calendarScreen(s) {
     var at = now();
     var slot = tryCall(function () { return RC.events.slotOf(s); }, 0) || 0;
-    var year = calStampParts(at).year;
+    var tp = calStampParts(at);
+    var year = tp.year;
+    var todayStr = year + "-" + calTwo(tp.month) + "-" + calTwo(tp.day);
     var rows = calYearRows(s, at);
+    rows.forEach(function (r) {
+      r.single = Math.floor(r.win.start / 86400000) === Math.floor((r.win.end - 1) / 86400000);
+    });
     var opts = [];
     for (var oi = 0; oi <= 24; oi++) {
       opts.push('<option value="' + oi + '"' + (oi === slot ? " selected" : "") + ">" + calSlotLabel(oi) + "</option>");
@@ -1635,42 +1652,79 @@
     for (var m = 1; m <= 12; m++) {
       var firstCol = ((calCivilDays(year, m, 1) + 3) % 7 + 7) % 7;
       var days = calDaysInMonth(year, m);
-      var cells = [];
-      for (var b = 0; b < firstCol; b++) cells.push('<span class="rf-cal-blank" aria-hidden="true"></span>');
-      for (var d = 1; d <= days; d++) {
-        var dayStart = calCivilDays(year, m, d) * 86400000;
-        var dayEnd = dayStart + 86400000;
-        var dateStr = year + "-" + calTwo(m) + "-" + calTwo(d);
-        var evs = [];
-        rows.forEach(function (r) {
-          if (r.win.start < dayEnd && r.win.end > dayStart) evs.push(r);
-        });
-        var marks = "";
-        evs.forEach(function (r) {
-          var stamp = calWindowStamp(r);
-          marks += '<span class="rf-cal-event" data-cal-event="' + esc(r.e.id) + '" title="' + esc(stamp) + '">' +
-            '<span class="rf-cal-event-name">' + esc(r.e.name) + "</span>" +
-            '<span class="rf-cal-stamp">' + esc(stamp) + "</span></span>";
-        });
-        cells.push('<div class="rf-cal-day' + (evs.length ? " has-event" : "") + '" data-cal-day="' + dateStr + '">' +
-          '<span class="rf-cal-num">' + d + "</span>" + marks + "</div>");
+      var pm = m === 1 ? 12 : m - 1, py = m === 1 ? year - 1 : year;
+      var nm = m === 12 ? 1 : m + 1, ny = m === 12 ? year + 1 : year;
+      var pdays = calDaysInMonth(py, pm), ndays = calDaysInMonth(ny, nm);
+      var grid = [];
+      for (var idx = 0; idx < 42; idx++) {
+        var off = idx - firstCol;
+        var cell = { row: Math.floor(idx / 7), col: idx % 7, other: false, band: -1,
+          single: false, today: false, dateStr: "", num: 0 };
+        if (off < 0) {
+          cell.other = true;
+          cell.num = pdays + off + 1;
+        } else if (off >= days) {
+          cell.other = true;
+          cell.num = off - days + 1;
+        } else {
+          var d = off + 1;
+          cell.num = d;
+          cell.dateStr = year + "-" + calTwo(m) + "-" + calTwo(d);
+          var dayStart = calCivilDays(year, m, d) * 86400000;
+          var dayEnd = dayStart + 86400000;
+          for (var ri = 0; ri < rows.length; ri++) {
+            var r = rows[ri];
+            if (r.win.start < dayEnd && r.win.end > dayStart) {
+              if (r.single) cell.single = true;
+              else cell.band = ri;
+            }
+          }
+          /* A single-day window draws its ring instead of a band, so the
+             ring shows the card colour inside even where a band also runs. */
+          if (cell.single) cell.band = -1;
+          cell.today = cell.dateStr === todayStr;
+        }
+        grid.push(cell);
       }
+      var cells = [];
+      for (var ci = 0; ci < grid.length; ci++) {
+        var c = grid[ci];
+        if (c.other) {
+          cells.push('<div class="rf-cal-day is-other" aria-hidden="true"><span class="rf-cal-num">' + c.num + "</span></div>");
+          continue;
+        }
+        var cls = "rf-cal-day";
+        if (c.today) cls += " is-today";
+        if (c.single) cls += " is-single";
+        if (c.band >= 0) {
+          cls += rows[c.band].e.band === "lavender" ? " is-band-lavender" : " is-band-grey";
+          var up = c.row > 0 ? grid[ci - 7].band : -1;
+          var dn = c.row < 5 ? grid[ci + 7].band : -1;
+          var lf = c.col > 0 ? grid[ci - 1].band : -1;
+          var rt = c.col < 6 ? grid[ci + 1].band : -1;
+          if (up !== c.band) cls += " b-t";
+          if (dn !== c.band) cls += " b-b";
+          if (lf !== c.band) cls += " b-l";
+          if (rt !== c.band) cls += " b-r";
+        }
+        cells.push('<div class="' + cls + '" data-cal-day="' + c.dateStr + '"><span class="rf-cal-num">' + c.num + "</span></div>");
+      }
+      var monthEv = null;
+      for (var mi = 0; mi < rows.length; mi++) {
+        if (rows[mi].e.competition && calStampParts(rows[mi].win.start).month === m) {
+          monthEv = rows[mi].e;
+          break;
+        }
+      }
+      var leftSlot = monthEv ? calIcon(monthEv.icon) + "<span>" + esc(monthEv.name) + "</span>" : "";
       months.push('<section class="rf-cal-month" data-cal-month="' + m + '">' +
-        '<h3 class="rf-cal-month-name">' + CAL_MONTHS[m - 1] + "</h3>" +
+        '<div class="rf-cal-head"><span class="rf-cal-head-event">' + leftSlot + "</span>" +
+        '<span class="rf-cal-head-month">' + CAL_MONTHS[m - 1] + "</span></div>" +
         '<div class="rf-cal-weekdays">' + CAL_WEEKDAYS.map(function (w) { return "<span>" + w + "</span>"; }).join("") + "</div>" +
         '<div class="rf-cal-days">' + cells.join("") + "</div></section>");
     }
-    var evRows = rows.map(function (r) {
-      var a = calStampParts(r.win.start), b = calStampParts(r.win.end - 1);
-      var dateLabel = a.day + " " + CAL_MON_ABBR[a.month - 1] + " - " + b.day + " " + CAL_MON_ABBR[b.month - 1] + " " + b.year;
-      var stamp = calWindowStamp(r);
-      return ['<span class="rf-cal-daterange" data-stamp="' + esc(stamp) + '" title="' + esc(stamp) + '">' + esc(dateLabel) + "</span>",
-        esc(r.e.name), esc(r.e.desc || "")];
-    });
-    var body = slotBar + '<div class="rf-cal-months">' + months.join("") + "</div>" +
-      '<h3 class="rf-shell-h">Events of ' + year + "</h3>" +
-      table(["Date", "Name", "Description"], evRows);
-    return frame({ id: "calendar", title: "Calendar", sub: "The year's events, month by month.",
+    var body = slotBar + '<div class="rf-cal-months">' + months.join("") + "</div>";
+    return frame({ id: "calendar", title: "Calendar",
       guide: "The dates come from Torn's event calendar, which is in Torn City Time (UTC). A slot event starts at your own event start time, and its end moves with it.",
       links: [{ route: "contests", label: "Contests" }, { route: "events", label: "Event log" }] }, body);
   }

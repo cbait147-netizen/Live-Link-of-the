@@ -395,7 +395,9 @@
      calendar as competitions: their date is here, their effects are not, and
      they wait for the order that serves them. `desc` is Torn's own sentence
      from the Calendar page; Easter Egg Hunt is not on Torn's events table, so
-     its description is left empty and the page prints what the module holds. */
+     its description is left empty and the page prints what the module holds.
+     Issue #88: the four competition rows carry their month-heading `icon`,
+     and Christmas Town alone carries a `band` colour (absent means grey). */
   var CALENDAR = [
     { id: "awareness", name: "Awareness Week", rule: { kind: "range", month: 1, day: 15, hour: 0 },
       hours: 168, slot: false, mult: { awareness: 1.10 },
@@ -414,7 +416,7 @@
       hours: 48, slot: true, mult: { alcohol: 2 },
       desc: "Double the effects of Alcohol, introduced the Bottle of Green Stout item." },
     { id: "easter", name: "Easter Egg Hunt", rule: { kind: "easter", hour: 0 },
-      hours: 48, slot: true, competition: true, mult: {} },
+      hours: 48, slot: true, competition: true, icon: "egg", mult: {} },
     { id: "420", name: "420 Day", rule: { kind: "fixed", month: 4, day: 19, hour: 0 },
       hours: 48, slot: true, mult: { cannabisNerve: 3, overdose: 5 },
       desc: "Three times as much nerve from Cannabis, and quintuple the OD chance." },
@@ -435,7 +437,7 @@
       hours: 48, slot: true, mult: { beerNerve: 5 },
       desc: "5x nerve gain from drinking beer." },
     { id: "elimination", name: "Elimination", rule: { kind: "fixed", month: 9, day: 5, hour: 12 },
-      hours: 13 * 24, slot: false, competition: true, mult: {},
+      hours: 13 * 24, slot: false, competition: true, icon: "skull", mult: {},
       note: "From 2026 onward, Elimination runs from September 5-18, starts 12:00 TCT on September 5, ends September 18.",
       desc: "12 teams enter. One team survives." },
     { id: "tourism", name: "Tourism Day", rule: { kind: "fixed", month: 9, day: 26, hour: 0 },
@@ -459,11 +461,11 @@
       desc: "Hospital times reduced by 75%." },
     { id: "christmas", name: "Christmas Town",
       rule: { kind: "range", month: 12, day: 19, hour: 0 },
-      hours: 13 * 24, slot: false, competition: true, mult: {},
+      hours: 13 * 24, slot: false, competition: true, icon: "snowflake", band: "lavender", mult: {},
       desc: "Torn's very own festive theme park opens its doors to the public, with citizens able to scour both official and player-created maps to search for treasure and avoid traps!" },
     { id: "trick_or_treat", name: "Trick or Treat",
       rule: { kind: "range", month: 10, day: 25, hour: 0 },
-      hours: 8 * 24, slot: false, competition: true, mult: {},
+      hours: 8 * 24, slot: false, competition: true, icon: "pumpkin", mult: {},
       desc: "When purchasing a Halloween Basket from Sally's sweet shop you can obtain treats by defeating other players. Treats can be exchanged for basket upgrades and prizes." }
   ];
 

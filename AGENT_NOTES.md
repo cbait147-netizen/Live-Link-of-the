@@ -1,6 +1,15 @@
 # Agent notes
 
 ## 2026-12-17
+Issue #88, Calendar page rebuild: day numbers only, event bands, heading icon and name, no table.
+- `rift/systems/events.js`: the four competition rows carry their `icon` (`egg` Easter Egg Hunt, `skull` Elimination, `pumpkin` Trick or Treat, `snowflake` Christmas Town); Christmas Town carries `band: "lavender"`, absent means grey. No other row gained an icon or band.
+- `rift/ui/shell.js`: each day cell holds only `<span class="rf-cal-num">N</span>` with no event name or stamp; the 21-row Date/Name/Description table and `Events of <year>` heading are gone; every month pads to 42 cells (six week rows) with the neighbouring month's numbers in `#CCCCCC` and no `data-cal-day`; the month heading is one row with competition icon and name left and Title Case month name right; multi-day windows draw a grey or lavender band from the event row, with 1px border on outer edges only and later-starting windows on top; single-day windows draw the `#C1C1C1` ring and win over a band on the same day (15 Nov); today draws the `#797979` disc with white numeral. The frame subtitle is removed.
+- `assets/theme.css`: calendar styles rewritten for square cells, gapless grids, #666666 own days, #CCCCCC other-month days, bands, rings, today disc, and heading row; in-cell name/stamp and table styles deleted.
+- `test/shell.js`: Calendar frame check uses `.rf-cal-months` instead of the removed table.
+- Checks: events 63/63, shell 428/428, city 198/198; build clean (`shell.js?v=808c4716`, `events.js?v=1de4f264`, `theme.css?v=e45c6a42`).
+- Measured on served `dist` at 1280x900 and 390x844 behind the gate stub: 12 months, 42 cells each, square cells, same weekday columns, 0 overflow and 0 clipped cells; Christmas band 13 cells 19-31 Dec `rgb(235, 233, 241)` / `rgb(189, 172, 241)`; Awareness grey band 7 cells 15-21 Jan `rgb(229, 229, 229)` / `rgb(201, 201, 201)`; today 17 Dec `rgb(121, 121, 121)` with white numeral; 15 Nov transparent cell with 1px `rgb(193, 193, 193)` ring; headings April/Easter Egg Hunt, September/Elimination, October/Trick or Treat, December/Christmas Town with inline SVG icons and Title Case month names, other months empty left slot; no table/h3 below months, December block last; all 50 screens open; zero console errors.
+
+## 2026-12-17
 Issue #86, Torn's Calendar page and the profile's Federal Jail.
 - `rift/systems/profile.js`: `statusLabelOf` answers `Federal Jail` in all three federal branches. Measured at 1280: own profile `Federal Jail` / `Hospital` / `Jail` / `Okay` and rival rows the same.
 - `rift/systems/events.js`: `CALENDAR` has Torn's 21 descriptions (`desc`); Awareness Week 168 hours and its ours note dropped (mult stays 1.10), Trick or Treat 8 days, Christmas Town 13 days, Easter unchanged. Added `setSlot(s, slot)` for the 25 slots from 10:00 to 16:00 in 15-minute steps.
