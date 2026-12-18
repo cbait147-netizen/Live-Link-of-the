@@ -5394,6 +5394,7 @@
       missionAdd(s, "trains", 1);
       checkAwards(s);
       return { stat: stat, gain: gain, happinessSpent: cost,
+        energy: gym.energy, gym: gym.id, gymName: gym.name,
         gymExp: Math.floor(s.player.gymExp || 0) };
     },
 
@@ -5439,6 +5440,7 @@
       missionAdd(s, "trains", sessions);
       checkAwards(s);
       return { stat: stat, gain: gain, sessions: sessions, perSession: perSession, momentum: momentum,
+        energy: gym.energy, gym: gym.id, gymName: gym.name,
         happinessSpent: Math.round(spend), gymExp: Math.floor(s.player.gymExp || 0) };
     },
 
@@ -5758,6 +5760,7 @@
           hospitalText(RC.items.medicalLeft(s, now)) + " left.");
       }
 
+      var beforeUse = { life: p.life || 0, energy: p.energy || 0, happy: p.happiness || 0, nerve: p.nerve || 0 };
       takeItem(p.inventory, a.id, 1);
       if (eff.lifePct) {
         p.life = Math.min(maxLife(s), p.life + (maxLife(s) * eff.lifePct) / 100);
@@ -5785,7 +5788,12 @@
       logEvent(s, "good", "Used " + item.name + ".");
       checkLevel(s);
       checkAwards(s);
-      return { item: a.id };
+      var used = { item: a.id, name: item.name };
+      if (Math.round((p.life || 0) - beforeUse.life)) used.heal = Math.round((p.life || 0) - beforeUse.life);
+      if (Math.round((p.energy || 0) - beforeUse.energy)) used.energy = Math.round((p.energy || 0) - beforeUse.energy);
+      if (Math.round((p.happiness || 0) - beforeUse.happy)) used.happy = Math.round((p.happiness || 0) - beforeUse.happy);
+      if (Math.round((p.nerve || 0) - beforeUse.nerve)) used.nerve = Math.round((p.nerve || 0) - beforeUse.nerve);
+      return used;
     },
 
     equipItem: function (s, a) {
@@ -6604,6 +6612,11 @@
           if (hblock) fail(hblock);
         }
         result = fn(s, action) || {};
+        var hasLines = result && Array.isArray(result.lines) && result.lines.some(function (x) { return String(x == null ? "" : x).trim() !== ""; });
+        if (result && result.ok !== false && !hasLines && RC.actions && typeof RC.actions.replyLines === "function") {
+          var say = RC.actions.replyLines(action.action, result, action, s);
+          if (say && say.length) result.lines = say;
+        }
       }
       ticked = tick(s);
     } catch (err) {
@@ -6676,6 +6689,13 @@
       var fn = ACTIONS[name];
       if (!fn) throw new Error("No such action: " + name);
       var out = fn(st, body || {});
+      if (out && out.ok !== false && RC.actions && typeof RC.actions.replyLines === "function") {
+        var hasLines = Array.isArray(out.lines) && out.lines.some(function (x) { return String(x == null ? "" : x).trim() !== ""; });
+        if (!hasLines) {
+          var say = RC.actions.replyLines(name, out, body || {}, st);
+          if (say && say.length) out.lines = say;
+        }
+      }
       save(st);
       return out;
     },

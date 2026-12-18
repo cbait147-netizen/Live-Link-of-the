@@ -1130,6 +1130,49 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
       JSON.stringify(g));
   }
 
+  // Issue #95: every successful verb answers with a player sentence, and the
+  // measured presses name the figure that moved.
+  {
+    const noReply = w.RC.actions.list().filter((name) => !w.RC.actions.replyLines(name, {}, {}, st()).length);
+    expect("every registered verb has a player sentence", noReply.length === 0, noReply.join(", "));
+    await act("reset");
+    await act("rename", { name: "Test Subject" });
+    for (let i = 0; i < 16; i++) await act("grantLevel");
+    await act("grantCash");
+    p().energy = 100; p().happiness = 300;
+    r = await act("train", { stat: "strength" });
+    expect("train names the gym, stat gain, energy and happiness",
+      !r.error && Array.isArray(r.result.lines) && /Premier Fitness/.test(r.result.lines[0]) &&
+        /Strength \+\d+/.test(r.result.lines[0]) && /Energy -5/.test(r.result.lines[0]) &&
+        /happiness -\d+/.test(r.result.lines[0]), r.error || (r.result && r.result.lines && r.result.lines[0]));
+    p().cash = 200000;
+    r = await act("buyProperty", { id: "trailer" });
+    expect("buyProperty names the Trailer and its price",
+      !r.error && r.result.lines && /Trailer/.test(r.result.lines[0]) && /\$5,000/.test(r.result.lines[0]),
+      r.error || (r.result && r.result.lines && r.result.lines[0]));
+    p().inventory.push({ id: "knife", qty: 1 });
+    r = await act("pawn", { item: "knife", qty: 1 });
+    expect("pawn names the item and the amount",
+      !r.error && r.result.lines && /Switchblade/.test(r.result.lines[0]) && /\$175/.test(r.result.lines[0]),
+      r.error || (r.result && r.result.lines && r.result.lines[0]));
+    p().travel = null; p().cash = 200000;
+    r = await act("fly", { to: "mexico_ciudad_juarez", speed: "standard" });
+    expect("fly names the destination, fare and minutes",
+      !r.error && r.result.lines && /Mexico: Ciudad Juárez/.test(r.result.lines[0]) &&
+        /\$6,500/.test(r.result.lines[0]) && /2[45] minutes/.test(r.result.lines[0]),
+      r.error || (r.result && r.result.lines && r.result.lines[0]));
+    p().inventory.push({ id: "fak", qty: 1 }); p().life = 50; p().hospitalUntil = 0; p().medicalCooldown = 0;
+    r = await act("use", { id: "fak" });
+    expect("using a first aid kit names the life restored",
+      !r.error && r.result.lines && /First Aid Kit/.test(r.result.lines[0]) && /restored \d+ life/.test(r.result.lines[0]),
+      r.error || (r.result && r.result.lines && r.result.lines[0]));
+    p().jailUntil = Date.now() + 3600000; p().cash = 1000000;
+    r = await act("jailBail", {});
+    expect("paying bail names the amount",
+      !r.error && r.result.lines && /\$\d[\d,]*/.test(r.result.lines[0]),
+      r.error || (r.result && r.result.lines && r.result.lines[0]));
+  }
+
   console.log(results.join("\n"));
   const failed = results.filter((x) => x.startsWith("FAIL"));
   console.log("\n" + (results.length - failed.length) + "/" + results.length + " actions passed");
