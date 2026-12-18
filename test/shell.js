@@ -400,7 +400,7 @@ const ok = (label, cond, extra) => out.push((cond ? "PASS " : "FAIL ") + label +
     ok("city page wears the shared frame: " + id,
       !!card && !!card.querySelector(".rf-frame-head .rf-frame-title") &&
       (id === "forum" ? !!card.querySelector(".rf-frame-head .rf-frame-links") : !!card.querySelector(".rf-frame-head .rf-frame-links .rf-frame-link")) &&
-      !!card.querySelector(".rf-frame-guide .rf-frame-i") &&
+      (id === "forum" ? !card.querySelector(".rf-frame-guide") : !!card.querySelector(".rf-frame-guide .rf-frame-i")) &&
       (id === "citymap" ? !!card.querySelector(".rf-city-tabs") : id === "settings" ? !!card.querySelector(".rf-frame-body .pref-panel") : id === "calendar" ? !!card.querySelector(".rf-frame-body .rf-cal-months") : !!card.querySelector(".rf-frame-body .rf-frame-table")),
       card ? String(card.textContent).replace(/\s+/g, " ").slice(0, 60) : "no frame");
     ok("city page paints without error: " + id, !!slot && slot.textContent.length > 120 && errors.length === before,
@@ -883,10 +883,10 @@ const ok = (label, cond, extra) => out.push((cond ? "PASS " : "FAIL ") + label +
     const secs = F.sections(st5);
     const SEC_NAMES = ["Announcements", "My Forums", "Main Forums", "Other Forums"];
     const SEC_COUNTS = [1, 1, 26, 18];
-    ok("the forum card reads Forums with no sub line, no header links and its guide",
+    ok("the forum card reads Forums with no sub line, no header links and no guide",
       !!card() && card().querySelector(".rf-frame-title").textContent.trim() === "Forums" &&
         !card().querySelector(".rf-frame-sub") && card().querySelectorAll(".rf-frame-links .rf-frame-link").length === 0 &&
-        card().textContent.indexOf("Four sections, every board and its thread count, and the threads inside a board.") > -1 &&
+        !card().querySelector(".rf-frame-guide") &&
         shell.SCREENS.find((s) => s.id === "forum").label === "Forums",
       card() ? card().querySelector(".rf-frame-title").textContent.trim() : "no card");
     ok("the forum has four sections with 46 board rows in order",

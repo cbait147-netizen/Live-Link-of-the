@@ -1195,8 +1195,8 @@
       '<h2 class="rf-frame-title">' + esc(spec.title) + "</h2>" +
       (spec.sub ? '<p class="rf-frame-sub">' + esc(spec.sub) + "</p>" : "") + "</div>" +
       '<nav class="rf-frame-links" aria-label="' + esc(spec.title) + ' links">' + links + "</nav></header>" +
-      '<div class="rf-frame-guide"><span class="rf-frame-i" aria-hidden="true">i</span>' +
-      '<p>' + esc(spec.guide || "") + "</p></div>" +
+      (spec.guide ? '<div class="rf-frame-guide"><span class="rf-frame-i" aria-hidden="true">i</span>' +
+        '<p>' + esc(spec.guide) + "</p></div>" : "") +
       '<div class="rf-frame-body">' + body + "</div></section>";
   }
 
@@ -2360,7 +2360,6 @@
           '<p class="small muted">' + num(F.karmaOf(s, th.author)) + " points on this save.</p>" +
           '<div class="rf-actions">' + forumWrite(s) + "</div>";
         return frame({ id: "forum", title: "Forums", sub: th.title,
-          guide: "A reply lands on the thread at once. One vote moves the thread and its author by one karma point, and a reader may vote a thread up again.",
           links: links }, threadBody);
       }
       forumThread = null;
@@ -2418,9 +2417,7 @@
         var bar = '<div class="rf-forum-bar"><button type="button" class="btn btn-sm rf-forum-mainbtn" data-forum-back="1">Back to Main</button>' +
           '<button type="button" class="btn btn-sm rf-forum-newbtn" data-forum-new="1" aria-expanded="' + (forumNew ? "true" : "false") + '">New Thread</button></div>';
         var boardBody = bar + strip + tabs + tableHtml + formHtml;
-        return frame({ id: "forum", title: "Forums",
-          guide: "Four sections, every board and its thread count, and the threads inside a board.",
-          links: [] }, boardBody);
+        return frame({ id: "forum", title: "Forums", links: [] }, boardBody);
       }
     }
     var playerName = (s.player && s.player.name) || "You";
@@ -2491,9 +2488,7 @@
     var write = '<h3 class="rf-shell-h">Write</h3><div class="rf-actions">' + forumWrite(s) + '</div>';
     var body = '<div class="rf-forum-layout"><div class="rf-forum-main">' + groups + write + '</div>' +
       '<aside class="rf-forum-rail">' + rail + '</aside></div>';
-    return frame({ id: "forum", title: "Forums",
-      guide: "Four sections, every board and its thread count, and the threads inside a board.",
-      links: [] }, body);
+    return frame({ id: "forum", title: "Forums", links: [] }, body);
   }
 
   /* Issue #98: the Rules page. Six tabs, the eight offence blocks with their
@@ -3278,7 +3273,7 @@
   RENDER.cityhall = cityHallScreen;
 
   var TITLES = {
-    forum: ["Forums", "Four sections, every board and its thread count, and the threads inside a board."],
+    forum: ["Forums", ""],
     rules: ["Rift City Rules", ""],
     chronicle: ["Chronicle Archives", ""],
     friends: ["Friends", "The people on your side."],
