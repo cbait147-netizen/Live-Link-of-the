@@ -804,7 +804,9 @@
     return '<section class="panel rf-shell-card" id="' + esc(id || "rift-shell-card") + '">' +
       '<header class="panel-head"><div><h2 class="panel-title">' + esc(title) + "</h2>" +
       (sub ? '<p class="panel-sub">' + esc(sub) + "</p>" : "") + "</div></header>" +
-      '<div class="panel-body">' + body + "</div></section>";
+      '<div class="panel-body">' +
+      '<div id="rift-shell-result" class="rf-shell-result" role="status" aria-live="polite" hidden></div>' +
+      body + "</div></section>";
   }
 
   function rowsOf(list) {
@@ -1197,7 +1199,9 @@
       '<nav class="rf-frame-links" aria-label="' + esc(spec.title) + ' links">' + links + "</nav></header>" +
       (spec.guide ? '<div class="rf-frame-guide"><span class="rf-frame-i" aria-hidden="true">i</span>' +
         '<p>' + esc(spec.guide) + "</p></div>" : "") +
-      '<div class="rf-frame-body">' + body + "</div></section>";
+      '<div class="rf-frame-body">' +
+      '<div id="rift-shell-result" class="rf-shell-result" role="status" aria-live="polite" hidden></div>' +
+      body + "</div></section>";
   }
 
   /* A table: a dark head, alternating rows, and the last cell of every row as
@@ -2715,9 +2719,6 @@
     }).join("");
     if (p.note) body += '<p class="small muted">' + esc(p.note) + "</p>";
     if (p.eventNote) body += '<p class="small muted">' + esc(p.eventNote) + "</p>";
-    if (p.notPublished && p.notPublished.length) {
-      body += '<p class="small muted">Not published: ' + esc(p.notPublished.join(" · ")) + "</p>";
-    }
     var links = [{ route: "citymap", label: "City map" }];
 
     if (p.kind === "shop" || p.kind === "nikeh") {
@@ -2727,8 +2728,9 @@
           (done ? "completed — the counter is open." : "not completed — the counter is locked.") + "</p>";
       }
       if (p.id === "pawnshop") {
-        body += '<p class="small muted">Donator Pack price: ' +
-          (P.CONFIG.PAWN_PACK_PRICE ? money(P.CONFIG.PAWN_PACK_PRICE) : "not published (CONFIG.PAWN_PACK_PRICE)") + "</p>";
+        body += '<p class="small muted">' +
+          (P.CONFIG.PAWN_PACK_PRICE ? "Donator Pack price: " + money(P.CONFIG.PAWN_PACK_PRICE)
+            : "The Pawn Shop does not buy Donator Packs at a published price yet.") + "</p>";
       }
       if (p.buy.length) {
         body += '<h3 class="rf-shell-h">For sale</h3>' + table(["Item", "Price", ""], p.buy.map(function (r) {
@@ -3430,6 +3432,7 @@
     if (id === "settings") settingsSection = settingsSectionFromHash() || "settings";
     if (id === "community") communityTab = communityTabFromHash() || "competitions";
     if (id === "chronicle") chronicleOpen = null;
+    lastResult = null;
     active = id;
     paint();
     return id;
@@ -3438,6 +3441,7 @@
   function hide() {
     closeRail();
     settingsMenuOpen = false;
+    lastResult = null;
     active = null;
     paint();
   }
@@ -3524,8 +3528,7 @@
       eqRow + groups.join("") +
       (booksPanel ? '<h3 class="rf-shell-h">Books</h3>' + booksPanel : "") +
       '<p class="small muted">The categories follow the item page: the Virus and Electronics categories were removed (Patch #332, 02/04/2024). ' +
-        "Items come from the shops, the Item Market and Auction House, city finds, the Dump, NPC loot, gifts, and crime or mission rewards. " +
-        "Not published: " + esc(I.UNPUBLISHED.join("; ")) + ".</p>" +
+        "Items come from the shops, the Item Market and Auction House, city finds, the Dump, NPC loot, gifts, and crime or mission rewards.</p>" +
       '<p class="small muted">Ours, not Torn: a stack holds up to ' + num(I.STACK_CAP) + " of one item.</p>" +
       "<div class='rf-actions'>" + wrap("items")(s) + "</div>";
     return card("Items", "Gear, supplies and stock, in the item page's four groups.", body, "rift-shell-card-items");
@@ -3650,8 +3653,6 @@
         "Extortion and Illegal production have no crimes released yet. Each category pays 15 medals at 10,000 crimes in it.</p>" +
       '<p class="small muted">Crime Progression adds up: +10% faction, +10% merit, +10% education, +5% enhancer, +5% finished Law job, up to +15% company. ' +
         "A Fail halves the chain bonus; a Critical Fail zeroes it and demoralises you until successes wear it off. Unique outcomes show as a star on the approach and a gold star when they land.</p>" +
-      '<p class="small muted">Not published: success rates and any formula, the nerve cost of each crime on the crimes page, and whether battle or work stats move the odds. ' +
-        "This city rolls one shared CS bar and its own success and critical fail rates; those odds are ours, not Torn's.</p>" +
       "<div class='rf-actions'>" + wrap("crimes")(s) + "</div>";
     return card("Crimes", "Twelve crimes, their approaches and the chain.", body, "rift-shell-card-crimes");
   }
@@ -3688,7 +3689,6 @@
     });
     var body = rowsOf(status) + ladders.join("") +
       '<p class="small muted">A new hire starts with 5 job points, sits a three-question interview and joins at the first rank. One wrong answer sends you back tomorrow; quitting means sitting it again. A Passive special keeps working after you leave. 400 days away and the job is gone.</p>' +
-      '<p class="small muted">Not published: button names, and the interview question text. The questions in this city are its own.</p>' +
       "<div class='rf-actions'>" + wrap("jobs")(s) + "</div>";
     return card("Job Centre", "Six ladders, 41 positions and the interview.", body, "rift-shell-card-jobs");
   }
@@ -3734,7 +3734,6 @@
       '<p class="small muted">The list page prints 175 days for History with no reduction: 10% → 157.5 · 20% → 140 · 30% → 122.5 · 40% → 105. ' +
         "The merit gives 2% a level to 20%, the Principal job 10% passive and the WSU block 10%." +
         " High addiction during a course can throw you out; you need rehab and start the course over. The IST benefit waives fees.</p>" +
-      '<p class="small muted">Not published on the education page: cancelling or changing a course. The course fees and lengths come from each degree\'s own page.</p>' +
       "<div class='rf-actions'>" + wrap("education")(s) + "</div>";
     return card("Education", "Twelve degrees, 131 courses, fees and the reduction you carry.", body, "rift-shell-card-education");
   }
@@ -3770,7 +3769,6 @@
       table(["Honor section", "Rows"], honors) +
       '<p class="small muted">The award page lists 20 sections and 346 rows in this city, each with the badge image, the name and its condition. ' +
         "This city holds the section counts so far, not the row-by-row table. The section split is 8 Defaults, 87 Attacking, 14 Camo, 51 Crimes, 3 Dirty Bombs, 11 Drugs, 20 Education, 29 Gyms & Stats, 19 Money & Trading, 16 Jail & Hospital, 5 Level, 6 Commitment, 16 Items, 28 Miscellaneous, 2 Newspaper, 3 Properties, 3 Missions, 6 Racing, 4 Recruit Citizens, 15 Competitions/Shop/Points Building.</p>" +
-      '<p class="small muted">Not published: the medals and their conditions, and button names. ' + esc((M.NOT_PUBLISHED || []).join("; ")) + ".</p>" +
       "<div class='rf-actions'>" + wrap("merits")(s) + "</div>";
     return card("Awards & Merits", "Two tabs: Honors, and the merits you spend.", body, "rift-shell-card-merits");
   }
@@ -3799,7 +3797,6 @@
       table(["Item", "Qty", "Unit price", "You get after " + feePct + "%"], rows) +
       '<p class="small muted">Filters on Equipment (all but Temporary): weapon, any or no bonus or a colour (yellow, orange, red), log price bands, one-unit accuracy and damage ranges. ' +
         "No cap on the number of listings (it used to be 250). To edit a listing, list it again at the new price or quantity. Enemies cannot buy from the market or the bazaar; that can be switched off.</p>" +
-      '<p class="small muted">Not published: ' + esc((S.MARKET_NOTES || []).join("; ")) + ".</p>" +
       "<div class='rf-actions btn-row'>" + wrap("market")(s) + "</div>";
     return card("Marketplace", "The Item Market: fees, categories and your listings.", body, "rift-shell-card-market");
   }
@@ -3840,7 +3837,6 @@
       '<p class="small muted">Book rewards are priced from the player-observed band, not an official price. A book the player already owns is never offered, and Duke - My Story is never offered.</p>' +
       '<p class="small muted">A new Duke contract comes at midnight, up to 3 at once (5 in a Logistics Management company of 3★ or more). A finished contract waits for you until you press complete. ' +
         "The reward board has 6 rows; buying one swaps it, and unsold rows swap every 7 days. George gives new players their first contracts; Anonymous opens at level 5 with one mission: 10 contracts for an honor and 100 credits. Amanda is not released yet. Three mission awards exist: Introduction: Duke, Earn 10,000 mission credits, Complete 1,000 contracts.</p>" +
-      '<p class="small muted">Not published: button names, the standing formula, and the odds of each difficulty showing up.</p>' +
       "<div class='rf-actions'>" + wrap("missions")(s) + "</div>";
     return card("Missions", "Standing, contracts and the mission credit board.", body, "rift-shell-card-missions");
   }
@@ -3874,7 +3870,6 @@
       table(["Honor bar", "Points", "Level"], bars) +
       '<h3 class="rf-shell-h">Ways to earn points</h3>' + rowsOf(earn) +
       '<p class="small muted">Points Market: a point is capped at ' + money(P.MARKET_CAP) + ", the price moves with demand, your own order shows first and you can remove it. Enemies are blocked from the points market, the item market, the bazaar, property and auctions (Allow/Disallow Exchanges on the enemies list).</p>" +
-      '<p class="small muted">Not published: button names, and the shape of the buy screen.</p>' +
       '<p class="small muted">This city wires Refill, One Merit and Reset Merits from the building table; the other rows show the published price only.</p>' +
       "<div class='rf-actions'>" + wrap("points")(s) + "</div>";
     return card("Points", "The Points Building, the points market and how to earn points.", body, "rift-shell-card-points");
@@ -3913,7 +3908,6 @@
         "base 10 slots, 15 with an airstrip and pilot, WLT or Business Class. Suitcases (largest one only): Small $2,000,000 +1, Medium $4,000,000 +2, Large $10,000,000 +3. A Lingerie Store 3★ adds 2, a Cruise Line 3★ adds 2 and 10★ adds 3, the Excursion faction branch adds 1 per upgrade to 10, and the book Smuggling For Beginners adds 10 for 31 days. Tourism Day doubles the slots. Flower Shop 7★ adds 5 for flowers and Toy Shop 7★ adds 5 for plushies (not doubled on Tourism Day). The cap is 43, or 86 on Tourism Day with Cruise Line 10★ and the book.</p>" +
       '<p class="small muted">Shops abroad: ' + shops + ". Black Market buys at its own price; the rest pay 75% of the shop price. You can sell up to " + num(T.SELL_LIMIT) + " of each weapon or armour per trip.</p>" +
       '<p class="small muted">Abroad you can only use the travel bag. Players in the same country can send each other items or cash if the bag has room. A player in hospital abroad must wait, get a revive, or take medicine (or have it sent). A 5★ Logistics Management company lets you fly home from hospital. Attacking is blocked while travelling; players on the same soil can fight, unless the target has not moved for 168 hours (hiding out). Weapons and armour are allowed on the plane again since October 2026; worn clothes take no slot.</p>' +
-      '<p class="small muted">Not published: a full stock list for each destination on the travel page (it sits on each destination page and the Travel Item Capacities page), and the booking button names.</p>' +
       "<div class='rf-actions'>" + wrap("travelagency")(s) + "</div>";
     return card("Travel Agency", "Eleven destinations, four flight kinds and the carry rules.", body, "rift-shell-card-travelagency");
   }
@@ -4595,12 +4589,20 @@
     return body;
   }
 
-  /* Issue #58: the answer to a press shows at once, under the buttons, and
-     stays there until the next press. The box sits beside the client's tree,
-     so a client redraw can never erase it. */
+  /* Issue #89: the answer to a press prints at the top of the card body, the
+     way the bank answers in its own panel. It lives in the card, so a new
+     screen starts with it hidden and the route change clears it. */
   function resultBox() {
-    if (!doc || !doc.body) return null;
+    if (!doc) return null;
     var el = doc.getElementById("rift-shell-result");
+    if (el && el.parentNode && el.parentNode.classList &&
+        (el.parentNode.classList.contains("panel-body") || el.parentNode.classList.contains("rf-frame-body"))) {
+      return el;
+    }
+    var scope = active ? "#rift-shell-slot" : "#rift-shell-pages";
+    var host = doc.querySelector(scope + " .panel-body, " + scope + " .rf-frame-body");
+    if (!host) host = doc.querySelector("#rift-shell-slot .panel-body, #rift-shell-pages .panel-body, #rift-shell-slot .rf-frame-body, #rift-shell-pages .rf-frame-body");
+    if (!host) return null;
     if (!el) {
       el = doc.createElement("div");
       el.id = "rift-shell-result";
@@ -4608,9 +4610,10 @@
       el.setAttribute("role", "status");
       el.setAttribute("aria-live", "polite");
       el.setAttribute("hidden", "");
-      el.style.whiteSpace = "pre-line";
-      doc.body.appendChild(el);
+    } else if (el.parentNode) {
+      el.parentNode.removeChild(el);
     }
+    host.insertBefore(el, host.firstChild);
     return el;
   }
 
@@ -4628,6 +4631,11 @@
     el.removeAttribute("hidden");
     if (lastResult.bad) el.setAttribute("data-bad", "1");
     else el.removeAttribute("data-bad");
+    if (typeof el.scrollIntoView === "function" && el.getBoundingClientRect) {
+      var r = el.getBoundingClientRect();
+      var vh = global.innerHeight || (doc.documentElement && doc.documentElement.clientHeight) || 0;
+      if (vh && (r.top < 0 || r.bottom > vh)) el.scrollIntoView({ block: "nearest" });
+    }
   }
 
   function perform(name, body) {
@@ -5403,13 +5411,11 @@
       ".rf-actions.btn-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:var(--btn-gap);}",
       ".rf-actions.btn-row>[data-form]{display:flex;width:100%;}",
       "@media(min-width:900px){.rf-actions.btn-row>[data-form] .btn{flex:0 0 25%;min-width:112px;margin-left:auto;}}",
-      /* Issue #58: one answer bar for every press on the ten pages. It stays
-         until the next press and sits above the phone rail. */
-      "#rift-shell-result{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);",
-      "  z-index:70;box-sizing:border-box;max-width:min(540px,calc(100vw - 24px));",
-      "  padding:10px 14px;background:#1a1714;color:#f1e9d8;border:1px solid #c8a24a;",
-      "  box-shadow:0 8px 24px rgba(0,0,0,.45);font-size:13px;line-height:1.35;",
-      "  text-align:center;overflow-wrap:anywhere;}",
+      /* Issue #89: the answer sits at the top of the card body, in flow, with
+         a small bottom margin. It never floats over a control. */
+      "#rift-shell-result{position:static;box-sizing:border-box;display:block;width:100%;max-width:100%;",
+      "  margin:0 0 10px;padding:10px 14px;background:#1a1714;color:#f1e9d8;border:1px solid #c8a24a;",
+      "  font-size:13px;line-height:1.35;white-space:pre-line;text-align:left;overflow-wrap:anywhere;}",
       "#rift-shell-result[data-bad=\"1\"]{border-color:#a3201c;background:#3a1210;color:#ffd7d2;}",
       "#rift-shell-result[hidden]{display:none;}",
       /* Issue #58: the Job Centre table wraps its own cells, so every column

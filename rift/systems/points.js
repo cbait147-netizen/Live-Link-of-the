@@ -101,8 +101,7 @@
 
   /* Torn, §Points Market: a point is capped at $100,000. */
   var MARKET_CAP = 100000;
-  var NOTES = ["A free refill must be used before the daily one.", "A free merit reset does not raise the price of the next one.",
-    "Not published: button names, and the shape of the buy screen."];
+  var NOTES = ["A free refill must be used before the daily one.", "A free merit reset does not raise the price of the next one."];
 
   function refillCost() { return POINT_COST.refillEnergy; }
 

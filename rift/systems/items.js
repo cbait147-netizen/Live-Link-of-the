@@ -119,8 +119,6 @@
     candy: "Candy", booster: "Other Boosters", material: "Materials", tool: "Tools", special: "Special",
     supply_pack: "Supply Packs", book: "Books"
   };
-  /* Not published: the button names and how the page sorts its rows. */
-  var UNPUBLISHED = ["Button names and labels", "The sort order of the items page"];
 
   function itemGroup(item) { return (item && TYPE_GROUP[item.type]) || "shopping"; }
   function itemCategory(item) { return (item && TYPE_CATEGORY[item.type]) || "Miscellaneous"; }
@@ -859,7 +857,6 @@
   RC.items = {
     ITEM_TYPES: ITEM_TYPES,
     GROUPS: GROUPS,
-    UNPUBLISHED: UNPUBLISHED,
     itemGroup: itemGroup,
     itemCategory: itemCategory,
     ITEMS: ITEMS,

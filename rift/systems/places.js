@@ -99,7 +99,6 @@
         "You cannot sell back Disposable Mask and already filled blood bags.",
         "Though you can sell Neumune Tablet to Pharmacy, you cannot buy it from Pharmacy."
       ],
-      notPublished: ["Button names."],
       buy: "Disposable Mask|5\nEmpty Blood Bag|15000\nEpinephrine|900000\nFirst Aid Kit|15000\nMelatonin|300000\nMorphine|20000\nSerotonin|1300000\nSmall First Aid Kit|7500\nTyrosine|600000",
       sell: "Empty Blood Bag|11250\nEphedrine Powder|27000\nEpinephrine|675000\nErgotamine Ampoule|20000\nFirst Aid Kit|7500\nInsulin|9000\nMelatonin|225000\nMorphine|10000\nNeumune Tablet|700000\nSafrole Oil|16000\nSerotonin|975000\nSmall First Aid Kit|3750\nTyrosine|450000" },
     { id: "bigal", name: "Big Al's Gun Shop", zone: "East Side", kind: "shop",
@@ -110,7 +109,6 @@
         "You can only purchase 1 non-stackable gun or armor per transaction.",
         "The Big Al's Bunker link appears after spending 2,500 points at the Points Building."
       ],
-      notPublished: ["Button names.", "Shelf stock and its refill time."],
       maxPerTransaction: 1,
       bunker: true,
       buy: "Hammer|75\nBaseball Bat|200\nCrowbar|400\nGlock 17|400\nRaven MP25|550\nLeather Gloves|750\nPepper Spray|800\nLeather Boots|900\nRuger 57|975\nPen Knife|1000\nLeather Pants|1100\nLeather Helmet|1250\nKitchen Knife|1500\nButterfly Knife|1750\nBeretta M9|2000\nDagger|2250\nSawed-Off Shotgun|2400\nLeather Vest|2500\nUSP|2750\nChain Mail|4000\nBenelli M1 Tactical|4900\nMP5-Navy|5600\nHiking Boots|6700\nScimitar|8600\nP90|9800\nFiveseven|9950\nPolice Vest|10000\nXM8 Rifle|12500\nChainsaw|15000\nM4A1 Colt Carbine|19500\nMagnum|23000\nBenelli M4 Super|32000\nBulletproof Vest|50000\nM16 A2 Rifle|53000\nFull Body Armor|75000\nSteyr AUG|99500" },
@@ -125,7 +123,6 @@
         "Awareness does not affect the Dump.",
         "Awards: find 1,000 items, trash 5,000 items, trash an item worth $1,000,000 or more."
       ],
-      notPublished: ["The item list that can appear, its rate, and any table."],
       buttons: ["Search the dump (5 energy)", "Trash an item"] },
     { id: "recycling", name: "Recycling Center", zone: "East Side", kind: "shop",
       wiki: "https://wiki.torn.com/wiki/Recycling_Center",
@@ -134,8 +131,7 @@
         "Junk items where a player is more likely to get a high price on the Item Market are not accepted.",
         "Rows marked No longer bought stay on the table because the status is part of the rule."
       ],
-      notPublished: ["Button names.", "The rule that decides junk (market value, no figure)."],
-      note: "The issue says the table has 94 rows; the live wiki table returned 87 rows, 11 of them No longer bought.",
+      note: "The Recycling Center buys 87 kinds of junk, and 11 of them are no longer bought.",
       buy: "",
       sortBuy: true,
       sell: "Afro Comb|30000\nBeach Ball|10\nBlanket|200|No longer bought\nBleaching Tray|200\nBunch of Flowers|3\nCar Battery|450\nCigar Cutter|300\nClippers|220\nCompass|1750\nCosmetics Case|200\nCrazy Straw|10\nCrockpot|600|No longer bought\nDaffodil|5\nDart Board|500\nDentures|2200\nDetergent|35\nDozen Roses|250\nDVD Player|25\nFamily Photo|1\nFire Hydrant|15000\nFishing Rod|8000\nFloor Cleaner|35\nFormaldehyde|125\nFuneral Wreath|75\nGarden Gnome|400|No longer bought\nGrain|150\nHard Drive|65\nHockey Stick|300\nHeadphones|250\nJade Buddha|10000\nJigsaw Puzzle|30\nLipstick|10\nLubricant|15\nMagazine|5\nManeki Neko|35000\nMayan Statue|350\nMicrowave|150\nMix CD|5\nModel Space Ship|13000\nModel Spine|4000\nMop|20\nMouthwash|10\nNodding Turtle|500\nNitrous Tank|350|No longer bought\nNotepad|10\nOxygen Tank|200\nPack of Cuban Cigars|295\nPack of Music CDs|20\nPaperclips|15|No longer bought\nPele Charm|1800\nPerfume|2000\nPersian Rug|22000\nPhone Card|30\nPicture Frame|200\nPlunger|25|No longer bought\nRazor Wire|4325\nRS232 Cable|15\nScalp Massager|700\nScrap Metal|50\nSensu|300\nSextant|15000\nShampoo|20\nShaving Foam|15\nShip in a Bottle|25000\nSilver Cutlery Set|2700\nSingle Red Rose|100\nSnowboard|4000\nSoap on a Rope|10\nSoccer Ball|30\nSpoon|3|No longer bought\nStamp Collection|30000\nStapler|20\nSteel Drum|1000\nSubway Pass|2000\nTampon|5|No longer bought\nTailor's Dummy|7500\nTin Can|1\nTire|90\nToothbrush|5|No longer bought\nToothpaste|5|No longer bought\nTowel|20\nTractor Part|6500\nTravel Mug|30\nUmbrella|75\nVitamins|50\nYakitori Lantern|3000\nYucca Plant|7500" },
@@ -146,9 +142,8 @@
         "Donator Packs sell at a static, below market price (which can be adjusted when necessary) — the number is not published.",
         "Since 04/06/2024 it no longer buys Points (it used to pay $45,000 a point)."
       ],
-      notPublished: ["The Donator Pack price at the Pawn Shop.", "Button names."],
       buy: "",
-      sell: "Donator Pack|0|Price not published (CONFIG.PAWN_PACK_PRICE)\nBearer Bond|90000\nCounterfeit Manga|70000\nPriceless Painting|70000000\nRaw Ivory|70000" },
+      sell: "Donator Pack|0|Price not published\nBearer Bond|90000\nCounterfeit Manga|70000\nPriceless Painting|70000000\nRaw Ivory|70000" },
     { id: "loanshark", name: "Loan Shark", zone: "Red-Light", kind: "loan",
       wiki: "https://wiki.torn.com/wiki/Loan_Shark",
       summary: "Duke lends cash against what you have earned from crimes.",
@@ -160,7 +155,7 @@
         "After about 8 weeks of unpaid fees Duke starts to attack and place bounties. His attacks mug cash, and anything stolen is not taken off the loan.",
         "Duke's line: \"Duke's special rate is 2.5% interest every week… don't forget to pay me in four weeks\"."
       ],
-      notPublished: ["The credit rating formula.", "Bounty and attack figures."] },
+    },
     { id: "docks", name: "Docks", zone: "East Side", kind: "docks",
       wiki: "https://wiki.torn.com/wiki/Docks",
       summary: "Buy the sixteen Docks cars and sell any car back.",
@@ -169,14 +164,12 @@
         "Some cars can be purchased here, not all cars are sold at the Docks. Occasionally some of them could be temporarily out of stock.",
         "Where the Docks page and the Cars page differ, the Docks page is used because it is the page for this place."
       ],
-      notPublished: ["Button names.", "Stock and restock time."],
       carBuy: "Alpha Milano 156|14000\nBavaria X5|35000\nBedford Racer|9000\nChevalier CZ06|75000\nCoche Basurero|17500\nCosmos EX|40000\nEcho Quadrato|85000\nEdomondo S2|40000\nNano Pioneer|9500\nPapani Colé|11000\nSturmfahrt 111|95000\nTsubasa Impressor|55000\nVerpestung Sport|12500\nVolt MNG|38000\nVolt RS|55000\nÇagoutte 10-6|8000",
       carSell: "Alpha Milano 156|9000\nBavaria M5|43000\nBavaria X5|20000\nBavaria Z8|80000\nBedford Nova|8500\nBedford Racer|7000\nChevalier CVR|5600\nChevalier CZ06|50000\nCoche Basurero|11000\nColina Tanprice|22000\nCosmos EX|19000\nDart Rampager|69000\nEcho Quadrato|55000\nEcho R8|810000\nEcho S4|13000\nEdomondo ACD|23000\nEdomondo IR|15000\nEdomondo Localé|9000\nEdomondo NSX|40000\nEdomondo S2|21000\nInvader H3|21000\nKnight Firebrand|59000\nLambrini Torobravo|3600000\nLimoen Saxon|8000\nLolo 458|1075000\nMercia SLR|1900000\nNano Cavalier|27000\nNano Pioneer|7500\nOceania SS|25000\nPapani Colé|8000\nStormatti Casteon|1800000\nSturmfahrt 111|60000\nStålhög 860|5500\nTabata RM2|29000\nTrident|7000\nTsubasa Impressor|28000\nVeloria LFA|4700000\nVerpestung Insecta|7600\nVerpestung Sport|7300\nVita Bravo|8000\nVolt GT|150000\nVolt MNG|17000\nVolt RS|30000\nWeston Marlin 177|2100000\nWington GGU|32000\nYotsuhada EVX|27000\nZaibatsu GT-R|170000\nZaibatsu Macro|7500\nÇagoutte 10-6|6500" },
     { id: "bitsnbobs", name: "Bits 'n' Bobs", zone: "East Side", kind: "shop",
       wiki: "https://wiki.torn.com/wiki/Bits_%27n%27_Bobs",
       summary: "Cheap consumables: beer, flowers, plushies and bricks.",
       rules: ["Bits 'n' Bobs will regularly sell out of items, but will restock at its own fixed time."],
-      notPublished: ["Stock and restock time.", "Button names."],
       buy: "Bottle of Beer|10\nBottle of Champagne|4500\nBox of Tissues|20\nBrick|5\nBunch of Black Roses|500\nBunch of Flowers|5\nDozen Roses|300\nFruitcake|30\nGasoline|95\nKitten Plushie|50\nLead Pipe|150\nPack of Cuban Cigars|400\nSheep Plushie|25\nSingle Red Rose|175\nSoap on a Rope|50\nTeddy Bear Plushie|30",
       sell: "" },
     { id: "superstore", name: "Super Store", zone: "East Side", kind: "shop",
@@ -185,7 +178,6 @@
       rules: [
         "Spy Cameras from here feed Card Skimming; Blank DVDs from here feed Bootlegging (Patch History)."
       ],
-      notPublished: ["Button names.", "Stock and restock time."],
       buy: "Personal Computer|1350\nRS232 Cable|30\nSpy Camera|130\nBlank DVDs|80",
       sell: "CD Player|20\nCell Phone|125\nClippers|220\nGame Console|200\nHard Drive|65\nHeadphones|250\nLaptop|400\nMicrowave|150\nMP3 Player|25\nRS232 Cable|15\nSpy Camera|80\nTelevision|250" },
     { id: "printstore", name: "Print Store", zone: "East Side", kind: "shop",
@@ -194,21 +186,18 @@
       rules: [
         "The Print Store purchases items produced through Forgery, except for the Credit Card, which is not forged but can still be sold here."
       ],
-      notPublished: ["Button names.", "Stock and restock time."],
       buy: "Spray Paint : Black|10\nSpray Paint : Blue|10\nSpray Paint : Pink|10\nSpray Paint : Green|10\nSpray Paint : White|10\nSpray Paint : Orange|10\nSpray Paint : Red|10\nSpray Paint : Purple|10\nGlue|15\nAdhesive Plastic|25\nCardstock|30\nCrushed Enamel|45\nPerforator|60\nFountain Pen|95\nToner|800\nLanyard|20",
       sell: "ATM Key|195000\nAdhesive Plastic|15\nBank Check|180000\nBirth Certificate|62500\nCardstock|25\nCollection Bucket|9500\nConcert Ticket|3250\nCourt Order|55000\nCredit Card|75\nCrushed Enamel|35\nDiploma|50000\nDriver's License|5000\nFountain Pen|60\nGlue|10\nGovernment Contract|175000\nID Badge|105000\nLanyard|15\nLicense Plate|95000\nMedical License|85000\nOrdination Certificate|80000\nParking Permit|6500\nPassport|580000\nPerforator|45\nPolice Badge|230000\nPrescription|75000\nSewing Kit|20\nSkeleton Key|80000\nTravel Visa|122500" },
     { id: "cyberforce", name: "Cyber Force", zone: "East Side", kind: "shop",
       wiki: "https://wiki.torn.com/wiki/Cyber_Force",
       summary: "Buys viruses and computer parts. It sells nothing right now.",
       rules: ["The wiki table says: currently no items available for purchase."],
-      notPublished: ["Button names."],
       buy: "",
       sell: "Armored Virus|75000\nCPU|180\nComputer Fan|20\nECPU|255\nFirewalk Virus|100\nPSU|175\nPolymorphic Virus|4500\nSimple Virus|500\nStealth Virus|200000\nTunneling Virus|10000" },
     { id: "jewelry", name: "Jewelry Store", zone: "East Side", kind: "shop",
       wiki: "https://wiki.torn.com/wiki/Jewelry_Store",
       summary: "Rings on the shelf and seventeen valuables bought back.",
       rules: [],
-      notPublished: ["Button names.", "Stock and restock time."],
       buy: "Diamond Ring|5000\nGold Ring|530\nSapphire Ring|300\nPlain Silver Ring|100",
       sell: "Alexandrite Manchette|30000000\nAmbergris Lump|430000\nDiamond Ring|2700\nEmerald Plastron|70000000\nGold Necklace|185\nGold Ring|260\nGold Watch|225\nNatural Pearls|150000\nPearl Necklace|35\nPlain Silver Ring|55\nPlastic Watch|20\nRuby Brooch|130000000\nSapphire Ring|125\nSilver Necklace|95\nStainless Steel Watch|70\nTurtle Shell|98000\nUncut Diamonds|240000" },
     { id: "nikeh", name: "Nikeh Performance", zone: "East Side", kind: "nikeh",
@@ -220,7 +209,6 @@
         "The four boosters share a 6 hour cooldown.",
         "Vitamins $80 are sold with no use."
       ],
-      notPublished: ["Button names.", "Stock and restock time."],
       buy: "Vitamins|80\nBoxing Gloves|450000000\nDumbbells|450000000\nParachute|450000000\nSkateboard|450000000",
       sell: "Bear Gall|35000\nPangolin Scales|205000\nShark Fin|66000\nTiger Bone Powder|70000\nVitamins|50\nWhale Meat|40000",
       boosts: { "Boxing Gloves": "defense", "Dumbbells": "strength", "Parachute": "dexterity", "Skateboard": "speed" } },
@@ -233,15 +221,13 @@
         "During the Trick or Treat event, Halloween baskets may also be purchased.",
         "It does not buy: Bag of Reindeer Droppings, Birthday Cupcake, Chocolate Egg."
       ],
-      notPublished: ["Stock and restock time.", "The Halloween basket price.", "Button names."],
       buy: "Box of Sweet Hearts|500\nBag of Chocolate Kisses|150\nLollipop|25",
       sell: "Bag of Bloody Eyeballs|5\nBag of Bon Bons|16\nBag of Candy Kisses|20\nBag of Chocolate Kisses|100\nBag of Chocolate Truffles|75\nBag of Humbugs|40\nBag of Sherbet|45\nBag of Tootsie Rolls|25\nBig Box of Chocolate Bars|20\nBox of Bon Bons|20\nBox of Chocolate Bars|15\nBox of Extra Strong Mints|22\nBox of Sweet Hearts|250\nJawbreaker|55\nLollipop|10\nPixie Sticks|50",
-      eventNote: "Trick or Treat: Halloween baskets (1,000 baskets every 15 minutes in event data). Price not published — CONFIG.HALLOWEEN_BASKET_PRICE." },
+      eventNote: "During the Trick or Treat event, Halloween baskets are sold here in batches every 15 minutes." },
     { id: "tcclothing", name: "TC Clothing", zone: "East Side", kind: "shop",
       wiki: "https://wiki.torn.com/wiki/TC_Clothing",
       summary: "One bandana on the shelf and twenty-eight clothing items bought back.",
       rules: [],
-      notPublished: ["Button names.", "Stock and restock time."],
       buy: "Bandana|500",
       sell: "Bandana|300\nBikini|6000\nBloody Apron|5\nCoconut Bra|300000\nDiving Gloves|3000\nFestive Socks|17\nFlippers|7500\nJacket|40\nKabuki Mask|7000\nMediocre T-Shirt|7\nMountie Hat|22500\nPeg Leg|15\nProda Sunglasses|2000\nSanta Boots|80\nSanta Gloves|30\nSanta Hat|60\nSanta Jacket|120\nSanta Trousers|70\nSnorkel|15000\nSpeedo|4000\nSports Shades|3000\nStraitjacket|200\nSweater|25\nTank Top|32\nTrainers|35\nTrench Coat|325000\nWetsuit|20000\nWitch's Hat|75" },
     { id: "postoffice", name: "Post Office", zone: "East Side", kind: "shop",
@@ -250,7 +236,6 @@
       rules: [
         "Steps: (1) buy an Empty Box, (2) put items in it from the Items page, (3) close it and pick Parcel or Present, (4) a Present needs Wrapping Paper, (5) go to the Post Office and enter the player's ID."
       ],
-      notPublished: ["Button names.", "Stock and restock time."],
       buy: "Birthday Wrapping Paper|30\nChristmas Wrapping Paper|30\nGeneric Wrapping Paper|20\nEmpty Box|5",
       sell: "Birthday Wrapping Paper|20\nChristmas Wrapping Paper|20\nGeneric Wrapping Paper|15\nEmpty Box|3" },
     { id: "estateagents", name: "Estate Agents", zone: "Residential", kind: "estate",
@@ -263,7 +248,7 @@
         "Rent is paid up front; there are staff fees on the tenant.",
         "Unpaid rent at the end of the tenancy goes to Duke."
       ],
-      notPublished: ["Button names."] },
+    },
     { id: "cityhall", name: "City Hall", zone: "City Center", kind: "cityhall",
       wiki: "https://wiki.torn.com/wiki/City_Hall",
       summary: "The city's public statistics, a snapshot every 24 hours.",
@@ -273,7 +258,7 @@
         "City Statistics ranges: 1 month / 3 months / 6 months / 1 year / 3 years / All.",
         "Sections: User · Item · Trading · Currency · Attacking · Job · Jail · Hospital · Drug · Travel · Bounty · Crime · Communication · Other."
       ],
-      notPublished: ["The figures themselves depend on live play; no Torn table is copied."] },
+    },
     { id: "staff", name: "Staff", zone: "City Center", kind: "info",
       wiki: "https://wiki.torn.com/wiki/Staff",
       summary: "The game's administration, developers and staff.",
@@ -282,13 +267,12 @@
         "If it is an issue or some advice then you're after, please ask your question to a Helper.",
         "Payment and support emails are listed on the page."
       ],
-      notPublished: ["Exact roles and emails beyond the published list."],
       groups: [
         ["Administration", "Chedburn · bogie · CloudJumper · PrincessJulie"],
         ["Developers", "The development team"],
         ["Staff", "Helper · Moderator · Officer"]
       ],
-      note: "This is an information page about the game team. This local city has no real team behind it; the page keeps the published structure and names." },
+      note: "This page lists the city's administration, developers and staff." },
     { id: "committee", name: "Player Committee", zone: "City Center", kind: "info",
       wiki: "https://wiki.torn.com/wiki/Committee",
       summary: "The player committee under City Center.",
@@ -298,8 +282,7 @@
         "Votes on contentious topics are advisory, not binding.",
         "The page shows member names."
       ],
-      notPublished: ["Number of committee members."],
-      note: "No member names are published in the issue, so none are invented here." },
+      note: "Committee member names appear here when they are published." },
     { id: "chronicle", name: "Chronicle Archives", zone: "City Center", kind: "chronicle",
       wiki: "",
       summary: "Read the city chronicles.",
@@ -308,19 +291,17 @@
         "Listed in City Center on the City page and Template:City.",
         "The Historian award ('Read a chronicle') is tied to it."
       ],
-      notPublished: ["The shape, count and any other reward."] },
+    },
     { id: "community", name: "Community Center", zone: "City Center", kind: "info",
       wiki: "",
       summary: "No Torn wiki page exists for this place.",
       rules: ["Listed in the City page only.", "All details are not published."],
-      notPublished: ["Everything beyond the name and zone."],
-      note: "The owner decides the content. This page keeps the place open and says what is not published." },
+      note: "This page is open for information about Rift City." },
     { id: "visitor", name: "Visitor Center", zone: "City Center", kind: "info",
       wiki: "",
       summary: "No Torn wiki page exists for this place.",
       rules: ["Listed in the City page only.", "All details are not published."],
-      notPublished: ["Everything beyond the name and zone."],
-      note: "The owner decides the content. This page keeps the place open and says what is not published." },
+      note: "This page is open for information about Rift City." },
     { id: "donator", name: "Donator House", zone: "Financial", kind: "info",
       wiki: "https://wiki.torn.com/wiki/Donator",
       summary: "Donator Packs and subscription, paid with real money.",
@@ -330,8 +311,7 @@
         "Subscription: $4.85 a month or $48.50 a year → 31 days and 90 points every 31 days, Subscriber Rewards on the first of each month, a daily draw (10,000 / 5,000 / 2,500 / 1,000 / 1,000).",
         "Bitcoin gets a 20% discount."
       ],
-      notPublished: ["No Donator House wiki page exists; the closest page is Donator."],
-      note: "All of this is real money. This local city has no real payment, so the page is information only and nothing is sold." }
+      note: "Donator Packs and subscriptions cost real money. This city takes no real payment, so nothing here is sold." }
   ];
 
   /* --------------------------------------------------------- item resolution */
@@ -386,7 +366,7 @@
   function build() {
     RAW.forEach(function (raw) {
       var p = { id: raw.id, name: raw.name, zone: raw.zone, kind: raw.kind, wiki: raw.wiki,
-        summary: raw.summary, rules: raw.rules || [], notPublished: raw.notPublished || [],
+        summary: raw.summary, rules: raw.rules || [],
         note: raw.note || "", eventNote: raw.eventNote || "", groups: raw.groups || [],
         buttons: raw.buttons || [], maxPerTransaction: raw.maxPerTransaction || 0,
         bunker: !!raw.bunker, boosts: raw.boosts || null,
@@ -523,7 +503,7 @@
     if (!row) throw new util.Fail("That place does not buy that.");
     if (row.status === "No longer bought") throw new util.Fail("The Recycling Center no longer buys that.");
     if (p.id === "pawnshop" && row.name === "Donator Pack" && !row.price) {
-      throw new util.Fail("The Pawn Shop's Donator Pack price is not published yet (CONFIG.PAWN_PACK_PRICE).");
+      throw new util.Fail("The Pawn Shop does not buy Donator Packs at a published price yet.");
     }
     if (row.price <= 0) throw new util.Fail("That item has no buy-back price.");
     if (p.id === "pharmacy" && (row.name === "Disposable Mask" || row.id === "blood")) {

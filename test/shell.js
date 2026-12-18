@@ -1806,7 +1806,8 @@ const ok = (label, cond, extra) => out.push((cond ? "PASS " : "FAIL ") + label +
       box && box.textContent);
     w.fetch = () => Promise.resolve({ json: () => Promise.resolve({ result: { ok: true } }) });
     await shell.perform("train", { stat: "strength" });
-    ok("a result with no lines still prints Done.", box && box.textContent === "Done.", box && box.textContent);
+    const box2 = doc.getElementById("rift-shell-result");
+    ok("a result with no lines still prints Done.", box2 && box2.textContent === "Done.", box2 && box2.textContent);
     w.fetch = oldFetch;
   }
 

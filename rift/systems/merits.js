@@ -84,9 +84,6 @@
     { name: "Competitions, Shop and Points Building", rows: 15 }
   ];
   var HONORS_TOTAL = 346;
-  /* Not published on the award page: the medals and their conditions. */
-  var NOT_PUBLISHED = ["Medal count and their conditions (medals are a separate system)",
-    "Button names and labels", "Whether a full honour-row table is in this city yet: no, only the section counts are"];
   /* Torn, https://wiki.torn.com/wiki/Merit: first reset 500 points, then +250
      each time (750, 1000...) up to a cap of 5,000; a reset needs two confirms. */
   var RESET_FIRST = 500;
@@ -180,7 +177,6 @@
     MERITS: MERITS,
     HONOR_SECTIONS: HONOR_SECTIONS,
     HONORS_TOTAL: HONORS_TOTAL,
-    NOT_PUBLISHED: NOT_PUBLISHED,
     RESET_FIRST: RESET_FIRST,
     RESET_STEP: RESET_STEP,
     RESET_CAP: RESET_CAP,
