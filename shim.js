@@ -4322,78 +4322,47 @@
   }
 
   /* --------------------------------------------------------------- new player */
-  function newGame() {
-    var now = Date.now();
-    var s = {
-      player: {
-        id: RC.save.newId(),
-        name: "",
-        gender: "",
-        honor: "",
-        level: 1,
-        xp: 0,
-        cash: 2500,
-        energy: 100,
-        nerve: 20,
-        happiness: 500,
-        life: 112,
-        battle: { strength: 10, defense: 10, speed: 10, dexterity: 10 },
-        equipped: { weapon: "knife", armor: null },
-        inventory: [{ id: "knife", qty: 1 }, { id: "sfak", qty: 1 }],
-        job: null,
-        work: { manual: 0, intelligence: 0, endurance: 0 },
-        education: null,
-        courses: [],
-        eduPerk: 0,
-        owned: [{ propertyId: "shack", upgrades: [], upkeepOwed: 0, since: now }],
-        residence: "shack",
-        property: "shack",
-        ownedProperty: "shack",
-        upkeepDay: 0,
-        faction: null,
-        respect: 0,
-        chain: 0,
-        chainUntil: 0,
-        travel: null,
-        jailUntil: 0,
-        hospitalUntil: 0,
-        smoke: 0,
-        bustUntil: 0,
-        reviveUntil: 0,
-        merits: 1,
-        points: 0,
-        credits: 0,
-        crimeXp: 0,
-        donator: false,
-        consumeAt: {},
-        addiction: {},
-        equipSlots: { primary: null, secondary: null, melee: null, temporary: null, helmet: null, chest: null, hands: null, legs: null, feet: null },
-        meritSpent: {},
-        skills: { revive: 0, spy: 0, bust: 0, craft: 0 },
-        awards: [],
-        stats: { attacks: 0, won: 0, lost: 0, crimes: 0, crimeWins: 0, mugs: 0, busts: 0, trains: 0, work: 0, jailed: 0, meds: 0, travelled: 0, sold: 0 }
-      },
-      mission: { idx: 0, progress: 0 },
-      rivals: [],
-      prisoners: [],
-      listings: [],
-      events: [],
-      news: [],
-      hof: [],
-      market: {},
-      destStock: {},
-      merc: { coins: 0, sets: 0, gear: [], made: {}, equipped: { weapon: null, armor: null } },
-      lastTick: now,
-      targetsAt: 0,
-      prisonersAt: 0
-    };
+  /* Issue #97: RC.save.newGame() is the one fresh-save path. The fields this
+     file owns (bank, exchange, agents, the live city's first faces) are added
+     through the same init hook every module uses. */
+  RC.save.onInit(function (s) {
+    exchangeOf(s);
+    bankOf(s);
+    mercOf(s);
+    skillsOf(s);
+    s.pointsLog = [];
+    s.deliveryKey = null;
+    s.deliveries = {};
+    s.player.refillDay = -1;
+    s.player.medicalCooldown = 0;
+    s.player.revivesOn = {};
+    s.player.activeDrugs = {};
+    s.player.boosterUntil = 0;
+    s.agents = AGENTS.map(function (a) { return { id: a.id, name: a.name, standing: 0 }; });
+    s.contract = null;
+    ensureOffers(s);
+    s.player.reviveScale = 2;
+    if (typeof s.eventSeq !== "number") s.eventSeq = 0;
+    if (typeof s.player.wardSeedAt !== "number") s.player.wardSeedAt = 0;
+    restockDests(s);
+    RC.property.migrate(s);
+  });
+
+  /* The live city's first faces and starting news. This is content on top of the
+     save's fields, not part of its shape, so it stays on the live entry only. */
+  function seedLiveCity(s) {
     topUpCity(s);
     refreshRivals(s);
     refreshPrisoners(s);
+    seedWard(s, 2);
+    restockDests(s);
     logEvent(s, "info", "You arrived in Rift City with $2,500, a switchblade and no reputation.");
     addNews(s, "Another name for the ledgers", "Rift City swallowed somebody new today. The smart money says six weeks until the hospital, the dumb money says payday.");
-    RC.save.shape(s);
     return s;
+  }
+
+  function newGame() {
+    return RC.save.newGame();
   }
 
   /* ------------------------------------------------------------------- storage */
@@ -4464,6 +4433,11 @@
     if (typeof s.player.donator !== "boolean") s.player.donator = false;
     if (typeof s.player.gender !== "string") s.player.gender = "";
     if (typeof s.player.honor !== "string") s.player.honor = "";
+    // Issue #97: saves written by the old shim path never held a membership
+    // list. In that city only Premier Fitness ever trained a player, so that is
+    // the membership the lift restores.
+    if (!Array.isArray(s.player.gyms)) s.player.gyms = ["premier"];
+    if (typeof s.player.gymExp !== "number") s.player.gymExp = 0;
     // v4: one player id, made once and kept. A save from before it gets one here.
     if (!s.player.id) s.player.id = RC.save.newId();
     s.saveVersion = RC.save.SAVE_VERSION;
@@ -4494,7 +4468,15 @@
   function getState() {
     if (!state) {
       try {
-        state = upgradeState(load() || newGame());
+        var loaded = load();
+        if (!loaded) {
+          // Issue #97: a fresh city is RC.save.newGame(), untouched by the
+          // old-save lift and tick, so both entry points hold the same fields.
+          state = seedLiveCity(newGame());
+          RC.save.setState(state);
+          return state;
+        }
+        state = upgradeState(loaded);
         // One holder: RC.actor and every later system read the state here.
         RC.save.setState(state);
         // A save that reads but cannot be ticked is just as unreadable: the
@@ -4508,8 +4490,9 @@
         // "The server did not answer", and its Retry asked the same question
         // again: a save from an older build locked the player out for good.
         if (window.console) console.error("[shim] could not read the save, opening a new city", err);
-        state = newGame();
+        state = seedLiveCity(newGame());
         RC.save.setState(state);
+        return state;
       }
     }
     tick(state);

@@ -142,7 +142,7 @@
       hof: [],
       market: {},
       destStock: {},
-      merc: { coins: 0, sets: 0, gear: [], made: {}, equipped: { weapon: null, armor: null } },
+      merc: { coins: 0, sets: 0, gear: [], made: {}, equipped: { long: null, short: null, melee: null, coat: null, helmet: null, chest: null, gloves: null, boots: null, trousers: null } },
       lastTick: RC.env.now(),
       targetsAt: 0,
       prisonersAt: 0
