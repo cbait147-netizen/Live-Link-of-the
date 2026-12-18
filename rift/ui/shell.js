@@ -3608,7 +3608,7 @@
     ]) + table(["Stat", "Your figure", "Gain a train", "Gym EXP %"], statRows) +
       '<h3 class="rf-shell-h">The gyms</h3>' + table(["Gym", "Energy a train", "EXP needed", "Your EXP", "Status"], rows) +
       '<p class="small muted">A train costs 5 or 10 energy and 40 to 60 percent of the energy it used in happiness (2 to 3 happy for 5 energy, Torn\'s published band). Gym EXP is the energy trained and opens the next gym; it stops once George\'s is open. The gain formula is Torn\'s wiki estimate: (Modifiers) x (Gym Dots) x (Energy Per Train) x [(a x ln(happy + b) + c) x stat total + d x (happy + b) + e].</p>' +
-      '<div class=\'rf-actions\'>' + wrap("gym")(s) + "</div>";
+      '<div class=\'rf-actions btn-row\'>' + wrap("gym")(s) + "</div>";
     var sub = ex
       ? "Gym EXP " + num(cur) + " · " + (ex.nextGym ? ex.pct + "% of the way to " + (next ? next.name : ex.nextGym) : "every standard gym is open")
       : "The gyms, your gym EXP percentage and the membership fee.";
@@ -3800,7 +3800,7 @@
       '<p class="small muted">Filters on Equipment (all but Temporary): weapon, any or no bonus or a colour (yellow, orange, red), log price bands, one-unit accuracy and damage ranges. ' +
         "No cap on the number of listings (it used to be 250). To edit a listing, list it again at the new price or quantity. Enemies cannot buy from the market or the bazaar; that can be switched off.</p>" +
       '<p class="small muted">Not published: ' + esc((S.MARKET_NOTES || []).join("; ")) + ".</p>" +
-      "<div class='rf-actions'>" + wrap("market")(s) + "</div>";
+      "<div class='rf-actions btn-row'>" + wrap("market")(s) + "</div>";
     return card("Marketplace", "The Item Market: fees, categories and your listings.", body, "rift-shell-card-market");
   }
 
@@ -5400,6 +5400,9 @@
       ".rf-actions input,.rf-actions select{height:26px;min-width:84px;max-width:140px;padding:0 6px;",
       "  font-size:12px;background:#12100c;color:#f1e9d8;border:1px solid rgba(138,106,34,.35);border-radius:0;}",
       ".rf-actions .btn{white-space:nowrap;}",
+      ".rf-actions.btn-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:var(--btn-gap);}",
+      ".rf-actions.btn-row>[data-form]{display:flex;width:100%;}",
+      "@media(min-width:900px){.rf-actions.btn-row>[data-form] .btn{flex:0 0 25%;min-width:112px;margin-left:auto;}}",
       /* Issue #58: one answer bar for every press on the ten pages. It stays
          until the next press and sits above the phone rail. */
       "#rift-shell-result{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);",
