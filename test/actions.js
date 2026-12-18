@@ -1145,22 +1145,44 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
       !r.error && Array.isArray(r.result.lines) && /Premier Fitness/.test(r.result.lines[0]) &&
         /Strength \+\d+/.test(r.result.lines[0]) && /Energy -5/.test(r.result.lines[0]) &&
         /happiness -\d+/.test(r.result.lines[0]), r.error || (r.result && r.result.lines && r.result.lines[0]));
+    const cashText = () => "$" + Math.round(p().cash).toLocaleString("en-US");
     p().cash = 200000;
     r = await act("buyProperty", { id: "trailer" });
     expect("buyProperty names the Trailer and its price",
       !r.error && r.result.lines && /Trailer/.test(r.result.lines[0]) && /\$5,000/.test(r.result.lines[0]),
       r.error || (r.result && r.result.lines && r.result.lines[0]));
+    expect("buyProperty ends with the balance the save holds",
+      !r.error && r.result.lines && r.result.lines[0].endsWith("You now have " + cashText() + "."),
+      r.error || (r.result && r.result.lines && r.result.lines[0]) || "cash " + p().cash);
     p().inventory.push({ id: "knife", qty: 1 });
     r = await act("pawn", { item: "knife", qty: 1 });
     expect("pawn names the item and the amount",
       !r.error && r.result.lines && /Switchblade/.test(r.result.lines[0]) && /\$175/.test(r.result.lines[0]),
       r.error || (r.result && r.result.lines && r.result.lines[0]));
+    expect("pawn ends with the balance the save holds",
+      !r.error && r.result.lines && /You now have \$[\d,]+\.$/.test(r.result.lines[0]) &&
+        r.result.lines[0].endsWith("You now have " + cashText() + "."),
+      r.error || (r.result && r.result.lines && r.result.lines[0]) || "cash " + p().cash);
+    p().cash = 100000;
+    r = await act("buy", { id: "weed", qty: 1, source: "shop" });
+    expect("buy ends with the balance the save holds",
+      !r.error && r.result.lines && r.result.lines[0].endsWith("You now have " + cashText() + "."),
+      r.error || (r.result && r.result.lines && r.result.lines[0]) || "cash " + p().cash);
+    for (const name of ["friendRemove", "enemyRemove", "inviteClaim"]) {
+      r = await act(name, {});
+      expect(name + " without a name asks for a player",
+        !!r.error && r.error === "Pick a player first." && !/undefined/.test(r.error),
+        r.error || "no error");
+    }
     p().travel = null; p().cash = 200000;
     r = await act("fly", { to: "mexico_ciudad_juarez", speed: "standard" });
     expect("fly names the destination, fare and minutes",
       !r.error && r.result.lines && /Mexico: Ciudad Juárez/.test(r.result.lines[0]) &&
         /\$6,500/.test(r.result.lines[0]) && /2[45] minutes/.test(r.result.lines[0]),
       r.error || (r.result && r.result.lines && r.result.lines[0]));
+    expect("fly ends with the balance the save holds",
+      !r.error && r.result.lines && r.result.lines[0].endsWith("You now have " + cashText() + "."),
+      r.error || (r.result && r.result.lines && r.result.lines[0]) || "cash " + p().cash);
     p().inventory.push({ id: "fak", qty: 1 }); p().life = 50; p().hospitalUntil = 0; p().medicalCooldown = 0;
     r = await act("use", { id: "fak" });
     expect("using a first aid kit names the life restored",

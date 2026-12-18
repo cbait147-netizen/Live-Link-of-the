@@ -83,8 +83,10 @@
 
   function remove(s, list, name) {
     if (LISTS.indexOf(list) < 0) throw new util.Fail("There is no such list.");
-    var who = find(s, list, name);
-    if (!who) throw new util.Fail("There is no player called " + name + " on that list.");
+    var key = String(name == null ? "" : name).trim();
+    if (!key) throw new util.Fail("Pick a player first.");
+    var who = find(s, list, key);
+    if (!who) throw new util.Fail("There is no player called " + key + " on that list.");
     var at = book(s)[list].indexOf(who);
     book(s)[list].splice(at, 1);
     return { name: who, list: list };

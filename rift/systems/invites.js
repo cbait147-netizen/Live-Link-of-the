@@ -65,10 +65,12 @@
   }
 
   function claim(s, name) {
-    var row = find(s, name);
-    if (!row) throw new util.Fail("Nobody called " + name + " signed up with your link.");
-    if (row.paid) throw new util.Fail(name + " has already paid the reward.");
-    if (row.level < LEVEL) throw new util.Fail(name + " is level " + row.level + "; the reward starts at level " + LEVEL + ".");
+    var key = String(name == null ? "" : name).trim();
+    if (!key) throw new util.Fail("Pick a player first.");
+    var row = find(s, key);
+    if (!row) throw new util.Fail("Nobody called " + key + " signed up with your link.");
+    if (row.paid) throw new util.Fail(row.name + " has already paid the reward.");
+    if (row.level < LEVEL) throw new util.Fail(row.name + " is level " + row.level + "; the reward starts at level " + LEVEL + ".");
     row.paid = true;
     row.paidAt = RC.env.now();
     var b = book(s);

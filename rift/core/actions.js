@@ -435,14 +435,28 @@
     try { var list = (RC.travel && RC.travel.DESTS) || []; for (var i = 0; i < list.length; i++) if (list[i].id === id) return list[i].name; } catch (e) {}
     return cap(String(id || "destination").replace(/_/g, " "));
   }
-  function replyLines(name, out, body, s) {
+  function moneyMoved(beforeCash, s) {
+    if (beforeCash == null || !s || !s.player || typeof s.player.cash !== "number") return false;
+    return Math.round(beforeCash * 100) !== Math.round(s.player.cash * 100);
+  }
+  /* Issue #95 follow-up: a line for an action that changed the wallet names
+     the balance the save now holds, not a figure computed from the action. */
+  function withBalance(line, s) {
+    if (!line || !s || !s.player || typeof s.player.cash !== "number") return line;
+    if (/\bYou now have\b|\bYou now carry\b|\bYour cash is\b|\bcash is \$/i.test(line)) return line;
+    if (!/[.!?]$/.test(line)) line += ".";
+    return line + " You now have " + money(s.player.cash) + ".";
+  }
+  function replyLines(name, out, body, s, beforeCash) {
     var f = REPLIES[name];
     if (!f) return [];
     try {
       var line = f(out || {}, body || {}, s || {});
       if (Array.isArray(line)) return line.filter(function (x) { return String(x || "").trim() !== ""; });
       line = String(line == null ? "" : line).trim();
-      return line ? [line] : [];
+      if (!line) return [];
+      if (moneyMoved(beforeCash, s)) line = withBalance(line, s);
+      return [line];
     } catch (err) {
       return [];
     }
@@ -457,6 +471,7 @@
     var blocked = hospitalBlocked(s, name);
     if (blocked) return { ok: false, why: "hospital", message: blocked };
 
+    var beforeCash = s && s.player && typeof s.player.cash === "number" ? s.player.cash : null;
     var out;
     try {
       out = verbs[name](s, body);
@@ -470,7 +485,7 @@
     out.action = name;
     var hasLines = Array.isArray(out.lines) && out.lines.some(function (x) { return String(x == null ? "" : x).trim() !== ""; });
     if (out.ok !== false && !hasLines) {
-      var lines = replyLines(name, out, body, s);
+      var lines = replyLines(name, out, body, s, beforeCash);
       if (lines.length) out.lines = lines;
     }
     return out;

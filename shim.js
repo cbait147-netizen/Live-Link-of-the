@@ -6594,10 +6594,11 @@
           var hblock = RC.actions.hospitalBlocked(s, action.action);
           if (hblock) fail(hblock);
         }
+        var beforeCash = s && s.player && typeof s.player.cash === "number" ? s.player.cash : null;
         result = fn(s, action) || {};
         var hasLines = result && Array.isArray(result.lines) && result.lines.some(function (x) { return String(x == null ? "" : x).trim() !== ""; });
         if (result && result.ok !== false && !hasLines && RC.actions && typeof RC.actions.replyLines === "function") {
-          var say = RC.actions.replyLines(action.action, result, action, s);
+          var say = RC.actions.replyLines(action.action, result, action, s, beforeCash);
           if (say && say.length) result.lines = say;
         }
       }
@@ -6671,11 +6672,12 @@
     perform: function (st, name, body) {
       var fn = ACTIONS[name];
       if (!fn) throw new Error("No such action: " + name);
+      var beforeCash = st && st.player && typeof st.player.cash === "number" ? st.player.cash : null;
       var out = fn(st, body || {});
       if (out && out.ok !== false && RC.actions && typeof RC.actions.replyLines === "function") {
         var hasLines = Array.isArray(out.lines) && out.lines.some(function (x) { return String(x == null ? "" : x).trim() !== ""; });
         if (!hasLines) {
-          var say = RC.actions.replyLines(name, out, body || {}, st);
+          var say = RC.actions.replyLines(name, out, body || {}, st, beforeCash);
           if (say && say.length) out.lines = say;
         }
       }
