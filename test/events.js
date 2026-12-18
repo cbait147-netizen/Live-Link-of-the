@@ -28,6 +28,9 @@ let at = utc(2026, 1, 4, 12);
 RC.env.provide(() => at, () => 0.5);
 
 const s = RC.save.newGame();
+/* New games now seed the arrival line (issue #97); this file counts from zero. */
+s.events = [];
+s.eventLog = [];
 s.player.name = "Vex Marlow";
 s.player.cash = 1e12;
 s.player.energy = 1000;
@@ -101,7 +104,7 @@ ok("a search matches more than one whole word",
   E.entries(s, { q: "mugged alley" }).total === 1 && E.entries(s, { q: "mugged street" }).total === 0);
 
 /* Copy and send. */
-s.rivals.push({ id: "p2", name: "Rae Mercer", level: 10 });
+s.rivals = [{ id: "p2", name: "Rae Mercer", level: 10 }];
 const target = E.entries(s).rows[0];
 const copied = E.copyEntry(s, target.id);
 const sent = E.shareEntry(s, target.id, "Rae Mercer");
@@ -377,8 +380,8 @@ ok("the five login awards are all declared",
   /* smuggle: a Special Fruitcake sent into a cell, success and failure. */
   const j = RC.save.newGame();
   j.player.name = "Bex Alton";
-  j.rivals.push({ id: "rj1", name: "Rae Mercer", level: 5, status: "jail",
-    until: at + HOUR, jailSince: at });
+  j.rivals = [{ id: "rj1", name: "Rae Mercer", level: 5, status: "jail",
+    until: at + HOUR, jailSince: at }];
   RC.items.invAdd(j, "special_fruitcake", 2);
   const cake = RC.jail.sendFruitcake(j, "Rae Mercer", at, () => 0);
   saw("smuggle", j.rivals[0], "a special fruitcake frees a prisoner");

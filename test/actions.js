@@ -1193,6 +1193,22 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
     expect("paying bail names the amount",
       !r.error && r.result.lines && /\$\d[\d,]*/.test(r.result.lines[0]),
       r.error || (r.result && r.result.lines && r.result.lines[0]));
+
+    // Issue #95 follow-up: a two-line crime reply still ends with the balance.
+    const cs = w.RC.save.newGame();
+    cs.player.nerve = 100; cs.player.cash = 5000;
+    const crime = w.RC.crimes.crimeById("graffiti");
+    const sub = w.RC.crimes.subcrimeFor(crime, 0);
+    const low = w.RC.crimes.critFailChance(cs), high = w.RC.crimes.successChance(cs, crime, sub);
+    const realRnd = w.RC.env.rnd;
+    w.RC.env.rnd = () => (low + high) / 2;
+    let cr;
+    try { cr = w.RC.actions.apply(cs, { a: "crime", crime: "graffiti", sub: 0 }); }
+    finally { w.RC.env.rnd = realRnd; }
+    expect("a multi-line crime reply still ends with the save balance",
+      cr && cr.ok === true && Array.isArray(cr.lines) && cr.lines.length >= 2 &&
+        cr.lines[cr.lines.length - 1].endsWith("You now have $" + Math.round(cs.player.cash).toLocaleString("en-US") + "."),
+      cr && JSON.stringify(cr.lines));
   }
 
   console.log(results.join("\n"));

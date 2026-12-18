@@ -156,13 +156,13 @@ const known = id => !!w.RC.items.itemById(id) || !!(w.RC.gear.weaponById(id) || 
 expect("every catalog item exists in the item or gear list", catalogIds.every(known),
   catalogIds.filter(id => !known(id)).join(", ") || "all known");
 
-s6.player.credits = 1000;
+s6.player.credits = 1000000;
 const slot0 = rows[0];
 const boughtItem = slot0.item, boughtQty = slot0.qty, boughtPrice = slot0.price;
 const beforeItem = w.RC.items.invCount(s6, boughtItem);
 const buy = missions().buyReward(s6, 0);
 expect("buying a reward charges its price in credits",
-  s6.player.credits === 1000 - boughtPrice, String(s6.player.credits));
+  s6.player.credits === 1000000 - boughtPrice, String(s6.player.credits));
 expect("buying a reward puts the item in the bag",
   w.RC.items.invCount(s6, boughtItem) > beforeItem,
   beforeItem + " -> " + w.RC.items.invCount(s6, boughtItem));

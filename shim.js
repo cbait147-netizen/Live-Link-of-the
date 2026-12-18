@@ -4346,11 +4346,8 @@
     if (typeof s.player.wardSeedAt !== "number") s.player.wardSeedAt = 0;
     restockDests(s);
     RC.property.migrate(s);
-  });
-
-  /* The live city's first faces and starting news. This is content on top of the
-     save's fields, not part of its shape, so it stays on the live entry only. */
-  function seedLiveCity(s) {
+    /* Issue #97: the city's first faces and starting news belong to the one
+       new-game builder too, so every newGame() call yields a complete save. */
     topUpCity(s);
     refreshRivals(s);
     refreshPrisoners(s);
@@ -4358,8 +4355,7 @@
     restockDests(s);
     logEvent(s, "info", "You arrived in Rift City with $2,500, a switchblade and no reputation.");
     addNews(s, "Another name for the ledgers", "Rift City swallowed somebody new today. The smart money says six weeks until the hospital, the dumb money says payday.");
-    return s;
-  }
+  });
 
   function newGame() {
     return RC.save.newGame();
@@ -4472,7 +4468,7 @@
         if (!loaded) {
           // Issue #97: a fresh city is RC.save.newGame(), untouched by the
           // old-save lift and tick, so both entry points hold the same fields.
-          state = seedLiveCity(newGame());
+          state = newGame();
           RC.save.setState(state);
           return state;
         }
@@ -4490,7 +4486,7 @@
         // "The server did not answer", and its Retry asked the same question
         // again: a save from an older build locked the player out for good.
         if (window.console) console.error("[shim] could not read the save, opening a new city", err);
-        state = seedLiveCity(newGame());
+        state = newGame();
         RC.save.setState(state);
         return state;
       }
@@ -6597,9 +6593,13 @@
         var beforeCash = s && s.player && typeof s.player.cash === "number" ? s.player.cash : null;
         result = fn(s, action) || {};
         var hasLines = result && Array.isArray(result.lines) && result.lines.some(function (x) { return String(x == null ? "" : x).trim() !== ""; });
-        if (result && result.ok !== false && !hasLines && RC.actions && typeof RC.actions.replyLines === "function") {
-          var say = RC.actions.replyLines(action.action, result, action, s, beforeCash);
-          if (say && say.length) result.lines = say;
+        if (result && result.ok !== false && RC.actions) {
+          if (hasLines && typeof RC.actions.balanceLines === "function") {
+            result.lines = RC.actions.balanceLines(result.lines.slice(), s, beforeCash);
+          } else if (!hasLines && typeof RC.actions.replyLines === "function") {
+            var say = RC.actions.replyLines(action.action, result, action, s, beforeCash);
+            if (say && say.length) result.lines = say;
+          }
         }
       }
       ticked = tick(s);
@@ -6674,9 +6674,11 @@
       if (!fn) throw new Error("No such action: " + name);
       var beforeCash = st && st.player && typeof st.player.cash === "number" ? st.player.cash : null;
       var out = fn(st, body || {});
-      if (out && out.ok !== false && RC.actions && typeof RC.actions.replyLines === "function") {
+      if (out && out.ok !== false && RC.actions) {
         var hasLines = Array.isArray(out.lines) && out.lines.some(function (x) { return String(x == null ? "" : x).trim() !== ""; });
-        if (!hasLines) {
+        if (hasLines && typeof RC.actions.balanceLines === "function") {
+          out.lines = RC.actions.balanceLines(out.lines.slice(), st, beforeCash);
+        } else if (!hasLines && typeof RC.actions.replyLines === "function") {
           var say = RC.actions.replyLines(name, out, body || {}, st, beforeCash);
           if (say && say.length) out.lines = say;
         }

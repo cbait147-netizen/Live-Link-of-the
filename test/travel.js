@@ -1110,16 +1110,18 @@ expect("South Africa standard costs $40,000 and takes 282 minutes",
   const trader = fresh();
   inv(trader, "jaguar_plushie", 3);
   const market = T.playerTrade(trader, "item_market", "jaguar_plushie", 2, 9000);
+  const marketRow = trader.listings.filter((l) => l.listingId === market.listingId)[0];
   expect("a destination item lists on the item market",
     market.ok && market.place === "item_market" && market.qty === 2 &&
-    trader.listings.length === 1 && trader.listings[0].place === "item_market", JSON.stringify(market));
+    !!marketRow && marketRow.place === "item_market", JSON.stringify(market));
   expect("and the items leave the bag", RC.items.invCount(trader, "jaguar_plushie") === 1);
 
   const sellerB = fresh({ bazaar: true });
   inv(sellerB, "axe", 1);
   const baz = T.playerTrade(sellerB, "bazaar", "axe", 1, 5000);
+  const bazRow = sellerB.listings.filter((l) => l.listingId === baz.listingId)[0];
   expect("a weapon lists in the bazaar",
-    baz.ok && baz.placeName === "Bazaar" && sellerB.listings[0].place === "bazaar");
+    baz.ok && baz.placeName === "Bazaar" && !!bazRow && bazRow.place === "bazaar");
   const noBazaar = fresh();
   inv(noBazaar, "axe", 1);
   expect("a bazaar needs to be owned",

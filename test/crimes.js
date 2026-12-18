@@ -116,11 +116,13 @@ const post = async (action, extra) => {
   const tape = () => { const real = w.Math.random; w.Math.random = () => 0.2; return () => { w.Math.random = real; }; };
   s.player.crimeChain = 0;
   s.player.demoralised = 0;
+  s.player.cash = 1000;
   let done = tape();
   const byCrime = await post("crime", { crime: "search_for_cash", sub: 0 });
   done();
   s.player.crimeChain = 0;
   s.player.demoralised = 0;
+  s.player.cash = 1000;
   done = tape();
   const byId = await post("crime", { id: "search_for_cash", sub: 0 });
   done();

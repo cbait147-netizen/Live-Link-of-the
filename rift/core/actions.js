@@ -447,12 +447,28 @@
     if (!/[.!?]$/.test(line)) line += ".";
     return line + " You now have " + money(s.player.cash) + ".";
   }
+  /* Issue #95 follow-up: a reply can hold several lines (a crime with a skill
+     up, for one). The wallet balance still lands on the reply: the last
+     non-empty line carries it, no matter how many lines came before. */
+  function balanceLines(lines, s, beforeCash) {
+    if (!Array.isArray(lines) || !moneyMoved(beforeCash, s)) return lines;
+    for (var i = lines.length - 1; i >= 0; i--) {
+      var text = String(lines[i] == null ? "" : lines[i]).trim();
+      if (!text) continue;
+      lines[i] = withBalance(text, s);
+      break;
+    }
+    return lines;
+  }
   function replyLines(name, out, body, s, beforeCash) {
     var f = REPLIES[name];
     if (!f) return [];
     try {
       var line = f(out || {}, body || {}, s || {});
-      if (Array.isArray(line)) return line.filter(function (x) { return String(x || "").trim() !== ""; });
+      if (Array.isArray(line)) {
+        var list = line.filter(function (x) { return String(x || "").trim() !== ""; });
+        return balanceLines(list, s, beforeCash);
+      }
       line = String(line == null ? "" : line).trim();
       if (!line) return [];
       if (moneyMoved(beforeCash, s)) line = withBalance(line, s);
@@ -484,14 +500,17 @@
     if (out.ok) RC.save.save(s);
     out.action = name;
     var hasLines = Array.isArray(out.lines) && out.lines.some(function (x) { return String(x == null ? "" : x).trim() !== ""; });
-    if (out.ok !== false && !hasLines) {
-      var lines = replyLines(name, out, body, s, beforeCash);
-      if (lines.length) out.lines = lines;
+    if (out.ok !== false) {
+      if (hasLines) out.lines = balanceLines(out.lines.slice(), s, beforeCash);
+      else {
+        var lines = replyLines(name, out, body, s, beforeCash);
+        if (lines.length) out.lines = lines;
+      }
     }
     return out;
   }
 
   RC.actions = { register: register, has: has, list: list, hospitalBlocked: hospitalBlocked,
     HOSPITAL_MESSAGE: HOSPITAL_MESSAGE, HOSPITAL_PAGE_MESSAGE: HOSPITAL_PAGE_MESSAGE,
-    HOSPITAL_AREAS: HOSPITAL_AREAS, apply: apply, replyLines: replyLines };
+    HOSPITAL_AREAS: HOSPITAL_AREAS, apply: apply, replyLines: replyLines, balanceLines: balanceLines };
 })(typeof window !== "undefined" ? window : globalThis);

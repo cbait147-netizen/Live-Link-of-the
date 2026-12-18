@@ -83,6 +83,23 @@ function getAt(obj, dotted) {
   expect("the racing block is a real object on a first boot",
     !!live.racing && Array.isArray(live.racing.cars) && live.racing.license === false,
     JSON.stringify({ license: live.racing && live.racing.license, cars: live.racing && live.racing.cars }));
+  /* Issue #97 second pass: the live city's seeded faces and news come from the
+     one builder too, and a normal load keeps jobPoints and jobAcc. */
+  expect("newGame seeds the city the same way first boot does",
+    Array.isArray(fresh.rivals) && fresh.rivals.length === live.rivals.length && fresh.rivals.length > 0 &&
+      Array.isArray(fresh.prisoners) && fresh.prisoners.length === live.prisoners.length && fresh.prisoners.length > 0 &&
+      Array.isArray(fresh.listings) && fresh.listings.length > 0 &&
+      Array.isArray(fresh.hof) && fresh.hof.length > 0 &&
+      Array.isArray(fresh.news) && fresh.news.length > 0 &&
+      fresh.events && fresh.events.length > 0,
+    JSON.stringify({ rivals: fresh.rivals && fresh.rivals.length, prisoners: fresh.prisoners && fresh.prisoners.length,
+      listings: fresh.listings && fresh.listings.length, hof: fresh.hof && fresh.hof.length,
+      news: fresh.news && fresh.news.length, events: fresh.events && fresh.events.length }));
+  RC.save.save(fresh);
+  const reloaded = RC.save.load();
+  expect("a normal load keeps player.jobPoints and player.jobAcc",
+    reloaded && typeof reloaded.player.jobPoints === "number" && typeof reloaded.player.jobAcc === "number",
+    reloaded && JSON.stringify({ jobPoints: reloaded.player.jobPoints, jobAcc: reloaded.player.jobAcc }));
 
   /* A new player trains at Premier straight away, with no purchase. */
   const before = {

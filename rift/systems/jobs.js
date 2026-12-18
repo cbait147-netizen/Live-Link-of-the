@@ -483,8 +483,10 @@
         grantPassive(s, positionAt(L, idx));
       }
     }
-    delete p.jobPoints;
-    delete p.jobAcc;
+    /* Issue #97: jobPoints and jobAcc stay on the player: books and cityhall
+       still read them, so a normal load must not remove them. */
+    if (typeof p.jobPoints !== "number") p.jobPoints = START_POINTS;
+    if (typeof p.jobAcc !== "number") p.jobAcc = 0;
     delete p.jobCooldownUntil;
     if (p.jobInterview && !p.jobInterview.ladder) p.jobInterview = null;
     return s;

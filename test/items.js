@@ -33,6 +33,7 @@ function fresh(over) {
   s.player.cash = 1e9;
   s.player.energy = 0;
   s.player.nerve = 0;
+  s.rivals = [];
   s.player.happiness = 0;
   Object.assign(s.player, over || {});
   return s;
