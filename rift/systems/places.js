@@ -736,6 +736,11 @@
 
   build();
 
+  /* Issue #97: the place book is part of a fresh save, not made on first read. */
+  RC.save.onInit(function (s) {
+    if (s) placeState(s);
+  });
+
   RC.places = {
     CONFIG: CONFIG,
     PLACES: PLACES,

@@ -2719,12 +2719,20 @@
   function restockShops(s, now) { RC.shops.restock(s, now); }
   function syncShops(s) { return RC.shops.view(s); }
 
+  /* The pool the city's shelf listings start from. Its price row is always
+     present in the price map, even before the first trade, so a fresh save
+     has the full map without waiting for a page to read it. */
+  var MARKET_POOL = ["knife", "bat", "sfak", "beer", "weed", "edrink", "pistol", "fak", "jacket", "vest"];
   function syncPrices(s) {
-    if (!s.market) return {};
-    var out = {};
-    for (var id in s.market) {
-      if (!Object.prototype.hasOwnProperty.call(s.market, id) || !ITEMS[id]) continue;
-      out[id] = Math.round(priceMult(s, id) * 10000) / 10000;
+    if (!s.market) s.market = {};
+    var out = {}, ids = {}, i, id;
+    for (id in s.market) {
+      if (Object.prototype.hasOwnProperty.call(s.market, id)) ids[id] = true;
+    }
+    for (i = 0; i < MARKET_POOL.length; i++) ids[MARKET_POOL[i]] = true;
+    for (id in ids) {
+      if (!Object.prototype.hasOwnProperty.call(ids, id) || !ITEMS[id]) continue;
+      out[id] = s.market[id] ? Math.round(priceMult(s, id) * 10000) / 10000 : 1;
     }
     s.prices = out;
     return out;
@@ -3342,6 +3350,7 @@
       tx: [],
       contacts: [],
       lastAccrual: now,
+      feeAt: now,
       schema: 3
     };
     return s.bank;
@@ -4021,7 +4030,7 @@
 
   function seedListings(s, affectMarket) {
     if (RC.online) return;
-    var pool = ["knife", "bat", "sfak", "beer", "weed", "edrink", "pistol", "fak", "jacket", "vest"];
+    var pool = MARKET_POOL;
     for (var i = 0; i < 7; i++) {
       var id = pick(pool);
       var qty = irnd(1, 4);
@@ -4338,6 +4347,12 @@
     s.player.revivesOn = {};
     s.player.activeDrugs = {};
     s.player.boosterUntil = 0;
+    /* Issue #97: the bars, the living-cost clock and the education reduction
+       are written on the first save, not on the first tick. */
+    if (typeof s.player.costAcc !== "number") s.player.costAcc = 0;
+    s.player.lifeCap = RC.util && typeof RC.util.maxLife === "function" ? RC.util.maxLife(s) : s.player.life;
+    s.player.eduCut = RC.education && typeof RC.education.reductionFor === "function"
+      ? Math.round(RC.education.reductionFor(s) * 10000) / 10000 : 0;
     s.agents = AGENTS.map(function (a) { return { id: a.id, name: a.name, standing: 0 }; });
     s.contract = null;
     ensureOffers(s);
@@ -4355,6 +4370,8 @@
     restockDests(s);
     logEvent(s, "info", "You arrived in Rift City with $2,500, a switchblade and no reputation.");
     addNews(s, "Another name for the ledgers", "Rift City swallowed somebody new today. The smart money says six weeks until the hospital, the dumb money says payday.");
+    /* Issue #97: the item price map is part of a fresh save too. */
+    syncPrices(s);
   });
 
   function newGame() {

@@ -160,7 +160,7 @@
   function honor(s) { return guardPlayer(s).honor || ""; }
 
   RC.save.onInit(function (s) {
-    if (s && s.player) guardPlayer(s);
+    if (s && s.player) { guardPlayer(s); get(s); }
   });
 
   /* Issue #79: the old settings key and its theme picker are dead. Delete

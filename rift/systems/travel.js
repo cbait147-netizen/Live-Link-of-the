@@ -1525,6 +1525,25 @@
     caymanTick(s, now);
   });
 
+  /* Issue #97: the foreign shelves, their restock stamp and the Cayman book
+     are part of a fresh save, not made on first read. */
+  RC.save.onInit(function (s) {
+    if (!s || !s.player) return;
+    var destId, shop, i, j, rows, key;
+    if (!s.destShops) s.destShops = {};
+    for (destId in DEST_ROWS) {
+      if (!Object.prototype.hasOwnProperty.call(DEST_ROWS, destId)) continue;
+      for (i = 0; i < SHOP_IDS.length; i++) {
+        shop = SHOP_IDS[i];
+        rows = DEST_ROWS[destId][shop];
+        key = shelfKey(destId, shop);
+        for (j = 0; rows && j < rows.length; j++) shelfOf(s, key, shop, rows[j].id);
+      }
+    }
+    s.destShopsAt = RC.env.now();
+    cayman(s);
+  });
+
   function nowOf(now) { return now == null ? RC.env.now() : now; }
   function rnd() { return RC.env.rnd(); }
 

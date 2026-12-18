@@ -339,6 +339,19 @@
      here rather than letting dt land in the now slot. */
   RC.clock.onTick(function (s, dt, now) { restock(s, now); });
 
+  /* Issue #97: every shelf and the painted view are part of a fresh save, so
+     no page has to open them first. */
+  RC.save.onInit(function (s) {
+    if (!s) return;
+    var now = RC.env.now(), i, j, shop;
+    for (i = 0; i < SHOPS.length; i++) {
+      shop = SHOPS[i];
+      for (j = 0; j < shop.items.length; j++) shelf(s, shop.name, shop.items[j]);
+    }
+    s.shopAt = now;
+    view(s);
+  });
+
   RC.actions.register("buy", function (s, body) {
     return buy(s, body.shop, body.item, body.qty);
   });

@@ -138,6 +138,11 @@
   RC.actions.register("bountyPost", function (s, body) { return post(s, body.target, body.amount); });
   RC.actions.register("bountyClaim", function (s, body) { return claim(s, body.id); });
 
+  /* Issue #97: the board exists in every fresh save before a page reads it. */
+  RC.save.onInit(function (s) {
+    if (s) board(s);
+  });
+
   RC.bounty = {
     FEE: FEE,
     SLOTS: SLOTS,

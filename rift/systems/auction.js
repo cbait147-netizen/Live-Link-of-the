@@ -143,6 +143,11 @@
   RC.actions.register("auctionList", function (s, body) { return list(s, body.item, body.qty); });
   RC.actions.register("auctionBid", function (s, body) { return bid(s, body.id, body.amount); });
 
+  /* Issue #97: the auction book exists in every fresh save before a page reads it. */
+  RC.save.onInit(function (s) {
+    if (s) house(s);
+  });
+
   RC.auction = {
     SLOTS: SLOTS,
     DURATION: DURATION,

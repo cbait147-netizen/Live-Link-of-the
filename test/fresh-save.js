@@ -73,7 +73,13 @@ function getAt(obj, dotted) {
     "racing.license", "racing.points", "racing.held", "racing.skill", "racing.wins",
     "racing.races", "racing.crashes", "racing.cars", "racing.winsByCar",
     "racing.enlisted", "racing.race", "racing.cooldownUntil", "racing.cheques",
-    "racing.customs", "eventSeen", "eventSlot", "city.war.lostAt"
+    "racing.customs", "eventSeen", "eventSlot", "city.war.lostAt",
+    /* Issue #97 third pass: the fields modules used to make on first read. */
+    "_prevTick", "shopStock", "shopView", "shopAt", "places.east.day", "places.loan.principal",
+    "places.dump", "places.notes", "settings.honorNames", "settings.touchscreenNav",
+    "prices", "auction.seq", "auction.listings", "friendsBook.friends", "friendsBook.enemies",
+    "bountyBoard", "destShops", "destShopsAt", "bank.feeAt",
+    "player.lifeCap", "player.costAcc", "player.eduCut", "player.cayman.balance"
   ];
   const missingLive = moduleFields.filter((p) => getAt(live, p) === undefined);
   const missingFresh = moduleFields.filter((p) => getAt(fresh, p) === undefined);

@@ -35,6 +35,7 @@ function fresh(over) {
   s.player.cash = 1e9;
   Object.assign(s.player, over || {});
   s.lastTick = at - 1000;
+  s._prevTick = s.lastTick;
   return s;
 }
 function refuses(fn) {
@@ -366,6 +367,7 @@ function withBook(s, id) { giveBook(s, id); B.read(s, id, at); }
 {
   const s = fresh();
   s.lastTick = utc(2026, 3, 1, 12);
+  s._prevTick = s.lastTick;
   const old = at;
   at = utc(2026, 3, 2, 0);
   const n0 = B.spawnFinds(s, at);
@@ -385,6 +387,7 @@ function withBook(s, id) { giveBook(s, id); B.read(s, id, at); }
   idle.lastTick = utc(2026, 3, 1, 0);
   at = utc(2026, 3, 3, 0);
   idle.lastTick = utc(2026, 3, 1, 0);
+  idle._prevTick = idle.lastTick;
   const nIdle = B.spawnFinds(idle, at);
   ok("an idle player gets no finds", nIdle === 0 && B.state(idle).finds.length === 0, String(nIdle));
 
@@ -407,6 +410,7 @@ function withBook(s, id) { giveBook(s, id); B.read(s, id, at); }
     Math.abs(total - 25.80) < 1e-9, String(total));
   const fk = fresh();
   fk.lastTick = utc(2026, 4, 1, 12);
+  fk._prevTick = fk.lastTick;
   at = utc(2026, 4, 2, 0);
   withBook(fk, "finders_keepers");
   const nFind = B.spawnFinds(fk, at);

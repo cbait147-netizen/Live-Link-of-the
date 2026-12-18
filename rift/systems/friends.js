@@ -120,6 +120,11 @@
   RC.actions.register("enemyAdd", function (s, body) { return add(s, "enemies", body.name); });
   RC.actions.register("enemyRemove", function (s, body) { return remove(s, "enemies", body.name); });
 
+  /* Issue #97: the two lists exist in every fresh save before a page reads them. */
+  RC.save.onInit(function (s) {
+    if (s) book(s);
+  });
+
   RC.friends = {
     LISTS: LISTS,
     book: book,

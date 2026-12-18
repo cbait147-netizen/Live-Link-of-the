@@ -156,6 +156,7 @@
     }
     // A fresh game is born with an id, not given one by a later load.
     if (!s.player.id) s.player.id = newId();
+    if (typeof s._prevTick !== "number") s._prevTick = s.lastTick;
     shape(s, RC.env.now());
     return s;
   }
