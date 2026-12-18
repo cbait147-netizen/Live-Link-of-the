@@ -30,7 +30,6 @@
     { key: "sites", label: "Fan Sites", glyph: "globe", rowGlyph: "site" },
     { key: "extras", label: "Extras", glyph: "dice", rowGlyph: "extra" },
     { key: "knots", label: "Knots Tied", glyph: "rings", rowGlyph: "rings" },
-    { key: "spawn", label: "Spawn of Torn", glyph: "bear", rowGlyph: "bear" },
     { key: "fallen", label: "Fallen Players", glyph: "rose", rowGlyph: "rose" }
   ];
 

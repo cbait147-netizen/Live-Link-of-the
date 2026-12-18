@@ -379,7 +379,7 @@
     var at = now == null ? RC.env.now() : now;
     var book = BY_ID[id];
     if (!book) throw new util.Fail("There is no such book.");
-    if (book.unavailable) throw new util.Fail("That book is not available in Torn.");
+    if (book.unavailable) throw new util.Fail("That book is not available.");
     var st = state(s);
     var r = st.reading;
     if (r && r.until > at) throw new util.Fail("A book is still running. Only one book can run at a time.");
@@ -855,7 +855,7 @@
   }
 
   function lengthLabel(b) {
-    if (b.unavailable) return "Not available in Torn";
+    if (b.unavailable) return "";
     if (b.payout) return DAYS + " days then permanent";
     return DAYS + " days";
   }
@@ -896,7 +896,7 @@
     for (var i = 0; i < BOOKS.length; i++) {
       var b = BOOKS[i], o = st.owned[b.id] || null;
       var badge, action = "";
-      if (b.unavailable) badge = "<span class='rf-book-badge'>Not available in Torn</span>";
+      if (b.unavailable) badge = "";
       else if (running && running.id === b.id) badge = "<span class='rf-book-badge'>READING · " + esc(daysHours(running.until - at)) + "</span>";
       else if (o && o.used) badge = "<span class='rf-book-badge'>READ</span>";
       else if (o) {
@@ -906,7 +906,7 @@
       } else badge = "<span class='rf-book-badge'>AVAILABLE</span>";
       var preview = b.id === "memories_and_mammaries" ? "<div class='row-meta'>" + esc(memoriesPreview(s)) + "</div>" : "";
       out.push("<div class='rf-book-row" + (b.unavailable ? " is-off" : "") + "' data-book='" + esc(b.id) + "'>" +
-        "<div class='row-title'>" + esc(b.name) + " <span class='muted small'>· " + esc(lengthLabel(b)) + "</span></div>" +
+        "<div class='row-title'>" + esc(b.name) + (lengthLabel(b) ? " <span class='muted small'>· " + esc(lengthLabel(b)) + "</span>" : "") + "</div>" +
         "<div class='row-meta'>" + esc(b.effect) + "</div>" + preview +
         "<div class='rf-book-act'>" + badge + " " + action + "</div></div>");
     }

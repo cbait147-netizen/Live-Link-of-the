@@ -1380,8 +1380,8 @@
       '<div class="rf-city-panel" role="tabpanel" data-city-panel="' + esc(cityTab) + '">' +
       (cityTab === "map" ? mapHtml(s) : quickLinksHtml(s)) + "</div>" +
       '<div class="rf-actions">' + wrap("citymap")(s) + "</div>";
-    return frame({ id: "citymap", title: "City", sub: "Every Torn city place, and every block on the map.",
-      guide: "Quick Links lists the thirty-four Torn places in their seven groups plus our own places; Map zooms, opens every pin and shows the blocks.",
+    return frame({ id: "citymap", title: "City", sub: "Every city place, and every block on the map.",
+      guide: "Quick Links lists the places in their seven groups plus our own places; Map zooms, opens every pin and shows the blocks.",
       links: [{ route: "profile", label: "Profile" }, { route: "events", label: "Event log" }] }, body);
   }
 
@@ -1566,7 +1566,7 @@
       table(["Event", "Key", "Multiplier"], multRows) +
       '<p class="small muted">The mult reading is the figure events.js hands the systems, not a second table.</p>';
     return frame({ id: "contests", title: "Contests & Events", sub: "What is running, when, and what it pays.",
-      guide: "The dates come from the event calendar. A prize row that Torn does not publish reads as not published, and the multipliers are the ones the systems already read.",
+      guide: "The dates come from the event calendar. The multipliers are the ones the systems already read.",
       links: [{ route: "events", label: "Event log" }, { route: "citymap", label: "City map" }] }, body);
   }
 
@@ -1974,7 +1974,7 @@
     }
     var body = slotBar + '<div class="rf-cal-months">' + months.join("") + "</div>";
     return frame({ id: "calendar", title: "Calendar",
-      guide: "The dates come from Torn's event calendar, which is in Torn City Time (UTC). A slot event starts at your own event start time, and its end moves with it.",
+      guide: "The dates come from the event calendar. A slot event starts at your own event start time, and its end moves with it.",
       links: [{ route: "contests", label: "Contests" }, { route: "events", label: "Event log" }] }, body);
   }
 
@@ -2001,7 +2001,7 @@
   var SETTINGS_PLAIN = {
     "security-settings": "This section arrives with accounts.",
     "icon-settings": "This section arrives when the city has more than one icon set to choose from.",
-    "navigation-settings": "Torn's own panel for this section is empty and was never recorded, so there is nothing to copy yet.",
+    "navigation-settings": "",
     "email-subscriptions": "This section arrives with accounts.",
     "api-keys": "This section arrives with accounts.",
     "change-name": "This section arrives with accounts.",
@@ -2091,7 +2091,7 @@
         '<div class="pref-options pref-options-wide" role="radiogroup" aria-label="Change gender">' + genders + "</div></div>" +
         prefButton("CHANGE GENDER", "settingsGender", { gender: g });
     } else {
-      html = '<div class="pref-block"><p class="pref-line">' + esc(SETTINGS_PLAIN[sec.id] || "This section arrives with accounts.") + "</p></div>";
+      html = '<div class="pref-block"><p class="pref-line">' + esc(Object.prototype.hasOwnProperty.call(SETTINGS_PLAIN, sec.id) ? SETTINGS_PLAIN[sec.id] : "This section arrives with accounts.") + "</p></div>";
     }
     return '<section class="pref-panel pref-' + sec.id + '" data-settings-panel="' + sec.id + '"' + (open ? "" : " hidden") +
       '><div data-form>' + html + "</div></section>";
@@ -2286,7 +2286,7 @@
 
   function communityTabFromHash() {
     var h = String((global.location && global.location.hash) || "").replace(/^#/, "").toLowerCase();
-    var keys = ["competitions", "sites", "extras", "knots", "spawn", "fallen"];
+    var keys = ["competitions", "sites", "extras", "knots", "fallen"];
     return keys.indexOf(h) >= 0 ? h : null;
   }
 
@@ -2688,7 +2688,7 @@
       })) +
       '<h3 class="rf-shell-h">Claim a reward</h3><div class="rf-actions">' + wrap("invites")(s) + "</div>" +
       '<p class="small muted">The reward is ' + num(I.REWARD_POINTS) + " points once per player at level " +
-      num(I.LEVEL) + ". The link and the reward are ours; Torn publishes no referral page this build can copy. " +
+      num(I.LEVEL) + ". The link and the reward are ours. " +
       "The sign-ups are the rivals on this save, because there are no human players yet.</p>";
     return frame({ id: "invites", title: "Invite Players", sub: "One link, its sign-ups and the reward.",
       guide: "Send the link and the page counts every player who signed up with it. When one of them reaches the reward level, the claim pays the points once.",
@@ -2836,7 +2836,7 @@
     if (p.wiki) {
       links.push({ route: "citymap", label: "City map" });
     }
-    return frame({ id: p.id, title: p.name, sub: p.zone + " · Torn city place", guide: p.summary,
+    return frame({ id: p.id, title: p.name, sub: p.zone, guide: p.summary,
       links: links }, body);
   }
 
@@ -2943,7 +2943,7 @@
     }, null);
     var body = ccBanner() + manager + tabs + panels;
     return frame({ id: "community", title: "Rift City Community",
-      guide: "Six lists about this city and its players, each on its own tab, and the tab's anchor in the address bar.",
+      guide: "Five lists about this city and its players, each on its own tab, and the tab's anchor in the address bar.",
       links: [{ route: "awards", label: "Awards", glyph: "medal", count: awardsCount }, { route: "citymap", label: "City", glyph: "pin" }] }, body);
   }
 
@@ -3294,7 +3294,7 @@
     museum: ["Museum", "Plushies, flowers and antiques for points."],
     contests: ["Contests & Events", "What is running, when, and what it pays."],
     calendar: ["Calendar", "The year's events, month by month."],
-    settings: ["Settings", "Torn's preference panels for this city."],
+    settings: ["Settings", ""],
     faction: ["Faction", "Respect, upgrades, branches and the armory."],
     oc: ["Organized Crime", "The crew's job, its roles and its split."],
     exchange: ["Stock Exchange", "The tape, what you hold and what it pays."],
@@ -3529,7 +3529,7 @@
       (booksPanel ? '<h3 class="rf-shell-h">Books</h3>' + booksPanel : "") +
       '<p class="small muted">The categories follow the item page: the Virus and Electronics categories were removed (Patch #332, 02/04/2024). ' +
         "Items come from the shops, the Item Market and Auction House, city finds, the Dump, NPC loot, gifts, and crime or mission rewards.</p>" +
-      '<p class="small muted">Ours, not Torn: a stack holds up to ' + num(I.STACK_CAP) + " of one item.</p>" +
+      '<p class="small muted">A stack holds up to ' + num(I.STACK_CAP) + " of one item.</p>" +
       "<div class='rf-actions'>" + wrap("items")(s) + "</div>";
     return card("Items", "Gear, supplies and stock, in the item page's four groups.", body, "rift-shell-card-items");
   }
@@ -3542,7 +3542,7 @@
     if (!H) return card("Hospital", "The hospital module is not loaded.", "", "rift-shell-card-hospital");
     var st = tryCall(function () { return H.state(s); }, {}) || {};
     var R = H.REVIVE;
-    var where = st.abroad ? "Abroad" : st.away ? "Abroad" : "Torn";
+    var where = st.abroad ? "Abroad" : st.away ? "Abroad" : "";
     var sub = st.inHospital ? "You are in a bed, out in " + mins(st.leftMs) + "."
       : st.jailed ? "You are in a cell, not a bed." : "You are on the street.";
     var status = [
@@ -3610,7 +3610,7 @@
       row("<span>Next gym EXP</span>", next ? esc(next.name) + " at " + num(next.expNeeded) + " (" + nextPct + "%)" : "Every standard gym is open")
     ]) + table(["Stat", "Your figure", "Gain a train", "Gym EXP %"], statRows) +
       '<h3 class="rf-shell-h">The gyms</h3>' + table(["Gym", "Energy a train", "EXP needed", "Your EXP", "Status"], rows) +
-      '<p class="small muted">A train costs 5 or 10 energy and 40 to 60 percent of the energy it used in happiness (2 to 3 happy for 5 energy, Torn\'s published band). Gym EXP is the energy trained and opens the next gym; it stops once George\'s is open. The gain formula is Torn\'s wiki estimate: (Modifiers) x (Gym Dots) x (Energy Per Train) x [(a x ln(happy + b) + c) x stat total + d x (happy + b) + e].</p>' +
+      '<p class="small muted">A train costs 5 or 10 energy and 40 to 60 percent of the energy it used in happiness. Gym EXP is the energy trained and opens the next gym; it stops once George\'s is open. The gain formula: (Modifiers) x (Gym Dots) x (Energy Per Train) x [(a x ln(happy + b) + c) x stat total + d x (happy + b) + e].</p>' +
       '<div class=\'rf-actions btn-row\'>' + wrap("gym")(s) + "</div>";
     var sub = ex
       ? "Gym EXP " + num(cur) + " · " + (ex.nextGym ? ex.pct + "% of the way to " + (next ? next.name : ex.nextGym) : "every standard gym is open")
@@ -3885,7 +3885,7 @@
     var dest = t ? tryCall(function () { return T.destById(t.to); }, null) : null;
     var status = [
       row("<span>Your level</span>", num(p.level || 1) + " · travel opens at level " + num(T.MIN_LEVEL)),
-      row("<span>Travel status</span>", t ? ((t.direction === "back" ? "Returning home from " : "In the air to ") + esc(dest ? dest.name : t.to) + " · " + mins(Math.max(0, t.landsAt - now())) + " left") : (T.isAway(s) ? "Abroad in " + esc(p.country || "?") : "On the ground in Torn")),
+      row("<span>Travel status</span>", t ? ((t.direction === "back" ? "Returning home from " : "In the air to ") + esc(dest ? dest.name : t.to) + " · " + mins(Math.max(0, t.landsAt - now())) + " left") : (T.isAway(s) ? "Abroad in " + esc(p.country || "?") : "")),
       row("<span>Book Mailing Yourself Abroad</span>", tryCall(function () { return T.bookActive(s, now()); }, false) ? "Active: 25% off flight time" : "Not active"),
       row("<span>Carry slots</span>", num(T.BASE_CAPACITY) + " base · " + num(T.PERK_CAPACITY) + " with WLT, airstrip and pilot, or Business Class · " + num(T.CAPACITY_CAP) + " cap · " + num(T.TOURISM_CAPACITY) + " on Tourism Day"),
       row("<span>Flight variance and grace</span>", Math.round(T.VARIANCE * 100) + "% either way · " + Math.round(T.GRACE_MS / 1000) + " seconds after landing")
@@ -4945,7 +4945,7 @@
       e.preventDefault();
       var ccKey = communityTabFromHash();
       var pressed = ccTabBtn.getAttribute("data-cc-tab") || "";
-      communityTab = ["competitions", "sites", "extras", "knots", "spawn", "fallen"].indexOf(pressed) >= 0 ? pressed : "competitions";
+      communityTab = ["competitions", "sites", "extras", "knots", "fallen"].indexOf(pressed) >= 0 ? pressed : "competitions";
       try { if (global.location && global.location.hash !== "#" + communityTab) global.location.hash = communityTab; } catch (err) { /* no hash */ }
       paint();
       return;

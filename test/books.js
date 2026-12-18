@@ -275,7 +275,7 @@ function withBook(s, id) { giveBook(s, id); B.read(s, id, at); }
   const s = fresh();
   giveBook(s, "time_is_in_the_mind");
   const html0 = B.panel(s, at);
-  ok("the panel names every badge and Torn's wording", /AVAILABLE/.test(html0) && /Not available in Torn/.test(html0) && /A book cannot be traded, sold or dumped\./.test(html0));
+  ok("the panel names every badge and has no unavailable wording", /AVAILABLE/.test(html0) && !/Not available/.test(html0) && /A book cannot be traded, sold or dumped\./.test(html0));
   s.player.bazaar = true;
   readNow(s, "finders_keepers");
   const html1 = B.panel(s, at);
