@@ -35,8 +35,6 @@
 .rift-gate-warn{margin:0 0 14px;padding-left:12px;border-left:3px solid var(--stamp);font-size:15px;line-height:1.5;color:var(--stamp)}
 .rift-gate-body{margin:0 0 18px;font-size:14.5px;line-height:1.6}
 .rift-gate-label{margin:0 0 8px;font-family:var(--font-form);font-size:11px;font-weight:600;letter-spacing:.16em;text-transform:uppercase;color:var(--ink-dim)}
-.rift-gate-actions{display:flex;gap:10px;flex-wrap:wrap}
-.rift-gate-actions .btn{flex:1 1 160px;min-width:0;min-height:46px}
 .rift-gate-fine{margin:12px 0 0;font-size:11.5px;line-height:1.5;color:var(--ink-dim)}
 .rift-gate-say{margin:12px 0 0;min-height:18px;font-size:12.5px;line-height:1.45;color:var(--ink-dim)}
 .rift-gate-say.is-bad{color:var(--stamp)}
@@ -44,7 +42,7 @@
 .rift-gate-foot{margin:22px 0 0;padding-top:12px;border-top:1px dashed var(--line-soft);font-family:var(--font-form);font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--ink-dim)}
 .rift-gate-form{display:flex;flex-direction:column;gap:8px}
 .rift-gate-form .input{width:100%;font-size:15px}
-.rift-gate-enter{margin-top:6px;min-height:46px}
+.rift-gate-enter{margin-top:6px}
 @media (max-width:600px){
   #rift-gate{padding:12px}
   .rift-gate-card{margin:12px 0 24px;padding:20px 16px 18px;box-shadow:3px 3px 0 #00000080}
@@ -52,10 +50,8 @@
   .rift-gate-title{font-size:30px;line-height:1.05}
   .rift-gate-warn{font-size:14px}
   .rift-gate-body{font-size:13.5px}
-  .rift-gate-actions{flex-direction:column}
-  .rift-gate-actions .btn{flex:none;width:100%;min-height:48px}
   .rift-gate-fine{font-size:11px}
-  .rift-gate-enter{width:100%;min-height:48px}
+  .rift-gate-enter{width:100%}
 }
 `;
 
@@ -65,7 +61,7 @@
     <span class="rift-gate-stamp">INTAKE</span>
     <h1 class="rift-gate-title">Rift City</h1>
     <p class="rift-gate-say" id="rift-gate-check-say" aria-live="polite">Checking your file…</p>
-    <div class="rift-gate-actions" id="rift-gate-check-actions"></div>
+    <div class="rift-gate-actions btn-row" id="rift-gate-check-actions"></div>
   </section>
 
   <section class="rift-gate-card" id="rift-gate-signin" hidden>
@@ -74,7 +70,7 @@
     <p class="rift-gate-warn">This is a shared city. Other players can attack you, and you can attack them.</p>
     <p class="rift-gate-body">One sign-in, one name, one life. The name you take here is the name the city knows you by.</p>
     <p class="rift-gate-label">Sign in</p>
-    <div class="rift-gate-actions">
+    <div class="rift-gate-actions btn-row">
       <a class="btn" href="/auth/freebuff/signin?returnTo=/">Continue with Google</a>
       <a class="btn" href="/auth/freebuff/signin?returnTo=/">Continue with GitHub</a>
       <a class="btn" href="/auth/freebuff/signin?returnTo=/">Continue with Apple</a>
@@ -119,6 +115,7 @@
     checkCard.hidden = id !== "rift-gate-check";
     signinCard.hidden = id !== "rift-gate-signin";
     handleCard.hidden = id !== "rift-gate-handle";
+    if (window.RC && window.RC.shell && window.RC.shell.fitButtons) window.RC.shell.fitButtons();
   }
 
   function hide() {
@@ -303,6 +300,8 @@
     wrap.innerHTML = MARKUP;
     gate = wrap.firstElementChild;
     document.body.appendChild(gate);
+    var actionRows = gate.querySelectorAll(".rift-gate-actions");
+    for (var ai = 0; ai < actionRows.length; ai++) actionRows[ai].classList.add("btn-row");
 
     checkCard = document.getElementById("rift-gate-check");
     signinCard = document.getElementById("rift-gate-signin");

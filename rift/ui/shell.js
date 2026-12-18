@@ -3995,6 +3995,72 @@
     }
   }
 
+  /* Issue #124: one button family. The pass gives every row of buttons the
+     grid row class, then fits the label to the cell instead of the cell to the
+     label. A row that overflows at 11px drops to 10px and may wrap to two
+     lines; a row that still overflows is marked data-btn-tight so a test can
+     fail on it and the label has to be shortened in the source. */
+  var btnFitQueued = false;
+  var BTN_SKIP = "#rift-shell-nav, #rift-shell-tab, .sb-nav, .mobile-nav, .rf-frame-links, .sb-theme, #rf-drawer-close, .rf-drawer, .rift-drawer";
+  function isBtnCell(el) {
+    return !!(el && el.matches && el.matches(".btn, .tab, .award-tab, .award-filter, .rf-city-tab, .rf-view, .pref-btn, .rf-staff-pencilbtn"));
+  }
+  function isTabCell(el) {
+    return !!(el && el.matches && el.matches(".tab, .award-tab, .rf-city-tab, .rf-view"));
+  }
+  function fitButtons() {
+    if (!doc) return;
+    var all = doc.querySelectorAll(".btn, .tab, .award-tab, .award-filter, .rf-city-tab, .rf-view, .pref-btn, .rf-staff-pencilbtn");
+    var rows = [];
+    for (var i = 0; i < all.length; i++) {
+      var el = all[i];
+      if (el.closest && el.closest(BTN_SKIP)) continue;
+      var parent = el.parentElement;
+      if (!parent || !parent.children || !parent.children.length) continue;
+      if (parent.closest && parent.closest(BTN_SKIP)) continue;
+      var kids = parent.children, isRow = true, tabs = true;
+      for (var k = 0; k < kids.length; k++) {
+        if (!isBtnCell(kids[k])) { isRow = false; break; }
+        if (!isTabCell(kids[k])) tabs = false;
+      }
+      if (!isRow) continue;
+      if (!parent.classList.contains("btn-row")) parent.classList.add("btn-row");
+      if (tabs && !parent.classList.contains("is-tabs")) parent.classList.add("is-tabs");
+      if (rows.indexOf(parent) < 0) rows.push(parent);
+    }
+    for (var r = 0; r < rows.length; r++) {
+      var row = rows[r], cells = row.children, overflow = false, measured = false;
+      for (var j = 0; j < cells.length; j++) {
+        if (!isBtnCell(cells[j])) continue;
+        cells[j].classList.remove("is-long");
+        if (cells[j].clientWidth > 0) {
+          measured = true;
+          if (cells[j].scrollWidth > cells[j].clientWidth + 0.5) overflow = true;
+        }
+      }
+      if (overflow) {
+        for (var j2 = 0; j2 < cells.length; j2++) if (isBtnCell(cells[j2])) cells[j2].classList.add("is-long");
+        var still = false;
+        for (var j3 = 0; j3 < cells.length; j3++) {
+          if (!isBtnCell(cells[j3])) continue;
+          if (cells[j3].clientWidth > 0 && cells[j3].scrollWidth > cells[j3].clientWidth + 0.5) still = true;
+        }
+        if (still) row.setAttribute("data-btn-tight", "");
+        else row.removeAttribute("data-btn-tight");
+      } else {
+        row.removeAttribute("data-btn-tight");
+      }
+      void measured;
+    }
+  }
+  function scheduleBtnFit() {
+    if (btnFitQueued || !doc) return;
+    btnFitQueued = true;
+    var run = function () { btnFitQueued = false; try { fitButtons(); } catch (e) {} };
+    if (typeof global.requestAnimationFrame === "function") global.requestAnimationFrame(run);
+    else setTimeout(run, 0);
+  }
+
   function paint() {
     if (!doc) return;
     var s = state();
@@ -4019,6 +4085,7 @@
     paintBadges();
     paintResult();
     trimHospitalNav(s);
+    scheduleBtnFit();
   }
 
   /* The frame's own display and column. It is drawn after every card pass, so
@@ -5157,6 +5224,7 @@
       show("community");
     }
     if (!active && settingsSectionFromHash()) show("settings");
+    fitButtons();
     if (global.addEventListener) global.addEventListener("hashchange", function () {
       var cc = communityTabFromHash();
       if (cc && active === "community") {
@@ -5183,7 +5251,13 @@
       if (clientOpen()) fitDrawer(clientEl());
       syncNav();
       if (railOpen()) fitRail(railEl());
+      scheduleBtnFit();
     });
+    if (global.MutationObserver && doc.body) {
+      new global.MutationObserver(scheduleBtnFit).observe(doc.body, {
+        childList: true, subtree: true, attributes: true, attributeFilter: ["hidden"]
+      });
+    }
     if (global.MutationObserver && doc.body) {
       var queued = false;
       new global.MutationObserver(function () {
@@ -5397,8 +5471,7 @@
       "  .rf-frame-table tbody td::before{content:attr(data-th);display:block;font-size:10.5px;",
       "    letter-spacing:.08em;text-transform:uppercase;color:#8a6a22;margin-bottom:1px;}",
       "  .rf-frame-table tbody td:empty{display:none;}",
-      "  .rf-frame-table .rf-frame-acts{text-align:left;white-space:normal;}",
-      "  .rf-frame-table .rf-frame-acts .btn{width:100%;}",
+            ".rf-frame-table .rf-frame-acts{text-align:left;white-space:normal;}",
       "}",
       /* Long rows wrap instead of pushing their buttons out of the window. */
       ".row{flex-wrap:wrap;}",
@@ -5407,10 +5480,6 @@
       /* Issue #61: one grid cell per pin, so no two touch boxes overlap at
          any width and every name wraps whole instead of being cut. */
       /* Issue #62: city tabs, Quick Links list, map zoom and Key of Symbols. */
-      ".rf-city-tabs{display:flex;gap:6px;margin:0 0 10px;}",
-      ".rf-city-tab{border:1px solid rgba(138,106,34,.4);background:transparent;color:#4b4234;font:inherit;",
-      "  font-size:12px;letter-spacing:.05em;text-transform:uppercase;padding:6px 12px;cursor:pointer;}",
-      ".rf-city-tab.is-on{background:#1a1714;color:#f1e9d8;border-color:#1a1714;}",
       ".rf-city-sort{display:flex;align-items:center;gap:8px;margin:0 0 10px;font-size:12px;color:#4b4234;}",
       ".rf-city-sort select{font:inherit;font-size:12px;padding:4px 6px;border:1px solid rgba(138,106,34,.45);",
       "  background:#f4efe2;color:#1a1714;max-width:100%;}",
@@ -5462,10 +5531,6 @@
       ".rf-pin:hover{background:rgba(138,106,34,.16);}",
       ".rf-pin:hover .rf-pin-dot{background:#8a6a22;}",
       "@media(min-width:901px){.rf-citymap{grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;}}",
-      ".rf-views{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;}",
-      ".rf-view{border:1px solid rgba(138,106,34,.4);background:transparent;color:#4b4234;font:inherit;",
-      "  font-size:11.5px;letter-spacing:.05em;text-transform:uppercase;padding:5px 9px;cursor:pointer;}",
-      ".rf-view.is-on{background:#1a1714;color:#f1e9d8;border-color:#1a1714;}",
       ".rf-find{position:absolute;width:24px;height:24px;margin:-12px 0 0 -12px;padding:0;border:0;background:transparent;cursor:pointer;z-index:3;}",
       ".rf-find-dot{display:block;width:14px;height:14px;margin:5px;border-radius:50%;background:#8a6a22;box-shadow:0 0 0 3px rgba(138,106,34,.25),0 0 0 1px #1a1714;}",
       ".rf-books-panel{display:flex;flex-direction:column;gap:6px;margin-bottom:8px;}",
@@ -5565,10 +5630,6 @@
       "  height:28px;box-sizing:border-box;color:#444444;font:400 12px/28px 'Archivo',sans-serif;}",
       ".pref-weight input{width:64px;height:24px;box-sizing:border-box;padding:0 6px;border:1px solid #AAAAAA;",
       "  border-radius:3px;background:#fff;color:#444444;font:400 12px/22px 'Archivo',sans-serif;}",
-      ".pref-btn{display:inline-block;height:34px;box-sizing:border-box;margin:24px 0 0;padding:0 10px;",
-      "  border:1px solid #AAAAAA;border-radius:5px;background:transparent;color:#555555;",
-      "  font:400 14px/32px 'Archivo',sans-serif;cursor:pointer;}",
-      ".pref-btn:hover{border-color:#666666;color:#1a1714;}",
       ".pref-sex-change .pref-btn{margin-top:10px;}",
       ".rf-profile-honor{color:#8a6a22;font-weight:700;letter-spacing:.04em;}",
       /* The Awards plates themselves are the honour picker. */
@@ -5655,6 +5716,7 @@
     perform: perform,
     lastResult: function () { return lastResult; },
     navAllowed: navAllowed,
+    fitButtons: fitButtons,
     mount: mount
   };
 

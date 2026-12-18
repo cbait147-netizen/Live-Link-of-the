@@ -479,64 +479,6 @@ h3,
   color: var(--ink-dim);
 }
 
-.btn {
-  font-family: var(--font-form);
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.14em;
-  font-size: 11px;
-  line-height: 1;
-  min-height: 44px;
-  padding: 0 14px;
-  border-radius: 0;
-  border: 2px solid var(--line);
-  background: var(--paper);
-  color: var(--ink);
-  box-shadow: none;
-  transform: rotate(0.25deg);
-}
-
-.btn-sm {
-  font-size: 11px;
-  padding: 0 10px;
-  letter-spacing: 0.1em;
-}
-
-.btn-primary {
-  background: var(--primary-bg);
-  color: var(--primary-ink);
-  border-color: var(--ink);
-  box-shadow: var(--primary-shadow);
-  transform: rotate(-0.3deg);
-  text-shadow: 0 1px 0 #00000059;
-}
-
-.btn-dark {
-  background: var(--paper-2);
-  color: var(--ink);
-  border-color: var(--ink);
-}
-
-.btn-ghost {
-  background: transparent;
-  color: var(--panel-ink);
-}
-
-.btn-gold {
-  background: var(--ochre);
-  color: #f7eedb;
-  border-color: var(--ink);
-}
-
-.btn:disabled {
-  opacity: 0.55;
-}
-
-.btn:active {
-  transform: rotate(0) translate(1px, 1px);
-  box-shadow: none;
-}
-
 .meter-track {
   height: 6px;
   border-radius: 0;
@@ -1470,21 +1412,11 @@ textarea.input {
 #rift-shell-card-awards .rf-frame-link{color:var(--ochre);border-bottom-color:var(--ochre)}
 #rift-shell-card-awards .rf-frame-link:hover{color:var(--ink)}
 #rift-shell-card-awards .rf-frame-body{color:var(--ink)}
-.award-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));width:100%;margin:0 0 12px;border:1px solid var(--line-soft);border-radius:var(--radius);overflow:hidden;box-sizing:border-box}
-.award-tab{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-width:0;min-height:44px;margin:0;padding:8px 10px;border:0;border-right:1px solid var(--line-soft);border-radius:0;background:linear-gradient(180deg,var(--paper),var(--paper-2));color:var(--ink);font-family:var(--font-form);font-size:12px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;cursor:pointer;transition:background-color var(--motion) ease,color var(--motion) ease}
-.award-tab:last-child{border-right:0}
-.award-tab.is-on{background:var(--ink);color:var(--paper);border-color:var(--ink)}
 .award-glyph{flex:0 0 auto;width:13px;height:13px;visibility:hidden;opacity:0}
 .award-tab.is-on .award-glyph{visibility:visible;opacity:1}
-.award-tab:hover{border-color:var(--ochre)}
 .award-tab:focus-visible,.award-filter:focus-visible,.award-card:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .award-panel[hidden]{display:none}
 .award-filterbox{margin:0 0 12px;border:1px solid var(--line-soft);border-radius:var(--radius);background:var(--paper);overflow:hidden}
-.award-filters{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:1px;background:var(--line-soft)}
-.award-filters.is-8{grid-template-columns:repeat(8,minmax(0,1fr))}
-.award-filter{display:flex;align-items:center;justify-content:center;min-width:0;min-height:44px;margin:0;padding:6px 2px;border:0;border-radius:0;background:var(--paper);color:var(--ink-dim);font-family:var(--font-form);font-size:11px;font-weight:700;letter-spacing:0;text-transform:uppercase;text-align:center;line-height:1.2;white-space:nowrap;cursor:pointer;transition:background-color var(--motion) ease,color var(--motion) ease}
-.award-filter:hover{color:var(--ink)}
-.award-filter.is-on{background:var(--ink);color:var(--paper)}
 .award-sentence{margin:0;padding:9px 12px;border-top:1px solid var(--line-soft);background:var(--paper);color:var(--ink-dim);font-size:11.5px;line-height:1.4;text-align:center}
 .award-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
 .award-cell{display:flex;flex-direction:column;align-items:center;gap:8px;min-width:0;padding:10px;border:1px solid var(--line-soft);border-radius:var(--radius);background:var(--paper);color:var(--ink);box-sizing:border-box}
@@ -1521,9 +1453,6 @@ textarea.input {
 .award-card-effect{color:var(--ink-dim);font-family:var(--font-form);font-size:11px;line-height:1.4;overflow-wrap:anywhere}
 .award-card.is-off .award-card-name,.award-card.is-off .award-count b,.award-card:disabled .award-card-name,.award-card:disabled .award-count b{color:var(--ink-dim)}
 @media (max-width:760px){#rift-shell-card-awards .rf-frame-body{padding:9px}
-.award-tab{letter-spacing:.05em;padding:8px 4px;font-size:11px}
-.award-filters,.award-filters.is-8{grid-template-columns:repeat(4,minmax(0,1fr))}
-.award-filter{letter-spacing:-.05em;padding:4px 0}
 .award-cards{grid-template-columns:minmax(0,1fr)}
 .award-medal-art{width:40px;height:40px}
 .award-medal-mark{font-size:calc(var(--award-mark,.4) * 40px)}
@@ -1564,9 +1493,6 @@ textarea.input {
 }
 
 /* Issue #98: the Rules page. Every selector is scoped to its own card. */
-#rift-shell-card-rules .rf-rules-tabs{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px;padding:6px;border:1px solid var(--line-soft);background:var(--paper-2);box-sizing:border-box;max-width:100%}
-#rift-shell-card-rules .rf-rules-tab{min-height:36px;min-width:0;padding:6px 12px;border:1px solid var(--line-soft);background:transparent;color:#4b4234;font-family:var(--font-form);font-size:12px;letter-spacing:.05em;text-transform:uppercase;line-height:1.2;white-space:normal;overflow-wrap:anywhere;cursor:pointer}
-#rift-shell-card-rules .rf-rules-tab.is-on{background:#1a1714;color:#f1e9d8;border-color:#1a1714}
 #rift-shell-card-rules .rf-rules-banner{padding:9px 12px;margin:0 0 8px;background:var(--stamp);color:#f7eedb;font-family:var(--font-form);font-size:12px;font-weight:700;letter-spacing:.05em;line-height:1.4;text-align:center;text-transform:uppercase;overflow-wrap:anywhere}
 #rift-shell-card-rules .rf-rules-accepted{padding:9px 12px;margin:0 0 8px;border:1px solid var(--ledger);color:var(--ledger);font-family:var(--font-form);font-size:13px;font-weight:700;line-height:1.4;text-align:center;overflow-wrap:anywhere}
 #rift-shell-card-rules .rf-rules-bar{padding:8px 12px;margin:0 0 2px;background:var(--ochre);color:#f7eedb;font-family:var(--font-form);font-size:13px;font-weight:700;letter-spacing:.08em;line-height:1.35;text-align:center;text-transform:uppercase;overflow-wrap:anywhere}
@@ -1601,14 +1527,10 @@ textarea.input {
   #rift-shell-card-rules .rf-rules-subglyph{width:16px;height:16px}
 }
 @media (max-width:560px){
-  #rift-shell-card-rules .rf-rules-tab{min-height:44px}
   #rift-shell-card-rules .rf-rules-continue{min-height:44px}
 }
 
 /* Issue #93: the Staff page. Every selector is scoped to its own card. */
-#rift-shell-card-staff .rf-staff-tabs{flex-wrap:wrap;margin:0 0 10px;padding:6px;border:1px solid var(--line-soft);background:var(--paper-2);box-sizing:border-box;max-width:100%}
-#rift-shell-card-staff .rf-staff-tab{min-height:36px;min-width:0;padding:6px 12px;border:1px solid var(--line-soft);background:transparent;color:#4b4234;font-family:var(--font-form);font-size:12px;letter-spacing:.05em;text-transform:uppercase;line-height:1.2;white-space:normal;overflow-wrap:anywhere;cursor:pointer}
-#rift-shell-card-staff .rf-staff-tab.is-on{background:#1a1714;color:#f1e9d8;border-color:#1a1714}
 #rift-shell-card-staff .rf-staff-bar{margin:0 0 10px;padding:9px 12px;border:1px solid var(--line-soft);background:var(--paper-2);color:var(--ink);font-size:12.5px;line-height:1.55}
 #rift-shell-card-staff .rf-staff-bar p{margin:0}
 #rift-shell-card-staff .rf-staff-bar p + p{margin-top:3px}
@@ -1635,7 +1557,6 @@ textarea.input {
 #rift-shell-card-staff .rf-staff-name{display:flex;align-items:center;gap:8px;min-width:0;max-width:100%;box-sizing:border-box}
 #rift-shell-card-staff .rf-player-banner{display:block;flex:0 0 auto;width:76px;height:18px;color:var(--ink)}
 #rift-shell-card-staff .rf-staff-nm{flex:1 1 auto;min-width:0;color:var(--ink);font-weight:600;overflow-wrap:anywhere;word-break:normal;white-space:normal}
-#rift-shell-card-staff .rf-staff-pencilbtn{display:inline-flex;align-items:center;justify-content:center;min-width:30px;min-height:30px;padding:4px 6px;vertical-align:middle;color:var(--ink)}
 #rift-shell-card-staff .rf-staff-pencil{display:block;flex:0 0 auto;width:14px;height:14px}
 #rift-shell-card-staff .rf-staff-review-tag{display:inline-block;margin:0 6px 0 0;color:var(--ink-dim);font-size:11px;line-height:1.3;vertical-align:middle;white-space:normal}
 #rift-shell-card-staff .rf-staff-reviewform{margin:12px 0 0;padding:10px 12px;border:1px solid var(--line-soft);background:var(--paper)}
@@ -1645,17 +1566,12 @@ textarea.input {
 #rift-shell-card-staff .rf-staff-field select{min-height:34px;max-width:100%;padding:5px 8px;border:1px solid var(--line-soft);background:var(--paper);color:var(--ink);font:inherit;font-size:12.5px;text-transform:none}
 #rift-shell-card-staff .rf-staff-notefield{flex:1 1 260px}
 #rift-shell-card-staff .rf-staff-notefield textarea{width:100%;min-width:0;min-height:70px;box-sizing:border-box;padding:6px 8px;border:1px solid var(--line-soft);background:var(--paper);color:var(--ink);font:inherit;font-size:12.5px;line-height:1.45;text-transform:none;resize:vertical}
-#rift-shell-card-staff .rf-staff-formacts{display:inline-flex;flex-wrap:wrap;gap:8px;align-items:center}
-#rift-shell-card-staff .rf-staff-formacts .btn{min-height:34px}
 #rift-shell-card-staff .rf-staff-copy{margin:0 0 10px;color:var(--ink);font-size:12.5px;line-height:1.6;overflow-wrap:anywhere}
 @media (max-width:560px){
-  #rift-shell-card-staff .rf-staff-tab{min-height:44px}
   #rift-shell-card-staff .rf-frame-table{table-layout:auto}
   #rift-shell-card-staff .rf-frame-table thead th:nth-child(n){width:auto}
   #rift-shell-card-staff .rf-frame-table td.rf-frame-acts{text-align:left;white-space:normal}
   #rift-shell-card-staff .rf-player-banner{width:56px;height:14px}
-  #rift-shell-card-staff .rf-staff-pencilbtn{min-width:44px;min-height:44px;padding:8px}
-  #rift-shell-card-staff .rf-staff-formacts .btn{min-height:44px}
 }
 
 /* Issue #118: the City Hall page. Every selector is scoped to its own card. */
@@ -1874,4 +1790,269 @@ textarea.input {
   #rift-shell-card-forum .rf-forum-threadlink{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere}
   #rift-shell-card-forum .rf-forum-threadcell{flex-wrap:wrap}
   #rift-shell-card-forum .rf-forum-posterwrap{flex-wrap:wrap}
+}
+
+/* ------------------------------------------------------------------ buttons
+   One family for every boxed button a player presses.
+
+   The height is the only size that is pinned: one value per breakpoint, so
+   every button on a line lines up. The width is never a constant. It comes
+   from the container: a row divides into equal cells, a lone button takes the
+   width of the space it sits in. The label is fitted to that width rather than
+   the button growing to fit the label, and the fitting is done by the shell's
+   fitButtons() pass, which steps a whole row down to 10px and lets it wrap to
+   two lines inside the fixed height. Nothing is truncated and nothing is
+   ellipsised: a label that cannot fit is marked data-btn-tight and has to be
+   shortened in the source.
+
+   The palette does not move. The face is the paper pair the shell already
+   painted buttons with, the ink is --ink, the edge is --ochre at 45%. The
+   only additions are the shadow and the sheen. */
+:root {
+  --btn-h: 36px;
+  --btn-gap: 6px;
+  --btn-radius: 10px;
+  --btn-pad-x: 12px;
+  --btn-cell: 88px;
+  --btn-cell-tab: 132px;
+  --btn-face: linear-gradient(#f8f1e3, #ece3d0);
+  --btn-edge: rgba(138, 106, 34, 0.45);
+  --btn-ink: #1a1714;
+  --btn-shadow: 0 2px 3px rgba(26, 23, 20, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+  --btn-sheen: linear-gradient(rgba(255, 255, 255, 0.26), transparent);
+  --btn-on-face: linear-gradient(#25211d, #151210);
+  --btn-on-edge: #151210;
+  --btn-on-ink: #f7eedb;
+  --btn-primary-face: linear-gradient(#b32b25, #8d1a16);
+  --btn-primary-edge: #7a1512;
+  --btn-primary-ink: #f7eedb;
+  --btn-font: 11px;
+  --btn-font-long: 10px;
+  --btn-track: 0.12em;
+}
+
+@media (max-width: 899px) {
+  :root {
+    --btn-h: 44px;
+    --btn-gap: 8px;
+  }
+}
+
+/* The three dark skins keep the primary colour they already had. The face,
+   edge, ink, shadow and sheen are the same on every skin, because the face
+   was already the paper pair on every skin and no colour is introduced. */
+html[data-theme="neon"], html[data-theme="mint"], html[data-theme="arcade"] {
+  --btn-primary-face: var(--primary-bg);
+  --btn-primary-ink: var(--primary-ink);
+  --btn-primary-edge: var(--tabs-on-edge);
+}
+
+.btn,
+.tab,
+.award-tab,
+.award-filter,
+.rf-city-tab,
+.rf-view,
+.pref-btn,
+.rf-staff-pencilbtn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  height: var(--btn-h);
+  min-height: var(--btn-h);
+  max-height: var(--btn-h);
+  margin: 0;
+  padding: 0 var(--btn-pad-x);
+  border: 1px solid var(--btn-edge);
+  border-radius: var(--btn-radius);
+  background: var(--btn-face);
+  color: var(--btn-ink);
+  box-shadow: var(--btn-shadow);
+  font-family: var(--font-form);
+  font-size: var(--btn-font);
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: var(--btn-track);
+  text-transform: uppercase;
+  text-align: center;
+  text-decoration: none;
+  white-space: nowrap;
+  vertical-align: middle;
+  cursor: pointer;
+  transform: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: color var(--motion) ease, border-color var(--motion) ease, background-color var(--motion) ease;
+}
+
+.rf-staff-pencilbtn {
+  width: var(--btn-h);
+  min-width: var(--btn-h);
+  padding: 0;
+}
+
+/* The sheen: a translucent white wash over the top 52% of the face, drawn on
+   a pseudo-element so no background declaration anywhere is rewritten. */
+.btn::before,
+.tab::before,
+.award-tab::before,
+.award-filter::before,
+.rf-city-tab::before,
+.rf-view::before,
+.pref-btn::before,
+.rf-staff-pencilbtn::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 52%;
+  border-radius: calc(var(--btn-radius) - 1px) calc(var(--btn-radius) - 1px) 0 0;
+  background: var(--btn-sheen);
+  pointer-events: none;
+}
+
+/* Lit: a tab, a filter, a view switch that is on. */
+.btn.is-on,
+.tab.tab-active,
+.award-tab.is-on,
+.award-filter.is-on,
+.rf-city-tab.is-on,
+.rf-view.is-on,
+.pref-btn.is-on {
+  background: var(--btn-on-face);
+  border-color: var(--btn-on-edge);
+  color: var(--btn-on-ink);
+}
+
+/* The one button on a line that is the action, not a tab. */
+.btn-primary {
+  background: var(--btn-primary-face);
+  border-color: var(--btn-primary-edge);
+  color: var(--btn-primary-ink);
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.28);
+}
+
+.btn-gold {
+  background: var(--ochre);
+  border-color: var(--btn-primary-edge);
+  color: #f7eedb;
+}
+
+.btn-dark,
+.btn-ghost {
+  background: var(--btn-face);
+  border-color: var(--btn-edge);
+  color: var(--btn-ink);
+}
+
+.btn:hover,
+.tab:hover,
+.award-tab:hover,
+.award-filter:hover,
+.rf-city-tab:hover,
+.rf-view:hover,
+.pref-btn:hover,
+.rf-staff-pencilbtn:hover {
+  border-color: var(--ochre);
+}
+
+.btn:active,
+.tab:active,
+.award-tab:active,
+.award-filter:active,
+.rf-city-tab:active,
+.rf-view:active,
+.pref-btn:active,
+.rf-staff-pencilbtn:active {
+  box-shadow: inset 0 1px 3px rgba(26, 23, 20, 0.28);
+}
+
+.btn:disabled,
+.btn[disabled] {
+  opacity: 0.55;
+  cursor: default;
+  box-shadow: none;
+}
+
+.btn:focus-visible,
+.tab:focus-visible,
+.award-tab:focus-visible,
+.award-filter:focus-visible,
+.rf-city-tab:focus-visible,
+.rf-view:focus-visible,
+.pref-btn:focus-visible,
+.rf-staff-pencilbtn:focus-visible {
+  outline: 2px solid var(--stamp);
+  outline-offset: 2px;
+}
+
+/* A row of buttons. The shell's fitButtons() pass adds this class to any
+   element whose children are all buttons; nothing is styled per page. Cells
+   are equal fractions of the row, the gap is one token, and auto-fit wraps the
+   row into lines of equal cells when the container is narrow instead of
+   squeezing the cells. A lone button spans the row because auto-fit collapses
+   the empty tracks. */
+.btn-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(var(--btn-cell), 1fr));
+  gap: var(--btn-gap);
+  align-items: stretch;
+  justify-items: stretch;
+  width: 100%;
+  min-width: 0;
+  margin: 0 0 10px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  overflow: visible;
+}
+
+.btn-row.is-tabs {
+  grid-template-columns: repeat(auto-fit, minmax(var(--btn-cell-tab), 1fr));
+}
+
+.btn-row > * {
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+}
+
+.rf-staff-formacts.btn-row,
+.rf-frame-acts .btn-row {
+  margin: 0;
+}
+
+/* The label fits the button. A row whose labels do not fit at 11px drops the
+   whole row to 10px and lets the label wrap to two lines inside the fixed
+   height, so every cell on the line keeps the same font size. */
+.btn.is-long,
+.tab.is-long,
+.award-tab.is-long,
+.award-filter.is-long,
+.rf-city-tab.is-long,
+.rf-view.is-long,
+.pref-btn.is-long,
+.rf-staff-pencilbtn.is-long {
+  font-size: var(--btn-font-long);
+  line-height: 1.15;
+  letter-spacing: 0.06em;
+  padding: 0 8px;
+  white-space: normal;
+  overflow-wrap: normal;
+  word-break: normal;
+  text-wrap: balance;
+}
+
+/* A row that still does not fit at 10px on two lines is a label that is too
+   long for its cell. The pass marks it so a test can fail on it; the fix is a
+   shorter label in the source, never a smaller font and never a cut. */
+.btn-row[data-btn-tight] .is-long {
+  outline: 2px dashed var(--stamp);
 }

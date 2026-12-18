@@ -120,7 +120,8 @@ const nav = (label) => Array.from(doc.querySelectorAll(".sb-nav .nav-item")).fin
   ok("the app's own text size floor is eleven pixels",
     /\.eyebrow,[\s\S]*?font-size:\s*11px/.test(theme) && !/font-size:\s*(?:[0-9]|10)(?:\.\d+)?px/.test(
       theme.split("/* ------------------------------------------------------------------ the type */")[1] || ""));
-  ok("tap targets have a 44px floor", /\.btn \{[\s\S]*?min-height:\s*44px/.test(theme) &&
+  ok("tap targets have a 44px floor", /--btn-h:\s*44px/.test(theme) &&
+    /min-height:\s*var\(--btn-h\)/.test(theme) &&
     /\.mnav-item \{[\s\S]*?min-height:\s*44px/.test(theme));
 
   // ------------------------------------------------------------ rtl and motion
