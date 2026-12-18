@@ -1753,7 +1753,7 @@ textarea.input {
 #rift-shell-card-chronicle .rf-cr-dot{position:absolute;left:50%;top:50%;width:6px;height:6px;margin:-3px 0 0 -3px;border-radius:50%;background:var(--ochre,#8a6a22)}
 #rift-shell-card-chronicle .rf-cr-star{position:absolute;left:50%;top:50%;width:7px;height:7px;margin:-3.5px 0 0 -3.5px;background:var(--stamp,#a3201c);clip-path:polygon(50% 0,61% 35%,98% 35%,68% 57%,79% 91%,50% 70%,21% 91%,32% 57%,2% 35%,39% 35%)}
 #rift-shell-card-chronicle .rf-cr-slip.is-star .rf-cr-dot{margin:-5px 0 0 -5px}
-#rift-shell-card-chronicle .rf-cr-plate{position:relative;display:inline-flex;align-items:center;justify-content:center;min-width:44px;height:16px;padding:0 9px;box-sizing:border-box;border:1px solid var(--ink,#1a1714);border-radius:2px;background:var(--ochre,#8a6a22);color:#f7eedb;overflow:hidden}
+#rift-shell-card-chronicle .rf-cr-plate{position:relative;display:inline-flex;align-items:center;justify-content:center;min-width:44px;height:16px;padding:0 9px;box-sizing:border-box;border:1px solid var(--ink,#1a1714);border-radius:2px;background:#876721;color:#f7eedb;overflow:hidden}
 #rift-shell-card-chronicle .rf-cr-plate::before{content:"";position:absolute;left:50%;top:50%;width:24px;height:2px;margin:-1px 0 0 -12px;background:var(--paper-2,#e3d9c4);opacity:.35}
 #rift-shell-card-chronicle .rf-cr-plate::after{content:"";position:absolute;left:50%;top:50%;width:2px;height:2px;margin:-1px 0 0 -1px;border-radius:50%;background:var(--paper-2,#e3d9c4);box-shadow:-17px 0 0 var(--paper-2,#e3d9c4),17px 0 0 var(--paper-2,#e3d9c4);opacity:.8}
 #rift-shell-card-chronicle .rf-cr-label{position:relative;z-index:1;color:#f7eedb;font-family:var(--font-form);font-size:12px;font-weight:700;letter-spacing:.04em;line-height:1;white-space:nowrap}
