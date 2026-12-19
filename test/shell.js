@@ -1845,6 +1845,7 @@ const ok = (label, cond, extra) => out.push((cond ? "PASS " : "FAIL ") + label +
   {
     const s72 = st();
     s72.player.gymExp = 5;
+    s72.player.battle = { strength: 58.671, defense: 123.4, speed: 0, dexterity: 7.891 };
     s72.player.energy = 100;
     s72.player.happiness = 200;
     s72.player.jailUntil = 0;
@@ -1878,29 +1879,72 @@ const ok = (label, cond, extra) => out.push((cond ? "PASS " : "FAIL ") + label +
     ok("the welcome strip carries the current gym's own image",
       !!welcomeImg && welcomeImg.getAttribute("src") === "/assets/gyms/" + gym.id + ".png",
       welcomeImg ? welcomeImg.getAttribute("src") : "no image");
-    const memberEl = cardEl.querySelector("[data-gym-member]");
-    ok("the membership panel carries CLASS, MEMBERSHIP COST, ENERGY USAGE and both buttons",
-      !!memberEl && /CLASS/.test(memberEl.textContent) && /MEMBERSHIP COST/.test(memberEl.textContent) &&
-        /ENERGY USAGE/.test(memberEl.textContent) &&
-        !!memberEl.querySelector("[data-gym-cancel]") && !!memberEl.querySelector("[data-gym-activate]") &&
-        memberEl.textContent.indexOf("CANCEL") > -1 && memberEl.textContent.indexOf("ACTIVATE MEMBERSHIP") > -1);
-    const costEl = memberEl && memberEl.querySelector("[data-gym-costline]");
+    const statVals = statPanels.map((p) => (p.querySelector("[data-gym-statvalue]") || {}).textContent);
+    ok("each stat panel shows the player's stat value to two decimals",
+      statVals.join(",") === "58.67,123.40,0.00,7.89", statVals.join(","));
+    ok("each stat value shares the header row with the stat name",
+      statPanels.every((p) => {
+        const head = p.querySelector(".rf-gym-stathead");
+        return !!head && !!head.querySelector(".rf-gym-statname") && !!head.querySelector(".rf-gym-statvalue");
+      }));
+    ok("each stat panel puts minus, count, plus and TRAIN on one row with one TRAIN button",
+      statPanels.every((p) => {
+        const tr = p.querySelector(".rf-gym-trainrow");
+        return !!tr && tr.querySelectorAll(".rf-gym-step").length === 2 && !!tr.querySelector("[data-gym-count]") &&
+          tr.querySelectorAll('[data-action="train"]').length === 1 && p.querySelectorAll('[data-action="train"]').length === 1;
+      }));
+    const lockedCells = Array.from(cardEl.querySelectorAll(".rf-gym-cell.is-locked"));
+    const nextId = w.RC.gym.exp(s72).nextGym;
+    ok("locked gym cells show a bare padlock and no percentage, except the single next gym",
+      lockedCells.length > 0 && lockedCells.every((c) => !!c.querySelector("svg")) &&
+        cardEl.querySelectorAll("[data-gym-pct]").length === 1 &&
+        cardEl.querySelectorAll("[data-gym-progress]").length === 1 &&
+        Array.from(cardEl.querySelectorAll("[data-gym-pct]")).every((el) => !!el.closest('[data-gym-locked="' + nextId + '"]')),
+      lockedCells.length + " locked, next " + nextId);
+    const nextCell = cardEl.querySelector('[data-gym-locked="' + nextId + '"]');
+    ok("the next gym carries the percentage and a thin progress bar under the padlock",
+      !!nextCell && !!nextCell.querySelector("[data-gym-pct]") && !!nextCell.querySelector("[data-gym-progress]"));
+    const curCell = cardEl.querySelector(".rf-gym-cell.is-current");
+    ok("the current gym cell is highlighted and shows no percentage",
+      !!curCell && curCell.getAttribute("data-gym-select") === gym.id && !curCell.querySelector("[data-gym-pct]"));
+    ok("the Gym screen has no class row, cost line, multiplier bars or membership buttons",
+      !cardEl.querySelector("[data-gym-member]") && !cardEl.querySelector("[data-gym-bar]") &&
+        cardEl.textContent.indexOf("CLASS") < 0 && cardEl.textContent.indexOf("MEMBERSHIP COST") < 0 &&
+        cardEl.textContent.indexOf("ENERGY USAGE") < 0 && cardEl.textContent.indexOf("ACTIVATE MEMBERSHIP") < 0 &&
+        !cardEl.querySelector("[data-gym-cancel]") && !cardEl.querySelector("[data-gym-activate]") &&
+        !!cardEl.querySelector("[data-gym-legend]") && !!cardEl.querySelector(".rf-gym-legendbox"));
     const band = w.RC.gym.gymHappyBand(gym.energy);
-    ok("the membership panel prints the gym's own energy and happy band",
-      !!costEl && costEl.textContent === gym.energy + " energy · " + band.min + " to " + band.max + " happy" &&
-        cardEl.textContent.indexOf("50 energy · 20 to 30 happy") < 0,
-      costEl ? costEl.textContent : "no cost line");
     ok("the last-train band starts with the prompt",
       (cardEl.querySelector("[data-gym-last]") || {}).textContent.trim() === "What would you like to train today?");
-    const cashBefore = s72.player.cash;
-    click(cardEl.querySelector("[data-gym-activate]"));
-    await wait(40);
-    ok("activating an owned membership takes no money", s72.player.cash === cashBefore,
-      cashBefore + " -> " + s72.player.cash);
     click(doc.getElementById("rift-shell-card-gym").querySelector("[data-gym-tutorial]"));
     await wait(40);
     ok("TUTORIAL hides the welcome strip's tutorial text",
       !doc.getElementById("rift-shell-card-gym").querySelector(".rf-gym-tutorialtext"));
+    s72.player.gymExp = 200;
+    s72.player.gyms = ["premier", "averagejoes"];
+    await openPage("gym");
+    await wait(80);
+    let cardSwitch = doc.getElementById("rift-shell-card-gym");
+    const cashSwitch = s72.player.cash, energySwitch = s72.player.energy, expSwitch = s72.player.gymExp;
+    click(cardSwitch.querySelector('[data-gym-select="averagejoes"]'));
+    await wait(40);
+    cardSwitch = doc.getElementById("rift-shell-card-gym");
+    ok("tapping an unlocked gym cell makes it current and updates the stat panels",
+      cardSwitch.querySelector(".rf-gym-title").textContent === "Average Joes" &&
+        cardSwitch.querySelector(".rf-gym-cell.is-current").getAttribute("data-gym-select") === "averagejoes" &&
+        cardSwitch.querySelectorAll(".rf-gym-cell.is-current").length === 1 &&
+        Array.from(cardSwitch.querySelectorAll('[data-action="train"]')).every((b) => /"gym":"averagejoes"/.test(b.getAttribute("data-args") || "")),
+      cardSwitch.querySelector(".rf-gym-title").textContent);
+    ok("switching gyms takes no cash, energy or gym EXP",
+      s72.player.cash === cashSwitch && s72.player.energy === energySwitch && s72.player.gymExp === expSwitch);
+    click(cardSwitch.querySelector('[data-gym-select="averagejoes"]'));
+    await wait(40);
+    ok("tapping the current gym cell does nothing",
+      doc.getElementById("rift-shell-card-gym").querySelector(".rf-gym-title").textContent === "Average Joes");
+    click(cardSwitch.querySelector('[data-gym-locked="woodys"]'));
+    await wait(40);
+    ok("tapping a locked gym cell does nothing",
+      doc.getElementById("rift-shell-card-gym").querySelector(".rf-gym-title").textContent === "Average Joes");
     await openPage("gym");
     await wait(80);
     const cardTrain = doc.getElementById("rift-shell-card-gym");

@@ -3535,7 +3535,7 @@
     closeRail();
     settingsMenuOpen = false;
     if (id === "awards") awardsTab = null;
-    if (id === "gym") { gymTutorial = true; gymSelected = null; gymPanelOpen = true; gymLastTrain = null; }
+    if (id === "gym") { gymTutorial = true; gymCurrent = null; gymLastTrain = null; }
     if (id === "profile" && active !== "profile") profileWho = null;
     if (id === "settings") settingsSection = settingsSectionFromHash() || "settings";
     if (id === "community") communityTab = communityTabFromHash() || "competitions";
@@ -3796,7 +3796,7 @@
     ["speed", "Chance of hitting opponent", "Treadmill", 5],
     ["dexterity", "Ability to evade an attack", "Jump rope", 5]
   ];
-  var gymTutorial = true, gymSelected = null, gymPanelOpen = true, gymLastTrain = null;
+  var gymTutorial = true, gymCurrent = null, gymLastTrain = null;
   var gymCounts = { strength: 20, defense: 5, speed: 5, dexterity: 5 };
 
   function gymOne(n) {
@@ -3825,6 +3825,10 @@
     var p = s.player || {};
     var gym = tryCall(function () { return G.gymFor(s); }, null) || tryCall(function () { return G.byId("premier"); }, null);
     if (!gym) return card("Gym", "The gym module is not loaded.", "", "rift-shell-card-gym");
+    if (gymCurrent && !gym.jail) {
+      var curPick = tryCall(function () { return G.byId(gymCurrent); }, null);
+      if (curPick && !curPick.jail && tryCall(function () { return G.unlocked(s, curPick); }, false)) gym = curPick;
+    }
     var list = tryCall(function () { return G.gymList(s); }, []) || [];
     var byListId = {};
     list.forEach(function (g) { byListId[g.id] = g; });
@@ -3860,17 +3864,23 @@
       var stat = row[0], desc = row[1], defCount = row[3];
       var trains = !!(gym.dots && gym.dots[stat]) && tryCall(function () { return G.unlocked(s, gym); }, false);
       var count = gymCounts[stat] != null ? gymCounts[stat] : defCount;
+      var statValue = Number((p.battle || {})[stat]) || 0;
       return '<section class="rf-gym-stat" data-gym-stat="' + esc(stat) + '" data-form>' +
-        '<h3 class="rf-gym-statname">' + esc(cap(stat)) + '</h3>' +
+        '<div class="rf-gym-stathead">' +
+          '<h3 class="rf-gym-statname">' + esc(cap(stat)) + '</h3>' +
+          '<span class="rf-gym-statvalue" data-gym-statvalue="' + esc(stat) + '">' + statValue.toFixed(2) + '</span>' +
+        '</div>' +
         '<p class="rf-gym-statdesc">' + esc(desc) + '</p>' +
         '<p class="rf-gym-statenergy">' + num(gym.energy) + ' ENERGY PER TRAIN</p>' +
-        '<div class="rf-gym-countbox">' +
-          '<button type="button" class="rf-gym-step" data-gym-step="-1" data-gym-stat="' + esc(stat) + '" aria-label="Decrease ' + esc(stat) + ' count">−</button>' +
-          '<input class="rf-gym-count" data-gym-count="' + esc(stat) + '" data-k="count" data-n="1" type="number" min="1" step="1" value="' + esc(String(count)) + '" aria-label="' + esc(cap(stat)) + ' sessions">' +
-          '<button type="button" class="rf-gym-step" data-gym-step="1" data-gym-stat="' + esc(stat) + '" aria-label="Increase ' + esc(stat) + ' count">+</button>' +
+        '<div class="rf-gym-trainrow">' +
+          '<div class="rf-gym-countbox">' +
+            '<button type="button" class="rf-gym-step" data-gym-step="-1" data-gym-stat="' + esc(stat) + '" aria-label="Decrease ' + esc(stat) + ' count">−</button>' +
+            '<input class="rf-gym-count" data-gym-count="' + esc(stat) + '" data-k="count" data-n="1" type="number" min="1" step="1" value="' + esc(String(count)) + '" aria-label="' + esc(cap(stat)) + ' sessions">' +
+            '<button type="button" class="rf-gym-step" data-gym-step="1" data-gym-stat="' + esc(stat) + '" aria-label="Increase ' + esc(stat) + ' count">+</button>' +
+          '</div>' +
+          '<button type="button" class="btn btn-primary btn-sm rf-gym-train" data-action="train" data-args=\'' +
+            esc(JSON.stringify({ stat: stat, gym: gym.id })) + '\'' + (trains ? "" : " disabled") + '>TRAIN</button>' +
         '</div>' +
-        '<button type="button" class="btn btn-primary btn-sm rf-gym-train" data-action="train" data-args=\'' +
-          esc(JSON.stringify({ stat: stat, gym: gym.id })) + '\'' + (trains ? "" : " disabled") + '>TRAIN</button>' +
         '</section>';
     }).join("");
     var panels = '<div class="rf-gym-panels">' + panelHtml + '</div>';
@@ -3889,67 +3899,24 @@
       lastHtml = '<div class="rf-gym-last" data-gym-last><p class="rf-gym-last-line">What would you like to train today?</p></div>';
     }
 
-    /* 6. Membership panel, for the player's gym or a selected gym cell. */
-    var selGym = gym;
-    if (gymSelected) {
-      var picked = tryCall(function () { return G.byId(gymSelected); }, null);
-      if (picked && !picked.jail) selGym = picked;
-    }
-    var selRow = byListId[selGym.id] || {
-      id: selGym.id, owned: (p.gyms || []).indexOf(selGym.id) >= 0,
-      unlocked: tryCall(function () { return G.unlocked(s, selGym); }, false),
-      gateOpen: tryCall(function () { return G.gateOpen(s, selGym); }, false),
-      gateMissing: tryCall(function () { return G.gateMissing ? G.gateMissing(s, selGym) : null; }, null)
-    };
-    var selGains = GYM_STATS.map(function (row) {
-      return tryCall(function () { return G.gymGainAt(s, p.happiness || 0, row[0], selGym); }, 0);
-    });
-    var maxGain = Math.max.apply(Math, selGains.concat([0]));
-    var bars = GYM_STATS.map(function (row, idx) {
-      var stat = row[0], exercise = row[2];
-      var dot = selGym.dots && selGym.dots[stat] != null ? selGym.dots[stat] : 0;
-      var width = maxGain > 0 ? Math.round(selGains[idx] / maxGain * 100) : 0;
-      return '<div class="rf-gym-membar" data-gym-bar="' + esc(stat) + '">' +
-        '<div class="rf-gym-membarhead"><span class="rf-gym-membarname">' + esc(cap(stat)) + ' · ' + esc(exercise) +
-        '</span><span class="rf-gym-membardot">x' + gymOne(dot) + '</span></div>' +
-        '<div class="rf-gym-membartrack"><div class="rf-gym-membarfill" style="width:' + width + '%"></div></div></div>';
-    }).join("");
-    var memberHtml = "";
-    if (gymPanelOpen) {
-      var reqHtml = selGym.req && selGym.req.text ? '<p class="rf-gym-req" data-gym-req>' + esc(selGym.req.text) + '</p>' : "";
-      var costText = selGym.id === "unknown" || selGym.cost === 2147483647 ? "Not for sale" : money(selGym.cost);
-      var selBand = tryCall(function () { return G.gymHappyBand ? G.gymHappyBand(selGym.energy) : { min: 2, max: 3 }; }, { min: 2, max: 3 });
-      var costLine = num(selGym.energy) + " energy · " + num(selBand.min) + " to " + num(selBand.max) + " happy";
-      memberHtml = '<section class="rf-gym-member" data-gym-member>' +
-        '<div class="rf-gym-membergrid">' +
-          '<div class="rf-gym-memfield"><span class="rf-gym-memlabel">CLASS</span><strong class="rf-gym-memvalue">' + esc(selGym.tier || "") + '</strong></div>' +
-          '<div class="rf-gym-memfield"><span class="rf-gym-memlabel">MEMBERSHIP COST</span><strong class="rf-gym-memvalue">' + esc(costText) + '</strong></div>' +
-          '<div class="rf-gym-memfield"><span class="rf-gym-memlabel">ENERGY USAGE</span><strong class="rf-gym-memvalue" data-gym-costline="1">' + esc(costLine) + '</strong></div>' +
-        '</div>' + reqHtml +
-        '<div class="rf-gym-membars">' + bars + '</div>' +
-        '<div class="rf-gym-memacts">' +
-          '<button type="button" class="btn btn-ghost btn-sm rf-gym-cancel" data-gym-cancel>CANCEL</button>' +
-          '<button type="button" class="btn btn-primary btn-sm rf-gym-activate" data-gym-activate="' + esc(selGym.id) + '">ACTIVATE MEMBERSHIP</button>' +
-        '</div></section>';
-    }
-
-    /* 7. The 32-cell gym grid: four class rows of eight, no labels. */
+    /* 6. The 32-cell gym grid: four class rows of eight, no labels. */
     var tiers = ["Lightweight", "Middleweight", "Heavyweight", "Specialist"];
     var street = (G.GYMS || []).filter(function (g) { return !g.jail; });
     var gridHtml = tiers.map(function (tier) {
       var cells = street.filter(function (g) { return g.tier === tier; }).map(function (g) {
         var row = byListId[g.id] || { gateOpen: false, owned: false, unlocked: false, purchasable: false };
-        var next = ex && ex.nextGym === g.id && !jailed && g.exp > 0;
-        var pct = next ? Math.max(0, Math.min(100, Math.floor(curExp / g.exp * 100))) : null;
+        var isNext = !jailed && !!ex && ex.nextGym === g.id && g.exp > 0;
+        var pct = isNext ? Math.max(0, Math.min(100, Math.floor(curExp / g.exp * 100))) : null;
         var locked = jailed || !row.gateOpen;
         if (locked) {
-          return '<div class="rf-gym-cell is-locked" data-gym-tier="' + esc(g.tier || tier) + '" data-gym-locked="' + esc(g.id) + '" aria-label="Locked gym">' +
-            gymPadlock() + (pct != null ? '<span class="rf-gym-cellpct" data-gym-pct>' + pct + '%</span>' : '') + '</div>';
+          return '<div class="rf-gym-cell is-locked' + (isNext ? ' is-next' : '') + '" data-gym-tier="' + esc(g.tier || tier) + '" data-gym-locked="' + esc(g.id) + '" aria-label="Locked gym">' +
+            '<span class="rf-gym-lockwrap">' + gymPadlock() +
+            (isNext ? '<span class="rf-gym-cellpct" data-gym-pct>' + pct + '%</span>' : '') + '</span>' +
+            (isNext ? '<span class="rf-gym-cellbar" data-gym-progress><span class="rf-gym-cellbarfill" style="width:' + pct + '%"></span></span>' : '') + '</div>';
         }
         var gateLocked = !row.owned;
-        var cls = "rf-gym-cell" + (g.id === gym.id ? " is-current" : "") + (g.id === selGym.id ? " is-selected" : "") +
-          (gateLocked ? " is-gate-locked" : "");
-        return '<button type="button" class="' + cls + '" data-gym-tier="' + esc(g.tier || tier) + '" data-gym-select="' + esc(g.id) + '" aria-label="' + esc(g.name) + '">' +
+        var cls = "rf-gym-cell" + (g.id === gym.id ? " is-current" : "") + (gateLocked ? " is-gate-locked" : "");
+        return '<button type="button" class="' + cls + '" data-gym-tier="' + esc(g.tier || tier) + '" data-gym-select="' + esc(g.id) + '" aria-label="' + esc(g.name) + '"' + (gateLocked ? ' disabled' : '') + '>' +
           gymThumb(g.id, "rf-gym-cellimg") +
           (gateLocked ? '<span class="rf-gym-celllock" data-gym-celllock="1" aria-hidden="true">' + gymPadlock() + '</span>' : '') + '</button>';
       }).join("");
@@ -3963,7 +3930,7 @@
     return '<section class="rf-frame rf-gym" id="rift-shell-card-gym">' + header +
       '<div class="rf-frame-body">' +
       '<div id="rift-shell-result" class="rf-shell-result" role="status" aria-live="polite" hidden></div>' +
-      welcome + meters + panels + lastHtml + memberHtml + grid +
+      welcome + meters + panels + lastHtml + grid +
       '</div></section>';
   }
 
@@ -5591,35 +5558,22 @@
     var gymCellBtn = t.closest("[data-gym-select]");
     if (gymCellBtn) {
       e.preventDefault();
-      gymSelected = gymCellBtn.getAttribute("data-gym-select");
-      gymPanelOpen = true;
+      var gcId = gymCellBtn.getAttribute("data-gym-select");
+      var gcState = state();
+      var gcMod = RC.gym;
+      var gcGym = gcId && gcMod && gcMod.byId ? gcMod.byId(gcId) : null;
+      /* Tapping a locked cell or the current gym does nothing. */
+      if (!gcState || !gcGym || !gcMod.unlocked(gcState, gcGym)) return;
+      var gcAuto = tryCall(function () { return gcMod.gymFor(gcState); }, null);
+      var gcNowId = gcId;
+      if (gymCurrent) {
+        var gcCur = tryCall(function () { return gcMod.byId(gymCurrent); }, null);
+        if (gcCur && !gcCur.jail && gcMod.unlocked(gcState, gcCur)) gcNowId = gcCur.id;
+        else gcNowId = gcAuto ? gcAuto.id : gcNowId;
+      } else gcNowId = gcAuto ? gcAuto.id : gcNowId;
+      if (gcId === gcNowId) return;
+      gymCurrent = gcId;
       paint();
-      return;
-    }
-    var gymCancelBtn = t.closest("[data-gym-cancel]");
-    if (gymCancelBtn) {
-      e.preventDefault();
-      gymSelected = null;
-      gymPanelOpen = false;
-      paint();
-      return;
-    }
-    var gymActBtn = t.closest("[data-gym-activate]");
-    if (gymActBtn) {
-      e.preventDefault();
-      var gaId = gymActBtn.getAttribute("data-gym-activate");
-      var gaState = state();
-      var gaGym = gaId && RC.gym && RC.gym.byId ? RC.gym.byId(gaId) : null;
-      var gaOwned = !!(gaState && gaId && (gaState.player.gyms || []).indexOf(gaId) >= 0);
-      gymSelected = gaId || null;
-      gymPanelOpen = true;
-      /* Activating a membership already paid for takes no money. A new
-         membership goes through buyGym, which enforces every gate. */
-      if (gaOwned || !gaGym) { paint(); return; }
-      var gaAct = perform("buyGym", { gym: gaId });
-      if (gaAct && gaAct.then) gaAct.then(function (res) {
-        if (res && !res.error) { gymSelected = gaId; gymPanelOpen = true; paint(); }
-      });
       return;
     }
     var pageBtn = t.closest("[data-open-page]");
@@ -6333,33 +6287,23 @@
       ".rf-gym-meterfill{height:100%;}",
       ".rf-gym-panels{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:0 0 10px;}",
       ".rf-gym-stat{display:flex;flex-direction:column;align-items:stretch;gap:5px;min-width:0;padding:9px 10px;border:1px solid rgba(26,23,20,.22);background:rgba(244,239,226,.8);}",
+      ".rf-gym-stathead{display:flex;align-items:baseline;justify-content:space-between;gap:6px;}",
       ".rf-gym-statname{margin:0;font-family:'Barlow Condensed',sans-serif;font-size:18px;letter-spacing:.04em;text-transform:uppercase;color:#1a1714;}",
+      ".rf-gym-statvalue{flex:0 0 auto;font-family:'Barlow Condensed',sans-serif;font-size:16px;font-weight:700;line-height:1;color:#1a1714;font-variant-numeric:tabular-nums;white-space:nowrap;}",
       ".rf-gym-statdesc{flex:1 1 auto;margin:0;font-size:11.5px;line-height:1.35;color:#4b4234;overflow-wrap:anywhere;}",
       ".rf-gym-statenergy{margin:0;font-size:10.5px;letter-spacing:.07em;font-weight:700;color:#7A5C1C;}",
-      ".rf-gym-countbox{display:grid;grid-template-columns:32px minmax(0,1fr) 32px;gap:4px;align-items:center;}",
-      ".rf-gym-step{min-height:32px;padding:0;border:1px solid rgba(138,106,34,.45);background:#fff;color:#1a1714;font:inherit;font-size:17px;line-height:1;cursor:pointer;}",
-      ".rf-gym-count{width:100%;min-width:0;min-height:32px;box-sizing:border-box;padding:3px 6px;border:1px solid rgba(138,106,34,.45);background:#fff;color:#1a1714;font:inherit;font-size:13px;text-align:center;}",
-      ".rf-gym-train{width:100%;min-height:36px;justify-content:center;letter-spacing:.08em;}",
+      ".rf-gym-trainrow{display:flex;align-items:stretch;gap:4px;}",
+      ".rf-gym-countbox{display:grid;grid-template-columns:32px minmax(0,1fr) 32px;gap:4px;align-items:center;flex:1 1 auto;min-width:0;}",
+      ".rf-gym-step{height:32px;min-height:32px;padding:0;border:1px solid rgba(138,106,34,.45);background:#fff;color:#1a1714;font:inherit;font-size:17px;line-height:1;cursor:pointer;}",
+      ".rf-gym-count{width:100%;min-width:0;height:32px;min-height:32px;box-sizing:border-box;padding:3px 6px;border:1px solid rgba(138,106,34,.45);background:#fff;color:#1a1714;font:inherit;font-size:13px;text-align:center;}",
+      ".rf-gym-train{flex:0 0 auto;width:auto;height:32px;min-height:32px;padding:0 10px;justify-content:center;letter-spacing:.08em;}",
       ".rf-gym-last{margin:0 0 10px;padding:9px 12px;border-top:1px solid rgba(26,23,20,.18);border-bottom:1px solid rgba(26,23,20,.18);background:rgba(26,23,20,.04);text-align:center;}",
       ".rf-gym-last-line{margin:0;font-size:13px;line-height:1.45;color:#1a1714;}",
       ".rf-gym-last-gain{font-weight:700;}",
-      ".rf-gym-member{margin:0 0 10px;padding:10px 12px;border:1px solid rgba(26,23,20,.22);background:rgba(244,239,226,.78);}",
-      ".rf-gym-membergrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px 12px;margin:0 0 8px;}",
-      ".rf-gym-memfield{display:flex;flex-direction:column;gap:2px;min-width:0;}",
-      ".rf-gym-memlabel{font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:#5c5343;}",
-      ".rf-gym-memvalue{font-family:'Barlow Condensed',sans-serif;font-size:17px;line-height:1.15;color:#1a1714;overflow-wrap:anywhere;}",
-      ".rf-gym-req{margin:0 0 8px;padding:6px 8px;border-left:3px solid #a3201c;background:rgba(163,32,28,.08);font-size:12px;line-height:1.4;color:#5c1a18;overflow-wrap:anywhere;}",
-      ".rf-gym-membars{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px 12px;margin:0 0 10px;}",
-      ".rf-gym-membar{min-width:0;}",
-      ".rf-gym-membarhead{display:flex;align-items:baseline;justify-content:space-between;gap:6px;margin:0 0 3px;font-size:11.5px;}",
-      ".rf-gym-membarname{min-width:0;overflow-wrap:anywhere;color:#1a1714;}",
-      ".rf-gym-membardot{flex:0 0 auto;font-weight:700;font-variant-numeric:tabular-nums;color:#7A5C1C;}",
-      ".rf-gym-membartrack{height:8px;border:1px solid rgba(26,23,20,.25);background:rgba(26,23,20,.08);overflow:hidden;}",
-      ".rf-gym-membarfill{height:100%;background:#8a6a22;}",
-      ".rf-gym-memacts{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;}",
       ".rf-gym-gridwrap{max-width:100%;overflow:visible;}",
-      ".rf-gym-grid{display:grid;grid-template-columns:repeat(2,auto);gap:4px;justify-content:center;max-width:100%;}",
-      ".rf-gym-tier{display:grid;grid-template-columns:repeat(8,47px);gap:4px;}",
+      ".rf-gym-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:4px;justify-content:center;width:100%;max-width:404px;margin:0 auto;}",
+      ".rf-gym-tier{display:grid;grid-template-columns:repeat(8,47px);gap:4px;justify-content:center;}",
+      ".rf-gym-tier[data-gym-tier=\"Middleweight\"]{border-top:2px solid #C9A96A;}",
       ".rf-gym-tier[data-gym-tier=\"Heavyweight\"]{border-top:2px solid #A8A86A;}",
       ".rf-gym-tier[data-gym-tier=\"Specialist\"]{border-top:2px solid #C08A72;}",
       ".rf-gym-cell{position:relative;display:block;width:47px;height:47px;min-width:47px;max-width:47px;box-sizing:border-box;margin:0;padding:0;border:2px solid rgba(26,23,20,.28);border-radius:0;background:#e2d8c0;color:#1a1714;font:inherit;overflow:hidden;cursor:pointer;}",
@@ -6369,13 +6313,16 @@
       ".rf-gym-cell[data-gym-tier=\"Specialist\"]{border-color:#C08A72;}",
       ".rf-gym-cellimg{position:absolute;inset:0;display:block;width:100%;height:100%;background:linear-gradient(150deg,#ff6b2c42,#ff6b2c12);}",
       ".rf-gym-cellimg img{display:block;width:100%;height:100%;object-fit:cover;}",
-      ".rf-gym-cell.is-current{outline:3px solid #8a6a22;outline-offset:-3px;z-index:1;}",
-      ".rf-gym-cell.is-selected{box-shadow:inset 0 0 0 2px #f4efe2;outline:2px solid #1a1714;outline-offset:-2px;}",
-      ".rf-gym-cell.is-locked{display:flex;align-items:center;justify-content:center;padding:0 0 14px 0;background:rgba(26,23,20,.62);color:#F7F3E7;cursor:default;pointer-events:none;}",
+      ".rf-gym-cell.is-current{outline:2px solid #8a6a22;outline-offset:-2px;z-index:1;}",
+      ".rf-gym-cell.is-locked{display:flex;align-items:center;justify-content:center;padding:0;background:rgba(26,23,20,.62);color:#F7F3E7;cursor:default;pointer-events:none;}",
+      ".rf-gym-lockwrap{position:relative;display:flex;align-items:center;justify-content:center;}",
       ".rf-gym-cell.is-locked svg{display:block;width:20px;height:20px;}",
-      ".rf-gym-celllock{position:absolute;left:0;right:0;top:0;bottom:14px;display:flex;align-items:center;justify-content:center;background:rgba(26,23,20,.42);color:#F7F3E7;pointer-events:none;}",
+      ".rf-gym-cell.is-next .rf-gym-lockwrap svg{width:24px;height:24px;}",
+      ".rf-gym-cellpct{position:absolute;left:50%;top:64%;transform:translate(-50%,-50%);padding:0 1px;border-radius:2px;background:rgba(26,23,20,.85);font-size:7px;font-weight:700;line-height:1.15;text-align:center;color:#F7F3E7;font-variant-numeric:tabular-nums;white-space:nowrap;}",
+      ".rf-gym-cellbar{position:absolute;left:0;right:0;bottom:0;height:3px;background:rgba(244,239,226,.25);}",
+      ".rf-gym-cellbarfill{display:block;height:100%;background:#F7F3E7;}",
+      ".rf-gym-celllock{position:absolute;left:0;right:0;top:0;bottom:0;display:flex;align-items:center;justify-content:center;background:rgba(26,23,20,.42);color:#F7F3E7;pointer-events:none;}",
       ".rf-gym-celllock svg{display:block;width:20px;height:20px;}",
-      ".rf-gym-cellpct{position:absolute;left:0;right:0;bottom:1px;padding:1px 0;background:rgba(244,239,226,.88);font-size:10px;font-weight:700;line-height:1;text-align:center;color:#1a1714;font-variant-numeric:tabular-nums;}",
       ".rf-gym-legend{display:flex;flex-wrap:wrap;justify-content:center;gap:6px 14px;margin:8px 0 0;font-size:11px;line-height:1.2;color:#4b4234;}",
       ".rf-gym-legenditem{display:inline-flex;align-items:center;gap:5px;}",
       ".rf-gym-legendbox{display:block;width:12px;height:12px;box-sizing:border-box;border:2px solid #1a1714;}",
@@ -6383,8 +6330,8 @@
       ".rf-gym-legenditem[data-gym-legend-tier=\"Middleweight\"] .rf-gym-legendbox{border-color:#C9A96A;}",
       ".rf-gym-legenditem[data-gym-legend-tier=\"Heavyweight\"] .rf-gym-legendbox{border-color:#A8A86A;}",
       ".rf-gym-legenditem[data-gym-legend-tier=\"Specialist\"] .rf-gym-legendbox{border-color:#C08A72;}",
-      "@media(max-width:900px){.rf-gym-panels{grid-template-columns:minmax(0,1fr);}.rf-gym-membars{grid-template-columns:repeat(2,minmax(0,1fr));}.rf-gym-grid{grid-template-columns:minmax(0,1fr);gap:0;width:100%;max-width:376px;margin:0 auto;}.rf-gym-tier{grid-template-columns:repeat(8,minmax(0,1fr));gap:0;width:100%;}.rf-gym-tier[data-gym-tier=\"Middleweight\"]{border-top:2px solid #C9A96A;}.rf-gym .rf-gym-cell{width:100%;min-width:0;max-width:none;height:auto;aspect-ratio:1/1;}}",
-      "@media(max-width:600px){.rf-gym .rf-frame-body{padding:10px 6px 12px;}.rf-gym-welcome{flex-direction:column;align-items:stretch;}.rf-gym-welcomeimg{margin-left:auto;}.rf-gym-meters{grid-template-columns:minmax(0,1fr);}.rf-gym-membergrid{grid-template-columns:minmax(0,1fr);}.rf-gym-membars{grid-template-columns:minmax(0,1fr);}.rf-gym-memacts .btn{flex:1 1 auto;justify-content:center;}}",
+      "@media(max-width:900px){.rf-gym-panels{grid-template-columns:repeat(2,minmax(0,1fr));}.rf-gym-grid{gap:0;max-width:376px;margin:0 auto;}.rf-gym-tier{grid-template-columns:repeat(8,minmax(0,1fr));gap:0;width:100%;}.rf-gym .rf-gym-cell{width:100%;min-width:0;max-width:none;height:auto;aspect-ratio:1/1;}}",
+      "@media(max-width:600px){.rf-gym .rf-frame-body{padding:10px 6px 12px;}.rf-gym-welcome{flex-direction:column;align-items:stretch;}.rf-gym-welcomeimg{margin-left:auto;}.rf-gym-meters{grid-template-columns:minmax(0,1fr);}}",
       "@media(max-width:600px){.rf-item-row{flex-direction:column;}.rf-item-acts{justify-content:flex-start;width:100%;}}",
     ].join("\n");
     doc.head.appendChild(el);
