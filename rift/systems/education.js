@@ -384,6 +384,13 @@
     s.player.courses.push(ed.id);
     s.player.education = null;
     s.player.eduPerk = (s.player.eduPerk || 0) + 1;
+    if (RC.awards) {
+      var c = courseById(ed.id), deg = (c && c.degree) || "";
+      var map = { "biology": "biology", "business management": "business", "combat training": "combat", "computer science": "ict", "self defense": "defense", "general studies": "general_studies", "health & fitness": "health_fitness", "history": "history", "law": "law", "mathematics": "mathematics", "psychology": "psychology", "sports science": "sports_science" };
+      var branch = map[String(deg).toLowerCase()];
+      RC.awards.bump(s, "education.completed", 1);
+      if (branch) RC.awards.bump(s, "education.completed[" + branch + "]", 1);
+    }
     return { ok: true, course: ed.id };
   }
 

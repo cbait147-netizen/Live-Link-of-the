@@ -928,42 +928,9 @@
       rowsOf(rows) + '<div class="rf-actions">' + wrap("events")(s) + "</div>";
   }
 
-  /* Issue #77: Awards. Three tabs (honours, medals, merits) drawn by this
-     file. The honours and medals are the twelve-row samples the issue lists;
-     the merits are the module's own 27, read through RC.merits. */
-  var AWARD_HONOURS = [
-    { name: "WOODLAND CAMO", plate: "plate-woodland-camo.svg", req: "Win 5 attacks" },
-    { name: "POCKET MONEY", plate: "plate-pocket-money.svg", req: "Make an investment in the city bank" },
-    { name: "DOUBLE DRAGON", plate: "plate-double-dragon.svg", req: "Assist in a single attack" },
-    { name: "CHAINER 1", plate: "plate-chainer-1.svg", req: "Participate in a 10 length chain" },
-    { name: "CARNAGE", plate: "plate-carnage.svg", req: "Make a single hit that earns your faction 10 or more respect" },
-    { name: "STRONGEST LINK", plate: "plate-strongest-link.svg", req: "Make 100 hits in a single chain" },
-    { name: "DESERT STORM CAMO", plate: "plate-desert-storm-camo.svg", req: "Win 20 attacks" },
-    { name: "BIOLOGY BACHELOR", plate: "plate-biology-bachelor.svg", req: "Complete all Biology courses" },
-    { name: "SMART ALEC", plate: "plate-smart-alec.svg", req: "Complete 10 Education courses" },
-    { name: "BRONZE BELT", plate: "plate-bronze-belt.svg", req: "Own all lightweight gym memberships" },
-    { name: "LEAN", plate: "plate-lean.svg", req: "Attain 100 total stats" },
-    { name: "MONEYBAGS", plate: "plate-moneybags.svg", req: "Invest $100,000,000 in the stock market" }
-  ];
-  var AWARD_HONOUR_FILTERS = [
-    "Latest", "Attacking", "Camo", "Weapons", "Education", "Crimes", "Drugs", "Jail", "Hospital", "Travel",
-    "Gym", "Level", "Competitions", "Money", "Items", "Commitment", "Casino", "Missions", "Misc", "Defaults"
-  ];
-  var AWARD_MEDALS = [
-    { mark: "V", metal: "medal-bronze.svg", name: "Level 5", req: "Reach level 5" },
-    { mark: "X", metal: "medal-silver.svg", name: "Level 10", req: "Reach level 10" },
-    { mark: "XV", metal: "medal-gold.svg", name: "Level 15", req: "Reach level 15" },
-    { mark: "XX", metal: "medal-gold.svg", name: "Level 20", req: "Reach level 20" },
-    { mark: "XXV", metal: "medal-gold.svg", name: "Level 25", req: "Reach level 25" },
-    { mark: "XXX", metal: "medal-distinguished.svg", name: "Level 30", req: "Reach level 30" },
-    { mark: "$", metal: "medal-bronze.svg", name: "Millionaire", req: "Hold a networth of $1,000,000 for 3 days" },
-    { mark: "$$", metal: "medal-silver.svg", name: "Multimillionaire", req: "Hold a networth of $10,000,000 for 7 days" },
-    { mark: "$$$", metal: "medal-gold.svg", name: "Billionaire", req: "Hold a networth of $1,000,000,000 for 28 days" },
-    { mark: "R", metal: "medal-bronze.svg", name: "Ranked", req: "Reach a rank of 10" },
-    { mark: "C", metal: "medal-bronze.svg", name: "Crime Wave", req: "Complete 100 crimes" },
-    { mark: "F", metal: "medal-bronze.svg", name: "Brawler", req: "Win 100 attacks" }
-  ];
-  var AWARD_MEDAL_FILTERS = ["Latest", "Combat", "Commitment", "Crimes", "Level", "Misc", "Networth", "Rank"];
+  /* Issue #128: Awards. Honours and medals come from data/awards.json through
+     RC.awards; the player's own save decides which are locked. Merits stay the
+     module's own twenty-seven upgrades. */
   var AWARD_MERIT_IDS = [
     "nerveBar", "critRate", "lifePoints", "crimeProgression", "eduLength", "awareness", "bankInterest",
     "looting", "stealth", "hospitalizing", "addictionMitigation", "employeeEffectiveness", "brawn",
@@ -1045,50 +1012,72 @@
     var h = String((global.location && global.location.hash) || "").replace(/^#/, "").toLowerCase();
     return h === "medals" || h === "merits" ? h : "honours";
   }
-  function awardFilterBox(group, labels, cols) {
-    var cur = awardFilter[group] || "Latest";
+  function awardFilterBox(group, labels) {
+    var cur = awardFilter[group] || "All";
+    if (labels.indexOf(cur) < 0) cur = "All";
     var cells = labels.map(function (label) {
       var on = label === cur;
       return '<button type="button" class="award-filter' + (on ? " is-on" : "") + '" data-award-filter="' + group +
         '" data-award-value="' + esc(label) + '" aria-pressed="' + (on ? "true" : "false") + '">' + esc(label) + "</button>";
     }).join("");
-    return '<div class="award-filters' + (cols === 8 ? " is-8" : "") + '" role="group" aria-label="' +
+    return '<div class="award-filters" role="group" aria-label="' +
       (group === "honours" ? "Honour filters" : "Medal filters") + '">' + cells + "</div>";
   }
-  function awardPlateFile(h) {
-    return "/assets/awards/" + ((h && h.plate) || "plate-fallback.svg");
+  function awardCategories(list) {
+    var seen = {}, out = ["All"];
+    for (var i = 0; i < list.length; i++) {
+      var c = list[i].category || "misc";
+      if (!seen[c]) { seen[c] = true; out.push(c); }
+    }
+    return out;
   }
-  function awardMetalFile(m) {
-    return "/assets/awards/" + ((m && m.metal) || "medal-bronze.svg");
-  }
-  function awardMarkStyle(mark) {
-    var n = String(mark || "").length || 1;
-    return ' style="--award-mark:' + Math.min(0.40, 1.04 / n).toFixed(4) + '"';
+  function awardCategoryLabel(c) {
+    return String(c || "").replace(/_/g, " ").replace(/\b\w/g, function (ch) { return ch.toUpperCase(); });
   }
   function awardHonoursPanel(s) {
-    var chosen = tryCall(function () { return RC.settings.honor(s); }, "") || ((s.player && s.player.honor) || "");
-    var cards = AWARD_HONOURS.map(function (h) {
-      var on = chosen === h.name;
-      return '<div class="award-cell award-honour' + (on ? " is-chosen" : "") + '"><button type="button" class="award-plate' +
-        (on ? " is-chosen" : "") + '" data-award-honor="' + esc(h.name) + '" aria-pressed="' + (on ? "true" : "false") +
-        '" title="Choose ' + esc(h.name) + '">' +
-        '<img class="award-plate-art" src="' + esc(awardPlateFile(h)) + '" width="340" height="44" alt="">' +
-        '<span class="award-plate-name">' + esc(h.name) + "</span></button>" +
-        '<p class="award-req">' + esc(h.req) + "</p></div>";
+    var A = tryCall(function () { return RC.awards; }, null);
+    if (!A) return '<p class="small muted">The awards module is not loaded.</p>';
+    var p = s.player || {};
+    var cats = awardCategories(A.HONOURS);
+    var cur = awardFilter.honours || "All";
+    if (cats.indexOf(cur) < 0) cur = "All";
+    var list = A.HONOURS.filter(function (a) { return cur === "All" || a.category === cur; });
+    var chosen = p.honourBar != null ? String(p.honourBar) : "";
+    var cards = list.map(function (a) {
+      var earned = A.isEarned(s, a.key);
+      var on = earned && (chosen === a.key || chosen === String(a.key).replace(/^h/, "") || chosen === String(a.id));
+      var art = '<img class="award-plate-art" src="/assets/awards/honours/' + a.id + '.png" srcset="/assets/awards/honours/' + a.id + '.png 1x, /assets/awards/honours/' + a.id + '@2x.png 2x" width="200" height="19" alt="">';
+      var head = earned
+        ? '<button type="button" class="award-plate' + (on ? " is-chosen" : "") + '" data-award-honor="' + esc(a.key) + '" aria-pressed="' + (on ? "true" : "false") + '" title="Choose ' + esc(a.name) + '">' + art + '</button>'
+        : '<span class="award-plate is-locked" aria-hidden="true">' + art + '</span>';
+      return '<div class="award-cell award-honour' + (earned ? " is-earned" : " is-locked") + (on ? " is-chosen" : "") +
+        '" data-award-key="' + esc(a.key) + '" data-award-earned="' + (earned ? "1" : "0") + '">' + head +
+        '<strong class="award-plate-name">' + esc(a.name) + '</strong>' +
+        '<p class="award-req">' + esc(A.conditionText(a)) + '</p>' +
+        (earned ? '' : '<span class="award-lock">Locked</span>') + '</div>';
     }).join("");
-    return '<div class="award-filterbox">' + awardFilterBox("honours", AWARD_HONOUR_FILTERS, 10) +
+    return '<div class="award-filterbox">' + awardFilterBox("honours", cats) +
       '<p class="award-sentence">As you progress, you will unlock new honors. To add an Honor to your name, click the one you want.</p></div>' +
+      '<p class="small muted">' + list.length + ' honours shown.</p>' +
       '<div class="award-cards">' + cards + "</div>";
   }
-  function awardMedalsPanel() {
-    var cards = AWARD_MEDALS.map(function (m) {
-      return '<div class="award-cell award-medal"><span class="award-medal-art">' +
-        '<img class="award-medal-img" src="' + esc(awardMetalFile(m)) + '" width="90" height="90" alt="">' +
-        '<span class="award-medal-mark"' + awardMarkStyle(m.mark) + '>' + esc(m.mark) + "</span></span>" +
-        '<strong class="award-medal-name">' + esc(m.name) + '</strong><p class="award-req">' + esc(m.req) + "</p></div>";
+  function awardMedalsPanel(s) {
+    var A = tryCall(function () { return RC.awards; }, null);
+    if (!A) return '<p class="small muted">The awards module is not loaded.</p>';
+    var cats = awardCategories(A.MEDALS);
+    var cur = awardFilter.medals || "All";
+    if (cats.indexOf(cur) < 0) cur = "All";
+    var list = A.MEDALS.filter(function (a) { return cur === "All" || a.category === cur; });
+    var cards = list.map(function (a) {
+      var earned = A.isEarned(s, a.key);
+      return '<div class="award-cell award-medal' + (earned ? " is-earned" : " is-locked") + '" data-award-key="' + esc(a.key) + '" data-award-earned="' + (earned ? "1" : "0") + '">' +
+        '<span class="award-medal-art"><img class="award-medal-img" src="/assets/awards/medals/' + a.id + '.png" srcset="/assets/awards/medals/' + a.id + '.png 1x, /assets/awards/medals/' + a.id + '@2x.png 2x, /assets/awards/medals/' + a.id + '@3x.png 3x" width="33" height="65" alt=""></span>' +
+        '<strong class="award-medal-name">' + esc(a.name) + '</strong><p class="award-req">' + esc(A.conditionText(a)) + '</p>' +
+        (earned ? '' : '<span class="award-lock">Locked</span>') + '</div>';
     }).join("");
-    return '<div class="award-filterbox">' + awardFilterBox("medals", AWARD_MEDAL_FILTERS, 8) +
+    return '<div class="award-filterbox">' + awardFilterBox("medals", cats) +
       '<p class="award-sentence">As you progress, you will unlock new medals. Every medal you earn gives you a merit.</p></div>' +
+      '<p class="small muted">' + list.length + ' medals shown.</p>' +
       '<div class="award-cards">' + cards + "</div>";
   }
   function awardMeritCard(s, id) {
@@ -1150,7 +1139,7 @@
         '" data-award-panel="' + id + '"' + (tab === id ? "" : " hidden") + ">" + html + "</div>";
     }
     var body = '<div class="award-tabs" role="tablist" aria-label="Awards">' + tabs + "</div>" +
-      panel("honours", awardHonoursPanel(s)) + panel("medals", awardMedalsPanel()) + panel("merits", awardMeritsPanel(s));
+      panel("honours", awardHonoursPanel(s)) + panel("medals", awardMedalsPanel(s)) + panel("merits", awardMeritsPanel(s));
     return frame({ id: "awards", title: "Awards",
       guide: "Honours, medals and the merits they pay for.",
       links: [{ route: "citymap", label: "City map" }] }, body);
@@ -1165,7 +1154,7 @@
   var cityView = "territory";
   var cityTab = "quicklinks";
   var awardsTab = null;
-  var awardFilter = { honours: "Latest", medals: "Latest" };
+  var awardFilter = { honours: "All", medals: "All" };
   var citySort = "area";
   var CITY_ZOOMS = [1, 1.25, 1.5, 2];
   var cityZoomIdx = 0;
@@ -1399,6 +1388,22 @@
     try { honorOn = RC.settings.get(s).honorNames !== false; } catch (e) { honorOn = true; }
     var honorRibbon = honorOn && p.honor
       ? '<span class="rf-profile-ribbon rf-profile-honor">' + esc(p.honor) + "</span>" : "";
+    var honourBar = "";
+    if (honorOn && p.mine) {
+      if (p.honourBar && p.honourBar.id != null) {
+        honourBar = '<div class="rf-profile-honourbar is-chosen" data-profile-honourbar data-honour-id="' + esc(p.honourBar.key || p.honourBar.id) + '">' +
+          '<img class="rf-profile-honour-img" src="/assets/awards/honours/' + esc(p.honourBar.id) + '.png" srcset="/assets/awards/honours/' + esc(p.honourBar.id) + '.png 1x, /assets/awards/honours/' + esc(p.honourBar.id) + '@2x.png 2x" width="200" height="19" alt="' + esc(p.honourBar.name || "") + '"></div>';
+      } else {
+        honourBar = '<div class="rf-profile-honourbar is-default" data-profile-honourbar data-honour-id=""><span class="rf-profile-honour-default">' + esc(p.name) + "</span></div>";
+      }
+    }
+    var medals = (p.medals || []).map(function (m) {
+      return '<span class="rf-profile-medal" data-medal-key="' + esc(m.key || ("m" + m.id)) + '">' +
+        '<img class="rf-profile-medal-img" src="/assets/awards/medals/' + esc(m.id) + '.png" srcset="/assets/awards/medals/' + esc(m.id) + '.png 1x, /assets/awards/medals/' + esc(m.id) + '@2x.png 2x, /assets/awards/medals/' + esc(m.id) + '@3x.png 3x" width="33" height="65" alt="' + esc(m.name || "") + '">' +
+        '<span class="rf-profile-medal-name">' + esc(m.name || "") + "</span></span>";
+    }).join("");
+    var medalsHtml = '<h3 class="rf-shell-h">Medals</h3><div class="rf-profile-medals" data-profile-medals>' +
+      (medals || '<span class="muted small">No medals yet.</span>') + "</div>";
     var genderWord = p.gender === "male" ? "Male" : p.gender === "female" ? "Female" : p.gender === "enby" ? "Enby" : "not set";
     var summary = [
       ["Gender", esc(genderWord)],
@@ -1443,6 +1448,7 @@
       '<h3 class="rf-shell-h">Work</h3>' + table(["Stat", "Value"], work) +
       (skills.length ? '<h3 class="rf-shell-h">Skills</h3>' + table(["Skill", "Value"], skills) : "") +
       '<h3 class="rf-shell-h">Awards</h3>' + table(["Award"], awards) +
+      (p.mine ? honourBar + medalsHtml : "") +
       '<h3 class="rf-shell-h">Bazaar</h3>' + table(["Item", "Qty", "Price"], bazaar) +
       '<h3 class="rf-shell-h">Other players</h3>' + options;
     return frame({ id: "profile", title: p.name ? p.name + "'s Profile" : "Profile",
@@ -5320,7 +5326,7 @@
       e.preventDefault();
       var aGroup = awardFilterBtn.getAttribute("data-award-filter");
       if (aGroup === "honours" || aGroup === "medals") {
-        awardFilter[aGroup] = awardFilterBtn.getAttribute("data-award-value") || "Latest";
+        awardFilter[aGroup] = awardFilterBtn.getAttribute("data-award-value") || "All";
       }
       paint();
       return;
@@ -5328,10 +5334,15 @@
     var honorPlate = t.closest("[data-award-honor]");
     if (honorPlate) {
       e.preventDefault();
-      var hs = state(), hName = honorPlate.getAttribute("data-award-honor") || "";
-      if (hs) {
-        try { RC.settings.setHonor(hs, hName); RC.save.save(hs); lastResult = { text: hName + " is now your honor." }; }
-        catch (err) { lastResult = { bad: true, text: err.message || "That did not work." }; }
+      var hs = state(), hKey = honorPlate.getAttribute("data-award-honor") || "";
+      if (hs && RC.awards) {
+        var haw = RC.awards.byKey(hKey);
+        if (haw && RC.awards.isEarned(hs, haw.key)) {
+          hs.player.honourBar = haw.key;
+          hs.player.honor = haw.name;
+          try { RC.save.save(hs); } catch (err) {}
+          lastResult = { text: haw.name + " is now your honour." };
+        }
       }
       paint();
       return;
@@ -6167,6 +6178,12 @@
       "  border-radius:3px;background:#fff;color:#444444;font:400 12px/22px 'Archivo',sans-serif;}",
       ".pref-sex-change .pref-btn{margin-top:10px;}",
       ".rf-profile-honor{color:#7A5C1C;font-weight:700;letter-spacing:.04em;}",
+      ".rf-profile-honourbar{display:inline-flex;align-items:center;min-height:24px;margin:2px 0 6px;}",
+      ".rf-profile-honourbar.is-default{font-weight:700;letter-spacing:.03em;}",
+      ".rf-profile-medals{display:flex;flex-wrap:wrap;gap:10px;margin:4px 0 10px;}",
+      ".rf-profile-medal{display:flex;flex-direction:column;align-items:center;gap:3px;max-width:64px;text-align:center;font-size:11px;}",
+      ".award-plate.is-locked .award-plate-art,.award-medal.is-locked .award-medal-img{opacity:.35;}",
+      ".award-lock{display:inline-block;font-size:10px;text-transform:uppercase;letter-spacing:.06em;color:#7a6a55;}",
       /* The Awards plates themselves are the honour picker. */
       ".award-plate{border:0;margin:0;padding:0;background:transparent;color:inherit;font-family:inherit;text-align:center;cursor:pointer;}",
       ".award-honour.is-chosen{border-color:#7A5C1C;box-shadow:inset 0 0 0 2px #8a6a22;}",

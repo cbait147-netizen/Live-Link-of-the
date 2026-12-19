@@ -282,6 +282,7 @@
     if (first && s.player) {
       if (!Array.isArray(s.player.awards)) s.player.awards = [];
       if (s.player.awards.indexOf("historian") < 0) s.player.awards.push("historian");
+      if (RC.awards) RC.awards.raise(s, "readChronicle");
     }
     return { id: art.id, at: at, first: first };
   }

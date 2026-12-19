@@ -374,6 +374,13 @@
     if (s.player.cash < g.cost) throw new util.Fail("Not enough cash for that membership.");
     s.player.cash -= g.cost;
     (s.player.gyms || (s.player.gyms = [])).push(id);
+    if (RC.awards) {
+      RC.awards.bump(s, "money.spent", g.cost);
+      var tierKey = String(g.tier || "").toLowerCase();
+      if (tierKey === "lightweight" || tierKey === "middleweight" || tierKey === "heavyweight") {
+        RC.awards.bump(s, "gym.memberships[" + tierKey + "]", 1);
+      }
+    }
     return { ok: true, gym: id, cost: g.cost };
   }
 
@@ -425,6 +432,13 @@
        the wiki says no gym exp is gained after that. */
     if ((s.player.gyms || []).indexOf("georges") < 0 && !g.jail) {
       s.player.gymExp = (s.player.gymExp || 0) + g.energy * count;
+    }
+    if (RC.awards) {
+      RC.awards.bump(s, "gym.trains", count);
+      var priorMax = Number((s.player.counters && s.player.counters["gym.maxTrains"]) || 0);
+      if (count > priorMax) RC.awards.bump(s, "gym.maxTrains", count - priorMax);
+      RC.awards.bump(s, "gym.gainedStats[" + stat + "]", totalGain);
+      RC.awards.bump(s, "gym.totalStats", totalGain);
     }
     var band = gymHappyBand(g.energy);
     return { ok: true, stat: stat, gym: g.id, gymName: g.name,

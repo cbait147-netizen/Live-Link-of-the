@@ -232,6 +232,10 @@
     if (!requirementMet(s, sub)) throw new util.Fail("You do not have what that one needs.");
 
     var pl = s.player;
+    pl.stats = pl.stats || {};
+    pl.stats.crimes = (pl.stats.crimes || 0) + 1;
+    var catKey = "crimes." + String(crime.category || "").toLowerCase().replace(/\s+/g, "_");
+    if (RC.awards) RC.awards.bump(s, "crimes.attempts", 1);
     var cost = subIndex == null ? pageNerveCost(crime) : nerveCost(crime, sub);
     if (cost > 0 && (pl.nerve || 0) < cost) {
       throw new util.Fail("That crime costs " + cost + " nerve and you have " + Math.floor(pl.nerve || 0) + ".");
@@ -247,6 +251,7 @@
       pl.demoralised = 1;
       var lostXp = Math.round((pl.crimeXp || 0) * 0.10);
       pl.crimeXp = Math.max(0, (pl.crimeXp || 0) - lostXp);
+      if (RC.awards) { RC.awards.bump(s, "crimes.failed", 1); RC.awards.bump(s, catKey, 1); }
       /* M19: the faction Criminality branch cuts jail time. */
       var jail = util.irnd(JAIL_MIN, JAIL_MAX);
       jail = Math.max(1, Math.round(jail * (1 - branchCut(s, "jail"))));
@@ -274,6 +279,12 @@
       var cs = Math.round(3 * gain);
       pl.crimeXp = (pl.crimeXp || 0) + ce;
       pl.crimeSkill = Math.min(100, (pl.crimeSkill || 0) + cs / 10);
+      pl.stats.crimeWins = (pl.stats.crimeWins || 0) + 1;
+      if (RC.awards) {
+        RC.awards.bump(s, "crimes.won", 1);
+        RC.awards.bump(s, catKey, 1);
+        RC.awards.bump(s, "money.earned", cash);
+      }
       /* M23 and issue #69 part 6: the landed line takes Torn's shape, and a
          skill-up gets its own line. */
       var okLine = "You used " + cost + " nerve successfully " + attemptPhrase(crime, sub) + " gaining $" + cash;
@@ -292,6 +303,7 @@
         chain: pl.crimeChain, gain: Math.round(gain * 100) / 100, lines: okLines };
     }
     pl.crimeChain = Math.floor((pl.crimeChain || 0) / 2);
+    if (RC.awards) RC.awards.bump(s, "crimes.failed", 1);
     var failLine = "You used " + cost + " nerve and failed " + attemptPhrase(crime, sub) + ".";
     if (RC.events) {
       RC.events.append(s, logger(s, crime), failLine,

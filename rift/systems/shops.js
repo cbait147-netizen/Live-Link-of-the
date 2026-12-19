@@ -330,6 +330,7 @@
     s.player.cash -= total;
     var left = take(s, shop.name, found.id, qty);
     RC.items.invAdd(s, normId(found.id), qty);
+    if (RC.awards) { RC.awards.bump(s, "items.bought", qty); RC.awards.bump(s, "money.spent", total); }
     if (RC.events && RC.events.append) RC.events.append(s, "money", "Bought " + qty + "x " + found.name + " at " + shop.name + " for $" + total.toLocaleString("en-US") + ".");
     return { ok: true, item: found.id, name: found.name, qty: qty, total: total, unit: found.price, left: left };
   }
@@ -345,6 +346,7 @@
     var gross = unit * qty;
     RC.items.invTake(s, itemId, qty);
     s.player.cash += gross;
+    if (RC.awards) { RC.awards.bump(s, "items.sold", qty); RC.awards.bump(s, "money.earned", gross); }
     return { ok: true, item: itemId, qty: qty, unit: unit, gross: gross };
   }
 

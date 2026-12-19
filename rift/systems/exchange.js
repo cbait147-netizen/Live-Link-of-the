@@ -195,18 +195,7 @@
   }
 
   /* --------------------------------------------------------------- the awards */
-  var AWARDS = [
-    { id: "moneybags", name: "Moneybags", of: "invested", need: 100000000 },
-    { id: "dividend", name: "Dividend", of: "collected", need: 100 },
-    { id: "monopoly", name: "Monopoly", of: "everyStock", need: 1 },
-    { id: "city_slicker", name: "City Slicker", of: "bestSale", need: 10000000 },
-    { id: "tendies", name: "Tendies", of: "bestSale", need: 100000000 },
-    { id: "stonks", name: "Stonks", of: "worstSale", need: 100000000 },
-    { id: "bullish", name: "Bullish", of: "profit", need: 1000000000 },
-    { id: "bearish", name: "Bearish", of: "loss", need: 1000000000 },
-    { id: "diamond_hands", name: "Diamond Hands", of: "bestSale", need: 1000000000 },
-    { id: "stock_analyst", name: "Stock Analyst", of: "sales", need: 50 }
-  ];
+  /* The ten stock awards live in the one award engine (RC.awards). */
 
   /* ----------------------------------------------------------------- the state */
   function stateOf(s) {
@@ -692,33 +681,17 @@
 
   /* ---------------------------------------------------------------- the awards */
   function checkAwards(s) {
-    var x = stateOf(s), st = x.stats, got = [], i, a, have;
-    for (i = 0; i < AWARDS.length; i++) {
-      a = AWARDS[i];
-      if (x.awards.indexOf(a.id) >= 0) continue;
-      have = 0;
-      if (a.of === "invested") have = st.invested;
-      else if (a.of === "collected") have = st.collected;
-      else if (a.of === "sales") have = st.sales;
-      else if (a.of === "profit") have = st.profit;
-      else if (a.of === "loss") have = st.loss;
-      else if (a.of === "bestSale") have = st.bestSale;
-      else if (a.of === "worstSale") have = st.worstSale;
-      else if (a.of === "everyStock") {
-        have = 1;
-        for (var k = 0; k < STOCKS.length; k++) {
-          var h = x.held[STOCKS[k].id];
-          if (!h || !h.qty) { have = 0; break; }
-        }
-      }
-      if (have >= a.need) {
-        x.awards.push(a.id);
-        if (s.player && Array.isArray(s.player.awards) && s.player.awards.indexOf(a.id) < 0) {
-          s.player.awards.push(a.id);
-        }
-        got.push(a.id);
-      }
+    var x = stateOf(s), st = x.stats;
+    if (RC.awards) {
+      RC.awards.bump(s, "stock.invested", Math.max(0, (st.invested || 0) - Number((s.player.counters && s.player.counters["stock.invested"]) || 0)));
+      RC.awards.bump(s, "stock.payouts", Math.max(0, (st.collected || 0) - Number((s.player.counters && s.player.counters["stock.payouts"]) || 0)));
+      RC.awards.bump(s, "stock.profit", Math.max(0, (st.profit || 0) - Number((s.player.counters && s.player.counters["stock.profit"]) || 0)));
+      RC.awards.bump(s, "stock.loss", Math.max(0, (st.loss || 0) - Number((s.player.counters && s.player.counters["stock.loss"]) || 0)));
+      RC.awards.bump(s, "stock.bestSaleProfit", Math.max(0, (st.bestSale || 0) - Number((s.player.counters && s.player.counters["stock.bestSaleProfit"]) || 0)));
+      RC.awards.bump(s, "stock.worstSaleLoss", Math.max(0, (st.worstSale || 0) - Number((s.player.counters && s.player.counters["stock.worstSaleLoss"]) || 0)));
     }
+    var got = RC.awards ? RC.awards.legacyCheck(s, "exchange") : [];
+    for (var i = 0; i < got.length; i++) if (x.awards.indexOf(got[i]) < 0) x.awards.push(got[i]);
     return got;
   }
 
@@ -779,7 +752,7 @@
     IMPACT_DECAY: IMPACT_DECAY,
     PACK_CASH: PACK_CASH,
     MCS_BLOCK_CAP: MCS_BLOCK_CAP,
-    AWARDS: AWARDS,
+    AWARDS: RC.awards ? RC.awards.legacyFor("exchange") : [],
     BONUS_SIZE: BONUS_SIZE,
     stateOf: stateOf,
     stockById: stockById,

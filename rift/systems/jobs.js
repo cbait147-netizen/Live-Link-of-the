@@ -352,6 +352,15 @@
     job.points = (job.points || 0) + pos.points;
     s.player.stats = s.player.stats || {};
     s.player.stats.work = (s.player.stats.work || 0) + 1;
+    if (RC.awards) {
+      RC.awards.bump(s, "jobs.pointsUsed", pos.points || 0);
+      RC.awards.bump(s, "money.earned", pos.pay || 0);
+      var best = Math.max(s.player.work.manual, s.player.work.intelligence, s.player.work.endurance);
+      var prior = Number((s.player.counters && s.player.counters["stats.workingMax"]) || 0);
+      if (best > prior) RC.awards.bump(s, "stats.workingMax", best - prior);
+      var wstat = Number((s.player.counters && s.player.counters["stats.manual_labor"]) || 0);
+      if (s.player.work.manual > wstat) RC.awards.bump(s, "stats.manual_labor", s.player.work.manual - wstat);
+    }
     return { ok: true, pay: pos.pay, points: job.points, gained: pos.gain };
   }
 

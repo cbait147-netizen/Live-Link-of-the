@@ -809,19 +809,39 @@ const ok = (label, cond, extra) => out.push((cond ? "PASS " : "FAIL ") + label +
       savedW.primary === 50 && savedW.secondary === 0 && savedW.melee === 25 && savedW.temporary === 75,
       JSON.stringify(savedW));
 
+    w.RC.awards.bump(stt, "attacks.won", 5);
+    w.RC.awards.bump(stt, "items.found", 50);
     shell.show("awards");
     await wait(20);
+    ok("the honours list prints all 515 rows from data",
+      slot.querySelectorAll("#award-panel-honours [data-award-key]").length === 515);
+    ok("the medals list prints all 375 rows from data",
+      slot.querySelectorAll("#award-panel-medals [data-award-key]").length === 375);
     const plates = slot.querySelectorAll("[data-award-honor]");
-    ok("all twelve honour plates carry their data attribute", plates.length === 12);
-    const carnage = slot.querySelector('[data-award-honor="CARNAGE"]');
-    click(carnage);
+    ok("only earned honours are pickable and they carry their key", plates.length === 2, String(plates.length));
+    const camo = slot.querySelector('[data-award-honor="h39"]');
+    ok("a locked honour prints its mark, name and lock", slot.querySelector('[data-award-key="h40"]').textContent.indexOf("Locked") > -1 &&
+      slot.querySelector('[data-award-key="h40"] img').getAttribute("src") === "/assets/awards/honours/40.png");
+    click(camo);
     await wait(20);
     ok("clicking a plate sets the chosen honour and draws it chosen",
-      stt.player.honor === "CARNAGE" && slot.querySelector('[data-award-honor="CARNAGE"]').classList.contains("is-chosen"));
+      stt.player.honourBar === "h39" && stt.player.honor === "Woodland Camo" && slot.querySelector('[data-award-honor="h39"]').classList.contains("is-chosen"));
     shell.show("profile");
     await wait(20);
-    prof = slot.textContent.replace(/\s+/g, " ");
-    ok("Honor Names On prints the chosen honour beside the name", prof.indexOf("Vex Marlow") > -1 && prof.indexOf("CARNAGE") > -1, prof.slice(0, 100));
+    probar = slot.querySelector("[data-profile-honourbar]");
+    ok("the profile honour bar shows the selected honour image at 200x19",
+      !!probar && probar.getAttribute("data-honour-id") === "h39" &&
+      probar.querySelector("img").getAttribute("src") === "/assets/awards/honours/39.png" &&
+      probar.querySelector("img").getAttribute("width") === "200" && probar.querySelector("img").getAttribute("height") === "19");
+    ok("the profile medals section lists earned medals with their art",
+      !!slot.querySelector('[data-profile-medals] [data-medal-key="m204"]') &&
+      slot.querySelector('[data-profile-medals] [data-medal-key="m204"] img').getAttribute("src") === "/assets/awards/medals/204.png");
+    stt.player.honourBar = null;
+    shell.show("profile");
+    await wait(20);
+    probar = slot.querySelector("[data-profile-honourbar]");
+    ok("the default honour bar carries the player name",
+      !!probar && probar.classList.contains("is-default") && probar.textContent.replace(/\s+/g, " ").indexOf("Vex Marlow") > -1);
     shell.show("settings");
     await wait(20);
     click(optIn("settings", "Off"));
@@ -829,7 +849,7 @@ const ok = (label, cond, extra) => out.push((cond ? "PASS " : "FAIL ") + label +
     shell.show("profile");
     await wait(20);
     prof = slot.textContent.replace(/\s+/g, " ");
-    ok("Honor Names Off prints the name alone", prof.indexOf("Vex Marlow") > -1 && prof.indexOf("CARNAGE") < 0);
+    ok("Honor Names Off prints the name alone", prof.indexOf("Vex Marlow") > -1 && !slot.querySelector("[data-profile-honourbar]"));
     w.fetch = realFetch;
     w.location.hash = "";
     await wait(10);

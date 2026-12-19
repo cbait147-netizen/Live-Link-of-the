@@ -599,25 +599,10 @@
 
   /* The five login awards. One lands when a player logs in on the printed day,
      once, and never again. https://wiki.torn.com/wiki/Awards */
-  var AWARDS = [
-    { id: "resolution", name: "Resolution", month: 1, day: 1 },
-    { id: "tornication", name: "Tornication", month: 2, day: 14 },
-    { id: "trick_or_treat", name: "Trick or Treat", month: 10, day: 31 },
-    { id: "torniversary", name: "Torniversary", month: 11, day: 15 },
-    { id: "christmas_in_torn", name: "Christmas in Torn", month: 12, day: 25 }
-  ];
-
   function checkLoginAwards(s, at) {
     at = at == null ? RC.env.now() : at;
-    var d = new Date(at), p = s.player, earned = [], i, a;
-    p.awards = Array.isArray(p.awards) ? p.awards : [];
-    for (i = 0; i < AWARDS.length; i++) {
-      a = AWARDS[i];
-      if (d.getUTCMonth() + 1 !== a.month || d.getUTCDate() !== a.day) continue;
-      if (p.awards.indexOf(a.id) >= 0) continue;
-      p.awards.push(a.id);
-      earned.push(a.id);
-    }
+    var earned = RC.awards ? RC.awards.legacyCheckDates(s, at) : [];
+    if (RC.awards) RC.awards.checkDates(s, at);
     return earned;
   }
 
@@ -630,7 +615,7 @@
     TYPES: TYPES,
     CALENDAR: CALENDAR,
     LETTERS: LETTERS,
-    AWARDS: AWARDS,
+    AWARDS: RC.awards ? RC.awards.legacyFor("events") : [],
     checkLoginAwards: checkLoginAwards,
     append: append,
     entries: entries,

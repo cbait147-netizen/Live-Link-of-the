@@ -153,6 +153,7 @@
   /* ---------------------------------------------------------------- refills
      One of each per day, and the day turns over at 00:00 local. */
   function refill(s, which) {
+    if (RC.awards) RC.awards.bump(s, which === "nerve" ? "nerve.refills" : "energy.refills", 1);
     var now = RC.env.now();
     var day = RC.clock.dayKey(now);
     s.refillDay = s.refillDay || {};

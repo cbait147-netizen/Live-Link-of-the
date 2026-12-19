@@ -1463,26 +1463,9 @@
     return st;
   }
 
-  var TRAVEL_AWARDS = [
-    { id: "mile_high_club", name: "Mile High Club", of: "flights", need: AWARD_MILE_HIGH },
-    { id: "cascado", name: "Cascado", of: "mexico", need: AWARD_CASCADO },
-    { id: "tourist", name: "Tourist", of: "airMs", need: AWARD_TOURIST_MS },
-    { id: "mule", name: "Mule", of: "imported", need: AWARD_MULE },
-    { id: "souvenir", name: "Souvenir", of: "souvenirs", need: 1 },
-    { id: "international", name: "International", of: "abroadAttacks", need: AWARD_INTERNATIONAL }
-  ];
-
+  /* The six travel honours live in the one award engine (RC.awards). */
   function checkTravelAwards(s) {
-    var p = s.player, st = travelStats(s), earned = [], i, a;
-    p.awards = Array.isArray(p.awards) ? p.awards : [];
-    for (i = 0; i < TRAVEL_AWARDS.length; i++) {
-      a = TRAVEL_AWARDS[i];
-      if (st[a.of] < a.need) continue;
-      if (p.awards.indexOf(a.id) >= 0) continue;
-      p.awards.push(a.id);
-      earned.push(a.id);
-    }
-    return earned;
+    return RC.awards ? RC.awards.legacyCheck(s, "travel") : [];
   }
 
   function noteFlight(s, destId, mins) {
@@ -1490,17 +1473,26 @@
     st.flights += 1;
     st.airMs += Math.max(0, Math.round((mins || 0) * util.MIN));
     if (destId === MEXICO_ID) st.mexico += 1;
+    if (RC.awards) {
+      RC.awards.bump(s, "travel.times", 1);
+      var country = String(destId || "").split("_")[0];
+      if (country) RC.awards.bump(s, "travel.countryVisits[" + country + "]", 1);
+      var days = Math.floor(Math.max(0, Number(mins) || 0) / (24 * 60));
+      if (days > 0) RC.awards.bump(s, "travel.daysInAir", days);
+    }
     return checkTravelAwards(s);
   }
 
   function noteSouvenir(s, qty) {
     travelStats(s).souvenirs += Math.max(1, qty || 1);
+    if (RC.awards) RC.awards.bump(s, "travel.souvenirs", Math.max(1, qty || 1));
     return checkTravelAwards(s);
   }
 
   function noteImported(s, qty) {
     if (!(qty > 0)) return [];
     travelStats(s).imported += qty;
+    if (RC.awards) RC.awards.bump(s, "travel.itemsImported", qty);
     return checkTravelAwards(s);
   }
 
@@ -1508,6 +1500,7 @@
   function noteAttackAbroad(s) {
     if (!isAway(s)) return [];
     travelStats(s).abroadAttacks += 1;
+    if (RC.awards) RC.awards.bump(s, "travel.abroadAttacks", 1);
     return checkTravelAwards(s);
   }
 
@@ -2145,7 +2138,7 @@
     tradeableItem: tradeableItem,
     playerTrade: playerTrade,
     travelStats: travelStats,
-    TRAVEL_AWARDS: TRAVEL_AWARDS,
+    TRAVEL_AWARDS: RC.awards ? RC.awards.legacyFor("travel") : [],
     checkTravelAwards: checkTravelAwards,
     noteFlight: noteFlight,
     noteImported: noteImported,

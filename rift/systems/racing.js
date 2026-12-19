@@ -328,15 +328,7 @@
   var PLACE_FACTOR = [1, 0.8, 0.65, 0.5, 0.4, 0.3];
   var SKILL_CAP = 100;
 
-  /* Torn: the six awards. */
-  var AWARDS = [
-    { id: "driving_elite", name: "Driving Elite", of: "class", need: "A" },
-    { id: "redline", name: "Redline", of: "carWins", need: 250 },
-    { id: "motorhead", name: "Motorhead", of: "skill", need: 10 },
-    { id: "wrecked", name: "Wrecked", of: "crashes", need: 1 },
-    { id: "checkered_past", name: "Checkered Past", of: "wins", need: 100 },
-    { id: "on_track", name: "On Track", of: "points", need: 2500 }
-  ];
+  /* Torn: the six race awards, owned by RC.awards. */
 
   /* -------------------------------------------------------------- the state */
   function stateOf(s) {
@@ -631,30 +623,17 @@
 
   /* -------------------------------------------------------------- the awards */
   function checkAwards(s) {
-    var r = stateOf(s), p = s.player, earned = [], i, a, v;
-    p.awards = Array.isArray(p.awards) ? p.awards : [];
-    for (i = 0; i < AWARDS.length; i++) {
-      a = AWARDS[i];
-      if (a.of === "class") {
-        /* The class award reads its own letter, not a count. */
-        if (classRank(classOf(s).id) >= classRank(a.need) && p.awards.indexOf(a.id) < 0) {
-          p.awards.push(a.id);
-          earned.push(a.id);
-        }
-        continue;
-      }
-      if (a.of === "carWins") v = bestCarWins(s);
-      else if (a.of === "skill") v = r.skill;
-      else if (a.of === "crashes") v = r.crashes;
-      else if (a.of === "wins") v = r.wins;
-      else if (a.of === "points") v = r.points;
-      else v = 0;
-      if (!(v >= a.need)) continue;
-      if (p.awards.indexOf(a.id) >= 0) continue;
-      p.awards.push(a.id);
-      earned.push(a.id);
+    var r = stateOf(s);
+    if (RC.awards) {
+      RC.awards.bump(s, "racing.points", Math.max(0, (Number(r.points) || 0) - Number((s.player.counters && s.player.counters["racing.points"]) || 0)));
+      RC.awards.bump(s, "racing.wins", Math.max(0, (Number(r.wins) || 0) - Number((s.player.counters && s.player.counters["racing.wins"]) || 0)));
+      RC.awards.bump(s, "racing.crashes", Math.max(0, (Number(r.crashes) || 0) - Number((s.player.counters && s.player.counters["racing.crashes"]) || 0)));
+      RC.awards.bump(s, "racing.skill", Math.max(0, (Number(r.skill) || 0) - Number((s.player.counters && s.player.counters["racing.skill"]) || 0)));
+      var bw = bestCarWins(s), prior = Number((s.player.counters && s.player.counters["racing.winsSingleCar"]) || 0);
+      if (bw > prior) RC.awards.bump(s, "racing.winsSingleCar", bw - prior);
+      if (classRank(classOf(s).id) >= classRank("A")) RC.awards.raise(s, "racingClassA");
     }
-    return earned;
+    return RC.awards ? RC.awards.legacyCheck(s, "racing") : [];
   }
 
   function bestCarWins(s) {
@@ -983,7 +962,7 @@
     TUNES: TUNES,
     TUNE_GROUPS: TUNE_GROUPS,
     TUNE_GAIN: TUNE_GAIN,
-    AWARDS: AWARDS,
+    AWARDS: RC.awards ? RC.awards.legacyFor("racing") : [],
     FULL_TUNE: FULL_TUNE,
     CAR_NAME_MAX: CAR_NAME_MAX,
     LICENSE_POINTS: LICENSE_POINTS,

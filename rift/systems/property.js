@@ -242,6 +242,7 @@
   function addOwned(s, id, now) {
     var row = { propertyId: id, upgrades: [], upkeepOwed: 0, since: now == null ? RC.env.now() : now };
     ownedRows(s).push(row);
+    if (RC.awards) RC.awards.raise(s, "properties.owned[" + resolveId(id) + "]");
     return row;
   }
 
@@ -296,6 +297,7 @@
     var price = Math.round(row.cost * (1 - off));
     if ((s.player.cash || 0) < price) throw new util.Fail("Not enough cash for that house.");
     s.player.cash -= price;
+    if (RC.awards) RC.awards.bump(s, "money.spent", price);
     addOwned(s, row.id, RC.env.now());
     if (ownedRows(s).length === 1) s.player.residence = row.id;
     syncHome(s);

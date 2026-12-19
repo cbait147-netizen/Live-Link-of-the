@@ -24,6 +24,7 @@ fs.copyFileSync(path.join(root, "src", "figure.js"), path.join(dist, "figure.js"
 // Our own core, systems and UI, shipped beside the shim.
 fs.cpSync(path.join(root, "rift"), path.join(dist, "rift"), { recursive: true });
 fs.cpSync(path.join(root, "assets"), path.join(dist, "assets"), { recursive: true });
+fs.cpSync(path.join(root, "data"), path.join(dist, "data"), { recursive: true });
 
 let html = fs.readFileSync(path.join(dist, "index.html"), "utf8");
 

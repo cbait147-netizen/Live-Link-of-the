@@ -135,6 +135,7 @@
       throw new util.Fail("That bail is " + util.money(cost) + ".");
     }
     s.player.cash -= cost;
+    if (RC.awards) { RC.awards.bump(s, "jail.bails", 1); RC.awards.bump(s, "money.spent", cost); }
     release(s);
     return { ok: true, cost: cost, minutes: leftMinutes(s, at) };
   }
@@ -204,6 +205,7 @@
     var jailCut = Math.max(0, 1 + util.bonus(s, "jail"));
     var stayMs = Math.round(hours * HOUR * jailCut);
     s.player.jailUntil = at + stayMs;
+    if (RC.awards) RC.awards.bump(s, "jail.times", 1);
     s.player.jailSince = at;
     note(s, "escape", "You were caught trying to bust " + (target.name || "a prisoner") +
       " out. You went down for " + hours + " hour" + (hours === 1 ? "" : "s") + ".",

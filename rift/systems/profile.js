@@ -67,8 +67,15 @@
   };
 
   function awardNameOf(id) {
-    var key = String(id), lists = [], i, j;
+    var key = String(id), i, j;
+    if (RC.awards) {
+      var aw = RC.awards.byKey(key);
+      if (aw && aw.name) return String(aw.name);
+      var leg = RC.awards.LEGACY || [];
+      for (i = 0; i < leg.length; i++) if (leg[i].id === key && leg[i].name) return leg[i].name;
+    }
     if (Object.prototype.hasOwnProperty.call(AWARD_NAMES, key)) return AWARD_NAMES[key];
+    var lists = [];
     if (RC.events && RC.events.AWARDS) lists.push(RC.events.AWARDS);
     if (RC.exchange && RC.exchange.AWARDS) lists.push(RC.exchange.AWARDS);
     if (RC.racing && RC.racing.AWARDS) lists.push(RC.racing.AWARDS);
@@ -210,6 +217,24 @@
     return null;
   }
 
+  function medalsOf(s, row) {
+    if (!s || !s.player || row !== s.player || !RC.awards) return [];
+    var out = [];
+    for (var i = 0; i < RC.awards.MEDALS.length; i++) {
+      var m = RC.awards.MEDALS[i];
+      if (RC.awards.isEarned(s, m.key)) out.push({ id: m.id, key: m.key, name: m.name, description: m.description, category: m.category });
+    }
+    return out;
+  }
+  function honourBarOf(s, row) {
+    if (!s || !s.player || row !== s.player) return null;
+    var id = s.player.honourBar;
+    if (id == null || id === "") return null;
+    var a = RC.awards ? RC.awards.byKey(id) : null;
+    if (!a && RC.awards) a = RC.awards.byId("honour", id);
+    return a ? { id: a.id, key: a.key, name: a.name } : null;
+  }
+
   function profileOf(s, who) {
     var row = find(s, who == null ? (s.player && s.player.name) : who);
     if (!row) return null;
@@ -220,6 +245,8 @@
       name: row.name || "",
       gender: typeof row.gender === "string" ? row.gender : "",
       honor: typeof row.honor === "string" ? row.honor : "",
+      honourBar: honourBarOf(s, row),
+      medals: medalsOf(s, row),
       level: typeof row.level === "number" ? row.level : null,
       xp: typeof row.xp === "number" ? row.xp : null,
       life: typeof row.life === "number" ? row.life : null,

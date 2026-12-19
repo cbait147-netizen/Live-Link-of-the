@@ -906,6 +906,12 @@
     }
 
     invTake(s, id, 1);
+    if (RC.awards) {
+      RC.awards.bump(s, "items.used", 1);
+      RC.awards.bump(s, "items.consumed[" + item.type + "]", 1);
+      if (item.type === "medical") RC.awards.bump(s, "items.usedMedical", 1);
+      if (item.type === "drug") RC.awards.bump(s, "drugs.used[" + id + "]", 1);
+    }
     if (cd > 0) addBooster(s, cd, now);
     /* M23: eating a drug is an event in the player's own log. */
     if (item.type === "drug" && RC.events) {

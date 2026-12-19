@@ -113,6 +113,9 @@
         addiction: {},
         skills: { revive: 0, spy: 0, bust: 0, craft: 0 },
         awards: [],
+        counters: {},
+        flags: {},
+        honourBar: null,
         /* M42: books. RC.books.state() keeps this shape and fills it in. */
         books: {
           owned: {},

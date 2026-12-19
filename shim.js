@@ -309,24 +309,7 @@
     xanax: { cap: 100, every: 24 * 60, daily: true }
   };
 
-  var AWARDS = [
-    { id: "blooded", name: "First Blood", desc: "Win your first fight." },
-    { id: "thief", name: "Sticky Fingers", desc: "Commit 10 successful crimes." },
-    { id: "iron", name: "Iron Addict", desc: "Train 50 times." },
-    { id: "earner", name: "Working Class", desc: "Work 25 shifts." },
-    { id: "jailbird", name: "Jailbird", desc: "Spend time behind bars." },
-    { id: "medic", name: "Field Medic", desc: "Use 20 medical items." },
-    { id: "bust", name: "Bail Bondsman", desc: "Bust 10 people out of jail." },
-    { id: "mugger", name: "Street Tax", desc: "Mug 15 players." },
-    { id: "traveller", name: "Frequent Flyer", desc: "Travel abroad 10 times." },
-    { id: "trader", name: "Market Maker", desc: "Sell 100 items." },
-    { id: "student", name: "Perpetual Student", desc: "Complete 5 courses." },
-    { id: "rich", name: "Seven Figures", desc: "Hold $1,000,000 in cash." },
-    { id: "tough", name: "Hard Target", desc: "Win 100 fights." },
-    { id: "level", name: "Climbing", desc: "Reach level 10." },
-    { id: "veteran", name: "City Veteran", desc: "Reach level 20." },
-    { id: "bare", name: "Bare", desc: "Land or take 250 hits with no armour on." }
-  ];
+  /* The old starter awards now live in the one award engine (RC.awards). */
 
   /* Agents and their contract board. Six offers turn over every seven days,
      and each difficulty only opens once an agent's standing reaches the number
@@ -3685,28 +3668,26 @@
     return levelled;
   }
 
+  function awardBump(s, key, n) { if (RC.awards) RC.awards.bump(s, key, n); }
+  function awardRaise(s, key) { if (RC.awards) RC.awards.raise(s, key); }
+
   function checkAwards(s) {
-    var p = s.player, earned = 0;
-    function has(id) { return p.awards.indexOf(id) !== -1; }
-    function give(id) { p.awards.push(id); p.merits += 1; earned++; 
-      logEvent(s, "good", "Award unlocked: " + AWARDS.filter(function (a) { return a.id === id; })[0].name + " (+1 merit)"); }
-    if (!has("blooded") && p.stats.won >= 1) give("blooded");
-    if (!has("thief") && p.stats.crimeWins >= 10) give("thief");
-    if (!has("iron") && p.stats.trains >= 50) give("iron");
-    if (!has("earner") && p.stats.work >= 25) give("earner");
-    if (!has("jailbird") && p.stats.jailed >= 1) give("jailbird");
-    if (!has("medic") && p.stats.meds >= 20) give("medic");
-    if (!has("bust") && p.stats.busts >= 10) give("bust");
-    if (!has("mugger") && p.stats.mugs >= 15) give("mugger");
-    if (!has("traveller") && p.stats.travelled >= 10) give("traveller");
-    if (!has("trader") && p.stats.sold >= 100) give("trader");
-    if (!has("student") && p.courses.length >= 5) give("student");
-    if (!has("rich") && p.cash >= 1000000) give("rich");
-    if (!has("tough") && p.stats.won >= 100) give("tough");
-    if (!has("level") && p.level >= 10) give("level");
-    if (!has("veteran") && p.level >= 20) give("veteran");
-    if (!has("bare") && p.stats.bare >= 250) give("bare");
-    return earned;
+    if (!RC.awards) return 0;
+    var p = s.player, got = RC.awards.legacyCheck(s, "shim"), legacy = RC.awards.legacyFor("shim"), i, j;
+    for (i = 0; i < got.length; i++) {
+      var name = got[i];
+      for (j = 0; j < legacy.length; j++) if (legacy[j].id === got[i]) { name = legacy[j].name; break; }
+      logEvent(s, "good", "Award unlocked: " + name);
+    }
+    var cm = Number((p.counters && p.counters["money.cashMax"]) || 0);
+    if ((p.cash || 0) > cm) awardBump(s, "money.cashMax", (p.cash || 0) - cm);
+    var lm = Number((p.counters && p.counters["level.max"]) || 0);
+    if ((p.level || 1) > lm) { awardBump(s, "level.max", (p.level || 1) - lm); awardBump(s, "rank.max", (p.level || 1) - lm); }
+    var em = Number((p.counters && p.counters["energy.max"]) || 0);
+    if ((p.energy || 0) > em) awardBump(s, "energy.max", (p.energy || 0) - em);
+    var hm = Number((p.counters && p.counters["happiness.max"]) || 0);
+    if ((p.happiness || 0) > hm) awardBump(s, "happiness.max", (p.happiness || 0) - hm);
+    return got.length;
   }
 
   /* ------------------------------------------------------------------- clock */
@@ -4721,6 +4702,8 @@
     p.hospitalUntil = Date.now() + stay;
     p.life = 0;
     p.stats.lost += 1;
+    awardBump(s, "attacks.lost", 1);
+    awardBump(s, "attacks.total", 1);
     p.chain = 0;
     var dropped = Math.round(p.cash * FIGHT_MUG_PCT);
     if (dropped < 1) dropped = 0;
@@ -4978,7 +4961,17 @@
       return { ok: true, choice: choice, lines: out.lines };
     }
     p.stats.won += 1;
-    if (choice === "mug") p.stats.mugs += 1;
+    awardBump(s, "attacks.won", 1);
+    awardBump(s, "attacks.total", 1);
+    if (pending.damage > 0) {
+      var bhd = Number((p.counters && p.counters["attacks.bestHitDamage"]) || 0);
+      if (pending.damage > bhd) awardBump(s, "attacks.bestHitDamage", pending.damage - bhd);
+      awardBump(s, "attacks.totalDamage", pending.damage);
+    }
+    if (choice === "mug") {
+      p.stats.mugs += 1;
+      awardBump(s, "attacks.mugged", 1);
+    }
     // A piece that has been carried through fights is worth more back at the
     // agency than one that sat in the locker. Use is the only thing that grows
     // its value, so parking gear earns nothing.
@@ -5003,6 +4996,11 @@
       rival.cash = Math.max(0, (rival.cash || 0) - take);
       if (rival.holds > 0) rival.holds = Math.max(0, rival.holds - take);
       p.cash += take;
+      if (take > 0) {
+        awardBump(s, "money.earned", take);
+        var bm = Number((p.counters && p.counters["attacks.bestMug"]) || 0);
+        if (take > bm) awardBump(s, "attacks.bestMug", take - bm);
+      }
       out.cash = take;
       out.lines.push(take > 0 ? "You mug " + fmt(take) + " from " + rival.name + "." : rival.name + " had nothing to take.");
       logEvent(s, "fight", "You beat " + rival.name + (take > 0 ? " and mugged " + fmt(take) + "." : "."));
@@ -5472,6 +5470,11 @@
         s.player.gymExp = (s.player.gymExp || 0) + gym.energy * count;
       }
       s.player.stats.trains += count;
+      awardBump(s, "gym.trains", count);
+      var mx2 = Number((s.player.counters && s.player.counters["gym.maxTrains"]) || 0);
+      if (count > mx2) awardBump(s, "gym.maxTrains", count - mx2);
+      awardBump(s, "gym.gainedStats[" + stat + "]", gain);
+      awardBump(s, "gym.totalStats", gain);
       missionAdd(s, "trains", count);
       checkAwards(s);
       var band = RC.gym.gymHappyBand(gym.energy);
@@ -5528,6 +5531,11 @@
         s.player.gymExp = (s.player.gymExp || 0) + gym.energy * sessions;
       }
       s.player.stats.trains += sessions;
+      awardBump(s, "gym.trains", sessions);
+      var mx = Number((s.player.counters && s.player.counters["gym.maxTrains"]) || 0);
+      if (sessions > mx) awardBump(s, "gym.maxTrains", sessions - mx);
+      awardBump(s, "gym.gainedStats[" + stat + "]", gain);
+      awardBump(s, "gym.totalStats", gain);
       missionAdd(s, "trains", sessions);
       checkAwards(s);
       var band = RC.gym.gymHappyBand(gym.energy);
@@ -5737,6 +5745,8 @@
       if (RC.items.invTake(s, id, qty)) { /* generic catalogue stock */ }
       s.player.cash += each * qty;
       s.player.stats.sold = (s.player.stats.sold || 0) + qty;
+      awardBump(s, "items.sold", qty);
+      awardBump(s, "money.earned", each * qty);
       if (ITEMS[id]) trade(s, id, -1, qty);
       missionAdd(s, "sold", qty);
       logEvent(s, "money", "Sold " + qty + "x " + item.name + " for " + fmt(each * qty) + ".");
@@ -5800,7 +5810,11 @@
       if (eff.lifePct) {
         p.life = Math.min(maxLife(s), p.life + (maxLife(s) * eff.lifePct) / 100);
         p.stats.meds += 1;
+        awardBump(s, "items.usedMedical", 1);
       }
+      awardBump(s, "items.used", 1);
+      if (item.type === "drug") awardBump(s, "drugs.used[" + a.id + "]", 1);
+      if (item.type) awardBump(s, "items.consumed[" + item.type + "]", 1);
       if (eff.minutes && p.hospitalUntil > now) {
         p.hospitalUntil = Math.max(now, p.hospitalUntil - eff.minutes * MIN);
         if (p.hospitalUntil <= now + 500) { p.hospitalUntil = 0; p.life = Math.max(p.life, maxLife(s) * 0.5); }
@@ -6096,6 +6110,8 @@
         s.player.cash += reward;
         s.player.xp += Math.round(25 + prisoner.level * 6);
         s.player.stats.busts += 1;
+        awardBump(s, "jail.busts", 1);
+        awardBump(s, "money.earned", reward);
         s.prisoners.splice(idx, 1);
         missionAdd(s, "busts", 1);
         logEvent(s, "money", "Busted " + prisoner.name + " out for " + fmt(reward) + ".");
@@ -6158,6 +6174,7 @@
         var earned = reviveEarn(s);
         logEvent(s, "good", "Revived " + patient.name + " off the hospital." +
           (earned.up ? " Revive level " + earned.level + "." : ""));
+        awardBump(s, "hospital.revives", 1);
         checkAwards(s);
         return { success: true, name: patient.name, chance: chance,
           level: earned.level, points: earned.points, up: earned.up, cooldown: 0 };
@@ -6216,6 +6233,8 @@
       if (m.item) giveItem(s, m.item, 1);
       s.mission.idx += 1;
       s.mission.progress = 0;
+      awardBump(s, "missions.done", 1);
+      awardBump(s, "money.earned", m.cash || 0);
       logEvent(s, "money", "Mission complete: " + m.name + " (+" + fmt(m.cash) + ", +" + m.xp + " XP).");
       if (s.mission.idx === MISSIONS.length) {
         addNews(s, "The agents have nothing left to ask", "Every favour on the books is settled. What happens next is entirely " + s.player.name + "'s idea.");
