@@ -4367,7 +4367,13 @@
     var hasCard = !!(box && box.children.length);
     host.style.display = active || hasCard ? "" : "none";
     host.setAttribute("data-rf-mode", active ? "page" : hasCard ? "card" : "none");
-    if (doc.body && doc.body.classList) doc.body.classList.toggle("rf-card-mode", !active && hasCard);
+    if (doc.body && doc.body.classList) {
+      doc.body.classList.toggle("rf-card-mode", !active && hasCard);
+      /* Issue #112: Items and Marketplace are rebuilt as shell cards; the
+         bundled client's own copies stay in the DOM but are not shown. */
+      var pid = !active ? PAGES[pageLabel()] : "";
+      doc.body.classList.toggle("rf-rebuilt-page", pid === "items" || pid === "market");
+    }
     fitHost(host);
   }
 
@@ -4927,7 +4933,7 @@
         return String(x == null ? "" : x).trim() !== "";
       }) : [];
       lastResult = res && res.error ? { bad: true, text: res.error }
-        : lines.length ? { text: lines.join("\n"), lines: lines } : { text: "Done." };
+        : lines.length ? { text: lines.join("\n"), lines: lines } : { text: "" };
       paint();
       paintResult();
       return res;
@@ -5631,6 +5637,7 @@
       /* The frame lives beside the client's page, so hiding .content never
          hides it. The client's own page is the only thing that goes away. */
       "body.rf-shell-mode .content{display:none !important;}",
+      "body.rf-rebuilt-page .content{display:none !important;}",
       /* The side rail stays on the city pages, as it does on Torn. It leaves
          the flex row and the column keeps its width, so the frame starts under
          the header and beside the rail instead of a screen below it. */
