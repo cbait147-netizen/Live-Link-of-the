@@ -128,7 +128,7 @@
   CD.APPROACH_GATES = {
     search_for_cash: [null, null, null, { item: "Metal Detector" }, { item: "Cemetery Key" }, { crimeLevel: 75 }],
     bootlegging: [null, null, { crimeLevel: 50 }, null],
-    graffiti: [null, null, null, { day: "Monday" }, { day: "Friday" }, { crimeLevel: 25 }, { crimeLevel: 50 }],
+    graffiti: [null, null, null, { crimeLevel: 25 }, { crimeLevel: 50 }, { crimeLevel: 75 }, { crimeLevel: 100 }],
     shoplifting: [null, null, null, null, null, null, null, null],
     pickpocketing: [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null],
     card_skimming: [null, null, null],
@@ -160,22 +160,100 @@
   CD.LOCKED_CELLS = 3;
 
   CD.CRIME_UI = {
-    bootlegging: { genres: ["Action", "Adventure", "Comedy", "Crime", "Documentary", "Drama", "Horror", "Sci-Fi"] },
+    bootlegging: { genres: ["Action", "Comedy", "Drama", "Fantasy", "Horror", "Romance", "Thriller", "Sci-Fi"] },
     sprayPaints: ["Black", "Red", "Pink", "Purple", "Blue", "Green", "White", "Orange"],
+    // Shops closed today: drawn with a no-entry mark instead of a button.
     closedShops: ["Super Store", "Jewelry Store"],
     hustleGames: ["Cornhole", "Snail Racing", "Find the Lady", "Shell Game"],
-    cardLocations: ["Bus Station", "Hospital", "Mall", "Casino"],
+    hustleLocked: [{ name: "Shill", level: 60 }, { name: "Pickpocket", level: 80 }],
+    // source: wiki Card Skimming - locations and unlock levels.
+    cardLocations: [
+      { name: "Bus Station", level: 1 }, { name: "Subway Station", level: 1 },
+      { name: "College Campus", level: 1 }, { name: "Post Office", level: 1 },
+      { name: "Gas Station", level: 25 }, { name: "Airport Terminal", level: 50 },
+      { name: "Casino Lobby", level: 75 }, { name: "Bank Branch", level: 100 }
+    ],
+    // source: wiki Disposal - jobs and methods. Nerve costs are Torn's measured
+    // Disposal buttons: Abandon 6, Bury 8, Burn 10, Sink 12, Dissolve 14.
+    disposalMethods: [
+      { name: "Abandon", nerve: 6 }, { name: "Bury", nerve: 8 }, { name: "Burn", nerve: 10 },
+      { name: "Sink", nerve: 12 }, { name: "Dissolve", nerve: 14 }
+    ],
+    disposalJobs: [
+      { name: "General Waste", methods: [0, 1, 2, 3, 4] },
+      { name: "General Waste", methods: [0, 1, 2, 3, 4] },
+      { name: "Building Debris", methods: [0, 1, 3] },
+      { name: "Building Debris", methods: [0, 1, 3] },
+      { name: "Old Furniture", methods: [0, 1, 2, 3, 4] },
+      { name: "Old Furniture", methods: [0, 1, 2, 3, 4] },
+      { name: "Old Furniture", methods: [0, 1, 2, 3, 4] },
+      { name: "Industrial Waste", methods: [0, 1, 3] }
+    ],
     disposalWaste: ["General Waste", "Building Debris", "Old Furniture", "Industrial Waste", "Dissolving Waste"],
     scamTypes: SCAM_PROFIT,
+    // source: wiki Arson - the fourteen jobs in Torn's measured order. Payout uses
+    // the wiki's stated Arson range $600-$160,000; the per-job range is not
+    // published, so it is not invented here.
     arsonTargets: [
-      { name: "Bazaar (Anon Starter)", value: 2, suspicion: 1 },
-      { name: "Shack (Cut to the Chase)", value: 2, suspicion: 2 },
-      { name: "Bordello (Hell Fire)", value: 3, suspicion: 2 },
-      { name: "Bookies (Improving the Odds)", value: 4, suspicion: 3 },
-      { name: "Clock Tower (Cooking Time)", value: 5, suspicion: 3 },
-      { name: "Dental Surgery (A Bitter Taste)", value: 5, suspicion: 4 }
+      { name: "Hunting Lodge (Hide and Seek)", property: "Hunting Lodge", site: "Hide and Seek", action: "breach", nerve: 3, min: 600, max: 160000 },
+      { name: "Bazaar (Anon Starter)", property: "Bazaar", site: "Anon Starter", action: "breach", nerve: 3, min: 600, max: 160000 },
+      { name: "Forgery Workshop (Fire Sale)", property: "Forgery Workshop", site: "Fire Sale", action: "breach", nerve: 3, min: 600, max: 160000 },
+      { name: "Cottage (A Hot Lead)", property: "Cottage", site: "A Hot Lead", action: "inquire", nerve: 0, min: 600, max: 160000 },
+      { name: "Suburban Home (Twisted Firestarter)", property: "Suburban Home", site: "Twisted Firestarter", action: "inquire", nerve: 0, min: 600, max: 160000 },
+      { name: "Adult Store (Oh God, Yes)", property: "Adult Store", site: "Oh God, Yes", action: "inquire", nerve: 0, min: 600, max: 160000 },
+      { name: "Bazaar (Bang For Your Buck)", property: "Bazaar", site: "Bang For Your Buck", action: "inquire", nerve: 0, min: 600, max: 160000 },
+      { name: "Ranch (The Empyre Strikes Back)", property: "Ranch", site: "The Empyre Strikes Back", action: "inquire", nerve: 0, min: 600, max: 160000 },
+      { name: "Mobile Home (Cooked and Burned)", property: "Mobile Home", site: "Cooked and Burned", action: "inquire", nerve: 0, min: 600, max: 160000 },
+      { name: "Shack (Cut to the Chase)", property: "Shack", site: "Cut to the Chase", action: "inquire", nerve: 0, min: 600, max: 160000 },
+      { name: "Cottage (Fan the Flames)", property: "Cottage", site: "Fan the Flames", action: "inquire", nerve: 0, min: 600, max: 160000 },
+      { name: "Suburban Home (Cold Feet)", property: "Suburban Home", site: "Cold Feet", action: "inquire", nerve: 0, min: 600, max: 160000 },
+      { name: "Fertilizer Plant (Boom Industry)", property: "Fertilizer Plant", site: "Boom Industry", action: "inquire", nerve: 0, min: 600, max: 160000 },
+      { name: "Waste Facility (Taking out the Trash)", property: "Waste Facility", site: "Taking out the Trash", action: "inquire", nerve: 0, min: 600, max: 160000 }
     ],
-    forgeryProjects: ["Driver's License", "Parking Permit", "Concert Ticket", "Collection Bucket", "Diploma", "Birth Certificate", "License Plate", "Ordination Certificate", "Court Order", "Skeleton Key", "Prescription", "Travel Visa", "ID Badge", "Medical License", "Bank Check", "Police Badge", "ATM Key", "Passport", "Government Contract"],
+    // source: wiki Forgery - nineteen projects in the four level tiers.
+    forgeryProjects: [
+      { name: "Driver's License", level: 1, steps: 4, price: 5000 },
+      { name: "Parking Permit", level: 1, steps: 4, price: 6500 },
+      { name: "Concert Ticket", level: 1, steps: 4, price: 3250 },
+      { name: "Collection Bucket", level: 1, steps: 5, price: 9500 },
+      { name: "Diploma", level: 25, steps: 4, price: 50000 },
+      { name: "Birth Certificate", level: 25, steps: 5, price: 62500 },
+      { name: "License Plate", level: 25, steps: 6, price: 95000 },
+      { name: "Ordination Certificate", level: 25, steps: 5, price: 80000 },
+      { name: "Court Order", level: 25, steps: 5, price: 55000 },
+      { name: "Skeleton Key", level: 50, steps: 5, price: 80000 },
+      { name: "Prescription", level: 50, steps: 5, price: 75000 },
+      { name: "Travel Visa", level: 50, steps: 5, price: 122500 },
+      { name: "ID Badge", level: 50, steps: 5, price: 0 },
+      { name: "Medical License", level: 50, steps: 5, price: 85000 },
+      { name: "Bank Check", level: 75, steps: 5, price: 180000 },
+      { name: "Police Badge", level: 75, steps: 5, price: 230000 },
+      { name: "ATM Key", level: 75, steps: 5, price: 0 },
+      { name: "Passport", level: 75, steps: 5, price: 580000 },
+      { name: "Government Contract", level: 75, steps: 5, price: 175000 }
+    ],
+    crackingApps: ["My Computer", "VeilVPN", "Jobs", "Connect", "Terminal", "Netscan"],
+    crackingReqs: ["Personal Computer or Laptop required", "Introduction to Computing module required"],
+    // Required item cells for Search for Cash, from Torn's measured states.
+    requiredItems: { search_for_cash: { 3: "Metal Detector", 4: "Cemetery Key" } },
+    // UNVERIFIED: 78% has no documented meaning; shown on East Side and West Side only.
+    graffitiPct: { "East Side": 78, "West Side": 78 },
+    // Fictional email previews shown in the Scamming banner. Copy is ours.
+    emails: [
+      { from: "delivery@parcel-alert.example", subject: "Your parcel is held", body: "A small fee releases the package today." },
+      { from: "family.help@mailbox.example", subject: "Urgent: gift for the family", body: "Please keep this between us for now." },
+      { from: "prize.desk@lucky-draw.example", subject: "You have won a prize", body: "Claim it before the office closes." },
+      { from: "accounts@city-bank.example", subject: "Unusual sign-in", body: "Confirm your details to keep the account open." },
+      { from: "holiday@sun-resort.example", subject: "Free weekend stay", body: "A short survey secures the booking." },
+      { from: "support@tech-help.example", subject: "Your computer is at risk", body: "Call the helpline to remove the warning." }
+    ],
+    // source: wiki cash ranges for Search for Cash and the three known shops.
+    // source: wiki Search for Cash - unique outcome counts per subcrime.
+    searchUniques: [2, 7, 7, 9, 4, 5],
+    cashRanges: {
+      search_for_cash: [[7, 500], [1, 4820], [6, 2400], [3, 4000], [29, 690], [5, 316]],
+      shoplifting: { "Bits 'n' Bobs": "$5 - $4,981", "Jewelry Store": "$500 - $3,890", "Sally's Sweet Shop": "Candy items" }
+    },
     criminalRecordCategories: ["Vandalism", "Theft", "Counterfeiting", "Fraud", "Illicit Services", "Cybercrime", "Extortion", "Illegal Production"]
   };
 })(typeof window !== "undefined" ? window : globalThis);

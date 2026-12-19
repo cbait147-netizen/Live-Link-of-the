@@ -824,10 +824,10 @@ const ok = (label, cond, extra) => out.push((cond ? "PASS " : "FAIL ") + label +
       !!slot.querySelector('#award-panel-merits [data-award-filter="merits"]'));
     ok("the honours dropdown reads the data's categories",
       slot.querySelectorAll('#award-panel-honours [data-award-filter="honours"] option').length === 19);
-    ok("the honours list prints all 515 rows from data",
-      slot.querySelectorAll("#award-panel-honours [data-award-key]").length === 515);
+    ok("the honours list prints all 516 rows from data",
+      slot.querySelectorAll("#award-panel-honours [data-award-key]").length === 516);
     const plates = slot.querySelectorAll("[data-award-honor]");
-    ok("only earned honours are pickable and they carry their key", plates.length > 0 && plates.length < 515, String(plates.length));
+    ok("only earned honours are pickable and they carry their key", plates.length > 0 && plates.length < 516, String(plates.length));
     const camo = slot.querySelector('[data-award-honor="h39"]');
     ok("an earned honour draws its bar art with its name centred on the bar",
       !!camo && camo.querySelector("img").getAttribute("src") === "/assets/awards/honours/39.png" &&

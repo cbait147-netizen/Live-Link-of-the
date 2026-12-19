@@ -712,6 +712,9 @@
     add("Item", "Properties", RC.property && RC.property.PROPERTIES ? RC.property.PROPERTIES.length : 0);
     add("Attacking", "Your attacks", (s.player.stats && s.player.stats.attacks) || 0);
     add("Crime", "Your crimes won", (s.player.stats && s.player.stats.crimeWins) || 0);
+    add("Crime", "Crime experience", Number(s.player.crimeXp) || 0);
+    add("Crime", "Crime skill", RC.crimes && RC.crimes.crimeSkillOf ? RC.crimes.crimeSkillOf(s, "search_for_cash") : (Number(s.player.crimeSkill) || 0));
+    add("Crime", "Crime chain", Number(s.player.crimeChain) || 0);
     add("Jail", "Times jailed", (s.player.stats && s.player.stats.jailed) || 0);
     add("Hospital", "Medicines used", (s.player.stats && s.player.stats.meds) || 0);
     add("Drug", "Drugs taken", (s.player && s.player.drugsTaken) || 0);

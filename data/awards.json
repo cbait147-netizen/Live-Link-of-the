@@ -12633,5 +12633,20 @@
   },
   "merit": 1,
   "note": ""
+ },
+ {
+  "kind": "honour",
+  "id": 1388,
+  "name": "Sticky Fingers",
+  "description": "Win 10 crimes",
+  "category": "crimes",
+  "rarity": "Common",
+  "condition": {
+   "type": "counter",
+   "counter": "crimeWins",
+   "need": 10
+  },
+  "merit": null,
+  "note": ""
  }
 ]

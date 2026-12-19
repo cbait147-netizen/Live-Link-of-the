@@ -258,7 +258,12 @@
         { key: "earnings", label: "Crime earnings counted", money: true, read: function (s) {
           return number(s.places && s.places.crimeEarnings);
         } },
-        { key: "crimeXp", label: "Crime XP", read: function (s) { return number(s.player && s.player.crimeXp); } },
+        { key: "crimeWon", label: "Your crimes won", read: function (s) { return number(s.player && s.player.stats && s.player.stats.crimeWins); } },
+        { key: "crimeXp", label: "Crime experience", read: function (s) { return number(s.player && s.player.crimeXp); } },
+        { key: "crimeSkill", label: "Crime skill", read: function (s) {
+          return RC.crimes && RC.crimes.crimeSkillOf ? RC.crimes.crimeSkillOf(s, "search_for_cash") : number(s.player && s.player.crimeSkill);
+        } },
+        { key: "crimeChain", label: "Crime chain", read: function (s) { return number(s.player && s.player.crimeChain); } },
         { key: "nerve", label: "Nerve", read: function (s) { return number(s.player && s.player.nerve); } }
       ]
     },
@@ -363,6 +368,17 @@
     if (!s.cityHall || typeof s.cityHall !== "object" || s.cityHall.day !== day || !s.cityHall.figures) {
       s.cityHall = { day: day, at: at, figures: figures(s) };
     }
+    /* The crime figures are live from RC.crimes at paint time, so a crime moves
+       them without a reload. The rest stay the day's snapshot. */
+    if (!s.cityHall.figures) s.cityHall.figures = {};
+    var fig = s.cityHall.figures;
+    var pl = s.player || {};
+    var C = RC.crimes;
+    fig.crimeWon = number(pl.stats && pl.stats.crimeWins);
+    fig.crimeXp = number(pl.crimeXp);
+    fig.crimeSkill = C && C.crimeSkillOf ? C.crimeSkillOf(s, "search_for_cash") : number(pl.crimeSkill);
+    fig.crimeChain = number(pl.crimeChain);
+    fig.nerve = number(pl.nerve);
     return s.cityHall;
   }
 

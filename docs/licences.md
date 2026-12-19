@@ -46,5 +46,29 @@ no NC or ND clause; anything else is a failure and is listed as one.
 | `za_wine.png` | File:2008 Simonsig Stellenbosch Pinotage Redhill from South Africa (5027222064).jpg | https://commons.wikimedia.org/wiki/File:2008_Simonsig_Stellenbosch_Pinotage_Redhill_from_South_Africa_(5027222064).jpg | CC BY-SA 2.0 (https://creativecommons.org/licenses/by-sa/2.0) | Anna &amp; Michal from Brussels, Belgium | verified |
 | `ch_watch.png` | File:Vintage Omega Speedmaster "Pre-moon".jpg | https://commons.wikimedia.org/wiki/File:Vintage_Omega_Speedmaster_%22Pre-moon%22.jpg | CC BY-SA 2.0 (https://creativecommons.org/licenses/by-sa/2.0) | Shane Lin | verified |
 
-37 files, 37 verified, 0 failed.
 
+## Crimes package photographs (assets/crimes/)
+
+One row per photo in the Crimes design package. The Commons API returned the licence and artist for every file; none carries an NC or ND clause. `hustle.jpg` uses the second `hustle` row in the package CREDITS file (the street vendor photo), not the awards row.
+
+| file | Commons file | source page | licence as published | artist | verification |
+| --- | --- | --- | --- | --- | --- |
+| `alley.jpg` | File:A narrow alley down to the water - geograph.org.uk - 950775.jpg | https://commons.wikimedia.org/wiki/File:A_narrow_alley_down_to_the_water_-_geograph.org.uk_-_950775.jpg | CC BY-SA 2.0 (https://creativecommons.org/licenses/by-sa/2.0) | Nicholas Mutton | verified |
+| `atm.jpg` | File:ATM Automated teller machine during Covid-19 pandemic, High Road, Tottenham London England 1.jpg | https://commons.wikimedia.org/wiki/File:ATM_Automated_teller_machine_during_Covid-19_pandemic%2C_High_Road%2C_Tottenham_London_England_1.jpg | CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0) | Acabashi | verified |
+| `beach.jpg` | File:Costa Adeje (Tenerife, Spain), Playa del Veril -- 2026 -- 5351.jpg | https://commons.wikimedia.org/wiki/File:Costa_Adeje_(Tenerife%2C_Spain)%2C_Playa_del_Veril_--_2026_--_5351.jpg | CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0) | Dietmar Rabich | verified |
+| `cemetery.jpg` | File:2009 - Laeken - Grave galleries.jpg | https://commons.wikimedia.org/wiki/File:2009_-_Laeken_-_Grave_galleries.jpg | CC BY 3.0 (https://creativecommons.org/licenses/by/3.0) | P.J.L Laurens | verified |
+| `crowd.jpg` | File:People are walking in Amsterdam citycenter - in street Zeedijk; free download photo by Fons Heijnbroek, street photography The Netherlands.tif | https://commons.wikimedia.org/wiki/File:People_are_walking_in_Amsterdam_citycenter_-_in_street_Zeedijk%3B_free_download_photo_by_Fons_Heijnbroek%2C_street_photography_The_Netherlands.tif | CC0 (http://creativecommons.org/publicdomain/zero/1.0/deed.en) | Fons Heijnsbroek | verified |
+| `fire.jpg` | File:Aircraft Rescue Firefighting training.jpg | https://commons.wikimedia.org/wiki/File:Aircraft_Rescue_Firefighting_training.jpg | Public domain | Manuel F. Guerrero, U.S. Marine Corps | verified |
+| `fountain.jpg` | File:1910 - Central Park Water Fountain.jpg | https://commons.wikimedia.org/wiki/File:1910_-_Central_Park_Water_Fountain.jpg | Public domain | Anonymous Photographer | verified |
+| `graffiti.jpg` | File:20201021 UrbanArt Parcours.jpg | https://commons.wikimedia.org/wiki/File:20201021_UrbanArt_Parcours.jpg | CC BY 4.0 (https://creativecommons.org/licenses/by/4.0) | Flocci Nivis | verified |
+| `house.jpg` | File:Building in Pakenham Street, Fremantle 05.jpg | https://commons.wikimedia.org/wiki/File:Building_in_Pakenham_Street%2C_Fremantle_05.jpg | CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0) | Sam Wilson (taken with Sony RX100 mk.V) | verified |
+| `hustle.jpg` | File:DFC 1433 A street vendor prepares food at a colorful sidewalk stall beside racks of clothing and shops in a busy market district.jpg | https://commons.wikimedia.org/wiki/File:DFC_1433_A_street_vendor_prepares_food_at_a_colorful_sidewalk_stall_beside_racks_of_clothing_and_shops_in_a_busy_market_district.jpg | CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0) | PattayaPatrol | verified |
+| `junk.jpg` | File:NORTH PHILADELPHIA JUNKYARD STACKED WITH CARS FOR SCRAP METAL - NARA - 552765.jpg | https://commons.wikimedia.org/wiki/File:NORTH_PHILADELPHIA_JUNKYARD_STACKED_WITH_CARS_FOR_SCRAP_METAL_-_NARA_-_552765.jpg | Public domain | Dick Swanson | verified |
+| `papers.jpg` | File:Fyodor Mikahailovich Dostoyevsky's Handwriting 1838.jpg | https://commons.wikimedia.org/wiki/File:Fyodor_Mikahailovich_Dostoyevsky's_Handwriting_1838.jpg | Public domain | Fyodor Dostoyevsky | verified |
+| `phone.jpg` | File:DSC 8208 A person crouches on a sandy shoreline holding up a smartphone to capture the sunset reflecting over the water near a wooden pier.jpg | https://commons.wikimedia.org/wiki/File:DSC_8208_A_person_crouches_on_a_sandy_shoreline_holding_up_a_smartphone_to_capture_the_sunset_reflecting_over_the_water_near_a_wooden_pier.jpg | CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0) | PattayaPatrol | verified |
+| `server.jpg` | File:EFTA00002522 - Cluttered server rack filled with colorful cables and networking equipment.jpg | https://commons.wikimedia.org/wiki/File:EFTA00002522_-_Cluttered_server_rack_filled_with_colorful_cables_and_networking_equipment.jpg | Public domain | Federal Bureau of Investigation | verified |
+| `shop.jpg` | File:00 0466 Commerce in Leiden - Store window.jpg | https://commons.wikimedia.org/wiki/File:00_0466_Commerce_in_Leiden_-_Store_window.jpg | CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0) | W. Bulach | verified |
+| `subway.jpg` | File:Battersea Power Station Underground Station - geograph.org.uk - 7351888.jpg | https://commons.wikimedia.org/wiki/File:Battersea_Power_Station_Underground_Station_-_geograph.org.uk_-_7351888.jpg | CC BY-SA 2.0 (https://creativecommons.org/licenses/by-sa/2.0) | Stephen McKay | verified |
+| `warehouse.jpg` | File:Costco Empty shelves March 2, 2020.agr.jpg | https://commons.wikimedia.org/wiki/File:Costco_Empty_shelves_March_2%2C_2020.agr.jpg | CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0) | ArnoldReinhold | verified |
+
+54 files, 54 verified, 0 failed.

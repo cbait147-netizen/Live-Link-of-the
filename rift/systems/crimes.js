@@ -51,7 +51,7 @@
     { id: 'bootlegging', name: 'Bootlegging', category: 'Counterfeiting', enhancer: "High-Speed Drive", uniqueOutcomes: 4,
       subcrimes: [{ name: 'Copy DVDs', req: null, nerve: 2 }, { name: 'Sell counterfeit DVDs', req: null, nerve: 5 }, { name: 'Set up online store', req: null, nerve: 10 }, { name: 'Collect funds', req: null, nerve: 1 }] },
     { id: 'graffiti', name: 'Graffiti', category: 'Vandalism', enhancer: "Paint Mask", uniqueOutcomes: 41,
-      subcrimes: [{ name: 'East Side', req: null, nerve: 3 }, { name: 'West Side', req: null, nerve: 3 }, { name: 'North Side', req: null, nerve: 3 }, { name: 'Residental District', req: null, nerve: 3 }, { name: 'Red-Light District', req: null, nerve: 3 }, { name: 'Financial District', req: null, nerve: 3 }, { name: 'City Centre', req: null, nerve: 3 }] },
+      subcrimes: [{ name: 'East Side', req: null, nerve: 3 }, { name: 'West Side', req: null, nerve: 3 }, { name: 'North Side', req: null, nerve: 3 }, { name: 'Residential District', req: null, nerve: 3 }, { name: 'Red-Light District', req: null, nerve: 3 }, { name: 'Financial District', req: null, nerve: 3 }, { name: 'City Center', req: null, nerve: 3 }] },
     { id: 'shoplifting', name: 'Shoplifting', category: 'Theft', enhancer: "Mountain Bike", uniqueOutcomes: 58,
       subcrimes: [{ name: "Sally's Sweet Shop", req: null, nerve: 4 }, { name: "Bits 'n' Bobs", req: null, nerve: 4 }, { name: 'TC Clothing', req: null, nerve: 4 }, { name: 'Super Store', req: null, nerve: 4 }, { name: 'Pharmacy', req: null, nerve: 4 }, { name: 'Cyber Force', req: null, nerve: 4 }, { name: 'Jewelry Store', req: null, nerve: 4 }, { name: "Big Al's Gun Shop", req: null, nerve: 4 }] },
     { id: 'pickpocketing', name: 'Pickpocketing', category: 'Theft', enhancer: "Cut-Throat Razor", uniqueOutcomes: 22, nerve: 5,
@@ -90,6 +90,13 @@
   function data() { return RC.crimeData || {}; }
   function nowMs() { return RC.env.now(); }
 
+  /* Clock text for the Shoplifting banner, from the same pinned clock. */
+  function formatClock(at) {
+    var d = new Date(at == null ? RC.env.now() : at);
+    function p2(x) { return (x < 10 ? "0" : "") + x; }
+    return p2(d.getDate()) + "/" + p2(d.getMonth() + 1) + "/" + d.getFullYear() + ", " +
+      p2(d.getHours()) + ":" + p2(d.getMinutes()) + ":" + p2(d.getSeconds());
+  }
   function formatJailDay(ts) {
     if (!(Number(ts) > 0)) return "N/A";
     var d = new Date(Number(ts));
@@ -154,6 +161,11 @@
     p.jailRecord.last = Number(p.jailRecord.last) || 0;
     p.jailRecord.count = Number(p.jailRecord.count) || 0;
     p.jailRecord.prints = Math.min(10, Number(p.jailRecord.prints) || 0);
+    /* Sticky Fingers reads the awards counter crimeWins; keep it in step with
+       the legacy stats.crimeWins figure on old saves. */
+    if (!p.counters || typeof p.counters !== "object") p.counters = {};
+    var legacyWins = Number(p.stats && p.stats.crimeWins) || 0;
+    if (!(Number(p.counters.crimeWins) >= legacyWins)) p.counters.crimeWins = legacyWins;
     return s;
   }
 
@@ -355,6 +367,13 @@
       if (idx === 0) {
         if (invCount(s, "spy_camera") < 1) return "You don't have the required item: Spy Camera";
         if (invCount(s, "card_skimmer") < 1) return "You don't have the required item: Card Skimmer";
+        var locName = (ws && ws.location) || "Bus Station";
+        var locs = (data().CRIME_UI && data().CRIME_UI.cardLocations) || [];
+        for (var li = 0; li < locs.length; li++) {
+          if (locs[li] && locs[li].name === locName && locs[li].level > 1 && crimeSkillOf(s, crime.id) < locs[li].level) {
+            return "Requires crime level " + locs[li].level;
+          }
+        }
       }
     }
     if (crime.id === "cracking") {
@@ -576,6 +595,22 @@
     if (!sub) throw new util.Fail("That subcrime does not exist.");
 
     var extra = body || {};
+    /* Forgery: choosing a new project costs no nerve (BEGIN PROJECT 0); the
+       first DRAFT step costs 5. */
+    if (crime.id === "forgery" && extra.begin) {
+      var beginName = String(extra.project || sub.name);
+      var projs = (data().CRIME_UI && data().CRIME_UI.forgeryProjects) || [];
+      var steps = pl.forgery.steps || 3;
+      for (var pi = 0; pi < projs.length; pi++) {
+        if (projs[pi] && projs[pi].name === beginName) { steps = Number(projs[pi].steps) || steps; break; }
+      }
+      pl.forgery.project = beginName;
+      pl.forgery.step = 0;
+      pl.forgery.steps = steps;
+      var beginLine = "You began a new project: " + beginName + ".";
+      logLine(s, crime, beginLine);
+      return { ok: true, outcome: "success", crime: "forgery", sub: idx, cash: 0, nerveSpent: 0, lines: [beginLine] };
+    }
     var blocked = crimeGate(s, crime, sub, extra);
     if (blocked) throw new util.Fail(blocked);
 
@@ -740,7 +775,9 @@
           traitLines.push("Your " + pl.forgery.project + " project advanced to step " + pl.forgery.step + " of " + pl.forgery.steps + ".");
         }
       } else if (crime.id === "disposal") {
-        if ((pl.crimeWaste[idx] || 0) > 0) pl.crimeWaste[idx]--;
+        var wi = extra.waste != null ? Number(extra.waste) : idx;
+        var wkey = Math.max(0, Math.min(pl.crimeWaste.length - 1, wi));
+        if ((pl.crimeWaste[wkey] || 0) > 0) pl.crimeWaste[wkey]--;
         cash = addCash(s, randomCash(range, dice), crime);
       } else {
         cash = addCash(s, randomCash(range, dice), crime);
@@ -756,6 +793,7 @@
       pl.stats.crimeWins = (pl.stats.crimeWins || 0) + 1;
       if (RC.awards) {
         RC.awards.bump(s, "crimes.won", 1);
+        RC.awards.bump(s, "crimeWins", 1);
         RC.awards.bump(s, catKey, 1);
       }
       var totalUnique = crime.uniqueOutcomes || 0;
@@ -851,10 +889,10 @@
     var stock = 0;
     for (var k in p.crimeStock) if (Object.prototype.hasOwnProperty.call(p.crimeStock, k)) stock += Number(p.crimeStock[k]) || 0;
     return {
-      bootlegging: stock > 0 ? stock : null,
+      bootlegging: stock,
       pickpocketing: livePickpockets(s).length,
       disposal: p.crimeWaste && p.crimeWaste.join ? p.crimeWaste.slice(0, 4).join(" ") : "",
-      arson: (data().CRIME_UI && data().CRIME_UI.arsonTargets ? data().CRIME_UI.arsonTargets.length : 0) || null
+      arson: data().CRIME_UI && data().CRIME_UI.arsonTargets ? data().CRIME_UI.arsonTargets.length : 0
     };
   }
 
@@ -869,6 +907,7 @@
     DEMORALISED: DEMORALISED,
     crimeById: crimeById,
     formatJailDay: formatJailDay,
+    formatClock: formatClock,
     subcrimeFor: subcrimeFor,
     progressionBonus: progressionBonus,
     chainMultiplier: chainMultiplier,
