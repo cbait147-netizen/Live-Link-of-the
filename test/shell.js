@@ -361,7 +361,34 @@ const ok = (label, cond, extra) => out.push((cond ? "PASS " : "FAIL ") + label +
   const homeAgain = navItem("Home");
   if (homeAgain) homeAgain.dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
   await wait(120);
-  ok("leaving Events returns to the client's page", shell.current() === null);
+  ok("the Home tab opens the shell Home screen", shell.current() === "home", String(shell.current()));
+  const homeSlot = doc.getElementById("rift-shell-slot");
+  const homeFlat = homeSlot ? homeSlot.textContent.replace(/\s+/g, " ") : "";
+  ok("Home draws one cash card and one six-row figure block",
+    !!homeSlot && homeSlot.querySelectorAll(".rf-home-cash").length === 1 &&
+      homeSlot.querySelectorAll(".rf-home-figures .kv").length === 6 &&
+      !!homeSlot.querySelector(".rf-home-figures .xp-line"),
+    homeSlot ? homeSlot.querySelectorAll(".rf-home-cash").length + " cash / " + homeSlot.querySelectorAll(".rf-home-figures .kv").length + " rows" : "no slot");
+  const cashText = "$" + Math.round(st().player.cash).toLocaleString("en-US");
+  /* Events may tell the story of the money; count the page's own figures. */
+  const homeNoEvents = homeSlot ? homeSlot.cloneNode(true) : null;
+  if (homeNoEvents) homeNoEvents.querySelectorAll(".event-text").forEach((n) => n.remove());
+  const moneyFlat = homeNoEvents ? homeNoEvents.textContent.replace(/\s+/g, " ") : "";
+  ok("Home prints the wallet figure once and never prints both cash labels",
+    moneyFlat.split(cashText).length - 1 === 1 && !/cash on file/i.test(homeFlat) && /cash on hand/i.test(homeFlat),
+    cashText + " x" + (moneyFlat.split(cashText).length - 1));
+  ok("Home prints the word Points once", (homeFlat.match(/\bPoints\b/g) || []).length === 1,
+    String((homeFlat.match(/\bPoints\b/g) || []).length));
+  const quickLabels = homeSlot ? Array.from(homeSlot.querySelectorAll(".hero-quick button")).map((b) => b.textContent.trim()) : [];
+  ok("Home keeps the six test buttons",
+    ["Level +1", "+$100m", "+1 Bust", "+1 Revive", "+100 Merc", "End course"].every((x) => quickLabels.indexOf(x) > -1),
+    quickLabels.join(" | "));
+  const pageLinks = homeSlot ? Array.from(homeSlot.querySelectorAll("[data-open-page]")).map((b) => b.getAttribute("data-open-page")) : [];
+  ok("Home shortcuts open Crimes, Gym and Fight Club",
+    ["Crimes", "Gym", "Fight Club"].every((x) => pageLinks.indexOf(x) > -1), pageLinks.join(" | "));
+  const homeOrder = ["Vitals", "Battle stats", "Criminal record", "Latest events", "Cash on hand"];
+  ok("Home keeps the required order",
+    homeOrder.every((x, i) => i === 0 || homeFlat.indexOf(x) > homeFlat.indexOf(homeOrder[i - 1])), homeFlat.slice(0, 180));
 
   // 6. the module pages read their own tables
   shell.show("exchange");

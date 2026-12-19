@@ -56,7 +56,9 @@ const nav = (label) => Array.from(doc.querySelectorAll(".sb-nav .nav-item")).fin
   ok("the ACTIVE stamp is on the sheet",
     ((doc.querySelector(".hero .rf-stamp") || {}).textContent || "").trim() === "ACTIVE");
 
-  const chips = Array.from(doc.querySelectorAll(".hero .chips .tag"));
+  /* The shell now draws its own Home above this hidden client sheet, so read
+     the client hero's own chips, not the document's first four. */
+  const chips = hero ? Array.from(hero.querySelectorAll(".chips .tag")) : [];
   ok("the four form fields are the player's own chips", chips.length === 4,
     chips.map((c) => c.textContent.trim()).join(" | "));
   ok("the fields carry Level, Status, Occupation and District",

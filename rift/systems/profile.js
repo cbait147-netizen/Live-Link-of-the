@@ -3,8 +3,8 @@
  * A player's page: the name and level, the fighting and working figures, the
  * awards, the bazaar, and the three things a reader may do about them.
  *
- * Owns:  profileOf, find, awardsOf, bazaarOf, message, bounty, and the
- *        "profileMessage" and "profileBounty" actions.
+ * Owns:  profileOf, homeOf, find, awardsOf, bazaarOf, message, bounty, and
+ *        the "profileMessage" and "profileBounty" actions.
  * Needs: RC.util, RC.events, RC.items, RC.shops.
  * Exposes: RC.profile.
  *
@@ -242,6 +242,9 @@
         won: typeof stats.won === "number" ? stats.won : null,
         lost: typeof stats.lost === "number" ? stats.lost : null,
         crimes: typeof stats.crimes === "number" ? stats.crimes : null,
+        crimeWins: typeof stats.crimeWins === "number" ? stats.crimeWins : null,
+        mugs: typeof stats.mugs === "number" ? stats.mugs : null,
+        busts: typeof stats.busts === "number" ? stats.busts : null,
         work: typeof stats.work === "number" ? stats.work : null
       }
     };
@@ -278,6 +281,153 @@
     return { target: row.name || who, amount: n, row: posted };
   }
 
+  /* --------------------------------------------------------------- the Home
+     Issue #114: one source for the Home screen. Every figure comes from the
+     save, run through the module that owns its rule; the shell draws the
+     page and never reads the bundled client for a number. */
+  var HOME_STATS = [
+    { key: "strength", name: "Strength", note: "Increases the damage of every hit." },
+    { key: "defense", name: "Defense", note: "Reduces the damage you take." },
+    { key: "speed", name: "Speed", note: "Raises your chance to land a hit." },
+    { key: "dexterity", name: "Dexterity", note: "Raises critical hit chance and evasion." }
+  ];
+
+  function homeDuration(ms) {
+    if (!(ms > 0)) return "ready";
+    var s = Math.ceil(ms / 1000), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
+    if (h > 0) return h + "h " + m + "m";
+    if (m > 0) return m + "m " + (sec < 10 ? "0" : "") + sec + "s";
+    return sec + "s";
+  }
+
+  function homeStatusOf(row, at) {
+    var p = row || {};
+    if ((p.jailUntil || 0) > at) return { key: "jail", text: "In jail · " + homeDuration(p.jailUntil - at) };
+    if ((p.hospitalUntil || 0) > at) return { key: "hospital", text: "Hospitalised · " + homeDuration(p.hospitalUntil - at) };
+    if (p.travel) {
+      var until = p.travel.landsAt || p.travel.endsAt || 0;
+      return { key: "travel", text: "Travelling · " + homeDuration(until ? until - at : 0) };
+    }
+    return { key: "", text: "On the street" };
+  }
+
+  function homeJobOf(s, row) {
+    var job = row && row.job;
+    if (!job) return "Unemployed";
+    var ladderId = typeof job === "string" ? job : (job.ladder || job.id);
+    var idx = typeof job === "object" && job != null && typeof job.idx === "number" ? job.idx :
+      (typeof job === "object" && job && typeof job.rank === "number" ? job.rank : 0);
+    var api = RC.jobs;
+    if (api && typeof api.jobLadder === "function") {
+      var L = api.jobLadder(ladderId);
+      if (L && L.positions && L.positions[idx]) return L.name + " · " + L.positions[idx].name;
+    }
+    return jobNameOf(row, true) || "Employed";
+  }
+
+  function homeEventsOf(s) {
+    var log = Array.isArray(s.eventLog) ? s.eventLog : [];
+    var src = log.length ? log : (Array.isArray(s.events) ? s.events : []);
+    var copy = src.slice();
+    copy.sort(function (a, b) {
+      var d = (Number(b && b.at) || 0) - (Number(a && a.at) || 0);
+      if (d) return d;
+      return String((b && b.id) || "").localeCompare(String((a && a.id) || ""));
+    });
+    return copy.slice(0, 6).map(function (e, i) {
+      return {
+        id: (e && e.id) || ("h" + i),
+        kind: String((e && (e.type || e.kind)) || "note"),
+        text: String((e && e.text) || "")
+      };
+    });
+  }
+
+  function homeOf(s) {
+    if (!s || !s.player) return null;
+    var p = s.player;
+    var at = RC.env && RC.env.now ? RC.env.now() : 0;
+    var b = p.battle || {}, st = p.stats || {};
+    var status = homeStatusOf(p, at);
+    var level = typeof p.level === "number" ? p.level : 1;
+    var xp = typeof p.xp === "number" ? p.xp : 0;
+    var xpNeed = 80 * Math.pow(level || 1, 1.55);
+    try {
+      if (RC.travel && typeof RC.travel.xpForLevel === "function") xpNeed = RC.travel.xpForLevel(level);
+      else xpNeed = Math.round(xpNeed);
+    } catch (e) { xpNeed = Math.round(xpNeed); }
+    var battlePower = 0;
+    for (var i = 0; i < HOME_STATS.length; i++) battlePower += Number(b[HOME_STATS[i].key]) || 0;
+    var maxEnergy = 100, maxNerve = 20, maxHappy = 100, maxLife = Number(p.life) || 0;
+    try {
+      if (RC.clock && typeof RC.clock.maxEnergy === "function") maxEnergy = RC.clock.maxEnergy(s);
+      if (RC.clock && typeof RC.clock.maxNerve === "function") maxNerve = RC.clock.maxNerve(s);
+      if (RC.clock && typeof RC.clock.happyBase === "function") maxHappy = RC.clock.happyBase(s);
+      if (typeof util.maxLife === "function") maxLife = util.maxLife(s);
+    } catch (e2) { /* the save still has the bar's own figure */ }
+    var netWorth = Math.round(Number(p.cash) || 0);
+    try {
+      if (global.__rift && typeof global.__rift.netWorth === "function") {
+        var nw = global.__rift.netWorth();
+        if (typeof nw === "number" && isFinite(nw)) netWorth = Math.round(nw);
+      }
+    } catch (e3) { /* wallet is the floor */ }
+    var respect = 0;
+    try {
+      if (RC.faction && typeof RC.faction.respectOf === "function") respect = RC.faction.respectOf(s);
+      else if (s.faction && typeof s.faction.respect === "number") respect = s.faction.respect;
+      else respect = Number(p.respect) || 0;
+    } catch (e4) { respect = Number(p.respect) || 0; }
+    var gym = "Premier Fitness";
+    try {
+      if (RC.gym && typeof RC.gym.gymFor === "function") {
+        var g = RC.gym.gymFor(s, "strength");
+        if (g && g.name) gym = g.name;
+      }
+    } catch (e5) { /* keep the default floor */ }
+    var battle = HOME_STATS.map(function (row) {
+      return { key: row.key, name: row.name, value: Number(b[row.key]) || 0, note: row.note };
+    });
+    return {
+      name: String(p.name || ""),
+      level: level,
+      statusKey: status.key,
+      statusText: status.text,
+      job: homeJobOf(s, p),
+      district: propertyNameOf(s, p, true) || "Street",
+      hasFaction: !!s.faction,
+      cash: Math.round(Number(p.cash) || 0),
+      netWorth: netWorth,
+      battlePower: battlePower,
+      merits: Number(p.merits) || 0,
+      points: Number(p.points) || 0,
+      credits: Number(p.credits) || 0,
+      respect: respect,
+      xp: xp,
+      xpNeed: xpNeed,
+      energy: Number(p.energy) || 0,
+      maxEnergy: maxEnergy,
+      nerve: Number(p.nerve) || 0,
+      maxNerve: maxNerve,
+      happiness: Number(p.happiness) || 0,
+      maxHappiness: maxHappy,
+      life: Number(p.life) || 0,
+      maxLife: maxLife,
+      gym: gym,
+      battle: battle,
+      record: {
+        attacks: Number(st.attacks) || 0,
+        won: Number(st.won) || 0,
+        lost: Number(st.lost) || 0,
+        crimes: Number(st.crimes) || 0,
+        crimeWins: Number(st.crimeWins) || 0,
+        mugs: Number(st.mugs) || 0,
+        busts: Number(st.busts) || 0
+      },
+      events: homeEventsOf(s)
+    };
+  }
+
   RC.actions.register("profileMessage", function (s, body) {
     return message(s, body.to, body.text);
   });
@@ -291,6 +441,7 @@
     awardsOf: awardsOf,
     bazaarOf: bazaarOf,
     profileOf: profileOf,
+    homeOf: homeOf,
     message: message,
     bounty: bounty
   };

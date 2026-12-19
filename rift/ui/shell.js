@@ -3234,7 +3234,127 @@
       links: [{ route: "citymap", label: "City map" }] }, body);
   }
 
+  /* Issue #114: the Home page. One photo band, the three shortcuts, then
+     Vitals, Battle stats, Criminal record and Latest events, one cash card,
+     one six-row figure block and the XP bar. Every figure comes from
+     RC.profile.homeOf and the save; the bundled Lc() is never drawn. */
+  function homeMoneyShort(n) {
+    var v = Math.round(Number(n) || 0), d = Math.abs(v);
+    if (d >= 1e9) return "$" + (v / 1e9).toFixed(2) + "b";
+    if (d >= 1e6) return "$" + (v / 1e6).toFixed(2) + "m";
+    return money(v);
+  }
+  function homeMeter(label, value, max, tone) {
+    var v = Number(value) || 0, m = Number(max) || 0;
+    var pct = m > 0 ? Math.max(0, Math.min(100, v / m * 100)) : 0;
+    return '<div class="meter"><div class="meter-top"><span class="meter-label">' + esc(label) + "</span>" +
+      '<span class="meter-value">' + num(Math.floor(v)) + '<span class="meter-max">/' + num(Math.floor(m)) + "</span></span></div>" +
+      '<div class="meter-track"><div class="meter-fill tone-' + esc(tone) + '" style="width:' + pct + '%"></div></div></div>';
+  }
+  function homeKv(label, value) {
+    return '<div class="kv"><span>' + esc(label) + "</span> <strong>" + esc(value) + "</strong></div>";
+  }
+  function homeScreen(s) {
+    var h = tryCall(function () { return RC.profile.homeOf(s); }, null);
+    if (!h) {
+      return '<section class="rf-frame rf-home" id="rift-shell-card-home"><div class="rf-frame-body rf-home-body">' +
+        '<p class="muted small">Name a character first.</p></div></section>';
+    }
+    var quick = [
+      ["grantLevel", "Level +1"], ["grantCash", "+$100m"], ["grantBust", "+1 Bust"],
+      ["grantRevive", "+1 Revive"], ["grantMerc", "+100 Merc"], ["finishCourse", "End course"]
+    ].map(function (b) {
+      return '<button type="button" class="btn btn-ghost btn-sm" data-action="' + b[0] + '">' + esc(b[1]) + "</button>";
+    }).join("");
+    var chips = '<span class="tag ' + (h.statusKey ? "tag-bad" : "tag-good") + '">' + esc(h.statusText) + "</span>" +
+      '<span class="tag">Level ' + num(h.level) + "</span>" +
+      '<span class="tag">' + esc(h.job) + "</span>" +
+      '<span class="tag">' + esc(h.district) + "</span>" +
+      (h.hasFaction ? '<span class="tag tag-gold">Faction</span>' : "");
+    var hero = '<section class="hero rf-home-hero" aria-label="Home">' +
+      '<div class="rf-plate"><img src="/assets/precinct/mugshot.jpg" alt="Mugshot on file"><span>EAST TERMINAL</span></div>' +
+      '<div class="hero-main">' +
+        '<span class="rf-kicker">SUBJECT OF RECORD</span>' +
+        '<span class="eyebrow">East Terminal · Rift City</span>' +
+        '<div class="hero-name-row"><h1 class="hero-name">' + esc(h.name) + "</h1>" +
+        '<div class="hero-quick">' + quick + "</div></div>" +
+        '<div class="chips">' + chips + "</div>" +
+        '<div class="hero-actions">' +
+          '<button type="button" class="btn btn-primary btn-md" data-open-page="Crimes">COMMIT A CRIME</button>' +
+          '<button type="button" class="btn btn-dark btn-md" data-open-page="Gym">TRAIN AT THE GYM</button>' +
+          '<button type="button" class="btn btn-ghost btn-md" data-open-page="Fight Club">FIND A TARGET</button>' +
+        "</div>" +
+      "</div>" +
+      '<div class="rf-stamp">ACTIVE</div>' +
+    "</section>";
+    var vitals = '<section class="panel rf-home-panel"><header class="panel-head"><div><h2 class="panel-title">Vitals</h2>' +
+      '<p class="panel-sub">Energy and nerve refill on their own. Happiness decays.</p></div></header>' +
+      '<div class="panel-body"><div class="meters">' +
+      homeMeter("Energy", h.energy, h.maxEnergy, "energy") +
+      homeMeter("Nerve", h.nerve, h.maxNerve, "nerve") +
+      homeMeter("Happiness", h.happiness, h.maxHappiness, "happy") +
+      homeMeter("Life", h.life, h.maxLife, "life") +
+      '</div><p class="note">Gym gains scale with happiness. Every session also burns happiness, so keep mood up with drugs and a better property.</p></div></section>';
+    var battleRows = h.battle.map(function (b) {
+      return '<div class="stat-cell"><span class="stat-name">' + esc(b.name) + "</span>" +
+        '<strong class="stat-value">' + num(b.value) + "</strong>" +
+        '<span class="stat-note">' + esc(b.note) + "</span></div>";
+    }).join("");
+    var battlePanel = '<section class="panel rf-home-panel"><header class="panel-head"><div><h2 class="panel-title">Battle stats</h2>' +
+      '<p class="panel-sub">Training at ' + esc(h.gym) + "</p></div></header>" +
+      '<div class="panel-body"><div class="stat-grid">' + battleRows + "</div>" +
+      '<div class="rf-home-rowactions"><button type="button" class="btn btn-dark btn-sm" data-open-page="Gym">Go train</button></div></div></section>';
+    var recordRows = [
+      homeKv("Attacks", num(h.record.attacks)),
+      homeKv("Fights won", num(h.record.won) + " / " + num(h.record.lost) + " lost"),
+      homeKv("Crimes", num(h.record.crimeWins) + " / " + num(h.record.crimes)),
+      homeKv("Mugs", num(h.record.mugs)),
+      homeKv("Busts", num(h.record.busts))
+    ].join(" ");
+    var recordPanel = '<section class="panel rf-home-panel"><header class="panel-head"><div><h2 class="panel-title">Criminal record</h2></div></header>' +
+      '<div class="panel-body"><div class="rf-home-kv">' + recordRows + "</div></div></section>";
+    var eventsBody = h.events.length
+      ? '<div class="rows compact">' + h.events.map(function (e) {
+          return '<div class="event-row"><span class="dot dot-' + esc(e.kind) + '"></span>' +
+            '<span class="event-text">' + esc(e.text) + "</span></div>";
+        }).join("") + "</div>"
+      : '<p class="muted">Nothing has happened yet.</p>';
+    var eventsPanel = '<section class="panel rf-home-panel"><header class="panel-head"><div><h2 class="panel-title">Latest events</h2>' +
+      '<p class="panel-sub">Everything that happens to you lands here.</p></div>' +
+      '<div class="panel-right"><button type="button" class="btn btn-ghost btn-sm" data-rift-route="events">All events</button></div></header>' +
+      '<div class="panel-body">' + eventsBody + "</div></section>";
+    var cashPanel = '<section class="panel rf-home-panel rf-home-cash" id="rf-home-cash">' +
+      '<header class="panel-head"><div><span class="eyebrow">Cash on hand</span></div></header>' +
+      '<div class="panel-body"><div class="rf-home-cash-row">' +
+      '<span class="rf-home-cash-value" data-rf="cash">' + money(h.cash) + "</span>" +
+      '<span class="rf-home-cash-net" data-rf="networth">' + homeMoneyShort(h.netWorth) + " net worth</span></div>" +
+      '<p class="small muted">anything on hand can be mugged</p></div></section>';
+    var figureRows = [
+      homeKv("Battle power", num(h.battlePower)),
+      homeKv("Merits", num(h.merits)),
+      homeKv("Points", num(h.points)),
+      homeKv("Credits", num(h.credits)),
+      homeKv("Respect", num(h.respect)),
+      homeKv("Level", num(h.level))
+    ].join(" ");
+    var xpPct = h.xpNeed > 0 ? Math.max(0, Math.min(100, h.xp / h.xpNeed * 100)) : 0;
+    var figuresPanel = '<section class="panel rf-home-panel rf-home-figures">' +
+      '<div class="panel-body"><div class="rf-home-kv">' + figureRows + "</div>" +
+      '<div class="xp-line"><div class="meter-track"><div class="meter-fill tone-xp" style="width:' + xpPct + '%"></div></div>' +
+      '<span class="xp-text">' + num(h.xp) + " / " + num(h.xpNeed) + " XP</span></div></div></section>";
+    return '<section class="rf-frame rf-home" id="rift-shell-card-home">' +
+      '<div class="rf-frame-body rf-home-body">' +
+      '<div id="rift-shell-result" class="rf-shell-result" role="status" aria-live="polite" hidden></div>' +
+      '<div class="stack rf-home-stack">' + hero +
+      '<div class="grid grid-2">' + vitals + battlePanel + "</div>" +
+      '<div class="grid grid-2">' + recordPanel + "</div>" +
+      eventsPanel + cashPanel + figuresPanel +
+      "</div></div></section>";
+  }
+
   var RENDER = {
+    /* Issue #114: the Home screen reads RC.profile and the save. */
+    home: homeScreen,
     /* Issue #69 part 3: the Bank page mounts the shim's own Rift City Mutual
        panel into this slot. */
     bank: function () { return '<div id="rift-bank-page"></div>'; },
@@ -4061,7 +4181,10 @@
     var body = doc.body;
     applyTouchNav(s);
     ensureIcons();
-    if (body && body.classList) body.classList.toggle("rf-shell-mode", !!active);
+    if (body && body.classList) {
+      body.classList.toggle("rf-shell-mode", !!active);
+      body.classList.toggle("rf-home-open", active === "home");
+    }
     var host = pageHost();
     if (active) {
       var slot = screenSlot();
@@ -5160,6 +5283,12 @@
         show("events");
         return;
       }
+      if (label === "Home") {
+        /* Issue #114: this file's Home stands in the client Lc(). */
+        pageMemory = "Home";
+        show("home");
+        return;
+      }
       if (label && !tab.hasAttribute("data-rift-route")) pageMemory = label;
       if (active) hide();
       setTimeout(function () { syncCards(true); }, 40);
@@ -5194,6 +5323,10 @@
        not only on a click: the tab can be marked active by a redraw too. */
     if (!active && pageLabel() === "Events") {
       show("events");
+      return;
+    }
+    if (!active && pageLabel() === "Home") {
+      show("home");
       return;
     }
     if (active) {
@@ -5702,7 +5835,18 @@
       "  html[data-rf-touchnav=\"topbar\"] #rift-shell-nav .nav-signout button{height:44px;min-height:44px;",
       "    padding:0 12px;white-space:nowrap;border-top:0;border-bottom:0;border-right:0;}",
       "  html[data-rf-touchnav=\"topbar\"] body.rf-rail-open #rift-shell-page{padding-bottom:56px;}",
-      "}"
+      "}",
+      /* Issue #114: the Home screen's own frame, cash card and figure block. */
+      ".rf-frame.rf-home{background:transparent !important;border:0 !important;box-shadow:none !important;}",
+      ".rf-home-body{padding:0 !important;}",
+      ".rf-home-open .topbar .chip-money{display:none !important;}",
+      "@media(min-width:601px){.hero.rf-home-hero{grid-template-columns:96px minmax(0,1fr) !important;}}",
+      ".rf-home-hero .rf-stamp{right:12px !important;}",
+      ".rf-home-cash-row{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 14px;}",
+      ".rf-home-cash-value{font-family:var(--font-entry,'Barlow Condensed',sans-serif);font-weight:800;font-size:34px;line-height:1;color:var(--ink,#1a1714);font-variant-numeric:tabular-nums;}",
+      ".rf-home-cash-net{font-family:var(--font-entry,'Barlow Condensed',sans-serif);font-weight:700;font-size:13px;color:var(--ledger,#3d6b4a);font-variant-numeric:tabular-nums;}",
+      ".rf-home-rowactions{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;}",
+      ".rf-home .panel-body{padding:12px 14px 14px;}"
     ].join("\n");
     doc.head.appendChild(el);
   }

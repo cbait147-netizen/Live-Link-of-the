@@ -11333,6 +11333,9 @@
   function decorateHome() {
     var hero = document.querySelector(".hero");
     if (!hero) return;
+    /* Issue #114: the shell draws its own Home now, with its own cash card and
+       one figure block. The file decoration belongs to the client's Lc(). */
+    if (hero.closest && hero.closest("#rift-shell-page")) return;
     if (hero.getAttribute("data-rf-file") !== "1") {
       hero.setAttribute("data-rf-file", "1");
       hero.style.position = "relative";
