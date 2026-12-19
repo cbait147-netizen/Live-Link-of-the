@@ -1012,73 +1012,172 @@
     var h = String((global.location && global.location.hash) || "").replace(/^#/, "").toLowerCase();
     return h === "medals" || h === "merits" ? h : "honours";
   }
-  function awardFilterBox(group, labels) {
+  function awardCategoryLabel(c) {
+    var k = String(c || "");
+    var map = { networth: "Net Worth", misc: "Miscellaneous", fight: "Fighting", weapon: "Weapon Mastery", default: "Default" };
+    if (map[k]) return map[k];
+    return k.replace(/_/g, " ").replace(/\b\w/g, function (ch) { return ch.toUpperCase(); });
+  }
+  function awardSelect(group, labels, labelText) {
     var cur = awardFilter[group] || "All";
     if (labels.indexOf(cur) < 0) cur = "All";
-    var cells = labels.map(function (label) {
-      var on = label === cur;
-      return '<button type="button" class="award-filter' + (on ? " is-on" : "") + '" data-award-filter="' + group +
-        '" data-award-value="' + esc(label) + '" aria-pressed="' + (on ? "true" : "false") + '">' + esc(label) + "</button>";
+    var options = labels.map(function (label) {
+      return '<option value="' + esc(label) + '"' + (label === cur ? " selected" : "") + ">" + esc(awardCategoryLabel(label)) + "</option>";
     }).join("");
-    return '<div class="award-filters" role="group" aria-label="' +
-      (group === "honours" ? "Honour filters" : "Medal filters") + '">' + cells + "</div>";
+    return '<div class="award-drop"><select class="award-select" data-award-filter="' + esc(group) +
+      '" aria-label="' + esc(labelText) + '">' + options + "</select></div>";
   }
-  function awardCategories(list) {
-    var seen = {}, out = ["All"];
-    for (var i = 0; i < list.length; i++) {
-      var c = list[i].category || "misc";
-      if (!seen[c]) { seen[c] = true; out.push(c); }
+  function awardValue(s, a) {
+    var c = a && a.condition, p = (s && s.player) || {};
+    if (!c) return null;
+    if (c.type === "counter" || c.type === "set") {
+      var cur = Number((p.counters || {})[c.counter]) || 0;
+      var need = Number(c.need) || 0;
+      if (cur < 0) cur = 0;
+      return { cur: cur, need: need, pct: need > 0 ? Math.min(100, Math.round(cur / need * 100)) : 0 };
     }
-    return out;
+    if (c.type === "flag") {
+      var on = !!(p.flags && p.flags[c.flag]);
+      return { cur: on ? 1 : 0, need: 1, pct: on ? 100 : 0 };
+    }
+    return { cur: 0, need: 1, pct: 0 };
   }
-  function awardCategoryLabel(c) {
-    return String(c || "").replace(/_/g, " ").replace(/\b\w/g, function (ch) { return ch.toUpperCase(); });
+  function awardProgressHtml(val) {
+    if (!val) return "";
+    var label = num(val.cur) + " / " + num(val.need);
+    var pct = Math.max(0, Math.min(100, Number(val.pct) || 0));
+    return '<div class="award-prog" role="img" aria-label="' + esc(label) + '">' +
+      '<span class="award-prog-fill" style="width:' + pct + '%"></span>' +
+      '<span class="award-prog-text">' + esc(label) + "</span></div>";
+  }
+  function awardLockSmall() {
+    return '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M7.9 10.2V7.1a4.1 4.1 0 0 1 8.2 0v3.1"/><rect x="4.6" y="10.2" width="14.8" height="10.2" rx="2.5"/></svg>';
+  }
+  function awardLockSilhouette() {
+    return '<svg class="award-locksil" viewBox="0 0 24 24" width="28" height="28" fill="currentColor" aria-hidden="true" focusable="false"><path d="M7.2 10.4V7.3a4.8 4.8 0 0 1 9.6 0v3.1h1.4c.9 0 1.6.7 1.6 1.6v7.6c0 .9-.7 1.6-1.6 1.6H5.8c-.9 0-1.6-.7-1.6-1.6V12c0-.9.7-1.6 1.6-1.6h1.4zm2.1 0h5.4V7.3a2.7 2.7 0 0 0-5.4 0v3.1z"/></svg>';
+  }
+  function awardChevron() {
+    return '<svg class="award-chev" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6 3l5 5-5 5"/></svg>';
+  }
+  function awardMedalFamilies(A) {
+    var order = [], by = {};
+    for (var i = 0; i < A.MEDALS.length; i++) {
+      var m = A.MEDALS[i], c = m.category || "miscellaneous";
+      if (!by[c]) { by[c] = []; order.push(c); }
+      by[c].push(m);
+    }
+    return order.map(function (c) {
+      return { id: c, name: awardCategoryLabel(c), medals: by[c] };
+    });
+  }
+  function awardHonourCategories(A) {
+    var labels = ["All"], seen = { "All": true };
+    for (var i = 0; i < A.HONOURS.length; i++) {
+      var c = A.HONOURS[i].category || "misc";
+      if (!seen[c]) { seen[c] = true; labels.push(c); }
+    }
+    return labels;
+  }
+  function awardWhenText(at) {
+    var text = tryCall(function () { return RC.events.stamp(at); }, "");
+    return text ? String(text).slice(0, 10) : "Date not recorded";
+  }
+  function awardMedalWhen(s, m) {
+    var p = (s && s.player) || null;
+    if (!p) return "Date not recorded";
+    if (!p.awardDates || typeof p.awardDates !== "object") p.awardDates = {};
+    var key = m.key || ("m" + m.id);
+    var at = Number(p.awardDates[key]);
+    if (!(at > 0)) {
+      at = now() || Number(p.lastTick) || 0;
+      if (at > 0) {
+        p.awardDates[key] = at;
+        try { RC.save.save(s); } catch (e) { /* the date is cosmetic */ }
+      }
+    }
+    return at > 0 ? awardWhenText(at) : "Date not recorded";
+  }
+  function awardHonourRow(s, a, A, chosen) {
+    var earned = A.isEarned(s, a.key);
+    var on = earned && (chosen === a.key || chosen === String(a.key).replace(/^h/, "") || chosen === String(a.id));
+    if (earned) {
+      var n = String(a.name || "");
+      var fs = n.length > 24 ? 8.5 : n.length > 19 ? 9.5 : 10.5;
+      return '<div class="award-hrow award-honour is-earned' + (on ? " is-chosen" : "") +
+        '" data-award-key="' + esc(a.key) + '" data-award-earned="1">' +
+        '<button type="button" class="award-plate' + (on ? " is-chosen" : "") + '" data-award-honor="' + esc(a.key) +
+        '" aria-pressed="' + (on ? "true" : "false") + '" aria-label="' + esc(n + (on ? " — your chosen honour" : " — choose this honour")) +
+        '" title="' + esc(n + (a.description ? ": " + a.description : "")) + '">' +
+        '<img class="award-plate-art" src="/assets/awards/honours/' + esc(a.id) + '.png" srcset="/assets/awards/honours/' + esc(a.id) +
+        '.png 1x, /assets/awards/honours/' + esc(a.id) + '@2x.png 2x" width="200" height="19" alt="">' +
+        '<span class="award-plate-name" style="font-size:' + fs + 'px">' + esc(n) + '</span></button></div>';
+    }
+    var val = a.condition ? awardValue(s, a) : null;
+    return '<div class="award-hrow award-honour is-locked" data-award-key="' + esc(a.key) + '" data-award-earned="0">' +
+      '<span class="award-hlock" aria-hidden="true">' + awardLockSmall() + '</span>' +
+      '<div class="award-hmain">' +
+        '<div class="award-hname">' + esc(a.name) + '</div>' +
+        (val ? awardProgressHtml(val) : "") +
+        '<p class="award-req">' + esc(A.conditionText(a)) + "</p>" +
+      "</div></div>";
   }
   function awardHonoursPanel(s) {
     var A = tryCall(function () { return RC.awards; }, null);
     if (!A) return '<p class="small muted">The awards module is not loaded.</p>';
     var p = s.player || {};
-    var cats = awardCategories(A.HONOURS);
+    var cats = awardHonourCategories(A);
     var cur = awardFilter.honours || "All";
     if (cats.indexOf(cur) < 0) cur = "All";
     var list = A.HONOURS.filter(function (a) { return cur === "All" || a.category === cur; });
     var chosen = p.honourBar != null ? String(p.honourBar) : "";
-    var cards = list.map(function (a) {
-      var earned = A.isEarned(s, a.key);
-      var on = earned && (chosen === a.key || chosen === String(a.key).replace(/^h/, "") || chosen === String(a.id));
-      var art = '<img class="award-plate-art" src="/assets/awards/honours/' + a.id + '.png" srcset="/assets/awards/honours/' + a.id + '.png 1x, /assets/awards/honours/' + a.id + '@2x.png 2x" width="200" height="19" alt="">';
-      var head = earned
-        ? '<button type="button" class="award-plate' + (on ? " is-chosen" : "") + '" data-award-honor="' + esc(a.key) + '" aria-pressed="' + (on ? "true" : "false") + '" title="Choose ' + esc(a.name) + '">' + art + '</button>'
-        : '<span class="award-plate is-locked" aria-hidden="true">' + art + '</span>';
-      return '<div class="award-cell award-honour' + (earned ? " is-earned" : " is-locked") + (on ? " is-chosen" : "") +
-        '" data-award-key="' + esc(a.key) + '" data-award-earned="' + (earned ? "1" : "0") + '">' + head +
-        '<strong class="award-plate-name">' + esc(a.name) + '</strong>' +
-        '<p class="award-req">' + esc(A.conditionText(a)) + '</p>' +
-        (earned ? '' : '<span class="award-lock">Locked</span>') + '</div>';
-    }).join("");
-    return '<div class="award-filterbox">' + awardFilterBox("honours", cats) +
-      '<p class="award-sentence">As you progress, you will unlock new honors. To add an Honor to your name, click the one you want.</p></div>' +
-      '<p class="small muted">' + list.length + ' honours shown.</p>' +
-      '<div class="award-cards">' + cards + "</div>";
+    var rows = list.map(function (a) { return awardHonourRow(s, a, A, chosen); }).join("");
+    return awardSelect("honours", cats, "Honour category") +
+      '<div class="award-hlist" data-award-list="honours">' + rows + "</div>";
+  }
+  function awardMedalRow(s, m, A) {
+    var earned = A.isEarned(s, m.key);
+    var cond = A.conditionText(m);
+    var art;
+    if (earned) {
+      art = '<span class="award-medal-art"><img class="award-medal-img" src="/assets/awards/medals/' + esc(m.id) +
+        '.png" srcset="/assets/awards/medals/' + esc(m.id) + '.png 1x, /assets/awards/medals/' + esc(m.id) +
+        '@2x.png 2x, /assets/awards/medals/' + esc(m.id) + '@3x.png 3x" width="33" height="65" alt="" onerror="this.parentNode.classList.add(\'is-missing\')">' +
+        '<span class="award-medal-fallback" aria-hidden="true">' + awardLockSilhouette() + "</span></span>";
+    } else {
+      art = '<span class="award-medal-art is-locked" aria-hidden="true"><span class="award-medal-fallback">' + awardLockSilhouette() + "</span></span>";
+    }
+    return '<div class="award-medalrow ' + (earned ? "is-earned" : "is-locked") + '" data-award-key="' + esc(m.key) +
+      '" data-award-earned="' + (earned ? "1" : "0") + '">' + art +
+      '<div class="award-medalmain"><div class="award-medalhead"><strong class="award-medalname">' + esc(m.name) + "</strong>" +
+      (earned ? "" : '<span class="award-lock">Locked</span>') + "</div>" +
+      '<p class="award-req">' + esc(cond) + "</p></div></div>";
   }
   function awardMedalsPanel(s) {
     var A = tryCall(function () { return RC.awards; }, null);
     if (!A) return '<p class="small muted">The awards module is not loaded.</p>';
-    var cats = awardCategories(A.MEDALS);
+    var fams = awardMedalFamilies(A);
+    var cats = ["All"].concat(fams.map(function (f) { return f.id; }));
     var cur = awardFilter.medals || "All";
     if (cats.indexOf(cur) < 0) cur = "All";
-    var list = A.MEDALS.filter(function (a) { return cur === "All" || a.category === cur; });
-    var cards = list.map(function (a) {
-      var earned = A.isEarned(s, a.key);
-      return '<div class="award-cell award-medal' + (earned ? " is-earned" : " is-locked") + '" data-award-key="' + esc(a.key) + '" data-award-earned="' + (earned ? "1" : "0") + '">' +
-        '<span class="award-medal-art"><img class="award-medal-img" src="/assets/awards/medals/' + a.id + '.png" srcset="/assets/awards/medals/' + a.id + '.png 1x, /assets/awards/medals/' + a.id + '@2x.png 2x, /assets/awards/medals/' + a.id + '@3x.png 3x" width="33" height="65" alt=""></span>' +
-        '<strong class="award-medal-name">' + esc(a.name) + '</strong><p class="award-req">' + esc(A.conditionText(a)) + '</p>' +
-        (earned ? '' : '<span class="award-lock">Locked</span>') + '</div>';
+    var shown = fams.filter(function (f) { return cur === "All" || f.id === cur; });
+    var blocks = shown.map(function (f) {
+      var earned = 0, i;
+      for (i = 0; i < f.medals.length; i++) if (A.isEarned(s, f.medals[i].key)) earned++;
+      var total = f.medals.length;
+      var open = awardMedalOpen === f.id;
+      var pct = total > 0 ? Math.round(earned / total * 100) : 0;
+      var rows = open ? '<div class="award-fammedals">' + f.medals.map(function (m) { return awardMedalRow(s, m, A); }).join("") + "</div>" : "";
+      return '<section class="award-family' + (open ? " is-open" : "") + '" data-award-family="' + esc(f.id) + '">' +
+        '<button type="button" class="award-famrow" data-award-family-toggle="' + esc(f.id) + '" aria-expanded="' + (open ? "true" : "false") + '">' +
+          '<span class="award-famname">' + esc(f.name) + "</span>" +
+          '<span class="award-famcount">' + earned + " / " + total + "</span>" +
+          '<span class="award-famchev" aria-hidden="true">' + awardChevron() + "</span>" +
+        "</button>" +
+        '<div class="award-fambar" role="img" aria-label="' + esc(f.name + ": " + earned + " of " + total) + '"><span class="award-fambar-fill" style="width:' + pct + '%"></span></div>' +
+        rows + "</section>";
     }).join("");
-    return '<div class="award-filterbox">' + awardFilterBox("medals", cats) +
-      '<p class="award-sentence">As you progress, you will unlock new medals. Every medal you earn gives you a merit.</p></div>' +
-      '<p class="small muted">' + list.length + ' medals shown.</p>' +
-      '<div class="award-cards">' + cards + "</div>";
+    return awardSelect("medals", cats, "Medal family") +
+      '<div class="award-famlist" data-award-list="medals">' + blocks + "</div>";
   }
   function awardMeritCard(s, id) {
     var M = tryCall(function () { return RC.merits; }, null);
@@ -1098,12 +1197,13 @@
       : short
         ? name + ", level " + level + " of " + max + ". You need " + cost + " " + unit + " for the next level."
         : name + ", level " + level + " of " + max + ". Spend " + cost + " " + unit + ": " + effect + ".";
-    return '<button type="button" class="award-card' + (off ? " is-off" : "") + '" data-action="spendMerit" data-args=\'' +
+    return '<button type="button" class="award-meritrow' + (off ? " is-off" : "") + '" data-action="spendMerit" data-args=\'' +
       esc(JSON.stringify({ id: id })) + '\'' + (off ? " disabled" : "") + ' aria-label="' + esc(aria) + '">' +
-      '<span class="award-ring is-dashed" aria-hidden="true">' + awardMeritMark(id) + '</span>' +
-      '<span class="award-card-main"><span class="award-card-line"><span class="award-card-name">' + esc(name) +
-      '</span><span class="award-count"><b>' + level + "</b> / " + max + '</span></span>' +
-      '<span class="award-card-effect">' + esc(effect) + "</span></span></button>";
+      '<span class="award-ring is-dashed" aria-hidden="true">' + awardMeritMark(id) + "</span>" +
+      '<span class="award-meritmain"><span class="award-meritline"><span class="award-meritname">' + esc(name) +
+      '</span><span class="award-count">Level <b>' + level + "</b> / " + max + "</span></span>" +
+      '<span class="award-meriteffect">' + esc(effect) + "</span>" +
+      '<span class="award-meritcost">' + (maxed ? "Max level reached" : "Next level costs " + cost + " " + unit) + "</span></span></button>";
   }
   function awardMeritsPanel(s) {
     var p = s.player || {};
@@ -1122,8 +1222,24 @@
       available + '</strong></span><span class="award-stat"><span class="award-disc is-ink" aria-hidden="true">' +
       '<svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"><path d="M6 1.5L10.5 6 6 10.5 1.5 6z"/></svg></span>Merits Used: <strong class="award-fig">' +
       spent + "</strong></span></div></div>";
-    var cards = AWARD_MERIT_IDS.map(function (id) { return awardMeritCard(s, id); }).join("");
-    return brief + '<div class="award-cards">' + cards + "</div>";
+    var M = tryCall(function () { return RC.merits; }, null);
+    var groups = ["All"], seenG = { "All": true };
+    if (M && M.MERITS) {
+      for (var mi = 0; mi < M.MERITS.length; mi++) {
+        var g = M.MERITS[mi].group || "misc";
+        if (!seenG[g]) { seenG[g] = true; groups.push(g); }
+      }
+    }
+    var curG = awardFilter.merits || "All";
+    if (groups.indexOf(curG) < 0) curG = "All";
+    var ids = AWARD_MERIT_IDS.filter(function (id) {
+      if (curG === "All") return true;
+      var info = M ? tryCall(function () { return M.meritById(id); }, null) : null;
+      return (info && info.group ? info.group : "misc") === curG;
+    });
+    var cards = ids.map(function (id) { return awardMeritCard(s, id); }).join("");
+    return brief + awardSelect("merits", groups, "Merit category") +
+      '<div class="award-merits" data-award-list="merits">' + cards + "</div>";
   }
   function awardsScreen(s) {
     if (awardsTab === null) awardsTab = awardInitialTab();
@@ -1154,7 +1270,9 @@
   var cityView = "territory";
   var cityTab = "quicklinks";
   var awardsTab = null;
-  var awardFilter = { honours: "All", medals: "All" };
+  var awardFilter = { honours: "All", medals: "All", merits: "All" };
+  var awardMedalOpen = null;
+  var profileMedalOpen = null;
   var citySort = "area";
   var CITY_ZOOMS = [1, 1.25, 1.5, 2];
   var cityZoomIdx = 0;
@@ -1392,15 +1510,23 @@
     if (honorOn && p.mine) {
       if (p.honourBar && p.honourBar.id != null) {
         honourBar = '<div class="rf-profile-honourbar is-chosen" data-profile-honourbar data-honour-id="' + esc(p.honourBar.key || p.honourBar.id) + '">' +
-          '<img class="rf-profile-honour-img" src="/assets/awards/honours/' + esc(p.honourBar.id) + '.png" srcset="/assets/awards/honours/' + esc(p.honourBar.id) + '.png 1x, /assets/awards/honours/' + esc(p.honourBar.id) + '@2x.png 2x" width="200" height="19" alt="' + esc(p.honourBar.name || "") + '"></div>';
+          '<img class="rf-profile-honour-img" src="/assets/awards/honours/' + esc(p.honourBar.id) + '.png" srcset="/assets/awards/honours/' + esc(p.honourBar.id) + '.png 1x, /assets/awards/honours/' + esc(p.honourBar.id) + '@2x.png 2x" width="200" height="19" alt="' + esc(p.honourBar.name || "") + '">' +
+          '<span class="rf-profile-honour-name">' + esc(p.name) + "</span></div>";
       } else {
         honourBar = '<div class="rf-profile-honourbar is-default" data-profile-honourbar data-honour-id=""><span class="rf-profile-honour-default">' + esc(p.name) + "</span></div>";
       }
     }
     var medals = (p.medals || []).map(function (m) {
-      return '<span class="rf-profile-medal" data-medal-key="' + esc(m.key || ("m" + m.id)) + '">' +
-        '<img class="rf-profile-medal-img" src="/assets/awards/medals/' + esc(m.id) + '.png" srcset="/assets/awards/medals/' + esc(m.id) + '.png 1x, /assets/awards/medals/' + esc(m.id) + '@2x.png 2x, /assets/awards/medals/' + esc(m.id) + '@3x.png 3x" width="33" height="65" alt="' + esc(m.name || "") + '">' +
-        '<span class="rf-profile-medal-name">' + esc(m.name || "") + "</span></span>";
+      var mKey = m.key || ("m" + m.id);
+      var mDate = awardMedalWhen(s, m);
+      var mName = m.name || "";
+      var mOpen = profileMedalOpen === mKey;
+      return '<button type="button" class="rf-profile-medal' + (mOpen ? " is-open" : "") + '" data-profile-medal="' + esc(mKey) +
+        '" data-medal-key="' + esc(mKey) + '" data-medal-name="' + esc(mName) + '" data-medal-date="' + esc(mDate) +
+        '" aria-label="' + esc(mName + ", " + mDate) + '" title="' + esc(mName + " — " + mDate) + '">' +
+        '<img class="rf-profile-medal-img" src="/assets/awards/medals/' + esc(m.id) + '.png" srcset="/assets/awards/medals/' + esc(m.id) + '.png 1x, /assets/awards/medals/' + esc(m.id) + '@2x.png 2x, /assets/awards/medals/' + esc(m.id) + '@3x.png 3x" width="33" height="65" alt="">' +
+        '<span class="rf-profile-medal-cap"><strong class="rf-profile-medal-name">' + esc(mName) +
+        '</strong><span class="rf-profile-medal-date">' + esc(mDate) + "</span></span></button>";
     }).join("");
     var medalsHtml = '<h3 class="rf-shell-h">Medals</h3><div class="rf-profile-medals" data-profile-medals>' +
       (medals || '<span class="muted small">No medals yet.</span>') + "</div>";
@@ -1438,7 +1564,7 @@
         '" data-profile="' + esc(r.name) + '">' + esc(r.name) + "</button>";
     }).join("") + "</div>";
     var body = '<h3 class="rf-shell-h">User Information</h3><div class="rf-profile-ribbons">' +
-      levelRibbon + honorRibbon + "</div>" + actionsPanel +
+      levelRibbon + honorRibbon + "</div>" + (p.mine ? honourBar : "") + actionsPanel +
       '<h3 class="rf-shell-h">Basic Information</h3>' + infoTable +
       '<div class="rf-profile-top">' + table(["Figure", "Value"], summary) +
       '<div class="rf-profile-side"><h3 class="rf-shell-h">Act</h3><div class="rf-actions">' +
@@ -1448,7 +1574,7 @@
       '<h3 class="rf-shell-h">Work</h3>' + table(["Stat", "Value"], work) +
       (skills.length ? '<h3 class="rf-shell-h">Skills</h3>' + table(["Skill", "Value"], skills) : "") +
       '<h3 class="rf-shell-h">Awards</h3>' + table(["Award"], awards) +
-      (p.mine ? honourBar + medalsHtml : "") +
+      (p.mine ? medalsHtml : "") +
       '<h3 class="rf-shell-h">Bazaar</h3>' + table(["Item", "Qty", "Price"], bazaar) +
       '<h3 class="rf-shell-h">Other players</h3>' + options;
     return frame({ id: "profile", title: p.name ? p.name + "'s Profile" : "Profile",
@@ -3540,9 +3666,9 @@
     if (!RENDER[id]) return null;
     closeRail();
     settingsMenuOpen = false;
-    if (id === "awards") awardsTab = null;
+    if (id === "awards") { awardsTab = null; awardMedalOpen = null; }
     if (id === "gym") { gymTutorial = true; gymCurrent = null; gymLastTrain = null; }
-    if (id === "profile" && active !== "profile") profileWho = null;
+    if (id === "profile" && active !== "profile") { profileWho = null; profileMedalOpen = null; }
     if (id === "settings") settingsSection = settingsSectionFromHash() || "settings";
     if (id === "community") communityTab = communityTabFromHash() || "competitions";
     if (id === "chronicle") chronicleOpen = null;
@@ -5091,6 +5217,15 @@
   function onChange(e) {
     var t = e.target;
     if (!t || !t.getAttribute) return;
+    if (t.getAttribute("data-award-filter") != null) {
+      var afGroup = t.getAttribute("data-award-filter");
+      if (afGroup === "honours" || afGroup === "medals" || afGroup === "merits") {
+        awardFilter[afGroup] = String(t.value || "All");
+        if (afGroup === "medals") awardMedalOpen = null;
+      }
+      paint();
+      return;
+    }
     if (t.getAttribute("data-buy-shop") != null) {
       buyShopId = String(t.value || "");
       paint();
@@ -5321,13 +5456,11 @@
       paint();
       return;
     }
-    var awardFilterBtn = t.closest("[data-award-filter]");
-    if (awardFilterBtn) {
+    var familyBtn = t.closest("[data-award-family-toggle]");
+    if (familyBtn) {
       e.preventDefault();
-      var aGroup = awardFilterBtn.getAttribute("data-award-filter");
-      if (aGroup === "honours" || aGroup === "medals") {
-        awardFilter[aGroup] = awardFilterBtn.getAttribute("data-award-value") || "All";
-      }
+      var fId = familyBtn.getAttribute("data-award-family-toggle") || "";
+      awardMedalOpen = awardMedalOpen === fId ? null : fId;
       paint();
       return;
     }
@@ -5394,6 +5527,14 @@
       return;
     }
 
+    var profMedalBtn = t.closest("[data-profile-medal]");
+    if (profMedalBtn) {
+      e.preventDefault();
+      var pmKey = profMedalBtn.getAttribute("data-profile-medal") || "";
+      profileMedalOpen = profileMedalOpen === pmKey ? null : pmKey;
+      paint();
+      return;
+    }
     var profBtn = t.closest("[data-profile]");
     if (profBtn) {
       e.preventDefault();
@@ -6178,16 +6319,75 @@
       "  border-radius:3px;background:#fff;color:#444444;font:400 12px/22px 'Archivo',sans-serif;}",
       ".pref-sex-change .pref-btn{margin-top:10px;}",
       ".rf-profile-honor{color:#7A5C1C;font-weight:700;letter-spacing:.04em;}",
-      ".rf-profile-honourbar{display:inline-flex;align-items:center;min-height:24px;margin:2px 0 6px;}",
-      ".rf-profile-honourbar.is-default{font-weight:700;letter-spacing:.03em;}",
-      ".rf-profile-medals{display:flex;flex-wrap:wrap;gap:10px;margin:4px 0 10px;}",
-      ".rf-profile-medal{display:flex;flex-direction:column;align-items:center;gap:3px;max-width:64px;text-align:center;font-size:11px;}",
-      ".award-plate.is-locked .award-plate-art,.award-medal.is-locked .award-medal-img{opacity:.35;}",
-      ".award-lock{display:inline-block;font-size:10px;text-transform:uppercase;letter-spacing:.06em;color:#7a6a55;}",
-      /* The Awards plates themselves are the honour picker. */
-      ".award-plate{border:0;margin:0;padding:0;background:transparent;color:inherit;font-family:inherit;text-align:center;cursor:pointer;}",
-      ".award-honour.is-chosen{border-color:#7A5C1C;box-shadow:inset 0 0 0 2px #8a6a22;}",
-      ".award-plate.is-chosen .award-plate-name{text-decoration:underline;text-underline-offset:3px;}",
+      ".rf-profile-honourbar{position:relative;display:block;width:200px;max-width:100%;height:19px;margin:2px 0 8px;overflow:visible;}",
+      ".rf-profile-honour-img{display:block;width:200px;max-width:100%;height:19px;object-fit:fill;}",
+      ".rf-profile-honour-name{position:absolute;left:0;right:0;top:0;bottom:0;display:flex;align-items:center;justify-content:center;font-family:'Archivo',sans-serif;font-size:9.5px;font-weight:800;line-height:1;letter-spacing:.04em;color:#fff;text-align:center;white-space:nowrap;overflow:visible;text-shadow:1px 0 0 rgba(18,15,12,.9),-1px 0 0 rgba(18,15,12,.9),0 1px 0 rgba(18,15,12,.9),0 -1px 0 rgba(18,15,12,.9),0 1px 2px rgba(0,0,0,.7);pointer-events:none;}",
+      ".rf-profile-honourbar.is-default{display:inline-flex;align-items:center;justify-content:center;width:200px;max-width:100%;box-sizing:border-box;border:1px solid rgba(138,106,34,.55);background:linear-gradient(180deg,#3a2f1c,#1b1810);font-weight:700;letter-spacing:.04em;}",
+      ".rf-profile-honour-default{font-family:'Archivo',sans-serif;font-size:10px;font-weight:800;color:#f7eedb;white-space:nowrap;}",
+      ".rf-profile-medals{display:flex;flex-wrap:nowrap;gap:10px;margin:4px 0 10px;overflow-x:auto;overflow-y:hidden;padding:2px 2px 6px;-webkit-overflow-scrolling:touch;scroll-snap-type:x proximity;}",
+      ".rf-profile-medal{position:relative;flex:0 0 auto;display:flex;flex-direction:column;align-items:center;gap:4px;width:62px;box-sizing:border-box;margin:0;padding:0;border:0;background:transparent;color:inherit;font:inherit;text-align:center;cursor:pointer;scroll-snap-align:start;}",
+      ".rf-profile-medal-img{display:block;width:33px;height:65px;object-fit:contain;}",
+      ".rf-profile-medal-cap{display:none;flex-direction:column;align-items:center;gap:1px;width:62px;font-size:10px;line-height:1.2;}",
+      ".rf-profile-medal:hover .rf-profile-medal-cap,.rf-profile-medal:focus-visible .rf-profile-medal-cap,.rf-profile-medal.is-open .rf-profile-medal-cap{display:flex;}",
+      ".rf-profile-medal-name{color:#1a1714;font-weight:700;overflow-wrap:anywhere;}",
+      ".rf-profile-medal-date{color:#5c5343;font-size:9.5px;white-space:nowrap;}",
+      ".award-lock{display:inline-block;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:#7a6a55;flex:0 0 auto;}",
+      ".award-drop{display:flex;margin:0 0 10px;}",
+      ".award-select{width:100%;max-width:320px;min-height:34px;box-sizing:border-box;padding:5px 8px;border:1px solid rgba(138,106,34,.45);background:#f4efe2;color:#1a1714;font-family:'Archivo',sans-serif;font-size:12.5px;}",
+      ".award-select:focus-visible{outline:2px solid #a3201c;outline-offset:2px;}",
+      ".award-hlist{display:flex;flex-direction:column;gap:6px;}",
+      ".award-hrow{border:1px solid rgba(26,23,20,.16);background:rgba(244,239,226,.55);}",
+      ".award-hrow.is-earned{display:flex;align-items:center;justify-content:center;min-height:35px;padding:8px 10px;box-sizing:border-box;}",
+      ".award-hrow.is-locked{display:flex;align-items:flex-start;gap:9px;padding:8px 10px;box-sizing:border-box;}",
+      ".award-hrow.is-chosen{border-color:#7A5C1C;box-shadow:inset 0 0 0 2px #8a6a22;}",
+      ".award-hlock{flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;margin-top:1px;color:#7a6a55;}",
+      ".award-hlock svg{display:block;}",
+      ".award-hmain{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:4px;}",
+      ".award-hname{font-size:12.5px;font-weight:700;color:#1a1714;overflow-wrap:anywhere;}",
+      ".award-prog{position:relative;height:14px;box-sizing:border-box;border:1px solid rgba(26,23,20,.22);background:rgba(26,23,20,.08);overflow:hidden;}",
+      ".award-prog-fill{position:absolute;left:0;top:0;bottom:0;background:rgba(138,106,34,.45);}",
+      ".award-prog-text{position:absolute;left:0;right:0;top:50%;transform:translateY(-50%);font-size:9.5px;font-weight:700;line-height:1;letter-spacing:.02em;text-align:center;color:#1a1714;font-variant-numeric:tabular-nums;white-space:nowrap;text-shadow:0 0 2px #f4efe2,0 0 2px #f4efe2;}",
+      "#rift-shell-card-awards .award-req{margin:0;max-width:none;color:#4b4234;font-family:'Archivo',sans-serif;font-size:11px;line-height:1.4;text-align:left;overflow-wrap:anywhere;}",
+      "#rift-shell-card-awards .award-plate{position:relative;display:block;width:200px;max-width:100%;height:auto;aspect-ratio:200/19;margin:0 auto;padding:0;border:0;background:transparent;color:inherit;font-family:inherit;line-height:0;text-align:center;cursor:pointer;}",
+      "#rift-shell-card-awards .award-plate-art{display:block;width:200px;max-width:100%;height:auto;aspect-ratio:200/19;}",
+      ".award-plate-name{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);max-width:calc(100% - 14px);color:#fff;font-family:'Archivo',sans-serif;font-weight:800;line-height:1;letter-spacing:.05em;text-align:center;white-space:nowrap;overflow:visible;text-shadow:1.2px 0 0 rgba(18,15,12,.92),-1.2px 0 0 rgba(18,15,12,.92),0 1.2px 0 rgba(18,15,12,.92),0 -1.2px 0 rgba(18,15,12,.92),1.2px 1.2px 0 rgba(18,15,12,.92),-1.2px 1.2px 0 rgba(18,15,12,.92),1.2px -1.2px 0 rgba(18,15,12,.92),-1.2px -1.2px 0 rgba(18,15,12,.92),0 1.4px 2px rgba(0,0,0,.65);}",
+      ".award-plate:focus-visible,.award-famrow:focus-visible,.award-meritrow:focus-visible,.rf-profile-medal:focus-visible{outline:2px solid #a3201c;outline-offset:2px;}",
+      ".award-famlist{display:flex;flex-direction:column;gap:8px;}",
+      ".award-family{border:1px solid rgba(26,23,20,.16);background:rgba(244,239,226,.55);}",
+      ".award-famrow{display:flex;align-items:center;gap:8px;width:100%;min-height:44px;box-sizing:border-box;margin:0;padding:8px 10px;border:0;background:transparent;color:#1a1714;font:inherit;text-align:left;cursor:pointer;}",
+      ".award-famrow:hover{background:rgba(138,106,34,.12);}",
+      ".award-famname{flex:1 1 auto;min-width:0;font-family:'Barlow Condensed',sans-serif;font-size:16px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;overflow-wrap:anywhere;}",
+      ".award-famcount{flex:0 0 auto;font-size:12px;font-weight:700;color:#4b4234;font-variant-numeric:tabular-nums;white-space:nowrap;}",
+      ".award-famchev{flex:0 0 auto;display:inline-flex;color:#7A5C1C;transition:transform .15s ease;}",
+      ".award-family.is-open .award-famchev{transform:rotate(90deg);}",
+      ".award-fambar{height:4px;background:rgba(26,23,20,.12);overflow:hidden;}",
+      ".award-fambar-fill{display:block;height:100%;background:#8a6a22;}",
+      ".award-fammedals{display:flex;flex-direction:column;gap:6px;padding:8px;border-top:1px solid rgba(26,23,20,.14);}",
+      ".award-medalrow{display:flex;align-items:flex-start;gap:10px;min-width:0;padding:6px 8px;border:1px solid rgba(26,23,20,.12);background:#f4efe2;}",
+      ".award-medalrow.is-locked{background:rgba(244,239,226,.6);}",
+      ".award-medal-art{position:relative;flex:0 0 auto;display:flex;align-items:center;justify-content:center;width:33px;height:65px;line-height:0;}",
+      ".award-medal-img{display:block;width:33px;height:65px;object-fit:contain;}",
+      ".award-medal-fallback{display:none;align-items:center;justify-content:center;width:33px;height:65px;color:#9a9284;}",
+      ".award-medal-art.is-locked .award-medal-fallback,.award-medal-art.is-missing .award-medal-fallback{display:flex;}",
+      ".award-medal-art.is-missing .award-medal-img{display:none;}",
+      ".award-medal-fallback svg{display:block;width:28px;height:28px;}",
+      ".award-medalmain{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:3px;}",
+      ".award-medalhead{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 8px;}",
+      ".award-medalname{font-size:12.5px;font-weight:700;color:#1a1714;overflow-wrap:anywhere;}",
+      ".award-merits{display:flex;flex-direction:column;gap:6px;}",
+      ".award-meritrow{display:flex;align-items:flex-start;gap:10px;width:100%;min-width:0;min-height:44px;box-sizing:border-box;margin:0;padding:9px 10px;border:1px solid rgba(26,23,20,.16);background:rgba(244,239,226,.55);color:#1a1714;font-family:'Archivo',sans-serif;text-align:left;cursor:pointer;}",
+      ".award-meritrow:hover{background:rgba(138,106,34,.12);}",
+      ".award-meritrow.is-off,.award-meritrow:disabled{cursor:default;opacity:.62;}",
+      ".award-meritmain{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:2px;}",
+      ".award-meritline{display:flex;align-items:baseline;justify-content:space-between;gap:8px;min-width:0;}",
+      ".award-meritname{min-width:0;font-size:12.5px;font-weight:700;overflow-wrap:anywhere;}",
+      ".award-count{flex:0 0 auto;white-space:nowrap;color:#5c5343;font-size:11px;font-variant-numeric:tabular-nums;}",
+      ".award-count b{color:#1a1714;font-weight:700;}",
+      ".award-meriteffect{color:#4b4234;font-size:11px;line-height:1.4;overflow-wrap:anywhere;}",
+      ".award-meritcost{color:#7A5C1C;font-size:10.5px;font-weight:700;letter-spacing:.03em;text-transform:uppercase;}",
+      ".award-ring{flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;box-sizing:border-box;border-radius:50%;background:#fff;color:#8a6a22;font-family:'Courier Prime',monospace;font-size:12px;line-height:1;}",
+      ".award-ring.is-dashed{border:1px dashed #8a6a22;}",
+      ".award-ring svg{display:block;width:17px;height:17px;}",
       "@media(max-width:760px){",
       "  #rift-shell-card-settings{max-width:100%;}",
       "  .pref-shell{display:block;}",

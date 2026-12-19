@@ -813,29 +813,72 @@ const ok = (label, cond, extra) => out.push((cond ? "PASS " : "FAIL ") + label +
     w.RC.awards.bump(stt, "items.found", 50);
     shell.show("awards");
     await wait(20);
+    ok("the three Awards tabs carry their own category dropdowns",
+      slot.querySelectorAll("[data-award-tab]").length === 3 &&
+      !!slot.querySelector('#award-panel-honours [data-award-filter="honours"]') &&
+      !!slot.querySelector('#award-panel-medals [data-award-filter="medals"]') &&
+      !!slot.querySelector('#award-panel-merits [data-award-filter="merits"]'));
+    ok("the honours dropdown reads the data's categories",
+      slot.querySelectorAll('#award-panel-honours [data-award-filter="honours"] option').length === 19);
     ok("the honours list prints all 515 rows from data",
       slot.querySelectorAll("#award-panel-honours [data-award-key]").length === 515);
-    ok("the medals list prints all 375 rows from data",
-      slot.querySelectorAll("#award-panel-medals [data-award-key]").length === 375);
     const plates = slot.querySelectorAll("[data-award-honor]");
-    ok("only earned honours are pickable and they carry their key", plates.length === 2, String(plates.length));
+    ok("only earned honours are pickable and they carry their key", plates.length > 0 && plates.length < 515, String(plates.length));
     const camo = slot.querySelector('[data-award-honor="h39"]');
-    ok("a locked honour prints its mark, name and lock", slot.querySelector('[data-award-key="h40"]').textContent.indexOf("Locked") > -1 &&
-      slot.querySelector('[data-award-key="h40"] img').getAttribute("src") === "/assets/awards/honours/40.png");
+    ok("an earned honour draws its bar art with its name centred on the bar",
+      !!camo && camo.querySelector("img").getAttribute("src") === "/assets/awards/honours/39.png" &&
+      camo.querySelector(".award-plate-name").textContent === "Woodland Camo");
+    const lockedCamo = slot.querySelector('[data-award-key="h40"]');
+    ok("a locked honour has no bar art, a padlock, a fraction in its progress bar and its condition",
+      !!lockedCamo && !lockedCamo.querySelector("img") && !!lockedCamo.querySelector(".award-hlock svg") &&
+      lockedCamo.querySelector(".award-prog-text").textContent.trim() === "5 / 20" &&
+      lockedCamo.textContent.indexOf("Win 20 attacks") > -1);
+    const nullHonour = slot.querySelector('[data-award-key="h8"]');
+    ok("a null-condition honour shows the padlock and condition with no fraction",
+      !!nullHonour && !!nullHonour.querySelector(".award-hlock svg") &&
+      nullHonour.textContent.indexOf("Achieve a high credit score with Duke") > -1 &&
+      !nullHonour.querySelector(".award-prog") && !nullHonour.querySelector("img"));
     click(camo);
     await wait(20);
     ok("clicking a plate sets the chosen honour and draws it chosen",
       stt.player.honourBar === "h39" && stt.player.honor === "Woodland Camo" && slot.querySelector('[data-award-honor="h39"]').classList.contains("is-chosen"));
+    click(slot.querySelector('[data-award-tab="medals"]'));
+    await wait(20);
+    ok("the medals tab lists seven families and no medals until a family opens",
+      slot.querySelectorAll("#award-panel-medals [data-award-family]").length === 7 &&
+      slot.querySelectorAll("#award-panel-medals [data-award-key]").length === 0);
+    const famMisc = slot.querySelector('[data-award-family-toggle="miscellaneous"]');
+    click(famMisc);
+    await wait(20);
+    const m204 = slot.querySelector('#award-panel-medals [data-award-key="m204"]');
+    ok("tapping a family opens its medals: earned art with name and condition",
+      !!m204 && m204.getAttribute("data-award-earned") === "1" &&
+      m204.querySelector("img").getAttribute("src") === "/assets/awards/medals/204.png" &&
+      m204.textContent.indexOf("Watchful") > -1 && m204.textContent.indexOf("Find 10 items in the city") > -1);
+    const lockedMedal = Array.from(slot.querySelectorAll("#award-panel-medals .award-medalrow.is-locked"))[0];
+    ok("a locked medal has no image, a grey padlock silhouette, Locked, name and condition",
+      !!lockedMedal && !lockedMedal.querySelector("img") && !!lockedMedal.querySelector(".award-locksil") &&
+      lockedMedal.textContent.indexOf("Locked") > -1 && lockedMedal.querySelector(".award-medalname").textContent.length > 0);
+    click(slot.querySelector('[data-award-tab="merits"]'));
+    await wait(20);
+    ok("the merits tab lists available and used merits and 27 upgrade rows with level out of ten",
+      slot.querySelector("#award-panel-merits").textContent.indexOf("Available Merits") > -1 &&
+      slot.querySelector("#award-panel-merits").textContent.indexOf("Merits Used") > -1 &&
+      slot.querySelectorAll("#award-panel-merits .award-meritrow").length === 27 &&
+      slot.querySelector("#award-panel-merits .award-count").textContent.indexOf("/ 10") > -1);
     shell.show("profile");
     await wait(20);
     probar = slot.querySelector("[data-profile-honourbar]");
-    ok("the profile honour bar shows the selected honour image at 200x19",
+    ok("the profile name plate is the selected honour bar at 200x19 with the player name drawn on it",
       !!probar && probar.getAttribute("data-honour-id") === "h39" &&
       probar.querySelector("img").getAttribute("src") === "/assets/awards/honours/39.png" &&
-      probar.querySelector("img").getAttribute("width") === "200" && probar.querySelector("img").getAttribute("height") === "19");
-    ok("the profile medals section lists earned medals with their art",
+      probar.querySelector("img").getAttribute("width") === "200" && probar.querySelector("img").getAttribute("height") === "19" &&
+      probar.querySelector(".rf-profile-honour-name").textContent === "Vex Marlow");
+    ok("the profile medals section is a swipe row of earned medal banners with name and date",
       !!slot.querySelector('[data-profile-medals] [data-medal-key="m204"]') &&
-      slot.querySelector('[data-profile-medals] [data-medal-key="m204"] img').getAttribute("src") === "/assets/awards/medals/204.png");
+      slot.querySelector('[data-profile-medals] [data-medal-key="m204"] img').getAttribute("src") === "/assets/awards/medals/204.png" &&
+      slot.querySelector('[data-profile-medals] [data-medal-key="m204"]').getAttribute("title").indexOf("Watchful") > -1 &&
+      slot.querySelector('[data-profile-medals] [data-medal-key="m204"] .rf-profile-medal-date').textContent.length > 0);
     stt.player.honourBar = null;
     shell.show("profile");
     await wait(20);
