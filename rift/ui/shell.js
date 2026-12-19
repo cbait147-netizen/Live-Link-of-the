@@ -1380,8 +1380,8 @@
       '<div class="rf-city-panel" role="tabpanel" data-city-panel="' + esc(cityTab) + '">' +
       (cityTab === "map" ? mapHtml(s) : quickLinksHtml(s)) + "</div>" +
       '<div class="rf-actions">' + wrap("citymap")(s) + "</div>";
-    return frame({ id: "citymap", title: "City", sub: "Every city place, and every block on the map.",
-      guide: "Quick Links lists the places in their seven groups plus our own places; Map zooms, opens every pin and shows the blocks.",
+    return frame({ id: "citymap", title: "City", sub: "Every Rift City place, and every block on the map.",
+      guide: "Quick Links lists the thirty-four Rift City places in their seven groups plus our own places; Map zooms, opens every pin and shows the blocks.",
       links: [{ route: "profile", label: "Profile" }, { route: "events", label: "Event log" }] }, body);
   }
 
@@ -1566,7 +1566,7 @@
       table(["Event", "Key", "Multiplier"], multRows) +
       '<p class="small muted">The mult reading is the figure events.js hands the systems, not a second table.</p>';
     return frame({ id: "contests", title: "Contests & Events", sub: "What is running, when, and what it pays.",
-      guide: "The dates come from the event calendar. The multipliers are the ones the systems already read.",
+      guide: "The dates come from the event calendar. A prize row that is not published reads as not published, and the multipliers are the ones the systems already read.",
       links: [{ route: "events", label: "Event log" }, { route: "citymap", label: "City map" }] }, body);
   }
 
@@ -1974,7 +1974,7 @@
     }
     var body = slotBar + '<div class="rf-cal-months">' + months.join("") + "</div>";
     return frame({ id: "calendar", title: "Calendar",
-      guide: "The dates come from the event calendar. A slot event starts at your own event start time, and its end moves with it.",
+      guide: "The dates come from the event calendar, which is in Rift City Time (UTC). A slot event starts at your own event start time, and its end moves with it.",
       links: [{ route: "contests", label: "Contests" }, { route: "events", label: "Event log" }] }, body);
   }
 
@@ -2001,7 +2001,7 @@
   var SETTINGS_PLAIN = {
     "security-settings": "This section arrives with accounts.",
     "icon-settings": "This section arrives when the city has more than one icon set to choose from.",
-    "navigation-settings": "",
+    "navigation-settings": "This section's panel is empty and was never recorded, so there is nothing to copy yet.",
     "email-subscriptions": "This section arrives with accounts.",
     "api-keys": "This section arrives with accounts.",
     "change-name": "This section arrives with accounts.",
@@ -2286,7 +2286,7 @@
 
   function communityTabFromHash() {
     var h = String((global.location && global.location.hash) || "").replace(/^#/, "").toLowerCase();
-    var keys = ["competitions", "sites", "extras", "knots", "fallen"];
+    var keys = ["competitions", "sites", "extras", "knots", "spawn", "fallen"];
     return keys.indexOf(h) >= 0 ? h : null;
   }
 
@@ -2836,7 +2836,7 @@
     if (p.wiki) {
       links.push({ route: "citymap", label: "City map" });
     }
-    return frame({ id: p.id, title: p.name, sub: p.zone, guide: p.summary,
+    return frame({ id: p.id, title: p.name, sub: p.zone + " · Rift City place", guide: p.summary,
       links: links }, body);
   }
 
@@ -2943,7 +2943,7 @@
     }, null);
     var body = ccBanner() + manager + tabs + panels;
     return frame({ id: "community", title: "Rift City Community",
-      guide: "Five lists about this city and its players, each on its own tab, and the tab's anchor in the address bar.",
+      guide: "Six lists about this city and its players, each on its own tab, and the tab's anchor in the address bar.",
       links: [{ route: "awards", label: "Awards", glyph: "medal", count: awardsCount }, { route: "citymap", label: "City", glyph: "pin" }] }, body);
   }
 
@@ -3294,7 +3294,7 @@
     museum: ["Museum", "Plushies, flowers and antiques for points."],
     contests: ["Contests & Events", "What is running, when, and what it pays."],
     calendar: ["Calendar", "The year's events, month by month."],
-    settings: ["Settings", ""],
+    settings: ["Settings", "Rift City's preference panels for this city."],
     faction: ["Faction", "Respect, upgrades, branches and the armory."],
     oc: ["Organized Crime", "The crew's job, its roles and its split."],
     exchange: ["Stock Exchange", "The tape, what you hold and what it pays."],
@@ -3542,7 +3542,7 @@
     if (!H) return card("Hospital", "The hospital module is not loaded.", "", "rift-shell-card-hospital");
     var st = tryCall(function () { return H.state(s); }, {}) || {};
     var R = H.REVIVE;
-    var where = st.abroad ? "Abroad" : st.away ? "Abroad" : "";
+    var where = st.abroad ? "Abroad" : st.away ? "Abroad" : "Rift City";
     var sub = st.inHospital ? "You are in a bed, out in " + mins(st.leftMs) + "."
       : st.jailed ? "You are in a cell, not a bed." : "You are on the street.";
     var status = [
@@ -3610,7 +3610,7 @@
       row("<span>Next gym EXP</span>", next ? esc(next.name) + " at " + num(next.expNeeded) + " (" + nextPct + "%)" : "Every standard gym is open")
     ]) + table(["Stat", "Your figure", "Gain a train", "Gym EXP %"], statRows) +
       '<h3 class="rf-shell-h">The gyms</h3>' + table(["Gym", "Energy a train", "EXP needed", "Your EXP", "Status"], rows) +
-      '<p class="small muted">A train costs 5 or 10 energy and 40 to 60 percent of the energy it used in happiness. Gym EXP is the energy trained and opens the next gym; it stops once George\'s is open. The gain formula: (Modifiers) x (Gym Dots) x (Energy Per Train) x [(a x ln(happy + b) + c) x stat total + d x (happy + b) + e].</p>' +
+      '<p class="small muted">A train costs 5 or 10 energy and 40 to 60 percent of the energy it used in happiness (2 to 3 happy for 5 energy). Gym EXP is the energy trained and opens the next gym; it stops once George\'s is open. The gain formula is the published estimate: (Modifiers) x (Gym Dots) x (Energy Per Train) x [(a x ln(happy + b) + c) x stat total + d x (happy + b) + e].</p>' +
       '<div class=\'rf-actions btn-row\'>' + wrap("gym")(s) + "</div>";
     var sub = ex
       ? "Gym EXP " + num(cur) + " · " + (ex.nextGym ? ex.pct + "% of the way to " + (next ? next.name : ex.nextGym) : "every standard gym is open")
@@ -3885,7 +3885,7 @@
     var dest = t ? tryCall(function () { return T.destById(t.to); }, null) : null;
     var status = [
       row("<span>Your level</span>", num(p.level || 1) + " · travel opens at level " + num(T.MIN_LEVEL)),
-      row("<span>Travel status</span>", t ? ((t.direction === "back" ? "Returning home from " : "In the air to ") + esc(dest ? dest.name : t.to) + " · " + mins(Math.max(0, t.landsAt - now())) + " left") : (T.isAway(s) ? "Abroad in " + esc(p.country || "?") : "")),
+      row("<span>Travel status</span>", t ? ((t.direction === "back" ? "Returning home from " : "In the air to ") + esc(dest ? dest.name : t.to) + " · " + mins(Math.max(0, t.landsAt - now())) + " left") : (T.isAway(s) ? "Abroad in " + esc(p.country || "?") : "On the ground in Rift City")),
       row("<span>Book Mailing Yourself Abroad</span>", tryCall(function () { return T.bookActive(s, now()); }, false) ? "Active: 25% off flight time" : "Not active"),
       row("<span>Carry slots</span>", num(T.BASE_CAPACITY) + " base · " + num(T.PERK_CAPACITY) + " with WLT, airstrip and pilot, or Business Class · " + num(T.CAPACITY_CAP) + " cap · " + num(T.TOURISM_CAPACITY) + " on Tourism Day"),
       row("<span>Flight variance and grace</span>", Math.round(T.VARIANCE * 100) + "% either way · " + Math.round(T.GRACE_MS / 1000) + " seconds after landing")
@@ -4945,7 +4945,7 @@
       e.preventDefault();
       var ccKey = communityTabFromHash();
       var pressed = ccTabBtn.getAttribute("data-cc-tab") || "";
-      communityTab = ["competitions", "sites", "extras", "knots", "fallen"].indexOf(pressed) >= 0 ? pressed : "competitions";
+      communityTab = ["competitions", "sites", "extras", "knots", "spawn", "fallen"].indexOf(pressed) >= 0 ? pressed : "competitions";
       try { if (global.location && global.location.hash !== "#" + communityTab) global.location.hash = communityTab; } catch (err) { /* no hash */ }
       paint();
       return;

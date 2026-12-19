@@ -691,7 +691,7 @@ const ok = (label, cond, extra) => out.push((cond ? "PASS " : "FAIL ") + label +
     const plain = {
       "security-settings": "This section arrives with accounts.",
       "icon-settings": "This section arrives when the city has more than one icon set to choose from.",
-      "navigation-settings": "",
+      "navigation-settings": "This section's panel is empty and was never recorded, so there is nothing to copy yet.",
       "email-subscriptions": "This section arrives with accounts.",
       "api-keys": "This section arrives with accounts.",
       "change-name": "This section arrives with accounts.",
@@ -1448,12 +1448,12 @@ const ok = (label, cond, extra) => out.push((cond ? "PASS " : "FAIL ") + label +
     ok("the City Hall page painted with zero console errors", errors.length === errBefore, errors.slice(errBefore)[0]);
   }
 
-  // Issue #107: the Community Center page, five tabs, five lists and empty rows.
+  // Issue #107: the Community Center page, six tabs, six lists and empty rows.
   {
     const C = w.RC.community;
     const errBefore = errors.length;
-    const TAB_KEYS = ["competitions", "sites", "extras", "knots", "fallen"];
-    const TAB_LABELS = ["Competitions", "Fan Sites", "Extras", "Knots Tied", "Fallen Players"];
+    const TAB_KEYS = ["competitions", "sites", "extras", "knots", "spawn", "fallen"];
+    const TAB_LABELS = ["Competitions", "Fan Sites", "Extras", "Knots Tied", "Spawn of Rift City", "Fallen Players"];
     w.history.replaceState({}, "", "/");
     shell.show("community");
     await wait(30);
@@ -1463,7 +1463,7 @@ const ok = (label, cond, extra) => out.push((cond ? "PASS " : "FAIL ") + label +
     ok("the community card reads Rift City Community with no sub line and the guide",
       !!card() && card().querySelector(".rf-frame-title").textContent.trim() === "Rift City Community" &&
         !card().querySelector(".rf-frame-sub") &&
-        t.indexOf("Five lists about this city and its players, each on its own tab, and the tab's anchor in the address bar.") > -1,
+        t.indexOf("Six lists about this city and its players, each on its own tab, and the tab's anchor in the address bar.") > -1,
       card() ? card().querySelector(".rf-frame-title").textContent.trim() : "no card");
     const cLinks = Array.from(card().querySelectorAll(".rf-frame-links .rf-frame-link"));
     const awardsCount = w.RC.profile.profileOf(st(), st().player.name).awards.length;
@@ -1489,7 +1489,7 @@ const ok = (label, cond, extra) => out.push((cond ? "PASS " : "FAIL ") + label +
     shell.show("community");
     await wait(20);
     const tabs = Array.from(slot().querySelectorAll("a.rf-cc-tab"));
-    ok("the tab strip carries five anchors in order with their hrefs and drawings",
+    ok("the tab strip carries six anchors in order with their hrefs and drawings",
       tabs.map((b) => b.getAttribute("data-cc-tab")).join("|") === TAB_KEYS.join("|") &&
         tabs.map((b) => b.getAttribute("href")).join("|") === TAB_KEYS.map((k) => "#" + k).join("|") &&
         tabs.map((b) => b.textContent.trim()).join("|") === TAB_LABELS.join("|") &&
@@ -1497,8 +1497,8 @@ const ok = (label, cond, extra) => out.push((cond ? "PASS " : "FAIL ") + label +
         tabs[0].classList.contains("is-on") && tabs[0].getAttribute("aria-selected") === "true",
       tabs.map((b) => b.getAttribute("data-cc-tab")).join("|"));
     const panels = () => Array.from(slot().querySelectorAll(".rf-cc-panel"));
-    ok("five panels are in the page at once and exactly one is not hidden",
-      panels().length === 5 && panels().filter((p) => !p.hasAttribute("hidden")).length === 1 &&
+    ok("six panels are in the page at once and exactly one is not hidden",
+      panels().length === 6 && panels().filter((p) => !p.hasAttribute("hidden")).length === 1 &&
         !panels()[0].hasAttribute("hidden") && panels()[0].id === "competitions" &&
         panels().every((p) => p.getAttribute("role") === "tabpanel" && p.getAttribute("aria-labelledby") === "cc-tab-" + p.id));
     let tabsOk = true, panelOk = true;
@@ -1511,7 +1511,7 @@ const ok = (label, cond, extra) => out.push((cond ? "PASS " : "FAIL ") + label +
       const lit = slot().querySelector("a.rf-cc-tab.is-on");
       if (!(lit && lit.getAttribute("data-cc-tab") === key && lit.getAttribute("aria-selected") === "true")) tabsOk = false;
     }
-    ok("pressing each tab shows its panel, hides the other four and lights the tab", tabsOk && panelOk);
+    ok("pressing each tab shows its panel, hides the other five and lights the tab", tabsOk && panelOk);
     w.history.replaceState({}, "", "/#fallen");
     shell.show("community");
     await wait(20);
@@ -1528,16 +1528,16 @@ const ok = (label, cond, extra) => out.push((cond ? "PASS " : "FAIL ") + label +
     w.history.replaceState({}, "", "/");
     shell.show("community");
     await wait(20);
-    ok("the page carries zero tables and five ul lists with li rows",
+    ok("the page carries zero tables and six ul lists with li rows",
       card().querySelectorAll("table").length === 0 &&
-        slot().querySelectorAll("ul.rf-cc-list").length === 5 &&
+        slot().querySelectorAll("ul.rf-cc-list").length === 6 &&
         Array.from(slot().querySelectorAll("ul.rf-cc-list")).every((ul) => ul.querySelectorAll("li.rf-cc-row").length >= 0));
     const empties = Array.from(slot().querySelectorAll("ul.rf-cc-list")).map((ul) => {
       const last = ul.lastElementChild;
       return { key: ul.getAttribute("data-cc-list"), text: last ? last.textContent.trim() : "", empty: !!last && last.classList.contains("rf-cc-empty"), hidden: !!last && last.hasAttribute("hidden"), rows: ul.querySelectorAll("li.rf-cc-row").length };
     });
-    ok("every one of the five lists ends with the hidden List is empty. row",
-      empties.length === 5 && empties.every((e) => e.empty && e.text === "List is empty." && e.hidden === (e.rows > 0)) &&
+    ok("every one of the six lists ends with the hidden List is empty. row",
+      empties.length === 6 && empties.every((e) => e.empty && e.text === "List is empty." && e.hidden === (e.rows > 0)) &&
         empties.slice(1).every((e) => e.rows === 0 && !e.hidden),
       empties.map((e) => e.key + ":" + e.rows + ":" + e.hidden).join(" "));
     const compRows = Array.from(slot().querySelectorAll('[data-cc-list="competitions"] li.rf-cc-row'));
