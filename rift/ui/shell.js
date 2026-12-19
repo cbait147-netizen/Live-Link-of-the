@@ -3266,8 +3266,9 @@
     ].map(function (b) {
       return '<button type="button" class="btn btn-ghost btn-sm" data-action="' + b[0] + '">' + esc(b[1]) + "</button>";
     }).join("");
-    var chips = '<span class="tag ' + (h.statusKey ? "tag-bad" : "tag-good") + '">' + esc(h.statusText) + "</span>" +
-      '<span class="tag">Level ' + num(h.level) + "</span>" +
+    /* The paper theme labels the first chip LEVEL and the second STATUS. */
+    var chips = '<span class="tag">Level ' + num(h.level) + "</span>" +
+      '<span class="tag ' + (h.statusKey ? "tag-bad" : "tag-good") + '">' + esc(h.statusText) + "</span>" +
       '<span class="tag">' + esc(h.job) + "</span>" +
       '<span class="tag">' + esc(h.district) + "</span>" +
       (h.hasFaction ? '<span class="tag tag-gold">Faction</span>' : "");

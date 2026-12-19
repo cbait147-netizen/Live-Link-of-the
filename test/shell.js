@@ -379,6 +379,10 @@ const ok = (label, cond, extra) => out.push((cond ? "PASS " : "FAIL ") + label +
     cashText + " x" + (moneyFlat.split(cashText).length - 1));
   ok("Home prints the word Points once", (homeFlat.match(/\bPoints\b/g) || []).length === 1,
     String((homeFlat.match(/\bPoints\b/g) || []).length));
+  const chipTexts = homeSlot ? Array.from(homeSlot.querySelectorAll(".hero .chips .tag")).map((b) => b.textContent.trim()) : [];
+  ok("Home puts Level in the LEVEL chip and the state in the STATUS chip",
+    /^Level \d+$/.test(chipTexts[0] || "") && /^(On the street|In jail|Hospitalised|Travelling)/.test(chipTexts[1] || ""),
+    chipTexts.slice(0, 2).join(" | "));
   const quickLabels = homeSlot ? Array.from(homeSlot.querySelectorAll(".hero-quick button")).map((b) => b.textContent.trim()) : [];
   ok("Home keeps the six test buttons",
     ["Level +1", "+$100m", "+1 Bust", "+1 Revive", "+100 Merc", "End course"].every((x) => quickLabels.indexOf(x) > -1),
