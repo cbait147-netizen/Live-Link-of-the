@@ -207,8 +207,18 @@
     rentToBot: function (o) { var c = o.contract || {}; return "You let the " + propName(c.propertyId) + " for " + money(c.price) + "."; },
 
     /* --- bars, points and items --- */
-    train: function (o, b, s) { return "You trained at " + gymNameOf(o, s) + ". " + statName(o.stat) + " +" + o.gain + ". Energy -" + (o.energy || 0) + ", happiness -" + (o.happinessSpent != null ? o.happinessSpent : o.happy || 0) + "."; },
-    trainMax: function (o, b, s) { return "You trained " + (o.sessions || 0) + " sessions at " + gymNameOf(o, s) + ". " + statName(o.stat) + " +" + o.gain + ". Energy -" + ((o.energy || 0) * (o.sessions || 0)) + ", happiness -2 to 3 a session."; },
+    train: function (o, b, s) {
+      var sessions = Math.max(1, o.sessions || 1);
+      var happy = o.happinessSpent != null ? o.happinessSpent : (o.happy || 0);
+      return "You trained " + (sessions > 1 ? sessions + " sessions " : "") + "at " + gymNameOf(o, s) + ". " +
+        statName(o.stat) + " +" + o.gain + ". Energy -" + ((o.energy || 0) * sessions) + ", happiness -" + happy + ".";
+    },
+    trainMax: function (o, b, s) {
+      var sessions = Math.max(1, o.sessions || 1);
+      return "You trained " + sessions + " sessions at " + gymNameOf(o, s) + ". " +
+        statName(o.stat) + " +" + o.gain + ". Energy -" + ((o.energy || 0) * sessions) +
+        ", happiness -" + (o.happinessSpent != null ? o.happinessSpent : 0) + ".";
+    },
     use: function (o, b) { return useLine(o, b); },
     useItem: function (o, b) { return useLine(o, b); },
     hospitalUse: function (o, b) { return useLine(o, b); },

@@ -217,7 +217,7 @@ const ok = (label, cond, extra) => out.push((cond ? "PASS " : "FAIL ") + label +
     const names = scope ? Array.from(scope.querySelectorAll("[data-action]")).map((b) => b.getAttribute("data-action")) : [];
     /* Issue #120: placeSell rows appear only for items the player actually
        holds, so an empty bag rightly has no Sell button. */
-    const short = shell.ACTIONS[route].filter((a) => names.indexOf(a.a) < 0 && a.a !== "placeSell" && !(route === "targets" && a.a === "targetRemove") && !(route === "forum" && a.a === "forumNewThread")).map((a) => a.a);
+    const short = shell.ACTIONS[route].filter((a) => names.indexOf(a.a) < 0 && a.a !== "placeSell" && !(route === "targets" && a.a === "targetRemove") && !(route === "forum" && a.a === "forumNewThread") && !(route === "gym" && (a.a === "trainMax" || a.a === "buyGym"))).map((a) => a.a);
     if (short.length) uncovered.push(route + ": " + short.join(","));
   }
   ok("every placed verb has a button on its page", uncovered.length === 0, uncovered.join(" | "));
@@ -236,6 +236,7 @@ const ok = (label, cond, extra) => out.push((cond ? "PASS " : "FAIL ") + label +
       if (route === "targets" && spec.a === "targetRemove") continue;
       if (route === "forum" && spec.a === "forumNewThread") continue;
       if (spec.a === "placeSell") continue;
+      if (route === "gym" && (spec.a === "trainMax" || spec.a === "buyGym")) continue;
       const btns = scope ? Array.from(scope.querySelectorAll('[data-action="' + spec.a + '"]')) : [];
       if (!btns.some((b) => b.closest("[data-form]"))) noForm.push(route + ":" + spec.a);
     }
@@ -1840,10 +1841,14 @@ const ok = (label, cond, extra) => out.push((cond ? "PASS " : "FAIL ") + label +
     w.fetch = oldFetch;
   }
 
-  // Issue #109: the Gym screen reads RC.gym and the save.
+  // Issue #109 / #127: the Gym screen reads RC.gym and the save.
   {
     const s72 = st();
     s72.player.gymExp = 5;
+    s72.player.energy = 100;
+    s72.player.happiness = 200;
+    s72.player.jailUntil = 0;
+    s72.player.hospitalUntil = 0;
     shell.refresh();
     await openPage("gym");
     await wait(150);
@@ -1851,27 +1856,68 @@ const ok = (label, cond, extra) => out.push((cond ? "PASS " : "FAIL ") + label +
     const gym = w.RC.gym.gymFor(s72);
     const title = cardEl && cardEl.querySelector(".rf-frame-title");
     ok("the Gym screen's title equals RC.gym.gymFor(state).name",
-      !!title && title.textContent === gym.name, title ? title.textContent : "no title");
-    const costEl = cardEl && cardEl.querySelector('[data-gym-figure="cost"]');
-    const costText = costEl ? costEl.textContent : "";
-    ok("the Gym screen cost line carries the module energy and 2 to 3 happy",
-      costText.indexOf(gym.energy + " energy") > -1 && costText.indexOf("2 to 3 happy") > -1 &&
+      !!title && title.textContent === gym.name && title.textContent !== "The Yard",
+      title ? title.textContent : "no title");
+    const statPanels = cardEl ? Array.from(cardEl.querySelectorAll(".rf-gym-stat")) : [];
+    ok("the Gym screen prints the four stat panels in Strength, Defense, Speed, Dexterity order",
+      statPanels.map((p) => p.getAttribute("data-gym-stat")).join(",") === "strength,defense,speed,dexterity",
+      statPanels.map((p) => p.getAttribute("data-gym-stat")).join(","));
+    ok("every stat panel prints its own energy per train line",
+      statPanels.length === 4 && statPanels.every((p) => p.textContent.indexOf(gym.energy + " ENERGY PER TRAIN") > -1),
+      statPanels.map((p) => p.textContent.replace(/\s+/g, " ").slice(0, 70)).join(" | "));
+    const defaultCounts = statPanels.map((p) => p.querySelector("[data-gym-count]").value).join(",");
+    ok("the count boxes default to 20/5/5/5", defaultCounts === "20,5,5,5", defaultCounts);
+    const cells = cardEl ? Array.from(cardEl.querySelectorAll(".rf-gym-cell")) : [];
+    ok("the gym grid has 32 cells and no jail cell",
+      cells.length === 32 && !cardEl.querySelector('[data-gym-select="jail"]') && !cardEl.querySelector('[data-gym-locked="jail"]'),
+      String(cells.length));
+    ok("the Gym screen prints no MAX control and no summary figures",
+      !/MAX/.test(cardEl.textContent) && !/Gym multiplier/i.test(cardEl.textContent) &&
+        !/Gain per session/i.test(cardEl.textContent) && !/50 energy · 20 to 30 happy/.test(cardEl.textContent));
+    const welcomeImg = cardEl.querySelector(".rf-gym-welcomeimg img");
+    ok("the welcome strip carries the current gym's own image",
+      !!welcomeImg && welcomeImg.getAttribute("src") === "/assets/gyms/" + gym.id + ".png",
+      welcomeImg ? welcomeImg.getAttribute("src") : "no image");
+    const memberEl = cardEl.querySelector("[data-gym-member]");
+    ok("the membership panel carries CLASS, MEMBERSHIP COST, ENERGY USAGE and both buttons",
+      !!memberEl && /CLASS/.test(memberEl.textContent) && /MEMBERSHIP COST/.test(memberEl.textContent) &&
+        /ENERGY USAGE/.test(memberEl.textContent) &&
+        !!memberEl.querySelector("[data-gym-cancel]") && !!memberEl.querySelector("[data-gym-activate]") &&
+        memberEl.textContent.indexOf("CANCEL") > -1 && memberEl.textContent.indexOf("ACTIVATE MEMBERSHIP") > -1);
+    const costEl = memberEl && memberEl.querySelector("[data-gym-costline]");
+    const band = w.RC.gym.gymHappyBand(gym.energy);
+    ok("the membership panel prints the gym's own energy and happy band",
+      !!costEl && costEl.textContent === gym.energy + " energy · " + band.min + " to " + band.max + " happy" &&
         cardEl.textContent.indexOf("50 energy · 20 to 30 happy") < 0,
-      costText);
-    const trainBtns = cardEl ? Array.from(cardEl.querySelectorAll("button.rf-gym-train")) : [];
-    const gainsOk = trainBtns.length === 4 && trainBtns.every((b) => {
-      const stat = b.closest("[data-gym-stat]").getAttribute("data-gym-stat");
-      return b.textContent.trim() === "TRAIN +" + w.RC.gym.gymGain(s72, stat);
-    });
-    ok("every TRAIN button prints RC.gym.gymGain for its stat", gainsOk,
-      trainBtns.map((b) => b.textContent.trim()).join(" | "));
-    const nextEl = cardEl && cardEl.querySelector(".rf-gym-next");
-    ok("the next-gym line does not name the current gym",
-      !!nextEl && nextEl.textContent.indexOf(gym.name) < 0, nextEl ? nextEl.textContent : "no line");
-    const buySelect = cardEl && cardEl.querySelector("#rf-gym-buy-select");
-    const buyNames = buySelect ? Array.from(buySelect.querySelectorAll("option")).map((o) => o.textContent) : [];
-    ok("Unknown is not in the purchase list", buyNames.indexOf("Unknown") < 0 && buyNames.indexOf("The Jail Gym") < 0,
-      buyNames.slice(0, 4).join(", "));
+      costEl ? costEl.textContent : "no cost line");
+    ok("the last-train band starts with the prompt",
+      (cardEl.querySelector("[data-gym-last]") || {}).textContent.trim() === "What would you like to train today?");
+    const cashBefore = s72.player.cash;
+    click(cardEl.querySelector("[data-gym-activate]"));
+    await wait(40);
+    ok("activating an owned membership takes no money", s72.player.cash === cashBefore,
+      cashBefore + " -> " + s72.player.cash);
+    click(doc.getElementById("rift-shell-card-gym").querySelector("[data-gym-tutorial]"));
+    await wait(40);
+    ok("TUTORIAL hides the welcome strip's tutorial text",
+      !doc.getElementById("rift-shell-card-gym").querySelector(".rf-gym-tutorialtext"));
+    await openPage("gym");
+    await wait(80);
+    const cardTrain = doc.getElementById("rift-shell-card-gym");
+    const countIn = cardTrain.querySelector('[data-gym-count="strength"]');
+    countIn.value = "1";
+    countIn.dispatchEvent(new w.Event("input", { bubbles: true }));
+    const eBefore = s72.player.energy, hBefore = s72.player.happiness;
+    click(cardTrain.querySelector('[data-action="train"]'));
+    await wait(350);
+    const afterCard = doc.getElementById("rift-shell-card-gym");
+    const lastBand = afterCard.querySelector("[data-gym-last]");
+    const happyPaid = hBefore - s72.player.happiness;
+    ok("TRAIN runs the module session and prints the two-line result and the kept count",
+      s72.player.energy === eBefore - gym.energy && happyPaid >= band.min && happyPaid <= band.max &&
+        /Strength \+\d+/.test(lastBand.textContent) && /You trained/.test(lastBand.textContent) &&
+        afterCard.querySelector('[data-gym-count="strength"]').value === "1",
+      "energy " + s72.player.energy + ", happy " + happyPaid + ", band " + lastBand.textContent.replace(/\s+/g, " "));
   }
   // The auction house route is not in the shell or the city place list.
   ok("the auction house route is not in the shell or the city",

@@ -3535,6 +3535,7 @@
     closeRail();
     settingsMenuOpen = false;
     if (id === "awards") awardsTab = null;
+    if (id === "gym") { gymTutorial = true; gymSelected = null; gymPanelOpen = true; gymLastTrain = null; }
     if (id === "profile" && active !== "profile") profileWho = null;
     if (id === "settings") settingsSection = settingsSectionFromHash() || "settings";
     if (id === "community") communityTab = communityTabFromHash() || "competitions";
@@ -3787,87 +3788,178 @@
     return card("Hospital", sub, body, "rift-shell-card-hospital");
   }
 
-  /* Issue #109: the Gym screen. Its source is RC.gym and the save: the
-     gym's icon and name, the multiplier, gain, cost, the two meters, the
-     four stat rows with TRAIN and MAX TRAIN, and the gym list. */
+  /* Issue #109 / #127: the Gym screen. Its source is RC.gym and the save:
+     the seven blocks of the approved layout, in order. */
+  var GYM_STATS = [
+    ["strength", "Damage you make on impact", "Bench press", 20],
+    ["defense", "Ability to withstand damage", "Squats", 5],
+    ["speed", "Chance of hitting opponent", "Treadmill", 5],
+    ["dexterity", "Ability to evade an attack", "Jump rope", 5]
+  ];
+  var gymTutorial = true, gymSelected = null, gymPanelOpen = true, gymLastTrain = null;
+  var gymCounts = { strength: 20, defense: 5, speed: 5, dexterity: 5 };
+
+  function gymOne(n) {
+    var v = Number(n) || 0;
+    return (Math.round(v * 10) / 10).toFixed(1);
+  }
+  function gymPadlock() {
+    return '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="1.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
+  }
+  function gymThumb(id, cls, w, h) {
+    var safe = esc(String(id || ""));
+    return '<span class="' + cls + ' thumb-gym"><img src="/assets/gyms/' + safe + '.png" srcset="/assets/gyms/' + safe +
+      '@2x.png 2x" alt="" loading="lazy"' + (w ? ' width="' + w + '" height="' + h + '"' : "") +
+      ' onerror="this.style.display=\'none\'"></span>';
+  }
+  function gymMeter(label, value, tone) {
+    var v = Math.max(0, Math.min(100, Number(value) || 0));
+    return '<div class="rf-gym-meter"><div class="rf-gym-meterhead"><span class="rf-gym-meterlabel">' + esc(label) +
+      '</span><span class="rf-gym-meternum">' + num(Math.floor(v)) + ' / 100</span></div>' +
+      '<div class="rf-gym-meterbar"><div class="rf-gym-meterfill tone-' + esc(tone) + '" style="width:' + v + '%"></div></div></div>';
+  }
+
   function gymScreen(s) {
     var G = tryCall(function () { return RC.gym; }, null);
     if (!G) return card("Gym", "The gym module is not loaded.", "", "rift-shell-card-gym");
     var p = s.player || {};
     var gym = tryCall(function () { return G.gymFor(s); }, null) || tryCall(function () { return G.byId("premier"); }, null);
     if (!gym) return card("Gym", "The gym module is not loaded.", "", "rift-shell-card-gym");
-    var b = p.battle || {};
-    var ex = tryCall(function () { return G.exp(s); }, null);
-    var cur = ex ? ex.gymExp : Math.floor(p.gymExp || 0);
     var list = tryCall(function () { return G.gymList(s); }, []) || [];
-    var next = null;
-    if (ex && ex.nextGym !== gym.id) list.forEach(function (g) { if (g.id === ex.nextGym) next = g; });
-    var maxEnergy = tryCall(function () { return RC.clock.maxEnergy(s); }, 100);
-    var maxHappy = tryCall(function () { return RC.clock.happyBase(s); }, 100);
-    var mult = tryCall(function () { return G.gymMult(gym); }, Math.max(gym.dots.strength || 0, gym.dots.speed || 0, gym.dots.defense || 0, gym.dots.dexterity || 0));
-    var primaryGain = tryCall(function () { return G.gymGain(s, "strength"); }, 0);
-    var happyMin = G.GYM_HAPPY_MIN, happyMax = G.GYM_HAPPY_MAX;
-    var costLine = num(gym.energy) + " energy · " + num(happyMin) + " to " + num(happyMax) + " happy";
-    var glyph = icon("gym");
-    if (!glyph) glyph = '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="#1a1714" stroke-width="1.8" aria-hidden="true"><path d="M4 9v6M7 7v10M17 7v10M20 9v6M7 12h10"/></svg>';
-    var iconHtml = '<span class="rf-gym-icon" aria-hidden="true">' + glyph + "</span>";
-    var tier = String(gym.tier || "") + (gym.jail ? " · Jail gym" : " · Street gym");
-    var hero = '<div class="rf-gym-hero"><div class="rf-gym-titlewrap">' + iconHtml +
-      '<div><h2 class="rf-frame-title rf-gym-title" data-gym-name="1">' + esc(gym.name) + "</h2>" +
-      '<p class="rf-frame-sub">' + esc(tier) + "</p></div></div></div>";
-    var band = '<div class="rf-gym-band">' +
-      '<div class="rf-gym-figure" data-gym-figure="multiplier"><span>Gym multiplier</span><strong>×' + num(mult) + "</strong></div>" +
-      '<div class="rf-gym-figure" data-gym-figure="gain"><span>Gain per session</span><strong>+' + num(primaryGain) + "</strong></div>" +
-      '<div class="rf-gym-figure rf-gym-cost" data-gym-figure="cost"><span>Cost</span><strong>' + esc(costLine) + "</strong></div>" +
-      "</div>";
-    var meters = '<div class="rf-gym-meters">' +
-      homeMeter("Energy", p.energy || 0, maxEnergy, "energy") +
-      homeMeter("Happiness", p.happiness || 0, maxHappy, "happy") +
-      "</div>";
-    var statRows = (G.STAT_KEYS || []).map(function (stat) {
-      var gain = tryCall(function () { return G.gymGain(s, stat); }, 0);
-      var trains = (gym.dots && gym.dots[stat]) ? true : false;
-      var tLabel = "TRAIN +" + num(gain);
-      var tBtn = '<button type="button" class="btn btn-primary btn-sm rf-gym-train" data-action="train" data-args=\'' +
-        esc(JSON.stringify({ stat: stat })) + "\'" + (trains ? "" : " disabled") + ">" + esc(tLabel) + "</button>";
-      var mBtn = '<button type="button" class="btn btn-ghost btn-sm rf-gym-max" data-action="trainMax" data-args=\'' +
-        esc(JSON.stringify({ stat: stat })) + "\'" + (trains ? "" : " disabled") + ">MAX TRAIN</button>";
-      return '<div class="rf-gym-stat" data-gym-stat="' + esc(stat) + '">' +
-        '<div class="rf-gym-stat-main"><span class="rf-gym-stat-name">' + esc(cap(stat)) + "</span>" +
-        '<strong class="rf-gym-stat-value">' + num(b[stat] || 0) + "</strong>" +
-        '<span class="rf-gym-stat-gain">+' + esc(String(gain)) + " a train</span></div>" +
-        '<div class="rf-gym-rowacts rf-actions btn-row" data-form>' + tBtn + mBtn + "</div></div>";
+    var byListId = {};
+    list.forEach(function (g) { byListId[g.id] = g; });
+    var ex = tryCall(function () { return G.exp(s); }, null);
+    var curExp = ex ? ex.gymExp : Math.floor(p.gymExp || 0);
+    var jailed = !!gym.jail;
+    var energy = Math.max(0, Number(p.energy) || 0);
+    var band = tryCall(function () { return G.gymHappyBand ? G.gymHappyBand(gym.energy) : { min: 2, max: 3 }; }, { min: 2, max: 3 });
+
+    /* 1. Header. */
+    var header = '<header class="rf-frame-head rf-gym-head"><div class="rf-frame-titles">' +
+      '<span class="rf-gym-eyebrow">Gym</span>' +
+      '<h2 class="rf-frame-title rf-gym-title" data-gym-name="1">' + esc(gym.name) + '</h2></div>' +
+      '<nav class="rf-frame-links" aria-label="Gym links">' +
+      '<button type="button" class="rf-frame-link rf-gym-tutorialbtn" data-gym-tutorial aria-pressed="' + (gymTutorial ? "true" : "false") + '">TUTORIAL</button>' +
+      '<button type="button" class="rf-frame-link rf-gym-back" data-rift-route="home">BACK TO HUB</button>' +
+      '</nav></header>';
+
+    /* 2. Welcome strip. */
+    var welcome = '<section class="rf-gym-welcome" data-gym-welcome>' +
+      '<div class="rf-gym-welcometext">' +
+      (gymTutorial ? '<p class="rf-gym-welcomeline rf-gym-tutorialtext">Welcome to ' + esc(gym.name) +
+        '! You walk into the gym and begin browsing the exercises available.</p>' : '') +
+      '<p class="rf-gym-welcomeline">You have ' + num(Math.floor(energy)) + '/100 energy available to use.</p>' +
+      '</div>' + gymThumb(gym.id, "rf-gym-welcomeimg", 320, 90) + '</section>';
+
+    /* 3. Energy and happiness meters. */
+    var meters = '<section class="rf-gym-meters" aria-label="Vitals">' +
+      gymMeter("Energy", energy, "energy") + gymMeter("Happiness", p.happiness || 0, "happy") + '</section>';
+
+    /* 4. Four stat panels: Strength, Defense, Speed, Dexterity. */
+    var panelHtml = GYM_STATS.map(function (row) {
+      var stat = row[0], desc = row[1], defCount = row[3];
+      var trains = !!(gym.dots && gym.dots[stat]) && tryCall(function () { return G.unlocked(s, gym); }, false);
+      var count = gymCounts[stat] != null ? gymCounts[stat] : defCount;
+      return '<section class="rf-gym-stat" data-gym-stat="' + esc(stat) + '" data-form>' +
+        '<h3 class="rf-gym-statname">' + esc(cap(stat)) + '</h3>' +
+        '<p class="rf-gym-statdesc">' + esc(desc) + '</p>' +
+        '<p class="rf-gym-statenergy">' + num(gym.energy) + ' ENERGY PER TRAIN</p>' +
+        '<div class="rf-gym-countbox">' +
+          '<button type="button" class="rf-gym-step" data-gym-step="-1" data-gym-stat="' + esc(stat) + '" aria-label="Decrease ' + esc(stat) + ' count">−</button>' +
+          '<input class="rf-gym-count" data-gym-count="' + esc(stat) + '" data-k="count" data-n="1" type="number" min="1" step="1" value="' + esc(String(count)) + '" aria-label="' + esc(cap(stat)) + ' sessions">' +
+          '<button type="button" class="rf-gym-step" data-gym-step="1" data-gym-stat="' + esc(stat) + '" aria-label="Increase ' + esc(stat) + ' count">+</button>' +
+        '</div>' +
+        '<button type="button" class="btn btn-primary btn-sm rf-gym-train" data-action="train" data-args=\'' +
+          esc(JSON.stringify({ stat: stat, gym: gym.id })) + '\'' + (trains ? "" : " disabled") + '>TRAIN</button>' +
+        '</section>';
     }).join("");
-    var nextLine = next
-      ? '<p class="rf-gym-next">Next gym: <strong>' + esc(next.name) + "</strong> at " + num(next.expNeeded) +
-        " gym EXP. Unlock progress - " + num(ex ? ex.pct : 0) + " percent.</p>"
-      : '<p class="rf-gym-next">' + (gym.jail ? "The Jail Gym is the only gym inside the cell block." : "Every standard gym is open.") + "</p>";
-    var tableRows = list.map(function (g) {
-      var pct = g.expNeeded > 0 ? Math.min(100, Math.floor(cur / g.expNeeded * 100)) : 100;
-      var status;
-      if (g.id === "unknown" || g.cost === 2147483647) status = "Not for sale";
-      else if (g.unlocked) status = "Open";
-      else if (g.expNeeded > 0 && !g.gateOpen) status = "Unlock progress - " + pct + " percent.";
-      else if (g.tier && String(g.tier).toLowerCase() === "specialist") status = "Buy membership " + money(g.cost);
-      else status = "Buy membership " + money(g.cost);
-      var dots = [g.dots.strength, g.dots.speed, g.dots.defense, g.dots.dexterity].map(function (x) { return num(x || 0); }).join(" / ");
-      return [esc(g.name), esc(g.tier || ""), num(g.energy) + " energy", money(g.cost), dots, esc(status)];
+    var panels = '<div class="rf-gym-panels">' + panelHtml + '</div>';
+
+    /* 5. Last train result, or the prompt before the first train. */
+    var lastHtml;
+    if (gymLastTrain && gymLastTrain.stat) {
+      var lg = tryCall(function () { return G.byId(gymLastTrain.gym); }, null) || gym;
+      var lgName = gymLastTrain.gymName || (lg && lg.name) || "";
+      var sessions = Math.max(1, gymLastTrain.sessions || 1);
+      var did = "You trained " + (sessions > 1 ? sessions + " sessions " : "") + "at " + lgName + ".";
+      var gained = cap(gymLastTrain.stat) + " +" + (gymLastTrain.gain != null ? gymLastTrain.gain : 0);
+      lastHtml = '<div class="rf-gym-last" data-gym-last><p class="rf-gym-last-line">' + esc(did) +
+        '</p><p class="rf-gym-last-line rf-gym-last-gain">' + esc(gained) + '</p></div>';
+    } else {
+      lastHtml = '<div class="rf-gym-last" data-gym-last><p class="rf-gym-last-line">What would you like to train today?</p></div>';
+    }
+
+    /* 6. Membership panel, for the player's gym or a selected gym cell. */
+    var selGym = gym;
+    if (gymSelected) {
+      var picked = tryCall(function () { return G.byId(gymSelected); }, null);
+      if (picked && !picked.jail) selGym = picked;
+    }
+    var selRow = byListId[selGym.id] || {
+      id: selGym.id, owned: (p.gyms || []).indexOf(selGym.id) >= 0,
+      unlocked: tryCall(function () { return G.unlocked(s, selGym); }, false),
+      gateOpen: tryCall(function () { return G.gateOpen(s, selGym); }, false),
+      gateMissing: tryCall(function () { return G.gateMissing ? G.gateMissing(s, selGym) : null; }, null)
+    };
+    var selGains = GYM_STATS.map(function (row) {
+      return tryCall(function () { return G.gymGainAt(s, p.happiness || 0, row[0], selGym); }, 0);
     });
-    var buyOpts = tryCall(function () { return gymChoices(s); }, []);
-    var buyForm = '<div class="rf-gym-buy"><label class="small" for="rf-gym-buy-select">Membership</label>' +
-      '<span data-form class="rf-gym-buyform"><select id="rf-gym-buy-select" data-k="gym">' +
-      (buyOpts.length ? buyOpts.map(function (o) { return '<option value="' + esc(o.v) + '">' + esc(o.l) + "</option>"; }).join("") : '<option value="">Nothing for sale</option>') +
-      '</select><button type="button" class="btn btn-dark btn-sm" data-action="buyGym">BUY MEMBERSHIP</button></span></div>';
-    var body = hero + band + meters +
-      '<h3 class="rf-shell-h">Training floor</h3><div class="rf-gym-floor">' + statRows + "</div>" +
-      nextLine +
-      '<h3 class="rf-shell-h">The gyms</h3>' +
-      table(["Gym", "Tier", "Energy", "Cost", "Strength / Speed / Defense / Dexterity", "Status"], tableRows) +
-      buyForm;
-    return '<section class="rf-frame rf-gym" id="rift-shell-card-gym">' +
+    var maxGain = Math.max.apply(Math, selGains.concat([0]));
+    var bars = GYM_STATS.map(function (row, idx) {
+      var stat = row[0], exercise = row[2];
+      var dot = selGym.dots && selGym.dots[stat] != null ? selGym.dots[stat] : 0;
+      var width = maxGain > 0 ? Math.round(selGains[idx] / maxGain * 100) : 0;
+      return '<div class="rf-gym-membar" data-gym-bar="' + esc(stat) + '">' +
+        '<div class="rf-gym-membarhead"><span class="rf-gym-membarname">' + esc(cap(stat)) + ' · ' + esc(exercise) +
+        '</span><span class="rf-gym-membardot">x' + gymOne(dot) + '</span></div>' +
+        '<div class="rf-gym-membartrack"><div class="rf-gym-membarfill" style="width:' + width + '%"></div></div></div>';
+    }).join("");
+    var memberHtml = "";
+    if (gymPanelOpen) {
+      var reqHtml = selGym.req && selGym.req.text ? '<p class="rf-gym-req" data-gym-req>' + esc(selGym.req.text) + '</p>' : "";
+      var costText = selGym.id === "unknown" || selGym.cost === 2147483647 ? "Not for sale" : money(selGym.cost);
+      var selBand = tryCall(function () { return G.gymHappyBand ? G.gymHappyBand(selGym.energy) : { min: 2, max: 3 }; }, { min: 2, max: 3 });
+      var costLine = num(selGym.energy) + " energy · " + num(selBand.min) + " to " + num(selBand.max) + " happy";
+      memberHtml = '<section class="rf-gym-member" data-gym-member>' +
+        '<div class="rf-gym-membergrid">' +
+          '<div class="rf-gym-memfield"><span class="rf-gym-memlabel">CLASS</span><strong class="rf-gym-memvalue">' + esc(selGym.tier || "") + '</strong></div>' +
+          '<div class="rf-gym-memfield"><span class="rf-gym-memlabel">MEMBERSHIP COST</span><strong class="rf-gym-memvalue">' + esc(costText) + '</strong></div>' +
+          '<div class="rf-gym-memfield"><span class="rf-gym-memlabel">ENERGY USAGE</span><strong class="rf-gym-memvalue" data-gym-costline="1">' + esc(costLine) + '</strong></div>' +
+        '</div>' + reqHtml +
+        '<div class="rf-gym-membars">' + bars + '</div>' +
+        '<div class="rf-gym-memacts">' +
+          '<button type="button" class="btn btn-ghost btn-sm rf-gym-cancel" data-gym-cancel>CANCEL</button>' +
+          '<button type="button" class="btn btn-primary btn-sm rf-gym-activate" data-gym-activate="' + esc(selGym.id) + '">ACTIVATE MEMBERSHIP</button>' +
+        '</div></section>';
+    }
+
+    /* 7. The 32-cell gym grid: four class rows of eight, no labels. */
+    var tiers = ["Lightweight", "Middleweight", "Heavyweight", "Specialist"];
+    var street = (G.GYMS || []).filter(function (g) { return !g.jail; });
+    var gridHtml = tiers.map(function (tier) {
+      var cells = street.filter(function (g) { return g.tier === tier; }).map(function (g) {
+        var row = byListId[g.id] || { gateOpen: false, owned: false, unlocked: false, purchasable: false };
+        var spec = String(g.tier || "").toLowerCase() === "specialist";
+        var next = ex && ex.nextGym === g.id && !jailed && g.exp > 0;
+        var pct = next ? Math.max(0, Math.min(100, Math.floor(curExp / g.exp * 100))) : null;
+        var locked = jailed || g.id === "unknown" || (!spec && !row.gateOpen);
+        if (locked) {
+          return '<div class="rf-gym-cell is-locked" data-gym-locked="' + esc(g.id) + '" aria-label="Locked gym">' +
+            gymPadlock() + (pct != null ? '<span class="rf-gym-cellpct" data-gym-pct>' + pct + '%</span>' : '') + '</div>';
+        }
+        var cls = "rf-gym-cell" + (g.id === gym.id ? " is-current" : "") + (g.id === selGym.id ? " is-selected" : "");
+        return '<button type="button" class="' + cls + '" data-gym-select="' + esc(g.id) + '" aria-label="' + esc(g.name) + '">' +
+          gymThumb(g.id, "rf-gym-cellimg") + '</button>';
+      }).join("");
+      return '<div class="rf-gym-tier" data-gym-tier="' + esc(tier) + '">' + cells + '</div>';
+    }).join("");
+    var grid = '<section class="rf-gym-gridwrap" aria-label="Gyms"><div class="rf-gym-grid" data-gym-grid>' + gridHtml + '</div></section>';
+
+    return '<section class="rf-frame rf-gym" id="rift-shell-card-gym">' + header +
       '<div class="rf-frame-body">' +
       '<div id="rift-shell-result" class="rf-shell-result" role="status" aria-live="polite" hidden></div>' +
-      body + "</div></section>";
+      welcome + meters + panels + lastHtml + memberHtml + grid +
+      '</div></section>';
   }
 
   /* The Crimes page: the nerve bar, the chain, the shared skill bar and the
@@ -4985,6 +5077,7 @@
       }) : [];
       lastResult = res && res.error ? { bad: true, text: res.error }
         : lines.length ? { text: lines.join("\n"), lines: lines } : { text: "" };
+      if (result && !res.error && result.stat && result.gym && result.gain != null) gymLastTrain = result;
       paint();
       paintResult();
       return res;
@@ -5054,6 +5147,12 @@
     if (t.getAttribute("data-target-q") != null) {
       targetsQuery = String(t.value || "");
       paint();
+    }
+    if (t.getAttribute("data-gym-count") != null) {
+      var gcStat = t.getAttribute("data-gym-count");
+      var gcVal = Math.floor(Number(t.value));
+      gymCounts[gcStat] = gcVal >= 1 ? gcVal : 1;
+      return;
     }
     /* Issue #79: a defending weight saves as soon as the field changes. */
     if (t.closest && t.closest('[data-settings-panel="attack-preferences"]')) {
@@ -5451,6 +5550,57 @@
       return;
     }
 
+    var gymTutBtn = t.closest("[data-gym-tutorial]");
+    if (gymTutBtn) {
+      e.preventDefault();
+      gymTutorial = !gymTutorial;
+      paint();
+      return;
+    }
+    var gymStepBtn = t.closest("[data-gym-step]");
+    if (gymStepBtn) {
+      e.preventDefault();
+      var gsStat = gymStepBtn.getAttribute("data-gym-stat");
+      var gsDelta = Number(gymStepBtn.getAttribute("data-gym-step")) || 0;
+      var gsCur = gymCounts[gsStat] != null ? gymCounts[gsStat] : 1;
+      gymCounts[gsStat] = Math.max(1, gsCur + gsDelta);
+      paint();
+      return;
+    }
+    var gymCellBtn = t.closest("[data-gym-select]");
+    if (gymCellBtn) {
+      e.preventDefault();
+      gymSelected = gymCellBtn.getAttribute("data-gym-select");
+      gymPanelOpen = true;
+      paint();
+      return;
+    }
+    var gymCancelBtn = t.closest("[data-gym-cancel]");
+    if (gymCancelBtn) {
+      e.preventDefault();
+      gymSelected = null;
+      gymPanelOpen = false;
+      paint();
+      return;
+    }
+    var gymActBtn = t.closest("[data-gym-activate]");
+    if (gymActBtn) {
+      e.preventDefault();
+      var gaId = gymActBtn.getAttribute("data-gym-activate");
+      var gaState = state();
+      var gaGym = gaId && RC.gym && RC.gym.byId ? RC.gym.byId(gaId) : null;
+      var gaOwned = !!(gaState && gaId && (gaState.player.gyms || []).indexOf(gaId) >= 0);
+      gymSelected = gaId || null;
+      gymPanelOpen = true;
+      /* Activating a membership already paid for takes no money. A new
+         membership goes through buyGym, which enforces every gate. */
+      if (gaOwned || !gaGym) { paint(); return; }
+      var gaAct = perform("buyGym", { gym: gaId });
+      if (gaAct && gaAct.then) gaAct.then(function (res) {
+        if (res && !res.error) { gymSelected = gaId; gymPanelOpen = true; paint(); }
+      });
+      return;
+    }
     var pageBtn = t.closest("[data-open-page]");
     if (pageBtn) { e.preventDefault(); openPageLabel(pageBtn.getAttribute("data-open-page")); return; }
 
@@ -5504,6 +5654,14 @@
       e.preventDefault();
       if (actBtn.disabled) return;
       var actName = actBtn.getAttribute("data-action");
+      if (actName === "train" && doc) {
+        var gInputs = doc.querySelectorAll("[data-gym-count]");
+        for (var gi = 0; gi < gInputs.length; gi++) {
+          var gs = gInputs[gi].getAttribute("data-gym-count");
+          var gv = Math.floor(Number(gInputs[gi].value));
+          if (gv >= 1) gymCounts[gs] = gv;
+        }
+      }
       var acted = perform(actName, collect(actBtn));
       if (actName === "staffReview" && acted && acted.then) {
         acted.then(function (res) {
@@ -5604,6 +5762,7 @@
     mounted = true;
     doc.addEventListener("click", onClick, true);
     doc.addEventListener("change", onChange, true);
+    doc.addEventListener("input", onChange, true);
     doc.addEventListener("keydown", function (e) {
       if (!e || e.key !== "Escape") return;
       if (railOpen()) {
@@ -6130,31 +6289,66 @@
       ".rf-counter-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px;padding:6px 0;border-bottom:1px solid rgba(26,23,20,.12);}",
       ".rf-counter-name{font-weight:700;flex:1 1 140px;min-width:0;}",
       ".rf-counter-stock,.rf-counter-price{font-size:12px;}",
-      /* Issue #109: Gym screen, scoped to its own card. */
-      ".rf-gym .rf-frame-body{color:#1a1714;}",
-      ".rf-gym-hero{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:0 0 10px;}",
-      ".rf-gym-titlewrap{display:flex;align-items:center;gap:10px;min-width:0;}",
-      ".rf-gym-icon{flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;}",
-      ".rf-gym-icon svg{display:block;width:24px;height:24px;}",
+      /* Issue #109 / #127: Gym screen, scoped to its own card. */
+      ".rf-gym{box-sizing:border-box;}",
+      ".rf-gym .rf-frame-body{color:#1a1714;padding:12px 14px;}",
+      ".rf-gym-head .rf-frame-titles{min-width:0;}",
+      ".rf-gym-eyebrow{display:block;font-family:'Barlow Condensed',sans-serif;font-size:12px;letter-spacing:.18em;text-transform:uppercase;color:#7A5C1C;font-weight:700;}",
       ".rf-gym-title{overflow-wrap:anywhere;}",
-      ".rf-gym-band{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0 0 10px;}",
-      ".rf-gym-figure{display:flex;flex-direction:column;gap:3px;min-width:0;padding:8px 10px;border:1px solid rgba(26,23,20,.22);background:rgba(26,23,20,.05);}",
-      ".rf-gym-figure span{font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:#5c5343;}",
-      ".rf-gym-figure strong{font-family:'Barlow Condensed',sans-serif;font-size:18px;line-height:1.15;color:#1a1714;overflow-wrap:anywhere;}",
-      ".rf-gym-cost strong{font-size:14px;}",
+      ".rf-gym-tutorialbtn{border:1px solid rgba(138,106,34,.45);padding:4px 8px;background:rgba(244,239,226,.8);}",
+      ".rf-gym-tutorialbtn[aria-pressed='false']{opacity:.65;}",
+      ".rf-gym-welcome{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 10px;padding:10px 12px;border:1px solid rgba(26,23,20,.2);background:rgba(244,239,226,.72);}",
+      ".rf-gym-welcometext{flex:1 1 auto;min-width:0;}",
+      ".rf-gym-welcomeline{margin:0 0 4px;font-size:13px;line-height:1.4;overflow-wrap:anywhere;}",
+      ".rf-gym-welcomeline:last-child{margin-bottom:0;}",
+      ".rf-gym-welcomeimg{position:relative;flex:0 0 320px;display:block;width:320px;height:90px;max-width:100%;overflow:hidden;border:1px solid #ff6b2c52;background:linear-gradient(150deg,#ff6b2c42,#ff6b2c12);}",
+      ".rf-gym-welcomeimg img{display:block;width:320px;height:90px;max-width:100%;object-fit:cover;}",
       ".rf-gym-meters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 14px;margin:0 0 10px;}",
-      ".rf-gym-floor{display:flex;flex-direction:column;gap:8px;margin:0 0 10px;}",
-      ".rf-gym-stat{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:8px 10px;border:1px solid rgba(26,23,20,.18);background:rgba(244,239,226,.75);min-width:0;}",
-      ".rf-gym-stat-main{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;min-width:0;}",
-      ".rf-gym-stat-name{font-weight:700;letter-spacing:.04em;text-transform:uppercase;}",
-      ".rf-gym-stat-value{font-family:'Barlow Condensed',sans-serif;font-size:18px;}",
-      ".rf-gym-stat-gain{font-size:12px;color:#4b4234;font-variant-numeric:tabular-nums;}",
-      ".rf-gym-rowacts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;flex:1 1 220px;max-width:340px;min-width:0;}",
-      ".rf-gym-next{margin:0 0 10px;font-size:12.5px;color:#4b4234;}",
-      ".rf-gym-buy{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:10px 0 0;}",
-      ".rf-gym-buyform{display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0;max-width:100%;}",
-      ".rf-gym-buyform select{min-height:44px;max-width:100%;box-sizing:border-box;padding:6px 8px;border:1px solid rgba(138,106,34,.45);background:#fff;color:#1a1714;font:inherit;font-size:12.5px;}",
-      "@media(max-width:600px){.rf-gym-band{grid-template-columns:minmax(0,1fr);}.rf-gym-meters{grid-template-columns:minmax(0,1fr);}.rf-gym-rowacts{max-width:none;flex-basis:100%;}}",
+      ".rf-gym-meter{min-width:0;}",
+      ".rf-gym-meterhead{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin:0 0 3px;}",
+      ".rf-gym-meterlabel{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#5c5343;}",
+      ".rf-gym-meternum{font-size:12px;font-weight:700;font-variant-numeric:tabular-nums;color:#1a1714;}",
+      ".rf-gym-meterbar{height:8px;border:1px solid rgba(26,23,20,.25);background:rgba(26,23,20,.08);overflow:hidden;}",
+      ".rf-gym-meterfill{height:100%;}",
+      ".rf-gym-panels{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:0 0 10px;}",
+      ".rf-gym-stat{display:flex;flex-direction:column;align-items:stretch;gap:5px;min-width:0;padding:9px 10px;border:1px solid rgba(26,23,20,.22);background:rgba(244,239,226,.8);}",
+      ".rf-gym-statname{margin:0;font-family:'Barlow Condensed',sans-serif;font-size:18px;letter-spacing:.04em;text-transform:uppercase;color:#1a1714;}",
+      ".rf-gym-statdesc{flex:1 1 auto;margin:0;font-size:11.5px;line-height:1.35;color:#4b4234;overflow-wrap:anywhere;}",
+      ".rf-gym-statenergy{margin:0;font-size:10.5px;letter-spacing:.07em;font-weight:700;color:#7A5C1C;}",
+      ".rf-gym-countbox{display:grid;grid-template-columns:32px minmax(0,1fr) 32px;gap:4px;align-items:center;}",
+      ".rf-gym-step{min-height:32px;padding:0;border:1px solid rgba(138,106,34,.45);background:#fff;color:#1a1714;font:inherit;font-size:17px;line-height:1;cursor:pointer;}",
+      ".rf-gym-count{width:100%;min-width:0;min-height:32px;box-sizing:border-box;padding:3px 6px;border:1px solid rgba(138,106,34,.45);background:#fff;color:#1a1714;font:inherit;font-size:13px;text-align:center;}",
+      ".rf-gym-train{width:100%;min-height:36px;justify-content:center;letter-spacing:.08em;}",
+      ".rf-gym-last{margin:0 0 10px;padding:9px 12px;border-top:1px solid rgba(26,23,20,.18);border-bottom:1px solid rgba(26,23,20,.18);background:rgba(26,23,20,.04);text-align:center;}",
+      ".rf-gym-last-line{margin:0;font-size:13px;line-height:1.45;color:#1a1714;}",
+      ".rf-gym-last-gain{font-weight:700;}",
+      ".rf-gym-member{margin:0 0 10px;padding:10px 12px;border:1px solid rgba(26,23,20,.22);background:rgba(244,239,226,.78);}",
+      ".rf-gym-membergrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px 12px;margin:0 0 8px;}",
+      ".rf-gym-memfield{display:flex;flex-direction:column;gap:2px;min-width:0;}",
+      ".rf-gym-memlabel{font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:#5c5343;}",
+      ".rf-gym-memvalue{font-family:'Barlow Condensed',sans-serif;font-size:17px;line-height:1.15;color:#1a1714;overflow-wrap:anywhere;}",
+      ".rf-gym-req{margin:0 0 8px;padding:6px 8px;border-left:3px solid #a3201c;background:rgba(163,32,28,.08);font-size:12px;line-height:1.4;color:#5c1a18;overflow-wrap:anywhere;}",
+      ".rf-gym-membars{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px 12px;margin:0 0 10px;}",
+      ".rf-gym-membar{min-width:0;}",
+      ".rf-gym-membarhead{display:flex;align-items:baseline;justify-content:space-between;gap:6px;margin:0 0 3px;font-size:11.5px;}",
+      ".rf-gym-membarname{min-width:0;overflow-wrap:anywhere;color:#1a1714;}",
+      ".rf-gym-membardot{flex:0 0 auto;font-weight:700;font-variant-numeric:tabular-nums;color:#7A5C1C;}",
+      ".rf-gym-membartrack{height:8px;border:1px solid rgba(26,23,20,.25);background:rgba(26,23,20,.08);overflow:hidden;}",
+      ".rf-gym-membarfill{height:100%;background:#8a6a22;}",
+      ".rf-gym-memacts{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;}",
+      ".rf-gym-gridwrap{max-width:100%;overflow:visible;}",
+      ".rf-gym-grid{display:grid;grid-template-columns:repeat(16,47px);gap:4px;justify-content:center;max-width:100%;}",
+      ".rf-gym-tier{display:contents;}",
+      ".rf-gym-cell{position:relative;display:block;width:47px;height:47px;min-width:47px;max-width:47px;box-sizing:border-box;margin:0;padding:0;border:1px solid rgba(26,23,20,.28);border-radius:0;background:#e2d8c0;color:#1a1714;font:inherit;overflow:hidden;cursor:pointer;}",
+      ".rf-gym-cellimg{position:absolute;inset:0;display:block;width:100%;height:100%;background:linear-gradient(150deg,#ff6b2c42,#ff6b2c12);}",
+      ".rf-gym-cellimg img{display:block;width:100%;height:100%;object-fit:cover;}",
+      ".rf-gym-cell.is-current{outline:3px solid #8a6a22;outline-offset:-3px;z-index:1;}",
+      ".rf-gym-cell.is-selected{box-shadow:inset 0 0 0 2px #f4efe2;outline:2px solid #1a1714;outline-offset:-2px;}",
+      ".rf-gym-cell.is-locked{display:flex;align-items:center;justify-content:center;background:rgba(26,23,20,.12);color:#4b4234;cursor:default;pointer-events:none;}",
+      ".rf-gym-cell.is-locked svg{display:block;width:18px;height:18px;}",
+      ".rf-gym-cellpct{position:absolute;left:0;right:0;bottom:2px;padding:1px 0;background:rgba(244,239,226,.88);font-size:10px;font-weight:700;line-height:1;text-align:center;color:#1a1714;font-variant-numeric:tabular-nums;}",
+      "@media(max-width:900px){.rf-gym-panels{grid-template-columns:minmax(0,1fr);}.rf-gym-membars{grid-template-columns:repeat(2,minmax(0,1fr));}.rf-gym-grid{grid-template-columns:repeat(8,47px);gap:0;}}",
+      "@media(max-width:600px){.rf-gym{margin-left:-14px;margin-right:-14px;}.rf-gym .rf-frame-body{padding:10px 6px 12px;}.rf-gym-welcome{flex-direction:column;align-items:stretch;}.rf-gym-welcomeimg{margin-left:auto;}.rf-gym-meters{grid-template-columns:minmax(0,1fr);}.rf-gym-membergrid{grid-template-columns:minmax(0,1fr);}.rf-gym-membars{grid-template-columns:minmax(0,1fr);}.rf-gym-memacts .btn{flex:1 1 auto;justify-content:center;}}",
       "@media(max-width:600px){.rf-item-row{flex-direction:column;}.rf-item-acts{justify-content:flex-start;width:100%;}}",
     ].join("\n");
     doc.head.appendChild(el);

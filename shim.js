@@ -5437,42 +5437,74 @@
       var stat = a.stat;
       if (!stat || !s.player.battle.hasOwnProperty(stat)) fail("Pick a stat to train.");
       if (inJail(s) && stat === "dexterity") fail("No room to move in here. Dexterity waits.");
-      var gym = gymFor(s, stat);
-      if (s.player.energy < gym.energy) fail("Not enough energy. A session costs " + gym.energy + ".");
-      var gain = gymGain(s, stat);
-      var cost = gymHappyCost(gym.energy);
-      s.player.energy -= gym.energy;
-      s.player.happiness = Math.max(0, s.player.happiness - cost);
-      s.player.battle[stat] += gain;
+      var gym = a.gym ? RC.gym.byId(a.gym) : gymFor(s, stat);
+      if (!gym) fail("That gym does not exist.");
+      if (inJail(s) && !gym.jail) fail("A prisoner trains at the jail gym.");
+      if (!inJail(s) && gym.jail) fail("You cannot train at the jail gym while on the street.");
+      var gmiss = RC.gym.gateMissing && RC.gym.gateMissing(s, gym);
+      if (gmiss) fail(RC.gym.gateMessage(s, gym, "train"));
+      if (!RC.gym.unlocked(s, gym)) {
+        if (!RC.gym.owned(s, gym)) fail("You need a membership at " + gym.name + ".");
+        fail("You cannot train there yet.");
+      }
+      if (!gym.dots[stat]) fail("That gym does not train " + stat + ".");
+      var count = Math.floor(Number(a.count) || 1);
+      if (!(count >= 1)) fail("Pick at least one session.");
+      var need = gym.energy * count;
+      if (s.player.energy < need) {
+        fail(count === 1 ? "Not enough energy. A session costs " + gym.energy + "."
+          : "Not enough energy. " + count + " sessions cost " + need + ".");
+      }
+      var gain = 0, spend = 0, perSession = 0;
+      for (var n = 0; n < count; n++) {
+        var oneGain = gymGainAt(s, s.player.happiness, stat, gym);
+        var cost = gymHappyCost(gym.energy);
+        s.player.energy -= gym.energy;
+        s.player.happiness = Math.max(0, s.player.happiness - cost);
+        s.player.battle[stat] += oneGain;
+        if (n === 0) perSession = oneGain;
+        gain += oneGain;
+        spend += cost;
+      }
       /* Issue #71 follow-up: gym EXP is the energy trained, the same rule the
          gym module applies, and it stops once George's is unlocked. */
       if ((s.player.gyms || []).indexOf("georges") < 0 && !gym.jail) {
-        s.player.gymExp = (s.player.gymExp || 0) + gym.energy;
+        s.player.gymExp = (s.player.gymExp || 0) + gym.energy * count;
       }
-      s.player.stats.trains += 1;
-      missionAdd(s, "trains", 1);
+      s.player.stats.trains += count;
+      missionAdd(s, "trains", count);
       checkAwards(s);
-      return { stat: stat, gain: gain, happinessSpent: cost,
+      var band = RC.gym.gymHappyBand(gym.energy);
+      return { stat: stat, gain: gain, sessions: count, perSession: perSession,
+        happinessSpent: spend, happy: spend,
+        happyMin: band.min, happyMax: band.max,
         energy: gym.energy, gym: gym.id, gymName: gym.name,
         gymExp: Math.floor(s.player.gymExp || 0) };
     },
 
-    // One click for the bar. Energy goes in 50-point sessions; each session is
-    // priced off the gain it pays at the happiness still on the bar, with the
-    // old flat price as its floor, so the rate is the same all the way up the
-    // stack. Nothing is spent that does not buy a session.
+    // One click for the bar. Each session draws its own happy cost from the
+    // gym's 40-60% band; energy goes in sessions of the gym's own energy, and
+    // nothing is spent that does not buy a session.
     trainMax: function (s, a) {
       var b = busyGym(s);
       if (b) fail(b);
       var stat = a.stat;
       if (!stat || !s.player.battle.hasOwnProperty(stat)) fail("Pick a stat to train.");
       if (inJail(s) && stat === "dexterity") fail("No room to move in here. Dexterity waits.");
-      var gym = gymFor(s, stat);
+      var gym = a.gym ? RC.gym.byId(a.gym) : gymFor(s, stat);
+      if (!gym) fail("That gym does not exist.");
+      if (inJail(s) && !gym.jail) fail("A prisoner trains at the jail gym.");
+      if (!inJail(s) && gym.jail) fail("You cannot train at the jail gym while on the street.");
+      var gmiss = RC.gym.gateMissing && RC.gym.gateMissing(s, gym);
+      if (gmiss) fail(RC.gym.gateMessage(s, gym, "train"));
+      if (!RC.gym.unlocked(s, gym)) {
+        if (!RC.gym.owned(s, gym)) fail("You need a membership at " + gym.name + ".");
+        fail("You cannot train there yet.");
+      }
+      if (!gym.dots[stat]) fail("That gym does not train " + stat + ".");
       if (s.player.energy < gym.energy) fail("Not enough energy. A session costs " + gym.energy + ".");
       var energySessions = Math.floor(s.player.energy / gym.energy);
       var happinessBefore = s.player.happiness;
-      // Every session costs a share of its own energy, so the price is fixed
-      // before the run starts and takes nothing that does not buy a session.
       var costs = [];
       for (var n = 0; n < energySessions; n++) costs.push(gymHappyCost(gym.energy));
       var sessions = costs.length;
@@ -5480,7 +5512,7 @@
       for (var m = 0; m < costs.length; m++) spend += costs[m];
       // Every session pays the multiplier the bar averages over the run, so the
       // gain is steady instead of a burst on the first session and crumbs after.
-      var perSession = gymGainAt(s, happinessBefore - spend / 2, stat);
+      var perSession = gymGainAt(s, happinessBefore - spend / 2, stat, gym);
       var momentum = statMomentum(s.player.battle[stat], perSession * 4);
       var gain = 0;
       for (var i = 0; i < sessions; i++) {
@@ -5498,9 +5530,11 @@
       s.player.stats.trains += sessions;
       missionAdd(s, "trains", sessions);
       checkAwards(s);
+      var band = RC.gym.gymHappyBand(gym.energy);
       return { stat: stat, gain: gain, sessions: sessions, perSession: perSession, momentum: momentum,
         energy: gym.energy, gym: gym.id, gymName: gym.name,
-        happinessSpent: Math.round(spend), gymExp: Math.floor(s.player.gymExp || 0) };
+        happinessSpent: Math.round(spend), happyMin: band.min, happyMax: band.max,
+        gymExp: Math.floor(s.player.gymExp || 0) };
     },
 
     /* The attack screen's live fight: open it, then play it a round at a time. */
