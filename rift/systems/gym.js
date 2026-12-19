@@ -8,8 +8,8 @@
  * Exposes: RC.gym.
  *
  * Source: /v2/torn/gyms, the 33-row snapshot supplied for this issue, kept
- * in the same order and with the same values. A zero dot means the gym does
- * not train that stat; it is a real API value, not a missing one.
+ * in the same order and with the same values. A null dot is the API's zero:
+ * the gym does not train that stat, and the screen prints it as 0.
  *   - 24 standard gyms across Lightweight, Middleweight and Heavyweight.
  *   - 8 Specialist gyms. The API gives no unlock condition beyond the price;
  *     every Specialist row carries REQ-UNKNOWN and only its price gates it.
@@ -66,17 +66,18 @@
   };
 
   /* row: id, name, cost, energy, dots [str, spd, def, dex], tier, req
-     The table is /v2/torn/gyms order and values, all 33 rows. Zero is a
-     real dot value. REQ-UNKNOWN: the API publishes no unlock condition for
-     the Specialist tier, so only the price gates those rows. */
+     The table is /v2/torn/gyms order and values, all 33 rows. A null dot is
+     the API's zero (no training in that stat). REQ-UNKNOWN: the API publishes
+     no unlock condition for the Specialist tier, so only the price gates
+     those rows. */
   var RAW = [
     ["premier",     "Premier Fitness",      10,          5,  [2.0, 2.0, 2.0, 2.0],  "Lightweight"],
     ["averagejoes", "Average Joes",         100,         5,  [2.4, 2.4, 2.8, 2.4],  "Lightweight"],
     ["woodys",      "Woody's Workout Club", 250,         5,  [2.8, 3.2, 3.0, 2.8],  "Lightweight"],
-    ["beachbods",   "Beach Bods",           500,         5,  [3.2, 3.2, 3.2, 0],    "Lightweight"],
+    ["beachbods",   "Beach Bods",           500,         5,  [3.2, 3.2, 3.2, null], "Lightweight"],
     ["silver",      "Silver Gym",           1000,        5,  [3.4, 3.6, 3.4, 3.2],  "Lightweight"],
     ["pourfemme",   "Pour Femme",           2500,        5,  [3.4, 3.6, 3.6, 3.8],  "Lightweight"],
-    ["daviesden",   "Davies Den",           5000,        5,  [3.7, 0, 3.7, 3.7],    "Lightweight"],
+    ["daviesden",   "Davies Den",           5000,        5,  [3.7, null, 3.7, 3.7], "Lightweight"],
     ["global",      "Global Gym",           10000,       5,  [4.0, 4.0, 4.0, 4.0],  "Lightweight"],
 
     ["knuckleheads","Knuckle Heads",        50000,       10, [4.8, 4.4, 4.0, 4.2],  "Middleweight"],
@@ -85,7 +86,7 @@
     ["core",        "Core",                 500000,      10, [5.0, 5.2, 5.0, 5.0],  "Middleweight"],
     ["racing",      "Racing Fitness",       1000000,     10, [5.0, 5.4, 4.8, 5.2],  "Middleweight"],
     ["cardio",      "Complete Cardio",      2000000,     10, [5.5, 5.8, 5.5, 5.2],  "Middleweight"],
-    ["legsbums",    "Legs, Bums and Tums",  3000000,     10, [0, 5.6, 5.6, 5.8],    "Middleweight"],
+    ["legsbums",    "Legs, Bums and Tums",  3000000,     10, [null, 5.6, 5.6, 5.8], "Middleweight"],
     ["deepburn",    "Deep Burn",            5000000,     10, [6.0, 6.0, 6.0, 6.0],  "Middleweight"],
 
     ["apollo",      "Apollo Gym",           7500000,     10, [6.0, 6.2, 6.4, 6.2],  "Heavyweight"],
@@ -98,16 +99,16 @@
     ["georges",     "George's",             100000000,   10, [7.3, 7.3, 7.3, 7.3],  "Heavyweight"],
 
     /* Specialist rows. REQ-UNKNOWN: no unlock condition is published by the API. */
-    ["balboas",     "Balboas Gym",          50000000,    25, [0, 0, 7.5, 7.5],      "Specialist", null], // REQ-UNKNOWN
-    ["frontline",   "Frontline Fitness",    50000000,    25, [7.5, 7.5, 0, 0],      "Specialist", null], // REQ-UNKNOWN
-    ["gym3000",     "Gym 3000",             100000000,   50, [8.0, 0, 0, 0],        "Specialist", null], // REQ-UNKNOWN
-    ["isoyamas",    "Mr. Isoyamas",         100000000,   50, [0, 0, 8.0, 0],        "Specialist", null], // REQ-UNKNOWN
-    ["rebound",     "Total Rebound",        100000000,   50, [0, 8.0, 0, 0],        "Specialist", null], // REQ-UNKNOWN
-    ["elites",      "Elites",               100000000,   50, [0, 0, 0, 8.0],        "Specialist", null], // REQ-UNKNOWN
+    ["balboas",     "Balboas Gym",          50000000,    25, [null, null, 7.5, 7.5], "Specialist", null], // REQ-UNKNOWN
+    ["frontline",   "Frontline Fitness",    50000000,    25, [7.5, 7.5, null, null], "Specialist", null], // REQ-UNKNOWN
+    ["gym3000",     "Gym 3000",             100000000,   50, [8.0, null, null, null], "Specialist", null], // REQ-UNKNOWN
+    ["isoyamas",    "Mr. Isoyamas",         100000000,   50, [null, null, 8.0, null], "Specialist", null], // REQ-UNKNOWN
+    ["rebound",     "Total Rebound",        100000000,   50, [null, 8.0, null, null], "Specialist", null], // REQ-UNKNOWN
+    ["elites",      "Elites",               100000000,   50, [null, null, null, 8.0], "Specialist", null], // REQ-UNKNOWN
     ["sportslab",   "The Sports Science Lab", 500000000, 25, [9.0, 9.0, 9.0, 9.0],   "Specialist", null], // REQ-UNKNOWN
     ["unknown",     "Unknown",              2147483647,  10, [10.0, 10.0, 10.0, 10.0], "Specialist", null], // REQ-UNKNOWN
 
-    ["jail",        "The Jail Gym",         0,           5,  [3.4, 3.4, 4.6, 0],     "Basic"]
+    ["jail",        "The Jail Gym",         0,           5,  [3.4, 3.4, 4.6, null],  "Basic"]
   ];
 
   var STAT_KEYS = ["strength", "speed", "defense", "dexterity"];
