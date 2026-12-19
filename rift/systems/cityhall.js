@@ -4,7 +4,7 @@
  * behind them, and the daily series drawn from the city's own event log.
  *
  * Owns:  PANELS, PERIODS, CHARTS, dayKey, figures, ensure, snapshot, series.
- * Needs: RC.util, RC.env, RC.clock, RC.items, RC.places, RC.auction,
+ * Needs: RC.util, RC.env, RC.clock, RC.items, RC.places,
  *        RC.pointsMarket, RC.property, RC.jobs, RC.travel, RC.bounty,
  *        RC.crimes, RC.messages, RC.forum, RC.racing, RC.exchange.
  * Exposes: RC.cityHall.
@@ -99,9 +99,6 @@
         { key: "market", label: "Market listings", read: function (s) { return count(s.listings); } },
         { key: "stalls", label: "Bazaar stalls", read: function (s) {
           return list(s.bazaar && s.bazaar.listings).length;
-        } },
-        { key: "auctions", label: "Auctions running", read: function (s) {
-          return RC.auction && RC.auction.active ? RC.auction.active(s).length : 0;
         } },
         { key: "orders", label: "Points market orders", read: function (s) {
           return list(s.pointsMarket && s.pointsMarket.orders).length;

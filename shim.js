@@ -188,7 +188,7 @@
   RC.shops.source = ITEMS;
   var SHOPS = {}, SHOP_DISTRICTS = {}, SHOP_STOCK = RC.shops.SHOP_STOCK;
   (function () {
-    var list = RC.shops.SHOPS, i, s;
+    var list = RC.shops.LEGACY_SHOPS || RC.shops.SHOPS, i, s;
     for (i = 0; i < list.length; i++) {
       s = list[i];
       SHOPS[s.name] = s.items;
@@ -196,7 +196,7 @@
     }
   })();
   function shopCatalog() {
-    var list = RC.shops.SHOPS, out = [], i, j, s, it, items;
+    var list = RC.shops.LEGACY_SHOPS || RC.shops.SHOPS, out = [], i, j, s, it, items;
     for (i = 0; i < list.length; i++) {
       s = list[i];
       items = [];
@@ -2698,6 +2698,9 @@
      wait for a buyer, and that is where trading is supposed to pay. */
   var PAWN_FLOOR = RC.shops.PAWN_FLOOR;   // the pawn buys at half the day's price
   function sellPrice(s, id) {
+    /* Issue #112: the printed SELL figure and the paid figure are one value,
+       owned by RC.shops.sellPrice. */
+    if (RC.shops && typeof RC.shops.sellPrice === "function") return RC.shops.sellPrice(id);
     var it = ITEMS[id];
     if (!it) return 0;
     return Math.max(1, Math.round(Math.min(itemPrice(s, id), it.price) * PAWN_FLOOR));
@@ -3563,8 +3566,11 @@
   }
 
   function qtyOf(s, id) {
-    for (var i = 0; i < s.player.inventory.length; i++) if (s.player.inventory[i].id === id) return s.player.inventory[i].qty;
-    return 0;
+    var want = String(id), total = 0;
+    for (var i = 0; i < s.player.inventory.length; i++) {
+      if (String(s.player.inventory[i].id) === want && !s.player.inventory[i].used) total += s.player.inventory[i].qty || 0;
+    }
+    return total;
   }
 
   /* -------------------------------------------------------------- mutations */
@@ -3586,14 +3592,14 @@
   function logEvent(s, kind, text) {
     var at = RC.env.now();
     var ev = { id: uid("e"), kind: kind, text: text, at: at };
-    s.events.unshift(ev);
-    if (s.events.length > 120) s.events.length = 120;
-    /* Ours: one log. The city's log is RC.events; this feed stays only because
-       the stamps and the old screen read it, and every new line is written to
-       both under the same time and text, so the fold in logOf never doubles. */
+    /* Issue #112: append to RC.events before unshifting into the legacy feed.
+       logOf() folds s.events into eventLog on its first read, so writing the
+       new line into both stores before the fold used to record it twice. */
     if (RC.events && !(s.eventLog || []).some(function (r) { return r.at === at && r.text === text; })) {
       RC.events.append(s, kind, text, { at: at });
     }
+    s.events.unshift(ev);
+    if (s.events.length > 120) s.events.length = 120;
     // Issue #34: the stamps are driven by the events the game actually wrote,
     // so a stamp can only land on something that happened. The subscriber is
     // optional and never breaks a real action.
@@ -4377,6 +4383,63 @@
   function newGame() {
     return RC.save.newGame();
   }
+  /* Issue #96: the old bridge buy stays only as a legacy fallback for city
+     ids that predate the Torn catalogue. The action router now answers through
+     RC.shops.buy (registered in systems/shops.js); this function is not in
+     ACTIONS and never answers new Torn items. */
+  function legacyBuy(s, a) {
+    var item = ITEMS[a.id];
+    if (!item) fail("Unknown item.");
+    var qty = Math.max(1, Math.floor(a.qty || 1));
+    var price = itemPrice(s, a.id);
+    var shelfShop = null;
+    if (a.source !== "abroad") {
+      shelfShop = a.shop && SHOPS[a.shop] && SHOPS[a.shop].indexOf(a.id) >= 0 ? a.shop : shopOfItem(a.id);
+      if (shelfShop) {
+        var have = shopHave(s, shelfShop, a.id);
+        if (have < qty) {
+          fail(have <= 0
+            ? item.name + " is sold out at " + shelfShop + ". Next one in " +
+              Math.max(1, Math.ceil(shopNextMs(s, shelfShop, a.id) / MIN)) + "m."
+            : "Only " + have + " " + item.name + " left on the " + shelfShop + " shelf.");
+        }
+      }
+    }
+    if (a.source === "abroad") {
+      if (!abroad(s)) fail("You are not abroad.");
+      var dest = null;
+      for (var i = 0; i < DESTS.length; i++) if (DESTS[i].id === s.player.travel.dest) dest = DESTS[i];
+      if (!dest) fail("Unknown destination.");
+      var entry = null;
+      for (var j = 0; j < dest.items.length; j++) if (dest.items[j].id === a.id) entry = dest.items[j];
+      if (!entry) fail("They do not sell that here.");
+      price = Math.max(1, Math.round(entry.price * (itemPrice(s, a.id) / item.price)));
+      if ((s.player.travel.bag || []).reduce(function (n, x) { return n + x.qty; }, 0) + qty > TRAVEL_CAP) fail("Your bag only holds " + TRAVEL_CAP + " items.");
+      var onShelf = destHave(s, a.id);
+      if (onShelf < qty) {
+        fail(onShelf <= 0
+          ? "There are no " + item.name + " left in " + dest.name + ". The next one is out in " + Math.max(1, Math.ceil(destNextMs(s, a.id) / MIN)) + "m."
+          : "Only " + onShelf + " " + item.name + " left in " + dest.name + ".");
+      }
+    }
+    var total = price * qty;
+    if (s.player.cash < total) fail("Not enough cash.");
+    s.player.cash -= total;
+    if (a.source === "abroad") {
+      addItem(s.player.travel.bag, a.id, qty);
+      var abroadRow = destShelf(s, a.id);
+      abroadRow.qty = Math.max(0, (abroadRow.qty || 0) - qty);
+      if (abroadRow.qty < destStockCfg(a.id).cap && !(abroadRow.at > 0)) abroadRow.at = Date.now();
+    } else giveItem(s, a.id, qty);
+    if (shelfShop) {
+      var shelf = shopShelf(s, shelfShop, a.id);
+      shelf[a.id] = Math.max(0, shelf[a.id] - qty);
+    }
+    trade(s, a.id, 1, qty, a.source === "abroad" ? 0.35 : 1);
+    logEvent(s, "money", "Bought " + qty + "x " + item.name + " for " + fmt(total) + ".");
+    return { item: a.id, qty: qty, cost: total };
+  }
+  RC.legacyBuy = legacyBuy;
 
   /* ------------------------------------------------------------------- storage */
   /* One save ladder: v2 is read once, lifted to v3 in memory, written back as
@@ -5629,84 +5692,23 @@
       return outcome;
     },
 
-    buy: function (s, a) {
-      var item = ITEMS[a.id];
-      if (!item) fail("Unknown item.");
-      var qty = Math.max(1, Math.floor(a.qty || 1));
-      var price = itemPrice(s, a.id);
-      var shelfShop = null;
-      if (a.source !== "abroad") {
-        // The shop page knows which counter it is standing at; a bare buy
-        // action comes off the first shelf that stocks the item.
-        shelfShop = a.shop && SHOPS[a.shop] && SHOPS[a.shop].indexOf(a.id) >= 0 ? a.shop : shopOfItem(a.id);
-        if (shelfShop) {
-          var have = shopHave(s, shelfShop, a.id);
-          if (have < qty) {
-            fail(have <= 0
-              ? item.name + " is sold out at " + shelfShop + ". Next one in " +
-                Math.max(1, Math.ceil(shopNextMs(s, shelfShop, a.id) / MIN)) + "m."
-              : "Only " + have + " " + item.name + " left on the " + shelfShop + " shelf.");
-          }
-        }
-      }
-      if (a.source === "abroad") {
-        if (!abroad(s)) fail("You are not abroad.");
-        var dest = null;
-        for (var i = 0; i < DESTS.length; i++) if (DESTS[i].id === s.player.travel.dest) dest = DESTS[i];
-        if (!dest) fail("Unknown destination.");
-        var entry = null;
-        for (var j = 0; j < dest.items.length; j++) if (dest.items[j].id === a.id) entry = dest.items[j];
-        if (!entry) fail("They do not sell that here.");
-        price = Math.max(1, Math.round(entry.price * (itemPrice(s, a.id) / item.price)));
-        if ((s.player.travel.bag || []).reduce(function (n, x) { return n + x.qty; }, 0) + qty > TRAVEL_CAP) fail("Your bag only holds " + TRAVEL_CAP + " items.");
-        // What a country has on the table is finite. This is the whole reason a
-        // route cannot be ground from dawn to dusk: the flight is the clock, and
-        // so is the refill.
-        var onShelf = destHave(s, a.id);
-        if (onShelf < qty) {
-          fail(onShelf <= 0
-            ? "There are no " + item.name + " left in " + dest.name + ". The next one is out in " + Math.max(1, Math.ceil(destNextMs(s, a.id) / MIN)) + "m."
-            : "Only " + onShelf + " " + item.name + " left in " + dest.name + ".");
-        }
-      }
-      var total = price * qty;
-      if (s.player.cash < total) fail("Not enough cash.");
-      s.player.cash -= total;
-      if (a.source === "abroad") {
-        addItem(s.player.travel.bag, a.id, qty);
-        var abroadRow = destShelf(s, a.id);
-        abroadRow.qty = Math.max(0, (abroadRow.qty || 0) - qty);
-        if (abroadRow.qty < destStockCfg(a.id).cap && !(abroadRow.at > 0)) abroadRow.at = Date.now();
-      } else giveItem(s, a.id, qty);
-      if (shelfShop) {
-        var shelf = shopShelf(s, shelfShop, a.id);
-        shelf[a.id] = Math.max(0, shelf[a.id] - qty);
-      }
-      // Buying abroad drains a foreign table, not the city's shelves, so the
-      // home mark barely notices. Importing used to be the biggest demand
-      // signal in the game, which is exactly why a repeat flight paid more
-      // every time instead of costing more.
-      trade(s, a.id, 1, qty, a.source === "abroad" ? 0.35 : 1);
-      logEvent(s, "money", "Bought " + qty + "x " + item.name + " for " + fmt(total) + ".");
-      return { item: a.id, qty: qty, cost: total };
-    },
-
     sell: function (s, a) {
-      var item = ITEMS[a.id];
+      var id = String(a.id);
+      var item = ITEMS[id] || (RC.items.itemById ? RC.items.itemById(id) : null);
       if (!item) fail("Unknown item.");
       if (a.source === "abroad") fail("Sell it when you get home.");
       var qty = Math.max(1, Math.floor(a.qty || 1));
-      if (qtyOf(s, a.id) < qty) fail("You do not have that many.");
-      var each = sellPrice(s, a.id);
-      takeItem(s.player.inventory, a.id, qty);
-      trade(s, a.id, -1, qty);
+      if (qtyOf(s, id) < qty) fail("You do not have that many.");
+      var each = RC.shops.sellPrice(id);
+      if (RC.items.invTake(s, id, qty)) { /* generic catalogue stock */ }
       s.player.cash += each * qty;
-      s.player.stats.sold += qty;
+      s.player.stats.sold = (s.player.stats.sold || 0) + qty;
+      if (ITEMS[id]) trade(s, id, -1, qty);
       missionAdd(s, "sold", qty);
       logEvent(s, "money", "Sold " + qty + "x " + item.name + " for " + fmt(each * qty) + ".");
       checkLevel(s);
       checkAwards(s);
-      return { cash: each * qty };
+      return { item: id, name: item.name, qty: qty, unit: each, cash: each * qty };
     },
 
     useItem: function (s, a) {
@@ -5718,7 +5720,10 @@
       }
       if (RC.jail && a.id === RC.jail.CARD_ID) fail("You can use that only in a cell.");
       var item = ITEMS[a.id];
-      if (!item) fail("Unknown item.");
+      if (!item) {
+        if (!RC.items.itemById(String(a.id))) fail("Unknown item.");
+        return RC.items.use(s, { id: String(a.id) });
+      }
       if (qtyOf(s, a.id) < 1) fail("You do not have one.");
       var p = s.player;
       if (item.cat === "weapon") { p.equipped.weapon = a.id; return { equipped: a.id }; }
@@ -5793,19 +5798,31 @@
     },
 
     equipItem: function (s, a) {
-      var item = ITEMS[a.id];
+      var id = String(a.id);
+      var item = ITEMS[id] || (RC.items.itemById ? RC.items.itemById(id) : null);
       if (!item) fail("Unknown item.");
-      if (qtyOf(s, a.id) < 1) fail("You do not own that.");
-      if (item.cat === "weapon") s.player.equipped.weapon = a.id;
-      else if (item.cat === "armor") s.player.equipped.armor = a.id;
+      if (qtyOf(s, id) < 1) fail("You do not own that.");
+      var cat = item.cat || item.type;
+      if (cat === "weapon") s.player.equipped.weapon = id;
+      else if (cat === "armor") s.player.equipped.armor = id;
       else fail("That cannot be equipped.");
       logEvent(s, "info", "Equipped " + item.name + ".");
-      return {};
+      return { item: id, equipped: id, slot: cat };
     },
 
     listItem: function (s, a) {
-      var item = ITEMS[a.id];
-      if (!item) fail("Unknown item.");
+      var lid = String(a.id);
+      var item = ITEMS[lid];
+      if (!item) {
+        var newItem = RC.items.itemById(lid);
+        if (!newItem) fail("Unknown item.");
+        var nqty = Math.max(1, Math.floor(a.qty || 1));
+        var nprice = Math.max(1, Math.floor(a.price || RC.shops.priceOf(lid)));
+        if (qtyOf(s, lid) < nqty) fail("You do not have that many.");
+        var listed = RC.shops.listOnMarket(s, lid, nqty, nprice);
+        logEvent(s, "money", "Listed " + nqty + "x " + newItem.name + " at " + fmt(nprice) + " each.");
+        return { item: lid, name: newItem.name, qty: nqty, unitPrice: nprice, price: nprice, listingId: listed.listingId };
+      }
       var qty = Math.max(1, Math.floor(a.qty || 1));
       var price = Math.max(1, Math.floor(a.price || itemPrice(s, a.id)));
       if (qtyOf(s, a.id) < qty) fail("You do not have that many.");

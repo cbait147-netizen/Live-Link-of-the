@@ -77,7 +77,7 @@ function getAt(obj, dotted) {
     /* Issue #97 third pass: the fields modules used to make on first read. */
     "_prevTick", "shopStock", "shopView", "shopAt", "places.east.day", "places.loan.principal",
     "places.dump", "places.notes", "settings.honorNames", "settings.touchscreenNav",
-    "prices", "auction.seq", "auction.listings", "friendsBook.friends", "friendsBook.enemies",
+    "prices", "friendsBook.friends", "friendsBook.enemies",
     "bountyBoard", "destShops", "destShopsAt", "bank.feeAt",
     "player.lifeCap", "player.costAcc", "player.eduCut", "player.cayman.balance"
   ];

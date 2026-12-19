@@ -212,7 +212,6 @@
      are still in this game, so they move to «عندنا بس» and nothing is deleted. */
   var OUR_EXTRA = [
     { id: "travelagency", name: "Travel Agency",     category: "Miscellaneous", pin: "travel",   page: "Travel Agency" },
-    { id: "auctionhouse", name: "Auction House",     category: "Shopping",       route: "auction" },
     { id: "missions",     name: "Missions",          category: "Miscellaneous", pin: "missions", page: "Missions" },
     { id: "raceway",      name: "Raceway",           category: "Leisure",        route: "racing" },
     { id: "museum",       name: "Museum",            category: "Leisure",        pin: "museum",   route: "museum" },
@@ -223,8 +222,8 @@
   /* Issue #69 part 4: places appear as they unlock instead of always showing.
      Travel Agency at level 15, Museum on the History bachelor (id read from
      RC.education), Stock Market on the stockTicker item; Missions, Raceway and
-     Nikeh Performance are hidden at level 1 (reason unconfirmed); Auction House
-     does not exist in Torn and stays hidden. */
+     Nikeh Performance are hidden at level 1 (reason unconfirmed). Auction House
+     was removed: Torn has no auction house (issue #123). */
   function historyBachelorId() {
     var E = RC.education;
     if (!E || !E.COURSES) return null;
@@ -251,7 +250,6 @@
     if (p.id === "stockmarket") return hasStockTicker(s);
     if (p.id === "bazaar") return !!(s && s.player && s.player.bazaar);
     if (p.id === "missions" || p.id === "raceway" || p.id === "nikeh") return level > 1;
-    if (p.id === "auctionhouse") return false;
     return true;
   }
   var QUICK_SORTS = [

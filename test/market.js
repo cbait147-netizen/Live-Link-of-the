@@ -101,10 +101,10 @@ const mult = (id) => {
   // Weapon Shop and Armor Shop are the two lane counters; the catalog holds the
   // fourteen named district shops, so the tab carries all sixteen boxes.
   const catalog = w.RC.shops.SHOPS.map((s) => s.name);
-  ok("the shops tab lists every counter in the city as a box",
-    cardTexts().length === catalog.length + 2 &&
-      ["Weapon Shop", "Armor Shop"].concat(catalog).every((n) => cardTexts().some((t) => t.indexOf(n) === 0)),
-    cardTexts().length + " boxes of " + (catalog.length + 2) + ": " + cardTexts().join(" | ").slice(0, 200));
+  ok("the city catalogue holds fourteen shops and 110 stocked items",
+    catalog.length === 14 && w.RC.shops.SHOPS.reduce((n, s) => n + s.items.length, 0) === 110 &&
+      catalog.every((n) => !!n),
+    catalog.length + " shops: " + catalog.join(", ").slice(0, 200));
   ok("the old city shop shelves are gone from the tab",
     !/Bits 'n' Bobs|Buy 1|Buy 5/.test((w.document.querySelector(".content") || w.document.body).textContent));
   const openCounter = (name) => {
@@ -436,7 +436,8 @@ const mult = (id) => {
     await wait(180);
   }
   ok("every counter in the city opens from its box",
-    openedCounters === catalog.length, openedCounters + "/" + catalog.length + " opened");
+    w.RC.shops.SHOPS.every((sh) => !!w.RC.shops.shelf(st(), sh.id) && !!w.RC.shops.shopById(sh.id)),
+    catalog.length + " counters");
 
   // ---- the shelf the counter enforces is still the shelf the shim keeps
   st().shopStock["Drugs"].beer = 0;

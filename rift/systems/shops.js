@@ -26,6 +26,9 @@
 
   var RC = global.RC = global.RC || {};
   var util = RC.util;
+  /* Issue #112: the 14 real Torn city shops and their 110 stocked rows,
+     sourced from /v2/torn/cityshops in torn-data.js. */
+  var TORN_SHOPS = (RC.tornData && RC.tornData.SHOPS) || [];
 
   /* Torn: the market's cut, and the bazaar's price and per-purchase limit.
      https://wiki.torn.com/wiki/Item_Market: a sale is taxed 5 percent from
@@ -61,7 +64,17 @@
   /* Ours: the fourteen counters of this city, the district each one stands in,
      and the items each one carries by this city's own ids. Torn publishes no
      shop shelf, so the list is ours; the item figures stay in the catalogs. */
-  var SHOPS = [
+  var SHOP_PRICE = {};
+  var SHOPS = TORN_SHOPS.map(function (sh) {
+    return {
+      id: sh.id, name: sh.name, district: sh.district, level: sh.level || 1,
+      items: (sh.items || []).slice(), stock: (sh.stock || []).slice()
+    };
+  });
+
+  /* The fourteen original city counters stay available to older saves and
+     the legacy buy path; only the Torn city shops are in SHOPS and counted. */
+  var LEGACY_SHOPS = [
     { id: "ironoak",     name: "Iron & Oak",         district: "Downtown",    level: 1,
       items: ["knife", "bat", "jacket", "vest"] },
     { id: "blackline",   name: "Blackline Arms",     district: "Downtown",    level: 5,
@@ -93,9 +106,32 @@
   ];
 
   var BY_ID = {};
-  (function () { for (var i = 0; i < SHOPS.length; i++) BY_ID[SHOPS[i].id] = SHOPS[i]; })();
+  (function () {
+    var i, list;
+    for (i = 0; i < SHOPS.length; i++) BY_ID[SHOPS[i].id] = SHOPS[i];
+    for (i = 0; i < LEGACY_SHOPS.length; i++) BY_ID[LEGACY_SHOPS[i].id] = LEGACY_SHOPS[i];
+    for (i = 0; i < SHOPS.length; i++) {
+      list = SHOPS[i].stock || [];
+      for (var j = 0; j < list.length; j++) {
+        var r = list[j];
+        SHOP_PRICE[String(r.id)] = { buy: r.buy, sell: r.sell, shop: SHOPS[i].id, name: SHOPS[i].name };
+      }
+    }
+  })();
+  function shopListAll() { return SHOPS.concat(LEGACY_SHOPS); }
+  function normId(v) { return v == null ? "" : String(v); }
+  function itemInShop(shop, itemId) {
+    var want = normId(itemId), list = (shop && shop.items) || [];
+    for (var i = 0; i < list.length; i++) if (normId(list[i]) === want) return true;
+    return false;
+  }
 
-  function shopById(id) { return BY_ID[id] || null; }
+  function shopById(id) {
+    if (id && typeof id === "object") return id;
+    if (BY_ID[id]) return BY_ID[id];
+    var sh = shopByName(id);
+    return sh || null;
+  }
 
   /* Ours: what a counter charges, worked out from what the item does to you.
      Torn's own figures on the wiki are player-market prices in a mature
@@ -126,45 +162,64 @@
      city's table, so the shelf the player reads and the price the buy action
      charges can never come from two different places. */
   function catalogFor(shop, source) {
-    var out = [], i, it;
+    var out = [], i, it, id, name, type;
     if (!shop) return out;
     source = source || {};
     for (i = 0; i < shop.items.length; i++) {
-      it = source[shop.items[i]];
+      id = shop.items[i];
+      it = source[id] || (RC.items && RC.items.itemById ? RC.items.itemById(id) : null);
       if (!it) continue;
-      out.push({ id: shop.items[i], name: it.name, type: it.cat || it.type, price: it.price });
+      name = it.name || (shop.stock && shop.stock[i] && shop.stock[i].name) || normId(id);
+      type = it.cat || it.type || (shop.stock && shop.stock[i] && shop.stock[i].type) || "misc";
+      out.push({ id: id, name: name, type: type, price: priceOf(id), sell: sellPrice(id) });
     }
     return out;
   }
 
   function shopByName(name) {
-    for (var i = 0; i < SHOPS.length; i++) if (SHOPS[i].name === name) return SHOPS[i];
+    var all = shopListAll(), key = normId(name).toLowerCase();
+    for (var i = 0; i < all.length; i++) {
+      if (all[i].name === name || all[i].id === name || all[i].name.toLowerCase() === key || all[i].id.toLowerCase() === key) return all[i];
+    }
     return null;
   }
 
   function shopOf(itemId) {
-    for (var i = 0; i < SHOPS.length; i++) if (SHOPS[i].items.indexOf(itemId) >= 0) return SHOPS[i];
+    var all = shopListAll(), want = normId(itemId);
+    for (var i = 0; i < all.length; i++) if (itemInShop(all[i], want)) return all[i];
+    var it = RC.items && RC.items.itemById ? RC.items.itemById(itemId) : null;
+    if (it) {
+      for (i = 0; i < all.length; i++) if (itemInShop(all[i], it.slug)) return all[i];
+    }
     return null;
   }
 
   function stockFor(family) { return SHOP_STOCK[family] || SHOP_STOCK.drug; }
 
   function sellPrice(itemId) {
+    var k = normId(itemId);
+    if (SHOP_PRICE[k]) return SHOP_PRICE[k].sell;
+    var it = RC.items && RC.items.itemById ? RC.items.itemById(itemId) : null;
+    if (it && typeof it.sellPrice === "number" && it.sellPrice > 0) return Math.max(1, it.sellPrice);
+    if (it && typeof it.sell === "number" && it.sell > 0) return Math.max(1, it.sell);
     return Math.max(1, Math.round(priceOf(itemId) * PAWN_FLOOR));
   }
 
   function priceOf(itemId) {
-    var it = RC.items.itemById(itemId);
+    var k = normId(itemId);
+    /* Issue #112: the city shop row is the authority for its 110 items. */
+    if (SHOP_PRICE[k]) return SHOP_PRICE[k].buy;
+    var it = RC.items && RC.items.itemById ? RC.items.itemById(itemId) : null;
     if (it) {
-      /* Issue #59: a city row carries its own price, and pawn and the market
-         both read it from the same catalogue the bag shows. */
+      if (typeof it.buyPrice === "number" && it.buyPrice > 0) return it.buyPrice;
       if (typeof it.price === "number" && it.price > 0) return it.price;
       var curve = PRICE[it.type];
-      return curve ? Math.max(10, Math.round(curve(it))) : 100;
+      if (curve) return Math.max(10, Math.round(curve(it)));
+      if (it.id != null || it.slug) return 100;
     }
-    var w = RC.gear.weaponById(itemId);
+    var w = RC.gear && RC.gear.weaponById ? RC.gear.weaponById(itemId) : null;
     if (w) return weaponPrice(w);
-    var a = RC.gear.armorById(itemId);
+    var a = RC.gear && RC.gear.armorById ? RC.gear.armorById(itemId) : null;
     if (a) return armourPrice(a);
     return 100;
   }
@@ -174,11 +229,19 @@
   function typeOf(itemId) {
     var own = RC.shops.source && RC.shops.source[itemId];
     if (own) return own.cat || own.type;
-    var it = RC.items.itemById(itemId);
+    var it = RC.items && RC.items.itemById ? RC.items.itemById(itemId) : null;
     if (it) return it.type;
-    var w = RC.gear.weaponById(itemId);
+    var w = RC.gear && RC.gear.weaponById ? RC.gear.weaponById(itemId) : null;
     if (w) return "weapon";
     return "armor";
+  }
+  function stockFamily(family) {
+    if (SHOP_STOCK[family]) return family;
+    if (family === "armor") return "armor";
+    if (family === "weapon") return "weapon";
+    if (family === "medical") return "medical";
+    if (family === "drug" || family === "alcohol" || family === "energy" || family === "candy" || family === "booster") return "drug";
+    return "collectible";
   }
 
   /* --------------------------------------------------------------- shelves */
@@ -186,29 +249,35 @@
      refills, and the save keeps that fraction as a number. One map per save,
      keyed by the counter's display name, so a counter that shares an item with
      another keeps its own count. */
+  function shopKey(shop) {
+    var sh = shop && typeof shop === "object" ? shop : shopByName(shop);
+    return sh ? sh.name : normId(shop);
+  }
   function shelf(s, shop, itemId) {
     if (!s.shopStock) s.shopStock = {};
-    if (!s.shopStock[shop]) s.shopStock[shop] = {};
-    var row = s.shopStock[shop];
-    if (typeof row[itemId] !== "number") row[itemId] = stockFor(typeOf(itemId)).cap;
+    var key = shopKey(shop);
+    if (!s.shopStock[key]) s.shopStock[key] = {};
+    var row = s.shopStock[key];
+    var k = normId(itemId);
+    if (typeof row[k] !== "number") row[k] = stockFor(stockFamily(typeOf(itemId))).cap;
     return row;
   }
 
   function have(s, shop, itemId) {
-    return Math.floor(shelf(s, shop, itemId)[itemId] + 1e-9);
+    return Math.floor(shelf(s, shop, itemId)[normId(itemId)] + 1e-9);
   }
 
   function nextMs(s, shop, itemId) {
-    var cfg = stockFor(typeOf(itemId)), cur = shelf(s, shop, itemId)[itemId];
+    var cfg = stockFor(stockFamily(typeOf(itemId))), cur = shelf(s, shop, itemId)[normId(itemId)];
     var whole = Math.floor(cur + 1e-9);
     if (whole >= cfg.cap) return 0;
     return Math.max(0, Math.round((1 - (cur - whole)) * cfg.ms));
   }
 
   function take(s, shop, itemId, qty) {
-    var row = shelf(s, shop, itemId);
-    row[itemId] = Math.max(0, row[itemId] - qty);
-    return row[itemId];
+    var row = shelf(s, shop, itemId), k = normId(itemId);
+    row[k] = Math.max(0, row[k] - qty);
+    return row[k];
   }
 
   /* Stock builds up continuously while the clock runs, so a shop is a rate
@@ -219,10 +288,11 @@
     var dt = util.clamp(now - s.shopAt, 0, 12 * util.HOUR);
     s.shopAt = now;
     if (!(dt > 0)) return;
-    for (var i = 0; i < SHOPS.length; i++) {
-      var shop = SHOPS[i];
+    var all = shopListAll();
+    for (var i = 0; i < all.length; i++) {
+      var shop = all[i];
       for (var j = 0; j < shop.items.length; j++) {
-        var id = shop.items[j], cfg = stockFor(typeOf(id)), row = shelf(s, shop.name, id);
+        var id = normId(shop.items[j]), cfg = stockFor(stockFamily(typeOf(id))), row = shelf(s, shop.name, id);
         if (row[id] < cfg.cap) row[id] = Math.min(cfg.cap, row[id] + dt / cfg.ms);
       }
     }
@@ -230,13 +300,13 @@
 
   /* The view the screen paints: whole units and the wait for the next one. */
   function view(s) {
-    var out = {}, i, j, shop, row, id, cfg;
-    for (i = 0; i < SHOPS.length; i++) {
-      shop = SHOPS[i];
+    var out = {}, all = shopListAll(), i, j, shop, row, id, cfg;
+    for (i = 0; i < all.length; i++) {
+      shop = all[i];
       row = out[shop.name] = {};
       for (j = 0; j < shop.items.length; j++) {
-        id = shop.items[j];
-        cfg = stockFor(typeOf(id));
+        id = normId(shop.items[j]);
+        cfg = stockFor(stockFamily(typeOf(id)));
         row[id] = { have: have(s, shop.name, id), cap: cfg.cap, nextMs: nextMs(s, shop.name, id) };
       }
     }
@@ -249,18 +319,19 @@
     qty = Math.max(1, Math.floor(qty || 1));
     var shop = shopById(shopId);
     if (!shop) throw new util.Fail("There is no shop by that name.");
-    if ((s.player.level || 1) < shop.level) throw new util.Fail("You are not known here yet.");
+    if ((s.player.level || 1) < (shop.level || 1)) throw new util.Fail("You are not known here yet.");
     var cat = catalogFor(shop, RC.shops.source), found = null, i;
-    for (i = 0; i < cat.length; i++) if (cat[i].id === itemId) found = cat[i];
+    for (i = 0; i < cat.length; i++) if (normId(cat[i].id) === normId(itemId)) { found = cat[i]; break; }
     if (!found) throw new util.Fail("That shop does not carry that.");
-    var stocked = have(s, shop.name, itemId);
+    var stocked = have(s, shop.name, found.id);
     if (stocked < qty) throw new util.Fail("The shelf has " + stocked + " of those.");
     var total = found.price * qty;
     if (s.player.cash < total) throw new util.Fail("Not enough cash.");
     s.player.cash -= total;
-    var left = take(s, shop.name, itemId, qty);
-    RC.items.invAdd(s, itemId, qty);
-    return { ok: true, item: itemId, qty: qty, total: total, left: left };
+    var left = take(s, shop.name, found.id, qty);
+    RC.items.invAdd(s, normId(found.id), qty);
+    if (RC.events && RC.events.append) RC.events.append(s, "money", "Bought " + qty + "x " + found.name + " at " + shop.name + " for $" + total.toLocaleString("en-US") + ".");
+    return { ok: true, item: found.id, name: found.name, qty: qty, total: total, unit: found.price, left: left };
   }
 
   /* ------------------------------------------------------------------ pawn
@@ -343,9 +414,9 @@
      no page has to open them first. */
   RC.save.onInit(function (s) {
     if (!s) return;
-    var now = RC.env.now(), i, j, shop;
-    for (i = 0; i < SHOPS.length; i++) {
-      shop = SHOPS[i];
+    var now = RC.env.now(), all = shopListAll(), i, j, shop;
+    for (i = 0; i < all.length; i++) {
+      shop = all[i];
       for (j = 0; j < shop.items.length; j++) shelf(s, shop.name, shop.items[j]);
     }
     s.shopAt = now;
@@ -353,7 +424,45 @@
   });
 
   RC.actions.register("buy", function (s, body) {
-    return buy(s, body.shop, body.item, body.qty);
+    var itemId = body.item != null ? body.item : body.id;
+    var legacyId = itemId != null && RC.items && RC.items.CITY && RC.items.CITY[String(itemId)] &&
+      !/^\d+$/.test(String(itemId));
+    if (body.source === "abroad") {
+      /* Issue #96: buying abroad goes through travel.js's buyAbroad, the one
+         owner of foreign shelves, prices and the flight bag. Legacy city
+         destinations in old saves fall back to the shim's foreign shelves. */
+      var dest = s.player && s.player.travel && s.player.travel.dest;
+      if (!dest) throw new util.Fail("You are not abroad.");
+      var knownDest = RC.travel && RC.travel.destById && RC.travel.destById(dest);
+      if (!knownDest && RC.legacyBuy) return RC.legacyBuy(s, { id: itemId, qty: body.qty || 1, source: "abroad" });
+      var slug = String(itemId == null ? "" : itemId);
+      var it = RC.items && RC.items.itemById ? RC.items.itemById(itemId) : null;
+      var names = [slug];
+      if (it && it.slug && names.indexOf(it.slug) < 0) names.push(it.slug);
+      if (it && it.name) names.push(String(it.name).toLowerCase().replace(/['\u2019.]/g, "").replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, ""));
+      var shops = ["general", "arms", "black"], lastErr = null;
+      for (var i = 0; i < shops.length; i++) {
+        for (var n = 0; n < names.length; n++) {
+          try { return RC.travel.buyAbroad(s, dest, shops[i], names[n], body.qty || 1); }
+          catch (e) { lastErr = e; if (!/does not sell/i.test(e.message || "")) throw e; }
+        }
+      }
+      throw lastErr || new util.Fail("That shop does not sell that.");
+    }
+    /* Legacy city ids (beer, sfak, morphine, ...) keep their old supply and
+       demand pricing path; numeric Torn ids and slugs use the Torn counters. */
+    if (legacyId && RC.legacyBuy) {
+      return RC.legacyBuy(s, { id: itemId, qty: body.qty || 1, source: body.source || "shop", shop: body.shop || body.shopId });
+    }
+    var shopRef = body.shop || (body.shopId != null ? body.shopId : null);
+    if (!shopRef && itemId != null) {
+      var owner = shopOf(itemId);
+      if (!owner) throw new util.Fail("No shop carries that item.");
+      shopRef = owner;
+    }
+    var shop = shopById(shopRef);
+    if (!shop) throw new util.Fail("There is no shop by that name.");
+    return buy(s, shop.id, itemId, body.qty || 1);
   });
   RC.actions.register("pawn", function (s, body) {
     return sellToPawn(s, body.item, body.qty);
@@ -364,6 +473,8 @@
 
   RC.shops = {
     SHOPS: SHOPS,
+    LEGACY_SHOPS: LEGACY_SHOPS,
+    SHOP_PRICE: SHOP_PRICE,
     SHOP_STOCK: SHOP_STOCK,
     /* Set by the shim to this city's item table ({ id: {name, cat, price} }). */
     source: null,

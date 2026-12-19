@@ -1475,7 +1475,7 @@ textarea.input {
 .rf-cal-weekdays{margin:0 0 3px}
 .rf-cal-weekdays span{text-align:center;color:#5c5343;font-size:11px;font-weight:700;letter-spacing:.02em;text-transform:uppercase}
 .rf-cal-day{position:relative;display:flex;align-items:center;justify-content:center;min-width:0;aspect-ratio:1/1;box-sizing:border-box;padding:0;border:0 solid transparent;background:transparent;color:#666666;font-size:11px;line-height:1}
-.rf-cal-day.is-other{color:#CCCCCC}
+.rf-cal-day.is-other{color:#6B665A}
 .rf-cal-num{display:block;position:relative;z-index:1;color:inherit;font-family:var(--font-entry);font-size:11px;font-weight:700}
 .rf-cal-day.is-band-grey{background-color:#E5E5E5;border-color:#C9C9C9}
 .rf-cal-day.is-band-lavender{background-color:#EBE9F1;border-color:#BDACF1}

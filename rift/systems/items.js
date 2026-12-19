@@ -67,6 +67,9 @@
 
   var RC = global.RC = global.RC || {};
   var util = RC.util;
+  /* Issue #112: the complete Torn item catalogue (1514 rows) and the 185
+     weapons come from /v2/torn/items, loaded by torn-data.js before this file. */
+  var TORN = (RC.tornData && RC.tornData.ITEMS) || [];
 
   /* The cooldown a consumable puts on the shared booster timer, in minutes.
      Energy drink, alcohol and candy all feed the same timer: Torn calls it the
@@ -105,23 +108,39 @@
     { id: "books", name: "Non-tradeable", categories: ["Books"] }
   ];
 
-  /* Which published category this city's own item types fall under. Ours: the
-     catalogue does not split weapons by slot, so a weapon is shown as Weapons. */
+  /* Issue #112: every Torn type belongs to the same group and category shown
+     on https://wiki.torn.com/wiki/Item. Weapon categories are the slot names
+     (Primary, Secondary, Melee, Temporary) carried on each row. */
   var TYPE_GROUP = {
     weapon: "equipment", armor: "equipment",
     medical: "supplies", drug: "supplies", energy: "supplies", alcohol: "supplies",
-    candy: "supplies", booster: "supplies", material: "supplies", tool: "supplies", special: "supplies",
-    supply_pack: "supplies", book: "books"
+    candy: "supplies", booster: "supplies", enhancer: "supplies", material: "supplies",
+    tool: "supplies", special: "supplies", supply_pack: "supplies",
+    clothing: "shopping", jewelry: "shopping", flower: "shopping", plushie: "shopping",
+    car: "shopping", artifact: "shopping", collectible: "shopping", misc: "shopping",
+    book: "books"
   };
   var TYPE_CATEGORY = {
-    weapon: "Weapons", armor: "Armor",
+    weapon: "Melee", armor: "Armor",
     medical: "Medical", drug: "Drugs", energy: "Energy Drinks", alcohol: "Alcohol",
-    candy: "Candy", booster: "Other Boosters", material: "Materials", tool: "Tools", special: "Special",
-    supply_pack: "Supply Packs", book: "Books"
+    candy: "Candy", booster: "Other Boosters", enhancer: "Enhancers", material: "Materials",
+    tool: "Tools", special: "Special", supply_pack: "Supply Packs",
+    clothing: "Clothing", jewelry: "Jewelry", flower: "Flowers", plushie: "Plushies",
+    car: "Cars", artifact: "Artifacts", collectible: "Collectibles", misc: "Miscellaneous",
+    book: "Books"
   };
 
-  function itemGroup(item) { return (item && TYPE_GROUP[item.type]) || "shopping"; }
-  function itemCategory(item) { return (item && TYPE_CATEGORY[item.type]) || "Miscellaneous"; }
+  function itemGroup(item) {
+    if (!item) return "shopping";
+    if (item.group && GROUPS.some(function (g) { return g.id === item.group; })) return item.group;
+    return TYPE_GROUP[item.type] || "shopping";
+  }
+  function itemCategory(item) {
+    if (!item) return "Miscellaneous";
+    if (item.type === "weapon" && item.category && GROUPS[0].categories.indexOf(item.category) >= 0) return item.category;
+    if (item.category && item.category !== "Weapon") return item.category;
+    return TYPE_CATEGORY[item.type] || (item.cat ? item.cat : "Miscellaneous");
+  }
 
   var ITEMS = [
     { id: 'can_of_goose_juice', name: 'Can of Goose Juice', type: 'energy', energy: 5, cost: 256336, cooldown: 120 },
@@ -572,6 +591,23 @@
   (function () {
     for (var i = 0; i < ITEMS.length; i++) BY_ID[ITEMS[i].id] = ITEMS[i];
   })();
+  var TORN_BY_ID = {}, TORN_BY_SLUG = {};
+  (function () {
+    for (var i = 0; i < TORN.length; i++) {
+      var t = TORN[i];
+      if (!t) continue;
+      TORN_BY_ID[t.id] = t;
+      if (t.slug) TORN_BY_SLUG[t.slug] = t;
+      if (typeof t.slug === "string") TORN_BY_SLUG[t.slug.replace(/_/g, "")] = t;
+    }
+  })();
+  function tornItem(id) {
+    if (id == null) return null;
+    var k = String(id);
+    if (TORN_BY_ID[k]) return TORN_BY_ID[k];
+    if (TORN_BY_ID[Number(id)]) return TORN_BY_ID[Number(id)];
+    return TORN_BY_SLUG[k] || null;
+  }
 
   /* Moved from the shim (issue #59): the city's own 172-row item catalogue.
      The shim reads this same object as ITEMS. */
@@ -614,11 +650,37 @@
     }
   })();
 
+  /* New Torn rows share names with the city's original consumables. Copy the
+     published effect fields (energy, nerve, happy, lifePct, minutes, clock)
+     where they exist so using a newly stocked item pays what its old twin did. */
+  (function () {
+    var EFFECT_KEYS = ["energy", "nerve", "happy", "happyMin", "happyMax", "nerveMin", "nerveMax",
+      "lifePct", "minutes", "cooldown", "cooldownMax", "addiction", "healPct", "hospReduce"];
+    var byName = {}, i, j, row, key, t;
+    function norm(v) { return String(v || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim(); }
+    for (i = 0; i < ITEMS.length; i++) { row = ITEMS[i]; if (row && row.name) byName[norm(row.name)] = row; }
+    for (key in CITY) if (Object.prototype.hasOwnProperty.call(CITY, key)) {
+      row = CITY[key]; if (row && row.name) byName[norm(row.name)] = row;
+    }
+    for (i = 0; i < TORN.length; i++) {
+      t = TORN[i]; if (!t || !t.name) continue;
+      row = byName[norm(t.name)];
+      if (!row) continue;
+      for (j = 0; j < EFFECT_KEYS.length; j++) {
+        var k = EFFECT_KEYS[j];
+        if (row[k] != null && t[k] == null) t[k] = row[k];
+      }
+      if (row.cost && !t.cost) t.cost = row.cost;
+    }
+  })();
+
   function itemById(id) {
     if (BY_ID[id] || CITY[id]) return BY_ID[id] || CITY[id];
     /* M42: books.js pushes its rows into ITEMS at load, so look there before
        asking the places module. */
     for (var i = 0; i < ITEMS.length; i++) if (ITEMS[i] && ITEMS[i].id === id) return ITEMS[i];
+    var torn = tornItem(id);
+    if (torn) return torn;
     return (RC.places && RC.places.itemById ? RC.places.itemById(id) : null) || null;
   }
   function cityItem(id) { return CITY[id] || null; }
@@ -857,6 +919,10 @@
   RC.items = {
     ITEM_TYPES: ITEM_TYPES,
     GROUPS: GROUPS,
+    CATALOG: TORN,
+    TORN_ITEMS: TORN,
+    tornadoCount: TORN.length,
+    tornItem: tornItem,
     itemGroup: itemGroup,
     itemCategory: itemCategory,
     ITEMS: ITEMS,

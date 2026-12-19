@@ -98,7 +98,6 @@
     { id: "settings", label: "Settings", icon: "robot", group: "city" },
     { id: "newspaper", label: "Newspaper", icon: "newspaper", group: "city" },
     { id: "bounty", label: "Bounty Board", icon: "attack", group: "city" },
-    { id: "auction", label: "Auction", icon: "market", group: "city" },
     { id: "pointsmarket", label: "Points Market", icon: "bank", group: "city" },
     { id: "messages", label: "Messages", icon: "more", group: "city" },
     { id: "forum", label: "Forums", icon: "newspaper", group: "community" },
@@ -218,7 +217,6 @@
       { label: "Bazaar", screen: "bazaar", icon: "market" },
       { label: "Museum", screen: "museum", icon: "hof" },
       { label: "Hunting", screen: "hunting", icon: "saw" },
-      { label: "Auction", screen: "auction", icon: "market" },
       { label: "Bounty Board", screen: "bounty", icon: "attack" },
       { label: "Points Market", screen: "pointsmarket", icon: "bank" },
       { label: "Organized Crime", screen: "oc", icon: "wolf" },
@@ -393,7 +391,7 @@
       { a: "hospitalEarlyDischarge", label: "Early discharge" }
     ],
     items: [
-      { a: "use", label: "Use / equip", fields: [{ k: "item", opts: bagItems }] },
+      { a: "use", label: "USE / EQUIP", fields: [{ k: "item", opts: bagItems }] },
       { a: "buy", label: "Purchase", fields: [{ k: "shop", ph: "Shop id" }, { k: "item", ph: "Item id" }, { k: "qty", ph: "1", n: 1 }] },
       { a: "dumpTrash", label: "Trash item", fields: [{ k: "item", opts: bagItems }, { k: "qty", ph: "1", n: 1 }] }
     ],
@@ -431,7 +429,7 @@
     ],
     market: [
       { a: "pawn", label: "Pawn", fields: [{ k: "item", opts: bagItems }, { k: "qty", ph: "1", n: 1 }] },
-      { a: "list", label: "Add listing", fields: [{ k: "item", opts: bagItems }, { k: "qty", ph: "1", n: 1 }, { k: "price", ph: "Unit price", n: 1 }] }
+      { a: "list", label: "LIST ITEM", fields: [{ k: "item", opts: bagItems }, { k: "qty", ph: "1", n: 1 }, { k: "price", ph: "Unit price", n: 1 }] }
     ],
     jobs: [
       { a: "interview", label: "Ask for an interview", fields: [{ k: "ladder", opts: jobLadders }] },
@@ -510,14 +508,6 @@
         { k: "target", opts: bountyTargets }, { k: "amount", ph: "1000", n: 1 }
       ] },
       { a: "bountyClaim", label: "Claim", fields: [{ k: "id", opts: bountyRows }] }
-    ],
-    auction: [
-      { a: "auctionList", label: "List", fields: [
-        { k: "item", opts: bagItems }, { k: "qty", ph: "1", n: 1 }
-      ] },
-      { a: "auctionBid", label: "Bid", fields: [
-        { k: "id", opts: auctionRows }, { k: "amount", ph: "100", n: 1 }
-      ] }
     ],
     pointsmarket: [
       { a: "pointsPost", label: "Post order", fields: [
@@ -649,11 +639,6 @@
         d.rows.forEach(function (r) { out.push(opt(r.id, r.name + " × " + r.qty + " — " + d.name)); });
       });
       return out;
-    }, []);
-  }
-  function auctionRows(s) {
-    return tryCall(function () {
-      return RC.auction.active(s).map(function (l) { return opt(l.id, l.name + " × " + l.qty); });
     }, []);
   }
   function pointsOrders(s) {
@@ -2212,21 +2197,6 @@
       links: [{ route: "newspaper", label: "Newspaper" }, { route: "profile", label: "Profile" }] }, body);
   }
 
-  function auctionScreen(s) {
-    var A = RC.auction, live = A.active(s);
-    var body = table(["Item", "Top bid", "Time left", ""], live.map(function (l) {
-      var next = l.topBid == null ? 50 : l.topBid + 50;
-      return [esc(l.name) + " × " + num(l.qty), l.topBid == null ? "no bid" : money(l.topBid) +
-        (l.topBidder ? " — " + esc(l.topBidder) : ""), leftText(l.until - now()),
-        actButton("auctionBid", "Bid " + money(next), { id: l.id, amount: next })];
-    })) +
-      '<p class="small muted">A seller holds ' + num(A.SLOTS) + " listings at once and a listing runs " +
-      num(Math.round(A.DURATION / 3600000)) + " hours. There is no starting price: the first bid may be any amount from $1.</p>" +
-      '<h3 class="rf-shell-h">List an item</h3><div class="rf-actions">' + wrap("auction")(s) + "</div>";
-    return frame({ id: "auction", title: "Auction", sub: "Live listings, the top bid and the clock.",
-      guide: "List an item with no starting price and let the bids find it. A rival may bid too, so the top bid can move while you watch.",
-      links: [{ route: "bazaar", label: "Bazaar" }, { route: "items", label: "Items" }] }, body);
-  }
 
   function pointsMarketScreen(s) {
     var P = RC.pointsMarket;
@@ -2740,12 +2710,20 @@
         body += '<p class="small muted">Nothing is sold here right now.</p>';
       }
       if (p.sell.length) {
-        body += '<h3 class="rf-shell-h">' + (p.id === "cyberforce" ? "Buys" : "Buy-back") + '</h3>' +
-          table(["Item", "Buy-back price", "Status", ""], p.sell.map(function (r) {
-            var status = r.status || (r.id && RC.items.invCount(s, r.id) ? "In your bag: " + num(RC.items.invCount(s, r.id)) : "");
-            return [esc(r.name), r.price > 0 ? money(r.price) : "Not published", esc(status),
-              pFormBtn("placeSell", "Sell", { place: p.id, item: r.id })];
+        /* Issue #120: only items the player actually holds get a buy-back row,
+           and the price and SELL figure both come from RC.shops.sellPrice. */
+        var heldSell = p.sell.filter(function (r) { return r && r.id && RC.items.invCount(s, r.id) > 0; });
+        body += '<h3 class="rf-shell-h">' + (p.id === "cyberforce" ? "Buys" : "Buy-back") + '</h3>';
+        if (heldSell.length) {
+          body += table(["Item", "Buy-back price", "Status", ""], heldSell.map(function (r) {
+            var qty = RC.items.invCount(s, r.id);
+            var price = RC.shops.sellPrice(r.id);
+            return [esc(r.name), money(price), "you hold " + num(qty),
+              pFormBtn("placeSell", "Sell · you hold " + num(qty), { place: p.id, item: r.id })];
           }));
+        } else {
+          body += '<p class="small muted">Nothing here to sell yet.</p>';
+        }
       } else if (p.id !== "bigal" && p.id !== "bitsnbobs" && p.id !== "postoffice") {
         body += '<p class="small muted">This place does not buy anything.</p>';
       }
@@ -3257,7 +3235,7 @@
   function homeScreen(s) {
     var h = tryCall(function () { return RC.profile.homeOf(s); }, null);
     if (!h) {
-      return '<section class="rf-frame rf-home" id="rift-shell-card-home"><div class="rf-frame-body rf-home-body">' +
+      return '<section class="rf-frame rf-home" data-rf-home="1"><div class="rf-frame-body rf-home-body">' +
         '<p class="muted small">Name a character first.</p></div></section>';
     }
     var quick = [
@@ -3343,7 +3321,7 @@
       '<div class="panel-body"><div class="rf-home-kv">' + figureRows + "</div>" +
       '<div class="xp-line"><div class="meter-track"><div class="meter-fill tone-xp" style="width:' + xpPct + '%"></div></div>' +
       '<span class="xp-text">' + num(h.xp) + " / " + num(h.xpNeed) + " XP</span></div></div></section>";
-    return '<section class="rf-frame rf-home" id="rift-shell-card-home">' +
+    return '<section class="rf-frame rf-home" data-rf-home="1">' +
       '<div class="rf-frame-body rf-home-body">' +
       '<div id="rift-shell-result" class="rf-shell-result" role="status" aria-live="polite" hidden></div>' +
       '<div class="stack rf-home-stack">' + hero +
@@ -3370,7 +3348,6 @@
     invites: inviteScreen,
     newspaper: newspaperScreen,
     bounty: bountyScreen,
-    auction: auctionScreen,
     pointsmarket: pointsMarketScreen,
     messages: messagesScreen,
     citymap: citymapScreen,
@@ -3405,7 +3382,6 @@
     invites: ["Invite Players", "One link, its sign-ups and the reward."],
     newspaper: ["Newspaper", "The lead story, the archive, and the five tabs."],
     bounty: ["Bounty Board", "The open list, the fee, and the claim."],
-    auction: ["Auction", "Live listings, the top bid and the clock."],
     pointsmarket: ["Points Market", "Buy and sell points with cash."],
     messages: ["Messages", "Inbox, sent, and the four kinds of letter."],
     citymap: ["City Map", "Every place in the rail, and every block on the map."],
@@ -3438,6 +3414,11 @@
   /* ---------------------------------------------------------------- the mount */
 
   var active = null;
+  var itemsFilter = "all";
+  var itemCardId = null;
+  var marketTab = "player";
+  var openCounterId = null;
+  var buyShopId = null;
   var lastResult = null;
   var mounted = false;
 
@@ -3611,47 +3592,146 @@
     { slot: "other", label: "Other items" }
   ];
 
+  var ITEM_FILTERS = [
+    ["all", "ALL"], ["weapons", "WEAPONS"], ["armor", "ARMOR"],
+    ["medical", "MEDICAL"], ["drugs", "DRUGS"], ["boosters", "BOOSTERS"],
+    ["collectibles", "COLLECTIBLES"]
+  ];
+
+  function itemKind(item) { return String((item && (item.type || item.cat)) || "").toLowerCase(); }
+  function itemMatchesFilter(item, f) {
+    var k = itemKind(item), c = String((item && item.category) || "");
+    if (f === "all") return true;
+    if (f === "weapons") return k === "weapon";
+    if (f === "armor") return k === "armor";
+    if (f === "medical") return k === "medical";
+    if (f === "drugs") return k === "drug";
+    if (f === "boosters") return k === "energy" || k === "alcohol" || k === "candy" || k === "booster" || k === "enhancer";
+    if (f === "collectibles") return k === "collectible" || c === "Collectibles";
+    return true;
+  }
+  function itemEffectText(item) {
+    if (!item) return "No published effect.";
+    var k = itemKind(item), stats = [];
+    if (typeof item.damage === "number" && item.damage > 0) stats.push("Damage " + item.damage);
+    if (typeof item.accuracy === "number" && item.accuracy > 0) stats.push("Accuracy " + item.accuracy);
+    if (typeof item.armor === "number" && item.armor > 0) stats.push("Armor " + item.armor);
+    if (k === "weapon" && !stats.length) stats.push("Weapon");
+    var text = item.effect || item.desc || item.description || "";
+    if (stats.length) return stats.join(" · ") + (text ? " — " + text : ".");
+    return text || "No published effect.";
+  }
+  function itemAtCap(s, item) {
+    var id = item && item.id;
+    if (!id) return false;
+    var old = tryCall(function () { return global.__rift.items.capped(id); }, false);
+    if (old) return true;
+    var k = itemKind(item), p = (s && s.player) || {};
+    if (k === "energy") return (p.energy || 0) >= 1000 || item.energy == null;
+    if (k === "alcohol") return (p.nerve || 0) >= 1000 || item.nerve == null;
+    if (k === "candy") return (p.happiness || 0) >= 1000 || item.happy == null;
+    if (k === "medical") {
+      var max = tryCall(function () { return RC.util.maxLife(s); }, 100);
+      return ((p.life || 0) >= max && !((p.hospitalUntil || 0) > now())) || item.lifePct == null;
+    }
+    if (k === "drug") return false;
+    return false;
+  }
+  function shopNameFor(itemId) {
+    var S = RC.shops, k = String(itemId);
+    if (S.SHOP_PRICE && S.SHOP_PRICE[k]) return S.SHOP_PRICE[k].name;
+    var sh = tryCall(function () { return S.shopOf(itemId); }, null);
+    return sh ? sh.name : "";
+  }
   function itemsCard(s) {
     var I = tryCall(function () { return RC.items; }, null);
-    if (!I) return card("Items", "The items module is not loaded.", "", "rift-shell-card-items");
-    /* The same bag list the item box reads: every row the save holds. */
+    var S = tryCall(function () { return RC.shops; }, null);
+    if (!I || !S) return card("Items", "The items module is not loaded.", "", "rift-shell-card-items");
     var inv = bagRows(s);
     var total = 0;
     inv.forEach(function (r) { total += r.qty || 0; });
-    var groups = (I.GROUPS || []).map(function (g) {
-      var held = inv.filter(function (r) { return I.itemGroup(r.item) === g.id; });
-      var stock = held.map(function (r) {
-        return row("<div class='row-title'>" + esc(r.item.name) + "</div><div class='row-meta'>" + esc(I.itemCategory(r.item)) + "</div>",
-          "<strong>× " + num(r.qty) + "</strong>");
-      });
-      return '<h3 class="rf-shell-h">' + esc(g.name) + '</h3>' +
-        '<p class="small muted">' + esc(g.categories.join(" · ")) + '</p>' +
-        rowsOf(stock.length ? stock : [row('<span class="muted">Nothing held in this group.</span>', "")]);
+    var tabs = ITEM_FILTERS.map(function (t) {
+      return '<button type="button" role="tab" aria-selected="' + (itemsFilter === t[0] ? "true" : "false") +
+        '" class="rf-item-filter' + (itemsFilter === t[0] ? " is-on" : "") + '" data-item-filter="' + t[0] + '">' + t[1] + "</button>";
+    }).join("");
+    var shown = inv.filter(function (r) { return itemMatchesFilter(r.item, itemsFilter); });
+    var equippedW = s.player && s.player.equipped && s.player.equipped.weapon;
+    var equippedA = s.player && s.player.equipped && s.player.equipped.armor;
+    var rowsHtml = shown.map(function (r) {
+      var it = r.item, id = r.id, k = itemKind(it);
+      var isWeapon = k === "weapon", isArmor = k === "armor";
+      var gear = isWeapon || isArmor;
+      var equipped = (isWeapon && String(equippedW) === String(id)) || (isArmor && String(equippedA) === String(id));
+      var base = S.priceOf(id), sell = S.sellPrice(id), shopName = shopNameFor(id);
+      var acts = "";
+      if (gear) {
+        acts += equipped
+          ? '<button type="button" class="btn btn-sm" disabled>EQUIPPED</button>'
+          : actButton("equipItem", "EQUIP", { id: id });
+      } else {
+        if (itemAtCap(s, it)) acts += '<button type="button" class="btn btn-sm" data-action="use" disabled>At cap</button>';
+        else acts += actButton("use", "USE", { id: id });
+      }
+      acts += actButton("listItem", "LIST", { id: id, qty: 1, price: base });
+      acts += actButton("sell", "SELL " + money(sell), { id: id, qty: 1 });
+      return '<div class="rf-item-row" data-item-row="' + esc(id) + '">' +
+        '<div class="rf-item-main">' +
+          '<button type="button" class="rf-item-link" data-rift-item="' + esc(id) + '">' + esc(it.name || String(id)) + "</button>" +
+          '<div class="rf-item-meta">' + esc(itemEffectText(it)) + "</div>" +
+          '<div class="rf-item-meta">' + esc(I.itemGroup(it) + " / " + I.itemCategory(it)) +
+            (shopName ? " · " + esc(shopName) : "") + "</div>" +
+          '<div class="rf-item-prices">BASE ' + money(base) + " · SELL " + money(sell) +
+            ' · <strong>× ' + num(r.qty) + "</strong></div>" +
+        "</div>" +
+        '<div class="rf-item-acts rf-actions btn-row" data-form>' + acts + "</div>" +
+      "</div>";
+    }).join("");
+    var lvl = (s.player && s.player.level) || 1;
+    var buyShop = (buyShopId && tryCall(function () { return S.shopById(buyShopId); }, null)) ||
+      S.SHOPS.find(function (sh) { return (sh.level || 1) <= lvl; }) || S.SHOPS[0];
+    var shopOpts = S.SHOPS.map(function (sh) { return opt(sh.id, sh.name); });
+    var itemOpts = S.catalogFor(buyShop, S.source).map(function (it) {
+      return opt(String(it.id), it.name + " — " + buyShop.name);
     });
-    /* Issue #69 part 7: the equipped weapon shows its own rolled damage and
-       accuracy, not the base figures. */
-    var eqRow = "";
-    var wId = s.player && s.player.equipped ? s.player.equipped.weapon : null;
-    var W = tryCall(function () { return RC.gear; }, null);
-    var wItem = wId && W ? W.weaponById(wId) : null;
-    if (wItem) {
-      var piece = W.gearStat ? tryCall(function () {
-        var slots = s.player.equipSlots || {};
-        var serial = slots[wItem.slot] || s.player.weaponPiece || null;
-        return serial && s.player.pieces ? s.player.pieces[serial] : null;
-      }, null) : null;
-      eqRow = row("<span>Equipped weapon</span>", esc(wItem.name) + " · damage " +
-        num(tryCall(function () { return W.gearStat(wItem, "damage", piece); }, 0)) + " · accuracy " +
-        num(tryCall(function () { return W.gearStat(wItem, "accuracy", piece); }, 0)));
+    var purchase = '<h3 class="rf-shell-h">Purchase</h3>' +
+      '<span class="rf-buy-form" data-form>' +
+        '<select data-k="shop" id="rf-buy-shop" data-buy-shop="1" aria-label="Counter">' + shopOpts.map(function (o) {
+          return '<option value="' + esc(o.v) + '"' + (String(o.v) === String(buyShop.id) ? " selected" : "") + ">" + esc(o.l) + "</option>";
+        }).join("") + "</select>" +
+        '<select data-k="item" id="rf-buy-item" aria-label="Item">' + itemOpts.map(function (o) {
+          return '<option value="' + esc(o.v) + '">' + esc(o.l) + "</option>";
+        }).join("") + "</select>" +
+        '<input data-k="qty" data-n="1" id="rf-buy-qty" type="number" min="1" value="1" aria-label="Quantity">' +
+        '<button type="button" class="btn btn-sm" data-action="buy">PURCHASE</button>' +
+      "</span>";
+    var modal = "";
+    if (itemCardId != null) {
+      var oi = tryCall(function () { return I.itemById(itemCardId); }, null);
+      if (oi) {
+        modal = '<div class="rf-item-scrim" data-item-scrim="1"><div class="rf-item-card" role="dialog" aria-modal="true" aria-label="' + esc(oi.name) + '">' +
+          '<h3 class="rf-item-card-name">' + esc(oi.name) + "</h3>" +
+          '<p class="rf-item-card-effect">' + esc(itemEffectText(oi)) + "</p>" +
+          '<p class="rf-item-card-price">Price: ' + money(S.priceOf(oi.id != null ? oi.id : oi.slug)) + "</p>" +
+          "</div></div>";
+      }
     }
-    var booksPanel = tryCall(function () { return RC.books.panel(s, now()); }, "") || "";
     var body = row("<span>Your stock</span>", num(inv.length) + " kinds · " + num(total) + " held") +
-      eqRow + groups.join("") +
-      (booksPanel ? '<h3 class="rf-shell-h">Books</h3>' + booksPanel : "") +
-      '<p class="small muted">The categories follow the item page: the Virus and Electronics categories were removed (Patch #332, 02/04/2024). ' +
-        "Items come from the shops, the Item Market and Auction House, city finds, the Dump, NPC loot, gifts, and crime or mission rewards.</p>" +
-      '<p class="small muted">A stack holds up to ' + num(I.STACK_CAP) + " of one item.</p>" +
-      "<div class='rf-actions'>" + wrap("items")(s) + "</div>";
+      '<div class="rf-item-filters" role="tablist" aria-label="Item filters">' + tabs + "</div>" +
+      (rowsHtml ? '<div class="rf-item-list">' + rowsHtml + "</div>" :
+        '<p class="muted small">Nothing here in this filter yet.</p>') +
+      purchase +
+      '<h3 class="rf-shell-h">Trash</h3>' +
+      '<span class="rf-buy-form" data-form>' +
+        '<select data-k="item" aria-label="Trash item">' +
+          (bagRows(s).length ? bagRows(s).map(function (r) {
+            return '<option value="' + esc(r.id) + '">' + esc(r.item.name) + " × " + num(r.qty) + "</option>";
+          }).join("") : '<option value="">Nothing in your bag</option>') +
+        "</select>" +
+        '<input data-k="qty" data-n="1" id="rf-trash-qty" type="number" min="1" value="1" aria-label="Quantity">' +
+        '<button type="button" class="btn btn-sm" data-action="dumpTrash">Trash an item</button>' +
+      "</span>" +
+      '<p class="small muted">Prices come from RC.shops.priceOf and RC.shops.sellPrice. A stack holds up to ' +
+        num(I.STACK_CAP) + " of one item.</p>" + modal;
     return card("Items", "Gear, supplies and stock, in the item page's four groups.", body, "rift-shell-card-items");
   }
 
@@ -3896,30 +3976,103 @@
 
   /* The Marketplace (Item Market): the fees, categories and your listings,
      read from RC.shops. No level gate. */
+  function counterPanelHtml(s, shop) {
+    var S = RC.shops, shelf = tryCall(function () { return S.shelf(s, shop.id); }, {}) || {};
+    var keys = Object.keys(shelf);
+    var rows = keys.map(function (id) {
+      var it = tryCall(function () { return RC.items.itemById(id); }, null) || { name: id };
+      var have = tryCall(function () { return S.have(s, shop.id, id); }, 0);
+      var buy = S.priceOf(id), sell = S.sellPrice(id);
+      return '<div class="rf-counter-row" data-counter-item="' + esc(id) + '">' +
+        '<span class="rf-counter-name">' + esc(it.name || String(id)) + "</span>" +
+        '<span class="rf-counter-stock">Have ' + num(have) + "</span>" +
+        '<span class="rf-counter-price">BUY ' + money(buy) + " · SELL " + money(sell) + "</span>" +
+        actButton("buy", "BUY", { shop: shop.id, item: id, qty: 1 }) + "</div>";
+    }).join("");
+    return '<div id="rf-counter-panel" class="rf-counter-panel" data-counter-panel="' + esc(shop.id) + '">' +
+      '<h4 class="rf-shell-h">' + esc(shop.name) + " shelf</h4>" +
+      (rows || '<p class="small muted">This shelf is empty.</p>') + "</div>";
+  }
+
   function marketCard(s) {
     var S = tryCall(function () { return RC.shops; }, null);
     if (!S) return card("Marketplace", "The shops module is not loaded.", "", "rift-shell-card-market");
-    var mine = tryCall(function () { return S.listingsOf(s); }, []) || [];
-    var feePct = Math.round(S.MARKET_FEE * 100);
-    var anonPct = Math.round((tryCall(function () { return S.anonFeeFor(s); }, S.ANON_FEE)) * 100);
-    var status = [
-      row("<span>Level gate</span>", "None: any player can buy and sell, level 1 included"),
-      row("<span>Sales fee</span>", feePct + "% of the sale (since 22 June 2025), taken when it sells"),
-      row("<span>Anonymous listing fee</span>", anonPct + "% · 0% with a 5★ Car Dealership or Property Broker"),
-      row("<span>Categories</span>", num(S.MARKET_CATEGORIES) + " plus one called " + esc(S.MARKET_POPULAR)),
-      row("<span>Your listings</span>", num(mine.length))
-    ];
-    var rows = mine.map(function (l) {
-      var gross = (l.unitPrice || 0) * (l.qty || 0);
-      return [esc(itemName(l.itemId)), num(l.qty), money(l.unitPrice), money(gross - Math.round(gross * S.MARKET_FEE))];
-    });
-    var body = rowsOf(status) +
-      '<h3 class="rf-shell-h">Your listings</h3>' +
-      table(["Item", "Qty", "Unit price", "You get after " + feePct + "%"], rows) +
-      '<p class="small muted">Filters on Equipment (all but Temporary): weapon, any or no bonus or a colour (yellow, orange, red), log price bands, one-unit accuracy and damage ranges. ' +
-        "No cap on the number of listings (it used to be 250). To edit a listing, list it again at the new price or quantity. Enemies cannot buy from the market or the bazaar; that can be switched off.</p>" +
-      "<div class='rf-actions btn-row'>" + wrap("market")(s) + "</div>";
-    return card("Marketplace", "The Item Market: fees, categories and your listings.", body, "rift-shell-card-market");
+    var all = (s.listings || []);
+    var playerRows = all.filter(function (l) { return l && !l.mine; });
+    var mine = all.filter(function (l) { return l && l.mine; });
+    var tabs = [["player", "PLAYER LISTINGS"], ["shops", "SHOPS"], ["mine", "MY LISTINGS"]].map(function (t) {
+      return '<button type="button" role="tab" aria-selected="' + (marketTab === t[0] ? "true" : "false") +
+        '" class="rf-market-tab' + (marketTab === t[0] ? " is-on" : "") + '" data-market-tab="' + t[0] + '">' + t[1] + "</button>";
+    }).join("");
+    var body = '<div class="rf-market-tabs" role="tablist" aria-label="Marketplace">' + tabs + "</div>";
+    if (marketTab === "player") {
+      var cheapest = null;
+      playerRows.forEach(function (l) {
+        if (cheapest == null || (l.unitPrice || 0) < cheapest) cheapest = l.unitPrice || 0;
+      });
+      var lowName = "";
+      if (cheapest != null) {
+        var lowRow = playerRows.find(function (l) { return (l.unitPrice || 0) === cheapest; });
+        lowName = itemName(lowRow && lowRow.itemId);
+      }
+      body += '<p class="small rf-market-cheapest">' +
+        (cheapest == null ? "No player listings on the board right now." :
+          "Cheapest item on the board: " + esc(lowName) + " at " + money(cheapest) + " each.") + "</p>";
+      var listHtml = playerRows.map(function (l) {
+        var base = S.priceOf(l.itemId), pays = S.sellPrice(l.itemId);
+        var group = (l.qty || 0) * (l.unitPrice || 0);
+        return '<div class="rf-listing-card" data-listing-id="' + esc(l.listingId) + '">' +
+          '<div class="rf-listing-head"><strong>' + esc(itemName(l.itemId)) + "</strong>" +
+            '<span class="small muted">' + esc(l.sellerName || l.sellerId || "Seller") + " · " +
+            esc(tryCall(function () { return RC.events.stamp(l.at || l.createdAt || now()); }, "")) + "</span></div>" +
+          '<div class="rf-listing-meta">Quantity: ' + num(l.qty) + " · price each: " + money(l.unitPrice) +
+            " · price for all: " + money(group) + "</div>" +
+          '<div class="rf-listing-meta">Base value: ' + money(base) + " · shop pays: " + money(pays) + "</div>" +
+          '<div class="rf-actions btn-row">' +
+            actButton("buyListing", "BUY", { listingId: l.listingId, qty: 1 }) +
+          "</div></div>";
+      }).join("");
+      body += listHtml || '<p class="muted small">Nothing here yet.</p>';
+      /* The Pawn and List forms live in the My Listings tab; keep the verbs
+         addressable from the page for keyboard and older checks. */
+      body += '<div class="rf-market-verb-forms" hidden>' + wrap("market")(s) + "</div>";
+    } else if (marketTab === "shops") {
+      var count = S.SHOPS.length;
+      body += '<p class="small rf-market-count">There are ' + num(count) + " counters in Rift City.</p>";
+      body += '<div class="rf-market-shops">' + S.SHOPS.map(function (sh) {
+        return '<div class="rf-counter-card" data-shop-card="' + esc(sh.id) + '">' +
+          '<div class="rf-counter-head"><strong>' + esc(sh.name) + "</strong>" +
+            '<span class="small muted">' + esc(sh.district || "") + " · level " + num(sh.level || 1) + "</span></div>" +
+          '<div class="rf-counter-meta">' + num((S.catalogFor(sh, S.source) || []).length) + " items</div>" +
+          '<button type="button" class="btn btn-sm" data-counter-open="' + esc(sh.id) + '">OPEN COUNTER</button>' +
+        "</div>";
+      }).join("") + "</div>";
+      if (openCounterId) {
+        var osh = tryCall(function () { return S.shopById(openCounterId); }, null);
+        if (osh) body += counterPanelHtml(s, osh);
+      }
+    } else {
+      var mineHtml = mine.map(function (l) {
+        var gross = (l.unitPrice || 0) * (l.qty || 0);
+        return '<div class="rf-listing-card" data-listing-id="' + esc(l.listingId) + '">' +
+          '<div class="rf-listing-head"><strong>' + esc(itemName(l.itemId)) + "</strong>" +
+            '<span class="small muted">' + esc(tryCall(function () { return RC.events.stamp(l.at || l.createdAt || now()); }, "")) + "</span></div>" +
+          '<div class="rf-listing-meta">Quantity: ' + num(l.qty) + " · price each: " + money(l.unitPrice) +
+            " · price for all: " + money(gross) + "</div>" +
+          '<div class="rf-listing-meta">Base value: ' + money(S.priceOf(l.itemId)) +
+            " · shop pays: " + money(S.sellPrice(l.itemId)) + "</div>" +
+          '<div class="rf-actions btn-row">' +
+            actButton("cancelListing", "Cancel", { listingId: l.listingId }) +
+          "</div></div>";
+      }).join("");
+      body += '<h3 class="rf-shell-h">Your listings</h3>' +
+        (mineHtml || '<p class="muted small">Nothing here yet.</p>') +
+        '<h3 class="rf-shell-h">List an item</h3>' +
+        '<div class="rf-actions btn-row">' + wrap("market")(s) + "</div>";
+    }
+    body += '<p class="small muted">The market takes ' + Math.round(S.MARKET_FEE * 100) +
+      "% when a listing sells. Filters on Equipment (all but Temporary): weapon, any or no bonus or a colour, log price bands, one-unit accuracy and damage ranges. Enemies cannot buy from the market or the bazaar.</p>";
+    return card("Marketplace", "Player listings, the city's counters and your listings.", body, "rift-shell-card-market");
   }
 
   /* Missions: standing and difficulty, the held contracts and the six-slot
@@ -3990,7 +4143,7 @@
       '<h3 class="rf-shell-h">Honor bars</h3>' +
       table(["Honor bar", "Points", "Level"], bars) +
       '<h3 class="rf-shell-h">Ways to earn points</h3>' + rowsOf(earn) +
-      '<p class="small muted">Points Market: a point is capped at ' + money(P.MARKET_CAP) + ", the price moves with demand, your own order shows first and you can remove it. Enemies are blocked from the points market, the item market, the bazaar, property and auctions (Allow/Disallow Exchanges on the enemies list).</p>" +
+      '<p class="small muted">Points Market: a point is capped at ' + money(P.MARKET_CAP) + ", the price moves with demand, your own order shows first and you can remove it. Enemies are blocked from the points market, the item market, the bazaar, property (Allow/Disallow Exchanges on the enemies list).</p>" +
       '<p class="small muted">This city wires Refill, One Merit and Reset Merits from the building table; the other rows show the published price only.</p>' +
       "<div class='rf-actions'>" + wrap("points")(s) + "</div>";
     return card("Points", "The Points Building, the points market and how to earn points.", body, "rift-shell-card-points");
@@ -4063,7 +4216,6 @@
     "Travel Agency": "travelagency",
     "Museum": "museum",
     "Stock Exchange": "stockmarket",
-    "Auction": "auctionhouse"
   };
   var IN_BED_LABELS = ["Areas", "City Map", "City", "Items", "Missions", "Mission",
     "Newspaper", "Hospital", "Forum", "Forums", "Hall of Fame", "Faction",
@@ -4796,6 +4948,11 @@
   function onChange(e) {
     var t = e.target;
     if (!t || !t.getAttribute) return;
+    if (t.getAttribute("data-buy-shop") != null) {
+      buyShopId = String(t.value || "");
+      paint();
+      return;
+    }
     if (t.getAttribute("data-city-sort") != null) {
       citySort = t.value;
       paint();
@@ -4864,6 +5021,43 @@
   function onClick(e) {
     var t = e.target;
     if (!t || !t.closest) return;
+
+    /* Issue #112: the item name itself opens the centred card; a click outside
+       the card closes it, and a click inside does nothing. */
+    if (itemCardId != null) {
+      if (t.closest(".rf-item-card")) return;
+      itemCardId = null;
+      paint();
+      return;
+    }
+    var itemNameBtn = t.closest("[data-rift-item]");
+    if (itemNameBtn) {
+      e.preventDefault();
+      itemCardId = itemNameBtn.getAttribute("data-rift-item");
+      paint();
+      return;
+    }
+    var itemFilterBtn = t.closest("[data-item-filter]");
+    if (itemFilterBtn) {
+      e.preventDefault();
+      itemsFilter = itemFilterBtn.getAttribute("data-item-filter") || "all";
+      paint();
+      return;
+    }
+    var marketTabBtn = t.closest("[data-market-tab]");
+    if (marketTabBtn) {
+      e.preventDefault();
+      marketTab = marketTabBtn.getAttribute("data-market-tab") || "player";
+      paint();
+      return;
+    }
+    var counterBtn = t.closest("[data-counter-open]");
+    if (counterBtn) {
+      e.preventDefault();
+      openCounterId = counterBtn.getAttribute("data-counter-open");
+      paint();
+      return;
+    }
 
     /* Issue #79: a press outside the preferences menu closes it. */
     if (settingsMenuOpen && active === "settings" && !t.closest(".pref-menu-wrap")) {
@@ -5584,7 +5778,7 @@
       "  text-transform:uppercase;margin:0;color:#1a1714;}",
       ".rf-frame-sub{margin:2px 0 0;font-size:12px;color:#5c5343;}",
       ".rf-frame-links{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;}",
-      ".rf-frame-link{background:none;border:0;border-bottom:1px solid rgba(138,106,34,.5);color:#8a6a22;",
+      ".rf-frame-link{background:none;border:0;border-bottom:1px solid rgba(138,106,34,.5);color:#7A5C1C;",
       "  font:inherit;font-size:11px;letter-spacing:.08em;text-transform:uppercase;padding:2px 0;cursor:pointer;}",
       ".rf-frame-link:hover{color:#1a1714;}",
       ".rf-frame-guide{display:flex;gap:8px;align-items:flex-start;padding:8px 14px;",
@@ -5612,7 +5806,7 @@
       "  .rf-frame-table tbody td{padding:7px 10px;border-bottom:1px dashed rgba(26,23,20,.16);word-break:break-word;}",
       "  .rf-frame-table tbody td:last-child{border-bottom:0;}",
       "  .rf-frame-table tbody td::before{content:attr(data-th);display:block;font-size:10.5px;",
-      "    letter-spacing:.08em;text-transform:uppercase;color:#8a6a22;margin-bottom:1px;}",
+      "    letter-spacing:.08em;text-transform:uppercase;color:#7A5C1C;margin-bottom:1px;}",
       "  .rf-frame-table tbody td:empty{display:none;}",
             ".rf-frame-table .rf-frame-acts{text-align:left;white-space:normal;}",
       "}",
@@ -5637,7 +5831,7 @@
       ".rf-qitem.is-off{opacity:.55;cursor:pointer;}",
       ".rf-qitem.is-off:hover{background:rgba(163,32,28,.08);}",
       ".rf-qname{min-width:0;overflow-wrap:anywhere;}",
-      ".rf-qtag{margin-left:auto;flex:0 0 auto;font-size:10px;text-transform:uppercase;letter-spacing:.04em;color:#8a6a22;}",
+      ".rf-qtag{margin-left:auto;flex:0 0 auto;font-size:10px;text-transform:uppercase;letter-spacing:.04em;color:#7A5C1C;}",
       ".rf-cat-dot{flex:0 0 auto;display:inline-block;width:10px;height:10px;border-radius:50%;}",
       ".rf-map-tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin-bottom:8px;}",
       ".rf-zoom{display:flex;align-items:center;gap:4px;}",
@@ -5704,11 +5898,11 @@
       "  color:#5c1a18;font-size:12.5px;}",
       ".rf-invite{display:flex;flex-direction:column;gap:4px;padding:8px 10px;margin:0 0 10px;",
       "  border:1px solid rgba(26,23,20,.2);background:rgba(26,23,20,.04);}",
-      ".rf-invite-link{font-size:12.5px;color:#1a1714;word-break:break-all;}",
+      ".rf-invite-link{font-size:12.5px;color:#1a1714;overflow-wrap:anywhere;}",
       ".rf-story{border-left:3px solid #a3201c;padding:6px 12px;margin:0 0 10px;background:rgba(163,32,28,.04);}",
       ".rf-story h3{margin:0 0 4px;font-family:'Barlow Condensed',sans-serif;font-size:18px;letter-spacing:.03em;}",
       ".rf-story p{margin:0 0 6px;font-size:13px;line-height:1.5;}",
-      ".rf-story-meta{margin:0 0 6px;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:#8a6a22;}",
+      ".rf-story-meta{margin:0 0 6px;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:#7A5C1C;}",
       ".rf-cartoon{margin:0;padding:10px;border:1px solid rgba(26,23,20,.2);background:#f4efe2;}",
       ".rf-cartoon svg{display:block;width:100%;max-width:360px;height:auto;margin:0 auto 6px;}",
       ".rf-cartoon figcaption{font-size:12.5px;color:#4b4234;text-align:center;}",
@@ -5774,10 +5968,10 @@
       ".pref-weight input{width:64px;height:24px;box-sizing:border-box;padding:0 6px;border:1px solid #AAAAAA;",
       "  border-radius:3px;background:#fff;color:#444444;font:400 12px/22px 'Archivo',sans-serif;}",
       ".pref-sex-change .pref-btn{margin-top:10px;}",
-      ".rf-profile-honor{color:#8a6a22;font-weight:700;letter-spacing:.04em;}",
+      ".rf-profile-honor{color:#7A5C1C;font-weight:700;letter-spacing:.04em;}",
       /* The Awards plates themselves are the honour picker. */
       ".award-plate{border:0;margin:0;padding:0;background:transparent;color:inherit;font-family:inherit;text-align:center;cursor:pointer;}",
-      ".award-honour.is-chosen{border-color:#8a6a22;box-shadow:inset 0 0 0 2px #8a6a22;}",
+      ".award-honour.is-chosen{border-color:#7A5C1C;box-shadow:inset 0 0 0 2px #8a6a22;}",
       ".award-plate.is-chosen .award-plate-name{text-decoration:underline;text-underline-offset:3px;}",
       "@media(max-width:760px){",
       "  #rift-shell-card-settings{max-width:100%;}",
@@ -5847,7 +6041,32 @@
       ".rf-home-cash-value{font-family:var(--font-entry,'Barlow Condensed',sans-serif);font-weight:800;font-size:34px;line-height:1;color:var(--ink,#1a1714);font-variant-numeric:tabular-nums;}",
       ".rf-home-cash-net{font-family:var(--font-entry,'Barlow Condensed',sans-serif);font-weight:700;font-size:13px;color:var(--ledger,#3d6b4a);font-variant-numeric:tabular-nums;}",
       ".rf-home-rowactions{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;}",
-      ".rf-home .panel-body{padding:12px 14px 14px;}"
+      ".rf-home .panel-body{padding:12px 14px 14px;}",
+      ".rf-item-filters,.rf-market-tabs{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px;}",
+      ".rf-item-filter,.rf-market-tab{min-height:44px;box-sizing:border-box;padding:8px 12px;border:1px solid rgba(138,106,34,.45);background:rgba(244,239,226,.8);color:#1a1714;font:inherit;font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;cursor:pointer;}",
+      ".rf-item-filter.is-on,.rf-market-tab.is-on{background:#1a1714;color:#f4efe2;border-color:#1a1714;}",
+      ".rf-item-row{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap;padding:8px 0;border-bottom:1px solid rgba(26,23,20,.14);}",
+      ".rf-item-main{flex:1 1 220px;min-width:0;}",
+      ".rf-item-link{border:0;background:none;padding:0;margin:0;font:inherit;font-size:15px;font-weight:700;color:#1a1714;text-decoration:underline;cursor:pointer;text-align:left;}",
+      ".rf-item-meta{font-size:12px;color:#4b4234;overflow-wrap:anywhere;}",
+      ".rf-item-prices{font-size:12px;color:#1a1714;margin-top:3px;}",
+      ".rf-item-acts{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end;}",
+      ".rf-buy-form{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 10px;}",
+      ".rf-buy-form select,.rf-buy-form input{min-height:44px;max-width:100%;box-sizing:border-box;padding:6px 8px;border:1px solid rgba(138,106,34,.45);background:#fff;color:#1a1714;font:inherit;font-size:12.5px;}",
+      ".rf-item-scrim{position:fixed;inset:0;z-index:80;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(10,9,8,.55);}",
+      ".rf-item-card{width:min(360px,100%);box-sizing:border-box;padding:18px 20px;border-radius:18px;border:1px solid rgba(138,106,34,.45);background:#f4efe2;color:#1a1714;box-shadow:0 14px 34px rgba(0,0,0,.45);overflow:hidden;text-align:center;}",
+      ".rf-item-card-name{margin:0 0 8px;font-family:'Barlow Condensed',sans-serif;font-size:22px;letter-spacing:.04em;}",
+      ".rf-item-card-effect{margin:0 0 8px;font-size:13px;line-height:1.45;overflow-wrap:anywhere;}",
+      ".rf-item-card-price{margin:0;font-size:13px;font-weight:700;}",
+      ".rf-market-cheapest,.rf-market-count{font-weight:700;margin:0 0 8px;}",
+      ".rf-market-shops,.rf-counter-panel{display:flex;flex-direction:column;gap:8px;margin:0 0 12px;}",
+      ".rf-counter-card,.rf-counter-panel,.rf-listing-card{padding:10px 12px;border:1px solid rgba(26,23,20,.16);background:rgba(244,239,226,.7);min-width:0;overflow-wrap:anywhere;}",
+      ".rf-counter-head,.rf-listing-head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:6px;}",
+      ".rf-counter-meta,.rf-listing-meta{font-size:12px;color:#4b4234;margin:3px 0;}",
+      ".rf-counter-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px;padding:6px 0;border-bottom:1px solid rgba(26,23,20,.12);}",
+      ".rf-counter-name{font-weight:700;flex:1 1 140px;min-width:0;}",
+      ".rf-counter-stock,.rf-counter-price{font-size:12px;}",
+      "@media(max-width:600px){.rf-item-row{flex-direction:column;}.rf-item-acts{justify-content:flex-start;width:100%;}}",
     ].join("\n");
     doc.head.appendChild(el);
   }

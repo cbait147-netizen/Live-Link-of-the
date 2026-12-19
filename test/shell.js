@@ -215,7 +215,9 @@ const ok = (label, cond, extra) => out.push((cond ? "PASS " : "FAIL ") + label +
       ? doc.getElementById("rift-shell-slot")
       : doc.getElementById("rift-shell-card-" + route);
     const names = scope ? Array.from(scope.querySelectorAll("[data-action]")).map((b) => b.getAttribute("data-action")) : [];
-    const short = shell.ACTIONS[route].filter((a) => names.indexOf(a.a) < 0 && !(route === "targets" && a.a === "targetRemove") && !(route === "forum" && a.a === "forumNewThread")).map((a) => a.a);
+    /* Issue #120: placeSell rows appear only for items the player actually
+       holds, so an empty bag rightly has no Sell button. */
+    const short = shell.ACTIONS[route].filter((a) => names.indexOf(a.a) < 0 && a.a !== "placeSell" && !(route === "targets" && a.a === "targetRemove") && !(route === "forum" && a.a === "forumNewThread")).map((a) => a.a);
     if (short.length) uncovered.push(route + ": " + short.join(","));
   }
   ok("every placed verb has a button on its page", uncovered.length === 0, uncovered.join(" | "));
@@ -233,6 +235,7 @@ const ok = (label, cond, extra) => out.push((cond ? "PASS " : "FAIL ") + label +
          Issue #92: the new-thread form opens under a board table, not on the index. */
       if (route === "targets" && spec.a === "targetRemove") continue;
       if (route === "forum" && spec.a === "forumNewThread") continue;
+      if (spec.a === "placeSell") continue;
       const btns = scope ? Array.from(scope.querySelectorAll('[data-action="' + spec.a + '"]')) : [];
       if (!btns.some((b) => b.closest("[data-form]"))) noForm.push(route + ":" + spec.a);
     }
@@ -412,8 +415,8 @@ const ok = (label, cond, extra) => out.push((cond ? "PASS " : "FAIL ") + label +
 
   // 7. the seven city pages: one frame, and every figure read from its module
   const CITY = ["citymap", "profile", "hunting", "bazaar", "museum", "contests", "calendar", "settings",
-    "newspaper", "bounty", "auction", "pointsmarket", "messages", "forum", "friends", "enemies", "targets", "invites"];
-  ok("the rail carries the city group", doc.querySelectorAll('#rift-shell-nav .nav-group[data-group="city"] .nav-item').length === 14,
+    "newspaper", "bounty", "pointsmarket", "messages", "forum", "friends", "enemies", "targets", "invites"];
+  ok("the rail carries the city group", doc.querySelectorAll('#rift-shell-nav .nav-group[data-group="city"] .nav-item').length === 13,
     String(doc.querySelectorAll('#rift-shell-nav .nav-group[data-group="city"] .nav-item').length));
   ok("the rail carries the community group", doc.querySelectorAll('#rift-shell-nav .nav-group[data-group="community"] .nav-item').length === 3,
     String(doc.querySelectorAll('#rift-shell-nav .nav-group[data-group="community"] .nav-item').length));
@@ -840,7 +843,6 @@ const ok = (label, cond, extra) => out.push((cond ? "PASS " : "FAIL ") + label +
   RC.events.append(st5, "crime", "A wallet left a pocket on Water Street.");
   RC.bounty.post(st5, "Dock Hand", 1000);
   RC.items.invAdd(st5, "knife", 1);
-  RC.auction.list(st5, "knife", 1);
   RC.pointsMarket.seed(st5);
   RC.messages.seed(st5);
   shell.refresh();
@@ -860,11 +862,7 @@ const ok = (label, cond, extra) => out.push((cond ? "PASS " : "FAIL ") + label +
     RC.bounty.open(st5).map((b) => b.from + "→" + b.target).join(","));
   ok("the bounty page prints the fee from the module", t.indexOf(String(RC.bounty.FEE * 100)) > -1);
 
-  t = await cityText("auction");
-  const liveAuction = RC.auction.active(st5);
-  ok("the auction prints the listing from the module",
-    liveAuction.length === 1 && t.indexOf(liveAuction[0].name) > -1 && t.indexOf("no bid") > -1,
-    liveAuction.length + " live / " + t.slice(0, 90));
+  ok("the auction house route and module are gone", !RC.auction && !RC.shell.SCREENS.auction);
 
   t = await cityText("pointsmarket");
   const firstOrder = RC.pointsMarket.orders(st5)[0];
@@ -1802,7 +1800,7 @@ const ok = (label, cond, extra) => out.push((cond ? "PASS " : "FAIL ") + label +
     ok("level 1: 62 sidebar items at 1280 and 60 at 390",
       count(deskLabels, s71) === 62 && count(phoneLabels, s71) === 60,
       count(deskLabels, s71) + " / " + count(phoneLabels, s71));
-    const gated = ["Missions", "Racing", "Museum", "Stock Exchange", "Bazaar", "Nikeh Performance", "Auction", "Travel Agency"];
+    const gated = ["Missions", "Racing", "Museum", "Stock Exchange", "Bazaar", "Nikeh Performance", "Travel Agency"];
     ok("level 1 hides the eight gated rows", gated.every((l) => !shell.navAllowed(l, s71)),
       gated.filter((l) => shell.navAllowed(l, s71)).join(", "));
     s71.player.level = 15;
@@ -1811,8 +1809,8 @@ const ok = (label, cond, extra) => out.push((cond ? "PASS " : "FAIL ") + label +
     s71.player.bazaar = true;
     ok("level 15 unlocked: 69 sidebar items at 1280 and 67 at 390",
       count(deskLabels, s71) === 69 && count(phoneLabels, s71) === 67 &&
-        gated.every((l) => l === "Auction" ? !shell.navAllowed(l, s71) : shell.navAllowed(l, s71)),
-      count(deskLabels, s71) + " / " + count(phoneLabels, s71) + " auction=" + shell.navAllowed("Auction", s71));
+        gated.every((l) => shell.navAllowed(l, s71)),
+      count(deskLabels, s71) + " / " + count(phoneLabels, s71));
     s71.player.hospitalUntil = Date.now() + 3600000;
     ok("in bed at level 15: 11 sidebar items at both widths",
       count(deskLabels, s71) === 11 && count(phoneLabels, s71) === 11,

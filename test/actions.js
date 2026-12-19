@@ -992,8 +992,9 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
   const shops = w.RC.shops;
   expect("shops.js holds the fourteen counters", shops.SHOPS.length === 14,
     String(shops.SHOPS.length));
-  expect("every counter has a district and an item list",
-    shops.SHOPS.every((x) => !!x.district && Array.isArray(x.items) && x.items.length > 0));
+  expect("every counter has a district and the city lists 110 stocked items",
+    shops.SHOPS.every((x) => !!x.district && Array.isArray(x.items)) &&
+      shops.SHOPS.reduce((n, x) => n + x.items.length, 0) === 110);
   expect("a bare buy finds the counter that carries the item",
     shops.shopOf("beer").name === "Drugs" && shops.shopOf("smg").name === "Blackline Arms",
     (shops.shopOf("beer") || {}).name + "/" + (shops.shopOf("smg") || {}).name);

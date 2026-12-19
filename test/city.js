@@ -75,7 +75,7 @@ const fresh = () => { const s = RC.save.newGame(); s.player.cash = 100000; retur
     area[0].items.map((i) => i.name).join("|"));
   /* Issue #69 part 4: locked places hide until their condition is met. */
   ok("our own group at level 1 holds only the sixteen pins",
-    area[7].items.length === 16 && C.OUR_EXTRA.length === 7 && C.OUR_PIN_IDS.length === 16,
+    area[7].items.length === 16 && C.OUR_EXTRA.length === 6 && C.OUR_PIN_IDS.length === 16,
     String(area[7].items.length));
   const countTorn = (sv) => C.quickLinks(sv, "area").slice(0, 7).reduce((n, g) => n + g.items.length, 0);
   ok("a level 1 player sees thirty-four Torn places", countTorn(s) === 34, String(countTorn(s)));
@@ -556,30 +556,9 @@ const fresh = () => { const s = RC.save.newGame(); s.player.cash = 100000; retur
   })());
 }
 
-/* The auction. */
+/* The auction house is gone (Torn has none). */
 {
-  const s = fresh();
-  s.player.cash = 1000;
-  s.player.name = "Vex Marlow";
-  s.rivals = [{ id: "r1", name: "Bidder", status: "ok" }];
-  const A = RC.auction;
-  ok("five listings and a 24 hour clock", A.SLOTS === 5 && A.DURATION === 86400000);
-  A.list(s, "knife", 1);
-  ok("listing takes the item out of the bag", RC.items.invCount(s, "knife") === 0);
-  const id = A.active(s)[0].id;
-  ok("a listing starts with no price", A.active(s)[0].topBid === null);
-  A.bid(s, id, 100);
-  ok("a bid holds the cash", s.player.cash === 900, String(s.player.cash));
-  ok("a lower bid is refused", (() => {
-    try { A.bid(s, id, 90); return false; } catch (e) { return /beat/.test(e.message); }
-  })());
-  A.bid(s, id, 200);
-  ok("a higher bid pays the last one back", s.player.cash === 800, String(s.player.cash));
-  s.auction.listings[0].until = RC.env.now() - 1;
-  A.settle(s);
-  ok("a closed listing pays the seller and hands the goods over", s.player.cash === 1000 && RC.items.invCount(s, "knife") === 1,
-    s.player.cash + " / " + RC.items.invCount(s, "knife"));
-  ok("the closed listing leaves the board", A.active(s).length === 0);
+  ok("the auction module is removed", !RC.auction);
 }
 
 /* The points market. */
