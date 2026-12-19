@@ -1840,20 +1840,45 @@ const ok = (label, cond, extra) => out.push((cond ? "PASS " : "FAIL ") + label +
     w.fetch = oldFetch;
   }
 
-  // Issue #72 part 2: the Gym card's top line carries the figure and its percentage.
+  // Issue #109: the Gym screen reads RC.gym and the save.
   {
     const s72 = st();
     s72.player.gymExp = 5;
     shell.refresh();
     await openPage("gym");
     await wait(150);
-    const sub = doc.querySelector("#rift-shell-card-gym .panel-sub");
-    const gx = w.RC.gym.exp(s72);
-    ok("the Gym card's subtitle carries the figure, the percentage and the next gym's name",
-      !!sub && sub.textContent === "Gym EXP 5 · 2% of the way to Average Joes" &&
-        sub.textContent.indexOf(gx.pct + "%") > -1 && gx.nextGym === "averagejoes",
-      sub ? sub.textContent : "no subtitle");
+    const cardEl = doc.getElementById("rift-shell-card-gym");
+    const gym = w.RC.gym.gymFor(s72);
+    const title = cardEl && cardEl.querySelector(".rf-frame-title");
+    ok("the Gym screen's title equals RC.gym.gymFor(state).name",
+      !!title && title.textContent === gym.name, title ? title.textContent : "no title");
+    const costEl = cardEl && cardEl.querySelector('[data-gym-figure="cost"]');
+    const costText = costEl ? costEl.textContent : "";
+    ok("the Gym screen cost line carries the module energy and 2 to 3 happy",
+      costText.indexOf(gym.energy + " energy") > -1 && costText.indexOf("2 to 3 happy") > -1 &&
+        cardEl.textContent.indexOf("50 energy · 20 to 30 happy") < 0,
+      costText);
+    const trainBtns = cardEl ? Array.from(cardEl.querySelectorAll("button.rf-gym-train")) : [];
+    const gainsOk = trainBtns.length === 4 && trainBtns.every((b) => {
+      const stat = b.closest("[data-gym-stat]").getAttribute("data-gym-stat");
+      return b.textContent.trim() === "TRAIN +" + w.RC.gym.gymGain(s72, stat);
+    });
+    ok("every TRAIN button prints RC.gym.gymGain for its stat", gainsOk,
+      trainBtns.map((b) => b.textContent.trim()).join(" | "));
+    const nextEl = cardEl && cardEl.querySelector(".rf-gym-next");
+    ok("the next-gym line does not name the current gym",
+      !!nextEl && nextEl.textContent.indexOf(gym.name) < 0, nextEl ? nextEl.textContent : "no line");
+    const buySelect = cardEl && cardEl.querySelector("#rf-gym-buy-select");
+    const buyNames = buySelect ? Array.from(buySelect.querySelectorAll("option")).map((o) => o.textContent) : [];
+    ok("Unknown is not in the purchase list", buyNames.indexOf("Unknown") < 0 && buyNames.indexOf("The Jail Gym") < 0,
+      buyNames.slice(0, 4).join(", "));
   }
+  // The auction house route is not in the shell or the city place list.
+  ok("the auction house route is not in the shell or the city",
+    !shell.SCREENS.some((s) => s.id === "auction") &&
+    !Object.keys(shell.PAGES).some((k) => /auction/i.test(k) || /^auction$/i.test(shell.PAGES[k])) &&
+    !doc.querySelector('[data-rift-route="auction"]') &&
+    !w.RC.city.PLACES.some((p) => p.id === "auctionhouse" || /auction/i.test(p.name || "")));
 
   shell.hide();
 

@@ -612,7 +612,10 @@
   function museumTables() { return (RC.museum.TABLES || []).map(function (t) { return opt(t.id, t.name); }); }
   function gymChoices(s) {
     return tryCall(function () {
-      var list = RC.gym.gymList ? RC.gym.gymList(s) : Object.keys(RC.gym.GYMS || {}).map(function (id) { return { id: id, name: id }; });
+      /* Unknown (2147483647) and The Jail Gym are not for sale. */
+      var list = RC.gym.purchasableList ? RC.gym.purchasableList(s) :
+        (RC.gym.gymList ? RC.gym.gymList(s) : Object.keys(RC.gym.GYMS || {}).map(function (id) { return { id: id, name: id }; }))
+          .filter(function (g) { return !g.jail && g.cost !== 2147483647; });
       return list.map(function (g) { return opt(g.id, g.name || g.id); });
     }, []);
   }
@@ -3334,6 +3337,8 @@
   var RENDER = {
     /* Issue #114: the Home screen reads RC.profile and the save. */
     home: homeScreen,
+    /* Issue #109: the Gym screen is drawn from RC.gym and the save. */
+    gym: gymScreen,
     /* Issue #69 part 3: the Bank page mounts the shim's own Rift City Mutual
        panel into this slot. */
     bank: function () { return '<div id="rift-bank-page"></div>'; },
@@ -3567,7 +3572,7 @@
         (status ? "" : '<p class="small muted">These buttons answer only inside the cell block.</p>'), "rift-shell-card-jail");
     }
     if (pageId === "bank") return card("Bank", "Rift City Mutual.", '<div id="rift-bank-page"></div>', "rift-shell-card-bank");
-    if (pageId === "gym") return gymCard(s);
+    if (pageId === "gym") return gymScreen(s);
     if (pageId === "items") return itemsCard(s);
     if (pageId === "hospital") return hospitalCard(s);
     if (pageId === "crimes") return crimesCard(s);
@@ -3782,41 +3787,87 @@
     return card("Hospital", sub, body, "rift-shell-card-hospital");
   }
 
-  /* The Gym page: the gyms, the gym EXP and the percentage toward the next
-     gym, every figure read from RC.gym. */
-  function gymCard(s) {
+  /* Issue #109: the Gym screen. Its source is RC.gym and the save: the
+     gym's icon and name, the multiplier, gain, cost, the two meters, the
+     four stat rows with TRAIN and MAX TRAIN, and the gym list. */
+  function gymScreen(s) {
     var G = tryCall(function () { return RC.gym; }, null);
     if (!G) return card("Gym", "The gym module is not loaded.", "", "rift-shell-card-gym");
     var p = s.player || {};
-    /* Issue #72 part 2: the card's headline and its rows read RC.gym.exp, so
-       the figure and the percentage can never disagree. */
+    var gym = tryCall(function () { return G.gymFor(s); }, null) || tryCall(function () { return G.byId("premier"); }, null);
+    if (!gym) return card("Gym", "The gym module is not loaded.", "", "rift-shell-card-gym");
+    var b = p.battle || {};
     var ex = tryCall(function () { return G.exp(s); }, null);
     var cur = ex ? ex.gymExp : Math.floor(p.gymExp || 0);
-    var b = p.battle || {};
     var list = tryCall(function () { return G.gymList(s); }, []) || [];
     var next = null;
-    if (ex) list.forEach(function (g) { if (g.id === ex.nextGym) next = g; });
-    else list.forEach(function (g) { if (g.expNeeded > cur && (!next || g.expNeeded < next.expNeeded)) next = g; });
-    var nextPct = ex ? ex.pct : (next ? Math.min(100, Math.floor(cur / next.expNeeded * 100)) : 100);
+    if (ex && ex.nextGym !== gym.id) list.forEach(function (g) { if (g.id === ex.nextGym) next = g; });
+    var maxEnergy = tryCall(function () { return RC.clock.maxEnergy(s); }, 100);
+    var maxHappy = tryCall(function () { return RC.clock.happyBase(s); }, 100);
+    var mult = tryCall(function () { return G.gymMult(gym); }, Math.max(gym.dots.strength || 0, gym.dots.speed || 0, gym.dots.defense || 0, gym.dots.dexterity || 0));
+    var primaryGain = tryCall(function () { return G.gymGain(s, "strength"); }, 0);
+    var happyMin = G.GYM_HAPPY_MIN, happyMax = G.GYM_HAPPY_MAX;
+    var costLine = num(gym.energy) + " energy · " + num(happyMin) + " to " + num(happyMax) + " happy";
+    var glyph = icon("gym");
+    if (!glyph) glyph = '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="#1a1714" stroke-width="1.8" aria-hidden="true"><path d="M4 9v6M7 7v10M17 7v10M20 9v6M7 12h10"/></svg>';
+    var iconHtml = '<span class="rf-gym-icon" aria-hidden="true">' + glyph + "</span>";
+    var tier = String(gym.tier || "") + (gym.jail ? " · Jail gym" : " · Street gym");
+    var hero = '<div class="rf-gym-hero"><div class="rf-gym-titlewrap">' + iconHtml +
+      '<div><h2 class="rf-frame-title rf-gym-title" data-gym-name="1">' + esc(gym.name) + "</h2>" +
+      '<p class="rf-frame-sub">' + esc(tier) + "</p></div></div></div>";
+    var band = '<div class="rf-gym-band">' +
+      '<div class="rf-gym-figure" data-gym-figure="multiplier"><span>Gym multiplier</span><strong>×' + num(mult) + "</strong></div>" +
+      '<div class="rf-gym-figure" data-gym-figure="gain"><span>Gain per session</span><strong>+' + num(primaryGain) + "</strong></div>" +
+      '<div class="rf-gym-figure rf-gym-cost" data-gym-figure="cost"><span>Cost</span><strong>' + esc(costLine) + "</strong></div>" +
+      "</div>";
+    var meters = '<div class="rf-gym-meters">' +
+      homeMeter("Energy", p.energy || 0, maxEnergy, "energy") +
+      homeMeter("Happiness", p.happiness || 0, maxHappy, "happy") +
+      "</div>";
     var statRows = (G.STAT_KEYS || []).map(function (stat) {
-      return [esc(cap(stat)), num(Math.round((b[stat] || 0) * 100) / 100), num(tryCall(function () { return G.gymGain(s, stat); }, 0)), nextPct + "% EXP"];
-    });
-    var rows = list.map(function (g) {
+      var gain = tryCall(function () { return G.gymGain(s, stat); }, 0);
+      var trains = (gym.dots && gym.dots[stat]) ? true : false;
+      var tLabel = "TRAIN +" + num(gain);
+      var tBtn = '<button type="button" class="btn btn-primary btn-sm rf-gym-train" data-action="train" data-args=\'' +
+        esc(JSON.stringify({ stat: stat })) + "\'" + (trains ? "" : " disabled") + ">" + esc(tLabel) + "</button>";
+      var mBtn = '<button type="button" class="btn btn-ghost btn-sm rf-gym-max" data-action="trainMax" data-args=\'' +
+        esc(JSON.stringify({ stat: stat })) + "\'" + (trains ? "" : " disabled") + ">MAX TRAIN</button>";
+      return '<div class="rf-gym-stat" data-gym-stat="' + esc(stat) + '">' +
+        '<div class="rf-gym-stat-main"><span class="rf-gym-stat-name">' + esc(cap(stat)) + "</span>" +
+        '<strong class="rf-gym-stat-value">' + num(b[stat] || 0) + "</strong>" +
+        '<span class="rf-gym-stat-gain">+' + esc(String(gain)) + " a train</span></div>" +
+        '<div class="rf-gym-rowacts rf-actions btn-row" data-form>' + tBtn + mBtn + "</div></div>";
+    }).join("");
+    var nextLine = next
+      ? '<p class="rf-gym-next">Next gym: <strong>' + esc(next.name) + "</strong> at " + num(next.expNeeded) +
+        " gym EXP. Unlock progress - " + num(ex ? ex.pct : 0) + " percent.</p>"
+      : '<p class="rf-gym-next">' + (gym.jail ? "The Jail Gym is the only gym inside the cell block." : "Every standard gym is open.") + "</p>";
+    var tableRows = list.map(function (g) {
       var pct = g.expNeeded > 0 ? Math.min(100, Math.floor(cur / g.expNeeded * 100)) : 100;
-      var status = g.unlocked ? "Open" : g.gateOpen ? "Buy membership" : "Locked at " + pct + "%";
-      return [esc(g.name), num(g.energy) + " energy", num(g.expNeeded), pct + "%", status];
+      var status;
+      if (g.id === "unknown" || g.cost === 2147483647) status = "Not for sale";
+      else if (g.unlocked) status = "Open";
+      else if (g.expNeeded > 0 && !g.gateOpen) status = "Unlock progress - " + pct + " percent.";
+      else if (g.tier && String(g.tier).toLowerCase() === "specialist") status = "Buy membership " + money(g.cost);
+      else status = "Buy membership " + money(g.cost);
+      var dots = [g.dots.strength, g.dots.speed, g.dots.defense, g.dots.dexterity].map(function (x) { return num(x || 0); }).join(" / ");
+      return [esc(g.name), esc(g.tier || ""), num(g.energy) + " energy", money(g.cost), dots, esc(status)];
     });
-    var body = rowsOf([
-      row("<span>Gym EXP</span>", num(cur)),
-      row("<span>Next gym EXP</span>", next ? esc(next.name) + " at " + num(next.expNeeded) + " (" + nextPct + "%)" : "Every standard gym is open")
-    ]) + table(["Stat", "Your figure", "Gain a train", "Gym EXP %"], statRows) +
-      '<h3 class="rf-shell-h">The gyms</h3>' + table(["Gym", "Energy a train", "EXP needed", "Your EXP", "Status"], rows) +
-      '<p class="small muted">A train costs 5 or 10 energy and 40 to 60 percent of the energy it used in happiness (2 to 3 happy for 5 energy). Gym EXP is the energy trained and opens the next gym; it stops once George\'s is open. The gain formula is the published estimate: (Modifiers) x (Gym Dots) x (Energy Per Train) x [(a x ln(happy + b) + c) x stat total + d x (happy + b) + e].</p>' +
-      '<div class=\'rf-actions btn-row\'>' + wrap("gym")(s) + "</div>";
-    var sub = ex
-      ? "Gym EXP " + num(cur) + " · " + (ex.nextGym ? ex.pct + "% of the way to " + (next ? next.name : ex.nextGym) : "every standard gym is open")
-      : "The gyms, your gym EXP percentage and the membership fee.";
-    return card("Gym", sub, body, "rift-shell-card-gym");
+    var buyOpts = tryCall(function () { return gymChoices(s); }, []);
+    var buyForm = '<div class="rf-gym-buy"><label class="small" for="rf-gym-buy-select">Membership</label>' +
+      '<span data-form class="rf-gym-buyform"><select id="rf-gym-buy-select" data-k="gym">' +
+      (buyOpts.length ? buyOpts.map(function (o) { return '<option value="' + esc(o.v) + '">' + esc(o.l) + "</option>"; }).join("") : '<option value="">Nothing for sale</option>') +
+      '</select><button type="button" class="btn btn-dark btn-sm" data-action="buyGym">BUY MEMBERSHIP</button></span></div>';
+    var body = hero + band + meters +
+      '<h3 class="rf-shell-h">Training floor</h3><div class="rf-gym-floor">' + statRows + "</div>" +
+      nextLine +
+      '<h3 class="rf-shell-h">The gyms</h3>' +
+      table(["Gym", "Tier", "Energy", "Cost", "Strength / Speed / Defense / Dexterity", "Status"], tableRows) +
+      buyForm;
+    return '<section class="rf-frame rf-gym" id="rift-shell-card-gym">' +
+      '<div class="rf-frame-body">' +
+      '<div id="rift-shell-result" class="rf-shell-result" role="status" aria-live="polite" hidden></div>' +
+      body + "</div></section>";
   }
 
   /* The Crimes page: the nerve bar, the chain, the shared skill bar and the
@@ -4372,7 +4423,7 @@
       /* Issue #112: Items and Marketplace are rebuilt as shell cards; the
          bundled client's own copies stay in the DOM but are not shown. */
       var pid = !active ? PAGES[pageLabel()] : "";
-      doc.body.classList.toggle("rf-rebuilt-page", pid === "items" || pid === "market");
+      doc.body.classList.toggle("rf-rebuilt-page", pid === "items" || pid === "market" || pid === "gym");
     }
     fitHost(host);
   }
@@ -5490,6 +5541,12 @@
         show("home");
         return;
       }
+      if (label === "Gym") {
+        /* Issue #109: this file's Gym screen stands in the client Om(). */
+        pageMemory = "Gym";
+        show("gym");
+        return;
+      }
       if (label && !tab.hasAttribute("data-rift-route")) pageMemory = label;
       if (active) hide();
       setTimeout(function () { syncCards(true); }, 40);
@@ -6073,6 +6130,31 @@
       ".rf-counter-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px;padding:6px 0;border-bottom:1px solid rgba(26,23,20,.12);}",
       ".rf-counter-name{font-weight:700;flex:1 1 140px;min-width:0;}",
       ".rf-counter-stock,.rf-counter-price{font-size:12px;}",
+      /* Issue #109: Gym screen, scoped to its own card. */
+      ".rf-gym .rf-frame-body{color:#1a1714;}",
+      ".rf-gym-hero{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:0 0 10px;}",
+      ".rf-gym-titlewrap{display:flex;align-items:center;gap:10px;min-width:0;}",
+      ".rf-gym-icon{flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;}",
+      ".rf-gym-icon svg{display:block;width:24px;height:24px;}",
+      ".rf-gym-title{overflow-wrap:anywhere;}",
+      ".rf-gym-band{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0 0 10px;}",
+      ".rf-gym-figure{display:flex;flex-direction:column;gap:3px;min-width:0;padding:8px 10px;border:1px solid rgba(26,23,20,.22);background:rgba(26,23,20,.05);}",
+      ".rf-gym-figure span{font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:#5c5343;}",
+      ".rf-gym-figure strong{font-family:'Barlow Condensed',sans-serif;font-size:18px;line-height:1.15;color:#1a1714;overflow-wrap:anywhere;}",
+      ".rf-gym-cost strong{font-size:14px;}",
+      ".rf-gym-meters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 14px;margin:0 0 10px;}",
+      ".rf-gym-floor{display:flex;flex-direction:column;gap:8px;margin:0 0 10px;}",
+      ".rf-gym-stat{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:8px 10px;border:1px solid rgba(26,23,20,.18);background:rgba(244,239,226,.75);min-width:0;}",
+      ".rf-gym-stat-main{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;min-width:0;}",
+      ".rf-gym-stat-name{font-weight:700;letter-spacing:.04em;text-transform:uppercase;}",
+      ".rf-gym-stat-value{font-family:'Barlow Condensed',sans-serif;font-size:18px;}",
+      ".rf-gym-stat-gain{font-size:12px;color:#4b4234;font-variant-numeric:tabular-nums;}",
+      ".rf-gym-rowacts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;flex:1 1 220px;max-width:340px;min-width:0;}",
+      ".rf-gym-next{margin:0 0 10px;font-size:12.5px;color:#4b4234;}",
+      ".rf-gym-buy{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:10px 0 0;}",
+      ".rf-gym-buyform{display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0;max-width:100%;}",
+      ".rf-gym-buyform select{min-height:44px;max-width:100%;box-sizing:border-box;padding:6px 8px;border:1px solid rgba(138,106,34,.45);background:#fff;color:#1a1714;font:inherit;font-size:12.5px;}",
+      "@media(max-width:600px){.rf-gym-band{grid-template-columns:minmax(0,1fr);}.rf-gym-meters{grid-template-columns:minmax(0,1fr);}.rf-gym-rowacts{max-width:none;flex-basis:100%;}}",
       "@media(max-width:600px){.rf-item-row{flex-direction:column;}.rf-item-acts{justify-content:flex-start;width:100%;}}",
     ].join("\n");
     doc.head.appendChild(el);

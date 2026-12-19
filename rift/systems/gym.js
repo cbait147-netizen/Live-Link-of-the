@@ -7,30 +7,24 @@
  * Needs: RC.util, RC.clock, RC.actions.
  * Exposes: RC.gym.
  *
- * Torn numbers, all from the wiki table, imported whole and not sampled:
- *   - 24 standard gyms in three weight classes, each with its own cash unlock
- *     price, 5 or 10 energy per train, and a separate dot rating for strength,
- *     speed, defense and dexterity. A dash in the table means that stat gains
- *     nothing there, which is why Beach Bods has no dexterity.
- *   - 8 specialist gyms: 25 or 50 energy, 7.5 to 10.0 dots, gated on a stat
- *     ratio, on George's, on a Xanax plus Ecstasy count, or on an invite.
- *   - Crim's Gym, reachable only from jail, 5 energy, the best defense of the
- *     light gyms.
- *   - A train costs 40 to 60 percent of the energy it used in happiness,
- *     whatever the energy came from. A 50-energy run is 20 to 30 happy.
- *   Source: https://wiki.torn.com/wiki/Gym
+ * Source: /v2/torn/gyms, the 33-row snapshot supplied for this issue, kept
+ * in the same order and with the same values. A zero dot means the gym does
+ * not train that stat; it is a real API value, not a missing one.
+ *   - 24 standard gyms across Lightweight, Middleweight and Heavyweight.
+ *   - 8 Specialist gyms. The API gives no unlock condition beyond the price;
+ *     every Specialist row carries REQ-UNKNOWN and only its price gates it.
+ *   - The Jail Gym, reachable only from jail, 5 energy and $0.
+ *   - The Unknown gym costs 2147483647: that is a not-for-sale sentinel. It
+ *     stays in GYMS but is never offered in the purchase list.
  *
- *   - A gym opens on gym EXP, not on cash alone: the next gym unlocks once
- *     you have trained enough energy to reach its estimate, and then you pay
- *     the membership fee to join. After George's no gym EXP is gained at all.
- *     Source: https://wiki.torn.com/wiki/Gym (About, and the "Estimate E for
- *     next gym" column of each table).
+ * A train costs 2 to 3 happiness per session, whatever the gym's energy.
+ * Source: Torn's published rule, 2 to 3 happiness a train.
  *
- * The gain formula is also the wiki's, not ours. It is published on the Gym
- * page under Training Formulas > Gym Gains Formula as "currently the most
- * accurate formula to predict your gym gains", with a, b, c, d and e listed as
- * estimated constants. Torn has never published an official formula, so the
- * wiki's community estimate is what this file implements, unchanged:
+ * A standard gym opens on gym EXP: the next gym unlocks once you have trained
+ * enough energy to reach its absolute threshold, then you pay the fee to join.
+ * After George's no gym EXP is gained. The screen prints the percentage.
+ *
+ * The gain formula is the wiki's community estimate, unchanged:
  *
  *   (Modifiers) * (Gym Dots) * (Energy Per Train) *
  *     [ (a*ln(Happy+b) + c) * (Stat Total) + d*(Happy+b) + e ]
@@ -39,15 +33,9 @@
  *   d = 6.82775184551527e-5   e = -0.0301431777
  *
  * Source: https://wiki.torn.com/wiki/Gym#Gym_Gains_Formula
- * The happy loss above is the same page, section Happy Loss.
  *
- * Numbers in this file that are not from that page: none. If a constant here
- * ever stops matching the wiki, the wiki wins.
- *
- * Torn's jail rule, from https://wiki.torn.com/wiki/Jail : "You can do your gym
- * training at Crims. You cannot train dexterity, but you can train the other
- * three stats." Ours, and marked here: while a sentence runs, the jail gym is
- * the only door the train action opens, and dexterity is refused by name.
+ * Torn's jail rule: while a sentence runs, the jail gym is the only door the
+ * train action opens, and dexterity is refused by name.
  */
 (function (global) {
   "use strict";
@@ -62,13 +50,12 @@
   var GYM_D = 6.82775184551527e-5;
   var GYM_E = -0.0301431777;
 
-  var GYM_HAPPY_MIN = 0.40;
-  var GYM_HAPPY_MAX = 0.60;
+  /* Torn's rule: 2 to 3 happiness per session, whatever the energy. */
+  var GYM_HAPPY_MIN = 2;
+  var GYM_HAPPY_MAX = 3;
 
-  /* The gym EXP each gym needs before it can be joined. The wiki prints this
-     as "Estimate E for next gym" on the row of the gym before it: Premier's
-     row says 200, so Average Joes needs 200, and so on down the ladder.
-     Source: https://wiki.torn.com/wiki/Gym */
+  /* Absolute gym EXP thresholds for the standard ladder. The screen turns
+     these into the percentage shown in a locked cell. */
   var GYM_EXP = {
     premier: 0, averagejoes: 200, woodys: 500, beachbods: 1000,
     silver: 2000, pourfemme: 2750, daviesden: 3000, global: 3500,
@@ -79,57 +66,52 @@
   };
 
   /* row: id, name, cost, energy, dots [str, spd, def, dex], tier, req
-     A null dot means the table shows a dash: no gain in that stat there. */
+     The table is /v2/torn/gyms order and values, all 33 rows. Zero is a
+     real dot value. REQ-UNKNOWN: the API publishes no unlock condition for
+     the Specialist tier, so only the price gates those rows. */
   var RAW = [
-    ["premier",     "Premier Fitness",      10,          5,  [2.0, 2.0, 2.0, 2.0],  "light"],
-    ["averagejoes", "Average Joes",         100,         5,  [2.4, 2.4, 2.8, 2.4],  "light"],
-    ["woodys",      "Woody's Workout",      250,         5,  [2.8, 3.2, 3.0, 2.8],  "light"],
-    ["beachbods",   "Beach Bods",           500,         5,  [3.2, 3.2, 3.2, null], "light"],
-    ["silver",      "Silver Gym",           1000,        5,  [3.4, 3.6, 3.4, 3.2],  "light"],
-    ["pourfemme",   "Pour Femme",           2500,        5,  [3.4, 3.6, 3.6, 3.8],  "light"],
-    ["daviesden",   "Davies Den",           5000,        5,  [3.7, null, 3.7, 3.7], "light"],
-    ["global",      "Global Gym",           10000,       5,  [4.0, 4.0, 4.0, 4.0],  "light"],
+    ["premier",     "Premier Fitness",      10,          5,  [2.0, 2.0, 2.0, 2.0],  "Lightweight"],
+    ["averagejoes", "Average Joes",         100,         5,  [2.4, 2.4, 2.8, 2.4],  "Lightweight"],
+    ["woodys",      "Woody's Workout Club", 250,         5,  [2.8, 3.2, 3.0, 2.8],  "Lightweight"],
+    ["beachbods",   "Beach Bods",           500,         5,  [3.2, 3.2, 3.2, 0],    "Lightweight"],
+    ["silver",      "Silver Gym",           1000,        5,  [3.4, 3.6, 3.4, 3.2],  "Lightweight"],
+    ["pourfemme",   "Pour Femme",           2500,        5,  [3.4, 3.6, 3.6, 3.8],  "Lightweight"],
+    ["daviesden",   "Davies Den",           5000,        5,  [3.7, 0, 3.7, 3.7],    "Lightweight"],
+    ["global",      "Global Gym",           10000,       5,  [4.0, 4.0, 4.0, 4.0],  "Lightweight"],
 
-    ["knuckleheads","Knuckle Heads",        50000,       10, [4.8, 4.4, 4.0, 4.2],  "middle"],
-    ["pioneer",     "Pioneer Fitness",      100000,      10, [4.4, 4.5, 4.8, 4.4],  "middle"],
-    ["anabolic",    "Anabolic Anomalies",   250000,      10, [5.0, 4.5, 5.2, 4.5],  "middle"],
-    ["core",        "Core",                 500000,      10, [5.0, 5.2, 5.0, 5.0],  "middle"],
-    ["racing",      "Racing Fitness",       1000000,     10, [5.0, 5.4, 4.8, 5.2],  "middle"],
-    ["cardio",      "Complete Cardio",      2000000,     10, [5.5, 5.8, 5.5, 5.2],  "middle"],
-    ["legsbums",    "Legs, Bums and Tums",  3000000,     10, [null, 5.6, 5.6, 5.8], "middle"],
-    ["deepburn",    "Deep Burn",            5000000,     10, [6.0, 6.0, 6.0, 6.0],  "middle"],
+    ["knuckleheads","Knuckle Heads",        50000,       10, [4.8, 4.4, 4.0, 4.2],  "Middleweight"],
+    ["pioneer",     "Pioneer Fitness",      100000,      10, [4.4, 4.6, 4.8, 4.4],  "Middleweight"],
+    ["anabolic",    "Anabolic Anomalies",   250000,      10, [5.0, 4.6, 5.2, 4.6],  "Middleweight"],
+    ["core",        "Core",                 500000,      10, [5.0, 5.2, 5.0, 5.0],  "Middleweight"],
+    ["racing",      "Racing Fitness",       1000000,     10, [5.0, 5.4, 4.8, 5.2],  "Middleweight"],
+    ["cardio",      "Complete Cardio",      2000000,     10, [5.5, 5.8, 5.5, 5.2],  "Middleweight"],
+    ["legsbums",    "Legs, Bums and Tums",  3000000,     10, [0, 5.6, 5.6, 5.8],    "Middleweight"],
+    ["deepburn",    "Deep Burn",            5000000,     10, [6.0, 6.0, 6.0, 6.0],  "Middleweight"],
 
-    ["apollo",      "Apollo Gym",           7500000,     10, [6.0, 6.2, 6.4, 6.2],  "heavy"],
-    ["gunshop",     "Gun Shop",             10000000,    10, [6.6, 6.4, 6.2, 6.2],  "heavy"],
-    ["force",       "Force Training",       15000000,    10, [6.4, 6.6, 6.4, 6.8],  "heavy"],
-    ["chachas",     "Cha Cha's",            20000000,    10, [6.4, 6.4, 6.8, 7.0],  "heavy"],
-    ["atlas",       "Atlas",                30000000,    10, [7.0, 6.4, 6.4, 6.6],  "heavy"],
-    ["lastround",   "Last Round",           50000000,    10, [6.8, 6.6, 7.0, 6.6],  "heavy"],
-    ["theedge",     "The Edge",             75000000,    10, [6.8, 7.0, 7.0, 6.8],  "heavy"],
-    ["georges",     "George's",             100000000,   10, [7.3, 7.3, 7.3, 7.3],  "heavy"],
+    ["apollo",      "Apollo Gym",           7500000,     10, [6.0, 6.2, 6.4, 6.2],  "Heavyweight"],
+    ["gunshop",     "Gun Shop",             10000000,    10, [6.6, 6.4, 6.2, 6.2],  "Heavyweight"],
+    ["force",       "Force Training",       15000000,    10, [6.4, 6.6, 6.4, 6.8],  "Heavyweight"],
+    ["chachas",     "Cha Cha's",            20000000,    10, [6.4, 6.4, 6.8, 7.0],  "Heavyweight"],
+    ["atlas",       "Atlas",                30000000,    10, [7.0, 6.4, 6.4, 6.6],  "Heavyweight"],
+    ["lastround",   "Last Round",           50000000,    10, [6.8, 6.6, 7.0, 6.6],  "Heavyweight"],
+    ["theedge",     "The Edge",             75000000,    10, [6.8, 7.0, 7.0, 6.8],  "Heavyweight"],
+    ["georges",     "George's",             100000000,   10, [7.3, 7.3, 7.3, 7.3],  "Heavyweight"],
 
-    ["balboas",     "Balboas Gym",          50000000,    25, [null, null, 7.5, 7.5], "specialist",
-      { kind: "ratio", high: ["defense", "dexterity"], low: ["strength", "speed"], margin: 1.25, needsGym: "chachas" }],
-    ["frontline",   "Frontline Fitness",    50000000,    25, [7.5, 7.5, null, null], "specialist",
-      { kind: "ratio", high: ["strength", "speed"], low: ["dexterity", "defense"], margin: 1.25, needsGym: "chachas" }],
-    ["gym3000",     "Gym 3000",             100000000,   50, [8.0, null, null, null], "specialist",
-      { kind: "dominant", stat: "strength", margin: 1.25, needsGym: "georges" }],
-    ["isoyamas",    "Mr. Isoyamas",         100000000,   50, [null, null, 8.0, null], "specialist",
-      { kind: "dominant", stat: "defense", margin: 1.25, needsGym: "georges" }],
-    ["rebound",     "Total Rebound",        100000000,   50, [null, 8.0, null, null], "specialist",
-      { kind: "dominant", stat: "speed", margin: 1.25, needsGym: "georges" }],
-    ["elites",      "Elites",               100000000,   50, [null, null, null, 8.0], "specialist",
-      { kind: "dominant", stat: "dexterity", margin: 1.25, needsGym: "georges" }],
-    ["sportslab",   "The Sports Science Lab", 500000000, 25, [9.0, 9.0, 9.0, 9.0],   "specialist",
-      { kind: "drugs", max: 150, needsGym: "lastround" }],
-    ["fightclub",   "Fight Club",           2147483647,  10, [10.0, 10.0, 10.0, 10.0], "specialist",
-      { kind: "invite" }],
+    /* Specialist rows. REQ-UNKNOWN: no unlock condition is published by the API. */
+    ["balboas",     "Balboas Gym",          50000000,    25, [0, 0, 7.5, 7.5],      "Specialist", null], // REQ-UNKNOWN
+    ["frontline",   "Frontline Fitness",    50000000,    25, [7.5, 7.5, 0, 0],      "Specialist", null], // REQ-UNKNOWN
+    ["gym3000",     "Gym 3000",             100000000,   50, [8.0, 0, 0, 0],        "Specialist", null], // REQ-UNKNOWN
+    ["isoyamas",    "Mr. Isoyamas",         100000000,   50, [0, 0, 8.0, 0],        "Specialist", null], // REQ-UNKNOWN
+    ["rebound",     "Total Rebound",        100000000,   50, [0, 8.0, 0, 0],        "Specialist", null], // REQ-UNKNOWN
+    ["elites",      "Elites",               100000000,   50, [0, 0, 0, 8.0],        "Specialist", null], // REQ-UNKNOWN
+    ["sportslab",   "The Sports Science Lab", 500000000, 25, [9.0, 9.0, 9.0, 9.0],   "Specialist", null], // REQ-UNKNOWN
+    ["unknown",     "Unknown",              2147483647,  10, [10.0, 10.0, 10.0, 10.0], "Specialist", null], // REQ-UNKNOWN
 
-    ["jail",        "Jail Gym",             0,           5,  [3.4, 3.4, 4.5, null], "jail",
-      { kind: "jail" }]
+    ["jail",        "The Jail Gym",         0,           5,  [3.4, 3.4, 4.6, 0],     "Basic"]
   ];
 
   var STAT_KEYS = ["strength", "speed", "defense", "dexterity"];
+  var NOT_FOR_SALE = 2147483647;
 
   var GYMS = (function () {
     var out = [], i, r;
@@ -164,8 +146,10 @@
      condition stops holding, but the membership stays. */
   function gateOpen(s, g) {
     if (g.jail) return (s.player.jailUntil || 0) > RC.env.now();
-    if (g.tier === "specialist" || g.req) {
+    if (String(g.tier || "").toLowerCase() === "specialist" || g.req) {
       var q0 = g.req;
+      /* Specialist rows carry no invented condition: the API publishes none,
+         so only the price gates them (REQ-UNKNOWN). */
       if (!q0) return true;
       if (q0.kind === "invite") return !!s.player.fightClubInvite;
       if (q0.needsGym && (s.player.gyms || []).indexOf(q0.needsGym) < 0) return false;
@@ -217,21 +201,36 @@
   }
 
   /* The best gym for a stat the player can actually enter: highest dots in
-     that stat, and a gym that does not train it is never the answer. */
+     that stat, and a gym that does not train it is never the answer. While
+     jailed the only gym is The Jail Gym. With no stat, pick the unlocked gym
+     with the highest dot across the four stats. */
   function gymFor(s, stat) {
+    if (jailedNow(s)) return byId("jail");
     var best = null, i, g, d;
+    if (stat) {
+      for (i = 0; i < GYMS.length; i++) {
+        g = GYMS[i];
+        if (g.jail || g.cost === NOT_FOR_SALE) continue;
+        d = g.dots[stat];
+        if (!d) continue;
+        if (!unlocked(s, g)) continue;
+        if (!best || d > best.dots[stat] || (d === best.dots[stat] && g.energy > best.energy)) best = g;
+      }
+      return best || byId("premier");
+    }
     for (i = 0; i < GYMS.length; i++) {
       g = GYMS[i];
-      d = g.dots[stat];
-      if (!d) continue;
+      if (g.jail || g.cost === NOT_FOR_SALE) continue;
       if (!unlocked(s, g)) continue;
-      if (!best || d > best.dots[stat] || (d === best.dots[stat] && g.energy > best.energy)) best = g;
+      d = Math.max(g.dots.strength || 0, g.dots.speed || 0, g.dots.defense || 0, g.dots.dexterity || 0);
+      if (!best || d > best.mult) best = { gym: g, mult: d };
     }
-    return best || byId("premier");
+    return best ? best.gym : byId("premier");
   }
 
   function gymGainAt(s, happiness, stat, gym) {
     var g = gym || gymFor(s, stat || "strength");
+    if (!g || !g.dots[stat]) return 0;
     var total = util.battleTotal(s);
     var h = Math.max(0, happiness || 0);
     var core = (GYM_A * Math.log(h + GYM_B) + GYM_C) * total + GYM_D * (h + GYM_B) + GYM_E;
@@ -244,19 +243,32 @@
 
   function gymGain(s, stat) { return gymGainAt(s, s.player.happiness, stat); }
 
-  /* The happy a training session costs is 40 to 60 percent of the energy it
-     used (Torn's "2 to 3 happiness a train"); the dice come in from the caller,
-     so a test can pin them. */
+  /* Torn's rule: 2 to 3 happiness per session, whatever the energy spent.
+     The random draw comes from the caller, so a test can pin it. */
   function gymHappyCost(energy, rnd) {
     var r = rnd || RC.env.rnd;
-    return Math.max(1, Math.round(energy * (GYM_HAPPY_MIN + r() * (GYM_HAPPY_MAX - GYM_HAPPY_MIN))));
+    var cost = GYM_HAPPY_MIN + Math.floor(r() * (GYM_HAPPY_MAX - GYM_HAPPY_MIN + 1));
+    return Math.max(GYM_HAPPY_MIN, Math.min(GYM_HAPPY_MAX, cost));
   }
 
-  /* Every row the gym screen prints, from the same source the header reads. */
+  function isPurchasable(g) {
+    return !!g && !g.jail && g.cost !== NOT_FOR_SALE && g.cost > 0;
+  }
+
+  /* The multiplier shown on the screen: the gym's highest published dot. */
+  function gymMult(g) {
+    if (!g) return 0;
+    return Math.max(g.dots.strength || 0, g.dots.speed || 0, g.dots.defense || 0, g.dots.dexterity || 0);
+  }
+
+  /* Every row the gym screen prints, from the same source the header reads.
+     The Jail Gym is only listed while the player is in jail. */
   function gymList(s) {
-    var out = [], i, g, row;
+    var out = [], i, g, row, jailed = jailedNow(s);
     for (i = 0; i < GYMS.length; i++) {
       g = GYMS[i];
+      /* The Jail Gym appears only while inside; street gyms are gone there. */
+      if (jailed ? !g.jail : g.jail) continue;
       row = {
         id: g.id, name: g.name, cost: g.cost, energy: g.energy, tier: g.tier,
         dots: g.dots,
@@ -264,6 +276,7 @@
         gateOpen: gateOpen(s, g),
         owned: owned(s, g),
         unlocked: unlocked(s, g),
+        purchasable: isPurchasable(g),
         gain: g.dots.strength ? gymGainAt(s, s.player.happiness, "strength", g) : 0
       };
       out.push(row);
@@ -276,6 +289,7 @@
     var g = byId(id);
     if (!g) throw new util.Fail("There is no gym by that name.");
     if (g.jail) throw new util.Fail("You cannot buy your way into the jail gym.");
+    if (!isPurchasable(g)) throw new util.Fail("That gym is not for sale.");
     if ((s.player.gyms || []).indexOf(id) >= 0) throw new util.Fail("You already hold that membership.");
     if (!gateOpen(s, g)) {
       throw new util.Fail("You need " + g.exp + " gym EXP to join " + g.name + ", and you have " +
@@ -354,6 +368,9 @@
     gymGainAt: gymGainAt,
     gymGain: gymGain,
     gymHappyCost: gymHappyCost,
-    gymList: gymList
+    gymList: gymList,
+    isPurchasable: isPurchasable,
+    purchasableList: function (s) { return gymList(s).filter(function (g) { return g.purchasable; }); },
+    gymMult: gymMult
   };
 })(typeof window !== "undefined" ? window : globalThis);

@@ -208,7 +208,7 @@
 
     /* --- bars, points and items --- */
     train: function (o, b, s) { return "You trained at " + gymNameOf(o, s) + ". " + statName(o.stat) + " +" + o.gain + ". Energy -" + (o.energy || 0) + ", happiness -" + (o.happinessSpent != null ? o.happinessSpent : o.happy || 0) + "."; },
-    trainMax: function (o, b, s) { return "You trained " + (o.sessions || 0) + " sessions at " + gymNameOf(o, s) + ". " + statName(o.stat) + " +" + o.gain + ". Energy -" + ((o.energy || 0) * (o.sessions || 0)) + ", happiness -" + (o.happinessSpent || 0) + "."; },
+    trainMax: function (o, b, s) { return "You trained " + (o.sessions || 0) + " sessions at " + gymNameOf(o, s) + ". " + statName(o.stat) + " +" + o.gain + ". Energy -" + ((o.energy || 0) * (o.sessions || 0)) + ", happiness -2 to 3 a session."; },
     use: function (o, b) { return useLine(o, b); },
     useItem: function (o, b) { return useLine(o, b); },
     hospitalUse: function (o, b) { return useLine(o, b); },
