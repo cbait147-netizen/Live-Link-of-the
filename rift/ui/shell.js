@@ -3418,7 +3418,7 @@
 
   /* ---------------------------------------------------------------- the mount */
 
-  var active = null;
+  var active = null, lastPaintScreen = null;
   var itemsFilter = "all";
   var itemCardId = null;
   var marketTab = "player";
@@ -3947,9 +3947,12 @@
           return '<div class="rf-gym-cell is-locked" data-gym-locked="' + esc(g.id) + '" aria-label="Locked gym">' +
             gymPadlock() + (pct != null ? '<span class="rf-gym-cellpct" data-gym-pct>' + pct + '%</span>' : '') + '</div>';
         }
-        var cls = "rf-gym-cell" + (g.id === gym.id ? " is-current" : "") + (g.id === selGym.id ? " is-selected" : "");
+        var gateLocked = spec && !row.gateOpen;
+        var cls = "rf-gym-cell" + (g.id === gym.id ? " is-current" : "") + (g.id === selGym.id ? " is-selected" : "") +
+          (gateLocked ? " is-gate-locked" : "");
         return '<button type="button" class="' + cls + '" data-gym-select="' + esc(g.id) + '" aria-label="' + esc(g.name) + '">' +
-          gymThumb(g.id, "rf-gym-cellimg") + '</button>';
+          gymThumb(g.id, "rf-gym-cellimg") +
+          (gateLocked ? '<span class="rf-gym-celllock" data-gym-celllock="1" aria-hidden="true">' + gymPadlock() + '</span>' : '') + '</button>';
       }).join("");
       return '<div class="rf-gym-tier" data-gym-tier="' + esc(tier) + '">' + cells + '</div>';
     }).join("");
@@ -4471,10 +4474,23 @@
     else setTimeout(run, 0);
   }
 
+  function pageScrollY() {
+    if (!doc) return 0;
+    return global.pageYOffset || (doc.scrollingElement && doc.scrollingElement.scrollTop) ||
+      (doc.documentElement && doc.documentElement.scrollTop) || 0;
+  }
+  function restorePageScrollY(y) {
+    if (!doc || !y) return;
+    if (typeof global.scrollTo === "function") global.scrollTo(0, y);
+    if (doc.scrollingElement && doc.scrollingElement.scrollTop !== y) doc.scrollingElement.scrollTop = y;
+    if (doc.documentElement && doc.documentElement.scrollTop !== y) doc.documentElement.scrollTop = y;
+  }
+
   function paint() {
     if (!doc) return;
     var s = state();
     var body = doc.body;
+    var keepY = active && active === lastPaintScreen ? pageScrollY() : 0;
     applyTouchNav(s);
     ensureIcons();
     if (body && body.classList) {
@@ -4499,6 +4515,8 @@
     paintResult();
     trimHospitalNav(s);
     scheduleBtnFit();
+    restorePageScrollY(keepY);
+    lastPaintScreen = active;
   }
 
   /* The frame's own display and column. It is drawn after every card pass, so
@@ -5056,7 +5074,7 @@
     el.removeAttribute("hidden");
     if (lastResult.bad) el.setAttribute("data-bad", "1");
     else el.removeAttribute("data-bad");
-    if (typeof el.scrollIntoView === "function" && el.getBoundingClientRect) {
+    if (active !== "gym" && typeof el.scrollIntoView === "function" && el.getBoundingClientRect) {
       var r = el.getBoundingClientRect();
       var vh = global.innerHeight || (doc.documentElement && doc.documentElement.clientHeight) || 0;
       if (vh && (r.top < 0 || r.bottom > vh)) el.scrollIntoView({ block: "nearest" });
@@ -5564,7 +5582,8 @@
       var gsDelta = Number(gymStepBtn.getAttribute("data-gym-step")) || 0;
       var gsCur = gymCounts[gsStat] != null ? gymCounts[gsStat] : 1;
       gymCounts[gsStat] = Math.max(1, gsCur + gsDelta);
-      paint();
+      var gsInput = gymStepBtn.parentNode && gymStepBtn.parentNode.querySelector('[data-gym-count="' + gsStat + '"]');
+      if (gsInput) gsInput.value = String(gymCounts[gsStat]);
       return;
     }
     var gymCellBtn = t.closest("[data-gym-select]");
@@ -6344,10 +6363,12 @@
       ".rf-gym-cellimg img{display:block;width:100%;height:100%;object-fit:cover;}",
       ".rf-gym-cell.is-current{outline:3px solid #8a6a22;outline-offset:-3px;z-index:1;}",
       ".rf-gym-cell.is-selected{box-shadow:inset 0 0 0 2px #f4efe2;outline:2px solid #1a1714;outline-offset:-2px;}",
-      ".rf-gym-cell.is-locked{display:flex;align-items:center;justify-content:center;background:rgba(26,23,20,.12);color:#4b4234;cursor:default;pointer-events:none;}",
+      ".rf-gym-cell.is-locked{display:flex;align-items:center;justify-content:center;padding:0 0 14px 0;background:rgba(26,23,20,.12);color:#4b4234;cursor:default;pointer-events:none;}",
       ".rf-gym-cell.is-locked svg{display:block;width:18px;height:18px;}",
-      ".rf-gym-cellpct{position:absolute;left:0;right:0;bottom:2px;padding:1px 0;background:rgba(244,239,226,.88);font-size:10px;font-weight:700;line-height:1;text-align:center;color:#1a1714;font-variant-numeric:tabular-nums;}",
-      "@media(max-width:900px){.rf-gym-panels{grid-template-columns:minmax(0,1fr);}.rf-gym-membars{grid-template-columns:repeat(2,minmax(0,1fr));}.rf-gym-grid{grid-template-columns:repeat(8,47px);gap:0;}}",
+      ".rf-gym-celllock{position:absolute;left:0;right:0;top:0;bottom:14px;display:flex;align-items:center;justify-content:center;background:rgba(26,23,20,.42);color:#f4efe2;pointer-events:none;}",
+      ".rf-gym-celllock svg{display:block;width:18px;height:18px;}",
+      ".rf-gym-cellpct{position:absolute;left:0;right:0;bottom:1px;padding:1px 0;background:rgba(244,239,226,.88);font-size:10px;font-weight:700;line-height:1;text-align:center;color:#1a1714;font-variant-numeric:tabular-nums;}",
+      "@media(max-width:900px){.rf-gym-panels{grid-template-columns:minmax(0,1fr);}.rf-gym-membars{grid-template-columns:repeat(2,minmax(0,1fr));}.rf-gym-grid{grid-template-columns:repeat(8,minmax(0,1fr));gap:0;width:100%;max-width:376px;margin:0 auto;}.rf-gym .rf-gym-cell{width:100%;min-width:0;max-width:none;height:auto;aspect-ratio:1/1;}}",
       "@media(max-width:600px){.rf-gym{margin-left:-14px;margin-right:-14px;}.rf-gym .rf-frame-body{padding:10px 6px 12px;}.rf-gym-welcome{flex-direction:column;align-items:stretch;}.rf-gym-welcomeimg{margin-left:auto;}.rf-gym-meters{grid-template-columns:minmax(0,1fr);}.rf-gym-membergrid{grid-template-columns:minmax(0,1fr);}.rf-gym-membars{grid-template-columns:minmax(0,1fr);}.rf-gym-memacts .btn{flex:1 1 auto;justify-content:center;}}",
       "@media(max-width:600px){.rf-item-row{flex-direction:column;}.rf-item-acts{justify-content:flex-start;width:100%;}}",
     ].join("\n");
