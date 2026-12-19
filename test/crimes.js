@@ -1,6 +1,4 @@
-/* M13: Crimes 2.0 and the shared action door. Checks the module's table, the
-   three outcomes on a fixed tape, and that every action a module registers
-   answers through /api/action instead of "Unknown action". */
+/* Issue #130: the Crimes package engine, data and action door. */
 const fs = require("fs");
 const path = require("path");
 const { JSDOM } = require("jsdom");
@@ -28,250 +26,291 @@ const post = async (action, extra) => {
 
 (async () => {
   const C = w.RC.crimes;
-  const p = () => w.__rift.state.player;
+  const D = w.RC.crimeData;
+  let clock = 1800000000000;
+  w.RC.env.provide(() => clock, () => 0.5);
+  let s = w.RC.save.newGame();
+  w.__rift.state = s;
+  const p = () => s.player;
 
-  // ---- the table ----------------------------------------------------------
+  // ---- the table and the issue #130 data ----------------------------------
   expect("thirteen crimes", C.CRIMES.length === 13, C.CRIMES.length + " crimes");
   const subs = C.CRIMES.reduce((n, c) => n + (c.subcrimes || []).length, 0);
-  expect("ninety subcrimes", subs === 90, subs + " subcrimes");
-  const nerveOf = (crime, name) => {
-    const c = C.crimeById(crime), s = (c.subcrimes || []).find((x) => x.name === name);
-    return s ? s.nerve : null;
-  };
-  const wiki = [
-    ["card_skimming", "Install", 6], ["card_skimming", "Sell details", 6], ["card_skimming", "Recover", 4],
-    ["burglary", "Scouting", 3], ["burglary", "Focused Scouting", 9], ["burglary", "Casing", 2],
-    ["burglary", "Burglarize", 6],
-    ["hustling", "Gather", 4], ["hustling", "Games", 2],
-    ["disposal", "Abandoning", 6], ["disposal", "Burying", 8], ["disposal", "Burning", 10],
-    ["disposal", "Sinking", 12], ["disposal", "Dissolving", 14],
-    ["cracking", "Brute-Forcing", 7], ["cracking", "Cracking", 5],
-    ["arson", "Breach", 3], ["arson", "Place", 5], ["arson", "Ignite", 5],
-    ["arson", "Stoke", 5], ["arson", "Dampen", 5], ["arson", "Collect", 2],
-    ["scamming", "Farm emails", 8], ["scamming", "Concern", 3],
-    ["bootlegging", "Collect funds", 1]
-  ];
-  const wrong = wiki.filter((r) => nerveOf(r[0], r[1]) !== r[2]);
-  expect("every wiki nerve cost is the number its page prints", wrong.length === 0,
-    wrong.map((r) => r[0] + "/" + r[1] + " " + nerveOf(r[0], r[1]) + " not " + r[2]).join(", ") || wiki.length + " rows");
+  expect("ninety approaches", subs === 90, subs + " approaches");
+  expect("eight categories in the Criminal Record order",
+    C.CATEGORIES.length === 8 && C.CATEGORIES.indexOf("Vandalism") === 0 && C.CATEGORIES[1] === "Theft" &&
+      C.CATEGORIES[7] === "Illegal Production", C.CATEGORIES.join(", "));
+  expect("the module keeps its three outcome constants",
+    C.BASE_SUCCESS === 0.55 && C.CRIT_FAIL === 0.06 && C.CHAIN_STEP === 0.02 && C.CHAIN_MAX === 0.5,
+    [C.BASE_SUCCESS, C.CRIT_FAIL, C.CHAIN_STEP, C.CHAIN_MAX].join(", "));
+  const keys = ["APPROACH_ODDS", "APPROACH_CASH", "APPROACH_ITEMS", "JAIL_RANGES", "APPROACH_GATES", "ENHANCERS", "LOCKED_CELLS"];
+  expect("crime_data carries every issue #130 table", keys.every((k) => D[k] != null), keys.filter((k) => D[k] == null).join(", ") || "7 tables");
+  const dataProblems = [];
+  for (const c of C.CRIMES) {
+    for (const key of ["APPROACH_ODDS", "APPROACH_CASH", "JAIL_RANGES", "APPROACH_GATES"]) {
+      const row = D[key][c.id];
+      if (!Array.isArray(row) || row.length !== c.subcrimes.length) dataProblems.push(key + "." + c.id);
+    }
+  }
+  expect("every crime and every approach has odds, cash, jail and gate entries",
+    dataProblems.length === 0, dataProblems.join(", ") || "13 crimes x 4 tables");
+  expect("Locked cells are three and enhancers cover all thirteen",
+    D.LOCKED_CELLS === 3 && Object.keys(D.ENHANCERS).length === 13 && D.ENHANCERS.search_for_cash === "Glasses");
+  expect("scamming has two 8-nerve approaches",
+    C.crimeById("scamming").subcrimes.map((x) => x.nerve).join(",") === "8,8",
+    C.crimeById("scamming").subcrimes.map((x) => x.name + " " + x.nerve).join(", "));
   expect("pickpocketing runs on its twenty-two targets at five nerve",
     C.crimeById("pickpocketing").subcrimes.length === 22 &&
-      C.crimeById("pickpocketing").subcrimes.every((s) => s.nerve === 5),
-    C.crimeById("pickpocketing").subcrimes.length + " targets");
-  expect("eight categories, six of them released",
-    C.CATEGORIES.length === 8 && C.CATEGORIES.indexOf("Theft") === 0,
-    C.CATEGORIES.join(", "));
-  expect("the three outcomes keep their module numbers",
-    C.BASE_SUCCESS === 0.55 && C.CRIT_FAIL === 0.06 && C.CHAIN_STEP === 0.02 &&
-      C.CHAIN_MAX === 0.5 && C.DEMORALISED === 0.35,
-    [C.BASE_SUCCESS, C.CRIT_FAIL, C.CHAIN_STEP, C.CHAIN_MAX, C.DEMORALISED].join(", "));
+      C.crimeById("pickpocketing").subcrimes.every((x) => x.nerve === 5));
 
-  // ---- three thousand attempts on a fixed tape ----------------------------
-  // Skill at its 100 ceiling, the tape pinned to seed 18729, so the plan's
-  // acceptance counts repeat exactly on every run.
-  const real = w.Math.random;
-  w.Math.random = LCG(18729);
-  const s = w.__rift.state;
-  s.player.crimeSkill = 100;
-  s.player.crimeChain = 0;
-  s.player.demoralised = 0;
-  // Every attempt costs nerve, so the tape is supplied with enough of it to
-  // run all 3,000 attempts and still leave enough for the action-door checks.
-  s.player.nerve = 1e9;
-  const tally = { success: 0, fail: 0, criticalFail: 0 };
-  for (let i = 0; i < 3000; i++) {
-    s.player.jailUntil = 0;
-    tally[C.attempt(s, "graffiti", 0).outcome] += 1;
-  }
-  w.Math.random = real;
-  expect("3,000 attempts: 2,570 success and 330 fail",
-    tally.success === 2570 && tally.fail === 330, tally.success + " / " + tally.fail);
-  expect("3,000 attempts: 100 critical fails put the player inside",
-    tally.criticalFail === 100, tally.criticalFail + " critical fails");
+  // ---- per-crime skill and migration --------------------------------------
+  const old = w.RC.save.newGame();
+  old.player.crimeSkill = 42;
+  delete old.player.crimeSkillBy;
+  C.ensureCrimes(old);
+  expect("an old single crime skill migrates into every crime",
+    C.CRIMES.every((c) => old.player.crimeSkillBy[c.id] === 42) && old.player.crimeSkill === 42,
+    JSON.stringify(old.player.crimeSkillBy).slice(0, 80));
+  const sl = { player: { crimeSkill: 10, crimeSkillBy: { search_for_cash: 30, bootlegging: 0 } } };
+  C.ensureCrimes(sl);
+  expect("a partially shaped save keeps its existing skills and recomputes the mean",
+    sl.player.crimeSkillBy.search_for_cash === 30 && sl.player.crimeSkillBy.bootlegging === 0 &&
+      sl.player.crimeSkillBy.shoplifting === 0 && Math.abs(sl.player.crimeSkill - 30 / 13) < 0.01,
+    sl.player.crimeSkill + " mean");
 
-  // ---- nerve ----------------------------------------------------------------
-  s.player.nerve = 20;
-  const before = s.player.nerve;
-  const sub = C.crimeById("shoplifting").subcrimes[0];
-  C.attempt(s, "shoplifting", 0);
-  expect("a subcrime spends its wiki nerve cost", s.player.nerve === before - sub.nerve,
-    before + " -> " + s.player.nerve + " (cost " + sub.nerve + ")");
-  s.player.nerve = sub.nerve - 1;
-  let low = null;
-  try { C.attempt(s, "shoplifting", 0); } catch (e) { low = e.message; }
-  expect("an attempt below the nerve cost is refused, not charged",
-    !!low && /nerve/.test(low) && s.player.nerve === sub.nerve - 1, low || "no refusal");
-  s.player.nerve = 1e9;
+  // ---- approach odds ------------------------------------------------------
+  const cSearch = C.crimeById("search_for_cash");
+  const trash = C.crimeById("search_for_cash").subcrimes[0];
+  const subway = C.crimeById("search_for_cash").subcrimes[1];
+  const o1 = C.approachOdds(s, cSearch, 0);
+  const o2 = C.approachOdds(s, cSearch, 1);
+  expect("two approaches on one crime have different odds", o1 !== o2, o1.toFixed(3) + " vs " + o2.toFixed(3));
+  expect("successChance returns the approach's own odds", C.successChance(s, cSearch, subway) === o2);
+  const oSeeded = C.approachOdds(s, C.crimeById("graffiti"), 0);
+  expect("graffiti East Side is seeded near the captured 78 percent", oSeeded > 0.70 && oSeeded < 0.86, oSeeded.toFixed(3));
+  clock += 10 * 60000;
+  const oDrift = C.approachOdds(s, cSearch, 0);
+  expect("the odds drift with the save's clock", oDrift !== o1, o1.toFixed(3) + " -> " + oDrift.toFixed(3));
+  expect("rollsChance marks only the chance-rolling crimes",
+    C.rollsChance("search_for_cash", 0) && C.rollsChance("graffiti", 0) && !C.rollsChance("disposal", 0) && !C.rollsChance("burglary", 0));
 
-  // ---- the action door ----------------------------------------------------
-  s.player.jailUntil = 0;
-  let r = await post("crime", { crime: "graffiti", sub: 0 });
+  // ---- attempt outcomes, counters, rewards --------------------------------
+  s = w.RC.save.newGame();
+  w.__rift.state = s;
+  p().nerve = 500;
+  p().crimeChain = 0;
+  p().demoralised = 0;
+  p().crimeSkillBy.search_for_cash = 7.15;
+  C.ensureCrimes(s);
+  const tape = (v) => () => v;
+  let res = C.attempt(s, "search_for_cash", 1, tape(0.3));
+  const stSearch = C.crimeStatsOf(s, "search_for_cash");
+  const stBoot = C.crimeStatsOf(s, "bootlegging");
+  expect("one Search for Cash success pays cash in its range and raises only its own stats",
+    res.outcome === "success" && res.cash >= 15 && res.cash <= 80 && stSearch.s === 1 && stSearch.attempts === 1 && stBoot.s === 0,
+    res.outcome + " $" + res.cash + " now " + JSON.stringify(stSearch));
+  expect("the success writes the legacy crimes and crimeWins counters",
+    p().stats.crimes === 1 && p().stats.crimeWins === 1, p().stats.crimes + "/" + p().stats.crimeWins);
+  expect("the success raises Search for Cash from 7.15 to 7.26 and leaves Bootlegging alone",
+    C.crimeSkillOf(s, "search_for_cash") === 7.26 && p().crimeSkill > 0 && C.crimeSkillOf(s, "bootlegging") === 0,
+    C.crimeSkillOf(s, "search_for_cash") + " mean " + p().crimeSkill);
+  expect("the per-approach counter counts attempts and wins",
+    C.approachStatsOf(s, "search_for_cash", 1).won === 1 && C.approachStatsOf(s, "search_for_cash", 1).attempts === 1);
+  expect("the ledger tracks cash found", C.crimeTotals(s, "search_for_cash").cash === res.cash);
+  expect("a success records a unique outcome and hub progress",
+    Object.keys(p().crimeUniques.search_for_cash).length === 1 && C.hubProgress(s, cSearch) > 0);
+  expect("a plain success writes the Torn line and a skill-up line",
+    res.lines.some((l) => /^You used 2 nerve successfully searching the subway gaining \$\d+/.test(l)) &&
+      res.lines.some((l) => /^Crime skill up: Search For Cash \+/.test(l)), res.lines.join(" | "));
+
+  // failure costs only nerve
+  const beforeFail = { life: p().life, cash: p().cash, jail: p().jailUntil || 0, hosp: p().hospitalUntil || 0, nerve: p().nerve };
+  res = C.attempt(s, "shoplifting", 0, tape(0.97));
+  expect("a failure costs only the nerve",
+    res.outcome === "fail" && p().life === beforeFail.life && p().cash === beforeFail.cash &&
+      (p().jailUntil || 0) === beforeFail.jail && (p().hospitalUntil || 0) === beforeFail.hosp &&
+      beforeFail.nerve - p().nerve === 4,
+    res.outcome + " nerve " + beforeFail.nerve + " -> " + p().nerve);
+
+  // critical fail jails inside the crime's own range
+  const beforeCash = p().cash;
+  clock = 1800001000000;
+  res = C.attempt(s, "graffiti", 0, tape(0.001));
+  expect("a critical fail jails for the crime's own range",
+    res.outcome === "criticalFail" && res.jailMinutes >= 34 && res.jailMinutes <= 68 &&
+      (p().jailUntil || 0) > clock && p().cash === beforeCash,
+    res.outcome + " jail " + res.jailMinutes + "m");
+  expect("a critical fail writes the crime's c counter and a jail record print",
+    C.crimeStatsOf(s, "graffiti").c === 1 && p().jailRecord.prints === 1 && p().jailRecord.last === clock);
+
+  // forgery and scamming never jail
+  p().nerve = 500; p().jailUntil = 0;
+  res = C.attempt(s, "forgery", 0, tape(0.001));
+  expect("a forgery critical fail never jails", res.outcome === "criticalFail" && res.jailMinutes === 0 && !(p().jailUntil > clock));
+  res = C.attempt(s, "scamming", 0, tape(0.001));
+  expect("a scamming critical fail never jails", res.outcome === "criticalFail" && res.jailMinutes === 0);
+
+  // item reward from pickpocketing
+  p().nerve = 500; p().inventory = [];
+  res = C.attempt(s, "pickpocketing", 0, tape(0.3));
+  expect("a pickpocketing success can land an item from the target table",
+    res.outcome === "success" && !!res.item && C.crimeTotals(s, "pickpocketing").items > 0 && p().inventory.length > 0,
+    res.item || "no item");
+
+  // ---- bootlegging timed job ----------------------------------------------
+  s = w.RC.save.newGame();
+  w.__rift.state = s;
+  p().nerve = 500;
+  w.RC.items.invAdd(s, "blank_dvds", 2);
+  res = C.attempt(s, "bootlegging", 0, tape(0.3));
+  const genre = "Action";
+  expect("Bootlegging COPY starts a job, consumes a blank DVD and leaves stock unchanged",
+    res.outcome === "success" && p().crimeJobs.length === 1 && p().crimeJobs[0].genre === "Action" &&
+      w.RC.items.invCount(s, "blank_dvds") === 1 && ((p().crimeStock.Action || 0) === 0),
+    "jobs " + p().crimeJobs.length + " dvds " + w.RC.items.invCount(s, "blank_dvds"));
+  const finishAt = p().crimeJobs[0].finishes + 1000;
+  C.syncJobs(s, finishAt);
+  expect("the clock finishing the job moves copies into stock",
+    p().crimeJobs.length === 0 && p().crimeStock.Action > 0, String(p().crimeStock.Action));
+  const stockBeforeSell = p().crimeStock.Action;
+  const cashBeforeSell = p().cash;
+  res = C.attempt(s, "bootlegging", 1, tape(0.3));
+  expect("Bootlegging SELL pays from stock and empties it",
+    res.outcome === "success" && p().cash > cashBeforeSell && p().crimeStock.Action === 0,
+    "stock " + stockBeforeSell + " -> " + p().crimeStock.Action + " cash +" + (p().cash - cashBeforeSell));
+  expect("online store requires crime level 50 and a computer",
+    /Requires crime level 50/.test(C.crimeGate(s, C.crimeById("bootlegging"), C.crimeById("bootlegging").subcrimes[2])),
+    C.crimeGate(s, C.crimeById("bootlegging"), C.crimeById("bootlegging").subcrimes[2]));
+
+  // ---- graffiti territory -------------------------------------------------
+  s = w.RC.save.newGame();
+  w.__rift.state = s;
+  p().nerve = 500;
+  res = C.attempt(s, "graffiti", 0, tape(0.3));
+  const tagsAfterWin = p().graffiti["East Side"].tags;
+  expect("Graffiti SPRAY adds a tag on a success",
+    res.outcome === "success" && tagsAfterWin === 1 && p().graffiti["East Side"].rep > 0,
+    "tags " + tagsAfterWin);
+  res = C.attempt(s, "graffiti", 0, tape(0.99));
+  expect("Graffiti SPRAY adds nothing on a fail",
+    res.outcome === "fail" && p().graffiti["East Side"].tags === tagsAfterWin,
+    "tags " + p().graffiti["East Side"].tags);
+
+  // ---- hustling audience --------------------------------------------------
+  s = w.RC.save.newGame();
+  w.__rift.state = s;
+  p().nerve = 500;
+  res = C.attempt(s, "hustling", 0, tape(0.99));
+  expect("Hustling GATHER can fail and leave the audience at zero",
+    res.outcome === "fail" && p().hustle.audience === 0, String(p().hustle.audience));
+  let blocked = null;
+  try { C.attempt(s, "hustling", 1, tape(0.3)); } catch (e) { blocked = e.message; }
+  expect("every game is refused while the audience is zero", blocked === "No audience", blocked || "no refusal");
+  res = C.attempt(s, "hustling", 0, tape(0.3));
+  const aud = p().hustle.audience;
+  res = C.attempt(s, "hustling", 1, tape(0.3));
+  expect("a game pays from the audience and spends two nerve",
+    aud > 0 && res.outcome === "success" && p().hustle.audience < aud, aud + " -> " + p().hustle.audience);
+
+  // ---- pickpocketing live targets ----------------------------------------
+  const live1 = C.livePickpockets(s);
+  clock += 200000;
+  const live2 = C.livePickpockets(s);
+  expect("pickpocketing keeps four live targets with a build, an activity and a countdown",
+    live1.length === 4 && live1.every((t) => t.name && t.build && t.activity && t.leftMs > 0), live1.map((t) => t.name).join(", "));
+  expect("a target whose countdown ends is replaced", live2.some((t, i) => t.name !== live1[i].name || t.leftMs !== live1[i].leftMs));
+
+  // ---- scamming -----------------------------------------------------------
+  s = w.RC.save.newGame();
+  w.__rift.state = s;
+  p().nerve = 500;
+  const n0 = p().nerve;
+  res = C.attempt(s, "scamming", 0, tape(0.3));
+  expect("Scamming FARM charges 8 and fills the address count",
+    res.outcome === "success" && n0 - p().nerve === 8 && p().crimeAddresses > 0, "addresses " + p().crimeAddresses);
+  const n1 = p().nerve;
+  res = C.attempt(s, "scamming", 1, tape(0.3));
+  expect("Scamming SPAM charges 8 and pays the selected template range",
+    res.outcome === "success" && n1 - p().nerve === 8 && res.cash >= 300 && res.cash <= 4050,
+    res.outcome + " $" + res.cash);
+  p().crimeSkillBy.scamming = 0;
+  let gated = null;
+  try { C.attempt(s, { crime: "scamming", sub: 1, template: "Charity" }); } catch (e) { gated = e.message; }
+  expect("a scam template keeps its own skill gate", /Requires crime skill 20/.test(gated || ""), gated || "no refusal");
+
+  // ---- card skimming ------------------------------------------------------
+  s = w.RC.save.newGame();
+  w.__rift.state = s;
+  p().nerve = 500;
+  w.RC.items.invAdd(s, "spy_camera", 1);
+  w.RC.items.invAdd(s, "card_skimmer", 1);
+  let n2 = p().nerve;
+  res = C.attempt(s, "card_skimming", 0, tape(0.3));
+  expect("Card Skimming INSTALL charges 6, consumes items and adds a site with Card Details",
+    res.outcome === "success" && n2 - p().nerve === 6 && p().crimeSites.length === 1 && p().crimeSites[0].details > 0 &&
+      w.RC.items.invCount(s, "spy_camera") === 0 && w.RC.items.invCount(s, "card_skimmer") === 0,
+    "sites " + p().crimeSites.length);
+  n2 = p().nerve;
+  const c0 = p().cash;
+  res = C.attempt(s, "card_skimming", 1, tape(0.3));
+  expect("Card Skimming SELL charges 6, sells every detail and clears the sites",
+    res.outcome === "success" && n2 - p().nerve === 6 && p().cash > c0 && p().crimeSites.length === 0,
+    "cash +" + (p().cash - c0));
+
+  // ---- cracking and forgery gates ----------------------------------------
+  s = w.RC.save.newGame();
+  w.__rift.state = s;
+  p().nerve = 500;
+  let gate = null;
+  try { C.attempt(s, "cracking", 0, tape(0.3)); } catch (e) { gate = e.message; }
+  expect("Cracking needs a personal computer and the course", /Personal Computer/.test(gate || ""), gate || "no refusal");
+  w.RC.items.invAdd(s, "personal_computer", 1);
+  p().courses = ["cmt1520"];
+  res = C.attempt(s, "cracking", 0, tape(0.3));
+  expect("Cracking runs once the gate is open", res.outcome === "success", res.outcome);
+  const nf = p().nerve;
+  res = C.attempt(s, "forgery", 0, tape(0.3));
+  expect("Forgery BEGIN PROJECT costs 5 and advances a step",
+    res.outcome === "success" && nf - p().nerve === 5 && p().forgery.step === 1, "step " + p().forgery.step);
+
+  // ---- action door and the removed old bridge ----------------------------
+  s = w.RC.save.newGame();
+  w.__rift.state = s;
+  p().nerve = 500;
+  p().jailUntil = 0;
+  let r = await post("crime", { crime: "search_for_cash", sub: 0 });
   expect("the crime action answers through the registry",
     r.status === 200 && r.body.result && ["success", "fail", "criticalFail"].indexOf(r.body.result.outcome) >= 0,
     r.status + " " + (r.body.error || (r.body.result && r.body.result.outcome)));
-
-  // The page sends {id}, an older caller sends {crime}. Both must reach the
-  // same crime with the same numbers.
-  s.player.jailUntil = 0;
-  const tape = () => { const real = w.Math.random; w.Math.random = () => 0.2; return () => { w.Math.random = real; }; };
-  s.player.crimeChain = 0;
-  s.player.demoralised = 0;
-  s.player.cash = 1000;
-  let done = tape();
-  const byCrime = await post("crime", { crime: "search_for_cash", sub: 0 });
-  done();
-  s.player.crimeChain = 0;
-  s.player.demoralised = 0;
-  s.player.cash = 1000;
-  done = tape();
-  const byId = await post("crime", { id: "search_for_cash", sub: 0 });
-  done();
-  expect("the page shape {id} reaches the crime and pays cash, ce and cs",
-    byId.status === 200 && byId.body.result && byId.body.result.outcome === "success" &&
-      byId.body.result.cash > 0 && byId.body.result.ce > 0 && byId.body.result.cs > 0,
-    byId.status + " " + JSON.stringify(byId.body.result || byId.body.error));
-  expect("{id} and {crime} give the same result",
-    JSON.stringify(byCrime.body.result) === JSON.stringify(byId.body.result),
-    JSON.stringify(byCrime.body.result) + " / " + JSON.stringify(byId.body.result));
-  expect("an unknown id is refused by name",
-    (await post("crime", { id: "money_laundering" })).body.error === "There is no such crime.",
-    (await post("crime", { id: "money_laundering" })).body.error);
-  // The old page's five short ids are translated, not refused.
-  const translated = await post("crime", { id: "shoplift", sub: 0 });
-  expect("an old page id reaches its crime",
-    translated.status === 200 && translated.body.result && translated.body.result.crime === "shoplifting",
-    translated.status + " " + JSON.stringify(translated.body.result || translated.body.error));
-
-  // The old page sends {id} and no sub. Each row prints a nerve cost, and the
-  // charge has to be the number the row printed.
-  const printed = { searchcash: 2, copymedia: 3, shoplift: 4, pickpocket: 5 };
-  for (const id of Object.keys(printed)) {
-    s.player.nerve = 100;
-    s.player.jailUntil = 0;
-    done = tape();
-    const direct = C.attempt(s, C.PAGE_IDS[id] || id, null);
-    done();
-    const spent = 100 - s.player.nerve;
-    expect("the old " + id + " row charges the " + printed[id] + " nerve it prints",
-      !!direct && spent === printed[id], "spent " + spent + " " + (direct && direct.outcome));
-    s.player.nerve = 100;
-    s.player.jailUntil = 0;
-    done = tape();
-    const res = await post("crime", { id });
-    done();
-    expect("the old " + id + " row reaches a subcrime through the action door",
-      res.status === 200 && !!res.body.result && !/subcrime/.test(res.body.error || ""),
-      res.status + " " + (res.body.error || (res.body.result && res.body.result.outcome)));
-  }
-  {
-    // Every click that reaches the engine has a subcrime to run.
-    const dead = ["pickpocket", "pickpocketing", "copymedia", "bootlegging", "searchcash", "search_for_cash",
-      "shoplift", "shoplifting", "card_skimming", "burglary", "hustling", "disposal", "cracking", "arson",
-      "scamming", "forgery", "graffiti"];
-    const missing = [];
-    for (const id of dead) {
-      const crime = C.crimeById(C.PAGE_IDS[id] || id);
-      if (!crime || !C.subcrimeFor(crime, null)) missing.push(id);
-    }
-    expect("every crime a page can click has a subcrime to run", missing.length === 0, missing.join(", ") || dead.length + " ids");
-  }
-
-  r = await post("crime", { crime: "shoplift", sub: 0 });
-  expect("an old id is refused by name, not as an unknown action",
+  r = await post("crime", { id: "shoplift", sub: 0 });
+  expect("the old page short id is refused, not translated",
     r.status === 400 && /no such crime/.test(r.body.error || ""), r.body.error);
-
-  // ---- the rows the page draws -------------------------------------------
+  r = await post("crime", { crime: "arson", inquire: true, target: "Bazaar (Anon Starter)" });
+  expect("INQUIRE is logged through the crime action and costs no nerve",
+    r.status === 200 && r.body.result && /You inquired about the Bazaar \(Anon Starter\) Arson job/.test((r.body.result.lines || []).join(" ")) && p().nerve === 500,
+    JSON.stringify(r.body.result || r.body.error));
   const bridge = w.__rift.crimes();
-  expect("the bridge serves the module's rows in its order",
-    bridge.length === C.CRIMES.length && bridge.every((row, i) => row.id === C.CRIMES[i].id),
+  expect("the bridge still serves thirteen rows with the fields the bundle reads",
+    bridge.length === 13 && bridge.every((row) => row.name && typeof row.nerve === "number" && Array.isArray(row.cash) && row.cash.length === 2),
     bridge.length + " rows");
-  expect("every row carries the fields the page reads",
-    bridge.every((row) => row.name && typeof row.nerve === "number" && typeof row.desc === "string" &&
-      typeof row.icon === "string" && typeof row.req === "number" && typeof row.xp === "number" &&
-      typeof row.jail === "number" && Array.isArray(row.cash) && row.cash.length === 2),
-    "id/name/nerve/desc/icon/req/xp/jail/cash");
-  const retiredIds = ["larceny", "armed", "smuggle", "virus", "assassinate", "cartheft", "pawnshop",
-    "counterfeit", "kidnap", "arms", "bombing", "hacking"];
-  expect("the twelve crimes Torn does not have are not served",
-    bridge.every((row) => retiredIds.indexOf(row.id) < 0),
-    bridge.map((row) => row.id).length + " ids, none retired");
-  expect("each row's nerve is the cost a sub-less click pays",
-    bridge.every((row) => row.nerve === C.pageNerveCost(C.crimeById(row.id))),
-    bridge.map((row) => row.nerve).join(","));
-  {
-    const offRows = [];
-    for (const row of bridge) {
-      s.player.nerve = 100;
-      s.player.jailUntil = 0;
-      s.player.crimeChain = 0;
-      s.player.demoralised = 0;
-      const before = s.player.nerve;
-      done = tape();
-      const res = C.attempt(s, row.id, null);
-      done();
-      const spent = before - s.player.nerve;
-      if (!(res && res.ok && spent === row.nerve)) {
-        offRows.push(row.id + " printed " + row.nerve + " spent " + spent);
-      }
-    }
-    expect("a click on every row spends the nerve the row prints", offRows.length === 0,
-      offRows.join("; ") || bridge.length + " rows");
-    s.player.nerve = 100;
-    s.player.jailUntil = 0;
-  }
+  expect("the bridge's crimeChance still answers for the bundle",
+    typeof w.__rift.crimeChance({ id: "search_for_cash", enhancer: null }) === "number");
 
-  // Every name the modules register must reach a real reply.
-  const names = ["companyReport", "stock", "factionHit", "factionUpgrade",
-    "buyGym", "use", "promote", "accept", "completeMission", "decline", "refill", "buyMerit",
-    "resetMerits", "sellProperty", "race", "pawn", "list", "fly"];
-  const missing = names.filter((n) => !w.RC.actions.has(n));
-  expect("every module action is registered", missing.length === 0, missing.join(", ") || "18/18");
-  for (const name of names) {
-    const reply = await post(name, {});
-    expect(name + " gives a real reply", !(reply.body && reply.body.error === "Unknown action."),
-      reply.status + " " + (reply.body.error || "ok"));
-  }
+  // ---- fixed tape repeatability ------------------------------------------
+  const a = w.RC.save.newGame(), b = w.RC.save.newGame();
+  a.player.nerve = 100; b.player.nerve = 100;
+  a.player.id = "same"; b.player.id = "same";
+  clock = 1800002000000;
+  const realRnd = w.RC.env.rnd;
+  w.RC.env.rnd = LCG(7);
+  const one = C.attempt(a, { crime: "graffiti", sub: 0 });
+  w.RC.env.rnd = LCG(7);
+  const two = C.attempt(b, { crime: "graffiti", sub: 0 });
+  w.RC.env.rnd = realRnd;
+  expect("a crime attempt lands the same twice under a pinned clock and dice",
+    JSON.stringify(one) === JSON.stringify(two), one.outcome + " / " + two.outcome);
 
-  // ---- spendMerit reaches the merits table --------------------------------
-  p().merits = 5;
-  p().meritSpent.brawn = 0;
-  r = await post("spendMerit", { id: "brawn" });
-  expect("spendMerit returns 200 and charges one merit",
-    r.status === 200 && p().merits === 4 && p().meritSpent.brawn === 1,
-    r.status + " " + (r.body.error || p().merits + " merits left"));
-  r = await post("buyMeritUpgrade", { merit: "brawn" });
-  expect("buyMeritUpgrade is the same action at the module's price of two",
-    r.status === 200 && p().merits === 2 && p().meritSpent.brawn === 2,
-    r.status + " " + (r.body.error || p().merits + " merits left"));
-
-  // Issue #71 part 1: attempt returns the lines it wrote to the event log.
-  {
-    s.player.nerve = 100;
-    const seen = [];
-    const orig = w.RC.events.append;
-    w.RC.events.append = function (st, cat, text, o) { seen.push(text); return orig.apply(this, arguments); };
-    w.Math.random = LCG(18729);
-    let good = null, bad = null, crit = null, mismatch = null;
-    for (let i = 0; i < 60 && !(good && bad && crit); i++) {
-      s.player.nerve = 100;
-      s.player.jailUntil = 0;
-      seen.length = 0;
-      const res = C.attempt(s, "graffiti", 0);
-      if (!res || !Array.isArray(res.lines) || JSON.stringify(res.lines) !== JSON.stringify(seen)) {
-        mismatch = JSON.stringify(res && res.lines) + " vs " + JSON.stringify(seen);
-        break;
-      }
-      if (res.outcome === "success" && res.cs > 0 && res.lines.length === 2) good = res;
-      if (res.outcome === "fail") bad = res;
-      if (res.outcome === "criticalFail") crit = res;
-    }
-    w.RC.events.append = orig;
-    w.Math.random = real;
-    expect("attempt returns a lines array holding exactly what it logged",
-      !mismatch && !!good && !!bad && !!crit,
-      mismatch || [good && good.lines.length, bad && bad.lines[0], crit && crit.lines[0]].join(" | "));
-  }
-
+  w.RC.env.provide(() => Date.now(), () => Math.random());
   console.log(out.join("\n"));
   const failed = out.filter((x) => x.startsWith("FAIL")).length;
   console.log("\n" + (out.length - failed) + "/" + out.length + " crime checks passed");

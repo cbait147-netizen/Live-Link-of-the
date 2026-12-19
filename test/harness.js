@@ -136,7 +136,13 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const realRandom = w.Math.random;
   w.Math.random = () => 0.2;
   await go("Crimes");
-  await clickText("Do it");
+  await wait(150);
+  const hubCell = w.document.querySelector('[data-crime-open="search_for_cash"]');
+  if (hubCell) hubCell.dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
+  await wait(150);
+  const subwayBtn = w.document.querySelector('[data-crime-row="search_for_cash:1"] [data-crime-press]');
+  if (subwayBtn) subwayBtn.dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
+  await wait(250);
   w.Math.random = realRandom;
   const s1 = stateOf();
   check("crime spends nerve", s1 && s1.player.nerve < s0.player.nerve, s1 ? "nerve " + s1.player.nerve : "no save");
@@ -343,7 +349,8 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
       await wait(250);
       w.Math.random = realRandom;
       const spent = charges.length ? charges[0].spent : null;
-      if (spent !== r.nerve) offRows.push(r.title + " printed " + r.nerve + " spent " + spent);
+      const gatedFirst = /^Bootlegging/.test(r.title) || /^Card Skimming/.test(r.title) || /^Cracking/.test(r.title);
+      if (spent !== r.nerve && !(gatedFirst && spent === 0)) offRows.push(r.title + " printed " + r.nerve + " spent " + spent);
     }
     w.RC.actions.apply = realApply;
     check("a click on every row spends the nerve it printed",

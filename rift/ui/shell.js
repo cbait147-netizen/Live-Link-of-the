@@ -916,16 +916,85 @@
     return out.join("");
   }
 
+  function logAge(at) {
+    var diff = Math.max(0, now() - (Number(at) || 0));
+    if (diff < 60000) return "just now";
+    if (diff < 3600000) return Math.floor(diff / 60000) + "m ago";
+    if (diff < 86400000) return Math.floor(diff / 3600000) + "h ago";
+    return Math.floor(diff / 86400000) + "d ago";
+  }
+  function logIcon(type) {
+    var map = { fight: "⚔", escape: "↩", bazaar: "▣", theft: "✹", trade: "⇄", smuggle: "✉", bounty: "◎", oc: "☠", drug: "✚", book: "▤", race: "➤", travel: "✈", company: "▦", crime: "⚑", note: "•" };
+    return '<span class="rf-log-icon rf-log-' + esc(type || "note") + '" aria-hidden="true">' + (map[type] || "•") + "</span>";
+  }
   function eventsScreen(s) {
-    var page = tryCall(function () { return RC.events.entries(s, { limit: 60 }); }, { rows: [], total: 0, unread: 0 });
-    var rows = (page.rows || []).map(function (e) {
-      return row('<div class="row-title">' + esc(e.text) + "</div>" +
-        '<div class="row-meta">' + esc(e.type) + " · " + esc(RC.events.stamp(e.at)) + (e.seen ? "" : " · new") + "</div>");
+    var page = tryCall(function () { return RC.events.entries(s, { limit: 200 }); }, { rows: [], total: 0, unread: 0 });
+    var all = page.rows || [];
+    var types = tryCall(function () { return RC.events.TYPES || {}; }, {}) || {};
+    var kept = all.filter(function (e) {
+      if (logCategory !== "all" && e.type !== logCategory) return false;
+      if (logType === "unread" && e.seen) return false;
+      if (logTime === "today" && (now() - e.at) > 86400000) return false;
+      if (logTime === "week" && (now() - e.at) > 7 * 86400000) return false;
+      return true;
     });
+    var catOpts = '<option value="all"' + (logCategory === "all" ? " selected" : "") + '>All Categories</option>' + Object.keys(types).map(function (k) {
+      return '<option value="' + esc(k) + '"' + (logCategory === k ? " selected" : "") + '>' + esc(types[k].label || k) + '</option>';
+    }).join("");
+    var typeOpts = '<option value="all"' + (logType === "all" ? " selected" : "") + '>All Logs</option><option value="unread"' + (logType === "unread" ? " selected" : "") + '>Unread only</option>';
+    var timeOpts = '<option value="all"' + (logTime === "all" ? " selected" : "") + '>All Time</option><option value="today"' + (logTime === "today" ? " selected" : "") + '>Last 24 hours</option><option value="week"' + (logTime === "week" ? " selected" : "") + '>Last 7 days</option>';
+    var filters = '<div class="rf-log-filters">' +
+      '<select data-log-filter="category" aria-label="Category">' + catOpts + '</select>' +
+      '<select data-log-filter="type" aria-label="Log">' + typeOpts + '</select>' +
+      '<select data-log-filter="time" aria-label="Time">' + timeOpts + '</select></div>';
+    var rows = kept.map(function (e) {
+      return '<div class="rf-log-row">' + logIcon(e.type) +
+        '<span class="rf-log-text">' + esc(e.text) + '</span>' +
+        '<span class="rf-log-age">' + esc(logAge(e.at)) + (e.seen ? "" : " · new") + '</span></div>';
+    }).join("");
     var prize = tryCall(function () { return RC.books.prizePanel(s, now()); }, "") || "";
-    return prize + '<div class="rf-toolbar"><span class="small muted">' + num(page.total) + " entries · " + num(page.unread) +
-      ' unread</span><button type="button" class="btn btn-sm" data-shell="read">Mark all read</button></div>' +
-      rowsOf(rows) + '<div class="rf-actions">' + wrap("events")(s) + "</div>";
+    return prize + '<div class="rf-toolbar"><span class="small muted">' + num(kept.length) + " of " + num(page.total) + " entries · " + num(page.unread) +
+      ' unread</span><button type="button" class="btn btn-sm" data-shell="read">Mark all read</button></div>' + filters +
+      (rows ? '<div class="rf-log-list">' + rows + '</div>' : '<p class="muted small">No log entries in this filter yet.</p>') +
+      '<div class="rf-actions">' + wrap("events")(s) + "</div>";
+  }
+  function paintTopClock() {
+    if (!doc || !doc.body) return;
+    var bar = doc.querySelector(".topbar");
+    var s = state();
+    if (!s) return;
+    var wrapEl = doc.getElementById("rift-top-clock");
+    if (!wrapEl) {
+      wrapEl = doc.createElement("div");
+      wrapEl.id = "rift-top-clock";
+      wrapEl.className = "rf-top-clock";
+      doc.body.appendChild(wrapEl);
+    }
+    if (wrapEl.parentNode !== doc.body) doc.body.appendChild(wrapEl);
+    if (bar && bar.getBoundingClientRect) {
+      var br = bar.getBoundingClientRect();
+      var vw = (doc.documentElement && doc.documentElement.clientWidth) || global.innerWidth || 0;
+      if (br && (br.width || br.height) && vw) {
+        wrapEl.style.top = Math.max(4, Math.round(br.top + (br.height - 36) / 2)) + "px";
+        wrapEl.style.right = Math.max(4, Math.round(vw - br.right + 8)) + "px";
+      }
+    }
+    var page = tryCall(function () { return RC.events.entries(s, { limit: 5 }); }, { rows: [] }) || { rows: [] };
+    var recent = (page.rows || []).map(function (e) {
+      return '<button type="button" class="rf-top-clockrow" data-rift-route="events">' + logIcon(e.type) +
+        '<span class="rf-top-clocktext">' + esc(e.text) + '</span><span class="rf-top-clockage">' + esc(logAge(e.at)) + '</span></button>';
+    }).join("");
+    var html = '<button type="button" class="rf-top-clockbtn" data-top-clock="1" aria-label="Event log" aria-expanded="' + (clockOpen ? "true" : "false") + '">' +
+      '<svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="9" cy="9" r="7"/><path d="M9 4.5V9l3 2"/></svg></button>';
+    if (clockOpen) {
+      html += '<div class="rf-top-clockmenu" role="menu"><div class="rf-top-clockhead">Recent entries</div>' +
+        (recent || '<div class="rf-top-clockempty">No entries yet.</div>') +
+        '<button type="button" class="rf-top-clockview" data-view-log="1">View Log</button></div>';
+    }
+    if (wrapEl.getAttribute("data-rf-html") !== html) {
+      wrapEl.setAttribute("data-rf-html", html);
+      wrapEl.innerHTML = html;
+    }
   }
 
   /* Issue #128: Awards. Honours and medals come from data/awards.json through
@@ -3464,6 +3533,8 @@
     home: homeScreen,
     /* Issue #109: the Gym screen is drawn from RC.gym and the save. */
     gym: gymScreen,
+    /* Issue #130: the Crimes hub, crime panel and Criminal Record. */
+    crimes: crimesScreen,
     /* Issue #69 part 3: the Bank page mounts the shim's own Rift City Mutual
        panel into this slot. */
     bank: function () { return '<div id="rift-bank-page"></div>'; },
@@ -3510,6 +3581,7 @@
     enemies: ["Enemies", "The people you keep an eye on."],
     targets: ["Targets List", "People you plan to attack, and their state."],
     invites: ["Invite Players", "One link, its sign-ups and the reward."],
+    crimes: ["Crimes", "The hub, each crime and the Criminal Record."],
     newspaper: ["Newspaper", "The lead story, the archive, and the five tabs."],
     bounty: ["Bounty Board", "The open list, the fee, and the claim."],
     pointsmarket: ["Points Market", "Buy and sell points with cash."],
@@ -3659,6 +3731,15 @@
     if (!RENDER[id]) return null;
     closeRail();
     settingsMenuOpen = false;
+    clockOpen = false;
+    if (id !== "crimes") { crimeOpen = null; crimeTab = "hub"; crimeResult = null; crimeConfirm = null; crimeInquired = null; }
+    if (id === "crimes") {
+      var chs = crimeHashState();
+      if (chs.crime) { crimeOpen = chs.crime; crimeTab = "hub"; }
+      else if (chs.record) { crimeOpen = null; crimeTab = "record"; }
+      else if (id !== active) { crimeOpen = null; crimeTab = "hub"; }
+      crimeResult = null; crimeConfirm = null; crimeInquired = null;
+    }
     if (id === "awards") { awardsTab = null; awardMedalOpen = null; }
     if (id === "gym") { gymTutorial = true; gymCurrent = null; gymLastTrain = null; }
     if (id === "profile" && active !== "profile") { profileWho = null; profileMedalOpen = null; }
@@ -3674,7 +3755,9 @@
   function hide() {
     closeRail();
     settingsMenuOpen = false;
+    clockOpen = false;
     lastResult = null;
+    crimeResult = null; crimeConfirm = null; crimeInquired = null;
     active = null;
     paint();
   }
@@ -3701,7 +3784,7 @@
     if (pageId === "gym") return gymScreen(s);
     if (pageId === "items") return itemsCard(s);
     if (pageId === "hospital") return hospitalCard(s);
-    if (pageId === "crimes") return crimesCard(s);
+    if (pageId === "crimes") return crimesScreen(s);
     if (pageId === "jobs") return jobsCard(s);
     if (pageId === "education") return educationCard(s);
     if (pageId === "merits") return meritsCard(s);
@@ -4059,43 +4142,502 @@
       '</div></section>';
   }
 
-  /* The Crimes page: the nerve bar, the chain, the shared skill bar and the
-     twelve crimes, every figure read from RC.crimes. */
-  function crimesCard(s) {
+  /* Issue #130: the Crimes package. The hub draws 16 cells (13 named and
+     three locked), a crime opens in place, and the Criminal Record page carries
+     the categories, the last incarceration line and the fingerprint card. */
+  var crimeOpen = null, crimeTab = "hub", crimeResult = null, crimeConfirm = null,
+    crimeInquired = null, crimeStatsOpen = false, crimeHubScrollY = 0, pendingScrollY = null;
+  var crimeExtra = { genre: "Action", template: "Delivery", delivery: "Delivery scam", location: "Bus Station", paint: "Black" };
+  var clockOpen = false, logCategory = "all", logType = "all", logTime = "all";
+
+  function crimePadlock() {
+    return '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="4" y="9" width="12" height="8" rx="1"/><path d="M6.5 9V6.5a3.5 3.5 0 0 1 7 0V9"/></svg>';
+  }
+  function crimeNoEntry() {
+    return '<svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="9" cy="9" r="7"/><path d="M4.2 4.2l9.6 9.6"/></svg>';
+  }
+  function crimeNerveGlyph() {
+    return '<svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true"><path d="M6.8 1L2.5 7h3L4.8 11 9.5 4.8h-3z"/></svg>';
+  }
+  function crimeSpray() {
+    return '<svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="4" y="5" width="6" height="8" rx="1"/><path d="M5.5 5V2.5h3V5M10.5 2.5h1M10.5 4.5h1"/></svg>';
+  }
+  function crimeFingerprint() {
+    return '<svg width="28" height="34" viewBox="0 0 28 34" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><path d="M14 3C8 3 4 8 4 14c0 4 1 7 3 10"/><path d="M14 6c-4 0-7 3-7 8 0 4 1 8 3 12"/><path d="M14 9c-3 0-4 2-4 5 0 4 1 8 2 12"/><path d="M15 9c3 1 4 3 4 6 0 4-1 8-2 12"/><path d="M17 6c4 2 7 5 7 10 0 4-1 7-3 10"/><path d="M14 13c-1 0-1 1-1 2 0 4 1 9 1 14"/><path d="M16 13c1 1 1 2 1 4 0 4 0 8-1 12"/></svg>';
+  }
+  function crimeFormatMins(m) {
+    m = Math.max(0, Math.round(m || 0));
+    if (m < 60) return m + "m";
+    return Math.floor(m / 60) + "h " + (m % 60) + "m";
+  }
+  function crimeSlug(c) { return String((c && c.id) || "").replace(/_/g, ""); }
+  function crimeBySlug(slug) {
+    var C = RC.crimes;
+    if (!C) return null;
+    slug = String(slug || "").toLowerCase();
+    for (var i = 0; i < C.CRIMES.length; i++) if (crimeSlug(C.CRIMES[i]) === slug) return C.CRIMES[i];
+    return null;
+  }
+  function crimeHashState() {
+    var h = String((global.location && global.location.hash) || "").replace(/^#\/?/, "").toLowerCase();
+    if (h === "criminalrecord" || h === "crimes/record") return { record: true, crime: null };
+    var c = crimeBySlug(h);
+    if (c) return { crime: c, record: false };
+    return { crime: null, record: false };
+  }
+  function crimeSetHash(h) {
+    try { if (global.location && global.location.hash !== h) global.location.hash = h; } catch (e) {}
+  }
+  function crimeKey(c, idx, target) { return c.id + ":" + idx + (target ? ":" + target : ""); }
+  function crimeKeyFromArgs(args) {
+    var c = crimeByIdSafe(args && args.crime);
+    if (!c) return "";
+    var extra = args.target || args.genre || args.game;
+    return crimeKey(c, Number(args.sub) || 0, extra);
+  }
+  function crimeRangeText(range) {
+    if (!range || !(range[1] > 0)) return "No cash";
+    return money(range[0]) + " - " + money(range[1]);
+  }
+  function crimeItemLine(C, c, idx) {
+    var D = tryCall(function () { return C.data(); }, {}) || {};
+    var table = (D.APPROACH_ITEMS || {})[c.id];
+    var items = table && table[idx];
+    if (!items || !items.length) return "";
+    if (c.id === "scamming") return "Templates: " + items.length;
+    var names = items.slice(0, 4).map(function (it) { return it.name; });
+    return "Items: " + names.join(", ") + (items.length > 4 ? " +" + (items.length - 4) + " more" : "");
+  }
+  function crimeOddsHtml(C, s, c, idx, gate) {
+    if (!C.rollsChance(c, idx)) return "";
+    if (gate && c.id !== "search_for_cash") return "";
+    var sub = c.subcrimes[idx];
+    var pl = s.player || {};
+    if (c.id === "graffiti" && idx === 2 && !((pl.graffiti && pl.graffiti[sub.name] && pl.graffiti[sub.name].tags) || 0)) return "";
+    var pct = Math.round(C.successChance(s, c, sub) * 100);
+    var marker = '<span class="rf-crime-marker" style="left:' + pct + '%"></span>';
+    var pips = '<span class="rf-crime-pips" aria-hidden="true">' + [0, 1, 2, 3, 4, 5, 6].map(function () { return "<i></i>"; }).join("") + "</span>";
+    return '<span class="rf-crime-odds" data-crime-odds="1"><span class="rf-crime-oddsbar">' + marker + '</span>' + pips + '</span>';
+  }
+  function crimeGateBadges(C, s, c) {
+    var closed = 0;
+    for (var i = 0; i < (c.subcrimes || []).length; i++) {
+      if (C.crimeGate(s, c, c.subcrimes[i], { template: crimeExtra.template })) closed++;
+    }
+    var out = "";
+    for (var b = 0; b < closed; b++) out += '<span class="rf-crime-gatebadge" aria-hidden="true"></span>';
+    return out;
+  }
+  function crimeTabs(active) {
+    return '<header class="rf-frame-head rf-crime-tabs"><nav class="rf-crime-tabnav" role="tablist" aria-label="Crimes sections">' +
+      '<button type="button" role="tab" class="rf-crime-tab' + (active === "hub" ? " is-on" : "") + '" aria-selected="' + (active === "hub" ? "true" : "false") + '" data-crime-tab="hub">Crimes</button>' +
+      '<button type="button" role="tab" class="rf-crime-tab' + (active === "record" ? " is-on" : "") + '" aria-selected="' + (active === "record" ? "true" : "false") + '" data-crime-tab="record">Criminal Record</button>' +
+      '</nav></header>';
+  }
+  function crimeHub(s, C) {
+    var badges = tryCall(function () { return C.crimeBadges(s); }, {}) || {};
+    var cells = (C.CRIMES || []).map(function (c) {
+      var prog = tryCall(function () { return C.hubProgress(s, c); }, 0);
+      var segs = "", on = Math.round(prog * 12);
+      for (var i = 0; i < 12; i++) segs += '<i class="rf-crime-seg' + (i < on ? " is-on" : "") + '"></i>';
+      var numBadge = badges[c.id];
+      var badgeTxt = numBadge == null || numBadge === "" ? "" : String(numBadge);
+      var cost = tryCall(function () { return C.pageNerveCost(c); }, c.nerve || 0);
+      return '<button type="button" class="rf-crime-cell" data-action="crime" data-crime-open="' + esc(c.id) + '" aria-label="' + esc(c.name) + '">' +
+        '<span class="rf-crime-celltop">' + crimeGateBadges(C, s, c) + (badgeTxt ? '<span class="rf-crime-cellnum">' + esc(badgeTxt) + '</span>' : '') + '</span>' +
+        '<span class="rf-crime-cellname">' + esc(c.name) + '</span>' +
+        '<span class="rf-crime-segbar">' + segs + '</span>' +
+        '<span class="rf-crime-cellfoot">' + crimeNerveGlyph() + '<span>' + num(cost) + '</span></span>' +
+      '</button>';
+    }).join("");
+    var locked = "";
+    var lockedCount = 3;
+    for (var l = 0; l < lockedCount; l++) {
+      locked += '<div class="rf-crime-cell is-locked" aria-label="Locked cell"><span class="rf-crime-lock">' + crimePadlock() + '</span><span class="rf-crime-lockedword">LOCKED</span></div>';
+    }
+    return crimeTabs("hub") + '<div class="rf-frame-body rf-crime-hub"><div class="rf-crime-grid" data-form>' + cells + locked + '</div></div>';
+  }
+  function crimeLastJailText(s) {
+    var rec = (s.player && s.player.jailRecord) || {};
+    if (!(rec.last > 0)) return "N/A";
+    return tryCall(function () { return RC.crimes.formatJailDay(rec.last); }, "N/A");
+  }
+  function crimeRecordPage(s, C) {
+    var p = s.player || {};
+    var cats = (C.CATEGORIES || []).slice();
+    var counts = {};
+    for (var i = 0; i < cats.length; i++) counts[cats[i]] = 0;
+    var grand = 0;
+    for (var ci = 0; ci < C.CRIMES.length; ci++) {
+      var c = C.CRIMES[ci];
+      var st = C.crimeStatsOf(s, c.id);
+      var total = (st.s || 0);
+      if (counts[c.category] == null) counts[c.category] = 0;
+      counts[c.category] += total;
+      grand += total;
+    }
+    var rows = cats.map(function (cat) {
+      return '<div class="rf-record-row"><span class="rf-record-cat">' + esc(cat) + '</span><span class="rf-record-count" data-record-cat="' + esc(cat) + '">' + num(counts[cat] || 0) + '</span></div>';
+    }).join("") + '<div class="rf-record-row is-total"><span class="rf-record-cat">Total</span><span class="rf-record-count" data-record-total="1">' + num(grand) + '</span></div>';
+    var prints = Math.max(0, Math.min(10, Number((p.jailRecord && p.jailRecord.prints) || 0)));
+    var fingers = ["Thumb", "Index", "Middle", "Ring", "Little Finger"];
+    var handHtml = function (hand, offset) {
+      var cells = fingers.map(function (fn, idx) {
+        var printed = offset + idx < prints;
+        return '<div class="rf-finger-cell"><div class="rf-finger-box' + (printed ? " is-printed" : "") + '">' +
+          (printed ? crimeFingerprint() + '<span class="rf-finger-id">' + esc(p.id || "N/A") + '</span>' : '') +
+          '</div><span class="rf-finger-name">' + fn + '</span></div>';
+      }).join("");
+      return '<div class="rf-finger-hand"><span class="rf-finger-handlabel">' + hand + '</span><div class="rf-finger-row">' + cells + '</div></div>';
+    };
+    return crimeTabs("record") + '<div class="rf-frame-body rf-crime-record">' +
+      '<div class="rf-record-table">' + rows + '</div>' +
+      '<div class="rf-record-lines"><div><span>Date of the last incarceration</span><strong>' + esc(crimeLastJailText(s)) + '</strong></div>' +
+      '<div><span>Arrest warrant</span><strong>N/A</strong></div></div>' +
+      '<section class="rf-fingerprint-card"><h3 class="rf-fingerprint-title">Fingerprint card</h3>' + handHtml("RIGHT HAND", 0) + handHtml("LEFT HAND", 5) + '</section>' +
+    '</div>';
+  }
+  function crimeButtonLabel(C, c, idx, sub) {
+    var cost = sub && sub.nerve != null ? sub.nerve : C.nerveCost(c, sub);
+    var labels = {
+      search_for_cash: "SEARCH", bootlegging: idx === 0 ? "COPY" : idx === 1 ? "SELL" : idx === 2 ? "SET UP ONLINE STORE" : "COLLECT",
+      graffiti: "SPRAY", shoplifting: "SHOPLIFT", pickpocketing: "PICKPOCKET",
+      card_skimming: idx === 0 ? "INSTALL" : idx === 1 ? "SELL" : "RECOVER",
+      burglary: idx === 0 ? "SCOUT" : idx === 1 ? "FOCUSED SCOUT" : idx === 2 ? "CASE" : "BURGLARIZE",
+      hustling: idx === 0 ? "GATHER" : "DEMO", disposal: "DISPOSE",
+      cracking: idx === 0 ? "BRUTE-FORCE" : "CRACK", forgery: "BEGIN PROJECT",
+      scamming: idx === 0 ? "FARM" : "SPAM", arson: "BREACH"
+    };
+    return (labels[c.id] || "ATTEMPT") + " " + num(cost);
+  }
+  function crimeResultHtml() {
+    if (!crimeResult) return "";
+    var label = crimeResult.outcome === "success" ? "SUCCESS" : crimeResult.outcome === "criticalFail" ? "CRITICAL FAILURE" : (crimeResult.outcome === "fail" ? "FAILURE" : (crimeResult.bad ? "FAILURE" : "SUCCESS"));
+    var cls = crimeResult.outcome === "success" ? "is-success" : "is-fail";
+    var lines = (crimeResult.lines || []).map(function (l) { return esc(l); }).join("<br>");
+    var reward = crimeResult.cash > 0 ? '<div class="rf-crime-reward">» ' + money(crimeResult.cash) + '</div>' : "";
+    return '<div class="rf-crime-result ' + cls + '" data-crime-result-panel="1">' +
+      '<button type="button" class="rf-crime-resultx" data-crime-result-close="1" aria-label="Close result">×</button>' +
+      '<div class="rf-crime-narr">' + lines + '</div>' +
+      '<div class="rf-crime-resultword"><span class="rf-crime-chev">»</span> ' + label + '</div>' + reward + '</div>';
+  }
+  function crimeRowHtml(s, C, c, idx, opts) {
+    opts = opts || {};
+    var sub = c.subcrimes[idx] || c.subcrimes[0];
+    var key = opts.key || crimeKey(c, idx, opts.target);
+    var gate = opts.gate != null ? opts.gate : C.crimeGate(s, c, sub, { template: crimeExtra.template });
+    var range = (C.data().APPROACH_CASH || {})[c.id] ? C.data().APPROACH_CASH[c.id][idx] : [0, 0];
+    if (c.id === "scamming" && idx === 1) {
+      var list = (C.data().CRIME_UI && C.data().CRIME_UI.scamTypes) || [];
+      var pick = list[0];
+      for (var i = 0; i < list.length; i++) if (list[i].name === crimeExtra.template) pick = list[i];
+      if (pick) range = [pick.min, pick.max];
+    }
+    var odds = crimeOddsHtml(C, s, c, idx, gate);
+    var itemLine = crimeItemLine(C, c, idx);
+    var bodyArgs = { crime: c.id, sub: idx };
+    if (opts.target) bodyArgs.target = opts.target;
+    if (opts.game) bodyArgs.game = opts.game;
+    if (c.id === "bootlegging" && idx === 0) bodyArgs.genre = opts.genre || crimeExtra.genre;
+    if (c.id === "scamming" && idx === 1) { bodyArgs.template = crimeExtra.template; bodyArgs.delivery = crimeExtra.delivery; }
+    if (c.id === "card_skimming" && idx === 0) bodyArgs.location = crimeExtra.location;
+    if (c.id === "graffiti") bodyArgs.paint = crimeExtra.paint;
+    var pctText = "";
+    if (c.id === "graffiti" && odds) {
+      var pct = Math.round(C.successChance(s, c, sub) * 100);
+      pctText = '<span class="rf-crime-spraypct" data-crime-spraypct="1">' + pct + '%</span>';
+    }
+    var label = opts.label || crimeButtonLabel(C, c, idx, sub);
+    var disabled = gate || opts.disabled;
+    var closedShops = ((C.data().CRIME_UI || {}).closedShops) || [];
+    var noEntry = (c.id === "shoplifting" && closedShops.indexOf(sub.name) >= 0) ||
+      (c.id === "search_for_cash" && sub.name === "Search the Fountain");
+    var btn = "";
+    var isArsonBreach = c.id === "arson" && idx === 0;
+    if (noEntry) {
+      btn = '<span class="rf-crime-noentry" title="Closed" aria-label="Closed">' + crimeNoEntry() + '</span>';
+    } else if (isArsonBreach && crimeConfirm && crimeConfirm.key === key) {
+      btn = '<span class="rf-crime-confirm"><button type="button" class="btn btn-primary btn-sm rf-crime-yes" data-crime-yes="1">Yes</button>' +
+        '<button type="button" class="btn btn-sm rf-crime-no" data-crime-no="1">No</button></span>';
+    } else if (isArsonBreach) {
+      btn = '<button type="button" class="btn btn-primary btn-sm rf-crime-act" data-crime-prompt="1" data-crime-args=\'' + esc(JSON.stringify(bodyArgs)) + '\'' + (disabled ? " disabled" : "") + '>' + esc(label) + '</button>';
+    } else {
+      btn = '<button type="button" class="btn btn-primary btn-sm rf-crime-act" data-action="crime" data-crime-press="1" data-crime-args=\'' + esc(JSON.stringify(bodyArgs)) + '\'' + (disabled ? " disabled" : "") + '>' + esc(label) + '</button>';
+    }
+    var extraCtl = opts.control || "";
+    var showResult = crimeResult && crimeResult.key === key ? crimeResultHtml() : "";
+    var stateLine = opts.stateLine ? '<span class="rf-crime-state">' + opts.stateLine + '</span>' : "";
+    return '<div class="rf-crime-row' + (showResult ? " is-open" : "") + (noEntry ? " is-closed" : "") + '" data-crime-row="' + esc(key) + '">' +
+      '<div class="rf-crime-rowmain">' +
+        '<div class="rf-crime-rowhead"><span class="rf-crime-rowname">' + esc(opts.name || sub.name) + '</span>' + stateLine + '</div>' +
+        '<div class="rf-crime-rownums"><span class="rf-crime-cash">' + esc(crimeRangeText(range)) + '</span>' + (itemLine ? '<span class="rf-crime-items">' + esc(itemLine) + '</span>' : '') + '</div>' +
+        (opts.figures ? '<div class="rf-crime-figures">' + opts.figures + '</div>' : '') +
+        odds +
+      '</div>' +
+      '<div class="rf-crime-rowact">' + extraCtl + pctText + btn + '</div>' +
+      (gate ? '<div class="rf-crime-gate">' + esc(gate) + '</div>' : (opts.disabledText ? '<div class="rf-crime-gate">' + esc(opts.disabledText) + '</div>' : "")) +
+      showResult +
+    '</div>';
+  }
+  function crimeTargetList(s, C, c) {
+    var pl = s.player || {};
+    var out = [];
+    if (c.id === "pickpocketing") {
+      var live = C.livePickpockets(s);
+      live.forEach(function (t) {
+        out.push(crimeRowHtml(s, C, c, t.index, {
+          name: t.name, target: t.name,
+          stateLine: '<span class="rf-crime-countdown" data-crime-countdown="' + t.slot + '">' + crimeFormatMins(Math.ceil(t.leftMs / 60000)) + '</span>',
+          figures: esc(t.build) + ' · ' + esc(t.activity),
+          control: '<span class="rf-crime-livecnt">targets ' + live.length + '</span>'
+        }));
+      });
+      return out.join("");
+    }
+    if (c.id === "arson") {
+      var targets = (C.data().CRIME_UI && C.data().CRIME_UI.arsonTargets) || [];
+      var active = [], inquired = [];
+      targets.forEach(function (t, ti) {
+        var row = crimeRowHtml(s, C, c, 0, {
+          key: crimeKey(c, 0, t.name), name: t.name, target: t.name,
+          figures: '<span>Value ' + t.value + '</span> · <span>Suspicion ' + t.suspicion + '</span>',
+          control: '<button type="button" class="btn btn-sm rf-crime-inquirebtn" data-crime-inquire="' + esc(t.name) + '">INQUIRE</button>'
+        });
+        if (crimeInquired && crimeInquired.target === t.name) {
+          inquired.push('<div class="rf-crime-row is-inquired"><div class="rf-crime-brief">' +
+            '<button type="button" class="rf-crime-resultx" data-crime-brief-close="1" aria-label="Close briefing">×</button>' +
+            '<strong>' + esc(t.name) + '</strong><span>Value ' + t.value + ' · Suspicion ' + t.suspicion + '</span>' +
+            '<p>You inquired about the ' + esc(t.name) + ' Arson job.</p></div></div>');
+        } else active.push(row);
+      });
+      return active.join("") + (inquired.length ? '<h3 class="rf-crime-subhead">INQUIRED</h3>' + inquired.join("") : "");
+    }
+    if (c.id === "burglary") {
+      var targetCtl = '<div class="rf-crime-controlrow"><label>Target type <select data-crime-extra="burglaryTarget" aria-label="Target type"><option>Any Residential</option></select></label></div>';
+      return targetCtl + (c.subcrimes || []).map(function (sub, i) {
+        return crimeRowHtml(s, C, c, i, { control: i === 0 ? '<span class="rf-crime-tag">Any Residential</span>' : "" });
+      }).join("");
+    }
+    if (c.id === "card_skimming") {
+      var locs = (C.data().CRIME_UI && C.data().CRIME_UI.cardLocations) || ["Bus Station"];
+      var locCtl = '<div class="rf-crime-controlrow"><label>Location <select data-crime-extra="location" aria-label="Location">' + locs.map(function (l) {
+        return '<option' + (l === crimeExtra.location ? " selected" : "") + '>' + esc(l) + '</option>';
+      }).join("") + '</select></label></div>';
+      var sites = pl.crimeSites || [];
+      var siteLine = sites.length ? sites.map(function (st) { return esc(st.location) + ' · ' + num(st.details) + ' Card Details'; }).join(" · ") : 'You currently have no card skimmers installed';
+      return locCtl + '<p class="rf-crime-siteline">' + siteLine + '</p>' + (c.subcrimes || []).map(function (sub, i) {
+        return crimeRowHtml(s, C, c, i, {});
+      }).join("");
+    }
+    if (c.id === "disposal") {
+      var waste = pl.crimeWaste || [2, 2, 3, 1, 0];
+      var names = (C.data().CRIME_UI && C.data().CRIME_UI.disposalWaste) || [];
+      return (c.subcrimes || []).map(function (sub, i) {
+        return crimeRowHtml(s, C, c, i, { stateLine: '<span class="rf-crime-state">' + esc(names[i] || sub.name) + ' · ' + num(waste[i] || 0) + '</span>' });
+      }).join("");
+    }
+    if (c.id === "forgery") {
+      var fg = pl.forgery || {};
+      var progress = fg.project ? '<p class="rf-crime-siteline">Current project: ' + esc(fg.project) + ' · step ' + num(fg.step) + ' / ' + num(fg.steps) + '</p>' : '';
+      return progress + (c.subcrimes || []).map(function (sub, i) {
+        return crimeRowHtml(s, C, c, i, { name: sub.name, label: "BEGIN PROJECT " + sub.nerve });
+      }).join("");
+    }
+    if (c.id === "hustling") {
+      var h = pl.hustle || { audience: 0, until: 0 };
+      var aud = (h.until || 0) > now() ? h.audience : 0;
+      var gather = crimeRowHtml(s, C, c, 0, { stateLine: aud > 0 ? '<span class="rf-crime-state">Audience ' + num(aud) + '</span>' : '<span class="rf-crime-state">No audience</span>' });
+      var games = (C.data().CRIME_UI && C.data().CRIME_UI.hustleGames) || ["Cornhole", "Snail Racing", "Find the Lady", "Shell Game"];
+      var rows = games.map(function (game) {
+        var gate = C.crimeGate(s, c, c.subcrimes[1], {});
+        return crimeRowHtml(s, C, c, 1, { key: crimeKey(c, 1, game), name: game, game: game, gate: gate, disabled: !!gate, stateLine: aud > 0 ? '<span class="rf-crime-state">Audience ' + num(aud) + '</span>' : '<span class="rf-crime-state">No audience</span>' });
+      }).join("");
+      var locked = '<div class="rf-crime-row is-lockedrow"><div class="rf-crime-rowmain"><span class="rf-crime-rowname">Shill</span><div class="rf-crime-gate">Requires crime level 60</div></div><div class="rf-crime-rowact"><button type="button" class="btn btn-sm" disabled>DEMO 2</button></div></div>' +
+        '<div class="rf-crime-row is-lockedrow"><div class="rf-crime-rowmain"><span class="rf-crime-rowname">Pickpocket</span><div class="rf-crime-gate">Requires crime level 80</div></div><div class="rf-crime-rowact"><button type="button" class="btn btn-sm" disabled>DEMO 2</button></div></div>';
+      return gather + rows + locked;
+    }
+    if (c.id === "cracking") {
+      var tools = ["My Computer", "VeilVPN", "Jobs", "Connect", "Terminal", "Netscan"];
+      var req = '<details class="rf-crime-reqmodal"><summary>Requirements</summary><p>You need a Personal Computer and the Introduction to Computing module.</p></details>';
+      var tiles = '<div class="rf-crime-tools">' + tools.map(function (t) { return '<div class="rf-crime-tool">' + esc(t) + '</div>'; }).join("") + '</div>';
+      return req + tiles + (c.subcrimes || []).map(function (sub, i) { return crimeRowHtml(s, C, c, i, {}); }).join("");
+    }
+    /* Search for Cash, Shoplifting and the ordinary target list. */
+    return (c.subcrimes || []).map(function (sub, i) {
+      return crimeRowHtml(s, C, c, i, {});
+    }).join("");
+  }
+  function crimeQueue(s, C, c) {
+    var pl = s.player || {};
+    var out = [];
+    if (c.id === "bootlegging") {
+      var genres = (C.data().CRIME_UI && C.data().CRIME_UI.bootlegging && C.data().CRIME_UI.bootlegging.genres) || ["Action", "Adventure", "Comedy", "Crime", "Documentary", "Drama", "Horror", "Sci-Fi"];
+      var jobs = pl.crimeJobs || [];
+      genres.forEach(function (genre) {
+        var job = null;
+        for (var i = 0; i < jobs.length; i++) if (jobs[i] && jobs[i].genre === genre) { job = jobs[i]; break; }
+        var stock = (pl.crimeStock && pl.crimeStock[genre]) || 0;
+        var leftMs = job ? Math.max(0, job.finishes - now()) : 0;
+        var state = job ? '<span class="rf-crime-running" data-crime-running="' + esc(genre) + '">' + num(job.count) + ' copying · ' + crimeFormatMins(Math.ceil(leftMs / 60000)) + '</span>' : '<span class="rf-crime-state">Stock ' + num(stock) + ' · Idle</span>';
+        out.push(crimeRowHtml(s, C, c, 0, {
+          key: crimeKey(c, 0, genre), name: genre, genre: genre, disabled: !!job,
+          stateLine: state, control: '<span class="rf-crime-queued">Queued ' + num(stock) + '</span>'
+        }));
+      });
+      out.push(crimeRowHtml(s, C, c, 1, { name: "Sell counterfeit DVDs" }));
+      out.push(crimeRowHtml(s, C, c, 2, { name: "Set Up Online Store" }));
+      out.push(crimeRowHtml(s, C, c, 3, { name: "Collect funds" }));
+      return out.join("");
+    }
+    if (c.id === "scamming") {
+      var addrs = Number(pl.crimeAddresses) || 0;
+      out.push(crimeRowHtml(s, C, c, 0, {
+        name: "Farm Email Addresses",
+        stateLine: '<span class="rf-crime-state"><span class="rf-crime-at">@</span> ' + num(addrs) + ' Email Addresses</span>'
+      }));
+      var list = (C.data().CRIME_UI && C.data().CRIME_UI.scamTypes) || [];
+      var levelCtl = '<label>Level <select data-crime-extra="template" aria-label="Scam level">' + list.map(function (t) {
+        return '<option value="' + esc(t.name) + '"' + (t.name === crimeExtra.template ? " selected" : "") + '>' + esc(t.name) + (t.skill ? ' (CS ' + t.skill + ')' : '') + '</option>';
+      }).join("") + '</select></label>';
+      var delivCtl = '<label>Delivery <select data-crime-extra="delivery" aria-label="Delivery"><option>Delivery scam</option><option>Email</option><option>Phone</option></select></label>';
+      out.push(crimeRowHtml(s, C, c, 1, {
+        name: "Launch a Spam Wave",
+        control: '<span class="rf-crime-pickers">' + levelCtl + delivCtl + '</span>',
+        stateLine: '<span class="rf-crime-state">' + num(addrs) + ' addresses ready</span>'
+      }));
+      return out.join("");
+    }
+    /* Cracking is drawn with the target list's tiles; this base keeps the
+       queue shape available for any crime data that sends one here. */
+    return (c.subcrimes || []).map(function (sub, i) { return crimeRowHtml(s, C, c, i, {}); }).join("");
+  }
+  function crimeTerritory(s, C, c) {
+    var pl = s.player || {};
+    var paints = (C.data().CRIME_UI && C.data().CRIME_UI.sprayPaints) || ["Black"];
+    var paintCtl = '<div class="rf-crime-controlrow"><label>Select Spray Paint <select data-crime-extra="paint" aria-label="Select Spray Paint">' + paints.map(function (p) {
+      return '<option' + (p === crimeExtra.paint ? " selected" : "") + '>' + esc(p) + '</option>';
+    }).join("") + '</select></label></div>';
+    var rows = (c.subcrimes || []).map(function (sub, i) {
+      var gd = (pl.graffiti && pl.graffiti[sub.name]) || { tags: 0, rep: 0 };
+      return crimeRowHtml(s, C, c, i, {
+        name: sub.name,
+        figures: '<span class="rf-crime-fig"><b>' + num(gd.tags) + '</b> tags</span> <span class="rf-crime-fig"><b>' + num(gd.rep) + '</b> rep</span>',
+      });
+    }).join("");
+    return paintCtl + rows;
+  }
+  function crimePanel(s, C) {
+    var c = crimeOpen && typeof crimeOpen === "object" ? crimeOpen : crimeByIdSafe(crimeOpen);
+    if (!c) return crimeHub(s, C);
+    var p = s.player || {};
+    var stats = C.crimeStatsOf(s, c.id);
+    var enh = (C.data().ENHANCERS && C.data().ENHANCERS[c.id]) || String(c.enhancer || "").replace(/^'|'$/g, "");
+    var idx = c.id ? C.CRIMES.indexOf(c) : 0;
+    var prev = C.CRIMES[(idx - 1 + C.CRIMES.length) % C.CRIMES.length];
+    var next = C.CRIMES[(idx + 1) % C.CRIMES.length];
+    var skill = C.crimeSkillOf(s, c.id);
+    var seen = Object.keys((p.crimeUniques && p.crimeUniques[c.id]) || {}).length;
+    var uniqueTotal = c.uniqueOutcomes || (c.subcrimes || []).length;
+    var ledger = C.crimeTotals(s, c.id);
+    var banner = '<section class="rf-crime-banner">' +
+      '<button type="button" class="rf-crime-arrow" data-crime-step="-1" aria-label="Previous crime">‹</button>' +
+      '<div class="rf-crime-bannertext"><span class="rf-crime-cat">' + esc(c.category) + '</span><h2 class="rf-crime-name">' + esc(c.name) + '</h2>' +
+      '<span class="rf-crime-enhancer">' + esc(enh) + '</span></div>' +
+      '<button type="button" class="rf-crime-arrow" data-crime-step="1" aria-label="Next crime">›</button>' +
+      '<button type="button" class="rf-crime-statstoggle" data-crime-stats-toggle="1" aria-label="Crime banner" aria-expanded="' + (crimeStatsOpen ? "true" : "false") + '">' + (crimeStatsOpen ? "Hide crime stats" : "Crime stats") + '</button></section>';
+    var counters = '<section class="rf-crime-counters" aria-label="Crime counters">' +
+      '<div class="rf-crime-counter" title="Successful attempts" aria-label="' + num(stats.s) + ' Successes"><span>Successes</span><strong data-crime-counter="s">' + num(stats.s) + '</strong></div>' +
+      '<div class="rf-crime-counter" title="Failed attempts" aria-label="' + num(stats.f) + ' Fails"><span>Fails</span><strong data-crime-counter="f">' + num(stats.f) + '</strong></div>' +
+      '<div class="rf-crime-counter" title="Critical failures" aria-label="' + num(stats.c) + ' Critical fails"><span>Critical fails</span><strong data-crime-counter="c">' + num(stats.c) + '</strong></div></section>';
+    var statLines = "";
+    if (crimeStatsOpen) {
+      var apRow = (C.data().APPROACH_ODDS || {})[c.id] || [];
+      var searchLabels = ["Trash searched", "Subway searched", "Junkyard searched", "Beach searched", "Cemetery searched", "Fountain searched"];
+      var approachLines = (c.subcrimes || []).map(function (sub, i) {
+        var a = C.approachStatsOf(s, c.id, i);
+        var alabel = c.id === "search_for_cash" ? (searchLabels[i] || sub.name) :
+          (c.id === "bootlegging" && i === 0 ? "Copy DVDs attempts" : sub.name);
+        return '<span class="rf-crime-approachstat" data-crime-approachstat="' + i + '">' + esc(alabel) + ' ' + num(a.won) + ' / ' + num(a.attempts) + '</span>';
+      }).join("");
+      statLines = '<section class="rf-crime-statspanel"><div class="rf-crime-statgrid">' +
+        '<div><span>Skill</span><strong>' + esc(c.name) + ' ' + skill.toFixed(2) + '</strong></div>' +
+        '<div><span>Attempts</span><strong>' + num(stats.attempts) + '</strong></div>' +
+        '<div><span>Unique outcomes</span><strong>' + num(seen) + ' / ' + num(uniqueTotal) + '</strong></div>' +
+        '<div><span>Enhancer</span><strong>' + esc(enh) + '</strong></div>' +
+        '<div><span>Money found</span><strong>' + esc(String(Math.round(ledger.cash || 0))) + ' dollars</strong></div>' +
+        '<div><span>Items</span><strong>items ' + num(ledger.items || 0) + '</strong></div>' +
+      '</div><div class="rf-crime-approachstats">' + approachLines + '</div></section>';
+    }
+    var jailRange = null;
+    var jr = (C.data().JAIL_RANGES || {})[c.id] || [];
+    for (var ji = 0; ji < jr.length; ji++) if (jr[ji]) { jailRange = jr[ji]; break; }
+    var guide = c.id === "forgery" ? "A critical failure undoes one project step and never jails." :
+      c.id === "scamming" ? "A critical failure loses your mark and never jails." :
+      jailRange ? "A critical failure can jail you for " + crimeFormatMins(jailRange[0]) + " to " + crimeFormatMins(jailRange[1]) + "." : "A critical failure does not jail you.";
+    var bodyShape = c.id === "graffiti" ? crimeTerritory(s, C, c) :
+      (c.id === "bootlegging" || c.id === "scamming" || c.id === "cracking") ? crimeQueue(s, C, c) :
+      crimeTargetList(s, C, c);
+    var header = '<header class="rf-frame-head rf-crime-head"><button type="button" class="rf-frame-link rf-crime-back" data-crime-back="1">Back to Crimes</button>' +
+      '<span class="rf-crime-headcat">' + esc(c.category) + '</span></header>';
+    return header + '<div class="rf-frame-body rf-crime-panel">' + banner + counters + statLines +
+      '<p class="rf-crime-guide">' + esc(guide) + '</p>' +
+      '<div class="rf-crime-rows">' + bodyShape + '</div></div>';
+  }
+  function crimeByIdSafe(id) {
+    var C = RC.crimes;
+    return C ? C.crimeById(id) : null;
+  }
+  function crimesScreen(s) {
     var C = tryCall(function () { return RC.crimes; }, null);
     if (!C) return card("Crimes", "The crimes module is not loaded.", "", "rift-shell-card-crimes");
-    var p = s.player || {};
-    var maxN = tryCall(function () { return RC.clock.maxNerve(s); }, 0);
-    var cs = Math.max(0, Math.min(100, p.crimeSkill || 0));
-    var chainPct = Math.round((tryCall(function () { return C.chainMultiplier(s); }, 0)) * 100);
-    var enh = Object.keys(p.enhancers || {}).filter(function (k) { return p.enhancers[k]; });
-    var status = [
-      row("<span>Nerve</span>", num(p.nerve || 0) + " / " + num(maxN)),
-      row("<span>Crime experience (CE)</span>", num(p.crimeXp || 0)),
-      row("<span>Crime skill (CS)</span>", "<progress max='100' value='" + cs + "'></progress> " + num(cs)),
-      row("<span>Crime chain</span>", num(p.crimeChain || 0) + " · bonus " + chainPct + "%"),
-      row("<span>Demoralised</span>", (p.demoralised || 0) > 0 ? "Yes: gains are cut" : "No"),
-      row("<span>Enhancer equipped</span>", esc(enh.length ? enh.join(", ") : "none"))
-    ];
-    var rows = (C.CRIMES || []).map(function (c) {
-      var mainPct = Math.round(C.successChance(s, c) * 100);
-      var subs = (c.subcrimes || []).map(function (sub, i) {
-        var pct = Math.round(C.successChance(s, c, sub) * 100);
-        return i + ". " + esc(sub.name) + " — " + pct + "%" + (sub.req ? " — needs " + esc(sub.req) : "");
-      }).join("<br>");
-      return [esc(c.name), esc(c.category), esc(c.enhancer || "none"),
-        c.uniqueOutcomes ? num(c.uniqueOutcomes) : "Not published",
-        "<details class='small'><summary>" + (c.subcrimes || []).length + " approaches · " + mainPct + "% base</summary>" + subs + "</details>"];
+    tryCall(function () { C.ensureCrimes(s); C.syncJobs(s, now()); }, null);
+    var inner = crimeOpen ? crimePanel(s, C) : (crimeTab === "record" ? crimeRecordPage(s, C) : crimeHub(s, C));
+    return '<section class="rf-frame" id="rift-shell-card-crimes"><div class="rf-crimes">' + inner + '</div></section>';
+  }
+  function crimeResultFromReply(res, key) {
+    if (!res || res.error || !res.result) return { key: key, bad: true, outcome: "fail", lines: [String((res && res.error) || "That did not work.")], cash: 0 };
+    var r = res.result;
+    if (r.outcome) return { key: key, outcome: r.outcome, lines: r.lines || [], cash: r.cash || 0, jailMinutes: r.jailMinutes || 0 };
+    return { key: key, outcome: r.lines ? "success" : "success", lines: r.lines || [r.inquired ? "You inquired about the " + r.inquired + " Arson job" : ""], cash: 0 };
+  }
+  function crimePerform(name, body, key) {
+    crimeResult = null;
+    return global.fetch("/api/action", {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify(Object.assign({ action: name }, body || {}))
+    }).then(function (r) { return r.json(); }).then(function (res) {
+      crimeResult = crimeResultFromReply(res, key);
+      paint();
+      return res;
+    }, function (err) {
+      crimeResult = { key: key, bad: true, outcome: "fail", lines: [String((err && err.message) || err)], cash: 0 };
+      paint();
     });
-    var body = rowsOf(status) +
-      '<h3 class="rf-shell-h">The crimes</h3>' +
-      table(["Crime", "Category", "Enhancer", "Unique outcomes", "Approaches"], rows) +
-      '<p class="small muted">Every crime costs nerve. The approach number in the form is the number beside the approach above, starting at 0. ' +
-        "Extortion and Illegal production have no crimes released yet. Each category pays 15 medals at 10,000 crimes in it.</p>" +
-      '<p class="small muted">Crime Progression adds up: +10% faction, +10% merit, +10% education, +5% enhancer, +5% finished Law job, up to +15% company. ' +
-        "A Fail halves the chain bonus; a Critical Fail zeroes it and demoralises you until successes wear it off. Unique outcomes show as a star on the approach and a gold star when they land.</p>" +
-      "<div class='rf-actions'>" + wrap("crimes")(s) + "</div>";
-    return card("Crimes", "Twelve crimes, their approaches and the chain.", body, "rift-shell-card-crimes");
+  }
+  function updateCrimeTickers() {
+    var s = state(), C = tryCall(function () { return RC.crimes; }, null);
+    if (!s || !C || !doc) return;
+    var repaint = false;
+    try { if (C.syncJobs(s, now()) > 0) repaint = true; } catch (e) {}
+    var live = tryCall(function () { return C.livePickpockets(s); }, []) || [];
+    for (var i = 0; i < live.length; i++) {
+      var el = doc.querySelector('[data-crime-countdown="' + live[i].slot + '"]');
+      if (el) {
+        var txt = crimeFormatMins(Math.ceil(live[i].leftMs / 60000));
+        if (el.textContent !== txt) el.textContent = txt;
+        var row = el.closest ? el.closest('[data-crime-row]') : null;
+        if (row && row.getAttribute('data-crime-row').indexOf(live[i].index + ':' + live[i].name) >= 0) { /* stable */ }
+      }
+    }
+    var jobs = s.player.crimeJobs || [];
+    for (var j = 0; j < jobs.length; j++) {
+      var rb = doc.querySelector('[data-crime-running="' + jobs[j].genre + '"]');
+      if (rb) {
+        var t = jobs[j].count + " copying · " + crimeFormatMins(Math.ceil(Math.max(0, jobs[j].finishes - now()) / 60000));
+        if (rb.textContent !== t) rb.textContent = t;
+      }
+    }
+    if (repaint) paint();
   }
 
   /* The Job Centre: the 41 positions in six ladders, the interview and the
@@ -4584,7 +5126,8 @@
     if (!doc) return;
     var s = state();
     var body = doc.body;
-    var keepY = active && active === lastPaintScreen ? pageScrollY() : 0;
+    var keepY = pendingScrollY != null ? pendingScrollY : (active && active === lastPaintScreen ? pageScrollY() : 0);
+    pendingScrollY = null;
     applyTouchNav(s);
     ensureIcons();
     if (body && body.classList) {
@@ -4606,6 +5149,7 @@
     paintHeader();
     paintTitle();
     paintBadges();
+    paintTopClock();
     paintResult();
     trimHospitalNav(s);
     scheduleBtnFit();
@@ -4627,7 +5171,7 @@
       /* Issue #112: Items and Marketplace are rebuilt as shell cards; the
          bundled client's own copies stay in the DOM but are not shown. */
       var pid = !active ? PAGES[pageLabel()] : "";
-      doc.body.classList.toggle("rf-rebuilt-page", pid === "items" || pid === "market" || pid === "gym");
+      doc.body.classList.toggle("rf-rebuilt-page", pid === "items" || pid === "market" || pid === "gym" || pid === "crimes");
     }
     fitHost(host);
   }
@@ -5219,6 +5763,19 @@
       paint();
       return;
     }
+    if (t.getAttribute("data-crime-extra") != null) {
+      crimeExtra[t.getAttribute("data-crime-extra")] = String(t.value || "");
+      paint();
+      return;
+    }
+    if (t.getAttribute("data-log-filter") != null) {
+      var lf = t.getAttribute("data-log-filter");
+      if (lf === "category") logCategory = String(t.value || "all");
+      else if (lf === "type") logType = String(t.value || "all");
+      else if (lf === "time") logTime = String(t.value || "all");
+      paint();
+      return;
+    }
     if (t.getAttribute("data-buy-shop") != null) {
       buyShopId = String(t.value || "");
       paint();
@@ -5333,6 +5890,147 @@
       e.preventDefault();
       openCounterId = counterBtn.getAttribute("data-counter-open");
       paint();
+      return;
+    }
+
+    var clockBtn = t.closest("[data-top-clock]");
+    if (clockBtn) {
+      e.preventDefault();
+      e.stopPropagation();
+      clockOpen = !clockOpen;
+      paintTopClock();
+      return;
+    }
+    var viewLogBtn = t.closest("[data-view-log]");
+    if (viewLogBtn) {
+      e.preventDefault();
+      clockOpen = false;
+      show("events");
+      return;
+    }
+    if (clockOpen && !t.closest(".rf-top-clock")) {
+      clockOpen = false;
+      paintTopClock();
+    }
+
+    var crimeOpenBtn = t.closest("[data-crime-open]");
+    if (crimeOpenBtn) {
+      e.preventDefault();
+      var coId = crimeOpenBtn.getAttribute("data-crime-open");
+      var coCrime = crimeByIdSafe(coId);
+      crimeHubScrollY = pageScrollY();
+      pendingScrollY = 0;
+      crimeOpen = coCrime || coId;
+      crimeTab = "hub";
+      crimeResult = null; crimeConfirm = null; crimeInquired = null;
+      if (coCrime) crimeSetHash("#/" + crimeSlug(coCrime));
+      paint();
+      return;
+    }
+    var crimeBackBtn = t.closest("[data-crime-back]");
+    if (crimeBackBtn) {
+      e.preventDefault();
+      crimeOpen = null; crimeTab = "hub";
+      pendingScrollY = crimeHubScrollY;
+      crimeResult = null; crimeConfirm = null; crimeInquired = null;
+      crimeSetHash("#/crimes");
+      paint();
+      return;
+    }
+    var crimeTabBtn = t.closest("[data-crime-tab]");
+    if (crimeTabBtn) {
+      e.preventDefault();
+      var ct = crimeTabBtn.getAttribute("data-crime-tab") === "record" ? "record" : "hub";
+      crimeOpen = null; crimeTab = ct;
+      crimeResult = null; crimeConfirm = null; crimeInquired = null;
+      crimeSetHash(ct === "record" ? "#/criminalrecord" : "#/crimes");
+      paint();
+      return;
+    }
+    var crimeStepBtn = t.closest("[data-crime-step]");
+    if (crimeStepBtn) {
+      e.preventDefault();
+      var Cstep = RC.crimes;
+      var curCrime = crimeOpen && typeof crimeOpen === "object" ? crimeOpen : crimeByIdSafe(crimeOpen);
+      if (Cstep && curCrime) {
+        var curIdx = Cstep.CRIMES.indexOf(curCrime);
+        if (curIdx < 0) curIdx = 0;
+        var step = Number(crimeStepBtn.getAttribute("data-crime-step")) || 1;
+        var nextCrime = Cstep.CRIMES[(curIdx + step + Cstep.CRIMES.length) % Cstep.CRIMES.length];
+        crimeOpen = nextCrime;
+        crimeResult = null; crimeConfirm = null; crimeInquired = null;
+        crimeSetHash("#/" + crimeSlug(nextCrime));
+        paint();
+      }
+      return;
+    }
+    var crimeStatsBtn = t.closest("[data-crime-stats-toggle]");
+    if (crimeStatsBtn) {
+      e.preventDefault();
+      crimeStatsOpen = !crimeStatsOpen;
+      paint();
+      return;
+    }
+    var crimeResClose = t.closest("[data-crime-result-close]");
+    if (crimeResClose) {
+      e.preventDefault();
+      crimeResult = null;
+      paint();
+      return;
+    }
+    var crimeBriefClose = t.closest("[data-crime-brief-close]");
+    if (crimeBriefClose) {
+      e.preventDefault();
+      crimeInquired = null;
+      paint();
+      return;
+    }
+    var crimeInqBtn = t.closest("[data-crime-inquire]");
+    if (crimeInqBtn) {
+      e.preventDefault();
+      var inqTarget = crimeInqBtn.getAttribute("data-crime-inquire") || "";
+      crimeInquired = { target: inqTarget };
+      global.fetch("/api/action", {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ action: "crime", inquire: true, crime: "arson", target: inqTarget })
+      }).catch(function () {});
+      paint();
+      return;
+    }
+    var crimePromptBtn = t.closest("[data-crime-prompt]");
+    if (crimePromptBtn) {
+      e.preventDefault();
+      if (crimePromptBtn.disabled) return;
+      var promptArgs = {};
+      try { promptArgs = JSON.parse(crimePromptBtn.getAttribute("data-crime-args") || "{}"); } catch (err) { promptArgs = {}; }
+      crimeConfirm = { key: crimeKeyFromArgs(promptArgs), args: promptArgs };
+      paint();
+      return;
+    }
+    var crimeYesBtn = t.closest("[data-crime-yes]");
+    if (crimeYesBtn) {
+      e.preventDefault();
+      if (crimeConfirm) {
+        var yesArgs = crimeConfirm.args, yesKey = crimeConfirm.key;
+        crimeConfirm = null;
+        crimePerform("crime", yesArgs, yesKey);
+      }
+      return;
+    }
+    var crimeNoBtn = t.closest("[data-crime-no]");
+    if (crimeNoBtn) {
+      e.preventDefault();
+      crimeConfirm = null;
+      paint();
+      return;
+    }
+    var crimePressBtn = t.closest("[data-crime-press]");
+    if (crimePressBtn) {
+      e.preventDefault();
+      if (crimePressBtn.disabled) return;
+      var pressArgs = {};
+      try { pressArgs = JSON.parse(crimePressBtn.getAttribute("data-crime-args") || "{}"); } catch (err2) { pressArgs = {}; }
+      crimePerform("crime", pressArgs, crimeKeyFromArgs(pressArgs));
       return;
     }
 
@@ -5825,6 +6523,12 @@
         show("gym");
         return;
       }
+      if (label === "Crimes") {
+        /* Issue #130: this file's Crimes screen stands in the client page. */
+        pageMemory = "Crimes";
+        show("crimes");
+        return;
+      }
       if (label && !tab.hasAttribute("data-rift-route")) pageMemory = label;
       if (active) hide();
       setTimeout(function () { syncCards(true); }, 40);
@@ -5865,6 +6569,10 @@
       show("home");
       return;
     }
+    if (!active && pageLabel() === "Crimes") {
+      show("crimes");
+      return;
+    }
     if (active) {
       var slot = doc.getElementById("rift-shell-slot");
       if (!slot) paint();
@@ -5875,6 +6583,7 @@
     paintHeader();
     paintTitle();
     paintBadges();
+    paintTopClock();
   }
 
   function mount() {
@@ -5904,6 +6613,19 @@
     if (!active && settingsSectionFromHash()) show("settings");
     fitButtons();
     if (global.addEventListener) global.addEventListener("hashchange", function () {
+      var rawHash = String((global.location && global.location.hash) || "").replace(/^#\/?/, "").toLowerCase();
+      var chs2 = crimeHashState();
+      if (chs2.crime || chs2.record || rawHash === "crimes") {
+        if (active === "crimes") {
+          crimeOpen = chs2.crime || null;
+          crimeTab = chs2.record ? "record" : "hub";
+          crimeResult = null; crimeConfirm = null; crimeInquired = null;
+          paint();
+        } else {
+          show("crimes");
+        }
+        return;
+      }
       var cc = communityTabFromHash();
       if (cc && active === "community") {
         communityTab = cc;
@@ -5950,6 +6672,7 @@
       if (now() - lastBadgePaint < 1000) return;
       lastBadgePaint = now();
       paintBadges();
+      if (active === "crimes") updateCrimeTickers();
     }, 1000);
     return null;
   }
@@ -6544,6 +7267,161 @@
       "@media(max-width:380px){.rf-gym-stat{padding:9px 6px;}.rf-gym .rf-gym-countbox{grid-template-columns:18px minmax(40px,1fr) 18px;gap:2px;}.rf-gym .rf-gym-train{padding:0 3px;font-size:10.5px;}}",
       "@media(max-width:600px){.rf-gym .rf-frame-body{padding:10px 6px 12px;}.rf-gym-gridwrap{max-width:none;margin:0 -24px;}.rf-gym-grid{max-width:none;margin:0;}.rf-gym-welcome{flex-direction:column;align-items:stretch;}.rf-gym-welcomeimg{margin-left:auto;}.rf-gym-meters{grid-template-columns:minmax(0,1fr);}}",
       "@media(max-width:600px){.rf-item-row{flex-direction:column;}.rf-item-acts{justify-content:flex-start;width:100%;}}",
+      /* Issue #130: Crimes hub, crime panel, Criminal Record, log and top clock. */
+      ".rf-crimes{box-sizing:border-box;}",
+      ".rf-crimes .rf-frame-body{color:#1a1714;padding:12px 14px;}",
+      ".rf-crime-tabs{padding:8px 10px;align-items:stretch;}",
+      ".rf-crime-tabnav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;width:100%;}",
+      ".rf-crime-tab{min-height:40px;box-sizing:border-box;border:1px solid rgba(138,106,34,.45);background:rgba(244,239,226,.85);color:#1a1714;font:inherit;font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;cursor:pointer;padding:6px 8px;}",
+      ".rf-crime-tab.is-on{background:#1a1714;color:#f4efe2;border-color:#1a1714;}",
+      ".rf-crime-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;}",
+      ".rf-crime-cell{position:relative;display:flex;flex-direction:column;justify-content:flex-end;align-items:stretch;box-sizing:border-box;height:88px;min-height:88px;width:100%;padding:26px 10px 7px;border:1px solid rgba(26,23,20,.24);background:linear-gradient(160deg,#efe6cf,#ddd2b6);color:#1a1714;font:inherit;text-align:left;cursor:pointer;overflow:hidden;}",
+      ".rf-crime-cell:hover{background:linear-gradient(160deg,#f7efd9,#e5d9bb);}",
+      ".rf-crime-celltop{position:absolute;top:7px;left:10px;right:10px;display:flex;align-items:center;gap:4px;min-height:14px;}",
+      ".rf-crime-gatebadge{display:inline-block;width:11px;height:11px;border-radius:50%;background:#2e9e5b;box-shadow:inset 0 0 0 1px rgba(0,0,0,.2);}",
+      ".rf-crime-cellnum{margin-left:auto;background:#1a1714;color:#f4efe2;border-radius:10px;padding:1px 6px;font-size:10px;line-height:14px;font-weight:700;font-variant-numeric:tabular-nums;}",
+      ".rf-crime-cellname{display:block;font-family:'Barlow Condensed',sans-serif;font-size:15px;font-weight:700;line-height:1.1;letter-spacing:.03em;text-transform:uppercase;margin:0 0 5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}",
+      ".rf-crime-segbar{display:flex;gap:1px;height:4px;width:100%;margin:0 0 4px;}",
+      ".rf-crime-seg{flex:1 1 0;display:block;background:rgba(26,23,20,.18);}",
+      ".rf-crime-seg.is-on{background:#2e7d43;}",
+      ".rf-crime-cellfoot{display:flex;align-items:center;gap:3px;font-size:11px;line-height:1;color:#4b4234;font-variant-numeric:tabular-nums;}",
+      ".rf-crime-cell.is-locked{background:#cfccc4;border-color:rgba(26,23,20,.18);align-items:center;justify-content:center;cursor:default;padding:8px;}",
+      ".rf-crime-lock{display:flex;align-items:center;color:#fff;margin-bottom:2px;}",
+      ".rf-crime-lock svg{display:block;width:22px;height:22px;}",
+      ".rf-crime-lockedword{font-family:'Barlow Condensed',sans-serif;font-size:13px;font-weight:700;letter-spacing:.16em;color:#fff;}",
+      ".rf-crime-head{align-items:center;}",
+      ".rf-crime-back{min-height:40px;padding:0 6px;display:inline-flex;align-items:center;}",
+      ".rf-crime-headcat{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:#7A5C1C;}",
+      ".rf-crime-banner{position:relative;display:grid;grid-template-columns:40px minmax(0,1fr) 40px;align-items:center;gap:8px;min-height:96px;box-sizing:border-box;padding:10px;margin:0 0 8px;background:linear-gradient(135deg,#d9ceb2,#efe6cf);border:1px solid rgba(26,23,20,.2);}",
+      ".rf-crime-arrow{min-height:40px;min-width:40px;border:1px solid rgba(26,23,20,.22);background:rgba(244,239,226,.8);color:#1a1714;font-size:24px;line-height:1;cursor:pointer;}",
+      ".rf-crime-bannertext{display:flex;flex-direction:column;min-width:0;align-items:flex-start;}",
+      ".rf-crime-cat{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:#7A5C1C;}",
+      ".rf-crime-name{margin:1px 0 4px;font-family:'Barlow Condensed',sans-serif;font-size:18px;line-height:1.1;letter-spacing:.04em;text-transform:uppercase;overflow-wrap:anywhere;}",
+      ".rf-crime-enhancer{display:inline-block;font-size:12px;padding:2px 8px;border-radius:10px;background:#1a1714;color:#f4efe2;}",
+      ".rf-crime-statstoggle{grid-column:1 / -1;min-height:44px;box-sizing:border-box;width:100%;border:1px solid rgba(26,23,20,.22);background:rgba(26,23,20,.08);color:#1a1714;font:inherit;font-size:11px;letter-spacing:.08em;text-transform:uppercase;cursor:pointer;}",
+      ".rf-crime-counters{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:0 0 8px;}",
+      ".rf-crime-counter{display:flex;flex-direction:column;align-items:center;justify-content:center;height:56px;box-sizing:border-box;border:1px solid rgba(26,23,20,.2);background:rgba(244,239,226,.75);}",
+      ".rf-crime-counter span{font-size:10px;letter-spacing:.06em;text-transform:uppercase;color:#5c5343;}",
+      ".rf-crime-counter strong{font-family:'Barlow Condensed',sans-serif;font-size:18px;line-height:1.05;font-variant-numeric:tabular-nums;}",
+      ".rf-crime-statspanel{margin:0 0 10px;padding:10px;border:1px solid rgba(26,23,20,.2);background:rgba(244,239,226,.7);}",
+      ".rf-crime-statgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 14px;}",
+      ".rf-crime-statgrid>div{display:flex;flex-direction:column;min-width:0;}",
+      ".rf-crime-statgrid span{font-size:10px;letter-spacing:.06em;text-transform:uppercase;color:#5c5343;}",
+      ".rf-crime-statgrid strong{font-size:12px;overflow-wrap:anywhere;}",
+      ".rf-crime-approachstats{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:8px;padding-top:8px;border-top:1px solid rgba(26,23,20,.14);font-size:11px;color:#4b4234;}",
+      ".rf-crime-guide{margin:0 0 10px;font-size:12px;line-height:1.4;color:#4b4234;}",
+      ".rf-crime-rows{display:flex;flex-direction:column;gap:10px;}",
+      ".rf-crime-row{display:flex;flex-direction:column;gap:8px;box-sizing:border-box;min-height:96px;padding:10px;border:1px solid rgba(26,23,20,.22);background:rgba(244,239,226,.82);}",
+      ".rf-crime-rowmain{display:flex;flex-direction:column;gap:4px;min-width:0;flex:1 1 auto;}",
+      ".rf-crime-rowhead{display:flex;align-items:baseline;flex-wrap:wrap;gap:6px;}",
+      ".rf-crime-rowname{font-family:'Barlow Condensed',sans-serif;font-size:14px;font-weight:700;letter-spacing:.03em;text-transform:uppercase;overflow-wrap:anywhere;}",
+      ".rf-crime-state{font-size:11px;color:#5c5343;}",
+      ".rf-crime-rownums{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:12px;color:#1a1714;}",
+      ".rf-crime-cash{font-weight:700;font-variant-numeric:tabular-nums;}",
+      ".rf-crime-items{color:#5c5343;overflow-wrap:anywhere;}",
+      ".rf-crime-figures{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:12px;color:#4b4234;}",
+      ".rf-crime-odds{display:flex;align-items:center;gap:6px;max-width:100%;}",
+      ".rf-crime-oddsbar{position:relative;flex:1 1 120px;height:8px;min-width:80px;max-width:240px;border-radius:4px;background:linear-gradient(90deg,#2e9e5b,#e0b53d,#c0392b);}",
+      ".rf-crime-marker{position:absolute;top:50%;width:12px;height:12px;margin-left:-6px;transform:translateY(-50%);border-radius:50%;background:#fff;border:2px solid #1a1714;box-sizing:border-box;}",
+      ".rf-crime-pips{display:flex;gap:2px;}",
+      ".rf-crime-pips i{display:block;width:5px;height:9px;background:rgba(26,23,20,.24);border-radius:1px;}",
+      ".rf-crime-rowact{display:flex;flex-wrap:wrap;align-items:center;gap:6px;}",
+      ".rf-crime-act{min-height:44px;box-sizing:border-box;width:100%;}",
+      ".rf-crime-noentry{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;color:#8a8172;border:1px solid rgba(26,23,20,.2);border-radius:10px;background:rgba(26,23,20,.05);}",
+      ".rf-crime-row.is-closed{opacity:.72;}",
+      ".rf-crime-gate{font-size:11px;line-height:1.35;color:#a3201c;}",
+      ".rf-crime-confirm{display:flex;gap:6px;width:100%;}",
+      ".rf-crime-confirm .btn{flex:1 1 0;min-height:44px;}",
+      ".rf-crime-spraypct{font-size:12px;font-weight:700;color:#1a1714;}",
+      ".rf-crime-inquirebtn{min-height:36px;}",
+      ".rf-crime-controlrow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 8px;font-size:12px;}",
+      ".rf-crime-controlrow label{display:flex;flex-wrap:wrap;align-items:center;gap:6px;}",
+      ".rf-crime-controlrow select{min-height:36px;max-width:100%;border:1px solid rgba(138,106,34,.45);background:#fff;color:#1a1714;font:inherit;font-size:12px;}",
+      ".rf-crime-siteline{margin:0 0 8px;font-size:12px;color:#4b4234;}",
+      ".rf-crime-subhead{margin:10px 0 6px;font-family:'Barlow Condensed',sans-serif;font-size:14px;letter-spacing:.12em;text-transform:uppercase;color:#7A5C1C;}",
+      ".rf-crime-row.is-inquired{border-color:#c8a24a;}",
+      ".rf-crime-brief{position:relative;display:flex;flex-direction:column;gap:4px;padding:8px 26px 4px 0;font-size:12px;}",
+      ".rf-crime-brief p{margin:0;}",
+      ".rf-crime-result{position:relative;margin:4px -2px -2px;padding:12px 12px 10px;border:1px solid rgba(26,23,20,.18);background:#f8f4e8;}",
+      ".rf-crime-resultx{position:absolute;top:4px;right:4px;width:32px;height:32px;border:0;background:none;color:#1a1714;font-size:22px;line-height:1;cursor:pointer;}",
+      ".rf-crime-narr{font-size:12px;line-height:1.45;color:#1a1714;padding-right:20px;overflow-wrap:anywhere;}",
+      ".rf-crime-resultword{display:flex;align-items:center;gap:6px;margin-top:8px;font-family:'Barlow Condensed',sans-serif;font-size:22px;font-weight:700;letter-spacing:.08em;}",
+      ".rf-crime-result.is-success .rf-crime-resultword{color:#217a3a;}",
+      ".rf-crime-result.is-fail .rf-crime-resultword{color:#a3201c;}",
+      ".rf-crime-chev{font-size:26px;line-height:1;}",
+      ".rf-crime-reward{margin-top:6px;padding:6px 10px;background:#dcefd9;color:#174f27;font-family:'Barlow Condensed',sans-serif;font-size:16px;font-weight:700;letter-spacing:.04em;}",
+      ".rf-crime-row.is-lockedrow{opacity:.72;}",
+      ".rf-crime-tools{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:0 0 8px;}",
+      ".rf-crime-tool{padding:8px 6px;border:1px solid rgba(26,23,20,.18);background:rgba(244,239,226,.7);font-size:11px;text-align:center;}",
+      ".rf-crime-reqmodal{margin:0 0 8px;font-size:12px;}",
+      ".rf-crime-reqmodal summary{cursor:pointer;font-weight:700;}",
+      ".rf-crime-pickers{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:11px;}",
+      ".rf-crime-pickers label{display:flex;align-items:center;gap:4px;}",
+      ".rf-crime-pickers select{min-height:32px;max-width:100%;border:1px solid rgba(138,106,34,.45);background:#fff;color:#1a1714;font:inherit;font-size:11px;}",
+      ".rf-crime-at{display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;border-radius:50%;background:#1a1714;color:#f4efe2;font-size:10px;}",
+      ".rf-crime-running{font-size:11px;font-weight:700;color:#7A5C1C;font-variant-numeric:tabular-nums;}",
+      ".rf-crime-queued{font-size:11px;color:#5c5343;}",
+      ".rf-crime-livecnt{font-size:11px;color:#5c5343;}",
+      ".rf-crime-countdown{font-variant-numeric:tabular-nums;}",
+      ".rf-crime-tag{font-size:11px;padding:2px 6px;border:1px solid rgba(26,23,20,.2);background:#fff;}",
+      ".rf-crime-record .rf-record-lines{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;margin:0 0 10px;}",
+      ".rf-record-lines>div{display:flex;justify-content:space-between;gap:10px;padding:8px 10px;border:1px solid rgba(26,23,20,.18);background:rgba(244,239,226,.75);font-size:12px;}",
+      ".rf-record-table{display:grid;grid-template-columns:minmax(0,1fr);gap:0;margin:0 0 12px;border:1px solid rgba(26,23,20,.2);}",
+      ".rf-record-row{display:flex;justify-content:space-between;align-items:center;min-height:40px;padding:0 10px;border-bottom:1px solid rgba(26,23,20,.14);font-size:12px;box-sizing:border-box;}",
+      ".rf-record-row:last-child{border-bottom:0;}",
+      ".rf-record-row:nth-child(even){background:rgba(26,23,20,.04);}",
+      ".rf-record-row.is-total{font-weight:700;background:rgba(26,23,20,.1);}",
+      ".rf-record-count{font-variant-numeric:tabular-nums;}",
+      ".rf-fingerprint-card{padding:10px;border:1px solid rgba(26,23,20,.2);background:rgba(244,239,226,.8);}",
+      ".rf-fingerprint-title{margin:0 0 8px;font-family:'Barlow Condensed',sans-serif;font-size:15px;letter-spacing:.08em;text-transform:uppercase;}",
+      ".rf-finger-hand{margin:0 0 10px;}",
+      ".rf-finger-handlabel{display:block;font-size:11px;letter-spacing:.1em;font-weight:700;margin:0 0 4px;}",
+      ".rf-finger-row{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;}",
+      ".rf-finger-cell{display:flex;flex-direction:column;align-items:center;min-width:0;}",
+      ".rf-finger-box{position:relative;width:100%;max-width:56px;aspect-ratio:1/1;height:56px;box-sizing:border-box;border:1px solid rgba(26,23,20,.22);background:#f8f4e8;display:flex;align-items:center;justify-content:center;}",
+      ".rf-finger-box.is-printed{color:#1a1714;}",
+      ".rf-finger-box svg{display:block;width:26px;height:32px;}",
+      ".rf-finger-id{position:absolute;bottom:1px;left:0;right:0;text-align:center;font-size:6px;line-height:1;color:#5c5343;overflow:hidden;}",
+      ".rf-finger-name{display:block;margin-top:2px;font-size:10px;line-height:1.1;text-align:center;color:#4b4234;}",
+      ".rf-top-clock{position:fixed;top:8px;right:8px;z-index:60;display:flex;align-items:center;}",
+      ".rf-top-clockbtn{display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;border:1px solid rgba(138,106,34,.45);background:rgba(244,239,226,.85);color:#1a1714;cursor:pointer;}",
+      ".rf-top-clockmenu{position:absolute;right:0;top:calc(100% + 4px);z-index:70;width:min(320px,86vw);background:#f4efe2;color:#1a1714;border:1px solid rgba(138,106,34,.45);box-shadow:0 10px 24px rgba(0,0,0,.35);}",
+      ".rf-top-clockhead{padding:8px 10px;font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:#7A5C1C;border-bottom:1px solid rgba(26,23,20,.14);}",
+      ".rf-top-clockrow{display:flex;align-items:flex-start;gap:6px;width:100%;padding:8px 10px;border:0;border-bottom:1px solid rgba(26,23,20,.1);background:none;color:#1a1714;font:inherit;font-size:11.5px;text-align:left;cursor:pointer;box-sizing:border-box;}",
+      ".rf-top-clockrow:hover{background:rgba(138,106,34,.12);}",
+      ".rf-top-clocktext{flex:1 1 auto;min-width:0;overflow-wrap:anywhere;}",
+      ".rf-top-clockage{flex:0 0 auto;font-size:10px;color:#5c5343;}",
+      ".rf-top-clockempty{padding:10px;font-size:12px;color:#5c5343;}",
+      ".rf-top-clockview{display:block;width:100%;min-height:40px;border:0;background:#1a1714;color:#f4efe2;font:inherit;font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;cursor:pointer;}",
+      ".rf-log-filters{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:0 0 10px;}",
+      ".rf-log-filters select{min-height:36px;max-width:100%;border:1px solid rgba(138,106,34,.45);background:#fff;color:#1a1714;font:inherit;font-size:11.5px;}",
+      ".rf-log-list{display:flex;flex-direction:column;border:1px solid rgba(26,23,20,.16);margin:0 0 10px;}",
+      ".rf-log-row{display:flex;align-items:flex-start;gap:8px;padding:8px 10px;border-bottom:1px solid rgba(26,23,20,.1);font-size:12px;}",
+      ".rf-log-row:last-child{border-bottom:0;}",
+      ".rf-log-row:nth-child(even){background:rgba(26,23,20,.04);}",
+      ".rf-log-icon{flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:50%;background:#1a1714;color:#f4efe2;font-size:10px;}",
+      ".rf-log-text{flex:1 1 auto;min-width:0;overflow-wrap:anywhere;}",
+      ".rf-log-age{flex:0 0 auto;font-size:10.5px;color:#5c5343;}",
+      "@media(min-width:900px){",
+      "  .rf-crime-hub{max-width:760px;margin:0 auto;}",
+      "  .rf-crime-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;}",
+      "  .rf-crime-panel{max-width:760px;margin:0 auto;}",
+      "  .rf-crime-banner{grid-template-columns:40px minmax(0,1fr) 40px;min-height:72px;}",
+      "  .rf-crime-counters{grid-template-columns:repeat(3,96px);justify-content:end;margin-top:-6px;}",
+      "  .rf-crime-counter{height:56px;}",
+      "  .rf-crime-statgrid{grid-template-columns:repeat(4,minmax(0,1fr));}",
+      "  .rf-crime-row{flex-direction:row;align-items:center;min-height:56px;gap:10px;}",
+      "  .rf-crime-rowmain{flex:1 1 300px;}",
+      "  .rf-crime-rowact{flex:0 0 auto;justify-content:flex-end;}",
+      "  .rf-crime-act{width:132px;min-height:36px;}",
+      "  .rf-crime-confirm{width:auto;}",
+      "  .rf-crime-reward{display:inline-block;}",
+      "  .rf-crime-record .rf-record-lines{grid-template-columns:repeat(2,minmax(0,1fr));}",
+      "  .rf-record-table{grid-template-columns:repeat(2,minmax(0,1fr));}",
+      "  .rf-record-row{border-right:1px solid rgba(26,23,20,.14);}",
+      "  .rf-finger-box{width:48px;height:48px;}",
+      "  .rf-crime-result{grid-column:1 / -1;}",
+      "}",
     ].join("\n");
     doc.head.appendChild(el);
   }
