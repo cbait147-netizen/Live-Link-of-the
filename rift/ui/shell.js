@@ -3804,7 +3804,7 @@
     return (Math.round(v * 10) / 10).toFixed(1);
   }
   function gymPadlock() {
-    return '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="1.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
+    return '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.9 10.2V7.1a4.1 4.1 0 0 1 8.2 0v3.1"/><rect x="4.6" y="10.2" width="14.8" height="10.2" rx="2.5"/><circle cx="12" cy="14.6" r="1.35" fill="currentColor" stroke="none"/><path d="M12 15.5v2.3"/></svg>';
   }
   function gymThumb(id, cls, w, h) {
     var safe = esc(String(id || ""));
@@ -3944,19 +3944,22 @@
         var pct = next ? Math.max(0, Math.min(100, Math.floor(curExp / g.exp * 100))) : null;
         var locked = jailed || g.id === "unknown" || (!spec && !row.gateOpen);
         if (locked) {
-          return '<div class="rf-gym-cell is-locked" data-gym-locked="' + esc(g.id) + '" aria-label="Locked gym">' +
+          return '<div class="rf-gym-cell is-locked" data-gym-tier="' + esc(g.tier || tier) + '" data-gym-locked="' + esc(g.id) + '" aria-label="Locked gym">' +
             gymPadlock() + (pct != null ? '<span class="rf-gym-cellpct" data-gym-pct>' + pct + '%</span>' : '') + '</div>';
         }
         var gateLocked = spec && !row.gateOpen;
         var cls = "rf-gym-cell" + (g.id === gym.id ? " is-current" : "") + (g.id === selGym.id ? " is-selected" : "") +
           (gateLocked ? " is-gate-locked" : "");
-        return '<button type="button" class="' + cls + '" data-gym-select="' + esc(g.id) + '" aria-label="' + esc(g.name) + '">' +
+        return '<button type="button" class="' + cls + '" data-gym-tier="' + esc(g.tier || tier) + '" data-gym-select="' + esc(g.id) + '" aria-label="' + esc(g.name) + '">' +
           gymThumb(g.id, "rf-gym-cellimg") +
           (gateLocked ? '<span class="rf-gym-celllock" data-gym-celllock="1" aria-hidden="true">' + gymPadlock() + '</span>' : '') + '</button>';
       }).join("");
       return '<div class="rf-gym-tier" data-gym-tier="' + esc(tier) + '">' + cells + '</div>';
     }).join("");
-    var grid = '<section class="rf-gym-gridwrap" aria-label="Gyms"><div class="rf-gym-grid" data-gym-grid>' + gridHtml + '</div></section>';
+    var legend = '<div class="rf-gym-legend" data-gym-legend>' + tiers.map(function (tier) {
+      return '<span class="rf-gym-legenditem" data-gym-legend-tier="' + esc(tier) + '"><span class="rf-gym-legendbox" aria-hidden="true"></span>' + esc(tier) + '</span>';
+    }).join("") + '</div>';
+    var grid = '<section class="rf-gym-gridwrap" aria-label="Gyms"><div class="rf-gym-grid" data-gym-grid>' + gridHtml + '</div>' + legend + '</section>';
 
     return '<section class="rf-frame rf-gym" id="rift-shell-card-gym">' + header +
       '<div class="rf-frame-body">' +
@@ -6356,19 +6359,32 @@
       ".rf-gym-membarfill{height:100%;background:#8a6a22;}",
       ".rf-gym-memacts{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;}",
       ".rf-gym-gridwrap{max-width:100%;overflow:visible;}",
-      ".rf-gym-grid{display:grid;grid-template-columns:repeat(16,47px);gap:4px;justify-content:center;max-width:100%;}",
-      ".rf-gym-tier{display:contents;}",
-      ".rf-gym-cell{position:relative;display:block;width:47px;height:47px;min-width:47px;max-width:47px;box-sizing:border-box;margin:0;padding:0;border:1px solid rgba(26,23,20,.28);border-radius:0;background:#e2d8c0;color:#1a1714;font:inherit;overflow:hidden;cursor:pointer;}",
+      ".rf-gym-grid{display:grid;grid-template-columns:repeat(2,auto);gap:4px;justify-content:center;max-width:100%;}",
+      ".rf-gym-tier{display:grid;grid-template-columns:repeat(8,47px);gap:4px;}",
+      ".rf-gym-tier[data-gym-tier=\"Heavyweight\"]{border-top:2px solid #A8A86A;}",
+      ".rf-gym-tier[data-gym-tier=\"Specialist\"]{border-top:2px solid #C08A72;}",
+      ".rf-gym-cell{position:relative;display:block;width:47px;height:47px;min-width:47px;max-width:47px;box-sizing:border-box;margin:0;padding:0;border:2px solid rgba(26,23,20,.28);border-radius:0;background:#e2d8c0;color:#1a1714;font:inherit;overflow:hidden;cursor:pointer;}",
+      ".rf-gym-cell[data-gym-tier=\"Lightweight\"]{border-color:#CFC4A6;}",
+      ".rf-gym-cell[data-gym-tier=\"Middleweight\"]{border-color:#C9A96A;}",
+      ".rf-gym-cell[data-gym-tier=\"Heavyweight\"]{border-color:#A8A86A;}",
+      ".rf-gym-cell[data-gym-tier=\"Specialist\"]{border-color:#C08A72;}",
       ".rf-gym-cellimg{position:absolute;inset:0;display:block;width:100%;height:100%;background:linear-gradient(150deg,#ff6b2c42,#ff6b2c12);}",
       ".rf-gym-cellimg img{display:block;width:100%;height:100%;object-fit:cover;}",
       ".rf-gym-cell.is-current{outline:3px solid #8a6a22;outline-offset:-3px;z-index:1;}",
       ".rf-gym-cell.is-selected{box-shadow:inset 0 0 0 2px #f4efe2;outline:2px solid #1a1714;outline-offset:-2px;}",
-      ".rf-gym-cell.is-locked{display:flex;align-items:center;justify-content:center;padding:0 0 14px 0;background:rgba(26,23,20,.12);color:#4b4234;cursor:default;pointer-events:none;}",
-      ".rf-gym-cell.is-locked svg{display:block;width:18px;height:18px;}",
-      ".rf-gym-celllock{position:absolute;left:0;right:0;top:0;bottom:14px;display:flex;align-items:center;justify-content:center;background:rgba(26,23,20,.42);color:#f4efe2;pointer-events:none;}",
-      ".rf-gym-celllock svg{display:block;width:18px;height:18px;}",
+      ".rf-gym-cell.is-locked{display:flex;align-items:center;justify-content:center;padding:0 0 14px 0;background:rgba(26,23,20,.62);color:#F7F3E7;cursor:default;pointer-events:none;}",
+      ".rf-gym-cell.is-locked svg{display:block;width:20px;height:20px;}",
+      ".rf-gym-celllock{position:absolute;left:0;right:0;top:0;bottom:14px;display:flex;align-items:center;justify-content:center;background:rgba(26,23,20,.42);color:#F7F3E7;pointer-events:none;}",
+      ".rf-gym-celllock svg{display:block;width:20px;height:20px;}",
       ".rf-gym-cellpct{position:absolute;left:0;right:0;bottom:1px;padding:1px 0;background:rgba(244,239,226,.88);font-size:10px;font-weight:700;line-height:1;text-align:center;color:#1a1714;font-variant-numeric:tabular-nums;}",
-      "@media(max-width:900px){.rf-gym-panels{grid-template-columns:minmax(0,1fr);}.rf-gym-membars{grid-template-columns:repeat(2,minmax(0,1fr));}.rf-gym-grid{grid-template-columns:repeat(8,minmax(0,1fr));gap:0;width:100%;max-width:376px;margin:0 auto;}.rf-gym .rf-gym-cell{width:100%;min-width:0;max-width:none;height:auto;aspect-ratio:1/1;}}",
+      ".rf-gym-legend{display:flex;flex-wrap:wrap;justify-content:center;gap:6px 14px;margin:8px 0 0;font-size:11px;line-height:1.2;color:#4b4234;}",
+      ".rf-gym-legenditem{display:inline-flex;align-items:center;gap:5px;}",
+      ".rf-gym-legendbox{display:block;width:12px;height:12px;box-sizing:border-box;border:2px solid #1a1714;}",
+      ".rf-gym-legenditem[data-gym-legend-tier=\"Lightweight\"] .rf-gym-legendbox{border-color:#CFC4A6;}",
+      ".rf-gym-legenditem[data-gym-legend-tier=\"Middleweight\"] .rf-gym-legendbox{border-color:#C9A96A;}",
+      ".rf-gym-legenditem[data-gym-legend-tier=\"Heavyweight\"] .rf-gym-legendbox{border-color:#A8A86A;}",
+      ".rf-gym-legenditem[data-gym-legend-tier=\"Specialist\"] .rf-gym-legendbox{border-color:#C08A72;}",
+      "@media(max-width:900px){.rf-gym-panels{grid-template-columns:minmax(0,1fr);}.rf-gym-membars{grid-template-columns:repeat(2,minmax(0,1fr));}.rf-gym-grid{grid-template-columns:minmax(0,1fr);gap:0;width:100%;max-width:376px;margin:0 auto;}.rf-gym-tier{grid-template-columns:repeat(8,minmax(0,1fr));gap:0;width:100%;}.rf-gym-tier[data-gym-tier=\"Middleweight\"]{border-top:2px solid #C9A96A;}.rf-gym .rf-gym-cell{width:100%;min-width:0;max-width:none;height:auto;aspect-ratio:1/1;}}",
       "@media(max-width:600px){.rf-gym{margin-left:-14px;margin-right:-14px;}.rf-gym .rf-frame-body{padding:10px 6px 12px;}.rf-gym-welcome{flex-direction:column;align-items:stretch;}.rf-gym-welcomeimg{margin-left:auto;}.rf-gym-meters{grid-template-columns:minmax(0,1fr);}.rf-gym-membergrid{grid-template-columns:minmax(0,1fr);}.rf-gym-membars{grid-template-columns:minmax(0,1fr);}.rf-gym-memacts .btn{flex:1 1 auto;justify-content:center;}}",
       "@media(max-width:600px){.rf-item-row{flex-direction:column;}.rf-item-acts{justify-content:flex-start;width:100%;}}",
     ].join("\n");
