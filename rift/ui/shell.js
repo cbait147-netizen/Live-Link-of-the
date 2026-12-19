@@ -1085,16 +1085,9 @@
   function awardMedalWhen(s, m) {
     var p = (s && s.player) || null;
     if (!p) return "Date not recorded";
-    if (!p.awardDates || typeof p.awardDates !== "object") p.awardDates = {};
     var key = m.key || ("m" + m.id);
-    var at = Number(p.awardDates[key]);
-    if (!(at > 0)) {
-      at = now() || Number(p.lastTick) || 0;
-      if (at > 0) {
-        p.awardDates[key] = at;
-        try { RC.save.save(s); } catch (e) { /* the date is cosmetic */ }
-      }
-    }
+    var dates = p.awardDates && typeof p.awardDates === "object" ? p.awardDates : null;
+    var at = dates ? Number(dates[key]) : 0;
     return at > 0 ? awardWhenText(at) : "Date not recorded";
   }
   function awardHonourRow(s, a, A, chosen) {

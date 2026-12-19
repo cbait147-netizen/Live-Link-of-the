@@ -809,8 +809,12 @@ const ok = (label, cond, extra) => out.push((cond ? "PASS " : "FAIL ") + label +
       savedW.primary === 50 && savedW.secondary === 0 && savedW.melee === 25 && savedW.temporary === 75,
       JSON.stringify(savedW));
 
+    w.RC.env.provide(() => 1800000000000, () => 0.5);
     w.RC.awards.bump(stt, "attacks.won", 5);
     w.RC.awards.bump(stt, "items.found", 50);
+    ok("a medal grant stamps its earned date at the moment it is granted",
+      stt.player.awardDates && stt.player.awardDates.m204 === 1800000000000, String(stt.player.awardDates && stt.player.awardDates.m204));
+    w.RC.env.provide(() => Date.now(), () => Math.random());
     shell.show("awards");
     await wait(20);
     ok("the three Awards tabs carry their own category dropdowns",
@@ -878,7 +882,27 @@ const ok = (label, cond, extra) => out.push((cond ? "PASS " : "FAIL ") + label +
       !!slot.querySelector('[data-profile-medals] [data-medal-key="m204"]') &&
       slot.querySelector('[data-profile-medals] [data-medal-key="m204"] img').getAttribute("src") === "/assets/awards/medals/204.png" &&
       slot.querySelector('[data-profile-medals] [data-medal-key="m204"]').getAttribute("title").indexOf("Watchful") > -1 &&
-      slot.querySelector('[data-profile-medals] [data-medal-key="m204"] .rf-profile-medal-date').textContent.length > 0);
+      slot.querySelector('[data-profile-medals] [data-medal-key="m204"] .rf-profile-medal-date').textContent ===
+        w.RC.events.stamp(stt.player.awardDates.m204).slice(0, 10));
+    const gainedMedalAt = stt.player.awardDates.m204;
+    delete stt.player.awardDates.m204;
+    shell.show("profile");
+    await wait(20);
+    const viewDateEl = slot.querySelector('[data-profile-medals] [data-medal-key="m204"] .rf-profile-medal-date');
+    ok("viewing a medal with no stored date does not write one",
+      !Object.prototype.hasOwnProperty.call(stt.player.awardDates, "m204") && !!viewDateEl && viewDateEl.textContent === "Date not recorded",
+      viewDateEl ? viewDateEl.textContent : "missing date element");
+    stt.player.awardDates.m204 = gainedMedalAt;
+    delete stt.player.awardDates.m204;
+    w.RC.save.save(stt);
+    const stampedOnLoad = w.RC.save.load();
+    const stampedAt = stampedOnLoad && stampedOnLoad.player.awardDates.m204;
+    ok("loading a save stamps a missing earned date once", stampedAt > 0, String(stampedAt));
+    const loadedAgain = w.RC.save.load();
+    ok("the stamped earned date is kept on the next load", loadedAgain && loadedAgain.player.awardDates.m204 === stampedAt,
+      String(loadedAgain && loadedAgain.player.awardDates.m204));
+    stt.player.awardDates.m204 = gainedMedalAt;
+    w.RC.save.save(stt);
     stt.player.honourBar = null;
     shell.show("profile");
     await wait(20);

@@ -194,6 +194,7 @@
       } else p.flags = {};
     }
     if (!Array.isArray(p.awards)) p.awards = [];
+    if (!p.awardDates || typeof p.awardDates !== "object" || Array.isArray(p.awardDates)) p.awardDates = {};
     if (!p.honourBar) p.honourBar = null;
     /* Keep every old id and add the matching table key once, so an old save
        never loses an award and never earns it a second time. */
@@ -229,13 +230,27 @@
     return null;
   }
 
-  function grant(s, award, sourceId) {
+  function stampMedalDate(p, key, at) {
+    if (!p || !key) return;
+    var a = BY_KEY[key];
+    if (!a || a.kind !== "medal") return;
+    if (!p.awardDates || typeof p.awardDates !== "object" || Array.isArray(p.awardDates)) p.awardDates = {};
+    if (Number(p.awardDates[key]) > 0) return;
+    var when = Number(at);
+    if (!(when > 0)) when = Number(RC.env.now()) || 0;
+    if (when > 0) p.awardDates[key] = when;
+  }
+
+  function grant(s, award, sourceId, at) {
     var p = norm(s);
     if (!p || !award) return false;
     var key = award.key || sourceId;
     if (!key || hasRaw(p, key)) return false;
     p.awards.push(key);
-    if (award.kind === "medal") p.merits = (Number(p.merits) || 0) + 1;
+    if (award.kind === "medal") {
+      p.merits = (Number(p.merits) || 0) + 1;
+      stampMedalDate(p, key, at);
+    }
     /* awards.total is a data counter too: count each new key once. */
     var totalKey = "awards.total";
     if (key !== totalKey) {
@@ -269,7 +284,7 @@
     var p = norm(s);
     if (isEarned(s, key)) return false;
     if (!conditionMet(s, a, at)) return false;
-    if (!grant(s, a, key)) return false;
+    if (!grant(s, a, key, at)) return false;
     if (out) out.push(key);
     return true;
   }
@@ -338,7 +353,7 @@
     for (i = 0; i < DATE_AWARDS.length; i++) {
       var a = DATE_AWARDS[i];
       if (conditionMet(s, a, at) && !isEarned(s, a.key)) {
-        if (grant(s, a, a.key)) out.push(a.key);
+        if (grant(s, a, a.key, at)) out.push(a.key);
       }
     }
     /* The five old login awards ride the same daily check. */
@@ -418,6 +433,13 @@
       }
     }
     if (p.honourBar == null) p.honourBar = null;
+    /* An earned medal with no stored date is stamped once on load with the
+       load time, so the profile never writes a date and never leaves it blank. */
+    var at = Number(RC.env.now()) || Number(s.lastTick) || 0;
+    for (var i = 0; i < MEDALS.length; i++) {
+      var mk = MEDALS[i].key;
+      if (hasRaw(p, mk)) stampMedalDate(p, mk, at);
+    }
     checkDates(s);
     return s;
   }
