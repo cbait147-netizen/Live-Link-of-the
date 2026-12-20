@@ -1,0 +1,34 @@
+RIFT CITY - pickpocketing target portraits
+22 files, one per target type, 1072 x 1072 px JPEG (quality 90), head and shoulders, face centred.
+
+File                     Target type
+businessman.jpg          Businessman
+businesswoman.jpg        Businesswoman
+classy_lady.jpg          Classy Lady
+cyclist.jpg              Cyclist
+drunk_man.jpg            Drunk Man
+drunk_woman.jpg          Drunk Woman
+elderly_man.jpg          Elderly Man
+elderly_woman.jpg        Elderly Woman
+gang_member.jpg          Gang Member
+homeless_person.jpg      Homeless Person
+jogger.jpg               Jogger
+junkie.jpg               Junkie
+laborer.jpg              Laborer
+mobster.jpg              Mobster
+police_officer.jpg       Police Officer
+postal_worker.jpg        Postal Worker
+rich_kid.jpg             Rich Kid
+sex_worker.jpg           Sex Worker
+student.jpg              Student
+thug.jpg                 Thug
+young_man.jpg            Young Man
+young_woman.jpg          Young Woman
+
+Provenance: generated for Rift City. No third-party photograph, no real person's likeness, no crop of Torn's art.
+Filenames follow the codebase's slugify() of the target name (lower case, underscores).
+The pickpocketing row draws the face in a 44 px circle at 1280 and 38 px at 390, so the images downscale by roughly 24x.
+
+CREDITS.txt line (copy as-is):
+portraits/  pickpocketing target portraits (22)  generated in-house for Rift City  (c) Rift City, all rights reserved.
+No third-party photograph, no stock licence, no real person's likeness, no crop of another game's art.

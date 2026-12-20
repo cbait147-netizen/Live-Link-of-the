@@ -3735,7 +3735,7 @@
     if (id !== "crimes") { crimeOpen = null; crimeTab = "hub"; crimeResult = null; crimeConfirm = null; crimeInquired = null; }
     if (id === "crimes") {
       var chs = crimeHashState();
-      if (chs.crime) { crimeOpen = chs.crime; crimeTab = "hub"; }
+      if (chs.crime) { crimeOpen = chs.crime; crimeTab = "hub"; crimeBeginLoad((crimeByIdSafe(chs.crime) || {}).id || null); }
       else if (chs.record) { crimeOpen = null; crimeTab = "record"; }
       else if (id !== active) { crimeOpen = null; crimeTab = "hub"; }
       crimeResult = null; crimeConfirm = null; crimeInquired = null;
@@ -4148,7 +4148,17 @@
      the ten-cell fingerprint card. */
   var crimeOpen = null, crimeTab = "hub", crimeResult = null, crimeConfirm = null,
     crimeInquired = null, crimeStatsOpen = false, crimeHubScrollY = 0, pendingScrollY = null;
-  var crimeExtra = { genre: "Action", template: "Delivery scam", delivery: "Delivery scam", location: "Bus Station", paint: "Black", project: "Driver's License", disposal: {}, crackingApp: null };
+  var crimePendingId = null, crimeCrackData = null, crimeSettleTimer = null;
+  function crimeBeginLoad(id) {
+    crimePendingId = id || null;
+    if (crimeSettleTimer) { global.clearTimeout(crimeSettleTimer); crimeSettleTimer = null; }
+    if (!crimePendingId) return;
+    crimeSettleTimer = global.setTimeout(function () {
+      crimeSettleTimer = null;
+      if (crimePendingId === id) { crimePendingId = null; paint(); }
+    }, 30);
+  }
+  var crimeExtra = { genre: "Action", template: "Delivery", delivery: "Delivery", location: "Bus Station", paint: "Black", project: "Parking Permit", disposal: {}, disposalPicker: null, crackingApp: null, burglaryCat: 0, property: "", arsonInquired: {} };
   var clockOpen = false, logCategory = "all", logType = "all", logTime = "all";
 
   var CRIME_PHOTO = {
@@ -4424,11 +4434,24 @@
     var cls = ok ? "" : " fail";
     var moneyBit = ok && r.cash > 0 ? " » " + money(r.cash) : "";
     var lines = (r.lines || []).filter(function (l) { return !!l; }).map(function (l) { return esc(l); }).join("<br>");
+    var stats = "";
+    if (r.stats) {
+      var st = r.stats;
+      stats = '<div class="rf-cr-outcome">' +
+        '<span><i>Successes</i><b>' + num(st.s || 0) + '</b></span>' +
+        '<span><i>Fails</i><b>' + num(st.f || 0) + '</b></span>' +
+        '<span><i>Critical fails</i><b>' + num(st.c || 0) + '</b></span>' +
+        '<span><i>Nerve used</i><b>' + num(st.nerve || 0) + '</b></span>' +
+        '<span><i>Enhancer</i><b>' + esc(st.enhancer || "None") + '</b></span>' +
+        '<span><i>Total attempts</i><b>' + num(st.attempts || 0) + '</b></span>' +
+      '</div>';
+    }
     return '<div class="result rf-crime-result" data-crime-result-panel="1">' +
       '<button type="button" class="rx" data-crime-result-close="1" aria-label="Close result"><svg width="12" height="12" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>' +
       '<p class="story">' + lines + '</p>' +
       '<div class="rrule"></div>' +
       '<div class="rout"><span class="ok' + cls + '">' + label + moneyBit + '</span></div>' +
+      stats +
     '</div>';
   }
   function crimePressButton(c, idx, sub, opts) {
@@ -4494,67 +4517,7 @@
   function crimeReqHtml(name, iconName) {
     return crimeCell("item", '<span class="it" title="' + esc(name) + '">' + crimeIcon(iconName || "case", 15) + '<span class="itx" title="' + esc(name) + '">' + esc(name) + '</span></span>');
   }
-  function crimeRowHtml(s, C, c, idx, opts) {
-    opts = opts || {};
-    var sub = c.subcrimes[idx] || c.subcrimes[0] || { nerve: 0, name: "" };
-    var key = opts.key || crimeKey(c, idx, opts.target);
-    var cells = opts.cells || "";
-    if (c.id === "search_for_cash" && opts.odds !== false) cells = crimeOddsHtml(C, s, c, idx) + cells;
-    var thumb = opts.thumbUrl || crimeThumb(c, opts.thumbIdx != null ? opts.thumbIdx : idx);
-    var pos = opts.pos || "50% 45%";
-    var action = opts.action != null ? opts.action : crimeRowAction(s, C, c, idx, sub, opts);
-    var showResult = crimeResult && crimeResult.key === key ? crimeResultHtml(crimeResult) : "";
-    var cls = "row rf-crime-row rf-crime-row-" + String(c.id || "").replace(/[^a-z0-9_]/gi, "") + (opts.dim ? " dim" : "") + (opts.locked ? " locked" : "") + (opts.lost ? " is-lost" : "") + (opts.spacer ? " is-spacer" : "") + (c.id === "pickpocketing" ? " pk" : "");
-    var small = opts.subline ? "<small>" + esc(opts.subline) + "</small>" : "";
-    var extra = opts.below || "";
-    var reqHtml = opts.req || "";
-    if (!reqHtml && C && C.requiredItemFor) {
-      var needItem = tryCall(function () { return C.requiredItemFor(s, c, opts.subIdx != null ? opts.subIdx : idx); }, "");
-      if (needItem) reqHtml = crimeReqHtml(needItem, c.id === "search_for_cash" ? (idx === 3 ? "cone" : "seal") : "case");
-    }
-    var tattr = opts.targetId ? ' data-crime-target="' + esc(opts.targetId) + '"' : "";
-    return '<div class="rf-crime-rowwrap' + (showResult ? " is-open" : "") + '"' + tattr + ' data-crime-row="' + esc(key) + '">' +
-      '<div class="' + cls + '">' +
-        '<span class="thumb rf-crime-thumb"><img src="' + thumb + '" alt="" style="object-position:' + esc(pos) + '">' + (opts.ring || "") + '</span>' +
-        '<span class="nm rf-crime-rowname">' + esc(opts.name || sub.name) + small + '</span>' +
-        '<span class="rf-crime-sep rf-crime-sep1" aria-hidden="true"></span>' +
-        '<span class="cells rf-crime-cells">' + cells + '</span>' +
-        '<span class="rf-crime-sep rf-crime-sep2" aria-hidden="true"></span>' +
-        '<span class="rf-crime-req">' + reqHtml + '</span>' +
-        '<span class="rf-crime-sep rf-crime-sep3" aria-hidden="true"></span>' +
-        '<span class="rf-crime-rowact">' + action + '</span>' +
-      '</div>' + extra + showResult +
-    '</div>';
-  }
-  function crimeSearchRows(s, C, c) {
-    var req = ((C.data().CRIME_UI || {}).requiredItems || {}).search_for_cash || {};
-    var out = [];
-    for (var i = 0; i < c.subcrimes.length; i++) {
-      var sub = c.subcrimes[i];
-      var gate = C.crimeGate(s, c, sub, {});
-      var cells = "";
-      var reqCell = "";
-      if (req[i]) reqCell = crimeReqHtml(req[i], i === 3 ? "cone" : "seal");
-      /* Issue #136: Torn prints no cash range on the row. */
-      var small = "";
-      var uq = (((C.data().CRIME_UI || {}).searchUniques || [])[i]) || 1;
-      var uAria = "Search, " + uq + (uq === 1 ? " unique outcome" : " unique outcomes") + ", 2 nerve";
-      var opts = { cells: cells, req: reqCell, subline: small, aria: uAria, uniqueAria: true };
-      if (/crime level\s*75/i.test(gate) || /crime level\s*(\d+)/i.test(gate)) {
-        var lv = /(\d+)/.exec(gate); opts.lockedLevel = lv ? Number(lv[1]) : 75; opts.locked = true; opts.dim = true; opts.lockTitle = gate;
-      } else if (/required item:/i.test(gate)) {
-        opts.missing = gate; opts.dim = true;
-      } else if (gate) {
-        opts.gate = gate; opts.dim = true;
-      }
-      out.push(crimeRowHtml(s, C, c, i, opts));
-    }
-    return out.join("");
-  }
-  /* Issue #139: the genre discs, one verified PNG per genre at
-     assets/crimes/genres/<slug>.png (hashes in assets/crimes/CREDITS.txt).
-     A genre with no file keeps the empty slot: no img, no glyph, no broken
-     image. */
+  /* ===================== Issue #141: rebuilt crime screens ===================== */
   var GENRE_SLUGS = { action: "action", comedy: "comedy", drama: "drama", fantasy: "fantasy", horror: "horror", romance: "romance", thriller: "thriller", "sci-fi": "sci-fi", scifi: "sci-fi" };
   var GENRE_DISCS = { action: 1, comedy: 1, drama: 1, fantasy: 1, horror: 1, romance: 1, thriller: 1, "sci-fi": 1 };
   function genreDiscHtml(name, small) {
@@ -4562,380 +4525,284 @@
     var img = slug && GENRE_DISCS[slug] ? '<img src="/assets/crimes/genres/' + slug + '.png" alt="">' : "";
     return '<span class="rf-genre-disc' + (small ? " rf-genre-disc-sm" : "") + '" data-genre-disc="' + esc(slug) + '">' + img + '</span>';
   }
-  function crimeBootleggingCopyRow(s, C, c, o) {
-    var sub = c.subcrimes[0] || { nerve: 2 };
-    var key = crimeKey(c, 0, o.genre);
-    var queue;
-    if (o.copying) {
-      queue = '<span class="rf-bg-copylabel rf-crime-copylabel" data-crime-copylabel="' + esc(o.genre) + '">' + num(o.totalDvds) + ' copying</span>' +
-        '<span class="rf-bg-qbox"><span class="rf-crime-copytimer" data-crime-copytimer="' + esc(o.genre) + '">' + esc(crimeFormatSecs(o.left)) + '</span></span>' +
-        '<span class="rf-bg-fill rf-crime-fillbar" aria-hidden="true"><i></i></span>';
-    } else {
-      queue = '<span class="rf-bg-qbox"><span data-crime-idle="1">Idle</span></span>';
+  var PORTRAIT_MAP = {
+    "Businessman": "businessman", "Businesswoman": "businesswoman", "Classy Lady": "classy_lady",
+    "Cyclist": "cyclist", "Drunk Man": "drunk_man", "Drunk Woman": "drunk_woman",
+    "Elderly Man": "elderly_man", "Elderly Woman": "elderly_woman", "Gang Member": "gang_member",
+    "Homeless Person": "homeless_person", "Jogger": "jogger", "Junkie": "junkie",
+    "Laborer": "laborer", "Mobster": "mobster", "Police Officer": "police_officer",
+    "Postal Worker": "postal_worker", "Rich Kid": "rich_kid", "Sex Worker": "sex_worker",
+    "Student": "student", "Thug": "thug", "Young Man": "young_man", "Young Woman": "young_woman"
+  };
+  function portraitSlug(name) { return PORTRAIT_MAP[String(name || "")] || ""; }
+  function portraitHtml(t) {
+    var slug = portraitSlug(t && t.name);
+    var src = slug ? "/assets/crimes/portraits/" + slug + ".jpg" : "/assets/crimes/crowd.jpg";
+    return '<img class="rf-cr-portrait" data-portrait="' + esc(slug || "fallback") + '" src="' + esc(src) + '" alt="" width="40" height="40">';
+  }
+  var CRIME_SKILL_RAMP = ["#00ff2d", "#d4A800", "#d99e00", "#de9400", "#e48800", "#e97c00", "#ee6f00", "#f35f00", "#f74d00", "#fb3500", "#ff0000"];
+  function crimeStageFor(level) {
+    level = Math.max(1, Math.min(100, Number(level) || 1));
+    return Math.max(1, Math.min(6, 1 + Math.floor((level - 1) / 17)));
+  }
+  function crimeSkillColor(level) {
+    level = Math.max(1, Math.min(100, Number(level) || 1));
+    return CRIME_SKILL_RAMP[Math.min(CRIME_SKILL_RAMP.length - 1, Math.round((level - 1) / 99 * (CRIME_SKILL_RAMP.length - 1)))];
+  }
+  function crimeSkeleton(n) {
+    var out = "";
+    for (var i = 0; i < n; i++) {
+      out += '<div class="rf-crime-row rf-cr-skel" data-crime="skeleton" aria-hidden="true">' +
+        '<span class="rf-cr-skphoto"></span>' +
+        '<span class="rf-cr-sktext"><i class="rf-cr-skbar a"></i><i class="rf-cr-skbar b"></i></span>' +
+        '<span class="rf-cr-skcell"></span><span class="rf-cr-skcell"></span>' +
+        '<span class="rf-cr-skbtn"></span>' +
+      '</div>';
     }
-    var badge = '<span class="rf-bg-badge" aria-hidden="true"><svg width="10" height="10" viewBox="0 0 10 10"><path d="M5 1v8M1 5h8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"></path></svg></span>';
-    var reqs = '<span class="rf-bg-reqs">' +
-      '<span class="rf-bg-chip rf-bg-chip1" role="img" aria-label="Blank DVDs" title="Blank DVDs">' + crimeIcon("disc", 12) + '<b>Blank DVDs</b>' + badge + '</span>' +
-      '<span class="rf-bg-chip" role="img" aria-label="Personal Computer" title="Personal Computer">' + crimeIcon("case", 12) + '<b>Personal Computer</b></span>' +
+    return out;
+  }
+  function crSec(cls, w, wm, html) {
+    return '<span class="rf-cr-sec ' + cls + '" style="--w:' + w + 'px;--wm:' + wm + 'px">' + html + '</span>';
+  }
+  function crSep(wm) {
+    return '<span class="rf-cr-sep" aria-hidden="true" style="--w:1px;--wm:' + (wm || 1) + 'px"></span>';
+  }
+  function crimeItemCell(name, icon, badge) {
+    if (!name) return '<span class="rf-cr-itemcell is-empty" aria-hidden="true"></span>';
+    return '<span class="rf-cr-itemcell" title="' + esc(name) + '">' +
+      '<i class="rf-cr-itemicon" aria-hidden="true">' + crimeIcon(icon || "case", 14) + '</i>' +
+      '<span class="rf-cr-itemname">' + esc(name) + '</span>' +
+      (badge === false ? "" : '<span class="rf-cr-itembadge" aria-hidden="true">' + crimeWarnGlyph() + '</span>') +
     '</span>';
-    var action = crimeRowAction(s, C, c, 0, sub, { genre: o.genre });
-    var result = crimeResult && crimeResult.key === key ? crimeResultHtml(crimeResult) : "";
-    return '<div class="rf-crime-rowwrap' + (result ? " is-open" : "") + '" data-crime-row="' + esc(key) + '">' +
-      '<div class="row rf-crime-row rf-crime-row-bootlegging rf-crime-row-bootcopy">' +
-        '<span class="rf-bg-art"><img src="' + crimeThumb(c, 0) + '" alt="" style="object-position:50% 45%"></span>' +
-        '<span class="rf-bg-name">Copy DVDs</span>' +
-        '<span class="rf-bg-genre"><span class="rf-bg-genrew">' + esc(o.genre) + '</span>' + genreDiscHtml(o.genre, true) + '</span>' +
-        '<span class="rf-bg-sep rf-bg-sep1" aria-hidden="true"></span>' +
-        '<span class="rf-bg-queue">' + queue + '</span>' +
-        '<span class="rf-bg-sep rf-bg-sep2" aria-hidden="true"></span>' +
-        reqs +
-        '<span class="rf-bg-act">' + action + '</span>' +
-      '</div>' + result +
+  }
+  function crimeActButton(s, C, c, idx, sub, opts) {
+    opts = opts || {};
+    var key = opts.key || crimeKey(c, idx, opts.target);
+    var cost = opts.cost != null ? opts.cost : (sub && sub.nerve != null ? sub.nerve : 0);
+    var arg = Object.assign({ crime: c.id, sub: opts.subIdx != null ? opts.subIdx : idx }, opts.args || {});
+    if (opts.target) arg.target = opts.target;
+    if (opts.game) arg.game = opts.game;
+    if (opts.genre) arg.genre = opts.genre;
+    var label = opts.label || crimeButtonLabel(c, idx, sub, opts.verb);
+    var gate = opts.gate || "";
+    var lv = /\b(?:crime level|Level)\s*(\d+)/i.exec(gate);
+    if (opts.locked || (lv && !opts.noLock)) {
+      var lockTxt = gate || ("Level " + (lv ? lv[1] : 1));
+      return '<span class="rf-cr-lock" role="status" aria-label="' + esc(lockTxt) + '" title="' + esc(lockTxt) + '">' + crimePadlock() + '</span>';
+    }
+    var missing = opts.missing || (/required item/i.test(gate) ? gate : "");
+    var low = opts.lowNerve || cost > (Number(s.player.nerve) || 0);
+    var inert = !!(opts.inert || opts.disabled || missing || low);
+    var title = opts.title || (missing ? missing : low ? "You don't have enough nerve" : "");
+    var aria = opts.aria || (label + ", " + cost + " nerve");
+    var attrs = 'type="button" class="rf-cr-btn' + (inert ? " is-off" : "") + '" data-action="crime" data-crime-press="1" data-crime-key="' + esc(key) + '" data-crime-args=\'' + esc(JSON.stringify(arg)) + '\' aria-label="' + esc(aria) + '"';
+    if (title) attrs += ' title="' + esc(title) + '"';
+    if (inert) attrs += ' disabled aria-disabled="true"';
+    return '<button ' + attrs + '><span class="rf-cr-btn-g" aria-hidden="true">' + crimeIcon(opts.glyph || "check", 16) + '</span>' +
+      '<span class="rf-cr-btn-t">' + esc(label) + '</span><span class="rf-cr-btn-n">' + esc(String(cost)) + '</span></button>';
+  }
+  function crimeRowBase(parts) {
+    parts = parts || {};
+    var cls = "rf-crime-row" + (parts.cls ? " " + parts.cls : "") + (parts.empty ? " is-empty" : "");
+    var inner = "";
+    if (!parts.empty) {
+      if (parts.photo !== false) {
+        var pw = parts.photoW != null ? parts.photoW : 100;
+        var pwm = parts.photoWm != null ? parts.photoWm : 50;
+        inner += '<span class="rf-cr-sec rf-cr-photo" style="--w:' + pw + 'px;--wm:' + pwm + 'px">' +
+          (parts.photoHtml != null ? parts.photoHtml : '<img src="' + esc(parts.photoUrl || "") + '" alt="" style="object-position:' + esc(parts.photoPos || "50% 45%") + '">') +
+        '</span>';
+      }
+      inner += (parts.sections || []).join("");
+      if (parts.action != null) {
+        var aw = parts.actionW != null ? parts.actionW : 120;
+        var awm = parts.actionWm != null ? parts.actionWm : 70;
+        inner += '<span class="rf-cr-sec rf-cr-action" style="--w:' + aw + 'px;--wm:' + awm + 'px">' + parts.action + '</span>';
+      }
+      if (parts.overlay) inner += parts.overlay;
+    }
+    var res = parts.result || "";
+    return '<div class="rf-crime-rowwrap' + (res ? " is-open" : "") + '"' + (parts.targetId ? ' data-crime-target="' + esc(parts.targetId) + '"' : "") + ' data-crime-row="' + esc(parts.key || "") + '">' +
+      '<div class="' + cls + '" data-crime="' + esc(parts.crime || "") + '">' + inner + '</div>' +
+      res + (parts.below || "") +
     '</div>';
   }
-  function crimeBootleggingRows(s, C, c) {
-    var pl = s.player || {};
-    var ui = C.data().CRIME_UI || {};
-    var genres = (ui.bootlegging && ui.bootlegging.genres) || ["Action", "Comedy", "Drama", "Fantasy", "Horror", "Romance", "Thriller", "Sci-Fi"];
-    var at = now();
-    var jobs = (pl.crimeJobs || []).filter(function (j) { return j && j.crime === "bootlegging" && j.finishes > at; });
-    var totalDvds = 0, queueEnd = 0;
-    for (var ji = 0; ji < jobs.length; ji++) {
-      totalDvds += Number(jobs[ji].count) || 0;
-      if (jobs[ji].finishes > queueEnd) queueEnd = jobs[ji].finishes;
-    }
-    var left = jobs.length ? Math.max(0, queueEnd - at) : 0;
-    var copying = !!(jobs.length && left > 0);
-    var rows = crimeBootleggingCopyRow(s, C, c, { genre: crimeExtra.genre, totalDvds: totalDvds, left: left, copying: copying });
-    /* Issue #139: the strip is its own row, between Copy DVDs and Sell. */
-    var tiles = genres.map(function (x) {
-      var stockN = (pl.crimeStock && pl.crimeStock[x]) || 0;
-      var queued = 0;
-      for (var q = 0; q < jobs.length; q++) if (jobs[q].genre === x) queued += Number(jobs[q].count) || 0;
-      var pct = queued > 0 ? Math.min(100, queued * 33) : 0;
-      return '<div class="rf-genre-tile" role="listitem" data-crime-genre="' + esc(x) + '">' +
-        '<b class="rf-genre-name">' + esc(x) + '</b>' +
-        genreDiscHtml(x, false) +
-        '<span class="rf-genre-status">' + num(queued) + ' queued</span>' +
-        '<span class="rf-genre-bar" role="img" aria-label="' + esc(num(queued) + " queued") + '"><span class="rf-genre-track"><i style="width:' + pct + '%"></i></span></span>' +
-        '<span class="rf-genre-stock" aria-label="' + esc(num(stockN) + " in stock") + '">' + num(stockN) + '</span>' +
-      '</div>';
-    }).join("");
-    rows += '<div class="rf-crime-rowwrap rf-crime-stripwrap"><div class="rf-genre-strip rf-crime-genres" role="list" aria-label="DVD genres">' + tiles + '</div></div>';
-    var sellCells = crimeCell("txt", "<b>" + esc(crimeExtra.genre) + "</b>") + crimeCell("state", copying ? "Copying" : "Idle") + crimeCell("money", "+$0");
-    rows += crimeRowHtml(s, C, c, 1, { name: "Sell Counterfeit DVDs", cells: sellCells });
-    var gate3 = C.crimeGate(s, c, c.subcrimes[2], {});
-    var opts3 = { name: "Set Up Online Store", cells: "" };
-    if (/required item:/i.test(gate3)) opts3.missing = gate3;
-    else if (/crime level/i.test(gate3)) { var l3 = /(\d+)/.exec(gate3); opts3.lockedLevel = l3 ? Number(l3[1]) : 50; opts3.lockTitle = gate3; opts3.locked = true; }
-    else opts3.action = crimePressButton(c, 2, c.subcrimes[2], { label: "SET UP ONLINE STORE", cost: 10 });
-    rows += crimeRowHtml(s, C, c, 2, opts3);
-    return rows;
+  function crimeResultFor(key) {
+    return crimeResult && crimeResult.key === key ? crimeResultHtml(crimeResult) : "";
   }
-  function crimeGraffitiRows(s, C, c) {
-    var pl = s.player || {};
-    var ui = C.data().CRIME_UI || {};
-    var pctMap = ui.graffitiPct || {};
-    var out = [];
-    for (var i = 0; i < c.subcrimes.length; i++) {
-      var sub = c.subcrimes[i];
-      var gd = (pl.graffiti && pl.graffiti[sub.name]) || { tags: 0, rep: 0 };
-      var cells = crimeCell("tags", crimeIcon("buildings") + "<b>" + num(gd.tags) + "</b>");
-      if (i < 3) {
-        var pct = pctMap[sub.name];
-        cells += crimeCell("item", '<span class="it">' + crimeIcon("can") + "Spray Paint" + (pct ? ' <span class="plus">' + pct + "%</span>" : "") + "</span>");
+  function crimeBanner(s, C, c) {
+    var p = s.player || {};
+    var stats = tryCall(function () { return C.crimeStatsOf(s, c.id); }, { s: 0, f: 0, c: 0 }) || { s: 0, f: 0, c: 0 };
+    var skill = Number(tryCall(function () { return C.crimeSkillOf(s, c.id); }, 0)) || 0;
+    var stage = C.stageFor ? C.stageFor(skill) : crimeStageFor(skill);
+    var slug = crimeSlug(c);
+    var photo = c.id === "bootlegging" ? "/assets/crimes/hdd-base.jpg" : crimePhoto(c);
+    var slots = "";
+    for (var i = 1; i <= 6; i++) {
+      var cur = i === stage;
+      slots += '<span class="rf-cr-stage' + (cur ? " is-current" : "") + '" data-stage="' + i + '" data-stage-file="/assets/crimes/banner/' + esc(slug) + '/stage-' + i + '.webp">' +
+        (cur ? '<img src="' + esc(photo) + '" alt="' + esc(c.name) + '">' : "") +
+      '</span>';
+    }
+    var counters = '<span class="rf-cr-counters" aria-label="Crime counters">' +
+      '<span class="rf-cr-counter ok" title="Successes" aria-label="' + num(stats.s || 0) + ' Successes"><i aria-hidden="true">' + crimeIcon("check", 12) + '</i><b data-crime-counter="s">' + num(stats.s || 0) + '</b></span>' +
+      '<span class="rf-cr-counter fail" title="Fails" aria-label="' + num(stats.f || 0) + ' Fails"><i aria-hidden="true">' + crimeIcon("cross", 12) + '</i><b data-crime-counter="f">' + num(stats.f || 0) + '</b></span>' +
+      '<span class="rf-cr-counter crit" title="Critical fails" aria-label="' + num(stats.c || 0) + ' Critical fails"><i aria-hidden="true">' + crimeIcon("warn", 12) + '</i><b data-crime-counter="c">' + num(stats.c || 0) + '</b></span>' +
+    '</span>';
+    var apps = "";
+    if (c.id === "cracking") {
+      var appList = ((C.data().CRIME_UI || {}).crackingApps) || ["My Computer", "VeilVPN", "Jobs", "Connect", "Terminal", "Netscan"];
+      var appIcons = { "My Computer": "laptop", "VeilVPN": "case", "Jobs": "buildings", "Connect": "card", "Terminal": "pen", "Netscan": "phone" };
+      apps = '<span class="rf-cr-apps" role="group" aria-label="Cracking applications">' + appList.map(function (nm) {
+        return '<button type="button" class="rf-cr-app' + (crimeExtra.crackingApp === nm ? " is-on" : "") + '" data-crime-app="' + esc(nm) + '">' +
+          '<i aria-hidden="true">' + crimeIcon(appIcons[nm] || "case", 22) + '</i><b>' + esc(nm) + '</b></button>';
+      }).join("") + '</span>';
+    }
+    return '<div class="rf-cr-banner rf-crime-banner' + (crimeStatsOpen ? " is-stats" : "") + '" data-crime-banner>' +
+      '<button type="button" class="rf-cr-banner-toggle" data-crime-stats-toggle="1" aria-controls="crime-stats-panel" aria-expanded="' + (crimeStatsOpen ? "true" : "false") + '" aria-label="' + esc(c.name) + ' banner and statistics">' +
+        '<span class="rf-cr-stages">' + slots + '</span>' +
+        crimeStatsPanelHtml(s, C, c) +
+      '</button>' +
+      '<span class="rf-cr-plate"><b>' + esc(String(c.name || "").toUpperCase()) + '</b></span>' +
+      counters +
+      '<button type="button" class="rf-cr-arrow l" data-crime-step="-1" aria-label="Previous crime"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.6 5.4L8 12l6.6 6.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>' +
+      '<button type="button" class="rf-cr-arrow r" data-crime-step="1" aria-label="Next crime"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.4 5.4L16 12l-6.6 6.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>' +
+      apps +
+      '<span class="rf-cr-btab" aria-hidden="true"></span>' +
+      '<span class="rf-cr-bexpand" aria-hidden="true"><svg width="13" height="13" viewBox="0 0 24 24"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>' +
+    '</div>';
+  }
+  function crimeStar(n) {
+    return '<span class="rf-cr-star"><svg width="25" height="25" viewBox="0 0 25 25" aria-hidden="true"><polygon points="12.5,1.8 15.6,8.7 23,9.6 17.5,14.8 19,22.2 12.5,18.4 6,22.2 7.5,14.8 2,9.6 9.4,8.7" fill="currentColor" stroke="#1a1714" stroke-width="0.8"/><text x="12.5" y="16" text-anchor="middle" font-family="Archivo,sans-serif" font-size="8" font-weight="700" fill="#1a1714">' + esc(String(n)) + '</text></svg></span>';
+  }
+  function crimeLevelStrip(s, C, c) {
+    var raw = Number(tryCall(function () { return C.crimeSkillOf(s, c.id); }, 0)) || 0;
+    var lvl = Math.max(1, Math.min(100, Math.floor(raw) || 1));
+    var pct = Math.round(Math.max(0, raw - Math.floor(raw)) * 100);
+    var next = Math.min(100, lvl + 1);
+    var col = crimeSkillColor(lvl);
+    var aria = "Crime skill: " + lvl + " (" + pct + "%)";
+    return '<div class="rf-cr-level" role="img" aria-label="' + esc(aria) + '" title="' + esc(aria) + '" style="--cr-skill-color:' + col + '">' +
+      '<span class="rf-cr-levelplate" aria-hidden="true"></span>' +
+      '<span class="rf-cr-starslot l">' + crimeStar(lvl) + '</span>' +
+      '<span class="rf-cr-starslot r">' + crimeStar(next) + '</span>' +
+      '<span class="rf-cr-bar"><span class="rf-cr-track"><i class="rf-cr-fill"></i></span>' +
+        '<i class="rf-cr-div" style="left:25%"></i><i class="rf-cr-div" style="left:50%"></i><i class="rf-cr-div" style="left:75%"></i>' +
+      '</span>' +
+    '</div>';
+  }
+  function crimeScreenShell(s, C, c, rowsHtml, extraClass) {
+    var title = String(c.name || "");
+    return '<div class="rf-cr-screen' + (extraClass ? " " + extraClass : "") + '" data-crime-screen="' + esc(c.id) + '">' +
+      '<header class="rf-cr-head rf-crime-head">' +
+        '<h2 class="rf-cr-title">' + esc(title) + '</h2>' +
+        '<button type="button" class="rf-cr-back" data-crime-back="1" aria-label="Back to Hub">' +
+          '<svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.6 5.4L8 12l6.6 6.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>' +
+          '<span>Back to Hub</span>' +
+        '</button>' +
+      '</header>' +
+      '<div class="rf-cr-rule" aria-hidden="true"></div>' +
+      crimeBanner(s, C, c) +
+      crimeLevelStrip(s, C, c) +
+      '<div class="rf-cr-rows rf-crime-rows">' + rowsHtml + '</div>' +
+      '<div class="rf-cr-notice" role="note">Some jobs are hidden until you increase your ' + esc(title) + ' skill</div>' +
+    '</div>';
+  }
+  function crimeStatsExtraRows(s, C, c) {
+    var p = s.player || {};
+    var ledger = tryCall(function () { return C.crimeTotals(s, c.id); }, { cash: 0, items: 0 }) || { cash: 0, items: 0 };
+    var extras = [];
+    var i, a;
+    function invRows() {
+      var rows = [], inv = p.inventory || [];
+      for (var k = 0; k < inv.length; k++) {
+        var row = inv[k];
+        if (!row || !row.id || !(Number(row.qty) > 0)) continue;
+        var nm = String(row.id).replace(/_/g, " ");
+        try { if (RC.items && RC.items.itemById) { var it = RC.items.itemById(row.id); if (it && it.name) nm = it.name; } } catch (e) {}
+        rows.push([nm, num(row.qty)]);
       }
-      var gate = C.crimeGate(s, c, sub, {});
-      var opts = { name: sub.name, cells: cells };
-      if (gate && /crime level/i.test(gate)) {
-        var lv = /(\d+)/.exec(gate);
-        opts.lockedLevel = lv ? Number(lv[1]) : 25; opts.lockTitle = gate; opts.locked = true; opts.dim = true;
-      } else if (gate) { opts.gate = gate; opts.dim = true; }
-      if (i === 2) opts.dim = true;
-      out.push(crimeRowHtml(s, C, c, i, opts));
+      return rows;
     }
-    var spray = '<div class="rf-crime-spraybar"><label>Select Spray Paint <select data-crime-extra="paint" aria-label="Select Spray Paint">' +
-      (ui.sprayPaints || ["Black"]).map(function (p) { return "<option" + (p === crimeExtra.paint ? " selected" : "") + ">" + esc(p) + "</option>"; }).join("") +
-      '</select></label><span class="rf-crime-spraypct">' + esc(crimeExtra.paint) + "</span></div>";
-    return spray + out.join("");
-  }
-  function crimeShopliftingRows(s, C, c) {
-    var ui = C.data().CRIME_UI || {};
-    var closed = ui.closedShops || [];
-    var shopUi = ui.shoplifting || {};
-    var noto = shopUi.notoriety || [0.18, 0.35, 0.42, 0.66, 0.28, 0.52, 0.74, 0.58];
-    var slotCounts = shopUi.slots || [1, 2, 1, 2, 2, 1, 2, 1];
-    var security = shopUi.security || { "Super Store": "green" };
-    var out = [];
-    for (var i = 0; i < c.subcrimes.length; i++) {
-      var sub = c.subcrimes[i];
-      var isClosed = closed.indexOf(sub.name) >= 0;
-      /* Issue #136: static by design. Notoriety slider with a diamond marker,
-         one or two slots, and the security state. No alert marker. */
-      var pct = Math.max(0, Math.min(100, Math.round((Number(noto[i]) || 0) * 100)));
-      var sec = security[sub.name] === "green" ? "green" : "guards";
-      var secHtml = sec === "green"
-        ? '<span class="rf-crime-secdot" aria-hidden="true"></span>'
-        : '<span class="rf-crime-secrun" aria-hidden="true">' + crimeIcon("person", 12) + '</span>';
-      var secCell = '<span class="cell rf-crime-cell rf-crime-sec ' + sec + '" role="img" aria-label="Security status" title="Security status">' + secHtml + '</span>';
-      var slider = '<span class="rf-crime-noto" role="img" aria-label="Notoriety ' + pct + '%" title="Notoriety ' + pct + '%"><span class="rf-crime-nototrack"><i style="width:' + pct + '%"></i><b class="rf-crime-diamond" style="left:' + pct + '%"></b></span></span>';
-      var slots = "";
-      var nslots = Math.max(1, Math.min(2, Number(slotCounts[i]) || 1));
-      for (var si = 0; si < nslots; si++) slots += '<span class="cell rf-crime-cell slot rf-crime-shopslot" aria-hidden="true"></span>';
-      var cells = secCell + crimeCell("notoriety", slider) + slots;
-      var opts = { name: sub.name, cells: cells };
-      if (isClosed) { opts.noEntry = true; opts.dim = true; opts.noEntryText = "Closed today"; }
-      out.push(crimeRowHtml(s, C, c, i, opts));
-    }
-    /* Issue #136: the ninth row is an empty spacer. */
-    out.push('<div class="rf-crime-rowwrap rf-crime-spacer" aria-hidden="true"><div class="row rf-crime-row rf-crime-row-shoplifting is-spacer">' +
-      '<span class="thumb rf-crime-thumb"></span><span class="nm rf-crime-rowname"></span>' +
-      '<span class="rf-crime-sep rf-crime-sep1" aria-hidden="true"></span><span class="cells rf-crime-cells"></span>' +
-      '<span class="rf-crime-sep rf-crime-sep2" aria-hidden="true"></span><span class="rf-crime-req"></span>' +
-      '<span class="rf-crime-sep rf-crime-sep3" aria-hidden="true"></span><span class="rf-crime-rowact"></span></div></div>');
-    return out.join("");
-  }
-  /* Issue #136: one pickpocket row. The face is a crop of crowd.jpg (the 22
-     portraits are a follow-up), the ring is elapsed over total life, and the
-     countdown is expires - now. */
-  function crimePickpocketRowHtml(s, C, c, t) {
-    var pl = s.player || {};
-    var cells = crimeCell("state", esc(t.activity)) +
-      crimeCell("cd", crimeIcon("clock") + '<span data-crime-countdown="' + esc(t.id) + '">' + crimeFormatSecs(t.leftMs) + '</span>');
-    var seen = !!(pl.crimeUniques && pl.crimeUniques.pickpocketing && pl.crimeUniques.pickpocketing["t" + t.index]);
-    var aria = "Pickpocket, 5 nerve" + (seen ? "" : ", 1 unique outcome");
-    var opts = {
-      key: crimeKey(c, t.index, t.id), target: t.id, subIdx: t.index,
-      name: t.name, subline: t.build + " " + t.height + " " + t.weight,
-      thumbUrl: "/assets/crimes/crowd.jpg", pos: t.pos || "50% 45%",
-      cells: cells, aria: aria, targetId: t.id, dim: !!t.lost, lost: !!t.lost,
-      ring: '<span class="rf-crime-ring" data-crime-ring="' + esc(t.id) + '" style="--p:' + Math.round((t.ring || 0) * 1000) / 1000 + '"></span>'
-    };
-    if (t.lost) opts.action = '<button type="button" class="go rf-crime-go rf-crime-act rf-crime-btn rf-crime-lossbtn" aria-disabled="true" disabled><span class="t">You have lost the target</span></button>';
-    return crimeRowHtml(s, C, c, t.index, opts);
-  }
-  function crimePickpocketRows(s, C, c) {
-    var live = C.livePickpockets(s);
-    var out = [];
-    for (var i = 0; i < live.length; i++) out.push(crimePickpocketRowHtml(s, C, c, live[i]));
-    return out.join("");
-  }
-  function crimeCardRows(s, C, c) {
-    var pl = s.player || {};
-    var ui = C.data().CRIME_UI || {};
-    var locs = ui.cardLocations || [{ name: "Bus Station", level: 1 }];
-    var sel = crimeExtra.location || "Bus Station";
-    var selObj = locs[0];
-    for (var i = 0; i < locs.length; i++) if (locs[i].name === sel) selObj = locs[i];
-    var details = 0;
-    for (var sIdx = 0; sIdx < (pl.crimeSites || []).length; sIdx++) details += Number(pl.crimeSites[sIdx].details) || 0;
-    var locOpts = locs.map(function (l) { return "<option" + (l.name === sel ? " selected" : "") + ">" + esc(l.name) + "</option>"; }).join("");
-    var dd = crimeCell("dd", '<span class="lvb">' + num(selObj.level) + '</span><select class="rf-crime-select" data-crime-extra="location" aria-label="Location">' + locOpts + '</select><svg width="12" height="12" viewBox="0 0 24 24"><path d="M6.6 9.6L12 15l5.4-5.4"/></svg>');
-    var cells = dd + crimeCell("val", '<i class="vi">' + crimeIcon("card") + '</i><b>' + num((pl.crimeSites || []).length) + '</b>') + crimeCell("val", '<i class="vi">' + crimeIcon("case") + '</i><b>' + num(details) + '</b>');
-    var gate0 = C.crimeGate(s, c, c.subcrimes[0], { location: sel });
-    var opts0 = { name: "Install Skimmer", cells: cells, subIdx: 0 };
-    if (/crime level/i.test(gate0)) {
-      var lv = /(\d+)/.exec(gate0); opts0.lockedLevel = lv ? Number(lv[1]) : Number(selObj.level); opts0.lockTitle = gate0; opts0.locked = true; opts0.dim = true;
-    } else if (/required item:/i.test(gate0)) { opts0.missing = gate0; opts0.dim = true; }
-    var rows = crimeRowHtml(s, C, c, 0, opts0);
-    var sellCells = crimeCell("note", num(details) + " Card Details") + crimeCell("tcell", '<img src="' + crimeAsset("atm") + '" alt="">');
-    rows += crimeRowHtml(s, C, c, 1, { name: "Sell Card Details", cells: sellCells });
-    var note = (pl.crimeSites && pl.crimeSites.length) ?
-      pl.crimeSites.map(function (st) { return esc(st.location) + " · " + num(st.details) + " Card Details"; }).join(" · ") :
-      "You currently have no skimmers installed.";
-    return rows + '<div class="footnote rf-crime-footnote">' + note + "</div>";
-  }
-  function crimeBurglaryRows(s, C, c) {
-    var cats = ["Residential properties", "Commercial properties", "Industrial properties"];
-    var glyphs = ["house", "shop", "garage"];
-    /* Issue #136: one Scout for targets row with three target-type icons. */
-    var seg = '<span class="cell seg3c rf-crime-cell cell-seg3c rf-crime-types">' + cats.map(function (nm, i) {
-      return '<button type="button" class="' + (i === 0 ? "on" : "off") + '" aria-label="' + esc(nm) + '" title="' + esc(nm) + '"' + (i === 0 ? "" : ' aria-disabled="true"') + ">" + crimeIcon(glyphs[i], 14) + "</button>";
-    }).join("") + "</span>";
-    return crimeRowHtml(s, C, c, 0, { name: "Scout for targets", cells: seg });
-  }
-  function crimeHustlingRows(s, C, c) {
-    var pl = s.player || {};
-    var h = pl.hustle || { audience: 0, until: 0 };
-    var aud = (h.until || 0) > now() ? h.audience : 0;
-    var out = [];
-    out.push(crimeRowHtml(s, C, c, 0, { name: "Audience", cells: crimeCell("state", aud > 0 ? "Audience " + num(aud) : "No audience") }));
-    var games = (C.data().CRIME_UI && C.data().CRIME_UI.hustleGames) || ["Cornhole", "Snail Racing", "Find the Lady", "Shell Game"];
-    games.forEach(function (game) {
-      var gate = C.crimeGate(s, c, c.subcrimes[1], {});
-      var opts = { key: crimeKey(c, 1, game), name: game, game: game, cells: crimeCell("money", "$0") };
-      if (gate) {
-        opts.gate = gate;
-        opts.lowNerve = true;
-        opts.aria = "There's no audience";
-        opts.title = "There's no audience";
-        opts.inert = true;
+    if (c.id === "search_for_cash") {
+      extras.push(["Rotten items discovered", "0 / 7"]);
+      for (i = 1; i < c.subcrimes.length; i++) {
+        a = tryCall(function () { return C.approachStatsOf(s, c.id, i); }, { won: 0, attempts: 0 }) || { won: 0, attempts: 0 };
+        var label = c.subcrimes[i].name.replace(/^Search\s+(the\s+)?/i, "").replace(/^./, function (ch) { return ch.toUpperCase(); }) + " searched";
+        extras.push([label, num(a.attempts || 0)]);
       }
-      out.push(crimeRowHtml(s, C, c, 1, opts));
-    });
-    var locked = ((C.data().CRIME_UI || {}).hustleLocked) || [{ name: "Shill", level: 60 }, { name: "Pickpocket", level: 80 }];
-    locked.forEach(function (row) {
-      out.push('<div class="rf-crime-rowwrap" data-crime-row="hustling:locked:' + esc(row.name) + '"><div class="row rf-crime-row rf-crime-row-hustling locked">' +
-        '<span class="thumb rf-crime-thumb"><img src="' + crimeAsset("hustle") + '" alt=""></span>' +
-        '<span class="nm rf-crime-rowname">' + esc(row.name) + '</span><span class="rf-crime-sep rf-crime-sep1" aria-hidden="true"></span><span class="cells rf-crime-cells"></span><span class="rf-crime-sep rf-crime-sep2" aria-hidden="true"></span><span class="rf-crime-req"></span><span class="rf-crime-sep rf-crime-sep3" aria-hidden="true"></span>' +
-        '<span class="rf-crime-rowact">' + crimeLevelChip(row.level, "Requires crime level " + row.level) + '</span></div></div>');
-    });
-    return out.join("");
-  }
-  function crimeDisposalRows(s, C, c) {
-    var ui = C.data().CRIME_UI || {};
-    var methods = ui.disposalMethods || [{ name: "Abandon", nerve: 6 }, { name: "Bury", nerve: 8 }, { name: "Burn", nerve: 10 }, { name: "Sink", nerve: 12 }, { name: "Dissolve", nerve: 14 }];
-    var jobs = ui.disposalJobs || [];
-    var pl = s.player || {};
-    var out = [];
-    jobs.forEach(function (job, rowIdx) {
-      var sel = crimeExtra.disposal[rowIdx];
-      var methodBtns = methods.map(function (m, mi) {
-        var avail = job.methods.indexOf(mi) >= 0;
-        return '<button type="button" class="meth' + (avail ? "" : " na") + (sel === mi ? " on" : "") + '" data-crime-method="' + mi + '" data-crime-waste="' + rowIdx + '" title="' + esc(m.name + " " + m.nerve) + '" aria-label="' + esc(m.name) + '"' + (avail ? "" : ' aria-disabled="true"') + ">" + esc(m.name.charAt(0)) + "</button>";
-      }).join("");
-      var cells = crimeCell("methods", methodBtns) + (sel == null ? crimeCell("reqs", "<i>?</i><i>?</i>") : "");
-      var need = Number((pl.crimeWaste || [])[Math.min(rowIdx, 4)] || 0);
-      var opts = { key: crimeKey(c, 0, job.name + ":" + rowIdx), name: job.name, cells: cells, thumbIdx: rowIdx };
-      if (need <= 0 && false) opts.dim = true;
-      if (sel == null) {
-        opts.action = '<button type="button" class="go rf-crime-go rf-crime-act rf-crime-dispose" aria-label="You haven\'t selected a disposal method" aria-disabled="true" title="You haven\'t selected a disposal method"><span class="t">DISPOSE</span><span class="n">?</span></button>';
-      } else {
-        var m2 = methods[sel];
-        opts.action = crimePressButton(c, sel, c.subcrimes[sel], { label: "DISPOSE", cost: m2.nerve, subIdx: sel, args: { method: sel, waste: rowIdx, wasteName: job.name, row: rowIdx }, key: opts.key, target: job.name });
+      extras.push(["Money found", money(Math.round(ledger.cash || 0))]);
+      extras.push(["Total items found", num(ledger.items || 0)]);
+      extras = extras.concat(invRows());
+    } else if (c.id === "bootlegging") {
+      a = tryCall(function () { return C.approachStatsOf(s, c.id, 0); }, { won: 0, attempts: 0 }) || { won: 0, attempts: 0 };
+      extras.push(["Total DVDs copied", num(ledger.items || 0)]);
+      extras.push(["Copy DVDs attempts", num(a.attempts || 0)]);
+    } else if (c.id === "graffiti") {
+      var best = 0, most = 0;
+      for (var g in (p.graffiti || {})) {
+        if (!Object.prototype.hasOwnProperty.call(p.graffiti, g)) continue;
+        var tg = Number(p.graffiti[g].tags) || 0;
+        if (tg > best) best = tg;
+        most += tg;
       }
-      out.push(crimeRowHtml(s, C, c, sel != null ? sel : 0, opts));
-    });
-    out.push('<div class="footnote rf-crime-footnote">Some jobs are hidden until you increase your Disposal skill</div>');
-    return out.join("");
-  }
-  function crimeCrackingPage(s, C, c) {
-    var ui = C.data().CRIME_UI || {};
-    var apps = ui.crackingApps || ["My Computer", "VeilVPN", "Jobs", "Connect", "Terminal", "Netscan"];
-    var reqs = ui.crackingReqs || ["Personal Computer or Laptop required", "Introduction to Computing module required"];
-    var tools = '<div class="rf-crime-tools">' + apps.map(function (nm) {
-      return '<button type="button" class="rf-crime-tool" data-crime-app="' + esc(nm) + '">' + crimeIcon(nm === "My Computer" ? "laptop" : nm === "Terminal" ? "pen" : "case") + "<b>" + esc(nm) + "</b></button>";
-    }).join("") + "</div>";
-    var card = "";
-    if (crimeExtra.crackingApp) {
-      card = '<div class="rf-crime-reqpanel"><div class="reqhead">' + esc(crimeExtra.crackingApp) + " requirements</div>" +
-        reqs.map(function (line) { return '<div class="req">' + crimeIcon("case") + "<b>" + esc(line) + "</b></div>"; }).join("") + "</div>";
-    }
-    return { tools: tools, rows: card };
-  }
-  function crimeForgeryRows(s, C, c) {
-    var ui = C.data().CRIME_UI || {};
-    var projs = ui.forgeryProjects || [];
-    var fg = s.player.forgery || { project: null, step: 0, steps: 3 };
-    var selName = crimeExtra.project || (projs[0] ? projs[0].name : "Driver's License");
-    var selProj = projs[0] || { name: selName, level: 1, steps: 4 };
-    for (var i = 0; i < projs.length; i++) if (projs[i].name === selName) selProj = projs[i];
-    var selIdx = 0;
-    for (i = 0; i < c.subcrimes.length; i++) if (c.subcrimes[i].name === selName) { selIdx = i; break; }
-    var optsOpts = projs.map(function (p) {
-      return "<option" + (p.name === selName ? " selected" : "") + ' value="' + esc(p.name) + '">' + esc(p.name) + " (Lv " + p.level + ")</option>";
-    }).join("");
-    var dd = crimeCell("dd", '<span class="lvb">' + num(selProj.level) + '</span><select class="rf-crime-select" data-crime-extra="project" aria-label="Project">' + optsOpts + '</select><svg width="12" height="12" viewBox="0 0 24 24"><path d="M6.6 9.6L12 15l5.4-5.4"/></svg>');
-    var beginBtn = crimePressButton(c, selIdx, c.subcrimes[selIdx], { label: "BEGIN PROJECT", cost: 0, args: { begin: true, project: selName } });
-    var rows = crimeRowHtml(s, C, c, selIdx, { name: "Begin a New Project", cells: dd, action: beginBtn });
-    var stepLine = fg.project ? ("Step #" + num(Math.max(1, fg.step + 1)) + ": Drafting") : "No active project";
-    var state = fg.project ? "Ready" : "Idle";
-    var cells2 = crimeCell("note", esc(stepLine)) + crimeCell("state", esc(state));
-    var opts2 = { name: "The active project", cells: cells2, key: crimeKey(c, 1), subIdx: selIdx };
-    if (fg.project && fg.project !== selName) {
-      var fi = 0;
-      for (i = 0; i < c.subcrimes.length; i++) if (c.subcrimes[i].name === fg.project) { fi = i; break; }
-      opts2.subIdx = fi;
-    }
-    if (!fg.project) {
-      opts2.action = '<button type="button" class="go rf-crime-go rf-crime-act rf-crime-btn off" aria-label="No active project" aria-disabled="true"><span class="t">DRAFT</span><span class="n">5</span></button>';
-    } else {
-      opts2.action = crimePressButton(c, opts2.subIdx, c.subcrimes[opts2.subIdx], { label: "DRAFT", cost: 5, subIdx: opts2.subIdx });
-    }
-    rows += crimeRowHtml(s, C, c, 1, opts2);
-    return rows;
-  }
-  function crimeScammingRows(s, C, c) {
-    var ui = C.data().CRIME_UI || {};
-    var pl = s.player || {};
-    var addrs = Number(pl.crimeAddresses) || 0;
-    var farmCells = crimeCell("tags", crimeIcon("person") + "<b>@" + num(addrs) + "</b>") + crimeCell("slot", "");
-    var rows = crimeRowHtml(s, C, c, 0, { name: "Farm Email Addresses", cells: farmCells });
-    var list = ui.scamTypes || [];
-    var opts = list.map(function (t) { return "<option" + (t.name === crimeExtra.template ? " selected" : "") + ">" + esc(t.name + " scam") + "</option>"; }).join("");
-    var delOpts = ["Delivery scam", "Email", "Phone"].map(function (d) { return "<option" + (d === crimeExtra.delivery ? " selected" : "") + ">" + esc(d) + "</option>"; }).join("");
-    var dd = crimeCell("dd", '<select class="rf-crime-select" data-crime-extra="template" aria-label="Scam type">' + opts + '</select><svg width="12" height="12" viewBox="0 0 24 24"><path d="M6.6 9.6L12 15l5.4-5.4"/></svg>') +
-      crimeCell("dd", '<select class="rf-crime-select" data-crime-extra="delivery" aria-label="Delivery">' + delOpts + '</select><svg width="12" height="12" viewBox="0 0 24 24"><path d="M6.6 9.6L12 15l5.4-5.4"/></svg>') +
-      crimeCell("slot", "");
-    rows += crimeRowHtml(s, C, c, 1, { name: "Launch a Spam Wave", cells: dd });
-    var mails = (ui.emails || []).slice(0, 6).map(function (m) {
-      return '<div class="mail"><span class="mf">' + esc(m.from) + '</span><span class="ms">' + esc(m.subject) + '</span><span class="mb">' + esc(m.body) + "</span></div>";
-    }).join("");
-    return rows + (mails ? '<div class="maillist rf-crime-email">' + mails + "</div>" : "");
-  }
-  function crimeArsonRows(s, C, c) {
-    var targets = (C.data().CRIME_UI || {}).arsonTargets || [];
-    var active = [], inquired = [];
-    targets.forEach(function (t) {
-      var glyph = /Cottage|Home|Lodge|Ranch|Shack|Mobile/.test(t.property) ? "house" : /Factory|Plant|Facility|Workshop/.test(t.property) ? "garage" : "shop";
-      var sun = crimeCell("sun", '<span class="circ">' + crimeIcon("sun") + "</span>");
-      var site = crimeCell("site", '<span class="sg">' + crimeIcon(glyph) + '<span class="bd">' + crimeIcon("flame") + '</span></span><span class="pbar2"><i style="width:0%"></i></span><b aria-label="Damage 0%">0%</b>');
-      var cover = crimeCell("pct", '<span class="pbar2"><i style="width:0%"></i></span><b aria-label="Cover-up 0%">0%</b>', "flame");
-      var flame = crimeCell("flamecell", crimeIcon("flame"));
-      var abandon = '<span class="cell emptybox rf-crime-cell cell-abandon" aria-hidden="true"></span>';
-      var cells = sun + site + cover + flame + abandon;
-      var isInq = crimeInquired && crimeInquired.target === t.name;
-      var opts = { key: crimeKey(c, 0, t.name), name: t.property, subline: t.site, target: t.name, cells: cells, thumbIdx: targets.indexOf(t), subIdx: 0 };
-      if (t.action === "breach") {
-        var key = opts.key;
-        var confirming = crimeConfirm && crimeConfirm.key === key;
-        opts.action = confirming ? crimeRowAction(s, C, c, 0, c.subcrimes[0], { confirm: true }) :
-          crimePressButton(c, 0, c.subcrimes[0], { label: "BREACH", cost: 3, target: t.name, opts: { confirm: true } });
-        if (!confirming) opts.action = '<button type="button" class="go rf-crime-go rf-crime-act rf-crime-btn" data-crime-prompt="1" data-crime-args=\'' + esc(JSON.stringify({ crime: c.id, sub: 0, target: t.name })) + '\'><span class="t">BREACH</span><span class="n">3</span></button>';
-      } else {
-        opts.action = crimeRowAction(s, C, c, 0, c.subcrimes[0], { inquire: t.name });
+      a = tryCall(function () { return C.approachStatsOf(s, c.id, 0); }, { won: 0, attempts: 0 }) || { won: 0, attempts: 0 };
+      extras.push(["East Side", num(a.attempts || 0)]);
+      extras.push(["Most graffiti in one area", num(best)]);
+      extras.push(["Most simultaneous graffiti", num(most)]);
+    } else if (c.id === "shoplifting") {
+      var noto = ((C.data().CRIME_UI || {}).shoplifting || {}).notoriety || [];
+      var sumN = 0;
+      for (i = 0; i < noto.length; i++) sumN += Number(noto[i]) || 0;
+      extras.push(["Average notoriety", (noto.length ? (sumN / noto.length * 100) : 0).toFixed(2) + "%"]);
+      for (i = 0; i < c.subcrimes.length; i++) {
+        a = tryCall(function () { return C.approachStatsOf(s, c.id, i); }, { won: 0, attempts: 0 }) || { won: 0, attempts: 0 };
+        extras.push([c.subcrimes[i].name, num(a.won || 0) + " / " + num(a.attempts || 0)]);
       }
-      if (isInq) {
-        inquired.push('<div class="rf-crime-rowwrap" data-crime-row="' + esc(crimeKey(c, 0, t.name)) + '"><div class="row rf-crime-row rf-crime-row-arson dim">' +
-          '<span class="thumb rf-crime-thumb"><img src="' + crimeThumb(c, targets.indexOf(t)) + '" alt=""></span>' +
-          '<span class="nm rf-crime-rowname">' + esc(t.property) + "<small>" + esc(t.site) + "</small></span>" +
-          '<span class="rf-crime-sep rf-crime-sep1" aria-hidden="true"></span><span class="cells rf-crime-cells">' + cells + '</span><span class="rf-crime-sep rf-crime-sep2" aria-hidden="true"></span><span class="rf-crime-req"></span><span class="rf-crime-sep rf-crime-sep3" aria-hidden="true"></span><span class="rf-crime-rowact"></span></div>' +
-          '<div class="rf-crime-brief" data-crime-brief="1"><button type="button" class="rx" data-crime-brief-close="1" aria-label="Close briefing">×</button>' +
-          "<strong>" + esc(t.property + " (" + t.site + ")") + "</strong><span>Payout " + crimeRangeText([t.min, t.max]) + " · nerve " + num(t.nerve) + "</span>" +
-          "<p>You inquired about the " + esc(t.name) + " Arson job.</p></div></div>");
-      } else active.push(crimeRowHtml(s, C, c, 0, opts));
-    });
-    return active.join("") + (inquired.length ? '<h3 class="rf-crime-subhead">INQUIRED</h3>' + inquired.join("") : "");
+      extras.push(["Total items stolen", num(ledger.items || 0)]);
+      extras = extras.concat(invRows());
+    } else if (c.id === "pickpocketing") {
+      var wonAll = 0, attAll = 0;
+      for (i = 0; i < c.subcrimes.length; i++) {
+        a = tryCall(function () { return C.approachStatsOf(s, c.id, i); }, { won: 0, attempts: 0 }) || { won: 0, attempts: 0 };
+        wonAll += Number(a.won) || 0; attAll += Number(a.attempts) || 0;
+      }
+      extras.push(["Total money stolen", money(Math.round(ledger.cash || 0))]);
+      extras.push(["Targets pickpocketed", num(wonAll) + " / " + num(attAll)]);
+      for (i = 0; i < c.subcrimes.length; i++) {
+        var seenOne = !!(p.crimeUniques && p.crimeUniques.pickpocketing && p.crimeUniques.pickpocketing["t" + i]);
+        extras.push([c.subcrimes[i].name, (seenOne ? 1 : 0) + " / 1"]);
+      }
+      extras.push(["Total items stolen", num(ledger.items || 0)]);
+      extras = extras.concat(invRows());
+    } else if (c.id === "burglary") {
+      extras.push(["Distinct targets burgled", num(tryCall(function () { return C.approachStatsOf(s, c.id, 0).won; }, 0))]);
+      extras.push(["Total items burgled", num(ledger.items || 0)]);
+    } else if (c.id === "hustling") {
+      a = tryCall(function () { return C.approachStatsOf(s, c.id, 0); }, { won: 0, attempts: 0 }) || { won: 0, attempts: 0 };
+      extras.push(["Audience gather attempts", num(a.attempts || 0)]);
+    } else if (c.id === "scamming") {
+      extras.push(["Money rewarded", money(Math.round(ledger.cash || 0))]);
+    } else if (c.id === "arson") {
+      var inq = 0, breached = 0;
+      for (var k in (crimeExtra.arsonInquired || {})) if (Object.prototype.hasOwnProperty.call(crimeExtra.arsonInquired, k)) inq++;
+      if (crimeInquired && crimeInquired.target && !(crimeExtra.arsonInquired || {})[crimeInquired.target]) inq++;
+      a = tryCall(function () { return C.approachStatsOf(s, c.id, 0); }, { won: 0, attempts: 0 }) || { won: 0, attempts: 0 };
+      breached = Number(a.won) || 0;
+      extras.push(["Targets Inquired", num(inq)]);
+      extras.push(["Targets Breached", num(breached)]);
+    }
+    return extras;
   }
-  function crimeTargetList(s, C, c) {
-    if (c.id === "search_for_cash") return crimeSearchRows(s, C, c);
-    if (c.id === "shoplifting") return crimeShopliftingRows(s, C, c);
-    if (c.id === "pickpocketing") return crimePickpocketRows(s, C, c);
-    if (c.id === "card_skimming") return crimeCardRows(s, C, c);
-    if (c.id === "burglary") return crimeBurglaryRows(s, C, c);
-    if (c.id === "hustling") return crimeHustlingRows(s, C, c);
-    if (c.id === "disposal") return crimeDisposalRows(s, C, c);
-    if (c.id === "forgery") return crimeForgeryRows(s, C, c);
-    if (c.id === "arson") return crimeArsonRows(s, C, c);
-    return (c.subcrimes || []).map(function (sub, i) { return crimeRowHtml(s, C, c, i, {}); }).join("");
-  }
-  function crimeQueue(s, C, c) {
-    if (c.id === "bootlegging") return crimeBootleggingRows(s, C, c);
-    if (c.id === "scamming") return crimeScammingRows(s, C, c);
-    if (c.id === "cracking") { var cr = crimeCrackingPage(s, C, c); return cr.rows + cr.tools; }
-    return crimeTargetList(s, C, c);
-  }
-  function crimeTerritory(s, C, c) { return crimeGraffitiRows(s, C, c); }
-  function crimeStatsExtras(s, C, c) {
-    var pl = s.player || {};
-    var st = C.crimeStatsOf(s, c.id);
-    var enh = (C.data().ENHANCERS && C.data().ENHANCERS[c.id]) || String(c.enhancer || "").replace(/^'|'$/g, "");
-    var skill = C.crimeSkillOf(s, c.id);
-    var seen = Object.keys((pl.crimeUniques && pl.crimeUniques[c.id]) || {}).length;
-    var total = c.uniqueOutcomes || (c.subcrimes || []).length || 1;
-    var ledger = C.crimeTotals(s, c.id);
+  function crimeStatsPanelHtml(s, C, c) {
+    var st = tryCall(function () { return C.crimeStatsOf(s, c.id); }, { s: 0, f: 0, c: 0, attempts: 0 }) || { s: 0, f: 0, c: 0, attempts: 0 };
+    var enh = ((C.data().ENHANCERS || {})[c.id]) || String(c.enhancer || "").replace(/^'|'$/g, "");
+    var skill = Number(tryCall(function () { return C.crimeSkillOf(s, c.id); }, 0)) || 0;
     var bonus = Math.round((tryCall(function () { return C.progressionBonus(s, c); }, 0) || 0) * 100);
-    var fields = [
+    var seen = 0;
+    try { seen = Object.keys((s.player.crimeUniques && s.player.crimeUniques[c.id]) || {}).length; } catch (e) {}
+    var total = c.uniqueOutcomes || (c.subcrimes || []).length || 1;
+    var rows = [
       ["Skill", skill.toFixed(2)],
       ["Crime type", c.category || ""],
       ["Progression bonus", "+" + bonus + "%"],
@@ -4945,142 +4812,614 @@
       ["Fails", num(st.f || 0)],
       ["Critical fails", num(st.c || 0)],
       ["Unique outcomes", num(seen) + " / " + num(total)]
-    ];
-    var extras = [];
-    var ui = C.data().CRIME_UI || {};
-    if (c.id === "search_for_cash") {
-      var labels = ["Trash searched", "Subway searched", "Junkyard searched", "Beach searched", "Cemetery searched", "Fountain searched"];
-      for (var i = 0; i < c.subcrimes.length; i++) {
-        var a = C.approachStatsOf(s, c.id, i);
-        extras.push([labels[i] || c.subcrimes[i].name, num(a.won) + " / " + num(a.attempts)]);
-      }
-      extras.push(["Rotten items discovered", "0 / 7"]);
-      extras.push(["Money found", "$" + num(Math.round(ledger.cash || 0))]);
-    } else if (c.id === "bootlegging") {
-      var a0 = C.approachStatsOf(s, c.id, 0);
-      extras.push(["Total DVDs copied", num(ledger.items || 0)]);
-      extras.push(["Copy DVDs attempts", num(a0.won) + " / " + num(a0.attempts)]);
-    } else if (c.id === "graffiti") {
-      var best = 0, most = 0;
-      for (var g in (pl.graffiti || {})) {
-        if (!Object.prototype.hasOwnProperty.call(pl.graffiti, g)) continue;
-        var tg = Number(pl.graffiti[g].tags) || 0;
-        if (tg > best) best = tg;
-        most += tg;
-      }
-      var aE = C.approachStatsOf(s, c.id, 0);
-      extras.push(["East Side", num(aE.won) + " / " + num(aE.attempts)]);
-      extras.push(["Most graffiti in one area", num(best)]);
-      extras.push(["Most simultaneous graffiti", num(most)]);
-    } else if (c.id === "shoplifting") {
-      extras.push(["Average notoriety", "0.00%"]);
-      for (var si = 0; si < c.subcrimes.length; si++) {
-        var aS = C.approachStatsOf(s, c.id, si);
-        extras.push([c.subcrimes[si].name, num(aS.won) + " / " + num(aS.attempts)]);
-      }
-      extras.push(["Total items stolen", num(ledger.items || 0)]);
-    } else if (c.id === "pickpocketing") {
-      var ap = C.approachStatsOf(s, c.id, 0);
-      extras.push(["Total money stolen", "$" + num(Math.round(ledger.cash || 0))]);
-      extras.push(["Targets pickpocketed", num(ap.won) + " / " + num(ap.attempts)]);
-    } else if (c.id === "burglary") {
-      extras.push(["Distinct targets burgled", num(C.approachStatsOf(s, c.id, 0).won) + " / 34"]);
-      extras.push(["Total items burgled", num(ledger.items || 0)]);
-    } else if (c.id === "hustling") {
-      var ah = C.approachStatsOf(s, c.id, 0);
-      extras.push(["Audience gather attempts", num(ah.won) + " / " + num(ah.attempts)]);
-    } else if (c.id === "scamming") {
-      var am = C.approachStatsOf(s, c.id, 1);
-      extras.push(["Money rewarded", "$" + num(Math.round(ledger.cash || 0))]);
-      extras.push(["Spam wave attempts", num(am.won) + " / " + num(am.attempts)]);
+    ].concat(crimeStatsExtraRows(s, C, c));
+    var body = rows.map(function (r) {
+      return '<span class="rf-cr-statrow"><span class="rf-cr-statlabel">' + esc(String(r[0])) + '</span><span class="rf-cr-statcolon">:</span><span class="rf-cr-statvalue">' + esc(String(r[1])) + '</span></span>';
+    }).join("");
+    return '<span id="crime-stats-panel" class="rf-cr-statspanel' + (crimeStatsOpen ? " is-open" : "") + '" aria-label="Crime statistics" role="region">' + body + '</span>';
+  }
+  function crimeRowsSearch(s, C, c) {
+    var req = ((C.data().CRIME_UI || {}).requiredItems || {}).search_for_cash || {};
+    var dayLetters = ["m", "t", "w", "t", "f", "s", "s"];
+    var dayNames = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+    var out = [];
+    function densityBar(i) {
+      var dense = [(i * 2 + 1) % 7, (i * 2 + 3) % 7, (i * 2 + 5) % 7];
+      var names = dense.map(function (d) { return dayNames[d]; }).join(", ");
+      var cells = "";
+      for (var d = 0; d < 7; d++) cells += '<i class="rf-cr-dseg' + (dense.indexOf(d) >= 0 ? " is-on" : "") + '"></i>';
+      var letters = dayLetters.map(function (l, d) { return '<b class="' + (dense.indexOf(d) >= 0 ? "is-on" : "") + '">' + l + '</b>'; }).join("");
+      return '<span class="rf-cr-densitybox" title="' + esc("Dense days: " + names) + '" aria-label="' + esc("Dense days: " + names) + '">' +
+        '<span class="rf-cr-densitybar"><span class="rf-cr-densitytrack">' + cells + '</span></span>' +
+        '<span class="rf-cr-densitydays">' + letters + '</span>' +
+      '</span>';
     }
-    return { fields: fields, extras: extras };
+    for (var i = 0; i < c.subcrimes.length; i++) {
+      var sub = c.subcrimes[i];
+      var gate = tryCall(function () { return C.crimeGate(s, c, sub, {}); }, "") || "";
+      var reqName = req[i] || "";
+      var key = crimeKey(c, i);
+      var titleSec = crSec("rf-cr-title", 273, 208,
+        '<span class="rf-cr-titlebox"><b class="rf-cr-name">' + esc(sub.name) + '</b>' +
+        '<span class="rf-cr-mobonly rf-cr-densitym">' + densityBar(i) + '</span></span>');
+      var densitySec = crSec("rf-cr-density rf-cr-deskonly", 218, 0, densityBar(i));
+      var itemSec = crSec("rf-cr-item", 80, 48, crimeItemCell(reqName, i === 3 ? "cone" : "seal"));
+      var act = crimeActButton(s, C, c, i, sub, { key: key, gate: gate, glyph: i === 0 ? "trash" : i === 1 ? "waves" : i === 2 ? "bin" : i === 3 ? "cone" : i === 4 ? "seal" : "fountain", label: "Search", aria: "Search, 2 nerve" });
+      out.push(crimeRowBase({ crime: c.id, key: key, photoUrl: crimeThumb(c, i), sections: [titleSec, densitySec, itemSec], action: act, actionW: 110, actionWm: 70, result: crimeResultFor(key) }));
+    }
+    return out.join("");
   }
-  function crimeLevelBar(s, C, c) {
-    var skill = C.crimeSkillOf(s, c.id);
-    var lvl = Math.floor(skill);
-    var pct = Math.round((skill - lvl) * 100);
-    var nm = lvl >= 75 ? "Master" : lvl >= 50 ? "Expert" : lvl >= 25 ? "Professional" : lvl >= 10 ? "Novice" : "Beginner";
-    var dem = (s.player.demoralised || 0) > 0 ? "Demoralized" : "No demoralization";
-    var aria = "Crime skill: " + lvl + " (" + pct + "%), " + dem;
-    return '<div class="pbar rf-crime-levelbar" role="img" aria-label="' + esc(aria) + '">' +
-      '<span class="star">' + num(lvl) + '</span>' +
-      '<span class="track"><i style="width:' + pct + '%"></i></span>' +
-      '<span class="tab">' + esc(nm) + '</span>' +
-      '<span class="pct">' + pct + '%</span>' +
-      '<span class="tab">' + esc(dem) + '</span>' +
-      '<span class="star">' + num(lvl) + '</span></div>';
+  function crimeRowsBootlegging(s, C, c) {
+    var p = s.player || {};
+    var ui = C.data().CRIME_UI || {};
+    var genres = (ui.bootlegging && ui.bootlegging.genres) || ["Action", "Comedy", "Drama", "Fantasy", "Horror", "Romance", "Thriller", "Sci-Fi"];
+    if (genres.indexOf(crimeExtra.genre) < 0) crimeExtra.genre = genres[0] || "Action";
+    var genre = crimeExtra.genre;
+    var at = now();
+    var jobs = (p.crimeJobs || []).filter(function (j) { return j && j.crime === "bootlegging" && j.finishes > at; });
+    var total = 0, qEnd = 0;
+    for (var j = 0; j < jobs.length; j++) {
+      total += Number(jobs[j].count) || 0;
+      if (jobs[j].finishes > qEnd) qEnd = jobs[j].finishes;
+    }
+    var left = jobs.length ? Math.max(0, qEnd - at) : 0;
+    var copying = !!(jobs.length && left > 0);
+    var stock = 0;
+    for (var g in (p.crimeStock || {})) if (Object.prototype.hasOwnProperty.call(p.crimeStock, g)) stock += Number(p.crimeStock[g]) || 0;
+    var genreOpts = genres.map(function (x) { return '<option' + (x === genre ? " selected" : "") + ' value="' + esc(x) + '">' + esc(x) + '</option>'; }).join("");
+    var copyTitle = crSec("rf-cr-title rf-cr-boottitle", 262, 58,
+      '<span class="rf-cr-name-full">Copy DVDs</span><span class="rf-cr-name-short">Copy</span>');
+    var genreSec = crSec("rf-cr-genre", 99, 45,
+      '<label class="rf-cr-genrepick" title="Genre"><span class="rf-cr-genrename">' + esc(genre) + '</span>' + genreDiscHtml(genre, true) +
+      '<select class="rf-cr-genresel" data-crime-extra="genre" aria-label="Genre">' + genreOpts + '</select></label>');
+    var queueHtml = copying
+      ? '<span class="rf-cr-qbox"><span data-crime-copytimer="' + esc(genre) + '">' + esc(crimeFormatSecs(left)) + '</span></span>'
+      : '<span class="rf-cr-qbox"><span data-crime-idle="1">Idle</span></span>';
+    var queueSec = crSec("rf-cr-queue", 55, 55, queueHtml);
+    var itemsSec = crSec("rf-cr-items rf-cr-bootitems", 145, 96,
+      crimeItemCell("Blank DVDs", "disc") +
+      '<span class="rf-cr-itemcell rf-cr-dvdcount" title="DVDs in stock"><i class="rf-cr-itemicon" aria-hidden="true">' + crimeIcon("disc", 14) + '</i><span class="rf-cr-itemname">' + num(stock) + '</span><span class="rf-cr-itembadge" aria-hidden="true">' + crimeWarnGlyph() + '</span></span>');
+    var copyGate = tryCall(function () { return C.crimeGate(s, c, c.subcrimes[0], {}); }, "") || "";
+    var copyAct;
+    if (copying) {
+      copyAct = '<span class="rf-cr-copying" data-crime-copylabel="' + esc(genre) + '">' + num(total) + ' copying</span>' +
+        '<span class="rf-cr-copyq" data-crime-copyq="1">Queued for copying: ' + num(total) + '</span>';
+    } else {
+      copyAct = crimeActButton(s, C, c, 0, c.subcrimes[0], { key: crimeKey(c, 0, genre), genre: genre, gate: copyGate, label: "Copy", cost: 2, glyph: "disc" });
+    }
+    var rows = crimeRowBase({
+      crime: c.id, key: crimeKey(c, 0, genre), cls: "rf-cr-bootcopy", photoUrl: crimeThumb(c, 0),
+      sections: [copyTitle, genreSec, crSep(1), queueSec, crSep(1), itemsSec, crSep(1)],
+      action: copyAct, actionW: 120, actionWm: 70, result: crimeResultFor(crimeKey(c, 0, genre))
+    });
+    var sKey = crimeKey(c, 1, genre);
+    var sellGate = tryCall(function () { return C.crimeGate(s, c, c.subcrimes[1], {}); }, "") || "";
+    var sellAct = crimeActButton(s, C, c, 1, c.subcrimes[1], { key: sKey, genre: genre, gate: sellGate, label: "Sell", cost: 5, glyph: "shop" });
+    rows += crimeRowBase({
+      crime: c.id, key: sKey, photoUrl: crimeThumb(c, 1),
+      sections: [crSec("rf-cr-title", 560, 252, '<span class="rf-cr-titlebox"><b class="rf-cr-name">Sell Counterfeit DVDs</b></span>')],
+      action: sellAct, actionW: 120, actionWm: 70, result: crimeResultFor(sKey)
+    });
+    var uKey = crimeKey(c, 2);
+    var uGate = tryCall(function () { return C.crimeGate(s, c, c.subcrimes[2], {}); }, "") || "";
+    var uAct = crimeActButton(s, C, c, 2, c.subcrimes[2], { key: uKey, gate: uGate, label: "Set Up", cost: 10, glyph: "laptop" });
+    rows += crimeRowBase({
+      crime: c.id, key: uKey, photoUrl: crimeThumb(c, 2),
+      sections: [crSec("rf-cr-title", 560, 252, '<span class="rf-cr-titlebox' + (/crime level|required item/i.test(uGate) ? " is-dim" : "") + '"><b class="rf-cr-name">Set Up Online Store</b></span>')],
+      action: uAct, actionW: 120, actionWm: 70, result: crimeResultFor(uKey)
+    });
+    rows += '<div class="rf-crime-row is-empty" data-crime="bootlegging" data-crime-row="bootlegging:empty" aria-hidden="true"></div>';
+    return rows;
   }
-  function crimeStatsPanel(s, C, c) {
-    if (!crimeStatsOpen) return "";
-    var ex = crimeStatsExtras(s, C, c);
-    var fields = ex.fields.map(function (f) {
-      return '<div class="sf"><span>' + esc(f[0]) + '</span><b>' + esc(String(f[1])) + '</b></div>';
+  function crimeRowsGraffiti(s, C, c) {
+    var p = s.player || {};
+    var ui = C.data().CRIME_UI || {};
+    var pctMap = ui.graffitiPct || {};
+    var paints = ui.sprayPaints || ["Black", "Red", "Pink", "Purple", "Blue", "Green", "White", "Orange"];
+    if (paints.indexOf(crimeExtra.paint) < 0) crimeExtra.paint = paints[0];
+    var out = [];
+    for (var i = 0; i < c.subcrimes.length; i++) {
+      var sub = c.subcrimes[i];
+      var gd = (p.graffiti && p.graffiti[sub.name]) || { tags: 0, rep: 0 };
+      var gate = tryCall(function () { return C.crimeGate(s, c, sub, {}); }, "") || "";
+      var key = crimeKey(c, i);
+      var pct = pctMap[sub.name] != null ? pctMap[sub.name] : (i % 3 === 0 ? 78 : 100);
+      var titleSec = crSec("rf-cr-title rf-cr-grafftitle", 444, 148,
+        '<span class="rf-cr-grafftext"><b class="rf-cr-name">' + esc(sub.name) + '</b><span class="rf-cr-tagline">' + num(gd.tags || 0) + ' active tag' + ((Number(gd.tags) || 0) === 1 ? "" : "s") + '</span></span>' +
+        '<span class="rf-cr-rep" title="Reputation" aria-label="Reputation">' + crimeIcon("buildings", 40) + '</span>');
+      var canSec = crSec("rf-cr-spray", 118, 108,
+        '<button type="button" class="rf-cr-spraybtn" data-crime-spray="1" aria-label="' + esc("Spray paint " + crimeExtra.paint + ", " + pct + "% left") + '">' +
+          '<span class="rf-cr-cancell"><i class="rf-cr-canfill" style="width:' + pct + '%"></i><i class="rf-cr-canicon" aria-hidden="true">' + crimeIcon("can", 15) + '</i></span>' +
+          '<span class="rf-cr-canpct">' + pct + '%</span>' +
+        '</button>');
+      var locked = /crime level/i.test(gate);
+      var act = crimeActButton(s, C, c, i, sub, { key: key, gate: gate, label: "Spray", cost: 3, glyph: "can" });
+      out.push(crimeRowBase({
+        crime: c.id, key: key, cls: locked ? "is-locked" : "", photoUrl: crimeThumb(c, i),
+        sections: [titleSec, canSec], action: act, actionW: 120, actionWm: 70, result: crimeResultFor(key)
+      }));
+    }
+    return out.join("");
+  }
+  function crimeRowsShoplifting(s, C, c) {
+    var ui = C.data().CRIME_UI || {};
+    var shopUi = ui.shoplifting || {};
+    var noto = shopUi.notoriety || [0.18, 0.35, 0.42, 0.66, 0.28, 0.52, 0.74, 0.58];
+    var secMap = shopUi.security || {};
+    var out = [];
+    for (var i = 0; i < c.subcrimes.length; i++) {
+      var sub = c.subcrimes[i];
+      var gate = tryCall(function () { return C.crimeGate(s, c, sub, {}); }, "") || "";
+      var key = crimeKey(c, i);
+      var pct = Math.max(0, Math.min(100, Math.round((Number(noto[i]) || 0) * 100)));
+      var notoDesk = '<span class="rf-cr-notobar" role="img" aria-label="Notoriety ' + pct + '%" title="Notoriety ' + pct + '%">' +
+        '<span class="rf-cr-notofill" style="width:' + pct + '%"></span><b class="rf-cr-notomark" style="left:' + pct + '%"></b></span>';
+      var notoMob = '<span class="rf-cr-notobar-m" role="img" aria-label="Notoriety ' + pct + '%"><span class="rf-cr-notomtrack"><i style="width:' + pct + '%"></i></span></span>';
+      var titleSec = crSec("rf-cr-title rf-cr-shoptitle", 293, 168,
+        '<span class="rf-cr-titlebox"><b class="rf-cr-name">' + esc(sub.name) + '</b>' + notoMob + '</span>');
+      var notoSec = crSec("rf-cr-noto rf-cr-deskonly", 170, 0, notoDesk);
+      var secState = secMap[sub.name] || "guards";
+      var secSec = crSec("rf-cr-security", 98, 88,
+        '<span class="rf-cr-secicon' + (secState === "green" ? " is-green" : "") + '" title="Security camera"><i aria-hidden="true">' + crimeIcon("camera", 17) + '</i></span>' +
+        '<span class="rf-cr-secicon" title="Security guard"><i aria-hidden="true">' + crimeIcon("person", 17) + '</i></span>');
+      var closed = /closed today/i.test(gate);
+      var act = crimeActButton(s, C, c, i, sub, {
+        key: key, label: "Shoplift", cost: 4, glyph: "bag",
+        disabled: closed, title: closed ? "This shop is closed today" : "", gate: /crime level/i.test(gate) ? gate : ""
+      });
+      out.push(crimeRowBase({
+        crime: c.id, key: key, photoUrl: crimeThumb(c, i), cls: closed ? "is-dim" : "",
+        sections: [titleSec, notoSec, secSec], action: act, actionW: 120, actionWm: 70, result: crimeResultFor(key)
+      }));
+    }
+    return out.join("");
+  }
+  function crimePickRow(s, C, c, t) {
+    var p = s.player || {};
+    var key = crimeKey(c, t.index, t.id);
+    var seen = !!(p.crimeUniques && p.crimeUniques.pickpocketing && p.crimeUniques.pickpocketing["t" + t.index]);
+    var ring = Math.round((t.ring || 0) * 1000) / 1000;
+    var personSec = crSec("rf-cr-pkperson", 587, 261,
+      '<span class="rf-cr-pkmeta">' +
+        '<b class="rf-cr-pkname">' + esc(t.name) + '</b>' +
+        '<span class="rf-cr-pkprops">' + esc(t.build + " " + t.height + " " + t.weight) + '</span>' +
+        '<span class="rf-cr-pkactivity">' + esc(t.activity) + '</span>' +
+      '</span>' +
+      '<span class="rf-cr-pkring" data-crime-ring="' + esc(t.id) + '" style="--p:' + ring + '" role="img" aria-label="Target timer"><i class="rf-cr-ringfill"></i>' + crimeIcon("clock", 15) + '</span>' +
+      '<span class="rf-cr-pkclock" data-crime-countdown="' + esc(t.id) + '">' + esc(crimeFormatSecs(t.leftMs)) + '</span>');
+    var stars = "";
+    for (var st = 0; st < 5; st++) stars += '<i class="' + (seen ? "is-on" : "") + '"></i>';
+    var act;
+    if (t.lost) {
+      act = '<button type="button" class="rf-cr-btn rf-cr-loss is-off" aria-disabled="true" disabled title="You have lost the target"><span class="rf-cr-btn-g" aria-hidden="true">' + crimeIcon("warn", 16) + '</span><span class="rf-cr-btn-t">You have lost the target</span></button>' +
+        '<span class="rf-cr-starstrip" aria-label="Unique outcome ' + (seen ? "collected" : "not collected") + '">' + stars + '</span>';
+    } else {
+      var low = 5 > (Number(p.nerve) || 0);
+      act = crimeActButton(s, C, c, t.index, c.subcrimes[t.index], {
+        key: key, target: t.id, subIdx: t.index, genre: undefined, game: undefined, label: "Pickpocket", cost: 5, glyph: "bag",
+        lowNerve: low, aria: "Pickpocket, 5 nerve" + (seen ? "" : ", 1 unique outcome")
+      }) + '<span class="rf-cr-starstrip' + (seen ? " is-seen" : "") + '" aria-label="Unique outcome ' + (seen ? "collected" : "not collected") + '">' + stars + '</span>';
+    }
+    return crimeRowBase({
+      crime: c.id, key: key, targetId: t.id, cls: "rf-cr-pkrow" + (t.lost ? " is-lost" : ""),
+      photo: true, photoW: 60, photoWm: 45, photoHtml: portraitHtml(t),
+      sections: [personSec], action: act, actionW: 135, actionWm: 70, result: crimeResultFor(key)
+    });
+  }
+  function crimeRowsPickpocketing(s, C, c) {
+    var live = tryCall(function () { return C.livePickpockets(s); }, []) || [];
+    var out = [];
+    for (var i = 0; i < live.length; i++) out.push(crimePickRow(s, C, c, live[i]));
+    return out.join("");
+  }
+  function crimeRowsCard(s, C, c) {
+    var p = s.player || {};
+    var ui = C.data().CRIME_UI || {};
+    var locs = ui.cardLocations || [{ name: "Bus Station", level: 1 }];
+    var sel = crimeExtra.location || locs[0].name;
+    var locOpts = locs.map(function (l) { return '<option' + (l.name === sel ? " selected" : "") + ' value="' + esc(l.name) + '">' + esc("Level " + l.level + " - " + l.name) + '</option>'; }).join("");
+    var locSel = function (cls) {
+      return '<select class="rf-cr-select ' + cls + '" data-crime-extra="location" aria-label="Location">' + locOpts + '</select>';
+    };
+    var out = [];
+    var k0 = crimeKey(c, 0);
+    var gate0 = tryCall(function () { return C.crimeGate(s, c, c.subcrimes[0], { location: sel }); }, "") || "";
+    var title0 = crSec("rf-cr-title rf-cr-cardtitle", 236, 175,
+      '<span class="rf-cr-titlebox"><b class="rf-cr-name rf-cr-deskonly-inline">Install Skimmer</b>' +
+      '<span class="rf-cr-mobonly rf-cr-mobselect">' + locSel("rf-cr-select-m") + '</span></span>');
+    var loc0 = crSec("rf-cr-location rf-cr-deskonly", 180, 0, locSel("rf-cr-locsel"));
+    var items0 = crSec("rf-cr-items", 145, 91, crimeItemCell("Spy Camera", "camera") + crimeItemCell("Card Skimmer", "card"));
+    var act0 = crimeActButton(s, C, c, 0, c.subcrimes[0], { key: k0, args: { location: sel }, gate: gate0, label: "Install", cost: 6, glyph: "card" });
+    out.push(crimeRowBase({ crime: c.id, key: k0, photoUrl: crimeThumb(c, 0), sections: [title0, loc0, items0], action: act0, actionW: 120, actionWm: 70, result: crimeResultFor(k0) }));
+    var k1 = crimeKey(c, 1);
+    var details = 0;
+    for (var i = 0; i < (p.crimeSites || []).length; i++) details += Number(p.crimeSites[i].details) || 0;
+    var title1 = crSec("rf-cr-title", 236, 175, '<span class="rf-cr-titlebox"><b class="rf-cr-name">Sell Card Details</b></span>');
+    var loc1 = crSec("rf-cr-location rf-cr-deskonly", 180, 0, '<span class="rf-cr-muted">' + num((p.crimeSites || []).length) + ' skimmer' + ((p.crimeSites || []).length === 1 ? "" : "s") + '</span>');
+    var items1 = crSec("rf-cr-items", 145, 91, '<span class="rf-cr-valcell">' + num(details) + ' Card Details</span>');
+    var act1 = crimeActButton(s, C, c, 1, c.subcrimes[1], { key: k1, label: "Sell", cost: 6, glyph: "card" });
+    out.push(crimeRowBase({ crime: c.id, key: k1, photoUrl: crimeThumb(c, 1), sections: [title1, loc1, items1], action: act1, actionW: 120, actionWm: 70, result: crimeResultFor(k1) }));
+    if ((p.crimeSites || []).length) {
+      var k2 = crimeKey(c, 2);
+      var title2 = crSec("rf-cr-title", 236, 175, '<span class="rf-cr-titlebox"><b class="rf-cr-name">Recover Skimmer</b></span>');
+      var loc2 = crSec("rf-cr-location rf-cr-deskonly", 180, 0, '<span class="rf-cr-muted">' + num((p.crimeSites || []).length) + ' installed</span>');
+      var items2 = crSec("rf-cr-items", 145, 91, '<span class="rf-cr-valcell">' + num((p.crimeSites || []).length) + ' site' + ((p.crimeSites || []).length === 1 ? "" : "s") + '</span>');
+      var act2 = crimeActButton(s, C, c, 2, c.subcrimes[2], { key: k2, label: "Recover", cost: 4, glyph: "card" });
+      out.push(crimeRowBase({ crime: c.id, key: k2, photoUrl: crimeThumb(c, 1), sections: [title2, loc2, items2], action: act2, actionW: 120, actionWm: 70, result: crimeResultFor(k2) }));
+    }
+    return out.join("");
+  }
+  function crimeRowsBurglary(s, C, c) {
+    var cats = ["Residential", "Commercial", "Industrial"];
+    var glyphs = ["house", "shop", "garage"];
+    var catIdx = Math.max(0, Math.min(2, Number(crimeExtra.burglaryCat) || 0));
+    var propLists = {
+      0: ["Apartment", "Beach Hut", "Bungalow", "Cottage", "Farmhouse", "Lake House", "Luxury Villa", "Manor House", "Mobile Home", "Secluded Cabin", "Suburban Home"],
+      1: ["Corner Shop", "Department Store", "Gas Station", "Jewelry Store", "Night Club", "Pawn Shop", "Restaurant", "Warehouse"],
+      2: ["Factory", "Foundry", "Mine", "Refinery", "Shipping Yard", "Workshop"]
+    };
+    var perLevel = [0, 10, 25, 40, 55, 70, 85, 95];
+    var props = propLists[catIdx] || propLists[0];
+    var sel = crimeExtra.property || ("Any " + cats[catIdx]);
+    var opts = '<option value="">' + esc("Any " + cats[catIdx]) + '</option>';
+    for (var i = 0; i < props.length; i++) {
+      var lv = perLevel[Math.min(i, perLevel.length - 1)] || 1;
+      opts += '<option' + (sel === props[i] ? " selected" : "") + ' value="' + esc(props[i]) + '">' + esc("Level " + lv + " - " + props[i]) + '</option>';
+    }
+    var catBtns = cats.map(function (nm, idx) {
+      return '<button type="button" class="rf-cr-catbtn' + (idx === catIdx ? " is-on" : "") + '" data-crime-bcat="' + idx + '" aria-label="' + esc(nm + " properties") + '" title="' + esc(nm + " properties") + '" aria-pressed="' + (idx === catIdx ? "true" : "false") + '">' + crimeIcon(glyphs[idx], 15) + '</button>';
     }).join("");
-    var extras = ex.extras.map(function (f) {
-      return '<div class="sf"><span>' + esc(f[0]) + '</span><b>' + esc(String(f[1])) + '</b></div>';
-    }).join("");
-    return '<section class="stats rf-crime-stats" aria-label="Crime statistics"><h4>Crime statistics</h4>' +
-      '<div class="sgrid">' + fields + extras + '</div>' +
-      '<div class="foot"><span class="pager"><b>1 / 2</b></span><button type="button" class="close" data-crime-stats-toggle="1">Close</button></div></section>';
+    var titleSec = crSec("rf-cr-title rf-cr-burgtitle rf-cr-deskonly", 106, 0, '<span class="rf-cr-titlebox"><b class="rf-cr-name">Scout for targets</b></span>');
+    var catSec = crSec("rf-cr-cats", 432, 256,
+      '<span class="rf-cr-titlebox rf-cr-burgmobiletitle rf-cr-mobonly"><b class="rf-cr-name">Scout for targets</b></span>' +
+      '<span class="rf-cr-catgroup">' + catBtns + '</span>' +
+      '<select class="rf-cr-select rf-cr-catsel" data-crime-extra="property" aria-label="Property type">' + opts + '</select>');
+    var key = crimeKey(c, 0);
+    var sub = c.subcrimes[0];
+    var gate = tryCall(function () { return C.crimeGate(s, c, sub, {}); }, "") || "";
+    var act = crimeActButton(s, C, c, 0, sub, { key: key, gate: gate, label: "Scout", cost: 3, glyph: "house" });
+    return crimeRowBase({ crime: c.id, key: key, photoUrl: crimeThumb(c, 0), sections: [titleSec, catSec], action: act, actionW: 145, actionWm: 70, result: crimeResultFor(key) });
   }
-  function crimePanel(s, C) {
+  function crimeRowsHustling(s, C, c) {
+    var p = s.player || {};
+    var h = p.hustle || { audience: 0, until: 0 };
+    var aud = (h.until || 0) > now() ? Number(h.audience) || 0 : 0;
+    var ui = C.data().CRIME_UI || {};
+    var out = [];
+    var keyA = crimeKey(c, 0);
+    var gateA = tryCall(function () { return C.crimeGate(s, c, c.subcrimes[0], {}); }, "") || "";
+    var actA = crimeActButton(s, C, c, 0, c.subcrimes[0], { key: keyA, gate: gateA, label: "Gather", cost: 4, glyph: "person" });
+    out.push(crimeRowBase({
+      crime: c.id, key: keyA, photoUrl: crimeThumb(c, 0),
+      sections: [
+        crSec("rf-cr-title", 163, 60, '<span class="rf-cr-titlebox"><b class="rf-cr-name">Audience</b></span>'),
+        crSec("rf-cr-value", 374, 196, '<span class="rf-cr-val">' + (aud > 0 ? "Audience " + num(aud) : "No audience") + '</span>')
+      ],
+      action: actA, actionW: 145, actionWm: 70, result: crimeResultFor(keyA)
+    }));
+    var games = ui.hustleGames || ["Cornhole", "Snail Racing", "Find the Lady", "Shell Game"];
+    for (var i = 0; i < games.length; i++) {
+      var keyG = crimeKey(c, 1, games[i]);
+      var gateG = tryCall(function () { return C.crimeGate(s, c, c.subcrimes[1], {}); }, "") || "";
+      var noAud = aud <= 0 || /audience/i.test(gateG);
+      var actG = crimeActButton(s, C, c, 1, c.subcrimes[1], {
+        key: keyG, game: games[i], label: "Demo", cost: 2, glyph: "case",
+        disabled: noAud || /crime level/i.test(gateG), title: noAud ? "There's no audience" : "",
+        gate: /crime level/i.test(gateG) ? gateG : ""
+      });
+      out.push(crimeRowBase({
+        crime: c.id, key: keyG, photoUrl: crimeThumb(c, i + 1),
+        sections: [
+          crSec("rf-cr-title", 163, 60, '<span class="rf-cr-titlebox"><b class="rf-cr-name">' + esc(games[i]) + '</b><span class="rf-cr-sub">$0</span></span>'),
+          crSec("rf-cr-value", 374, 196, '<span class="rf-cr-val">' + (aud > 0 ? "$0" : "No audience") + '</span>')
+        ],
+        action: actG, actionW: 145, actionWm: 70, result: crimeResultFor(keyG)
+      }));
+    }
+    var locked = ui.hustleLocked || [{ name: "Shill", level: 60 }, { name: "Pickpocket", level: 80 }];
+    for (var l = 0; l < locked.length; l++) {
+      var lk = crimeKey(c, 1, locked[l].name);
+      out.push(crimeRowBase({
+        crime: c.id, key: lk, cls: "is-locked", photoUrl: crimeThumb(c, l),
+        sections: [
+          crSec("rf-cr-title", 163, 60, '<span class="rf-cr-titlebox is-dim"><b class="rf-cr-name">' + esc(locked[l].name) + '</b></span>'),
+          crSec("rf-cr-value", 374, 196, '<span class="rf-cr-val">Level ' + esc(String(locked[l].level)) + '</span>')
+        ],
+        action: '<span class="rf-cr-lock" role="status" aria-label="' + esc("Requires crime level " + locked[l].level) + '" title="' + esc("Requires crime level " + locked[l].level) + '">' + crimePadlock() + '</span>',
+        actionW: 145, actionWm: 70
+      }));
+    }
+    out.push('<div class="rf-crime-row is-empty" data-crime="hustling" data-crime-row="hustling:empty" aria-hidden="true"></div>');
+    return out.join("");
+  }
+  function crimeRowsDisposal(s, C, c) {
+    var ui = C.data().CRIME_UI || {};
+    var methods = ui.disposalMethods || [{ name: "Abandon", nerve: 6 }, { name: "Bury", nerve: 8 }, { name: "Burn", nerve: 10 }, { name: "Sink", nerve: 12 }, { name: "Dissolve", nerve: 14 }];
+    var jobs = ui.disposalJobs || [];
+    var methodIcons = ["bin", "hammer", "flame", "waves", "seal"];
+    var reqNames = { 1: "Shovel", 2: "Gasoline", 4: "Hydrochloric Acid" };
+    var out = [];
+    function methBtn(m, mi, rowIdx, sel, avail, cls) {
+      return '<button type="button" class="rf-cr-meth' + (cls ? " " + cls : "") + (avail ? "" : " na") + (sel === mi ? " is-on" : "") + '" data-crime-method="' + mi + '" data-crime-waste="' + rowIdx + '" title="' + esc(m.name + " " + m.nerve) + '" aria-label="' + esc(m.name) + '" aria-pressed="' + (sel === mi ? "true" : "false") + '"' + (avail ? "" : ' aria-disabled="true"') + '>' +
+        '<i aria-hidden="true">' + crimeIcon(methodIcons[mi] || "bin", 20) + '</i></button>';
+    }
+    for (var r = 0; r < jobs.length; r++) {
+      var job = jobs[r];
+      var sel = (crimeExtra.disposal || {})[r];
+      if (sel == null) sel = null;
+      var key = crimeKey(c, sel != null ? sel : 0, job.name + ":" + r);
+      var deskBtns = methods.map(function (m, mi) { return methBtn(m, mi, r, sel, job.methods.indexOf(mi) >= 0, "rf-cr-methdesk"); }).join("");
+      var overlayBtns = methods.map(function (m, mi) { return methBtn(m, mi, r, sel, job.methods.indexOf(mi) >= 0, "rf-cr-methover"); }).join("");
+      var methodSec = crSec("rf-cr-methods", 220, 46,
+        deskBtns +
+        '<button type="button" class="rf-cr-methodpick" data-crime-method-toggle="' + r + '" aria-label="Choose disposal method" aria-expanded="' + (crimeExtra.disposalPicker === r ? "true" : "false") + '">' + crimeIcon("bin", 16) + '</button>');
+      var overlay = '<span class="rf-cr-methodoverlay' + (crimeExtra.disposalPicker === r ? " is-open" : "") + '">' + overlayBtns + '</span>';
+      var itemsHtml;
+      if (sel == null) itemsHtml = '<span class="rf-cr-itemcell is-q" title="Requirement unknown">?</span><span class="rf-cr-itemcell is-q" title="Requirement unknown">?</span>';
+      else if (reqNames[sel]) itemsHtml = crimeItemCell(reqNames[sel], "case") + '<span class="rf-cr-itemcell is-empty" aria-hidden="true"></span>';
+      else itemsHtml = '<span class="rf-cr-itemcell is-empty" aria-hidden="true"></span><span class="rf-cr-itemcell is-empty" aria-hidden="true"></span>';
+      var itemsSec = crSec("rf-cr-items", 145, 91, itemsHtml);
+      var act;
+      if (sel == null) {
+        act = '<button type="button" class="rf-cr-btn is-off" disabled aria-disabled="true" aria-label="You haven\'t selected a disposal method" title="You haven\'t selected a disposal method"><span class="rf-cr-btn-g" aria-hidden="true">' + crimeIcon("bin", 16) + '</span><span class="rf-cr-btn-t">Dispose</span><span class="rf-cr-btn-n">?</span></button>';
+      } else {
+        var mSel = methods[sel];
+        act = crimeActButton(s, C, c, sel, c.subcrimes[sel], {
+          key: key, subIdx: sel, label: "Dispose", cost: mSel.nerve, glyph: "bin",
+          args: { method: sel, waste: r, wasteName: job.name, row: r }, target: job.name
+        });
+      }
+      out.push(crimeRowBase({
+        crime: c.id, key: key, cls: "rf-cr-disprow" + (crimeExtra.disposalPicker === r ? " is-method-open" : ""), photoUrl: crimeThumb(c, r),
+        sections: [
+          crSec("rf-cr-title", 191, 119, '<span class="rf-cr-titlebox"><b class="rf-cr-name">' + esc(job.name) + '</b></span>'),
+          methodSec, itemsSec
+        ],
+        action: act, actionW: 125, actionWm: 70, overlay: overlay, result: crimeResultFor(key)
+      }));
+    }
+    return out.join("");
+  }
+  function crimeCrackState() {
+    if (!crimeCrackData) {
+      crimeCrackData = {
+        current: 0,
+        targets: [
+          { id: "pw1", targetID: "CORP-9182", title: "CORPORATION", password: "RIFT", layers: 3, reveal: [false, false, false, false], guesses: 0, done: false },
+          { id: "pw2", targetID: "POL-4401", title: "POLICE_DEPARTMENT", password: "TERMINAL", layers: 5, reveal: [false, false, false, false, false, false, false, false], guesses: 0, done: false },
+          { id: "pw3", targetID: "ISP-7730", title: "INTERNET_SERVICE_PROVIDER", password: "N3TSCAN99", layers: 7, reveal: [false, false, false, false, false, false, false, false, false], guesses: 0, done: false }
+        ]
+      };
+    }
+    return crimeCrackData;
+  }
+  function crimeCrackReqsMet(s, C, c) {
+    var gate = tryCall(function () { return C.crimeGate(s, c, c.subcrimes[0], {}); }, "") || "";
+    return !gate;
+  }
+  function crackBoxHtml(t) {
+    var boxes = "";
+    for (var i = 0; i < 10; i++) {
+      var has = i < t.reveal.length;
+      var on = has && t.reveal[i];
+      boxes += '<span class="rf-cr-pwbox' + (has ? "" : " is-blank") + (on ? " is-on" : "") + '">' + (on ? esc(t.password.charAt(i) || "") : "") + '</span>';
+    }
+    return '<span class="rf-cr-pwgrid">' + boxes + '</span>';
+  }
+  function crimeCrackTargetsData() {
+    var st = crimeCrackState();
+    return {
+      passwordsWithProgress: st.targets,
+      numberOfPasswordsWithNoProgress: st.targets.filter(function (t) { return t.guesses === 0 && !t.reveal.some(function (x) { return x; }); }).length,
+      allRequirementsMet: true
+    };
+  }
+  function crimeCrackPanel(s, C, c) {
+    var app = crimeExtra.crackingApp;
+    if (!app) return "";
+    var st = crimeCrackState();
+    var cur = st.targets[st.current] || st.targets[0];
+    var body = "";
+    if (app === "My Computer") {
+      body = '<p class="rf-cr-paneltext">Personal Computer online. All cracking requirements met.</p>' +
+        '<p class="rf-cr-paneltext">Rig: Office Chair enhancer fitted.</p>';
+    } else if (app === "VeilVPN") {
+      body = '<p class="rf-cr-paneltext">VeilVPN connected. Traffic masked.</p><p class="rf-cr-paneltext">Encryption layers are brute-forced before a password can be guessed.</p>';
+    } else if (app === "Jobs") {
+      body = '<p class="rf-cr-paneltext">Unfinished targets roll over to the next day while they have progress. New jobs spawn at midnight TCT, 7 to 26 a day.</p>' +
+        '<ul class="rf-cr-panellist">' + st.targets.map(function (t) { return '<li>' + esc(t.title + " (" + t.targetID + ") · layers " + t.layers) + '</li>'; }).join("") + '</ul>';
+    } else if (app === "Connect") {
+      body = '<p class="rf-cr-paneltext">Organization types:</p><ul class="rf-cr-panellist">' +
+        ["CORPORATION", "CRIME_SYNDICATE", "POLICE_DEPARTMENT", "INTERNET_SERVICE_PROVIDER", "GOVERNMENT", "ARMED_FORCES", "INTELLIGENCE_AGENCY"].map(function (x) { return '<li>' + esc(x) + '</li>'; }).join("") + '</ul>';
+    } else if (app === "Terminal") {
+      body = '<p class="rf-cr-paneltext"><b>' + esc(cur.title) + '</b> · target ' + esc(cur.targetID) + ' · ' + esc(cur.layers + " layer" + (cur.layers === 1 ? "" : "s") + " left") + ' · ' + esc(String(3 - cur.guesses) + " guesses left") + '</p>' +
+        crackBoxHtml(cur) +
+        '<p class="rf-cr-paneltext">' + (cur.done ? "Password cracked." : cur.guesses >= 3 ? "Locked out after three wrong guesses." : "Reveal every character, then Crack.") + '</p>' +
+        '<span class="rf-cr-panelact">' +
+          '<button type="button" class="rf-cr-btn rf-cr-crackbtn" data-crime-crack="brute" data-crime-crack-id="' + esc(cur.id) + '"><span class="rf-cr-btn-t">Brute-Force</span><span class="rf-cr-btn-n">7</span></button>' +
+          '<button type="button" class="rf-cr-btn rf-cr-crackbtn" data-crime-crack="crack" data-crime-crack-id="' + esc(cur.id) + '"><span class="rf-cr-btn-t">Crack</span><span class="rf-cr-btn-n">5</span></button>' +
+        '</span>';
+    } else if (app === "Netscan") {
+      var d = crimeCrackTargetsData();
+      body = '<p class="rf-cr-paneltext">passwordsWithProgress: ' + d.passwordsWithProgress.length + '</p>' +
+        '<p class="rf-cr-paneltext">numberOfPasswordsWithNoProgress: ' + d.numberOfPasswordsWithNoProgress + '</p>' +
+        '<p class="rf-cr-paneltext">allRequirementsMet: ' + String(d.allRequirementsMet) + '</p>';
+    }
+    return '<div class="rf-cr-crackpanel" data-crime-crack-panel="' + esc(app) + '">' +
+      '<div class="rf-cr-crackhead"><b>' + esc(app) + '</b><button type="button" class="rf-cr-crackclose" data-crime-app-close="1" aria-label="Close terminal panel">Close</button></div>' +
+      '<div class="rf-cr-crackbody">' + body + '</div>' +
+    '</div>';
+  }
+  function crimeRowsCracking(s, C, c) {
+    var ui = C.data().CRIME_UI || {};
+    var reqs = ui.crackingReqs || ["Personal Computer or Laptop required", "Introduction to Computing module required"];
+    var met = crimeCrackReqsMet(s, C, c);
+    if (!met) {
+      var card = '<div class="rf-cr-lockcard" role="status" aria-label="Cracking requirements">' +
+        reqs.map(function (line) {
+          return '<div class="rf-cr-lockrow"><i aria-hidden="true">' + crimeIcon(/Computer|Laptop/i.test(line) ? "laptop" : "pen", 24) + '</i><span>' + esc(line) + '</span></div>';
+        }).join("") +
+      '</div>';
+      return crimeSkeleton(3) + card + crimeCrackPanel(s, C, c);
+    }
+    var st = crimeCrackState();
+    var out = [];
+    for (var i = 0; i < st.targets.length; i++) {
+      var t = st.targets[i];
+      var key = crimeKey(c, 0, t.id);
+      var txtBlock = '<span class="rf-cr-cracktext"><b>' + esc(t.title) + '</b><span>' + esc(t.targetID) + '</span><span class="rf-cr-mobonly rf-cr-pwgridm">' + crackBoxHtml(t) + '</span></span>';
+      var sig = '<span class="rf-cr-sig" aria-hidden="true">' + crimeIcon("person", 20) + '</span>';
+      var secA = crSec("rf-cr-cracka", 298, 286, sig + txtBlock);
+      var secB = crSec("rf-cr-crackb rf-cr-deskonly", 294, 0, crackBoxHtml(t));
+      var isBrute = t.layers > 0;
+      var act = t.done
+        ? '<button type="button" class="rf-cr-btn is-off" disabled aria-disabled="true"><span class="rf-cr-btn-t">Cracked</span></button>'
+        : '<button type="button" class="rf-cr-btn rf-cr-crackcommit" data-crime-crack="' + (isBrute ? "brute" : "crack") + '" data-crime-crack-id="' + esc(t.id) + '"' + (t.guesses >= 3 ? ' disabled aria-disabled="true"' : '') + '><span class="rf-cr-btn-g" aria-hidden="true">' + crimeIcon("pen", 16) + '</span><span class="rf-cr-btn-t">' + (isBrute ? "Brute-Force" : "Crack") + '</span><span class="rf-cr-btn-n">' + (isBrute ? "7" : "5") + '</span></button>';
+      out.push(crimeRowBase({
+        crime: c.id, key: key, photo: false, sections: [secA, secB], action: act, actionW: 140, actionWm: 80, result: crimeResultFor(key)
+      }));
+    }
+    out.push(crimeCrackPanel(s, C, c));
+    return out.join("");
+  }
+  function crimeRowsForgery(s, C, c) {
+    var ui = C.data().CRIME_UI || {};
+    var projs = ui.forgeryProjects || [];
+    var order = ["Parking Permit", "Driver's License", "Concert Ticket", "Collection Bucket", "Diploma", "License Plate", "Birth Certificate", "Ordination Certificate", "Court Order", "ID Badge", "Skeleton Key", "Prescription", "Travel Visa", "Medical License", "Police Badge", "Passport", "Bank Check", "ATM Key", "Government Contract"];
+    var byName = {};
+    for (var i = 0; i < projs.length; i++) byName[projs[i].name] = projs[i];
+    var ordered = [];
+    for (i = 0; i < order.length; i++) if (byName[order[i]]) ordered.push(byName[order[i]]);
+    if (!ordered.length) ordered = projs;
+    var selName = crimeExtra.project || "Parking Permit";
+    var selProj = ordered[0] || { name: selName, level: 1, steps: 4 };
+    var selIdx = 0;
+    for (i = 0; i < ordered.length; i++) if (ordered[i].name === selName) { selProj = ordered[i]; selIdx = i; }
+    var opts = ordered.map(function (p, idx) {
+      return '<option' + (p.name === selName ? " selected" : "") + ' value="' + esc(p.name) + '"' + (indexSafeSub(c, p.name) >= 0 ? "" : "") + '>' + esc("Level " + p.level + " - " + p.name) + '</option>';
+    }).join("");
+    var selHtml = function (cls) { return '<select class="rf-cr-select ' + cls + '" data-crime-extra="project" aria-label="Project">' + opts + '</select>'; };
+    var subIdx = 0;
+    for (i = 0; i < c.subcrimes.length; i++) if (c.subcrimes[i].name === selName) { subIdx = i; break; }
+    var k0 = crimeKey(c, 0);
+    var title0 = crSec("rf-cr-title rf-cr-forgtitle", 292, 246,
+      '<span class="rf-cr-titlebox"><b class="rf-cr-name rf-cr-deskonly-inline">Begin a New Project</b>' +
+      '<span class="rf-cr-mobonly rf-cr-mobselect">' + selHtml("rf-cr-select-m") + '</span></span>');
+    var proj0 = crSec("rf-cr-project rf-cr-deskonly", 260, 0, selHtml("rf-cr-projsel"));
+    var act0 = crimeActButton(s, C, c, subIdx, c.subcrimes[subIdx], { key: k0, label: "Begin Project", cost: 0, glyph: "pen", args: { begin: true, project: selName }, subIdx: subIdx });
+    var rows = crimeRowBase({ crime: c.id, key: k0, photoUrl: crimeThumb(c, 0), sections: [title0, proj0], action: act0, actionW: 130, actionWm: 70, result: crimeResultFor(k0) });
+    var fg = (s.player && s.player.forgery) || { project: null, step: 0, steps: 3 };
+    var k1 = crimeKey(c, 1, fg.project || "none");
+    var pName = fg.project || "No active project";
+    var stepTxt = fg.project ? ("Step #" + num(Math.max(1, (Number(fg.step) || 0) + 1)) + ": Drafting") : "Idle";
+    var stateTxt = fg.project ? "Ready" : "Idle";
+    var fi = 0;
+    if (fg.project) for (i = 0; i < c.subcrimes.length; i++) if (c.subcrimes[i].name === fg.project) { fi = i; break; }
+    var title1 = crSec("rf-cr-title rf-cr-forgtitle", 292, 246, '<span class="rf-cr-titlebox"><b class="rf-cr-name">' + esc(pName) + '</b></span>');
+    var proj1 = crSec("rf-cr-project", 260, 0, '<span class="rf-cr-stepbox"><b>' + esc(stepTxt) + '</b><span>' + esc(stateTxt) + '</span></span>');
+    var act1;
+    if (!fg.project) {
+      act1 = '<button type="button" class="rf-cr-btn is-off" disabled aria-disabled="true" aria-label="No active project"><span class="rf-cr-btn-g" aria-hidden="true">' + crimeIcon("pen", 16) + '</span><span class="rf-cr-btn-t">Draft</span><span class="rf-cr-btn-n">5</span></button>';
+    } else {
+      act1 = crimeActButton(s, C, c, fi, c.subcrimes[fi], { key: k1, subIdx: fi, label: "Draft", cost: 5, glyph: "pen" });
+    }
+    rows += crimeRowBase({ crime: c.id, key: k1, photoUrl: crimeThumb(c, 1), sections: [title1, proj1], action: act1, actionW: 130, actionWm: 70, result: crimeResultFor(k1) });
+    return rows;
+  }
+  function indexSafeSub(c, name) { for (var i = 0; i < c.subcrimes.length; i++) if (c.subcrimes[i].name === name) return i; return -1; }
+  function crimeRowsScamming(s, C, c) {
+    var p = s.player || {};
+    var ui = C.data().CRIME_UI || {};
+    var list = ui.scamTypes || [];
+    if (!list.length) list = [{ name: "Delivery" }, { name: "Family" }, { name: "Prize" }];
+    if (!crimeExtra.template || !list.some(function (t) { return t.name === crimeExtra.template; })) crimeExtra.template = list[0].name;
+    var addrs = Number(p.crimeAddresses) || 0;
+    var k0 = crimeKey(c, 0);
+    var gate0 = tryCall(function () { return C.crimeGate(s, c, c.subcrimes[0], {}); }, "") || "";
+    var icon0 = crSec("rf-cr-icon rf-cr-deskonly", 61, 0, '<span class="rf-cr-iconcirc">' + crimeIcon("person", 30) + '</span>');
+    var title0 = crSec("rf-cr-title", 370, 230, '<span class="rf-cr-titlebox"><b class="rf-cr-name">Farm Email Addresses</b></span>');
+    var count0 = crSec("rf-cr-count", 235, 80,
+      '<span class="rf-cr-countbox"><span class="rf-cr-counttxt">' + num(addrs) + ' email addresses</span>' +
+      '<span class="rf-cr-emailchip">Email Addresses</span></span>');
+    var act0 = crimeActButton(s, C, c, 0, c.subcrimes[0], { key: k0, gate: gate0, label: "Farm", cost: 8, glyph: "person" });
+    var rows = crimeRowBase({ crime: c.id, key: k0, photo: false, sections: [icon0, title0, count0], action: act0, actionW: 116, actionWm: 70, result: crimeResultFor(k0) });
+    var opts = list.map(function (t) { return '<option' + (t.name === crimeExtra.template ? " selected" : "") + ' value="' + esc(t.name) + '">' + esc(t.name + " scam") + '</option>'; }).join("");
+    var k1 = crimeKey(c, 1, crimeExtra.template);
+    var gate1 = tryCall(function () { return C.crimeGate(s, c, c.subcrimes[1], { template: crimeExtra.template }); }, "") || "";
+    var icon1 = crSec("rf-cr-icon rf-cr-deskonly", 61, 0, '<span class="rf-cr-iconcirc">' + crimeIcon("phone", 30) + '</span>');
+    var title1 = crSec("rf-cr-title", 370, 230, '<span class="rf-cr-titlebox"><b class="rf-cr-name">Launch a Spam Wave</b></span>');
+    var count1 = crSec("rf-cr-count", 235, 80, '<select class="rf-cr-select rf-cr-scamsel" data-crime-extra="template" aria-label="Scam type">' + opts + '</select>');
+    var act1 = crimeActButton(s, C, c, 1, c.subcrimes[1], { key: k1, args: { template: crimeExtra.template }, gate: gate1, label: "Spam", cost: 8, glyph: "phone" });
+    rows += crimeRowBase({ crime: c.id, key: k1, photo: false, sections: [icon1, title1, count1], action: act1, actionW: 116, actionWm: 70, result: crimeResultFor(k1) });
+    return rows;
+  }
+  function crimeRowsArson(s, C, c) {
+    var ui = C.data().CRIME_UI || {};
+    var targets = ui.arsonTargets || [];
+    var out = [];
+    for (var i = 0; i < targets.length; i++) {
+      var t = targets[i];
+      var key = crimeKey(c, 0, t.name);
+      var asked = !!(crimeInquired && crimeInquired.target === t.name) || !!(crimeExtra.arsonInquired && crimeExtra.arsonInquired[t.name]);
+      var glyph = /Cottage|Home|Lodge|Ranch|Shack|Mobile|House|Apartment/i.test(t.property) ? "house" : /Factory|Plant|Facility|Workshop|Bazaar/i.test(t.property) ? "garage" : "shop";
+      var dmg = asked ? 0 : 0;
+      var titleSec = crSec("rf-cr-title rf-cr-arsontitle", 242, 218,
+        '<span class="rf-cr-arson-desktop"><b class="rf-cr-name">' + esc(t.property) + '</b><span class="rf-cr-sub">' + esc(t.site) + '</span></span>' +
+        '<span class="rf-cr-arson-mobile">' +
+          '<i class="rf-cr-ambuild" aria-hidden="true">' + crimeIcon(glyph, 24) + '</i>' +
+          '<span class="rf-cr-amtext"><b>' + esc(t.property) + '</b><span>' + esc(t.site) + '</span></span>' +
+          '<span class="rf-cr-ammeter" aria-label="Building damage ' + dmg + '%"><i style="width:' + dmg + '%"></i></span>' +
+          '<span class="rf-cr-amfire" aria-label="Fire meter"><i class="off"></i><i class="out"></i><i class="on"></i></span>' +
+        '</span>');
+      var stateSec = crSec("rf-cr-arsonstate rf-cr-deskonly", 245, 0,
+        '<span class="rf-cr-responder' + (asked ? " is-on" : "") + '" role="img" aria-label="Responder ' + (asked ? "en route" : "not en route") + '"><i class="rf-cr-rinner"></i>' + crimeIcon("person", 14) + '</span>' +
+        '<span class="rf-cr-damage"><i aria-hidden="true">' + crimeIcon(glyph, 26) + '</i><b aria-label="Damage ' + dmg + '%">' + dmg + '%</b></span>' +
+        '<span class="rf-cr-dmgmeter" aria-hidden="true"><i style="width:' + dmg + '%"></i></span>' +
+        '<span class="rf-cr-firemeter" role="img" aria-label="Fire meter"><i class="off"></i><i class="out"></i><i class="on"></i><em>' + crimeIcon("flame", 24) + '</em></span>');
+      var itemsSec = crSec("rf-cr-item", 80, 38, crimeItemCell("Windproof Lighter", "flame"));
+      var act;
+      if (asked) {
+        var confirming = crimeConfirm && crimeConfirm.key === key;
+        if (confirming) {
+          act = '<span class="rf-cr-confirm"><button type="button" class="rf-cr-btn rf-cr-yes" data-crime-yes="1" aria-label="Yes"><span class="rf-cr-btn-t">Yes</span></button>' +
+            '<button type="button" class="rf-cr-btn rf-cr-no" data-crime-no="1" aria-label="No"><span class="rf-cr-btn-t">No</span></button></span>';
+        } else {
+          act = crimeActButton(s, C, c, 0, c.subcrimes[0], { key: key, target: t.name, label: "Breach", cost: 3, glyph: "flame" });
+        }
+      } else {
+        act = '<button type="button" class="rf-cr-btn rf-cr-inquirebtn" data-crime-inquire="' + esc(t.name) + '" aria-label="' + esc("Inquire about " + t.name + " Arson job") + '"><span class="rf-cr-btn-g" aria-hidden="true">' + crimeIcon("seal", 16) + '</span><span class="rf-cr-btn-t">Inquire</span><span class="rf-cr-btn-n">0</span></button>';
+      }
+      out.push(crimeRowBase({
+        crime: c.id, key: key, cls: "rf-cr-arsonrow", photoUrl: crimeThumb(c, i),
+        sections: [titleSec, stateSec, itemsSec], action: act, actionW: 115, actionWm: 70, result: crimeResultFor(key)
+      }));
+    }
+    return out.join("");
+  }
+  function crimeRowsFor(s, C, c) {
+    if (c.id === "search_for_cash") return crimeRowsSearch(s, C, c);
+    if (c.id === "bootlegging") return crimeRowsBootlegging(s, C, c);
+    if (c.id === "graffiti") return crimeRowsGraffiti(s, C, c);
+    if (c.id === "shoplifting") return crimeRowsShoplifting(s, C, c);
+    if (c.id === "pickpocketing") return crimeRowsPickpocketing(s, C, c);
+    if (c.id === "card_skimming") return crimeRowsCard(s, C, c);
+    if (c.id === "burglary") return crimeRowsBurglary(s, C, c);
+    if (c.id === "hustling") return crimeRowsHustling(s, C, c);
+    if (c.id === "disposal") return crimeRowsDisposal(s, C, c);
+    if (c.id === "cracking") return crimeRowsCracking(s, C, c);
+    if (c.id === "forgery") return crimeRowsForgery(s, C, c);
+    if (c.id === "scamming") return crimeRowsScamming(s, C, c);
+    if (c.id === "arson") return crimeRowsArson(s, C, c);
+    return "";
+  }
+  function crimeScreenPanel(s, C) {
     var c = crimeOpen && typeof crimeOpen === "object" ? crimeOpen : crimeByIdSafe(crimeOpen);
     if (!c) return crimeHub(s, C);
-    var p = s.player || {};
-    var stats = C.crimeStatsOf(s, c.id);
-    var enh = (C.data().ENHANCERS && C.data().ENHANCERS[c.id]) || String(c.enhancer || "").replace(/^'|'$/g, "");
-    var title = String(c.name || "").toUpperCase();
-    var head = '<header class="rf-frame-head rf-crime-head"><div class="rf-frame-titles"><h2 class="rf-frame-title rf-crime-title">' + esc(title) + '</h2></div>' +
-      '<button type="button" class="rf-crime-back" data-crime-back="1">Back to Crimes</button></header>';
-    var counterData = [
-      { k: "s", n: stats.s || 0, label: "Successes", icon: "check", cls: "ok" },
-      { k: "f", n: stats.f || 0, label: "Fails", icon: "cross", cls: "fail" },
-      { k: "c", n: stats.c || 0, label: "Critical fails", icon: "warn", cls: "crit" }
-    ];
-    var counters = '<span class="counters rf-crime-counters" aria-label="Crime counters">' + counterData.map(function (d) {
-      return '<span class="ct ' + d.cls + '" title="' + d.label + '" aria-label="' + num(d.n) + " " + d.label + '"><svg width="15" height="15" viewBox="0 0 24 24">' + crimeIcon(d.icon).replace(/^<svg[^>]*>|<\/svg>$/g, "") + '</svg><span data-crime-counter="' + d.k + '">' + num(d.n) + "</span></span>";
-    }).join("") + "</span>";
-    var statsBtn = '<button type="button" class="rf-crime-statstoggle" data-crime-stats-toggle="1" aria-label="Crime banner" aria-expanded="' + (crimeStatsOpen ? "true" : "false") + '">Crime stats</button>';
-    var clock = c.id === "shoplifting" ? '<span class="bclock"><svg width="12" height="12" viewBox="0 0 24 24">' + crimeIcon("clock").replace(/^<svg[^>]*>|<\/svg>$/g, "") + '</svg><b data-crime-liveclock="1">' + esc(tryCall(function () { return C.formatClock(now()); }, "")) + "</b></span>" : "";
-    var bnav = '<button type="button" class="bnav l rf-crime-bnave" data-crime-step="-1" aria-label="Previous crime"><svg width="20" height="20" viewBox="0 0 24 24"><path d="M14.6 5.4L8 12l6.6 6.6"/></svg></button>' +
-      '<button type="button" class="bnav r rf-crime-bnave" data-crime-step="1" aria-label="Next crime"><svg width="20" height="20" viewBox="0 0 24 24"><path d="M9.4 5.4L16 12l-6.6 6.6"/></svg></button>';
-    var banner;
-    if (c.id === "bootlegging") {
-      /* Issue #137: the hard-disk photograph, four photographic layers, and
-         the is-copying flag from the same crimeJobs predicate the rows use. */
-      var copyingNow = (p.crimeJobs || []).some(function (j) { return j && j.crime === "bootlegging" && j.finishes > now(); });
-      banner = '<div class="banner rf-crime-banner rf-hdd' + (copyingNow ? " is-copying" : "") + '">' +
-        '<span class="rf-hdd-stage">' +
-          '<img class="rf-hdd-base" src="/assets/crimes/hdd-base.jpg" alt="' + esc(c.name) + '">' +
-          '<img class="rf-hdd-platter" src="/assets/crimes/hdd-platter.png" alt="">' +
-          '<img class="rf-hdd-arm" src="/assets/crimes/hdd-arm.png" alt="">' +
-          '<img class="rf-hdd-glint" src="/assets/crimes/hdd-platter.png" alt="">' +
-        '</span>' + bnav + clock + statsBtn +
-      "</div>";
-    } else {
-      banner = '<div class="banner rf-crime-banner">' +
-        '<img src="' + crimePhoto(c) + '" alt="' + esc(c.name) + '" style="object-position:50% 45%">' +
-        bnav + clock + statsBtn +
-      "</div>";
-    }
-    var statsOverlay = crimeStatsPanel(s, C, c);
-    var levelBar = crimeLevelBar(s, C, c);
-    var spray = c.id === "graffiti" ? '<div class="rf-crime-spraybar"><label>Select Spray Paint <select data-crime-extra="paint" aria-label="Select Spray Paint">' +
-      ((C.data().CRIME_UI || {}).sprayPaints || ["Black"]).map(function (x) { return "<option" + (x === crimeExtra.paint ? " selected" : "") + ">" + esc(x) + "</option>"; }).join("") +
-      '</select></label><span class="rf-crime-spraypct">' + esc(crimeExtra.paint) + "</span></div>" : "";
-    var rows;
-    if (c.id === "cracking") rows = crimeQueue(s, C, c);
-    else if (c.id === "bootlegging") rows = crimeQueue(s, C, c);
-    else if (c.id === "scamming") rows = crimeQueue(s, C, c);
-    else if (c.id === "graffiti") rows = crimeTerritory(s, C, c);
-    else rows = crimeTargetList(s, C, c);
-    return head + '<div class="panel rf-crime-panel">' +
-      '<div class="phead"><span class="cname">' + esc(title) + "</span>" + counters + "</div>" +
-      banner + statsOverlay + levelBar +
-      '<div class="rows rf-crime-rows' + (c.id === "bootlegging" ? " rf-crime-rows-bootlegging" : "") + '">' + rows + "</div>" +
-    "</div>";
+    var loading = crimePendingId === c.id;
+    var rows = loading ? crimeSkeleton(6) : crimeRowsFor(s, C, c);
+    return crimeScreenShell(s, C, c, rows, "rf-cr-" + crimeSlug(c));
   }
+
   function crimeByIdSafe(id) {
     var C = RC.crimes;
     return C ? C.crimeById(id) : null;
@@ -5090,7 +5429,7 @@
     var C = tryCall(function () { return RC.crimes; }, null);
     if (!C) return card("Crimes", "The crimes module is not loaded.", "", "rift-shell-card-crimes");
     tryCall(function () { C.ensureCrimes(s); C.syncJobs(s, now()); }, null);
-    var inner = crimeOpen ? crimePanel(s, C) : (crimeTab === "record" ? crimeRecordPage(s, C) : crimeHub(s, C));
+    var inner = crimeOpen ? crimeScreenPanel(s, C) : (crimeTab === "record" ? crimeRecordPage(s, C) : crimeHub(s, C));
     return '<section class="rf-frame rf-crimes" id="rift-shell-card-crimes"><div class="rf-frame-body"><div class="rf-crime-col">' + inner + '</div></div></section>';
   }
   function crimeResultFromReply(res, key) {
@@ -5101,11 +5440,27 @@
   }
   function crimePerform(name, body, key) {
     crimeResult = null;
+    var perfBody = body || {};
+    var perfCrime = crimeByIdSafe(perfBody.crime);
+    var perfSub = perfCrime && perfCrime.subcrimes ? perfCrime.subcrimes[perfBody.method != null ? perfBody.method : (Number(perfBody.sub) || 0)] : null;
+    var perfNerve = perfSub && perfSub.nerve != null ? Number(perfSub.nerve) || 0 : 0;
+    var sBefore = state();
+    var beforeNerve = sBefore && sBefore.player && sBefore.player.nerve != null ? Number(sBefore.player.nerve) : null;
+    function attachStats(res) {
+      var sNow = state(), cNow = tryCall(function () { return RC.crimes; }, null), cid = String(key || "").split(":")[0];
+      var st = cNow ? tryCall(function () { return cNow.crimeStatsOf(sNow, cid); }, { s: 0, f: 0, c: 0 }) || { s: 0, f: 0, c: 0 } : { s: 0, f: 0, c: 0 };
+      var enh = "";
+      if (cNow) { try { var cObj = crimeByIdSafe(cid); enh = ((cNow.data().ENHANCERS || {})[cid]) || (cObj && cObj.enhancer) || ""; } catch (e0) {} }
+      if (res && res.result && res.result.nerveSpent != null) perfNerve = Number(res.result.nerveSpent) || 0;
+      else if (beforeNerve != null && sNow && sNow.player && sNow.player.nerve != null && Number(sNow.player.nerve) < beforeNerve) perfNerve = beforeNerve - Number(sNow.player.nerve);
+      return { s: st.s || 0, f: st.f || 0, c: st.c || 0, attempts: st.attempts || 0, nerve: perfNerve, enhancer: String(enh || "None").replace(/^'|'$/g, "") };
+    }
     return global.fetch("/api/action", {
       method: "POST", headers: { "content-type": "application/json" },
       body: JSON.stringify(Object.assign({ action: name }, body || {}))
     }).then(function (r) { return r.json(); }).then(function (res) {
       crimeResult = crimeResultFromReply(res, key);
+      crimeResult.stats = attachStats(res);
       paint();
       return res;
     }, function (err) {
@@ -5194,14 +5549,14 @@
       for (w = 0; w < cur.length; w++) if (cur[w].getAttribute("data-crime-target") === t.id) { el = cur[w]; break; }
       if (!el) {
         var tmp = doc.createElement("div");
-        tmp.innerHTML = crimePickpocketRowHtml(s, C, cP, t);
+        tmp.innerHTML = crimePickRow(s, C, cP, t);
         box.insertBefore(tmp.firstChild, box.children[i] || null);
         cur = [].slice.call(box.querySelectorAll("[data-crime-target]"));
         continue;
       }
-      if (t.lost && !el.querySelector(".rf-crime-lossbtn")) {
+      if (t.lost && !el.querySelector(".rf-crime-lossbtn") && !el.querySelector(".rf-cr-loss")) {
         var tmp2 = doc.createElement("div");
-        tmp2.innerHTML = crimePickpocketRowHtml(s, C, cP, t);
+        tmp2.innerHTML = crimePickRow(s, C, cP, t);
         el.parentNode.replaceChild(tmp2.firstChild, el);
         cur = [].slice.call(box.querySelectorAll("[data-crime-target]"));
         continue;
@@ -5209,7 +5564,10 @@
       var cd = el.querySelector("[data-crime-countdown]");
       if (cd) { var txt = crimeFormatSecs(t.leftMs); if (cd.textContent !== txt) cd.textContent = txt; }
       var rg = el.querySelector("[data-crime-ring]");
-      if (rg) rg.style.setProperty("--p", String(Math.round((t.ring || 0) * 1000) / 1000));
+      if (rg) {
+        var rv = String(Math.round((t.ring || 0) * 1000) / 1000);
+        if (rg.style.getPropertyValue("--p") !== rv) rg.style.setProperty("--p", rv);
+      }
     }
   }
   function updateCrimeTickers() {
@@ -5244,6 +5602,8 @@
       if (cl) { var lt = num(totalDvds) + " copying"; if (cl.textContent !== lt) cl.textContent = lt; }
       var ctm = doc.querySelector("[data-crime-copytimer]");
       if (ctm) { var tt = crimeFormatSecs(left); if (ctm.textContent !== tt) ctm.textContent = tt; }
+      var cq = doc.querySelector("[data-crime-copyq]");
+      if (cq) { var qt = "Queued for copying: " + num(totalDvds); if (cq.textContent !== qt) cq.textContent = qt; }
     }
     if (repaint) paint();
   }
@@ -5569,7 +5929,7 @@
       '<h3 class="rf-shell-h">Without Book</h3>' + table(heads, noBook) +
       '<details class="small"><summary>With Book (25% less time)</summary>' + table(heads, withBook) + "</details>" +
       '<p class="small muted">WLT flights are free and show as Private. Business Class needs a Business Class Ticket. Every kind of flight shares one carry bag: ' +
-        "base 10 slots, 15 with an airstrip and pilot, WLT or Business Class. Suitcases (largest one only): Small $2,000,000 +1, Medium $4,000,000 +2, Large $10,000,000 +3. A Lingerie Store 3★ adds 2, a Cruise Line 3★ adds 2 and 10★ adds 3, the Excursion faction branch adds 1 per upgrade to 10, and the book Smuggling For Beginners adds 10 for 31 days. Tourism Day doubles the slots. Flower Shop 7★ adds 5 for flowers and Toy Shop 7★ adds 5 for plushies (not doubled on Tourism Day). The cap is 43, or 86 on Tourism Day with Cruise Line 10★ and the book.</p>" +
+        "base 10 slots, 15 with an airstrip and pilot, WLT or Business Class. Suitcases (largest one only): Small $2,000,000 +1, Medium $4,000,000 +2, Large $10,000,000 +3. A Lingerie Store 3★ adds 2, a Cruise Line 3★ adds 2 and 10★ adds 3, the Excursion faction branch adds 1 per upgrade to 10, and the book Smuggling For Novices adds 10 for 31 days. Tourism Day doubles the slots. Flower Shop 7★ adds 5 for flowers and Toy Shop 7★ adds 5 for plushies (not doubled on Tourism Day). The cap is 43, or 86 on Tourism Day with Cruise Line 10★ and the book.</p>" +
       '<p class="small muted">Shops abroad: ' + shops + ". Black Market buys at its own price; the rest pay 75% of the shop price. You can sell up to " + num(T.SELL_LIMIT) + " of each weapon or armour per trip.</p>" +
       '<p class="small muted">Abroad you can only use the travel bag. Players in the same country can send each other items or cash if the bag has room. A player in hospital abroad must wait, get a revive, or take medicine (or have it sent). A 5★ Logistics Management company lets you fly home from hospital. Attacking is blocked while travelling; players on the same soil can fight, unless the target has not moved for 168 hours (hiding out). Weapons and armour are allowed on the plane again since October 2026; worn clothes take no slot.</p>' +
       "<div class='rf-actions'>" + wrap("travelagency")(s) + "</div>";
@@ -6377,7 +6737,10 @@
       return;
     }
     if (t.getAttribute("data-crime-extra") != null) {
-      crimeExtra[t.getAttribute("data-crime-extra")] = String(t.value || "");
+      var cexKey = t.getAttribute("data-crime-extra");
+      crimeExtra[cexKey] = String(t.value || "");
+      if (cexKey === "location") crimeExtra.property = "";
+      crimeExtra.disposalPicker = null;
       paint();
       return;
     }
@@ -6536,6 +6899,7 @@
       crimeOpen = coCrime || coId;
       crimeTab = "hub";
       crimeResult = null; crimeConfirm = null; crimeInquired = null; crimeStatsOpen = false;
+      crimeBeginLoad((coCrime || {}).id || coId);
       if (coCrime) crimeSetHash("#/" + crimeSlug(coCrime));
       paint();
       return;
@@ -6572,6 +6936,7 @@
         var nextCrime = Cstep.CRIMES[(curIdx + step + Cstep.CRIMES.length) % Cstep.CRIMES.length];
         crimeOpen = nextCrime;
         crimeResult = null; crimeConfirm = null; crimeInquired = null; crimeStatsOpen = false;
+        crimeBeginLoad(nextCrime.id);
         crimeSetHash("#/" + crimeSlug(nextCrime));
         paint();
       }
@@ -6602,6 +6967,8 @@
     if (crimeInqBtn) {
       e.preventDefault();
       var inqTarget = crimeInqBtn.getAttribute("data-crime-inquire") || "";
+      if (!crimeExtra.arsonInquired || typeof crimeExtra.arsonInquired !== "object") crimeExtra.arsonInquired = {};
+      crimeExtra.arsonInquired[inqTarget] = true;
       crimeInquired = { target: inqTarget };
       global.fetch("/api/action", {
         method: "POST", headers: { "content-type": "application/json" },
@@ -6645,7 +7012,61 @@
       var wIdx = Number(crimeMethodBtn.getAttribute("data-crime-waste"));
       if (!crimeExtra.disposal || typeof crimeExtra.disposal !== "object") crimeExtra.disposal = {};
       crimeExtra.disposal[wIdx] = mIdx;
+      crimeExtra.disposalPicker = null;
       paint();
+      return;
+    }
+    var crimeMethodToggle = t.closest("[data-crime-method-toggle]");
+    if (crimeMethodToggle) {
+      e.preventDefault();
+      var mtIdx = Number(crimeMethodToggle.getAttribute("data-crime-method-toggle"));
+      crimeExtra.disposalPicker = crimeExtra.disposalPicker === mtIdx ? null : mtIdx;
+      paint();
+      return;
+    }
+    var crimeBcatBtn = t.closest("[data-crime-bcat]");
+    if (crimeBcatBtn) {
+      e.preventDefault();
+      crimeExtra.burglaryCat = Number(crimeBcatBtn.getAttribute("data-crime-bcat")) || 0;
+      crimeExtra.property = "";
+      paint();
+      return;
+    }
+    var crimeSprayBtn = t.closest("[data-crime-spray]");
+    if (crimeSprayBtn) {
+      e.preventDefault();
+      var paints = ((RC.crimes ? RC.crimes.data().CRIME_UI || {} : {}).sprayPaints) || ["Black", "Red", "Pink", "Purple", "Blue", "Green", "White", "Orange"];
+      var pi = paints.indexOf(crimeExtra.paint);
+      crimeExtra.paint = paints[(pi + 1) % paints.length];
+      paint();
+      return;
+    }
+    var crimeAppClose = t.closest("[data-crime-app-close]");
+    if (crimeAppClose) {
+      e.preventDefault();
+      crimeExtra.crackingApp = null;
+      paint();
+      return;
+    }
+    var crimeCrackBtn = t.closest("[data-crime-crack]");
+    if (crimeCrackBtn) {
+      e.preventDefault();
+      if (crimeCrackBtn.disabled) return;
+      var cmode = crimeCrackBtn.getAttribute("data-crime-crack");
+      var cidAttr = crimeCrackBtn.getAttribute("data-crime-crack-id") || "";
+      var cstate = crimeCrackState();
+      var ctgt = null;
+      for (var ci = 0; ci < cstate.targets.length; ci++) if (cstate.targets[ci].id === cidAttr) { ctgt = cstate.targets[ci]; cstate.current = ci; break; }
+      if (ctgt && !ctgt.done) {
+        if (cmode === "brute") {
+          for (var bi = 0; bi < ctgt.reveal.length; bi++) if (!ctgt.reveal[bi]) { ctgt.reveal[bi] = true; break; }
+          if (ctgt.layers > 0) ctgt.layers--;
+        } else if (cmode === "crack") {
+          if (ctgt.reveal.length && ctgt.reveal.every(function (x) { return !!x; })) ctgt.done = true;
+          else if (ctgt.guesses < 3) ctgt.guesses++;
+        }
+        paint();
+      }
       return;
     }
     var crimeAppBtn = t.closest("[data-crime-app]");
@@ -6661,7 +7082,8 @@
       if (crimePressBtn.disabled) return;
       var pressArgs = {};
       try { pressArgs = JSON.parse(crimePressBtn.getAttribute("data-crime-args") || "{}"); } catch (err2) { pressArgs = {}; }
-      crimePerform("crime", pressArgs, crimeKeyFromArgs(pressArgs));
+      var pressKey = crimePressBtn.getAttribute("data-crime-key") || crimeKeyFromArgs(pressArgs);
+      crimePerform("crime", pressArgs, pressKey);
       return;
     }
 
@@ -7282,6 +7704,7 @@
           crimeOpen = chs2.crime || null;
           crimeTab = chs2.record ? "record" : "hub";
           crimeResult = null; crimeConfirm = null; crimeInquired = null;
+          crimeBeginLoad((crimeByIdSafe(chs2.crime) || {}).id || null);
           paint();
         } else {
           show("crimes");
@@ -7359,93 +7782,7 @@
 
   /* --------------------------------------------------------------- the styles */
 
-  var CRIMES_CSS = "@font-face{font-family:\"Archivo\";src:url(\"/assets/fonts/archivo-latin.woff2\") format(\"woff2\");font-weight:100 900;font-display:block}\n@font-face{font-family:\"Courier Prime\";src:url(\"/assets/fonts/courier-prime-400.woff2\") format(\"woff2\");font-weight:400;font-display:block}\n@font-face{font-family:\"Courier Prime\";src:url(\"/assets/fonts/courier-prime-700.woff2\") format(\"woff2\");font-weight:700;font-display:block}\n.rf-crimes{--desk:#0a0908; --paper:#ece4d3; --paper-2:#e3d9c4; --paper-3:#d8ccb2;\n  --ink:#1a1714; --ink-dim:#7a7062; --muted:#6b6355; --line-soft:#cdc1a8;\n  --stamp:#a3201c; --ledger:#2c4a37; --ochre:#8a6a22;\n  --cream:#f7f2e6;\n  --form:\"Archivo\",system-ui,sans-serif;\n  --entry:\"Courier Prime\",ui-monospace,Menlo,monospace;\n  --grain:url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)' opacity='0.5'/%3E%3C/svg%3E\");}\n.rf-crimes *{box-sizing:border-box;margin:0;padding:0}\n.rf-crimes .wrap{display:flex;justify-content:center}\n.rf-crimes .sheet{position:relative;width:100%;background:linear-gradient(180deg,#f1e9d8,var(--paper));\n  border:1px solid #00000066;border-radius:2px;box-shadow:0 20px 44px #000000a6, 0 0 0 1px #ffffff2e inset}\n.rf-crimes .sheet::before{content:\"\";position:absolute;inset:0;background-image:var(--grain);opacity:.05;pointer-events:none;border-radius:2px}\n.rf-crimes .head{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;border-bottom:1px solid #1a17141f}\n.rf-crimes .title{font-family:var(--form);font-weight:800;text-transform:uppercase;color:var(--ink);line-height:1}\n.rf-crimes .links{display:flex;align-items:center;gap:18px}\n.rf-crimes .link{display:flex;align-items:center;gap:6px;font-family:var(--form);font-weight:800;text-transform:uppercase;\n  letter-spacing:.14em;font-size:10px;color:var(--ink-dim);text-decoration:none}\n.rf-crimes .link svg{width:13px;height:13px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}\n.rf-crimes .grid{display:grid}\n.rf-crimes .crime{position:relative;display:block;text-decoration:none;color:inherit;background:var(--paper-2);\n  border:1px solid #1a17142e;border-radius:2px;overflow:visible;\n  box-shadow:0 1px 0 #ffffff8c inset, 0 2px 6px #00000026}\n.rf-crimes .tile{position:relative;overflow:hidden;border-radius:2px 2px 0 0}\n.rf-crimes .photo{position:relative;overflow:hidden;background:#2b2622;display:block}\n.rf-crimes .photo img{width:100%;height:100%;object-fit:cover;display:block;filter:sepia(.5) saturate(.6) contrast(1.06) brightness(1.04);opacity:.92}\n.rf-crimes .photo::after{content:\"\";position:absolute;inset:0;pointer-events:none;background:\n  repeating-linear-gradient(45deg,#0000001f 0 1px,transparent 1px 7px),\n  linear-gradient(180deg,#ece4d31a,#ece4d300 40%,#1a171433)}\n.rf-crimes .icons{position:absolute;top:8px;left:8px;display:flex;gap:5px;z-index:3}\n.rf-crimes .ico{position:relative;width:26px;height:26px;border-radius:50%;background:var(--cream);\n  display:grid;place-items:center;box-shadow:0 1px 2px #0000004d}\n.rf-crimes .ico .ring{position:absolute;inset:0;width:100%;height:100%;transform:rotate(-90deg)}\n.rf-crimes .ico .ring circle{fill:none;stroke-width:2.3;stroke-linecap:round}\n.rf-crimes .ico .gl{width:14px;height:14px;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;position:relative}\n.rf-crimes .ico.g .ring circle{stroke:#5aa02c}\n.rf-crimes .ico.g .gl{stroke:#5aa02c}\n.rf-crimes .ico.o .ring circle{stroke:#e08a1e}\n.rf-crimes .ico.o .gl{stroke:#e08a1e}\n.rf-crimes .ico.r .ring circle{stroke:#b8332c}\n.rf-crimes .ico.r .gl{stroke:#b8332c}\n.rf-crimes .lvlchip{position:absolute;left:4px;width:19px;height:19px;z-index:4;\n  background:linear-gradient(180deg,#f7f2e6,#ddd2bb);border:1px solid #1a171480;\n  transform:rotate(45deg);box-shadow:0 1px 2px #00000059}\n.rf-crimes .lvlchip b{position:absolute;inset:0;display:grid;place-items:center;transform:rotate(-45deg);\n  font-family:var(--entry);font-weight:700;font-size:10px;color:var(--ink)}\n.rf-crimes .strip{position:absolute;left:0;right:0;bottom:0;height:5px;z-index:2;background:#00000038}\n.rf-crimes .strip i{position:absolute;left:0;top:0;bottom:0;display:block;\n  background:linear-gradient(180deg,#a8d96a,#6fa733 55%,#4f8f2f)}\n.rf-crimes .strip::after{content:\"\";position:absolute;inset:0;background:repeating-linear-gradient(90deg,transparent 0 38px,#ffffff8a 38px 39px)}\n.rf-crimes .name{display:grid;place-items:center;background:linear-gradient(180deg,#f4ecdb,#e4dac5);\n  border-top:1px solid #ffffffb3;box-shadow:0 1px 0 #1a17141f inset;\n  font-family:var(--form);font-weight:800;text-transform:uppercase;color:#3d3830}\n.rf-crimes .crime.locked{background:repeating-linear-gradient(45deg,#d8ccb2 0 7px,#d0c3a6 7px 14px)}\n.rf-crimes .crime.locked .photo{background:transparent}\n.rf-crimes .crime.locked .padlock{position:absolute;inset:0;display:grid;place-items:center}\n.rf-crimes .crime.locked .padlock svg{width:26px;height:26px;stroke:#a89d86;fill:none;stroke-width:1.9}\n.rf-crimes .crime.locked .name{color:#b3a68b}\n.rf-crimes .subhead{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #1a17141f}\n.rf-crimes .subtitle{font-family:var(--form);font-weight:800;text-transform:uppercase;color:var(--ink);line-height:1}\n.rf-crimes .panel{background:linear-gradient(180deg,#f4ecdb,#e9dfca);border:1px solid #1a171433;border-radius:2px;\n  box-shadow:0 2px 6px #0000001f, 0 1px 0 #ffffff9e inset;overflow:visible}\n.rf-crimes .panel > .rows{border-radius:0 0 2px 2px;overflow:hidden}\n.rf-crimes .phead{display:flex;align-items:center;justify-content:space-between;background:linear-gradient(180deg,#f7f2e6,#e4dac5);\n  border-bottom:1px solid #1a17142e;box-shadow:0 1px 0 #ffffffb3 inset}\n.rf-crimes .cname{font-family:var(--form);font-weight:800;text-transform:uppercase;letter-spacing:.06em;color:#3d3830}\n.rf-crimes .counters{display:flex;align-items:center;gap:10px}\n.rf-crimes .ct{display:flex;align-items:center;gap:5px;font-family:var(--entry);font-weight:700;color:#4a443a}\n.rf-crimes .ct svg{width:15px;height:15px;fill:none;stroke-width:2.1;stroke-linecap:round;stroke-linejoin:round}\n.rf-crimes .ct.ok svg{stroke:#4f8f2f}\n.rf-crimes .ct.fail svg{stroke:#7d7466}\n.rf-crimes .ct.crit svg{stroke:var(--stamp)}\n.rf-crimes .banner{position:relative;overflow:hidden;background:#2b2622}\n.rf-crimes .banner img{width:100%;height:100%;object-fit:cover;display:block;filter:sepia(.42) saturate(.62) contrast(1.05) brightness(1.06)}\n.rf-crimes .banner::after{content:\"\";position:absolute;inset:0;pointer-events:none;\n  background:repeating-linear-gradient(45deg,#00000017 0 1px,transparent 1px 7px)}\n.rf-crimes .bnav{position:absolute;top:0;bottom:0;width:54px;display:grid;place-items:center;z-index:2;cursor:pointer}\n.rf-crimes .bnav.l{left:0;background:linear-gradient(90deg,#f7f2e6ee,#f7f2e600)}\n.rf-crimes .bnav.r{right:0;background:linear-gradient(270deg,#f7f2e6ee,#f7f2e600)}\n.rf-crimes .bnav svg{width:20px;height:20px;stroke:#4a443a;fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}\n.rf-crimes .bclock[hidden]{display:none}\n.rf-crimes .bclock{position:absolute;right:12px;bottom:8px;z-index:3;display:flex;align-items:center;gap:6px;\n  color:#f7f2e6;font-family:var(--entry);font-weight:700;font-size:13px;letter-spacing:.04em;\n  text-shadow:0 1px 2px #000000cc, 0 0 6px #00000099}\n.rf-crimes .bclock svg{width:12px;height:12px;stroke:#f7f2e6;fill:none;stroke-width:2;stroke-linecap:round;\n  filter:drop-shadow(0 1px 2px #000000aa)}\n.rf-crimes .pbar{display:flex;align-items:center;gap:6px;background:linear-gradient(180deg,#f1e8d6,#e3d9c4);\n  border-bottom:1px solid #1a17142e;box-shadow:0 1px 0 #ffffffa6 inset}\n.rf-crimes .pbar .star{width:19px;height:19px;display:grid;place-items:center;background:linear-gradient(180deg,#f7f2e6,#ddd2bb);\n  border:1px solid #1a171459;border-radius:2px;font-family:var(--entry);font-weight:700;font-size:10px;color:var(--ink)}\n.rf-crimes .pbar .track{position:relative;flex:1;height:11px;background:#0000001f;border:1px solid #1a171426;border-radius:2px;overflow:hidden}\n.rf-crimes .pbar .track i{position:absolute;left:0;top:0;bottom:0;background:linear-gradient(180deg,#a8d96a,#6fa733 55%,#4f8f2f)}\n.rf-crimes .pbar .track::after{content:\"\";position:absolute;inset:0;background:repeating-linear-gradient(90deg,transparent 0 34px,#ffffffa1 34px 35px)}\n.rf-crimes .pbar .tab{display:flex;align-items:center;gap:4px;padding:1px 7px;background:linear-gradient(180deg,#f7f2e6,#ded3bd);\n  border:1px solid #1a171440;border-radius:2px;font-family:var(--form);font-weight:800;text-transform:uppercase;\n  letter-spacing:.1em;font-size:9px;color:#4a443a}\n.rf-crimes .pbar .pct{font-family:var(--entry);font-weight:700;font-size:11px;color:#4a443a}\n.rf-crimes .pbar .cap{width:16px;display:grid;place-items:center}\n.rf-crimes .pbar .cap svg{width:13px;height:13px;stroke:#7d7466;fill:none;stroke-width:1.9}\n.rf-crimes .rows{background:var(--paper)}\n.rf-crimes .row{display:grid;align-items:center;border-bottom:1px solid #1a171417;background:linear-gradient(180deg,#f0e7d5,#eae0cc)}\n.rf-crimes .row:nth-child(even){background:linear-gradient(180deg,#ece3d1,#e6dcc7)}\n.rf-crimes .row:last-child{border-bottom:none}\n.rf-crimes .row.dim{opacity:.62}\n.rf-crimes .row.locked{background:linear-gradient(180deg,#e6ddc9,#e0d6c0)}\n.rf-crimes .thumb{overflow:hidden;background:#2b2622;border:1px solid #1a171426}\n.rf-crimes .thumb img{width:100%;height:100%;object-fit:cover;display:block;filter:sepia(.55) saturate(.5) contrast(1.05) brightness(1.02)}\n.rf-crimes .nm{font-family:var(--form);font-weight:700;color:#3d3830}\n.rf-crimes .nm small{display:block;font-weight:400;font-size:11.5px;color:#8a8071;margin-top:2px;letter-spacing:.01em}\n.rf-crimes .row.dim .nm,\n.rf-crimes .row.locked .nm{color:#a99e88}\n.rf-crimes .odds{position:relative;display:flex;flex-direction:column;gap:2px}\n.rf-crimes .segs{display:flex;gap:2px;height:12px;position:relative}\n.rf-crimes .seg{flex:1;border-radius:1px;border:1px solid #00000033;\n  background:linear-gradient(180deg,var(--c1),var(--c2) 55%,var(--c3))}\n.rf-crimes .days{display:flex;gap:2px}\n.rf-crimes .days b{flex:1;text-align:center;font-family:var(--entry);font-weight:700;font-size:9px;color:#8d8474;letter-spacing:.02em}\n.rf-crimes .pin{position:absolute;width:5px;height:5px;border-radius:50%;background:#3d3830;top:-7px;box-shadow:0 0 0 1px #ffffffb3}\n.rf-crimes .mark{position:absolute;top:-13px;right:-2px;width:21px;height:21px;border-radius:50%;background:var(--cream);\n  display:grid;place-items:center;box-shadow:0 1px 2px #00000040, 0 0 0 2px #4f8f2f inset;z-index:2}\n.rf-crimes .mark svg{width:12px;height:12px;stroke:#4f8f2f;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}\n.rf-crimes .row.locked .mark,\n.rf-crimes .row.dim .mark{box-shadow:0 1px 2px #00000033, 0 0 0 2px #9a917f inset}\n.rf-crimes .row.locked .mark svg,\n.rf-crimes .row.dim .mark svg{stroke:#9a917f}\n.rf-crimes .slot{display:grid;place-items:center;background:#0000000f;border:1px solid #1a171426;border-radius:3px}\n.rf-crimes .slot.have{background:linear-gradient(180deg,#f7f2e6,#e6dcc7);border-color:#1a171440}\n.rf-crimes .slot .it{display:flex;align-items:center;gap:3px;font-family:var(--entry);font-weight:700;font-size:10px;color:#4a443a}\n.rf-crimes .slot svg{width:15px;height:15px;stroke:var(--ochre);fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}\n.rf-crimes .slot .plus{color:#4f8f2f;font-weight:700;font-size:11px}\n.rf-crimes .go{position:relative;display:flex;align-items:stretch;background:linear-gradient(180deg,#f7f2e6,#ded3bd);\n  border:1px solid #1a17144d;border-radius:3px;box-shadow:0 1px 0 #ffffffb3 inset, 0 1px 2px #0000001f;\n  font-family:var(--form);font-weight:800;text-transform:uppercase;letter-spacing:.05em;color:#3d3830;\n  text-decoration:none;overflow:hidden}\n.rf-crimes .go .t{flex:1;display:grid;place-items:center;white-space:nowrap;padding:0 5px}\n.rf-crimes .go .n{display:grid;place-items:center;min-width:26px;border-left:1px solid #1a171433;\n  background:#00000008;font-family:var(--entry);font-weight:700;letter-spacing:0;font-size:13px;color:#3d3830}\n.rf-crimes .go.off{opacity:.55}\n.rf-crimes .go.lock{background:repeating-linear-gradient(45deg,#e2d8c3 0 6px,#dbd0ba 6px 12px)}\n.rf-crimes .go .padl{display:grid;place-items:center;width:100%}\n.rf-crimes .go .padl svg{width:15px;height:15px;stroke:#9a917f;fill:none;stroke-width:1.9}\n.rf-crimes .go .lvchip{display:flex;align-items:center;gap:5px;padding:0 6px;font-family:var(--form);font-weight:800;\n  text-transform:uppercase;letter-spacing:.08em;font-size:9px;color:#6b6355}\n.rf-crimes .go .lvchip b{display:grid;place-items:center;width:20px;height:20px;background:linear-gradient(180deg,#f7f2e6,#ddd2bb);\n  border:1px solid #1a171459;border-radius:2px;font-family:var(--entry);font-size:10px;color:var(--ink)}\n.rf-crimes .row.pk .thumb{border-radius:50%}\n.rf-crimes .state{font-family:var(--form);font-weight:700;font-size:12.5px;color:#4a443a;text-align:right;letter-spacing:.01em}\n.rf-crimes .row.dim .state{color:#a99e88}\n.rf-crimes .cd{display:flex;align-items:center;justify-content:flex-end;gap:5px;font-family:var(--entry);font-weight:700;\n  font-size:12px;color:#3d3830}\n.rf-crimes .cd svg{width:14px;height:14px;stroke:#6b6355;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}\n.rf-crimes .row.dim .cd{color:#a99e88}\n.rf-crimes .cnt{display:flex;align-items:center;justify-content:flex-end;gap:5px;font-family:var(--entry);font-weight:700;\n  font-size:12.5px;color:#3d3830}\n.rf-crimes .cnt svg{width:15px;height:15px;stroke:#6b6355;fill:none;stroke-width:1.8}\n.rf-crimes .tags{font-family:var(--form);font-size:11px;color:#8a8071;margin-top:2px}\n.rf-crimes .layer{position:absolute;z-index:6}\n.rf-crimes .stats{position:absolute;left:0;right:0;top:0;background:linear-gradient(180deg,#f4ecdb,#e7ddc8);\n  border-bottom:1px solid #1a171440;box-shadow:0 6px 16px #00000033;padding:14px 16px;z-index:5}\n.rf-crimes .stats h4{font-family:var(--form);font-weight:800;text-transform:uppercase;letter-spacing:.14em;font-size:10px;\n  color:var(--ink-dim);margin-bottom:10px}\n.rf-crimes .stats .sgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px 18px}\n.rf-crimes .stats .sf{display:flex;flex-direction:column;gap:2px}\n.rf-crimes .stats .sf span{font-family:var(--form);font-weight:800;text-transform:uppercase;letter-spacing:.1em;font-size:9px;color:#8a8071}\n.rf-crimes .stats .sf b{font-family:var(--entry);font-weight:700;font-size:13px;color:#3d3830}\n.rf-crimes .stats .foot{display:flex;align-items:center;justify-content:space-between;margin-top:12px;\n  border-top:1px solid #1a17141f;padding-top:10px}\n.rf-crimes .stats .pager{display:flex;align-items:center;gap:8px;font-family:var(--entry);font-weight:700;font-size:11px;color:#4a443a}\n.rf-crimes .stats .pager svg{width:14px;height:14px;stroke:#6b6355;fill:none;stroke-width:2}\n.rf-crimes .stats .close{display:flex;align-items:center;gap:6px;padding:5px 12px;background:linear-gradient(180deg,#f7f2e6,#ded3bd);\n  border:1px solid #1a17144d;border-radius:3px;font-family:var(--form);font-weight:800;text-transform:uppercase;\n  letter-spacing:.1em;font-size:9px;color:#3d3830}\n.rf-crimes .picker{right:10px;top:8px;width:270px;background:linear-gradient(180deg,#f7f2e6,#e9dfca);\n  border:1px solid #1a171459;border-radius:3px;box-shadow:0 8px 20px #00000038;padding:10px}\n.rf-crimes .picker .sw{display:grid;grid-template-columns:repeat(4,1fr);gap:7px}\n.rf-crimes .picker .sw button{height:38px;display:grid;place-items:center;background:linear-gradient(180deg,#efe6d3,#ded3bd);\n  border:1px solid #1a171426;border-radius:3px}\n.rf-crimes .picker .sw button.on{box-shadow:0 0 0 2px #4f8f2f inset,0 0 0 1px #ffffff}\n.rf-crimes .picker .sw svg{width:22px;height:22px;stroke:#b3a68b;fill:none;stroke-width:1.7}\n.rf-crimes .picker .sw button.on svg{stroke:var(--ochre)}\n.rf-crimes .picker .cap{display:flex;flex-direction:column;align-items:flex-start;gap:3px;margin-top:8px;\n  border-top:1px solid #1a17141f;padding-top:7px;font-family:var(--form);font-weight:800;text-transform:uppercase;\n  letter-spacing:.08em;font-size:9px;color:#4a443a}\n.rf-crimes .picker .cap b{font-family:var(--entry);letter-spacing:0;font-size:11px;color:#3d3830}\n.rf-crimes .tip{position:absolute;z-index:8;padding:4px 9px;background:#1a1714;color:var(--cream);border-radius:2px;\n  font-family:var(--form);font-weight:800;text-transform:uppercase;letter-spacing:.08em;font-size:9px;white-space:nowrap}\n.rf-crimes .tip::after{content:\"\";position:absolute;left:50%;top:-4px;width:8px;height:8px;background:#1a1714;transform:translateX(-50%) rotate(45deg)}\n.rf-crimes .apps{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;padding:16px}\n.rf-crimes .app{display:flex;flex-direction:column;align-items:center;gap:8px;padding:16px 10px;background:linear-gradient(180deg,#f4ecdb,#e5dbc6);\n  border:1px solid #1a171433;border-radius:3px;box-shadow:0 1px 0 #ffffff9e inset}\n.rf-crimes .app svg{width:30px;height:30px;stroke:var(--ochre);fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}\n.rf-crimes .app b{font-family:var(--form);font-weight:800;text-transform:uppercase;letter-spacing:.1em;font-size:10px;color:#3d3830}\n.rf-crimes .reqs{display:flex;gap:22px;padding:0 16px 16px}\n.rf-crimes .reqs span{font-family:var(--form);font-size:11.5px;color:#6b6355}\n.rf-crimes .preview{margin:10px 12px 14px;padding:12px 14px;background:#f7f2e6;border:1px solid #1a171426;border-radius:3px;\n  font-family:var(--entry);font-size:11.5px;line-height:1.6;color:#4a443a}\n.rf-crimes .preview b{display:block;font-family:var(--form);font-weight:800;text-transform:uppercase;letter-spacing:.08em;\n  font-size:9px;color:#8a8071;margin-bottom:6px}\n.rf-crimes .select{display:flex;align-items:center;justify-content:space-between;gap:8px;height:30px;padding:0 9px;\n  background:linear-gradient(180deg,#f7f2e6,#e6dcc7);border:1px solid #1a17144d;border-radius:3px;\n  font-family:var(--form);font-weight:700;font-size:12px;color:#3d3830}\n.rf-crimes .select svg{width:12px;height:12px;stroke:#6b6355;fill:none;stroke-width:2.2}\n.rf-crimes .row{display:flex;align-items:center;gap:12px}\n.rf-crimes .row .thumb{flex:0 0 auto}\n.rf-crimes .row .nm{flex:1 1 auto;min-width:0}\n.rf-crimes .cell{flex:0 0 auto;position:relative}\n.rf-crimes .row .go{margin-left:auto;flex:0 0 96px}\n.rf-crimes .cell.odds{width:300px;display:flex;flex-direction:column;gap:2px}\n.rf-crimes .cell.slider{width:250px;height:16px;display:flex;align-items:center;position:relative}\n.rf-crimes .cell.slider .ln{position:absolute;left:0;right:0;top:7px;height:2px;background:#1a171426;border-radius:1px}\n.rf-crimes .cell.slider .kn{position:absolute;left:18%;top:3px;width:9px;height:9px;background:linear-gradient(180deg,#f7f2e6,#d6cab2);\n  border:1px solid #1a171466;transform:rotate(45deg)}\n.rf-crimes .cell.icons2{display:flex;gap:6px;width:76px;justify-content:flex-end}\n.rf-crimes .cico{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:#0000000d;border:1px solid #1a171426}\n.rf-crimes .cico svg{width:14px;height:14px;stroke:#a99e88;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}\n.rf-crimes .cico.on{background:linear-gradient(180deg,#f7f2e6,#e6dcc7);border-color:#1a171440}\n.rf-crimes .cico.on svg{stroke:var(--ochre)}\n.rf-crimes .cell.schem{width:250px;height:30px;background:#00000008;border:1px solid #1a171426;border-radius:2px;overflow:hidden}\n.rf-crimes .cell.schem .g{display:grid;grid-template-columns:repeat(13,1fr);grid-auto-rows:1fr;width:100%;height:100%}\n.rf-crimes .cell.schem .g i{border-right:1px solid #1a17141a;border-bottom:1px solid #1a17141a}\n.rf-crimes .cell.money{width:60px;text-align:right;font-family:var(--entry);font-weight:700;font-size:12.5px;color:#3d3830}\n.rf-crimes .cell.txt{width:130px;font-family:var(--form);font-size:12.5px;color:#4a443a}\n.rf-crimes .cell.pctcell{width:120px;display:flex;align-items:center;gap:6px}\n.rf-crimes .cell.pctcell .pbar2{position:relative;flex:1;height:9px;background:#0000001a;border:1px solid #1a171426;border-radius:2px;overflow:hidden}\n.rf-crimes .cell.pctcell .pbar2 i{position:absolute;left:0;top:0;bottom:0;background:linear-gradient(180deg,#c66a2e,#a3201c)}\n.rf-crimes .cell.pctcell b{font-family:var(--entry);font-size:11px;color:#4a443a;width:34px;text-align:right}\n.rf-crimes .cell.qs{display:flex;gap:5px;width:112px;justify-content:flex-end}\n.rf-crimes .cell.qs i{width:32px;height:26px;display:grid;place-items:center;border:1px dashed #1a171440;border-radius:2px;\n  font-family:var(--entry);font-size:11px;color:#a99e88;font-style:normal}\n.rf-crimes .cell.slot{width:84px;height:32px}\n.rf-crimes .cell.tags{display:flex;align-items:center;gap:5px;width:70px;justify-content:flex-end;\n  font-family:var(--entry);font-weight:700;font-size:12.5px;color:#3d3830}\n.rf-crimes .cell.tags svg{width:15px;height:15px;stroke:#6b6355;fill:none;stroke-width:1.8}\n.rf-crimes .cell.state{width:104px;text-align:right;font-family:var(--form);font-weight:700;font-size:12.5px;color:#4a443a}\n.rf-crimes .cell.cd{display:flex;align-items:center;justify-content:flex-end;gap:5px;width:64px;\n  font-family:var(--entry);font-weight:700;font-size:12px;color:#3d3830}\n.rf-crimes .cell.cd svg{width:14px;height:14px;stroke:#6b6355;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}\n.rf-crimes .cell.methods{display:flex;gap:6px;width:190px;justify-content:flex-end}\n.rf-crimes .meth{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:#0000000d;border:1px solid #1a171426}\n.rf-crimes .meth svg{width:15px;height:15px;stroke:#a99e88;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}\n.rf-crimes .meth.on{background:linear-gradient(180deg,#f7f2e6,#e6dcc7);border-color:#1a171440}\n.rf-crimes .meth.on svg{stroke:var(--ochre)}\n.rf-crimes .row.skel .thumb{width:96px;height:44px;background:#0000000d;border:1px solid #1a17141f;border-radius:2px}\n.rf-crimes .row.skel .nm i{display:block;height:11px;width:62%;background:#00000012;border-radius:2px}\n.rf-crimes .row.skel .slot{background:#0000000d}\n.rf-crimes .row.skel .go{opacity:.4}\n.rf-crimes .reqpanel{margin:-40px auto 22px;width:430px;background:linear-gradient(180deg,#f7f2e6,#e9dfca);\n  border:1px solid #1a171459;border-radius:3px;box-shadow:0 10px 24px #00000033;padding:12px 14px;position:relative;z-index:4}\n.rf-crimes .reqhead{font-family:var(--form);font-weight:800;text-transform:uppercase;letter-spacing:.14em;font-size:9px;color:#8a8071;margin-bottom:8px}\n.rf-crimes .req{display:flex;align-items:center;gap:9px;padding:6px 0}\n.rf-crimes .req .ri{width:26px;height:26px;display:grid;place-items:center;background:#0000000d;border:1px solid #1a171426;border-radius:2px}\n.rf-crimes .req .ri svg{width:15px;height:15px;stroke:var(--ochre);fill:none;stroke-width:1.8}\n.rf-crimes .req b{font-family:var(--form);font-weight:700;font-size:12.5px;color:#3d3830}\n.rf-crimes .appgrid{position:absolute;right:56px;top:8px;z-index:4;display:grid;grid-template-columns:repeat(3,1fr);gap:4px 6px}\n.rf-crimes .appgrid .app{display:flex;align-items:center;gap:4px;padding:3px 6px;background:#1a1714b3;border-radius:2px}\n.rf-crimes .appgrid .app svg{width:13px;height:13px;stroke:#e8dfc9;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}\n.rf-crimes .appgrid .app b{font-family:var(--form);font-weight:700;font-size:8.5px;color:#efe7d5;letter-spacing:.02em}\n.rf-crimes .genres{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;padding:12px}\n.rf-crimes .genre{display:flex;align-items:center;gap:7px;padding:9px 10px;background:linear-gradient(180deg,#f4ecdb,#e5dbc6);\n  border:1px solid #1a171433;border-radius:3px;box-shadow:0 1px 0 #ffffff9e inset}\n.rf-crimes .genre svg{width:15px;height:15px;stroke:var(--ochre);fill:none;stroke-width:1.8}\n.rf-crimes .genre b{font-family:var(--form);font-weight:800;text-transform:uppercase;letter-spacing:.08em;font-size:9.5px;color:#3d3830}\n.rf-crimes .selectbar{position:relative;display:flex;align-items:center;gap:10px;padding:8px 12px;background:linear-gradient(180deg,#f1e8d6,#e3d9c4);\n  border-bottom:1px solid #1a17142e}\n.rf-crimes .selectbar .slbl{font-family:var(--form);font-weight:800;text-transform:uppercase;letter-spacing:.12em;font-size:9px;color:#8a8071}\n.rf-crimes .selectbar .select{min-width:220px}\n.rf-crimes .menu{position:absolute;left:172px;top:100%;min-width:220px;z-index:50;background:linear-gradient(180deg,#f7f2e6,#e9dfca);\n  border:1px solid #1a171459;border-radius:0 0 3px 3px;box-shadow:0 8px 18px #0000002e;z-index:6}\n.rf-crimes .menu span{display:block;padding:6px 10px;font-family:var(--form);font-size:12px;color:#3d3830;border-bottom:1px solid #1a17141a}\n.rf-crimes .menu span.on{background:#00000008;font-weight:700}\n.rf-crimes .cell.cd,\n.rf-crimes .cell.tags,\n.rf-crimes .cell.money{width:auto;text-align:left;justify-content:flex-start}\n.rf-crimes .skillstar{position:absolute;left:2px;z-index:4;width:24px;height:24px;display:grid;place-items:center}\n.rf-crimes .skillstar svg{position:absolute;inset:0;width:100%;height:100%;fill:#f7f2e6;stroke:#1a1714a6;stroke-width:1.1;\n  filter:drop-shadow(0 1px 2px #00000059)}\n.rf-crimes .skillstar b{position:relative;font-family:var(--entry);font-weight:700;font-size:10px;color:var(--ink);\n  transform:translateY(-1px)}\n.rf-crimes .strip{left:22px}\n.rf-crimes .cell.reqs{display:flex;gap:6px;width:78px;justify-content:flex-end}\n.rf-crimes .cell.reqs i{width:34px;height:26px;display:grid;place-items:center;border:1px dashed #1a171440;border-radius:2px;\n  font-family:var(--entry);font-size:11px;color:#a99e88;font-style:normal}\n.rf-crimes .meth.na{opacity:.35}\n.rf-crimes .meth.on{box-shadow:0 0 0 2px #8a6a22 inset}\n.rf-crimes .go.dis{background:repeating-linear-gradient(45deg,#e2d8c3 0 6px,#dbd0ba 6px 12px);opacity:.7}\n.rf-crimes .go.dis .t{color:#8a8071}\n.rf-crimes .cell.pctcell.flame{width:130px}\n.rf-crimes .cell.pctcell.flame svg{width:15px;height:15px;stroke:var(--stamp);fill:none;stroke-width:1.8;flex:0 0 auto}\n.rf-crimes .seg3{display:flex;border:1px solid #1a17144d;border-radius:3px;overflow:hidden}\n.rf-crimes .seg3 button{appearance:none;border:none;border-right:1px solid #1a171433;padding:5px 11px;cursor:pointer;\n  font-family:var(--form);font-weight:800;text-transform:uppercase;letter-spacing:.08em;font-size:9px;\n  background:linear-gradient(180deg,#f7f2e6,#ded3bd);color:#3d3830}\n.rf-crimes .seg3 button:last-child{border-right:none}\n.rf-crimes .seg3 button.on{background:linear-gradient(180deg,#efe6d3,#d8ccb2);box-shadow:0 1px 0 #ffffffb3 inset}\n.rf-crimes .seg3 button.off{color:#b3a68b;background:repeating-linear-gradient(45deg,#e6ddc9 0 6px,#dfd4be 6px 12px);cursor:default}\n.rf-crimes .menu span{display:flex;align-items:center;justify-content:space-between;gap:12px}\n.rf-crimes .menu span .lv{font-family:var(--entry);font-weight:700;font-style:normal;font-size:10px;color:#4a443a;\n  width:18px;height:18px;display:grid;place-items:center;background:linear-gradient(180deg,#f7f2e6,#ddd2bb);\n  border:1px solid #1a171459;border-radius:50%}\n.rf-crimes .maillist{margin:0 12px 14px;border:1px solid #1a171426;border-radius:3px;overflow:hidden}\n.rf-crimes .mail{display:grid;grid-template-columns:200px 1fr;gap:2px 14px;padding:9px 12px;background:#f7f2e6;\n  border-bottom:1px solid #1a171417}\n.rf-crimes .mail:last-child{border-bottom:none}\n.rf-crimes .mail .mf{font-family:var(--entry);font-size:11px;color:#8a8071}\n.rf-crimes .mail .ms{font-family:var(--form);font-weight:700;font-size:12.5px;color:#3d3830}\n.rf-crimes .mail .mb{grid-column:1 / -1;font-family:var(--entry);font-size:11px;color:#6b6355;line-height:1.5}\n.rf-crimes .appbody{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;padding:16px}\n.rf-crimes .appbig{display:flex;flex-direction:column;align-items:center;gap:7px;padding:18px 10px;\n  background:linear-gradient(180deg,#f4ecdb,#e5dbc6);border:1px solid #1a171433;border-radius:3px;\n  box-shadow:0 1px 0 #ffffff9e inset}\n.rf-crimes .appbig .ai{width:34px;height:34px;display:grid;place-items:center;background:#0000000d;border:1px solid #1a171426;border-radius:3px}\n.rf-crimes .appbig svg{width:19px;height:19px;stroke:var(--ochre);fill:none;stroke-width:1.7}\n.rf-crimes .appbig b{font-family:var(--form);font-weight:800;text-transform:uppercase;letter-spacing:.08em;font-size:10px;color:#3d3830}\n.rf-crimes .appbig small{font-family:var(--form);font-size:10px;color:#8a8071}\n.rf-crimes .cells{display:flex;align-items:center;justify-content:flex-end;gap:10px;min-width:0}\n.rf-crimes .cell.dd{position:relative;display:flex;align-items:center;gap:7px;min-width:150px;height:30px;padding:0 8px 0 5px;\n  background:linear-gradient(180deg,#f8f3e7,#e2d8c3);border:1px solid #1a171433;border-radius:2px;\n  box-shadow:0 1px 0 #ffffff9e inset,0 1px 2px #0000001f}\n.rf-crimes .cell.dd b{font-family:var(--form);font-weight:700;font-size:11.5px;color:#3a342c;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}\n.rf-crimes .cell.dd > svg{width:12px;height:12px;stroke:#6c6355;fill:none;stroke-width:2.2;margin-left:auto}\n.rf-crimes .cell.dd .lvb{display:grid;place-items:center;width:18px;height:18px;font-family:var(--form);font-weight:800;\n  font-size:9.5px;color:#4a443a;background:linear-gradient(180deg,#f6efdd,#d9cdb4);\n  border:1px solid #1a171433;box-shadow:0 1px 0 #ffffff9e inset}\n.rf-crimes .cell.val{display:flex;align-items:center;gap:6px;min-width:52px;height:30px;padding:0 7px;\n  background:linear-gradient(180deg,#f8f3e7,#e2d8c3);border:1px solid #1a171433;border-radius:2px;\n  box-shadow:0 1px 0 #ffffff9e inset,0 1px 2px #0000001f}\n.rf-crimes .cell.val .vi{display:grid;place-items:center;width:16px;height:16px}\n.rf-crimes .cell.val .vi svg{width:14px;height:14px;stroke:#8d8371;fill:none;stroke-width:1.7}\n.rf-crimes .cell.val b{margin-left:auto;font-family:var(--form);font-weight:800;font-size:11px;color:#4a443a}\n.rf-crimes .cell.note{display:flex;align-items:center;min-width:132px;height:30px;padding:0 9px;font-family:var(--form);\n  font-weight:700;font-size:11px;color:#6c6355;background:linear-gradient(180deg,#f8f3e7,#e2d8c3);\n  border:1px solid #1a171433;border-radius:2px;box-shadow:0 1px 0 #ffffff9e inset,0 1px 2px #0000001f}\n.rf-crimes .cell.sun .circ{display:grid;place-items:center;width:38px;height:38px;border-radius:50%;\n  border:1px solid #1a171426;background:linear-gradient(180deg,#f6efdd,#e4dac5)}\n.rf-crimes .cell.sun svg{width:19px;height:19px;stroke:#9a917f;fill:none;stroke-width:1.6}\n.rf-crimes .cell.site{display:flex;flex-direction:column;align-items:stretch;gap:2px;width:96px}\n.rf-crimes .cell.site .sg{position:relative;display:flex;align-items:center;justify-content:center;height:22px}\n.rf-crimes .cell.site .sg > svg{width:26px;height:26px;stroke:#8d8371;fill:none;stroke-width:1.5}\n.rf-crimes .cell.site .sg .bd{position:absolute;right:6px;top:-1px;display:grid;place-items:center;width:16px;height:16px;\n  border-radius:50%;background:linear-gradient(180deg,#f8f3e7,#e0d5bf);border:1px solid #1a171433;box-shadow:0 1px 1px #0000001f}\n.rf-crimes .cell.site .sg .bd svg{width:10px;height:10px;stroke:#5c5548;fill:none;stroke-width:1.9}\n.rf-crimes .cell.site .pbar2{height:6px}\n.rf-crimes .cell.site b{text-align:right;font-family:var(--form);font-weight:800;font-size:10px;color:#6c6355}\n.rf-crimes .cell.flamecell{display:grid;place-items:center;width:74px}\n.rf-crimes .cell.flamecell svg{width:40px;height:40px;stroke:#c3b9a4;fill:#ded3bd;stroke-width:1.2}\n.rf-crimes .row.dim .cell.flamecell svg{stroke:#cfc5b0;fill:#e4dac5}\n.rf-crimes .footnote{margin-top:10px;padding:9px 12px;text-align:center;font-family:var(--form);font-weight:700;\n  font-size:11.5px;color:#5c5548;background:linear-gradient(180deg,#f6efdd,#e6dcc7);\n  border:1px solid #1a171433;border-radius:2px;box-shadow:0 1px 0 #ffffff9e inset,0 1px 2px #0000001f}\n.rf-crimes .go.needitem{display:flex;min-width:224px;align-items:center;gap:6px;padding:0 9px;height:auto;min-height:32px;\n  background:linear-gradient(180deg,#f6efdd,#e2d8c3);border-style:dashed;border-color:#a3201c66;\n  font-family:var(--form);font-weight:700;font-size:9.5px;line-height:1.15;color:#8a3b34;text-align:left;white-space:normal}\n.rf-crimes .go.needitem svg{width:13px;height:13px;stroke:#a3201c;fill:none;stroke-width:1.8;flex:none}\n.rf-crimes .go.thin{opacity:.9}\n.rf-crimes .result{position:relative;padding:12px 14px 14px;background:linear-gradient(180deg,#f2e9d6,#e7dcc5);\n  border-bottom:1px solid #1a171417;box-shadow:0 1px 0 #ffffff9e inset}\n.rf-crimes .result .rx{position:absolute;right:10px;top:9px;width:18px;height:18px;display:grid;place-items:center;\n  background:none;border:none;cursor:pointer;padding:0}\n.rf-crimes .result .rx svg{width:12px;height:12px;stroke:#6c6355;fill:none;stroke-width:2.4}\n.rf-crimes .result .story{margin:0 26px 0 0;font-family:var(--body,inherit);font-size:11.5px;line-height:1.62;color:#7b7364;max-width:74ch}\n.rf-crimes .result .rrule{margin:11px 0 10px;height:0;border-top:1px dashed #1a17143d}\n.rf-crimes .result .rout{display:flex;align-items:center;gap:10px}\n.rf-crimes .result .rout .ok{display:flex;align-items:center;gap:3px;font-family:var(--form);font-weight:800;\n  font-size:23px;letter-spacing:.06em;color:#2f7a3f;text-transform:uppercase}\n.rf-crimes .result .rout .ok .dbl{width:20px;height:20px;stroke:#2f7a3f;fill:none;stroke-width:2.6}\n.rf-crimes .result .rout b{font-family:var(--form);font-weight:800;font-size:23px;color:#2f7a3f}\n.rf-crimes .seg.new{box-shadow:0 0 0 1px #1a1714 inset}\n.rf-crimes .rf-crimes-open .panel > .rows{overflow:visible}\n.rf-crimes .cell.emptybox{display:block;min-width:64px;height:30px;border:1px solid #1a171426;border-radius:2px;\n  background:linear-gradient(180deg,#f4ecdb,#e8dec9)}\n.rf-crimes .cell.tcell{display:block;width:44px;height:32px;overflow:hidden;border:1px solid #1a171426;border-radius:2px;background:#2b2622}\n.rf-crimes .cell.tcell img{width:100%;height:100%;object-fit:cover;display:block;filter:sepia(.55) saturate(.5) contrast(1.05)}\n.rf-crimes .cell.seg3c{display:flex;align-items:stretch;height:30px;border:1px solid #1a171433;border-radius:2px;overflow:hidden;\n  box-shadow:0 1px 0 #ffffff9e inset}\n.rf-crimes .cell.seg3c button{font-family:var(--form);font-weight:800;font-size:10px;letter-spacing:.04em;padding:0 10px;\n  border:none;border-right:1px solid #1a171433;background:linear-gradient(180deg,#f8f3e7,#e2d8c3);color:#5c5548;cursor:pointer}\n.rf-crimes .cell.seg3c button:last-child{border-right:none}\n.rf-crimes .cell.seg3c button.on{background:linear-gradient(180deg,#3c3630,#241f1b);color:#ece4d3}\n.rf-crimes .cell.seg3c button.off{opacity:.45;cursor:default}\n\n/* Rift City crimes shell: the design package's ported values, scoped under .rf-crimes. */\n.rf-crimes{font-family:var(--form);color:var(--ink);}\n.rf-crimes .rf-crime-col{width:100%;max-width:760px;margin:0 auto;}\n.rf-crimes .panel{position:relative;margin:0;border-radius:2px;overflow:visible;}\n.rf-crimes .rf-crime-rowwrap{border-bottom:1px solid #1a171417;}\n.rf-crimes .rf-crime-rowwrap:last-child{border-bottom:none;}\n.rf-crimes .rf-crime-rowwrap:nth-child(even) .row{background:linear-gradient(180deg,#ece3d1,#e6dcc7);}\n.rf-crimes .row.rf-crime-row{display:flex;align-items:center;gap:10px;min-height:56px;padding:8px 12px;border-bottom:none;}\n.rf-crimes .rf-crime-rowmain{flex:1 1 auto;min-width:0;}\n.rf-crimes .rf-crime-rowact{flex:0 0 auto;display:flex;align-items:center;gap:8px;justify-content:flex-end;}\n.rf-crimes .cell.odds.cell-odds{width:240px;}\n.rf-crimes .cell.odds .segs{height:8px;}\n.rf-crimes .cell.odds .pin{width:12px;height:12px;top:-11px;border:1px solid #3d3830;background:#f7f2e6;box-shadow:0 1px 2px #00000040;}\n.rf-crimes .cell.odds .mark{top:-15px;}\n.rf-crimes .cell.odds .days{display:flex;gap:2px;}\n.rf-crimes .cell.odds .days b{text-transform:uppercase;}\n.rf-crimes .result .rout .ok.fail{color:var(--stamp);}\n.rf-crimes .result .rout .ok{font-size:22px;}\n.rf-crimes .rf-crime-rowwrap.is-open .rf-crime-result{display:block;}\n.rf-crimes .rf-crime-link{font:inherit;cursor:pointer;}\n.rf-crimes .rf-crime-back{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;background:linear-gradient(180deg,#f7f2e6,#ded3bd);border:1px solid #1a17144d;border-radius:3px;font-family:var(--form);font-weight:800;text-transform:uppercase;letter-spacing:.08em;font-size:10px;color:#3d3830;cursor:pointer;}\n.rf-crimes .rf-crime-tabs{padding:8px 0;border-bottom:1px solid #1a17141f;display:flex;flex-wrap:wrap;align-items:center;gap:8px;}\n.rf-crimes .rf-crime-tabnav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;flex:1 1 auto;}\n.rf-crimes .rf-crime-tab{min-height:40px;border:1px solid #1a17144d;background:linear-gradient(180deg,#f7f2e6,#ded3bd);color:#3d3830;font:inherit;font-weight:800;font-size:11px;letter-spacing:.08em;text-transform:uppercase;cursor:pointer;}\n.rf-crimes .rf-crime-tab.is-on{background:#1a1714;color:#ece4d3;}\n.rf-crimes .rf-crime-title{font-family:var(--form);font-weight:800;text-transform:uppercase;font-size:20px;letter-spacing:.04em;margin:0;}\n.rf-crimes .rf-crime-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid #1a17141f;}\n/* hub */\n.rf-crimes .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:12px;}\n.rf-crimes .crime{min-height:132px;padding:0;border:1px solid #1a17142e;background:var(--paper-2);color:var(--ink);font:inherit;text-align:left;cursor:pointer;position:relative;display:flex;flex-direction:column;text-decoration:none;}\n.rf-crimes .crime .tile{flex:1 1 auto;display:flex;flex-direction:column;}\n.rf-crimes .crime .photo{height:68px;display:grid;place-items:center;background:linear-gradient(180deg,#e8dfcc,#d8ccb2);border-bottom:1px solid #1a17141f;}\n.rf-crimes .crime .photo::after{display:none;}\n\n.rf-crimes .crime .name{height:34px;display:grid;place-items:center;padding:0 4px;font-size:12px;font-weight:800;text-transform:uppercase;text-align:center;color:#3d3830;background:linear-gradient(180deg,#f4ecdb,#e4dac5);border-top:1px solid #ffffffb3;}\n.rf-crimes .crime .strip{position:absolute;left:0;right:0;bottom:22px;height:5px;background:#00000038;}\n.rf-crimes .crime .strip i{position:absolute;left:0;top:0;bottom:0;background:linear-gradient(180deg,#a8d96a,#6fa733 55%,#4f8f2f);}\n.rf-crimes .crime .strip::after{content:\"\";position:absolute;inset:0;background:repeating-linear-gradient(90deg,transparent 0 22px,#ffffff8a 22px 23px);}\n.rf-crimes .rf-crime-cellfoot{position:absolute;left:6px;bottom:3px;display:flex;align-items:center;gap:3px;font-family:var(--entry);font-weight:700;font-size:10px;color:#4b4234;}\n.rf-crimes .rf-crime-cellfoot svg{width:11px;height:11px;stroke:#4b4234;fill:none;stroke-width:2;}\n.rf-crimes .crime .icons{top:5px;left:5px;gap:3px;}\n.rf-crimes .crime .ico{width:18px;height:18px;}\n.rf-crimes .crime .cellnum{position:absolute;top:5px;right:5px;z-index:3;min-width:20px;height:18px;padding:0 5px;display:grid;place-items:center;border-radius:9px;background:#1a1714;color:#f4efe2;font-family:var(--entry);font-weight:700;font-size:10px;}\n.rf-crimes .crime.locked{min-height:132px;background:repeating-linear-gradient(45deg,#d8ccb2 0 7px,#d0c3a6 7px 14px);align-items:center;justify-content:center;cursor:default;}\n.rf-crimes .crime.locked .padlock{position:static;display:grid;place-items:center;gap:2px;}\n.rf-crimes .crime.locked .padlock svg{width:24px;height:24px;stroke:#fff;fill:none;stroke-width:1.9;}\n.rf-crimes .crime.locked .lockedword{font-family:var(--form);font-weight:800;font-size:10px;letter-spacing:.14em;color:#fff;}\n/* row states and locks */\n.rf-crimes .go.needitem{display:flex;min-width:0;max-width:230px;align-items:center;gap:5px;padding:4px 8px;height:auto;min-height:32px;background:linear-gradient(180deg,#f6efdd,#e2d8c3);border-style:dashed;border-color:#a3201c66;font-family:var(--form);font-weight:700;font-size:9px;line-height:1.15;color:#8a3b34;text-align:left;white-space:normal;}\n.rf-crimes .go.needitem svg{width:13px;height:13px;stroke:#a3201c;fill:none;stroke-width:1.8;flex:none;}\n.rf-crimes .go.lock{display:flex;align-items:center;justify-content:center;gap:4px;min-width:92px;height:32px;padding:0 6px;background:repeating-linear-gradient(45deg,#e2d8c3 0 6px,#dbd0ba 6px 12px);border:1px solid #1a17144d;border-radius:3px;}\n.rf-crimes .go.lock .padl{display:grid;place-items:center;}\n.rf-crimes .go.lock .padl svg{width:14px;height:14px;stroke:#9a917f;fill:none;stroke-width:1.9;}\n.rf-crimes .go.lock .lvchip{display:flex;align-items:center;gap:4px;font-family:var(--form);font-weight:800;text-transform:uppercase;letter-spacing:.06em;font-size:9px;color:#6b6355;}\n.rf-crimes .go.lock .lvchip b{display:grid;place-items:center;min-width:18px;height:18px;padding:0 3px;background:linear-gradient(180deg,#f7f2e6,#ddd2bb);border:1px solid #1a171459;border-radius:2px;font-family:var(--entry);font-size:10px;color:var(--ink);}\n.rf-crimes .go.rf-crime-noentry{background:repeating-linear-gradient(45deg,#e2d8c3 0 6px,#dbd0ba 6px 12px);border:1px solid #1a17144d;border-radius:3px;}\n.rf-crimes .go.rf-crime-noentry svg{width:18px;height:18px;stroke:#a3201c;fill:none;stroke-width:1.9;}\n.rf-crimes .go.off{opacity:.55;}\n.rf-crimes .cell.item .it{display:flex;align-items:center;gap:4px;padding:0 7px;height:32px;background:linear-gradient(180deg,#f7f2e6,#e6dcc7);border:1px solid #1a171440;border-radius:3px;font-family:var(--entry);font-weight:700;font-size:10px;color:#4a443a;}\n.rf-crimes .cell.item svg{width:15px;height:15px;stroke:var(--ochre);fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;}\n.rf-crimes .cell.item .plus{color:#4f8f2f;font-weight:700;}\n.rf-crimes .cell.reqs{display:flex;gap:6px;min-width:78px;justify-content:flex-end;}\n.rf-crimes .cell.reqs i{width:34px;height:26px;display:grid;place-items:center;border:1px dashed #1a171440;border-radius:2px;font-family:var(--entry);font-size:11px;color:#a99e88;font-style:normal;}\n.rf-crimes .cell.levelchip{display:flex;align-items:center;}\n.rf-crimes .cell.methods{display:flex;gap:5px;}\n.rf-crimes .meth{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:#0000000d;border:1px solid #1a171426;font:inherit;font-family:var(--form);font-weight:800;font-size:9px;color:#a99e88;cursor:pointer;padding:0;}\n.rf-crimes .meth.on{background:linear-gradient(180deg,#f7f2e6,#e6dcc7);border-color:#1a171440;color:#3d3830;box-shadow:0 0 0 2px #8a6a22 inset;}\n.rf-crimes .meth.na{opacity:.35;cursor:default;}\n.rf-crimes .rf-crime-select{border:1px solid #1a171433;background:#f8f3e7;color:#3a342c;font:inherit;font-size:11px;height:30px;padding:0 4px;max-width:150px;}\n.rf-crimes .rf-crime-stats{position:absolute;left:0;right:0;top:34px;}\n.rf-crimes .rf-crime-stats .sgrid{grid-template-columns:repeat(2,minmax(0,1fr));}\n.rf-crimes .rf-crime-stats .sf b{font-family:var(--entry);}\n.rf-crimes .rf-crime-stats .sf span{font-size:9px;}\n.rf-crimes .rf-crime-stats .close{cursor:pointer;}\n.rf-crimes .rf-crime-guide{margin:8px 12px 0;font-family:var(--form);font-size:11px;color:#6b6355;}\n.rf-crimes .footnote{display:block;}\n.rf-crimes .rf-crime-panel{max-width:760px;margin:0 auto;}\n.rf-crimes .rf-crime-record{max-width:760px;margin:0 auto;padding:12px 0;}\n.rf-crimes .rf-crime-record .rf-record-table{display:grid;grid-template-columns:minmax(0,1fr);border:1px solid #1a171426;background:#f7f2e6;margin:0 0 10px;}\n.rf-crimes .rf-crime-record .rf-record-row{display:flex;justify-content:space-between;gap:10px;padding:8px 12px;border-bottom:1px solid #1a171417;font-family:var(--form);font-size:12px;}\n.rf-crimes .rf-crime-record .rf-record-row.is-total{font-weight:800;border-bottom:none;}\n.rf-crimes .rf-crime-record .rf-record-count{font-family:var(--entry);font-weight:700;}\n.rf-crimes .rf-record-lines{display:grid;gap:6px;margin:0 0 10px;padding:10px 12px;background:#f7f2e6;border:1px solid #1a171426;}\n.rf-crimes .rf-record-lines > div{display:flex;justify-content:space-between;gap:10px;font-family:var(--form);font-size:12px;}\n.rf-crimes .rf-fingerprint-card{border:1px solid #1a171426;background:#f7f2e6;padding:10px 12px;}\n.rf-crimes .rf-fingerprint-title{font-family:var(--form);font-weight:800;text-transform:uppercase;letter-spacing:.12em;font-size:10px;color:#6b6355;margin:0 0 8px;}\n.rf-crimes .rf-finger-hand{margin:0 0 8px;}\n.rf-crimes .rf-finger-handlabel{display:block;font-family:var(--form);font-weight:800;font-size:10px;letter-spacing:.1em;color:#6b6355;margin:0 0 4px;}\n.rf-crimes .rf-finger-row{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;}\n.rf-crimes .rf-finger-cell{display:flex;flex-direction:column;align-items:center;gap:2px;}\n.rf-crimes .rf-finger-box{position:relative;width:56px;height:56px;display:grid;place-items:center;background:#efe6d3;border:1px solid #1a171433;border-radius:2px;color:#4a443a;}\n.rf-crimes .rf-finger-box.is-printed{background:#e8dcc3;border-color:#8a6a22;}\n.rf-crimes .rf-finger-id{position:absolute;left:0;right:0;bottom:1px;text-align:center;font-family:var(--entry);font-size:6.5px;color:#3d3830;}\n.rf-crimes .rf-finger-name{font-family:var(--form);font-size:9px;color:#4b4234;}\n.rf-crimes .rf-crime-extra{margin:0 12px 12px;}\n.rf-crimes .rf-crime-genres{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:8px 0;}\n.rf-crimes .rf-crime-genretile{display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px;border:1px solid #1a171433;background:#f4ecdb;}\n.rf-crimes .rf-crime-genretile b{font-size:9px;text-transform:uppercase;letter-spacing:.05em;}\n.rf-crimes .rf-crime-jonline{font-family:var(--entry);font-size:11px;color:#4a443a;margin:6px 0 0;}\n.rf-crimes .rf-crime-email{margin:8px 0;border:1px solid #1a171426;background:#f7f2e6;}\n.rf-crimes .rf-crime-email .mail{margin:0;border-radius:0;border-bottom:1px solid #1a171417;padding:7px 10px;}\n.rf-crimes .rf-crime-tools{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:10px 12px;}\n.rf-crimes .rf-crime-tool{display:flex;flex-direction:column;align-items:center;gap:4px;padding:10px 6px;border:1px solid #1a171433;background:#f4ecdb;font:inherit;font-size:10px;font-weight:800;text-transform:uppercase;color:#3d3830;cursor:pointer;}\n.rf-crimes .rf-crime-tool svg{width:22px;height:22px;stroke:var(--ochre);fill:none;stroke-width:1.7;}\n.rf-crimes .rf-crime-reqpanel{margin:8px 12px;padding:10px 12px;border:1px solid #1a171459;background:linear-gradient(180deg,#f7f2e6,#e9dfca);}\n.rf-crimes .rf-crime-reqpanel .req{display:flex;align-items:center;gap:8px;padding:4px 0;font-family:var(--form);font-size:12px;}\n.rf-crimes .rf-crime-reqpanel .req svg{width:16px;height:16px;stroke:var(--ochre);fill:none;stroke-width:1.8;}\n.rf-crimes .rf-crime-brief{margin:6px 12px;padding:8px 10px;border:1px solid #1a171459;background:#f7f2e6;position:relative;font-size:11.5px;}\n.rf-crimes .rf-crime-brief .rx{position:absolute;right:6px;top:6px;background:none;border:0;font-size:16px;cursor:pointer;color:#6c6355;}\n.rf-crimes .rf-crime-subhead{margin:10px 12px 4px;font-family:var(--form);font-weight:800;font-size:10px;letter-spacing:.14em;color:#6b6355;}\n.rf-crimes .rf-crime-spraybar{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:8px 12px;border-bottom:1px solid #1a17142e;background:linear-gradient(180deg,#f1e8d6,#e3d9c4);}\n.rf-crimes .rf-crime-spraybar select{height:28px;border:1px solid #1a17144d;background:#f8f3e7;color:#3a342c;font:inherit;font-size:11px;}\n.rf-crimes .rf-crime-spraypct{font-family:var(--entry);font-weight:700;font-size:13px;color:#3d3830;}\n@media(max-width:899px){\n.rf-crimes .sheet{max-width:390px;margin:0 auto}\n.rf-crimes .head{padding:12px 12px 10px}\n.rf-crimes .title{font-size:20px}\n.rf-crimes .link{font-size:9px;letter-spacing:.1em}\n.rf-crimes .grid{grid-template-columns:repeat(2,1fr);gap:12px;padding:12px}\n.rf-crimes .photo{height:100px}\n.rf-crimes .icons{top:5px;left:5px;gap:3px}\n.rf-crimes .ico{width:21px;height:21px}\n.rf-crimes .ico svg{width:12px;height:12px}\n.rf-crimes .lvlchip{width:16px;height:16px;bottom:20px;left:3px}\n.rf-crimes .lvlchip b{font-size:8px}\n.rf-crimes .name{height:28px;font-size:12px;letter-spacing:.04em}\n.rf-crimes .subhead{padding:12px 12px 10px}\n.rf-crimes .subtitle{font-size:19px}\n.rf-crimes .panel{margin:0 12px 16px}\n.rf-crimes .phead{height:30px;padding:0 9px}\n.rf-crimes .cname{font-size:12px}\n.rf-crimes .counters{gap:8px}\n.rf-crimes .ct{font-size:11px}\n.rf-crimes .ct svg{width:13px;height:13px}\n.rf-crimes .banner{height:118px}\n.rf-crimes .bnav{width:34px}\n.rf-crimes .pbar{height:22px;padding:0 6px}\n.rf-crimes .row{display:grid;grid-template-columns:46px minmax(0,1fr) auto;grid-template-areas:none;gap:4px 7px;padding:7px 8px}\n.rf-crimes .row > .thumb{grid-column:1;grid-row:1 / span 2;height:38px;width:46px;align-self:start}\n.rf-crimes .row > .nm{grid-column:2;grid-row:1;align-self:center}\n.rf-crimes .row > .go{grid-column:3;grid-row:1;align-self:center;height:28px;font-size:9px}\n.rf-crimes .row > .cells{grid-column:2 / 4;grid-row:2;justify-content:flex-start;flex-wrap:wrap;gap:6px;min-width:0}\n.rf-crimes .row .thumb{grid-area:auto;height:38px;width:46px}\n.rf-crimes .row .nm{grid-area:auto;font-size:12.5px}\n.rf-crimes .row .odds{grid-area:auto}\n.rf-crimes .row .slot{grid-area:auto;height:26px}\n.rf-crimes .row .go{grid-area:auto;height:28px;font-size:9px}\n.rf-crimes .row.pk{grid-template-columns:42px minmax(0,1fr) auto;grid-template-areas:none}\n.rf-crimes .row.pk .thumb{height:38px;width:38px}\n.rf-crimes .row.pk .state{font-size:10.5px;text-align:left}\n.rf-crimes .row.pk .cd{font-size:10.5px}\n.rf-crimes .row.pk .go{grid-area:auto}\n.rf-crimes .row.gf{grid-template-columns:46px minmax(0,1fr) auto;grid-template-areas:none}\n.rf-crimes .row.gf .cnt{justify-content:flex-start;font-size:11px}\n.rf-crimes .row.gf .slot{grid-area:auto}\n.rf-crimes .nm small{font-size:10px}\n.rf-crimes .days b{font-size:7px}\n.rf-crimes .mark{width:17px;height:17px;top:-11px}\n.rf-crimes .mark svg{width:10px;height:10px}\n.rf-crimes .picker{right:6px;top:6px;width:190px;padding:7px}\n.rf-crimes .picker .sw button{height:30px}\n.rf-crimes .picker .sw svg{width:17px;height:17px}\n.rf-crimes .stats{padding:9px 10px}\n.rf-crimes .stats .sgrid{grid-template-columns:repeat(2,1fr);gap:6px 12px}\n.rf-crimes .stats .sf b{font-size:11px}\n.rf-crimes .apps{grid-template-columns:repeat(2,1fr);gap:8px;padding:10px}\n.rf-crimes .reqs{flex-direction:column;gap:4px;padding:0 10px 12px}\n.rf-crimes .row{flex-wrap:wrap;gap:6px 8px}\n.rf-crimes .row .thumb{flex:0 0 46px;height:38px;width:46px}\n.rf-crimes .row .nm{flex:1 1 55%;font-size:12.5px}\n.rf-crimes .cell{flex:0 0 auto;margin-left:0;width:auto}\n.rf-crimes .row .go{flex:0 0 auto;margin-left:54px;height:26px;font-size:9px}\n.rf-crimes .cell.odds{width:auto}\n.rf-crimes .cell.slider{width:auto}\n.rf-crimes .cell.schem{width:auto}\n.rf-crimes .cell.methods{width:auto;justify-content:flex-start}\n.rf-crimes .cell.qs{width:auto;justify-content:flex-start}\n.rf-crimes .cell.pctcell{width:auto}\n.rf-crimes .cell.state{width:auto;text-align:left;justify-content:flex-start}\n.rf-crimes .reqpanel{width:auto;margin:-24px 10px 14px}\n.rf-crimes .genres{grid-template-columns:repeat(2,1fr);gap:6px;padding:8px}\n.rf-crimes .appgrid{right:44px;top:6px;grid-template-columns:repeat(2,1fr)}\n.rf-crimes .appgrid .app b{font-size:7.5px}\n.rf-crimes .selectbar .select{min-width:0;flex:1}\n.rf-crimes .skillstar{bottom:16px;width:20px;height:20px}\n.rf-crimes .skillstar b{font-size:8.5px}\n.rf-crimes .strip{left:18px}\n.rf-crimes .mail{grid-template-columns:1fr}\n.rf-crimes .appbody{grid-template-columns:repeat(2,1fr);gap:8px;padding:10px}\n.rf-crimes .row > .cells{grid-column:2 / 4;grid-row:2;justify-content:flex-start;flex-wrap:wrap;gap:6px;min-width:0}\n.rf-crimes .result .story{font-size:10.5px}\n.rf-crimes .result .rout .ok,\n.rf-crimes .result .rout b{font-size:18px}\n.rf-crimes .cell.dd{min-width:0;flex:1 1 100%;width:auto}\n.rf-crimes .cell.site{width:70px}\n.rf-crimes .cell.flamecell{width:44px}\n.rf-crimes .cell.flamecell svg{width:30px;height:30px}\n.rf-crimes .cell.sun .circ{width:30px;height:30px}\n.rf-crimes .maillist{margin:0 0 0}\n.rf-crimes .cell.seg3c button{padding:0 6px;font-size:8.5px}\n.rf-crimes .cell.site{width:58px}\n.rf-crimes .cell.emptybox{min-width:26px;height:22px}\n.rf-crimes .cell.flamecell{width:32px}\n.rf-crimes .cell.flamecell svg{width:24px;height:24px}\n.rf-crimes .cell.sun .circ{width:24px;height:24px}\n.rf-crimes .cell.sun svg{width:14px;height:14px}\n.rf-crimes .cells{gap:5px}\n.rf-crimes .cell.odds{width:auto;flex:1 1 100%;min-width:0}\n.rf-crimes .cell.odds .segs{width:100%}\n.rf-crimes .cell.odds .days{display:flex;justify-content:space-between}\n.rf-crimes .cell.odds .days b{width:auto;text-align:center;flex:1}\n.rf-crimes .cell.slider{flex:1 1 100%;width:auto}\n.rf-crimes .row .cells .cell{margin-left:0}\n}\n@media(min-width:900px){\n.rf-crimes .sheet{max-width:1200px;margin:0 auto}\n.rf-crimes .head{padding:16px 26px 12px}\n.rf-crimes .title{font-size:26px;letter-spacing:.01em}\n.rf-crimes .grid{grid-template-columns:repeat(4,1fr);gap:17px;padding:16px 26px 26px}\n.rf-crimes .photo{height:118px}\n.rf-crimes .name{height:34px;font-size:15px;letter-spacing:.06em}\n.rf-crimes .subhead{padding:16px 26px 12px}\n.rf-crimes .subtitle{font-size:25px;letter-spacing:.01em}\n.rf-crimes .panel{margin:0 26px 26px}\n.rf-crimes .phead{height:34px;padding:0 12px}\n.rf-crimes .cname{font-size:15px;letter-spacing:.08em}\n.rf-crimes .counters{gap:12px}\n.rf-crimes .ct{font-size:13px}\n.rf-crimes .banner{height:190px}\n.rf-crimes .pbar{height:26px;padding:0 8px}\n.rf-crimes .row{grid-template-columns:96px minmax(0,1fr) auto 92px;gap:12px;padding:8px 12px;min-height:56px}\n.rf-crimes .thumb{height:44px;width:96px}\n.rf-crimes .row.pk{grid-template-columns:52px minmax(0,1fr) auto 104px}\n.rf-crimes .row.pk .thumb{height:44px;width:44px}\n.rf-crimes .row.gf{grid-template-columns:96px minmax(0,1fr) auto 92px}\n.rf-crimes .nm{font-size:14.5px}\n.rf-crimes .go{height:32px;font-size:10px}\n.rf-crimes .slot{height:32px}\n.rf-crimes .lvlchip{bottom:25px}\n.rf-crimes .stats{padding:14px 16px 16px}\n.rf-crimes .skillstar{bottom:20px}\n}\n@media(max-width:899px){\n.rf-crimes .crime{min-height:118px;}\n.rf-crimes .crime .photo{height:54px;}\n\n.rf-crimes .grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:8px;}\n.rf-crimes .row.rf-crime-row{display:grid;grid-template-columns:46px minmax(0,1fr) auto;gap:4px 7px;padding:7px 8px;align-items:center;}\n.rf-crimes .row.rf-crime-row > .thumb{grid-column:1;grid-row:1 / span 2;width:46px;height:38px;align-self:start;}\n.rf-crimes .row.rf-crime-row > .nm{grid-column:2;grid-row:1;min-width:0;}\n.rf-crimes .row.rf-crime-row > .cells{grid-column:2 / 4;grid-row:2;justify-content:flex-start;flex-wrap:wrap;gap:5px;min-width:0;}\n.rf-crimes .row.rf-crime-row > .rf-crime-rowact{grid-column:3;grid-row:1;justify-self:end;align-self:center;}\n.rf-crimes .row.rf-crime-row .rf-crime-act{width:auto;min-width:0;height:28px;font-size:9px;}\n.rf-crimes .cell.odds.cell-odds{width:100%;flex:1 1 100%;}\n.rf-crimes .cell.odds .segs{width:100%;}\n.rf-crimes .cell.odds .days{justify-content:space-between;}\n.rf-crimes .cell.odds .days b{width:auto;flex:1;}\n.rf-crimes .rf-crime-genres{grid-template-columns:repeat(2,minmax(0,1fr));}\n.rf-crimes .rf-crime-tools{grid-template-columns:repeat(2,minmax(0,1fr));}\n.rf-crimes .go.needitem{max-width:100%;}\n.rf-crimes .rf-finger-box{width:52px;height:52px;}\n.rf-crimes .rf-crime-record .rf-record-table{grid-template-columns:minmax(0,1fr);}\n}\n@media(min-width:900px){\n.rf-crimes .grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;padding:12px;}\n.rf-crimes .crime{min-height:132px;max-height:140px;}\n.rf-crimes .crime .photo{height:68px;}\n\n.rf-crimes .rf-crime-row .rf-crime-rowact{width:auto;flex:0 0 auto;}\n.rf-crimes .rf-crime-row .rf-crime-act{width:132px;min-width:132px;flex:0 0 auto;}\n.rf-crimes .rf-crime-row .rf-crime-yes,.rf-crimes .rf-crime-row .rf-crime-no,.rf-crimes .rf-crime-row .rf-crime-inquirebtn,.rf-crimes .rf-crime-row .btn-sm{width:auto;flex:0 0 auto;}\n.rf-crimes .rf-crime-row .rf-crime-rowact{justify-content:flex-end;}\n.rf-crimes .row.rf-crime-row{padding:8px 12px;gap:10px;}\n.rf-crimes .cell.odds.cell-odds{width:240px;}\n.rf-crimes .rf-crime-stats .sgrid{grid-template-columns:repeat(4,minmax(0,1fr));}\n.rf-crimes .rf-finger-box{width:48px;height:48px;}\n.rf-crimes .rf-crime-record .rf-record-table{grid-template-columns:repeat(2,minmax(0,1fr));}\n.rf-crimes .rf-crime-record .rf-record-row{border-right:1px solid #1a171417;}\n}\n\n.rf-crimes .rf-crime-statstoggle{position:absolute;left:50%;bottom:6px;transform:translateX(-50%);z-index:3;min-height:28px;padding:0 10px;border:1px solid #1a17144d;border-radius:2px;background:#f7f2e6e6;color:#3d3830;font-family:var(--form);font-weight:800;text-transform:uppercase;letter-spacing:.08em;font-size:9px;cursor:pointer;}\n.rf-crimes .bclock{position:absolute;left:58px;top:10px;z-index:3;display:flex;align-items:center;gap:5px;background:#f7f2e6e0;border:1px solid #1a171426;border-radius:2px;padding:2px 7px;font-family:var(--entry);font-weight:700;font-size:11px;color:#3d3830;}\n.rf-crimes .bclock svg{width:13px;height:13px;stroke:#4a443a;fill:none;stroke-width:1.8;}\n.rf-crimes .rf-crime-email{margin:0;padding:0 12px 10px;}\n.rf-crimes .rf-crime-spraybar{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px;border-bottom:1px solid #1a17141f;background:#f4ecdb;}\n.rf-crimes .rf-crime-spraybar label{display:flex;align-items:center;gap:8px;font-family:var(--form);font-weight:800;font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:#6b6355;}\n.rf-crimes .rf-crime-spraybar select{height:28px;border:1px solid #1a171433;background:#f8f3e7;color:#3d3830;font:inherit;font-size:11px;}\n.rf-crimes .rf-crime-spraypct{font-family:var(--entry);font-weight:700;font-size:12px;color:#3d3830;}\n.rf-crimes .rf-crime-rows{background:var(--paper);}\n.rf-crimes .rf-crime-thumb{width:96px;height:44px;overflow:hidden;border:1px solid #1a171426;border-radius:2px;background:#2b2622;flex:0 0 auto;}\n.rf-crimes .rf-crime-thumb img{width:100%;height:100%;object-fit:cover;display:block;filter:sepia(.55) saturate(.5) contrast(1.05);}\n.rf-crimes .rf-crime-rowname{flex:1 1 auto;min-width:0;font-family:var(--form);font-weight:800;font-size:13px;color:#3d3830;line-height:1.2;}\n.rf-crimes .rf-crime-rowname small{display:block;font-family:var(--form);font-weight:600;font-size:11.5px;color:#8d8371;}\n.rf-crimes .rf-crime-cells{display:flex;align-items:center;gap:10px;justify-content:flex-end;flex:0 1 auto;min-width:0;}\n.rf-crimes .rf-crime-missing,.rf-crimes .rf-crime-levelchip{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 9px;border:1px solid #1a171433;border-radius:3px;background:linear-gradient(180deg,#f7f2e6,#e6dcc7);font-family:var(--form);font-weight:800;font-size:10px;letter-spacing:.04em;color:#3d3830;white-space:nowrap;}\n.rf-crimes .rf-crime-levelchip svg{width:14px;height:14px;stroke:#8a6a22;fill:none;stroke-width:2;}\n.rf-crimes .rf-crime-levelchip b{font-family:var(--entry);}\n.rf-crimes .rf-crime-noentry{display:inline-flex;align-items:center;justify-content:center;width:52px;height:32px;color:#a3201c;}\n.rf-crimes .rf-crime-row .rf-crime-act,.rf-crimes .rf-crime-row .rf-crime-go{display:flex;align-items:center;justify-content:space-between;gap:6px;height:32px;padding:0 5px 0 9px;border:1px solid #1a17144d;border-radius:3px;background:linear-gradient(180deg,#fbf7ee,#e2d8c3);color:#3d3830;font-family:var(--form);font-weight:800;font-size:10px;letter-spacing:.06em;text-transform:uppercase;cursor:pointer;white-space:nowrap;}\n.rf-crimes .rf-crime-row .rf-crime-go .n{display:grid;place-items:center;min-width:20px;height:20px;padding:0 3px;border:1px solid #1a171433;border-radius:2px;background:#0000000d;font-family:var(--entry);font-weight:700;font-size:10px;}\n.rf-crimes .rf-crime-row .rf-crime-go.off{opacity:.5;cursor:not-allowed;}\n.rf-crimes .rf-crime-brief{position:relative;padding:10px 12px 12px;border-top:1px dashed #1a17143d;background:#f7f2e6;font-family:var(--form);font-size:11.5px;color:#4a443a;}\n.rf-crimes .rf-crime-brief .rx{position:absolute;right:8px;top:6px;background:none;border:none;font-size:18px;cursor:pointer;color:#6c6355;}\n.rf-crimes .rf-crime-brief strong{display:block;font-size:12px;color:#3d3830;}\n.rf-crimes .rf-crime-brief span{display:block;font-family:var(--entry);font-size:10.5px;margin:3px 0;}\n.rf-crimes .rf-crime-subhead{margin:10px 12px 0;font-family:var(--form);font-size:11px;letter-spacing:.12em;color:#6b6355;}\n.rf-crimes .rf-crime-tools .rf-crime-tool{display:flex;align-items:center;gap:8px;padding:9px 10px;border:1px solid #1a171433;border-radius:3px;background:linear-gradient(180deg,#f7f2e6,#e6dcc7);font-family:var(--form);font-weight:800;font-size:11px;color:#3d3830;cursor:pointer;}\n.rf-crimes .rf-crime-tools .rf-crime-tool svg{width:18px;height:18px;stroke:#8a6a22;fill:none;stroke-width:1.7;}\n.rf-crimes .rf-crime-reqpanel{margin:0 12px 12px;border:1px solid #1a171433;background:#f7f2e6;}\n.rf-crimes .rf-crime-reqpanel .reqhead{padding:7px 10px;border-bottom:1px solid #1a171426;font-family:var(--form);font-weight:800;font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:#3d3830;}\n.rf-crimes .rf-crime-reqpanel .req{display:flex;align-items:center;gap:8px;padding:8px 10px;border-bottom:1px solid #1a171417;font-family:var(--form);font-size:11.5px;color:#4a443a;}\n.rf-crimes .rf-crime-reqpanel .req:last-child{border-bottom:none;}\n.rf-crimes .rf-crime-reqpanel .req svg{width:16px;height:16px;stroke:#a3201c;fill:none;stroke-width:1.8;flex:none;}\n.rf-crimes .rf-crime-panel .result{margin:0;}\n@media(max-width:899px){\n .rf-crimes .rf-crime-thumb{width:46px;height:38px;}\n .rf-crimes .rf-crime-cells{gap:5px;}\n .rf-crimes .rf-crime-row .rf-crime-act,.rf-crimes .rf-crime-row .rf-crime-go{min-width:0;height:30px;font-size:9px;padding:0 4px 0 6px;}\n .rf-crimes .rf-crime-banner{height:118px;}\n .rf-crimes .rf-crime-missing{font-size:9px;white-space:normal;max-width:170px;height:auto;min-height:28px;}\n .rf-crimes .rf-crime-levelchip{height:28px;padding:0 6px;font-size:9px;}\n}\n\n.rf-crimes .rf-crime-alert{width:22px;height:22px;display:grid;place-items:center;border-radius:50%;background:#a3201c;color:#f7f2e6;font-family:var(--form);font-weight:800;font-size:11px;line-height:1;}\n@media(max-width:899px){\n .rf-crimes .row.rf-crime-row{display:grid;grid-template-columns:46px minmax(0,1fr) auto;grid-template-areas:none;gap:4px 7px;padding:7px 8px;align-items:center;min-height:0;}\n .rf-crimes .row.rf-crime-row > .thumb{grid-column:1;grid-row:1 / span 2;width:46px;height:38px;align-self:start;}\n .rf-crimes .row.rf-crime-row > .nm{grid-column:2;grid-row:1;min-width:0;}\n .rf-crimes .row.rf-crime-row > .cells{grid-column:2 / 4;grid-row:2;justify-content:flex-start;flex-wrap:wrap;gap:5px;min-width:0;}\n .rf-crimes .row.rf-crime-row > .rf-crime-rowact{grid-column:3;grid-row:1;justify-self:end;align-self:center;}\n}\n\n\n/* ---- Measured Crimes layout: 13 Dec 2026 ---- */\n.rf-crimes.rf-frame{box-sizing:border-box;width:100%;max-width:784px;margin:0 auto;border:0;\n  box-shadow:inset 0 0 0 1px rgba(138,106,34,.3),0 10px 26px rgba(0,0,0,.35);}\n.rf-crimes > .rf-frame-body{padding:0;}\n.rf-crimes .rf-crime-col{width:100%;max-width:784px;margin:0 auto;}\n.rf-crimes .panel.rf-crime-panel{width:100%;max-width:784px;margin:0 auto;border:0;\n  box-shadow:inset 0 0 0 1px #1a171433,0 1px 0 #ffffff9e inset,0 2px 6px #0000001f;}\n.rf-crimes .rf-crime-rows{max-height:306px;overflow-y:auto;overflow-x:hidden;scrollbar-width:none;}\n.rf-crimes .rf-crime-rows::-webkit-scrollbar{width:0;height:0;}\n.rf-crimes .rf-crime-rowwrap{border-bottom:none;}\n.rf-crimes .rf-crime-rowwrap .row.rf-crime-row{position:relative;display:grid;align-items:center;\n  column-gap:0;row-gap:0;width:100%;height:51px;min-height:0;max-height:none;padding:0;margin:0;\n  box-sizing:border-box;border-bottom:1px solid #1a171417;}\n.rf-crimes .row.rf-crime-row{grid-template-columns:100px minmax(0,1fr) 1px 218px 1px 80px 1px 110px;}\n.rf-crimes .rf-crime-row > .thumb{grid-column:1;grid-row:1;display:block;width:100px;height:50px;min-width:0;\n  align-self:center;box-sizing:border-box;border-radius:0;overflow:hidden;}\n.rf-crimes .rf-crime-row > .thumb img{display:block;width:100%;height:100%;object-fit:cover;}\n.rf-crimes .rf-crime-row > .nm{grid-column:2;grid-row:1;display:flex;flex-direction:column;justify-content:center;\n  align-items:flex-start;min-width:0;width:100%;height:50px;padding:0 10px;box-sizing:border-box;overflow:hidden;\n  font-size:13px;line-height:13px;white-space:nowrap;}\n.rf-crimes .rf-crime-row > .nm small{display:block;max-width:100%;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}\n.rf-crimes .rf-crime-row > .rf-crime-sep{display:block;width:1px;height:100%;background:#1a171417;}\n.rf-crimes .rf-crime-row > .rf-crime-sep1{grid-column:3;grid-row:1;}\n.rf-crimes .rf-crime-row > .rf-crime-sep2{grid-column:5;grid-row:1;}\n.rf-crimes .rf-crime-row > .rf-crime-sep3{grid-column:7;grid-row:1;}\n.rf-crimes .rf-crime-row > .rf-crime-cells{grid-column:4;grid-row:1;display:flex;align-items:center;\n  justify-content:flex-end;gap:5px;min-width:0;width:100%;height:50px;padding:0 10px;box-sizing:border-box;overflow:hidden;}\n.rf-crimes .rf-crime-row > .rf-crime-cells > .cell{flex:0 0 auto;min-width:0;}\n.rf-crimes .rf-crime-row > .rf-crime-req{grid-column:6;grid-row:1;display:flex;align-items:center;\n  justify-content:center;min-width:0;width:100%;height:50px;padding:0 10px;box-sizing:border-box;overflow:hidden;}\n.rf-crimes .rf-crime-row > .rf-crime-rowact{grid-column:8;grid-row:1;display:flex;align-items:center;\n  justify-content:center;min-width:0;width:100%;height:50px;padding:0 10px;box-sizing:border-box;overflow:hidden;}\n.rf-crimes .rf-crime-row > .rf-crime-rowact > .rf-crime-confirm{display:flex;gap:4px;width:100%;}\n.rf-crimes .rf-crime-row .rf-crime-go,\n.rf-crimes .rf-crime-row .rf-crime-act{display:flex;align-items:center;justify-content:space-between;\n  width:100%;min-width:0;max-width:100%;height:31px;margin:0;padding:0 5px 0 9px;box-sizing:border-box;\n  font-size:14px;line-height:34px;gap:4px;overflow:hidden;}\n.rf-crimes .rf-crime-row .rf-crime-go .t{padding:0;line-height:34px;min-width:0;overflow:hidden;text-overflow:ellipsis;}\n.rf-crimes .rf-crime-row .rf-crime-go .n{flex:0 0 auto;min-width:20px;height:22px;padding:0 3px;box-sizing:border-box;\n  font-size:11px;line-height:1;}\n.rf-crimes .rf-crime-row .rf-crime-confirm .rf-crime-go{flex:1 1 0;width:auto;min-width:0;padding:0 3px;\n  font-size:10px;line-height:31px;justify-content:center;}\n.rf-crimes .rf-crime-row .rf-crime-levelchip,\n.rf-crimes .rf-crime-row .rf-crime-lockchip,\n.rf-crimes .rf-crime-row .rf-crime-missing,\n.rf-crimes .rf-crime-row .rf-crime-noentry,\n.rf-crimes .rf-crime-row .rf-crime-inquirebtn,\n.rf-crimes .rf-crime-row .rf-crime-dispose{width:100%;min-width:0;max-width:100%;height:31px;\n  padding:0 5px;box-sizing:border-box;overflow:hidden;font-size:9px;}\n.rf-crimes .rf-crime-row .rf-crime-req .cell.item,\n.rf-crimes .rf-crime-row .rf-crime-req .cell.item .it{display:flex;align-items:center;justify-content:center;width:100%;max-width:100%;}\n.rf-crimes .rf-crime-row .rf-crime-req .cell.item .it{height:30px;padding:0 4px;box-sizing:border-box;overflow:hidden;gap:3px;font-size:9px;}\n.rf-crimes .rf-crime-row .rf-crime-req .cell.item .it svg{flex:0 0 auto;}\n.rf-crimes .rf-crime-row .cell.odds,\n.rf-crimes .rf-crime-row .cell.odds.cell-odds{width:198px;max-width:198px;flex:0 0 198px;display:flex;flex-direction:column;gap:2px;}\n.rf-crimes .rf-crime-row .cell.odds .segs{width:198px;height:10px;}\n.rf-crimes .rf-crime-row .cell.odds .days{display:flex;width:198px;height:10px;gap:2px;}\n.rf-crimes .rf-crime-row .cell.odds .days b{line-height:10px;}\n.rf-crimes .rf-crime-row .cell.odds .mark{width:20px;height:20px;top:-11px;right:-2px;}\n.rf-crimes .rf-crime-row .cell.odds .mark svg{width:12px;height:12px;}\n/* Hub */\n.rf-crimes .rf-crime-hub{width:100%;max-width:784px;margin:0 auto;}\n.rf-crimes .grid{grid-template-columns:repeat(4,175px);gap:20px;padding:12px 12px 24px;justify-content:center;}\n.rf-crimes .crime{width:175px;height:132px;min-height:0;max-height:none;padding:0;box-sizing:border-box;}\n.rf-crimes .crime .photo{height:68px;}\n\n.rf-crimes .rf-crime-genretile svg{width:15px;height:15px;}\n/* Pickpocketing: 60 | 587 | 135 */\n.rf-crimes .row.rf-crime-row-pickpocketing{grid-template-columns:60px 1px minmax(0,1fr) 1px 135px;}\n.rf-crimes .row.rf-crime-row-pickpocketing > .thumb{grid-column:1;width:60px;height:50px;}\n.rf-crimes .row.rf-crime-row-pickpocketing > .rf-crime-sep1{grid-column:2;}\n.rf-crimes .row.rf-crime-row-pickpocketing > .nm{grid-column:3;grid-row:1;}\n.rf-crimes .row.rf-crime-row-pickpocketing > .rf-crime-cells{grid-column:3;grid-row:1;justify-self:end;width:auto;\n  max-width:100%;padding:0 10px;justify-content:flex-end;}\n.rf-crimes .row.rf-crime-row-pickpocketing > .rf-crime-sep2{grid-column:4;}\n.rf-crimes .row.rf-crime-row-pickpocketing > .rf-crime-rowact{grid-column:5;}\n.rf-crimes .row.rf-crime-row-pickpocketing > .rf-crime-req,\n.rf-crimes .row.rf-crime-row-pickpocketing > .rf-crime-sep3{display:none;}\n/* Bootlegging: 100 | 261.5 | 99.5 | 55 | 145 | 120 */\n.rf-crimes .row.rf-crime-row-bootlegging{grid-template-columns:100px 1px 261.5px 1px 99.5px 55px 145px 1px 120px;}\n.rf-crimes .row.rf-crime-row-bootlegging > .thumb{grid-column:1;width:100px;height:50px;}\n.rf-crimes .row.rf-crime-row-bootlegging > .rf-crime-sep1{grid-column:2;}\n.rf-crimes .row.rf-crime-row-bootlegging > .nm{grid-column:3;}\n.rf-crimes .row.rf-crime-row-bootlegging > .rf-crime-sep2{grid-column:4;}\n.rf-crimes .row.rf-crime-row-bootlegging > .rf-crime-cells{grid-column:5 / span 3;padding:0;justify-content:flex-start;gap:0;}\n.rf-crimes .row.rf-crime-row-bootlegging > .rf-crime-sep3{grid-column:8;}\n.rf-crimes .row.rf-crime-row-bootlegging > .rf-crime-rowact{grid-column:9;}\n.rf-crimes .row.rf-crime-row-bootlegging > .rf-crime-req{display:none;}\n.rf-crimes .row.rf-crime-row-bootlegging .rf-crime-cells > .cell.dd{width:99.5px;max-width:99.5px;}\n.rf-crimes .row.rf-crime-row-bootlegging .rf-crime-cells > .cell.txt{width:55px;max-width:55px;}\n.rf-crimes .row.rf-crime-row-bootlegging .rf-crime-cells > .cell.state{width:55px;max-width:55px;}\n.rf-crimes .row.rf-crime-row-bootlegging .rf-crime-cells > .cell.val{width:90px;max-width:90px;}\n/* Graffiti: 100 | 444 | 118 | 120 */\n.rf-crimes .row.rf-crime-row-graffiti{grid-template-columns:100px 444px 1px 118px 1px 120px;}\n.rf-crimes .row.rf-crime-row-graffiti > .thumb{grid-column:1;width:100px;height:50px;}\n.rf-crimes .row.rf-crime-row-graffiti > .nm{grid-column:2;}\n.rf-crimes .row.rf-crime-row-graffiti > .rf-crime-sep1{grid-column:3;}\n.rf-crimes .row.rf-crime-row-graffiti > .rf-crime-cells{grid-column:4;padding:0 5px;gap:5px;justify-content:flex-end;}\n.rf-crimes .row.rf-crime-row-graffiti > .rf-crime-sep2{grid-column:5;}\n.rf-crimes .row.rf-crime-row-graffiti > .rf-crime-rowact{grid-column:6;}\n.rf-crimes .row.rf-crime-row-graffiti > .rf-crime-req,\n.rf-crimes .row.rf-crime-row-graffiti > .rf-crime-sep3{display:none;}\n.rf-crimes .row.rf-crime-row-graffiti .rf-crime-cells > .cell.item .it{max-width:100%;padding:0 4px;box-sizing:border-box;overflow:hidden;}\n@media(max-width:899px){\n  .rf-crimes.rf-frame{max-width:386px;}\n  .rf-crimes .rf-crime-col,.rf-crimes .panel.rf-crime-panel,.rf-crimes .rf-crime-hub{max-width:386px;}\n  .rf-crimes .grid{grid-template-columns:repeat(2,150px);gap:12px;padding:8px;justify-content:center;}\n  .rf-crimes .crime{width:150px;height:118px;min-height:0;max-height:none;}\n  .rf-crimes .crime .photo{height:54px;}\n  \n  .rf-crimes .rf-crime-rowwrap .row.rf-crime-row,\n  .rf-crimes .row.rf-crime-row-pickpocketing,\n  .rf-crimes .row.rf-crime-row-bootlegging,\n  .rf-crimes .row.rf-crime-row-graffiti{display:grid;grid-template-columns:50px 208px 48px 70px;column-gap:0;row-gap:0;\n    width:100%;height:51px;min-height:0;padding:0 5px;align-items:center;box-sizing:border-box;}\n  .rf-crimes .rf-crime-row > .thumb,\n  .rf-crimes .row.rf-crime-row-pickpocketing > .thumb,\n  .rf-crimes .row.rf-crime-row-bootlegging > .thumb,\n  .rf-crimes .row.rf-crime-row-graffiti > .thumb{grid-column:1;grid-row:1;width:50px;height:50px;align-self:center;}\n  .rf-crimes .rf-crime-row > .nm,\n  .rf-crimes .row.rf-crime-row-pickpocketing > .nm,\n  .rf-crimes .row.rf-crime-row-bootlegging > .nm,\n  .rf-crimes .row.rf-crime-row-graffiti > .nm{grid-column:2;grid-row:1;width:208px;height:50px;padding:6px 5px 0;\n    align-self:center;justify-content:flex-start;font-size:13px;line-height:20px;}\n  .rf-crimes .rf-crime-row > .nm small{display:none;}\n  .rf-crimes .rf-crime-row > .rf-crime-sep,\n  .rf-crimes .row.rf-crime-row-pickpocketing > .rf-crime-sep,\n  .rf-crimes .row.rf-crime-row-bootlegging > .rf-crime-sep,\n  .rf-crimes .row.rf-crime-row-graffiti > .rf-crime-sep{display:none;}\n  .rf-crimes .rf-crime-row > .rf-crime-cells,\n  .rf-crimes .row.rf-crime-row-pickpocketing > .rf-crime-cells,\n  .rf-crimes .row.rf-crime-row-bootlegging > .rf-crime-cells,\n  .rf-crimes .row.rf-crime-row-graffiti > .rf-crime-cells{grid-column:2;grid-row:1;justify-self:start;align-self:end;\n    width:208px;max-width:208px;height:24px;padding:0 5px;margin:0;gap:5px;align-items:flex-end;\n    justify-content:flex-start;box-sizing:border-box;overflow:hidden;}\n  .rf-crimes .rf-crime-row > .rf-crime-cells > .cell{flex:0 0 auto;}\n  .rf-crimes .rf-crime-row .cell.odds,\n  .rf-crimes .rf-crime-row .cell.odds.cell-odds{width:198px;max-width:198px;flex:0 0 198px;}\n  .rf-crimes .rf-crime-row .cell.odds .segs{width:198px;height:10px;}\n  .rf-crimes .rf-crime-row .cell.odds .days{width:198px;height:10px;}\n  .rf-crimes .rf-crime-row .cell.odds .mark{width:20px;height:20px;top:-11px;right:-2px;}\n  .rf-crimes .rf-crime-row .cell.odds .mark svg{width:12px;height:12px;}\n  .rf-crimes .rf-crime-row > .rf-crime-req,\n  .rf-crimes .row.rf-crime-row-pickpocketing > .rf-crime-req,\n  .rf-crimes .row.rf-crime-row-bootlegging > .rf-crime-req,\n  .rf-crimes .row.rf-crime-row-graffiti > .rf-crime-req{display:flex;grid-column:3;grid-row:1;width:48px;height:50px;\n    padding:0 5px;align-items:center;justify-content:center;box-sizing:border-box;overflow:hidden;}\n  .rf-crimes .rf-crime-row > .rf-crime-rowact,\n  .rf-crimes .row.rf-crime-row-pickpocketing > .rf-crime-rowact,\n  .rf-crimes .row.rf-crime-row-bootlegging > .rf-crime-rowact,\n  .rf-crimes .row.rf-crime-row-graffiti > .rf-crime-rowact{display:flex;grid-column:4;grid-row:1;width:70px;height:50px;\n    padding:0 5px;align-items:center;justify-content:center;box-sizing:border-box;overflow:hidden;}\n  .rf-crimes .rf-crime-row .rf-crime-go,\n  .rf-crimes .rf-crime-row .rf-crime-act{width:100%;height:31px;padding:0 3px;font-size:10px;line-height:31px;gap:2px;}\n  .rf-crimes .rf-crime-row .rf-crime-go .t{line-height:31px;}\n  .rf-crimes .rf-crime-row .rf-crime-go .n{min-width:14px;height:18px;padding:0 2px;font-size:9px;}\n  .rf-crimes .rf-crime-row .rf-crime-levelchip,\n  .rf-crimes .rf-crime-row .rf-crime-lockchip,\n  .rf-crimes .rf-crime-row .rf-crime-missing,\n  .rf-crimes .rf-crime-row .rf-crime-noentry,\n  .rf-crimes .rf-crime-row .rf-crime-inquirebtn,\n  .rf-crimes .rf-crime-row .rf-crime-dispose{width:100%;height:31px;padding:0 2px;font-size:9px;}\n  .rf-crimes .rf-crime-row .rf-crime-req .cell.item .it{width:100%;height:30px;padding:0 2px;}\n}\n\n/* Neutralise the client theme's generic .panel/.cell rules inside Crimes. */\n.rf-crimes .panel.rf-crime-panel{border:0 !important;border-radius:2px !important;\n  background:linear-gradient(180deg,#f4ecdb,#e9dfca) !important;\n  box-shadow:inset 0 0 0 1px #1a171433,0 1px 0 #ffffff9e inset,0 2px 6px #0000001f !important;\n  color:var(--ink) !important;}\n.rf-crimes .cell{padding:0 !important;border:0 !important;border-radius:0 !important;\n  background:none !important;box-shadow:none !important;color:inherit !important;text-align:inherit !important;}\n.rf-crimes .cell.dd{background:linear-gradient(180deg,#f8f3e7,#e2d8c3) !important;border:1px solid #1a171433 !important;\n  border-radius:2px !important;box-shadow:0 1px 0 #ffffff9e inset,0 1px 2px #0000001f !important;padding:0 8px 0 5px !important;}\n.rf-crimes .cell.val{background:linear-gradient(180deg,#f8f3e7,#e2d8c3) !important;border:1px solid #1a171433 !important;\n  border-radius:2px !important;box-shadow:0 1px 0 #ffffff9e inset,0 1px 2px #0000001f !important;padding:0 7px !important;}\n.rf-crimes .cell.note{background:linear-gradient(180deg,#f8f3e7,#e2d8c3) !important;border:1px solid #1a171433 !important;\n  border-radius:2px !important;box-shadow:0 1px 0 #ffffff9e inset,0 1px 2px #0000001f !important;padding:0 9px !important;}\n.rf-crimes .cell.slot{background:#0000000f !important;border:1px solid #1a171426 !important;border-radius:3px !important;}\n.rf-crimes .slot.have{background:linear-gradient(180deg,#f7f2e6,#e6dcc7) !important;border-color:#1a171440 !important;}\n.rf-crimes .cell.tcell{background:#2b2622 !important;border:1px solid #1a171426 !important;border-radius:2px !important;}\n.rf-crimes .cell.seg3c{border:1px solid #1a171433 !important;border-radius:2px !important;\n  box-shadow:0 1px 0 #ffffff9e inset !important;}\n.rf-crimes .cell.emptybox{background:linear-gradient(180deg,#f4ecdb,#e8dec9) !important;\n  border:1px solid #1a171426 !important;border-radius:2px !important;}\n.rf-crimes .cell.state{text-align:right !important;}\n@media(max-width:899px){\n  .rf-crimes .cell.state{text-align:left !important;}\n}\n\n/* 390 Crimes: full 386px column and measured row controls. */\n@media(max-width:899px){\n  #rift-shell-page:has(#rift-shell-card-crimes){padding-left:2px;padding-right:2px;}\n  .rf-crimes .row.rf-crime-row > .thumb{grid-column:1;grid-row:1;width:50px;height:50px;align-self:center;}\n  .rf-crimes .row.rf-crime-row > .nm{grid-column:2;grid-row:1;width:208px;height:50px;padding:6px 5px 0;align-self:center;justify-content:flex-start;font-size:13px;line-height:20px;}\n  .rf-crimes .row.rf-crime-row > .rf-crime-cells{grid-column:2;grid-row:1;justify-self:start;align-self:end;width:208px;max-width:208px;height:24px;padding:0 5px;margin:0;gap:5px;align-items:flex-end;justify-content:flex-start;box-sizing:border-box;overflow:hidden;}\n  .rf-crimes .row.rf-crime-row > .rf-crime-req{display:flex;grid-column:3;grid-row:1;width:48px;height:50px;padding:0 5px;align-items:center;justify-content:center;box-sizing:border-box;overflow:hidden;}\n  .rf-crimes .row.rf-crime-row > .rf-crime-rowact{display:flex;grid-column:4;grid-row:1;width:70px;height:50px;padding:0 5px;align-items:center;justify-content:center;box-sizing:border-box;overflow:hidden;}\n  .rf-crimes .row.rf-crime-row .rf-crime-go,\n  .rf-crimes .row.rf-crime-row .rf-crime-act{width:100%;min-width:0;max-width:100%;height:31px;padding:0 3px;font-size:10px;line-height:31px;gap:2px;}\n  .rf-crimes .row.rf-crime-row .rf-crime-go .t{line-height:31px;}\n  .rf-crimes .row.rf-crime-row .rf-crime-go .n{min-width:14px;height:18px;padding:0 2px;font-size:9px;}\n  .rf-crimes .row.rf-crime-row .rf-crime-levelchip,\n  .rf-crimes .row.rf-crime-row .rf-crime-lockchip,\n  .rf-crimes .row.rf-crime-row .rf-crime-missing,\n  .rf-crimes .row.rf-crime-row .rf-crime-noentry,\n  .rf-crimes .row.rf-crime-row .rf-crime-inquirebtn,\n  .rf-crimes .row.rf-crime-row .rf-crime-dispose{width:100%;min-width:0;max-width:100%;height:31px;padding:0 2px;font-size:9px;}\n}\n";
-  var CRIMES_FIX_CSS = [
-    "/* Row action, required chip and level chip fixes. */",
-    ".rf-crimes .rf-crime-row .rf-crime-go .ng{display:none;}",
-    ".rf-crimes .rf-crime-row .rf-crime-go:disabled{opacity:.5;cursor:not-allowed;}",
-    ".rf-crimes .rf-crime-row .rf-crime-missingact{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;width:100%;max-width:100%;min-width:0;height:100%;}",
-    ".rf-crimes .rf-crime-row .rf-crime-actlock{display:flex;align-items:center;justify-content:center;width:12px;height:12px;flex:0 0 auto;color:#8a6a22;}",
-    ".rf-crimes .rf-crime-row .rf-crime-actlock svg{display:block;width:12px;height:12px;}",
-    ".rf-crimes .rf-crime-row .rf-crime-req .cell.item .it{gap:3px;font-size:10px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}",
-    ".rf-crimes .rf-crime-row .rf-crime-req .cell.item .it > svg{flex:0 0 auto;}",
-    ".rf-crimes .rf-crime-row .rf-crime-req .cell.item .it .itx{display:block;flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10px;line-height:1;}",
-    "@media(min-width:900px){",
-    "  .rf-crimes .rf-crime-row .rf-crime-go{padding:0 4px;font-size:12px;gap:2px;}",
-    "  .rf-crimes .rf-crime-row .rf-crime-levelchip,",
-    "  .rf-crimes .rf-crime-row .rf-crime-lockchip{padding:0 4px;gap:2px;}",
-    "  .rf-crimes .rf-crime-row .rf-crime-levelchip .lvchip{padding:0;gap:3px;}",
-    "}",
-    "@media(max-width:899px){",
-    "  .rf-crimes .row.rf-crime-row .rf-crime-go.hasng .t{display:none;}",
-    "  .rf-crimes .row.rf-crime-row .rf-crime-go .ng{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;width:12px;height:12px;}",
-    "  .rf-crimes .row.rf-crime-row .rf-crime-go .ng svg{display:block;width:12px;height:12px;}",
-    "  .rf-crimes .row.rf-crime-row .rf-crime-go.hasng{justify-content:center;gap:3px;}",
-    "}",
-  ].join("\n");
-  var CRIMES_BEHAVIOUR_CSS = "\n/* ===================== Issue #136: crime behaviour and readable rows ===================== */\n/* Readable required item chip at 1280: the row columns size to their content. */\n@media(min-width:900px){\n  .rf-crimes .row.rf-crime-row:not(.rf-crime-row-pickpocketing):not(.rf-crime-row-bootlegging):not(.rf-crime-row-graffiti){grid-template-columns:100px minmax(0,1fr) 1px 218px 1px auto 1px auto;}\n  .rf-crimes .row.rf-crime-row-bootlegging{grid-template-columns:100px 1px minmax(0,1fr) 1px 99.5px 55px 145px 96px 1px auto;}\n  .rf-crimes .row.rf-crime-row-bootlegging > .rf-crime-req{display:flex;grid-column:8;padding:0 2px;overflow:visible;justify-content:center;}\n  .rf-crimes .row.rf-crime-row-bootlegging > .rf-crime-sep3{grid-column:9;}\n  .rf-crimes .row.rf-crime-row-bootlegging > .rf-crime-rowact{grid-column:10;}\n  .rf-crimes .row.rf-crime-row-bootlegging > .nm{font-size:12px;}\n  .rf-crimes .rf-crime-row-bootlegging .rf-crime-go{font-size:11px;padding:0 4px;gap:2px;}\n  .rf-crimes .rf-crime-row > .rf-crime-req{padding:0 4px;overflow:visible;}\n  .rf-crimes .rf-crime-row > .rf-crime-rowact{padding:0 6px;overflow:visible;}\n  .rf-crimes .rf-crime-row .rf-crime-go{width:auto;max-width:none;flex:0 0 auto;overflow:visible;}\n  .rf-crimes .rf-crime-row .rf-crime-go .t{overflow:visible;text-overflow:clip;flex:0 0 auto;}\n  .rf-crimes .rf-crime-row .rf-crime-req .cell.item .it{overflow:visible;}\n  .rf-crimes .rf-crime-row .rf-crime-req .cell.item .it .itx{overflow:visible;text-overflow:clip;}\n  .rf-crimes .rf-crime-row-pickpocketing > .rf-crime-rowact{overflow:visible;}\n}\n/* Readable required item chip at 390: the name wraps onto its own lines. */\n@media(max-width:899px){\n  .rf-crimes .row.rf-crime-row > .rf-crime-req{overflow:visible;padding:0 2px;}\n  .rf-crimes .row.rf-crime-row-bootlegging > .rf-crime-req{display:flex;grid-column:3;width:48px;padding:0 2px;overflow:visible;}\n  .rf-crimes .row.rf-crime-row .rf-crime-req .cell.item{width:100%;max-width:100%;}\n  .rf-crimes .row.rf-crime-row .rf-crime-req .cell.item .it{height:auto;min-height:0;padding:1px;flex-direction:column;gap:1px;white-space:normal;overflow:visible;text-overflow:clip;line-height:1.05;text-align:center;font-size:8.5px;}\n  .rf-crimes .row.rf-crime-row .rf-crime-req .cell.item .it .itx{display:block;flex:none;width:auto;white-space:normal;overflow:visible;text-overflow:clip;font-size:8.5px;line-height:1.05;}\n  .rf-crimes .row.rf-crime-row .rf-crime-req .cell.item .it > svg{width:12px;height:12px;}\n  /* Level chip inside the 70px action cell, nothing off the row. */\n  .rf-crimes .row.rf-crime-row .rf-crime-rowact > .go{margin-left:0;}\n  .rf-crimes .row.rf-crime-row .rf-crime-levelchip,\n  .rf-crimes .row.rf-crime-row .rf-crime-lockchip{height:31px;padding:0 1px;gap:1px;font-size:8.5px;letter-spacing:0;justify-content:center;}\n  .rf-crimes .row.rf-crime-row .rf-crime-levelchip .padl{display:inline-flex;flex:0 0 auto;width:auto;}\n  .rf-crimes .row.rf-crime-row .rf-crime-levelchip .padl svg{width:11px;height:11px;}\n  .rf-crimes .row.rf-crime-row .rf-crime-levelchip .lvchip{font-size:8.5px;gap:1px;padding:0;letter-spacing:0;}\n  .rf-crimes .row.rf-crime-row .rf-crime-levelchip .lvchip b{min-width:0;width:auto;height:14px;padding:0 1px;font-size:8px;}\n  .rf-crimes .row.rf-crime-row .rf-crime-noentry{width:100%;max-width:100%;min-width:0;justify-content:center;padding:0 2px;}\n  .rf-crimes .row.rf-crime-row .rf-crime-noentry svg{width:14px;height:14px;}\n  .rf-crimes .row.rf-crime-row .rf-crime-go.hasng{width:100%;max-width:100%;}\n}\n/* Pickpocketing: ring and lost state. */\n.rf-crimes .rf-crime-row .rf-crime-thumb{position:relative;}\n.rf-crimes .rf-crime-ring{position:absolute;inset:0;pointer-events:none;background:conic-gradient(#8a6a22 calc(var(--p,0)*1turn),transparent 0);\n  -webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 3px),#000 calc(100% - 2px));\n  mask:radial-gradient(farthest-side,transparent calc(100% - 3px),#000 calc(100% - 2px));}\n.rf-crimes .rf-crime-row.is-lost{filter:grayscale(1);opacity:.55;}\n.rf-crimes .rf-crime-lossbtn{justify-content:center!important;font-size:9px!important;letter-spacing:0!important;line-height:1.05!important;white-space:normal!important;height:31px!important;width:100%!important;}\n/* Shoplifting: security state, notoriety slider with diamond, slots and spacer. */\n.rf-crimes .rf-crime-row .rf-crime-sec{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:50%;flex:0 0 auto;}\n.rf-crimes .rf-crime-row .rf-crime-sec.green{background:#e7f0d6;border:1px solid #5aa02c;}\n.rf-crimes .rf-crime-row .rf-crime-secdot{display:block;width:10px;height:10px;border-radius:50%;background:#5aa02c;}\n.rf-crimes .rf-crime-row .rf-crime-sec.guards{color:#8d8371;}\n.rf-crimes .rf-crime-row .rf-crime-sec.guards svg{width:12px;height:12px;stroke:#8d8371;}\n.rf-crimes .rf-crime-row .rf-crime-noto{display:inline-flex;align-items:center;width:56px;}\n.rf-crimes .rf-crime-nototrack{position:relative;display:block;width:100%;height:6px;border-radius:3px;background:#cbbfa6;border:1px solid #1a171426;box-sizing:content-box;}\n.rf-crimes .rf-crime-nototrack i{position:absolute;left:0;top:0;bottom:0;border-radius:3px;background:#8a6a22;}\n.rf-crimes .rf-crime-diamond{position:absolute;top:50%;width:8px;height:8px;margin-left:-4px;background:#3d3830;transform:translateY(-50%) rotate(45deg);}\n.rf-crimes .rf-crime-row .rf-crime-shopslot{display:inline-block;width:12px;height:18px;border:1px solid #1a171440;border-radius:2px;background:#0000000f;flex:0 0 auto;}\n.rf-crimes .rf-crime-row.is-spacer{background:transparent;}\n.rf-crimes .rf-crime-row.is-spacer .rf-crime-thumb{visibility:hidden;}\n.rf-crimes .rf-crime-row.is-spacer .rf-crime-cells,\n.rf-crimes .rf-crime-row.is-spacer .rf-crime-req,\n.rf-crimes .rf-crime-row.is-spacer .rf-crime-rowact{visibility:hidden;}\n/* Burglary: three target-type icons. */\n.rf-crimes .rf-crime-types button{display:inline-flex;align-items:center;justify-content:center;}\n.rf-crimes .rf-crime-types svg{width:14px;height:14px;}\n/* Bootlegging: N copying and the 500ms fill bar. */\n.rf-crimes .rf-crime-row-bootlegging .cell.state{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:1px;font-size:8.5px;line-height:1.05;white-space:normal;}\n.rf-crimes .rf-crime-copylabel,\n.rf-crimes .rf-crime-copytimer{display:block;font-size:8.5px;line-height:1.05;}\n.rf-crimes .rf-crime-fillbar{display:block;width:100%;height:3px;background:#cbbfa6;border-radius:2px;overflow:hidden;}\n.rf-crimes .rf-crime-fillbar i{display:block;height:100%;width:0;background:#5aa02c;animation:rf-crime-fill 500ms linear 1 forwards;}\n@keyframes rf-crime-fill{from{width:0}to{width:100%}}\n";
-  var HDD_BANNER_CSS = "/* ============================================================================\n   RIFT CITY - Bootlegging banner (the hard drive)\n   v2: Torn's three-state machine, not two one-shots plus a loop.\n\n     platter: idle -> spinStart -> spinning -> spinStop -> idle\n     arm:     idle -> movingIntoPosition -> writing -> returningToIdle -> idle\n\n   The state classes live on the layer elements. A tiny driver (in NOTE.md)\n   moves them on animationend against the copy flag. At rest nothing animates.\n   ========================================================================== */\n\n/* container: the banner the build already draws */\n.rf-crime-banner.rf-hdd{position:relative;overflow:hidden;background:#241f1c;isolation:isolate}\n\n/* the stage: the photograph's own 1440x500 box, cover-fitted to the banner, so\n   every layer below is positioned in the photograph's coordinates and stays put\n   at any banner width. */\n.rf-crime-banner.rf-hdd .rf-hdd-stage{position:absolute;left:50%;top:0;transform:translateX(-50%);\n  aspect-ratio:1440/500;min-width:100%;min-height:100%;width:auto;height:auto}\n\n/* the four layers. All photographic, all sized to the stage. */\n.rf-crime-banner.rf-hdd .rf-hdd-stage > img{position:absolute;inset:0;width:100%;height:100%;\n  object-fit:fill;pointer-events:none;user-select:none}\n.rf-crime-banner.rf-hdd .rf-hdd-base{z-index:0}\n.rf-crime-banner.rf-hdd .rf-hdd-platter{z-index:1;transform-origin:27.6389% -2.4%}\n/* layers park below the build's .bnav arrows (z-index:2) and stats button */\n.rf-crime-banner.rf-hdd .rf-hdd-stage > img.rf-hdd-arm{z-index:1;inset:auto;left:36.7361%;top:2.2%;\n  width:15.5556%;height:auto;object-fit:fill;transform-origin:50.8929% 92.8425%;transform:rotate(9deg)}\n.rf-crime-banner.rf-hdd .rf-hdd-glint{z-index:1;opacity:0;mix-blend-mode:screen;\n  filter:brightness(2.1) contrast(1.15);transform-origin:27.6389% -2.4%;\n  -webkit-mask-image:conic-gradient(from -16deg at 27.6389% -2.4%,transparent 0deg,rgba(0,0,0,.85) 11deg,rgba(0,0,0,.85) 19deg,transparent 34deg,transparent 360deg);\n  mask-image:conic-gradient(from -16deg at 27.6389% -2.4%,transparent 0deg,rgba(0,0,0,.85) 11deg,rgba(0,0,0,.85) 19deg,transparent 34deg,transparent 360deg)}\n\n/* ---------------------------------------------------------------- idle ----\n   No state class: no animation, no transform on the platter, the arm parked at\n   9deg, glint dark. The banner is exactly the photograph.                    */\n.rf-crime-banner.rf-hdd .rf-hdd-platter,\n.rf-crime-banner.rf-hdd .rf-hdd-arm,\n.rf-crime-banner.rf-hdd .rf-hdd-glint{animation:none}\n\n/* ------------------------------------------------------------- platter ---- */\n.rf-crime-banner.rf-hdd .rf-hdd-platter.spinStart{\n  animation:rf-hdd-spinStart 2s cubic-bezier(.85,0,1,1) forwards}\n.rf-crime-banner.rf-hdd .rf-hdd-platter.spinning{\n  animation:rf-hdd-spin .64s linear infinite}\n.rf-crime-banner.rf-hdd .rf-hdd-platter.spinStop{\n  animation:rf-hdd-spinStop 4s cubic-bezier(0,0,.15,1) forwards}\n\n/* ----------------------------------------------------------------- arm ---- */\n.rf-crime-banner.rf-hdd .rf-hdd-arm.movingIntoPosition{\n  animation:rf-hdd-arm-into 1s cubic-bezier(.2,.7,.3,1) forwards}\n.rf-crime-banner.rf-hdd .rf-hdd-arm.writing{\n  animation:rf-hdd-arm-writing 3s linear infinite}\n.rf-crime-banner.rf-hdd .rf-hdd-arm.returningToIdle{\n  animation:rf-hdd-arm-return 1s cubic-bezier(.4,0,.7,1) forwards}\n\n/* ------------------------------------------------------------ glint ------ */\n.rf-crime-banner.rf-hdd .rf-hdd-glint.reflection{\n  opacity:.85;animation:rf-hdd-reflection .8s linear infinite}\n\n/* ----------------------------------------------------------- keyframes ----\n   The platter is an ellipse in the photograph (semi-axes 329.55 x 261.14,\n   centre 27.6389% / -2.4%), so every rotation runs in squashed space:\n   scaleY(.7909) rotate() scaleY(1.26438). -4turn is a multiple of 360deg, so\n   the end pose of spinStart and spinStop is pixel-identical to the still.     */\n@keyframes rf-hdd-spinStart{\n  from{transform:scaleY(.7909) rotate(0turn) scaleY(1.26438)}\n  to  {transform:scaleY(.7909) rotate(-4turn) scaleY(1.26438)}\n}\n@keyframes rf-hdd-spin{\n  from{transform:scaleY(.7909) rotate(0turn) scaleY(1.26438)}\n  to  {transform:scaleY(.7909) rotate(-4turn) scaleY(1.26438)}\n}\n@keyframes rf-hdd-spinStop{\n  from{transform:scaleY(.7909) rotate(0turn) scaleY(1.26438)}\n  to  {transform:scaleY(.7909) rotate(-4turn) scaleY(1.26438)}\n}\n\n/* the arm does not sweep a clean arc: it steps between 9 and 16 degrees with\n   small jitters on the way, which is what Torn's own keyframe does. */\n@keyframes rf-hdd-arm-writing{\n  0%  {transform:rotate(9deg)}\n  7%  {transform:rotate(14.6deg)}\n  12% {transform:rotate(15.9deg)}\n  17% {transform:rotate(14.9deg)}\n  24% {transform:rotate(16deg)}\n  31% {transform:rotate(15.1deg)}\n  36% {transform:rotate(15.8deg)}\n  44% {transform:rotate(10.2deg)}\n  49% {transform:rotate(9.4deg)}\n  55% {transform:rotate(9deg)}\n  61% {transform:rotate(13.8deg)}\n  67% {transform:rotate(15.6deg)}\n  73% {transform:rotate(14.7deg)}\n  80% {transform:rotate(16deg)}\n  86% {transform:rotate(14.4deg)}\n  93% {transform:rotate(9.9deg)}\n  100%{transform:rotate(9deg)}\n}\n@keyframes rf-hdd-arm-into{\n  from{transform:rotate(9.9deg)}\n  to  {transform:rotate(9deg)}\n}\n@keyframes rf-hdd-arm-return{\n  from{transform:rotate(9.9deg)}\n  to  {transform:rotate(9deg)}\n}\n@keyframes rf-hdd-reflection{\n  from{transform:scaleY(.7909) rotate(0turn) scaleY(1.26438)}\n  to  {transform:scaleY(.7909) rotate(1turn) scaleY(1.26438)}\n}\n\n/* reduced motion: the drive as photographed, nothing moving, glint off */\n@media (prefers-reduced-motion: reduce){\n  .rf-crime-banner.rf-hdd .rf-hdd-platter,\n  .rf-crime-banner.rf-hdd .rf-hdd-arm,\n  .rf-crime-banner.rf-hdd .rf-hdd-glint{animation:none!important}\n  .rf-crime-banner.rf-hdd .rf-hdd-platter{transform:none}\n  .rf-crime-banner.rf-hdd .rf-hdd-arm{transform:rotate(9deg)}\n  .rf-crime-banner.rf-hdd .rf-hdd-glint{opacity:0}\n}\n";
-  /* Issue #139: Bootlegging to Torn's measured numbers, at 1280 and 390. */
-  var BOOTLEGGING_LAYOUT_CSS = [
-    "/* ===================== Issue #139: Bootlegging layout, strip and discs ===================== */",
-    ".rf-crimes .rf-genre-strip{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:1px;width:100%;padding:0 0 10px;margin:0;box-sizing:border-box;background:transparent;}",
-    ".rf-crimes .rf-crime-stripwrap{border-bottom:none;}",
-    ".rf-crimes .rf-genre-tile{display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:8px;height:163px;min-width:0;padding:8px;box-sizing:border-box;background:linear-gradient(180deg,#f7f2e6,#e9dfca);border:1px solid #1a171426;overflow:hidden;}",
-    ".rf-crimes .rf-genre-name{display:block;max-width:100%;height:10px;font-family:var(--form);font-weight:800;font-size:9px;line-height:10px;color:#3d3830;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:0 0 auto;}",
-    ".rf-crimes .rf-genre-disc{display:block;width:74px;height:74px;flex:0 0 auto;border-radius:50%;box-sizing:border-box;overflow:hidden;padding:0;background:none;border:0;}",
-    ".rf-crimes .rf-genre-disc img{display:block;width:100%;height:100%;max-width:none;object-fit:contain;border:0;padding:0;margin:0;border-radius:0;}",
-    ".rf-crimes .rf-genre-disc:empty{background:#0000000f;border:1px solid #1a171426;}",
-    ".rf-crimes .rf-genre-disc.rf-genre-disc-sm{width:37px;height:37px;}",
-    ".rf-crimes .rf-genre-status{display:block;height:10px;font-family:var(--form);font-weight:600;font-size:8.5px;line-height:10px;color:#6b6355;text-align:center;white-space:nowrap;flex:0 0 auto;}",
-    ".rf-crimes .rf-genre-bar{display:block;width:73.1px;height:8px;padding:1px;border:1px solid #1a171433;border-radius:2px;box-sizing:border-box;background:#cbbfa6;flex:0 0 auto;}",
-    ".rf-crimes .rf-genre-track{display:block;position:relative;width:100%;height:4px;overflow:hidden;background:#ddd3bf;border-radius:1px;}",
-    ".rf-crimes .rf-genre-track i{display:block;height:100%;background:#5aa02c;}",
-    ".rf-crimes .rf-genre-stock{display:block;height:11px;font-family:var(--entry);font-weight:700;font-size:11px;line-height:11px;color:#3d3830;text-align:center;flex:0 0 auto;}",
-    "/* Copy DVDs row: 100 | 261.5 | 99.5 | 1 | 55 | 1 | 145 | 120 = 784 */",
-    ".rf-crimes .row.rf-crime-row.rf-crime-row-bootcopy{display:grid;grid-template-columns:100px 261.5px 99.5px 1px 55px 1px 145px 120px;column-gap:0;row-gap:0;width:100%;height:51px;min-height:0;max-height:none;padding:0;margin:0;align-items:center;box-sizing:border-box;border-bottom:1px solid #1a171417;}",
-    ".rf-crimes .rf-crime-row-bootcopy > .rf-bg-art{grid-column:1;grid-row:1;display:block;width:100px;height:50px;min-width:0;align-self:center;overflow:hidden;background:#2b2622;border-radius:0;}",
-    ".rf-crimes .rf-crime-row-bootcopy > .rf-bg-art img{display:block;width:100%;height:100%;object-fit:cover;filter:sepia(.55) saturate(.5) contrast(1.05);}",
-    ".rf-crimes .rf-crime-row-bootcopy > .rf-bg-name{grid-column:2;grid-row:1;display:block;min-width:0;width:100%;height:50px;padding:0 10px;box-sizing:border-box;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-family:var(--form);font-weight:800;font-size:12px;line-height:50px;color:#3d3830;}",
-    ".rf-crimes .rf-crime-row-bootcopy > .rf-bg-genre{grid-column:3;grid-row:1;position:relative;display:block;min-width:0;width:100%;height:50px;overflow:hidden;}",
-    ".rf-crimes .rf-bg-genrew{position:absolute;left:10px;top:50%;transform:translateY(-50%);font-family:var(--form);font-weight:800;font-size:11px;line-height:14px;color:#3d3830;white-space:nowrap;}",
-    ".rf-crimes .rf-bg-genre .rf-genre-disc{position:absolute;left:56px;top:50%;transform:translateY(-50%);}",
-    ".rf-crimes .rf-crime-row-bootcopy > .rf-bg-sep{display:block;grid-row:1;width:1px;height:100%;min-width:0;background:#1a171417;}",
-    ".rf-crimes .rf-crime-row-bootcopy > .rf-bg-sep1{grid-column:4;}",
-    ".rf-crimes .rf-crime-row-bootcopy > .rf-bg-sep2{grid-column:6;}",
-    ".rf-crimes .rf-crime-row-bootcopy > .rf-bg-queue{grid-column:5;grid-row:1;position:relative;display:block;min-width:0;width:100%;height:50px;overflow:hidden;}",
-    ".rf-crimes .rf-bg-qbox{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:flex;align-items:center;justify-content:center;width:35px;height:14px;padding:0 1px;border:1px solid #1a171433;border-radius:2px;background:linear-gradient(180deg,#fbf7ee,#e6dcc7);box-sizing:border-box;overflow:hidden;font-family:var(--entry);font-weight:700;font-size:8px;line-height:1;color:#3d3830;white-space:nowrap;text-align:center;}",
-    ".rf-crimes .rf-bg-copylabel{position:absolute;left:0;right:0;top:5px;display:block;text-align:center;font-family:var(--form);font-weight:700;font-size:7px;line-height:1;color:#6b6355;white-space:nowrap;overflow:hidden;}",
-    ".rf-crimes .rf-bg-fill{position:absolute;left:50%;bottom:5px;transform:translateX(-50%);width:35px;height:2px;border-radius:1px;}",
-    ".rf-crimes .rf-crime-row-bootcopy > .rf-bg-reqs{grid-column:7;grid-row:1;position:relative;display:flex;align-items:center;gap:5px;width:100%;height:50px;padding:0 10px;box-sizing:border-box;overflow:visible;}",
-    ".rf-crimes .rf-bg-chip{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;width:60px;height:30px;flex:0 0 60px;padding:1px 2px;box-sizing:border-box;border:1px solid #1a171433;border-radius:2px;background:linear-gradient(180deg,#fbf7ee,#e6dcc7);box-shadow:0 1px 0 #ffffff9e inset;font-family:var(--form);font-weight:700;font-size:7px;line-height:1.05;color:#3d3830;overflow:hidden;}",
-    ".rf-crimes .rf-bg-chip > svg{display:block;width:11px;height:11px;flex:0 0 auto;}",
-    ".rf-crimes .rf-bg-chip b{display:block;min-width:0;max-width:100%;font-weight:700;font-size:7px;line-height:8px;text-align:center;overflow-wrap:anywhere;}",
-    ".rf-crimes .rf-bg-chip1{overflow:visible;}",
-    ".rf-crimes .rf-bg-badge{position:absolute;left:20px;top:-10px;display:flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;border:1px solid #1a17144d;background:#f7f2e6;color:#3d3830;box-shadow:0 1px 2px #00000033;box-sizing:border-box;z-index:1;}",
-    ".rf-crimes .rf-bg-badge svg{display:block;width:10px;height:10px;}",
-    ".rf-crimes .rf-crime-row-bootcopy > .rf-bg-act{grid-column:8;grid-row:1;display:flex;align-items:center;justify-content:center;width:100%;height:50px;padding:0 10px;box-sizing:border-box;overflow:visible;}",
-    ".rf-crimes .row.rf-crime-row-bootlegging .rf-bg-act > .rf-crime-go{display:flex;align-items:center;justify-content:space-between;width:100%;max-width:100%;height:31px;padding:0 6px 0 9px;box-sizing:border-box;font-size:11px;letter-spacing:.04em;overflow:hidden;}",
-    "@media(max-width:899px){",
-    "  .rf-crimes .rf-genre-strip{grid-template-columns:repeat(4,minmax(0,1fr));}",
-    "  .rf-crimes .rf-crime-rows.rf-crime-rows-bootlegging{max-height:none;overflow:visible;}",
-    "  .rf-crimes .row.rf-crime-row.rf-crime-row-bootlegging:not(.rf-crime-row-bootcopy){grid-template-columns:50px minmax(0,1fr) 48px 70px;padding:0 5px;}\n  .rf-crimes .row.rf-crime-row.rf-crime-row-bootcopy{grid-template-columns:50px 5px 58px 45px 1px 55px 1px 96px minmax(0,1fr);width:100%;height:51px;min-height:0;padding:0 5px 0 0;align-items:center;}",
-    "  .rf-crimes .rf-crime-row-bootcopy > .rf-bg-art{grid-column:1;width:50px;height:50px;}",
-    "  .rf-crimes .rf-crime-row-bootcopy > .rf-bg-name{grid-column:3;width:100%;padding:0 3px;font-size:11px;line-height:50px;text-overflow:ellipsis;}",
-    "  .rf-crimes .rf-crime-row-bootcopy > .rf-bg-genre{grid-column:4;width:100%;}",
-    "  .rf-crimes .rf-bg-genrew{display:none;}",
-    "  .rf-crimes .rf-bg-genre .rf-genre-disc{left:1.5px;}",
-    "  .rf-crimes .rf-crime-row-bootcopy > .rf-bg-sep1{grid-column:5;}",
-    "  .rf-crimes .rf-crime-row-bootcopy > .rf-bg-queue{grid-column:6;}",
-    "  .rf-crimes .rf-crime-row-bootcopy > .rf-bg-sep2{grid-column:7;}",
-    "  .rf-crimes .rf-crime-row-bootcopy > .rf-bg-reqs{grid-column:8;padding:0 5px 0 10px;gap:5px;}",
-    "  .rf-crimes .rf-bg-chip{width:38px;flex:0 0 38px;padding:0 1px;}",
-    "  .rf-crimes .rf-bg-chip > svg{width:10px;height:10px;}",
-    "  .rf-crimes .rf-bg-chip b{font-size:6.5px;line-height:7px;}",
-    "  .rf-crimes .rf-bg-chip1 .rf-bg-badge{left:9px;}",
-    "  .rf-crimes .rf-crime-row-bootcopy > .rf-bg-act{grid-column:9;padding:0 5px;}",
-    "  .rf-crimes .row.rf-crime-row-bootlegging .rf-bg-act > .rf-crime-go{width:100%;max-width:100%;height:31px;padding:0 3px;font-size:10px;}",
-    "}"
-  ].join("\n");
+  var CRIMES_CSS = "@font-face{font-family:\"Archivo\";src:url(\"/assets/fonts/archivo-latin.woff2\") format(\"woff2\");font-weight:100 900;font-display:block}\n@font-face{font-family:\"Courier Prime\";src:url(\"/assets/fonts/courier-prime-400.woff2\") format(\"woff2\");font-weight:400;font-display:block}\n@font-face{font-family:\"Courier Prime\";src:url(\"/assets/fonts/courier-prime-700.woff2\") format(\"woff2\");font-weight:700;font-display:block}\n.rf-crimes{--desk:#0a0908; --paper:#ece4d3; --paper-2:#e3d9c4; --paper-3:#d8ccb2;\n  --ink:#1a1714; --ink-dim:#7a7062; --muted:#6b6355; --line-soft:#cdc1a8;\n  --stamp:#a3201c; --ledger:#2c4a37; --ochre:#8a6a22;\n  --cream:#f7f2e6;\n  --form:\"Archivo\",system-ui,sans-serif;\n  --entry:\"Courier Prime\",ui-monospace,Menlo,monospace;}\n.rf-crimes *{box-sizing:border-box;margin:0;padding:0}\n.rf-crimes .rf-frame-body{padding:0}\n.rf-crimes .rf-crime-col{width:100%;max-width:784px;margin:0 auto}\n.rf-crimes .rf-cr-screen{width:100%;max-width:784px;margin:0 auto;position:relative}\n/* Hub and record (kept from #130, restyled by the same palette) */\n.rf-crimes .rf-crime-title{font-family:var(--form);font-weight:800;text-transform:uppercase;font-size:20px;letter-spacing:.04em;margin:0;color:var(--ink)}\n.rf-crimes .rf-crime-tabs{padding:8px 0;border-bottom:1px solid #1a17141f;display:flex;flex-wrap:wrap;align-items:center;gap:8px}\n.rf-crimes .rf-crime-tabnav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;flex:1 1 auto}\n.rf-crimes .rf-crime-tab{min-height:40px;border:1px solid #1a17144d;background:linear-gradient(180deg,#f7f2e6,#ded3bd);color:#3d3830;font:inherit;font-weight:800;font-size:11px;letter-spacing:.08em;text-transform:uppercase;cursor:pointer}\n.rf-crimes .rf-crime-tab.is-on{background:#1a1714;color:#ece4d3}\n.rf-crimes .rf-crime-hub{width:100%;max-width:784px;margin:0 auto}\n.rf-crimes .rf-crime-hub .grid{display:grid;grid-template-columns:repeat(4,175px);gap:20px;padding:12px 12px 24px;justify-content:center}\n.rf-crimes .crime{position:relative;display:block;text-decoration:none;color:inherit;background:var(--paper-2);border:1px solid #1a17142e;border-radius:2px;width:175px;height:132px;padding:0;cursor:pointer;overflow:hidden}\n.rf-crimes .crime .tile{position:relative;display:block;width:100%;height:100%;overflow:hidden;border-radius:2px}\n.rf-crimes .crime .photo{position:relative;display:block;height:68px;overflow:hidden;background:#2b2622}\n.rf-crimes .crime .photo img{width:100%;height:100%;object-fit:cover;display:block;filter:sepia(.5) saturate(.6) contrast(1.06) brightness(1.04);opacity:.92}\n.rf-crimes .crime .icons{position:absolute;top:5px;left:5px;display:flex;gap:3px;z-index:3}\n.rf-crimes .crime .ico{position:relative;width:18px;height:18px;border-radius:50%;background:var(--cream);display:grid;place-items:center}\n.rf-crimes .crime .ico .gl{width:10px;height:10px;stroke:#5aa02c;fill:none}\n.rf-crimes .crime .name{display:block;padding:6px 6px 0;text-align:center;font-family:var(--form);font-weight:800;font-size:12px;line-height:14px;text-transform:uppercase;color:#3d3830;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}\n.rf-crimes .crime .strip{position:absolute;left:0;right:0;bottom:16px;height:4px;background:#00000022;display:block}\n.rf-crimes .crime .strip i{display:block;height:100%;background:linear-gradient(180deg,#a8d96a,#6fa733)}\n.rf-crimes .crime .cellnum{position:absolute;right:5px;top:5px;min-width:16px;height:16px;padding:0 3px;border:1px solid #1a171466;border-radius:2px;background:var(--cream);font-family:var(--entry);font-weight:700;font-size:9px;line-height:14px;text-align:center;z-index:3}\n.rf-crimes .crime .rf-crime-cellfoot{position:absolute;left:6px;bottom:2px;display:flex;align-items:center;gap:3px;font-family:var(--entry);font-weight:700;font-size:10px;color:#4b4234}\n.rf-crimes .crime .rf-crime-cellfoot svg{width:10px;height:10px;stroke:#4b4234;fill:none;stroke-width:2}\n.rf-crimes .crime.is-locked{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;background:repeating-linear-gradient(45deg,#d8ccb2 0 7px,#d0c3a6 7px 14px);color:#7a6a55}\n.rf-crimes .crime.is-locked .padlock svg{width:24px;height:24px;stroke:#a89d86;fill:none;stroke-width:1.9}\n.rf-crimes .crime.is-locked .lockedword{font-size:9px;font-weight:700;letter-spacing:.08em}\n.rf-crimes .rf-crime-record{max-width:760px;margin:0 auto;padding:12px 0}\n.rf-crimes .rf-crime-record .rf-record-table{display:grid;grid-template-columns:minmax(0,1fr);border:1px solid #1a171426;background:#f7f2e6;margin:0 0 10px}\n.rf-crimes .rf-crime-record .rf-record-row{display:flex;justify-content:space-between;gap:10px;padding:8px 12px;border-bottom:1px solid #1a171417;font-family:var(--form);font-size:12px}\n.rf-crimes .rf-crime-record .rf-record-row.is-total{font-weight:800;border-bottom:none}\n.rf-crimes .rf-crime-record .rf-record-count{font-family:var(--entry);font-weight:700}\n.rf-crimes .rf-crime-record .rf-record-lines{display:flex;flex-direction:column;gap:4px;margin:8px 0;font-size:12px}\n.rf-crimes .rf-crime-record .rf-record-lines>div{display:flex;justify-content:space-between}\n.rf-crimes .rf-fingerprint-card{border:1px solid #1a171426;background:#f7f2e6;padding:10px}\n.rf-crimes .rf-fingerprint-title{font-size:13px;margin:0 0 8px;color:var(--ink)}\n.rf-crimes .rf-finger-hand{display:flex;flex-direction:column;gap:3px;margin-bottom:8px}\n.rf-crimes .rf-finger-handlabel{font-size:10px;font-weight:700;letter-spacing:.08em}\n.rf-crimes .rf-finger-row{display:flex;gap:6px}\n.rf-crimes .rf-finger-cell{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:8px}\n.rf-crimes .rf-finger-box{width:46px;height:54px;border:1px solid #1a171433;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#fff}\n.rf-crimes .rf-finger-box svg{width:20px;height:24px}\n.rf-crimes .rf-finger-id{font-size:6px}\n/* Header */\n.rf-crimes .rf-cr-head{display:flex;align-items:center;justify-content:space-between;width:100%;height:36px;padding:0}\n.rf-crimes .rf-cr-title{font-family:var(--form);font-size:22px;font-weight:700;line-height:22px;color:var(--ink);text-align:left;text-transform:none;letter-spacing:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin:0}\n.rf-crimes .rf-cr-back{display:inline-flex;align-items:center;gap:5px;border:0;background:transparent;padding:0;font-family:var(--form);font-size:12px;font-weight:400;line-height:17px;color:var(--ink-dim);text-decoration:none;cursor:pointer;flex:0 0 auto}\n.rf-crimes .rf-cr-back svg{display:block;flex:0 0 auto}\n.rf-crimes .rf-cr-rule{width:100%;height:2px;background:var(--line-soft);margin:0 0 36px}\n/* Banner */\n.rf-crimes .rf-cr-banner{position:relative;display:block;width:100%;height:150px;margin:8px 0 0;background:#2b2622;border:1px solid #1a171433;overflow:visible}\n.rf-crimes .rf-cr-banner-toggle{position:absolute;inset:0;display:block;width:100%;height:100%;padding:0;border:0;background:#2b2622;color:var(--ink);text-align:left;cursor:pointer;overflow:visible;z-index:1}\n.rf-crimes .rf-cr-stages{position:absolute;inset:0;display:block;overflow:hidden}\n.rf-crimes .rf-cr-stage{position:absolute;inset:0;display:block;opacity:0;transition:opacity 400ms ease;overflow:hidden}\n.rf-crimes .rf-cr-stage.is-current{opacity:1}\n.rf-crimes .rf-cr-stage img{display:block;width:100%;height:100%;object-fit:cover;object-position:50% 45%;filter:sepia(.35) saturate(.75) contrast(1.04);max-width:none}\n.rf-crimes .rf-cr-stages::after{content:\"\";position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(115deg,#0000001c 0 1px,transparent 1px 9px)}\n.rf-crimes .rf-cr-plate{position:absolute;left:10px;top:-8px;display:inline-flex;align-items:center;height:28px;max-width:calc(100% - 180px);padding:0 12px;background:linear-gradient(180deg,#f7f2e6,#ddd2bb);border:1px solid #1a171480;border-bottom:none;z-index:3;pointer-events:none;overflow:hidden}\n.rf-crimes .rf-cr-plate b{display:block;font-family:var(--form);font-size:12px;font-weight:800;letter-spacing:.06em;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}\n.rf-crimes .rf-cr-counters{position:absolute;right:46px;top:4px;display:flex;align-items:center;gap:8px;padding:2px 6px;background:rgba(26,23,20,.62);border-radius:2px;z-index:4;pointer-events:none}\n.rf-crimes .rf-cr-counter{display:inline-flex;align-items:center;gap:3px;font-family:var(--entry);font-size:11px;font-weight:700;line-height:14px;color:#f7f2e6}\n.rf-crimes .rf-cr-counter i{display:inline-flex}\n.rf-crimes .rf-cr-counter i svg{display:block;width:11px;height:11px}\n.rf-crimes .rf-cr-counter.ok i{color:#7ac36a}\n.rf-crimes .rf-cr-counter.fail i{color:#c9c1b0}\n.rf-crimes .rf-cr-counter.crit i{color:#e0554a}\n.rf-crimes .rf-cr-arrow{position:absolute;top:50%;margin-top:-23.5px;display:flex;align-items:center;justify-content:center;width:38px;height:47px;padding:0;border:0;background:rgba(26,23,20,.45);color:#f7f2e6;cursor:pointer;z-index:5}\n.rf-crimes .rf-cr-arrow.l{left:0}\n.rf-crimes .rf-cr-arrow.r{right:0}\n.rf-crimes .rf-cr-btab{position:absolute;left:10px;bottom:0;display:block;width:36px;height:14px;background:rgba(26,23,20,.6);z-index:4;pointer-events:none}\n.rf-crimes .rf-cr-bexpand{position:absolute;right:10px;bottom:4px;display:flex;align-items:center;justify-content:center;width:20px;height:20px;color:#f7f2e6;background:rgba(26,23,20,.55);z-index:4;pointer-events:none}\n.rf-crimes .rf-cr-apps{position:absolute;right:20px;top:8px;display:grid;grid-template-columns:repeat(3,58px);grid-auto-rows:66px;width:174px;z-index:4}\n.rf-crimes .rf-cr-app{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:3px;width:58px;height:66px;padding:0 0 3px;border:0;background:transparent;color:#f7f2e6;cursor:pointer;overflow:hidden}\n.rf-crimes .rf-cr-app i{display:flex;align-items:center;justify-content:center;height:46px;color:#f7f2e6}\n.rf-crimes .rf-cr-app b{display:block;width:58px;height:9px;line-height:9px;font-family:var(--form);font-size:7px;font-weight:700;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}\n.rf-crimes .rf-cr-app.is-on{background:rgba(247,242,230,.16)}\n.rf-crimes .rf-cr-statspanel{position:absolute;inset:-1px;display:none;overflow-y:auto;overflow-x:hidden;padding:6px 0 4px;background:linear-gradient(180deg,#f7f2e6,#e9dfca);border:1px solid #1a171433;z-index:2;text-align:left}\n.rf-crimes .rf-cr-banner.is-stats .rf-cr-statspanel{display:block}\n.rf-crimes .rf-cr-banner.is-stats .rf-cr-stages{visibility:hidden}\n.rf-crimes .rf-cr-statrow{display:grid;grid-template-columns:186px 5px minmax(0,1fr);align-items:center;height:21px;line-height:21px;padding:0 10px;font-family:var(--form);font-size:11px;color:var(--ink);white-space:nowrap}\n.rf-crimes .rf-cr-statlabel,.rf-crimes .rf-cr-statvalue{overflow:hidden;text-overflow:ellipsis}\n.rf-crimes .rf-cr-statvalue{font-weight:700}\n/* Level strip */\n.rf-crimes .rf-cr-level{position:relative;display:block;width:100%;height:14px;margin:0}\n.rf-crimes .rf-cr-levelplate{position:absolute;left:0;right:0;top:-11px;height:40px;background:linear-gradient(180deg,#e9dfca,#c9bda5);border:1px solid #1a171433;border-radius:4px;pointer-events:none;z-index:0}\n.rf-crimes .rf-cr-starslot{position:absolute;top:-11px;display:flex;align-items:center;justify-content:center;width:80px;height:40px;z-index:3;color:#b08a3a}\n.rf-crimes .rf-cr-starslot.l{left:-3px}\n.rf-crimes .rf-cr-starslot.r{right:-3px}\n.rf-crimes .rf-cr-star{display:flex;align-items:center;justify-content:center;width:25px;height:25px}\n.rf-crimes .rf-cr-star svg{display:block;width:25px;height:25px}\n.rf-crimes .rf-cr-bar{position:absolute;left:20px;top:2px;width:744px;max-width:calc(100% - 40px);height:10px;border-radius:5px;background:#f7f2e6;border:1px solid #1a171433;overflow:hidden;z-index:2}\n.rf-crimes .rf-cr-track{position:absolute;left:2px;top:3px;width:738px;max-width:calc(100% - 4px);height:4px;background:linear-gradient(#bbb,#ddd);overflow:hidden;border-radius:2px}\n.rf-crimes .rf-cr-fill{position:absolute;left:0;top:0;display:block;width:5435px;height:4px;background-color:var(--cr-skill-color,#00ff2d);background-image:repeating-linear-gradient(115deg,rgba(255,255,255,.35) 0 8px,rgba(0,0,0,.08) 8px 16px);animation:rf-cr-stripe 20s linear infinite}\n.rf-crimes .rf-cr-div{position:absolute;top:0;display:block;width:1px;height:10px;background:#fff;z-index:3}\n@keyframes rf-cr-stripe{from{transform:translateX(0)}to{transform:translateX(-160px)}}\n@keyframes rf-cr-pulse{0%,100%{opacity:.75}50%{opacity:1}}\n@media (prefers-reduced-motion:reduce){.rf-crimes .rf-cr-fill{animation:none}}\n/* Rows */\n.rf-crimes .rf-cr-rows{position:relative;display:block;width:100%;margin:0}\n.rf-crimes .rf-crime-rowwrap{position:relative;display:block;width:100%}\n.rf-crimes .rf-crime-row{display:flex;align-items:center;justify-content:space-between;position:relative;width:100%;height:51px;border-bottom:1px solid var(--line-soft);padding:0;background:transparent}\n.rf-crimes .rf-crime-row.is-empty{display:block;height:51px}\n.rf-crimes .rf-cr-sec{display:flex;align-items:center;min-width:0;height:50px;flex:0 0 auto;width:var(--w);max-width:var(--w);overflow:hidden;position:relative}\n.rf-crimes .rf-crime-row > .rf-cr-sec{flex-shrink:1}\n.rf-crimes .rf-cr-sep{display:block;flex:0 0 1px;width:1px;max-width:1px;height:50px;background:var(--line-soft);opacity:.55}\n.rf-crimes .rf-cr-photo{display:flex;align-items:center;justify-content:center;background:#2b2622;overflow:hidden}\n.rf-crimes .rf-cr-photo img{display:block;width:100%;height:100%;object-fit:cover;filter:sepia(.45) saturate(.7) contrast(1.04)}\n.rf-crimes .rf-cr-title{justify-content:flex-start;padding:0 6px}\n.rf-crimes .rf-cr-titlebox{display:flex;flex-direction:column;justify-content:center;min-width:0;max-width:100%;gap:2px}\n.rf-crimes .rf-cr-name{display:block;font-family:var(--form);font-size:13px;font-weight:700;line-height:16px;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}\n.rf-crimes .rf-cr-sub{display:block;font-family:var(--form);font-size:11px;line-height:13px;color:var(--ink-dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}\n.rf-crimes .rf-cr-titlebox.is-dim .rf-cr-name,.rf-crimes .rf-crime-row.is-locked .rf-cr-name{opacity:.55}\n.rf-crimes .rf-cr-muted{font-size:11px;color:var(--ink-dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}\n.rf-crimes .rf-cr-deskonly{display:flex}\n.rf-crimes .rf-cr-mobonly{display:none}\n.rf-crimes .rf-cr-select{display:block;height:34px;width:100%;max-width:100%;padding:0 22px 0 8px;border:1px solid #1a17144d;border-radius:2px;background:#f4efe2;color:var(--ink);font-family:var(--form);font-size:11px;line-height:32px;appearance:none;-webkit-appearance:none;text-overflow:ellipsis;overflow:hidden}\n.rf-crimes .rf-cr-itemcell{position:relative;display:flex;align-items:center;gap:3px;flex:0 0 60px;width:60px;height:30px;padding:0 4px;border:1px solid #1a171433;border-radius:2px;background:linear-gradient(180deg,#f8f3e7,#e2d8c3);box-shadow:0 1px 0 #ffffff9e inset;overflow:visible}\n.rf-crimes .rf-cr-itemcell.is-empty,.rf-crimes .rf-cr-itemcell.is-q{background:#0000000d;border:1px solid #1a171433;box-shadow:none;justify-content:center;color:var(--ink-dim);font-size:12px;font-weight:700}\n.rf-crimes .rf-cr-itemicon{display:inline-flex;flex:0 0 auto;color:#4b4234}\n.rf-crimes .rf-cr-itemicon svg{display:block;width:14px;height:14px}\n.rf-crimes .rf-cr-itemname{display:block;min-width:0;flex:1 1 auto;font-family:var(--form);font-size:8px;font-weight:700;line-height:9px;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}\n.rf-crimes .rf-cr-itembadge{position:absolute;right:-4px;top:-5px;display:flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;background:var(--cream);border:1px solid #1a171466;color:var(--stamp);z-index:2}\n.rf-crimes .rf-cr-itembadge svg{display:block;width:10px;height:10px}\n.rf-crimes .rf-cr-item{justify-content:center;padding:0 10px}\n.rf-crimes .rf-cr-items{justify-content:center;gap:5px;padding:0 4px}\n.rf-crimes .rf-cr-action{justify-content:center;overflow:visible}\n.rf-crimes .rf-cr-btn{display:flex;align-items:center;justify-content:space-between;gap:4px;width:auto;max-width:100%;height:31px;padding:0 5px 0 9px;border:1px solid #1a17144d;border-radius:2px;background:linear-gradient(180deg,#f7f2e6,#ddd2bb);color:var(--ink);font-family:var(--form);font-size:12px;font-weight:700;line-height:29px;cursor:pointer;overflow:hidden;white-space:nowrap}\n.rf-crimes .rf-cr-btn:hover{background:linear-gradient(180deg,#fffaf0,#e6dcc7)}\n.rf-crimes .rf-cr-btn.is-off,.rf-crimes .rf-cr-btn:disabled{opacity:.5;cursor:not-allowed}\n.rf-crimes .rf-cr-btn-g{display:none;flex:0 0 auto;align-items:center;justify-content:center}\n.rf-crimes .rf-cr-btn-g svg{display:block;width:16px;height:16px}\n.rf-crimes .rf-cr-btn-t{display:block;min-width:0;flex:1 1 auto;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}\n.rf-crimes .rf-cr-btn-n{display:block;flex:0 0 auto;min-width:18px;font-family:var(--entry);font-size:12px;font-weight:700;line-height:1;text-align:right}\n.rf-crimes .rf-cr-lock{display:flex;align-items:center;justify-content:center;width:34px;height:31px;color:var(--ink-dim)}\n.rf-crimes .rf-cr-lock svg{display:block;width:16px;height:16px}\n.rf-crimes .rf-cr-valcell{font-family:var(--form);font-size:11px;font-weight:700;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}\n.rf-crimes .rf-cr-val{font-size:12px;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}\n/* Search for Cash */\n.rf-crimes .rf-cr-density{justify-content:flex-start;padding:0 10px}\n.rf-crimes .rf-cr-densitybox{display:flex;flex-direction:column;justify-content:center;gap:3px;width:198px;height:48px;overflow:hidden}\n.rf-crimes .rf-cr-densitybar{display:block;width:198px;height:10px;border-radius:5px;border:1px solid #1a171433;background:#f7f2e6;overflow:hidden}\n.rf-crimes .rf-cr-densitytrack{display:flex;width:196px;height:8px;padding:1px;gap:1px}\n.rf-crimes .rf-cr-dseg{display:block;flex:1 1 0;height:6px;background:#d8ccb2;border-radius:1px}\n.rf-crimes .rf-cr-dseg.is-on{background:#5aa02c}\n.rf-crimes .rf-cr-densitydays{display:flex;justify-content:space-between;width:198px;height:10px;font-size:8px;line-height:10px;color:var(--ink-dim);font-family:var(--entry)}\n.rf-crimes .rf-cr-densitydays b{font-weight:700;text-transform:uppercase}\n.rf-crimes .rf-cr-densitydays b.is-on{color:var(--ledger)}\n.rf-crimes .rf-cr-densitym{width:198px;max-width:100%}\n/* Bootlegging */\n.rf-crimes .rf-cr-bootcopy .rf-cr-title{padding:0 4px}\n.rf-crimes .rf-cr-name-full{display:block;font-family:var(--form);font-size:13px;font-weight:700;line-height:16px;color:var(--ink);white-space:nowrap}\n.rf-crimes .rf-cr-name-short{display:none}\n.rf-crimes .rf-cr-genre{justify-content:center;padding:0 3px}\n.rf-crimes .rf-cr-genrepick{position:relative;display:flex;align-items:center;gap:4px;width:100%;height:50px;cursor:pointer;overflow:hidden}\n.rf-crimes .rf-cr-genrename{display:block;max-width:39px;font-family:var(--form);font-size:10px;font-weight:700;line-height:13px;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}\n.rf-crimes .rf-cr-genresel{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}\n.rf-crimes .rf-genre-disc{display:block;width:74px;height:74px;flex:0 0 auto;border-radius:50%;overflow:hidden;background:#0000000f}\n.rf-crimes .rf-genre-disc img{display:block;width:100%;height:100%;object-fit:contain}\n.rf-crimes .rf-genre-disc.rf-genre-disc-sm{width:37px;height:37px;flex:0 0 37px}\n.rf-crimes .rf-cr-queue{justify-content:center}\n.rf-crimes .rf-cr-qbox{display:flex;align-items:center;justify-content:center;width:35px;height:14px;border:1px solid #1a17144d;border-radius:2px;background:#f7f2e6;font-family:var(--entry);font-size:9px;font-weight:700;line-height:12px;color:var(--ink);overflow:hidden;white-space:nowrap}\n.rf-crimes .rf-cr-bootitems .rf-cr-itemcell{flex:0 0 58px;width:58px}\n.rf-crimes .rf-cr-copying{display:block;font-family:var(--form);font-size:10px;font-weight:700;line-height:13px;color:var(--ink);white-space:nowrap}\n.rf-crimes .rf-cr-copyq{display:block;font-family:var(--form);font-size:7px;line-height:10px;color:var(--ink-dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}\n/* Graffiti */\n.rf-crimes .rf-cr-grafftitle{justify-content:space-between;gap:4px;padding:0 8px}\n.rf-crimes .rf-cr-grafftext{display:flex;flex-direction:column;justify-content:center;min-width:0;flex:1 1 auto;gap:2px}\n.rf-crimes .rf-cr-tagline{display:block;font-family:var(--form);font-size:10px;line-height:13px;color:var(--ink-dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}\n.rf-crimes .rf-cr-rep{display:flex;align-items:center;justify-content:center;width:56px;height:50px;flex:0 0 56px;color:#8a6a22}\n.rf-crimes .rf-cr-rep svg{display:block;width:40px;height:40px}\n.rf-crimes .rf-cr-spray{justify-content:center}\n.rf-crimes .rf-cr-spraybtn{display:flex;align-items:center;width:98px;height:30px;padding:0;border:1px solid #1a17144d;border-radius:2px;background:linear-gradient(180deg,#f7f2e6,#ddd2bb);overflow:hidden;cursor:pointer}\n.rf-crimes .rf-cr-cancell{position:relative;display:flex;align-items:center;justify-content:center;width:60px;height:30px;flex:0 0 60px;overflow:hidden;background:#e6dcc7;border-right:1px solid #1a171433}\n.rf-crimes .rf-cr-canfill{position:absolute;left:0;top:0;bottom:0;display:block;background:#8a6a22;opacity:.35}\n.rf-crimes .rf-cr-canicon{position:relative;display:inline-flex;z-index:1;color:var(--ink)}\n.rf-crimes .rf-cr-canicon svg{display:block;width:15px;height:15px}\n.rf-crimes .rf-cr-canpct{display:flex;align-items:center;justify-content:center;width:38px;height:30px;flex:0 0 38px;font-family:var(--entry);font-size:10px;font-weight:700;color:var(--ink)}\n/* Shoplifting */\n.rf-crimes .rf-cr-shoptitle{padding:0 5px}\n.rf-crimes .rf-cr-noto{justify-content:center}\n.rf-crimes .rf-cr-notobar{position:relative;display:block;width:150px;height:40px;border:1px solid #1a17144d;border-radius:2px;background:linear-gradient(180deg,#f7f2e6,#e5dac4);overflow:hidden}\n.rf-crimes .rf-cr-notobar:before{content:\"\";position:absolute;left:0;right:0;top:19px;height:2px;background:#1a17141f}\n.rf-crimes .rf-cr-notofill{position:absolute;left:0;top:15px;height:10px;display:block;background:#8a6a22;opacity:.5}\n.rf-crimes .rf-cr-notomark{position:absolute;top:11px;width:9px;height:9px;margin-left:-4px;background:var(--ink);transform:rotate(45deg);display:block}\n.rf-crimes .rf-cr-notobar-m{display:none}\n.rf-crimes .rf-cr-security{justify-content:center;gap:4px}\n.rf-crimes .rf-cr-secicon{display:flex;align-items:center;justify-content:center;width:34px;height:34px;flex:0 0 34px;border:1px solid #1a17144d;border-radius:50%;background:#e6dcc7;color:#4b4234}\n.rf-crimes .rf-cr-secicon.is-green{background:#dbe6c8;color:var(--ledger);border-color:#5aa02c}\n.rf-crimes .rf-cr-secicon i{display:inline-flex}\n.rf-crimes .rf-cr-secicon svg{display:block;width:17px;height:17px}\n/* Pickpocketing */\n.rf-crimes .rf-cr-pkrow .rf-cr-photo{background:#2b2622}\n.rf-crimes .rf-cr-photo .rf-cr-portrait{display:block;width:40px;height:40px;max-width:40px;max-height:40px;flex:0 0 40px;border-radius:50%;object-fit:cover;filter:sepia(.5) saturate(.65) contrast(1.05);border:1px solid #1a171466}\n.rf-crimes .rf-cr-pkperson{justify-content:flex-start;gap:6px;padding:0 8px}\n.rf-crimes .rf-cr-pkmeta{display:flex;flex-direction:column;justify-content:center;min-width:0;flex:1 1 auto;gap:1px;overflow:hidden}\n.rf-crimes .rf-cr-pkname{display:block;width:auto;max-width:140px;font-family:var(--form);font-size:13px;font-weight:700;line-height:13px;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}\n.rf-crimes .rf-cr-pkprops{display:block;font-family:var(--form);font-size:9px;line-height:12px;color:var(--ink-dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}\n.rf-crimes .rf-cr-pkactivity{display:block;max-width:141px;font-family:var(--form);font-size:11px;line-height:14px;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}\n.rf-crimes .rf-cr-pkring{position:relative;display:flex;align-items:center;justify-content:center;width:34px;height:34px;flex:0 0 34px;border-radius:50%;background:conic-gradient(var(--ledger) calc(var(--p,0) * 360deg), #d8ccb2 0);color:var(--ink)}\n.rf-crimes .rf-cr-pkring:before{content:\"\";position:absolute;inset:3px;border-radius:50%;background:var(--paper)}\n.rf-crimes .rf-cr-pkring svg{position:relative;z-index:1;display:block;width:15px;height:15px}\n.rf-crimes .rf-cr-pkclock{display:block;width:40px;height:13px;flex:0 0 40px;font-family:var(--entry);font-size:11px;font-weight:700;line-height:13px;color:var(--ink);text-align:right;white-space:nowrap}\n.rf-crimes .rf-cr-pkrow .rf-cr-action{flex-direction:column;gap:2px;justify-content:center}\n.rf-crimes .rf-cr-starstrip{display:flex;align-items:center;justify-content:center;gap:3px;width:115px;height:14px;flex:0 0 14px;overflow:hidden}\n.rf-crimes .rf-cr-starstrip i{display:block;width:9px;height:9px;background:#c9bda5;clip-path:polygon(50% 0,61% 35%,98% 35%,68% 57%,79% 91%,50% 70%,21% 91%,32% 57%,2% 35%,39% 35%)}\n.rf-crimes .rf-cr-starstrip i.is-on,.rf-crimes .rf-cr-starstrip.is-seen i{background:#8a6a22}\n/* Card Skimming */\n.rf-crimes .rf-cr-cardtitle{padding:0 5px}\n.rf-crimes .rf-cr-location{justify-content:flex-start;padding:0 8px}\n.rf-crimes .rf-cr-locsel{width:160px}\n.rf-crimes .rf-cr-select-m{width:155px;max-width:100%}\n.rf-crimes .rf-cr-projsel{width:240px}\n.rf-crimes .rf-cr-catsel{width:168px}\n.rf-crimes .rf-cr-scamsel{width:185px}\n.rf-crimes .rf-cr-mobselect{width:100%;max-width:100%}\n/* Burglary */\n.rf-crimes .rf-cr-cats{justify-content:flex-start;gap:8px;padding:0 4px}\n.rf-crimes .rf-cr-catgroup{display:flex;align-items:center;gap:4px;width:110px;flex:0 0 110px;height:30px}\n.rf-crimes .rf-cr-catbtn{display:flex;align-items:center;justify-content:center;width:30px;height:30px;flex:0 0 30px;padding:0;border:1px solid #1a17144d;border-radius:2px;background:#e6dcc7;color:#4b4234;cursor:pointer}\n.rf-crimes .rf-cr-catbtn.is-on{background:#1a1714;color:#ece4d3}\n.rf-crimes .rf-cr-catbtn svg{display:block;width:15px;height:15px}\n.rf-crimes .rf-cr-burgmobiletitle,.rf-crimes .rf-cr-arson-desktop{display:none}\n/* Hustling */\n.rf-crimes .rf-cr-value{justify-content:flex-start;padding:0 8px}\n/* Disposal */\n.rf-crimes .rf-cr-methods{justify-content:center;gap:4px;padding:0}\n.rf-crimes .rf-cr-meth{position:relative;display:flex;align-items:center;justify-content:center;width:36px;height:36px;flex:0 0 36px;padding:0;border:0;background:transparent;cursor:pointer;color:var(--ink)}\n.rf-crimes .rf-cr-meth:before{content:\"\";position:absolute;width:30px;height:30px;left:3px;top:3px;border-radius:50%;background:#d8ccb2;border:1px solid #1a17144d}\n.rf-crimes .rf-cr-meth i{position:relative;z-index:1;display:inline-flex}\n.rf-crimes .rf-cr-meth svg{display:block;width:18px;height:18px}\n.rf-crimes .rf-cr-meth.na{opacity:.32;cursor:not-allowed}\n.rf-crimes .rf-cr-meth.is-on:before{background:#1a1714;border-color:#1a1714}\n.rf-crimes .rf-cr-meth.is-on i{color:#ece4d3}\n.rf-crimes .rf-cr-methodpick{display:none;align-items:center;justify-content:center;width:36px;height:30px;padding:0;border:1px solid #1a17144d;border-radius:2px;background:#e6dcc7;color:var(--ink);cursor:pointer}\n.rf-crimes .rf-cr-methodoverlay{display:none}\n/* Cracking */\n.rf-crimes .rf-cr-skel{justify-content:space-between;padding:0 6px;background:#efe7d6}\n.rf-crimes .rf-cr-skphoto{display:block;width:50px;height:50px;flex:0 0 50px;background:#c9bda5;border-radius:2px}\n.rf-crimes .rf-cr-sktext{display:flex;flex-direction:column;gap:6px;width:110px;flex:0 0 110px}\n.rf-crimes .rf-cr-skbar{display:block;background:#c9bda5;border-radius:1px}\n.rf-crimes .rf-cr-skbar.a{width:99px;height:13px}\n.rf-crimes .rf-cr-skbar.b{width:60px;height:10px}\n.rf-crimes .rf-cr-skcell{display:block;width:38px;height:30px;flex:0 0 38px;border:1px solid #b8ab92;border-radius:2px;background:transparent}\n.rf-crimes .rf-cr-skbtn{display:block;width:60px;height:30px;flex:0 0 60px;border:1px solid #b8ab92;border-radius:2px;background:transparent}\n.rf-crimes .rf-cr-lockcard{position:absolute;left:50%;top:34px;transform:translateX(-50%);display:flex;flex-direction:column;width:332px;height:142px;background:linear-gradient(180deg,#f7f2e6,#e9dfca);border:1px solid #1a171466;box-shadow:0 6px 18px rgba(26,23,20,.22);z-index:6}\n.rf-crimes .rf-cr-lockrow{display:flex;align-items:center;gap:10px;height:71px;padding:0 14px;border-bottom:1px solid #1a171426;font-family:var(--form);font-size:13px;font-weight:700;color:var(--ink)}\n.rf-crimes .rf-cr-lockrow:last-child{height:70px;border-bottom:none}\n.rf-crimes .rf-cr-lockrow i{display:inline-flex;flex:0 0 auto;color:#4b4234}\n.rf-crimes .rf-cr-lockrow svg{display:block;width:24px;height:24px}\n.rf-crimes .rf-cr-cracka{justify-content:flex-start;gap:8px;padding:0 10px}\n.rf-crimes .rf-cr-crackb{justify-content:center;padding:0 10px}\n.rf-crimes .rf-cr-sig{display:flex;align-items:center;justify-content:center;width:34px;height:34px;flex:0 0 34px;border-radius:50%;background:#d8ccb2;color:#1a1714}\n.rf-crimes .rf-cr-sig svg{display:block;width:20px;height:20px}\n.rf-crimes .rf-cr-cracktext{display:flex;flex-direction:column;justify-content:center;min-width:0;width:250px;max-width:100%;height:28px;gap:1px;overflow:hidden}\n.rf-crimes .rf-cr-cracktext b{display:block;font-family:var(--form);font-size:11px;font-weight:700;line-height:13px;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}\n.rf-crimes .rf-cr-cracktext>span{display:block;font-family:var(--entry);font-size:9px;line-height:11px;color:var(--ink-dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}\n.rf-crimes .rf-cr-pwgrid{display:flex;align-items:center;justify-content:space-between;gap:2px;width:258px;max-width:100%;height:34px;flex:0 0 auto}\n.rf-crimes .rf-cr-pwbox{display:flex;align-items:center;justify-content:center;width:24px;height:34px;flex:0 0 24px;border:1px solid #1a17144d;border-radius:2px;background:#f7f2e6;font-family:var(--entry);font-size:12px;font-weight:700;color:var(--ink)}\n.rf-crimes .rf-cr-pwbox.is-blank{opacity:.35}\n.rf-crimes .rf-cr-pwbox.is-on{background:#1a1714;color:#ece4d3}\n.rf-crimes .rf-cr-pwgridm{display:none}\n.rf-crimes .rf-cr-crackpanel{position:absolute;left:0;top:0;right:0;display:block;padding:10px 12px;background:linear-gradient(180deg,#f7f2e6,#e9dfca);border:1px solid #1a171466;box-shadow:0 8px 20px rgba(26,23,20,.22);z-index:8;font-family:var(--form);font-size:11px;color:var(--ink)}\n.rf-crimes .rf-cr-crackhead{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}\n.rf-crimes .rf-cr-crackhead b{font-size:13px;font-weight:800}\n.rf-crimes .rf-cr-crackclose{height:26px;padding:0 10px;border:1px solid #1a17144d;border-radius:2px;background:#e6dcc7;color:var(--ink);font-family:var(--form);font-size:10px;font-weight:700;cursor:pointer}\n.rf-crimes .rf-cr-paneltext{margin:0 0 5px;font-size:11px;line-height:15px}\n.rf-crimes .rf-cr-panellist{margin:0 0 6px 18px;padding:0;font-size:10px;line-height:14px}\n.rf-crimes .rf-cr-panelact{display:flex;gap:8px;margin-top:6px}\n.rf-crimes .rf-cr-crackbtn{width:auto;padding:0 12px}\n.rf-crimes .rf-cr-crackbtn .rf-cr-btn-g{display:none}\n.rf-crimes .rf-cr-crackpanel .rf-cr-pwgrid{width:258px;margin:4px 0}\n/* Forgery */\n.rf-crimes .rf-cr-forgtitle{padding:0 5px}\n.rf-crimes .rf-cr-stepbox{display:flex;flex-direction:column;justify-content:center;gap:2px;min-width:0}\n.rf-crimes .rf-cr-stepbox b{font-size:12px;font-weight:700;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}\n.rf-crimes .rf-cr-stepbox span{font-size:11px;color:var(--ledger);font-weight:700}\n/* Scamming */\n.rf-crimes .rf-cr-icon{justify-content:center}\n.rf-crimes .rf-cr-iconcirc{display:flex;align-items:center;justify-content:center;width:40px;height:40px;border-radius:50%;background:#d8ccb2;border:1px solid #1a17144d;color:#1a1714;overflow:hidden}\n.rf-crimes .rf-cr-iconcirc svg{display:block;width:30px;height:30px}\n.rf-crimes .rf-cr-count{justify-content:flex-start;padding:0 6px}\n.rf-crimes .rf-cr-countbox{display:flex;flex-direction:column;justify-content:center;gap:2px;min-width:0;max-width:100%}\n.rf-crimes .rf-cr-counttxt{font-family:var(--form);font-size:11px;line-height:13px;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}\n.rf-crimes .rf-cr-emailchip{display:flex;align-items:center;justify-content:center;width:100px;height:24px;border:1px solid #1a17144d;border-radius:2px;background:linear-gradient(180deg,#f7f2e6,#ddd2bb);font-family:var(--form);font-size:8px;font-weight:700;line-height:10px;color:var(--ink);text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 3px}\n/* Arson */\n.rf-crimes .rf-cr-arsontitle{padding:0 5px}\n.rf-crimes .rf-cr-arson-desktop{display:flex;flex-direction:column;justify-content:center;width:95px;min-width:0;gap:2px}\n.rf-crimes .rf-cr-arson-mobile{display:none}\n.rf-crimes .rf-cr-arsonstate{justify-content:flex-start;gap:2px;padding:0 4px}\n.rf-crimes .rf-cr-responder{position:relative;display:flex;align-items:center;justify-content:center;width:36px;height:36px;flex:0 0 36px;border-radius:50%;background:#d8ccb2;color:#6b6355;opacity:.55}\n.rf-crimes .rf-cr-responder.is-on{opacity:1;color:#1a1714}\n.rf-crimes .rf-cr-rinner{position:absolute;left:0.5px;top:0.5px;width:35px;height:35px;border:1px solid #1a171466;border-radius:50%}\n.rf-crimes .rf-cr-responder svg{position:relative;display:block;width:14px;height:14px}\n.rf-crimes .rf-cr-damage{display:flex;align-items:center;gap:2px;width:60px;height:36px;flex:0 0 60px;overflow:hidden}\n.rf-crimes .rf-cr-damage i{display:inline-flex;flex:0 0 auto;color:#4b4234}\n.rf-crimes .rf-cr-damage svg{display:block;width:26px;height:26px}\n.rf-crimes .rf-cr-damage b{font-family:var(--entry);font-size:10px;font-weight:700;color:var(--ink);white-space:nowrap}\n.rf-crimes .rf-cr-dmgmeter{display:block;width:44px;height:12px;flex:0 0 44px;border:1px solid #1a17144d;background:#e6dcc7;overflow:hidden}\n.rf-crimes .rf-cr-dmgmeter i{display:block;height:100%;background:#8a6a22}\n.rf-crimes .rf-cr-firemeter{position:relative;display:block;width:74px;height:36px;flex:0 0 74px;overflow:hidden}\n.rf-crimes .rf-cr-firemeter>i{position:absolute;inset:0;display:block;border-radius:2px}\n.rf-crimes .rf-cr-firemeter .off{background:#d8ccb2}\n.rf-crimes .rf-cr-firemeter .out{background:linear-gradient(180deg,#e9dfca,#c9bda5);clip-path:polygon(0 100%,0 60%,25% 35%,50% 55%,75% 20%,100% 45%,100% 100%)}\n.rf-crimes .rf-cr-firemeter .on{background:linear-gradient(180deg,#de9400,#a3201c);opacity:.35}\n.rf-crimes .rf-cr-firemeter em{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:inline-flex;color:var(--stamp);z-index:1}\n.rf-crimes .rf-cr-firemeter svg{display:block;width:24px;height:26px}\n.rf-crimes .rf-cr-confirm{display:flex;gap:2px;width:100%;align-items:center;justify-content:center}\n.rf-crimes .rf-cr-confirm .rf-cr-btn{flex:1 1 0;width:auto;min-width:0;padding:0 3px;justify-content:center}\n.rf-crimes .rf-cr-confirm .rf-cr-btn-t{display:block;font-size:10px;text-align:center}\n/* Notice */\n.rf-crimes .rf-cr-notice{display:block;width:100%;height:26px;line-height:26px;text-align:center;font-family:var(--form);font-size:13px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}\n/* Result */\n.rf-crimes .rf-crime-result{position:relative;display:block;padding:8px 28px 8px 12px;border-bottom:1px solid var(--line-soft);background:#f4ecdb;font-family:var(--form);font-size:12px;color:var(--ink)}\n.rf-crimes .rf-crime-result .rx{position:absolute;right:6px;top:6px;width:20px;height:20px;border:1px solid #1a17144d;border-radius:2px;background:#e6dcc7;color:var(--ink);cursor:pointer;padding:0;display:flex;align-items:center;justify-content:center}\n.rf-crimes .rf-crime-result .story{margin:0 0 4px;line-height:15px}\n.rf-crimes .rf-crime-result .rrule{height:1px;background:var(--line-soft);margin:4px 0}\n.rf-crimes .rf-crime-result .rout{display:flex;font-weight:700}\n.rf-crimes .rf-crime-result .ok{color:var(--ledger)}\n.rf-crimes .rf-crime-result .ok.fail{color:var(--stamp)}\n.rf-crimes .rf-cr-outcome{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px 10px;margin-top:4px;font-family:var(--entry);font-size:10px}\n.rf-crimes .rf-cr-outcome span{display:flex;justify-content:space-between;gap:4px;white-space:nowrap;overflow:hidden}\n.rf-crimes .rf-cr-outcome b{font-weight:700}\n/* Per crime action button widths (desktop) */\n.rf-crimes .rf-cr-screen[data-crime-screen=\"search_for_cash\"] .rf-cr-action .rf-cr-btn{width:90px}\n.rf-crimes .rf-cr-screen[data-crime-screen=\"bootlegging\"] .rf-cr-action .rf-cr-btn,\n.rf-crimes .rf-cr-screen[data-crime-screen=\"graffiti\"] .rf-cr-action .rf-cr-btn,\n.rf-crimes .rf-cr-screen[data-crime-screen=\"shoplifting\"] .rf-cr-action .rf-cr-btn,\n.rf-crimes .rf-cr-screen[data-crime-screen=\"card_skimming\"] .rf-cr-action .rf-cr-btn{width:100px}\n.rf-crimes .rf-cr-screen[data-crime-screen=\"pickpocketing\"] .rf-cr-action .rf-cr-btn{width:115px}\n.rf-crimes .rf-cr-screen[data-crime-screen=\"burglary\"] .rf-cr-action .rf-cr-btn,\n.rf-crimes .rf-cr-screen[data-crime-screen=\"hustling\"] .rf-cr-action .rf-cr-btn{width:125px}\n.rf-crimes .rf-cr-screen[data-crime-screen=\"disposal\"] .rf-cr-action .rf-cr-btn{width:105px}\n.rf-crimes .rf-cr-screen[data-crime-screen=\"cracking\"] .rf-cr-action .rf-cr-btn{width:120px;height:30px}\n.rf-crimes .rf-cr-screen[data-crime-screen=\"forgery\"] .rf-cr-action .rf-cr-btn{width:110px}\n.rf-crimes .rf-cr-screen[data-crime-screen=\"scamming\"] .rf-cr-action .rf-cr-btn{width:96px}\n.rf-crimes .rf-cr-screen[data-crime-screen=\"arson\"] .rf-cr-action .rf-cr-btn{width:95px}\n.rf-crimes .rf-cr-screen[data-crime-screen=\"cracking\"] .rf-cr-arrow~.rf-cr-apps{}\n/* Phone */\n@media(max-width:899px){\n  #rift-shell-page:has(#rift-shell-card-crimes){max-width:100%!important;width:100%!important;padding-left:2px;padding-right:2px}\n  .rf-crimes{border-left:0;border-right:0}\n  .rf-crimes .rf-cr-screen{max-width:100%}\n  .rf-crimes .rf-cr-title{font-size:14px;line-height:14px}\n  .rf-crimes .rf-cr-rule{margin-bottom:36px}\n  .rf-crimes .rf-cr-banner{height:100px}\n  .rf-crimes .rf-cr-plate{height:24px;font-size:11px;top:-7px}\n  .rf-crimes .rf-cr-plate b{font-size:10px}\n  .rf-crimes .rf-cr-counters{right:42px;top:3px;gap:5px;padding:1px 4px}\n  .rf-crimes .rf-cr-counter{font-size:9px}\n  .rf-crimes .rf-cr-arrow{width:32px;height:42px;margin-top:-21px}\n  .rf-crimes .rf-cr-apps{right:6px;top:6px;grid-template-columns:repeat(3,36px);grid-auto-rows:40px;width:112px;gap:4px 2px}\n  .rf-crimes .rf-cr-app{width:36px;height:40px;gap:1px;padding-bottom:1px}\n  .rf-crimes .rf-cr-app i{height:28px}\n  .rf-crimes .rf-cr-app b{width:36px;height:6px;line-height:6px;font-size:5.5px}\n  .rf-crimes .rf-cr-statrow{grid-template-columns:186px 5px minmax(0,1fr);height:21px;line-height:21px;font-size:10px;padding:0 8px}\n  .rf-crimes .rf-cr-starslot{width:60px}\n  .rf-crimes .rf-cr-bar{left:20px;right:20px;width:auto;max-width:none;height:10px}\n  .rf-crimes .rf-cr-track{width:auto;left:3px;right:3px}\n  .rf-crimes .rf-cr-sec{width:var(--wm);max-width:var(--wm)}\n  .rf-crimes .rf-cr-deskonly{display:none!important}\n  .rf-crimes .rf-cr-mobonly{display:flex!important}\n  .rf-crimes .rf-cr-sep{width:1px;max-width:1px;flex:0 0 1px}\n  .rf-crimes .rf-cr-photo{width:50px;max-width:50px}\n  .rf-crimes .rf-cr-title{padding:0 4px}\n  .rf-crimes .rf-cr-name{font-size:11px;line-height:14px}\n  .rf-crimes .rf-cr-btn{width:60px!important;max-width:60px!important;height:31px!important;padding:0 2px!important;gap:1px;justify-content:center}\n  .rf-crimes .rf-cr-btn-t{display:none}\n  .rf-crimes .rf-cr-btn-g{display:inline-flex}\n  .rf-crimes .rf-cr-btn-n{min-width:14px;font-size:10px;text-align:center}\n  .rf-crimes .rf-cr-loss .rf-cr-btn-t{display:block;flex:1 1 auto;max-width:32px;font-size:7px;line-height:8px;white-space:normal;text-align:center}\n  .rf-crimes .rf-cr-loss .rf-cr-btn-g{display:none}\n  .rf-crimes .rf-cr-item{padding:0 5px}\n  .rf-crimes .rf-cr-items{padding:0 3px;gap:3px}\n  .rf-crimes .rf-cr-itemcell{flex:0 0 38px;width:38px;padding:0 2px;gap:1px}\n  .rf-crimes .rf-cr-itemname{display:none}\n  .rf-crimes .rf-cr-bootitems .rf-cr-itemcell{flex:0 0 38px;width:38px}\n  .rf-crimes .rf-cr-itembadge{right:-3px;top:-4px;width:18px;height:18px}\n  .rf-crimes .rf-cr-itembadge svg{width:9px;height:9px}\n  .rf-crimes .rf-cr-densitym{display:flex!important;width:198px;max-width:100%}\n  .rf-crimes .rf-cr-densitybox{width:198px;gap:1px;height:28px}\n  .rf-crimes .rf-cr-densitybar{width:198px;height:10px}\n  .rf-crimes .rf-cr-densitytrack{width:196px;height:8px}\n  .rf-crimes .rf-cr-densitydays{height:10px;line-height:10px;font-size:7px}\n  .rf-crimes .rf-cr-bootcopy .rf-cr-title{padding:0 3px}\n  .rf-crimes .rf-cr-name-full{display:none}\n  .rf-crimes .rf-cr-name-short{display:block;font-family:var(--form);font-size:11px;font-weight:700;line-height:14px;color:var(--ink)}\n  .rf-crimes .rf-cr-genrename{display:none}\n  .rf-crimes .rf-cr-genrepick{justify-content:flex-start}\n  .rf-crimes .rf-cr-qbox{width:35px;height:14px}\n  .rf-crimes .rf-cr-copying{font-size:9px;line-height:11px}\n  .rf-crimes .rf-cr-copyq{font-size:6px;line-height:8px}\n  .rf-crimes .rf-cr-grafftitle{padding:0 4px;gap:2px}\n  .rf-crimes .rf-cr-grafftext{max-width:84px}\n  .rf-crimes .rf-cr-tagline{width:84px;font-size:9px;line-height:12px}\n  .rf-crimes .rf-cr-rep{width:50px;flex:0 0 50px;height:50px}\n  .rf-crimes .rf-cr-rep svg{width:36px;height:36px}\n  .rf-crimes .rf-cr-spraybtn{width:98px}\n  .rf-crimes .rf-cr-notobar-m{display:block;width:140px;height:18px}\n  .rf-crimes .rf-cr-notomtrack{display:block;width:140px;height:8px;margin-top:1px;border:1px solid #1a17144d;border-radius:4px;background:#f7f2e6;overflow:hidden}\n  .rf-crimes .rf-cr-notomtrack i{display:block;height:100%;background:#8a6a22}\n  .rf-crimes .rf-cr-shoptitle .rf-cr-titlebox{gap:2px}\n  .rf-crimes .rf-cr-shoptitle .rf-cr-name{width:95px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}\n  .rf-crimes .rf-cr-security{gap:3px}\n  .rf-crimes .rf-cr-secicon{width:34px;height:34px;flex:0 0 34px}\n  .rf-crimes .rf-cr-pkperson{gap:3px;padding:0 4px}\n  .rf-crimes .rf-cr-pkname{max-width:86px;font-size:11px;line-height:13px}\n  .rf-crimes .rf-cr-pkprops{font-size:8px;line-height:11px;max-width:99px}\n  .rf-crimes .rf-cr-pkactivity{font-size:9px;line-height:12px;max-width:84px}\n  .rf-crimes .rf-cr-pkring{width:34px;height:34px;flex:0 0 34px}\n  .rf-crimes .rf-cr-pkclock{width:40px;flex:0 0 40px;font-size:10px}\n  .rf-crimes .rf-cr-starstrip{width:60px;height:14px;flex:0 0 14px;gap:2px}\n  .rf-crimes .rf-cr-starstrip i{width:8px;height:8px}\n  .rf-crimes .rf-cr-location,.rf-crimes .rf-cr-project,.rf-crimes .rf-cr-noto,.rf-crimes .rf-cr-security~.rf-cr-deskonly{display:none!important}\n  .rf-crimes .rf-cr-select{height:34px}\n  .rf-crimes .rf-cr-cats{gap:3px;padding:0 2px}\n  .rf-crimes .rf-cr-catgroup{width:100px;flex:0 0 100px;gap:2px}\n  .rf-crimes .rf-cr-catbtn{width:30px;height:30px;flex:0 0 30px}\n  .rf-crimes .rf-cr-catsel{width:141px}\n  .rf-crimes .rf-cr-burgmobiletitle{display:none!important}\n  .rf-crimes .rf-cr-value{padding:0 4px}\n  .rf-crimes .rf-cr-methods{gap:0;justify-content:center}\n  .rf-crimes .rf-cr-methdesk{display:none!important}\n  .rf-crimes .rf-cr-methodpick{display:flex}\n  .rf-crimes .rf-cr-disprow.is-method-open .rf-cr-methodoverlay{display:flex;position:absolute;right:3px;top:0;width:214px;height:50px;align-items:center;justify-content:center;gap:5px;background:linear-gradient(180deg,#f7f2e6,#e9dfca);border:1px solid #1a171466;z-index:7}\n  .rf-crimes .rf-cr-methodoverlay .rf-cr-meth{width:36px;height:36px;flex:0 0 36px}\n  .rf-crimes .rf-cr-lockcard{top:5px;width:332px}\n  .rf-crimes .rf-cr-lockrow{font-size:11px;height:71px}\n  .rf-crimes .rf-cr-cracka{gap:4px;padding:0 4px}\n  .rf-crimes .rf-cr-cracktext{width:240px;height:35px;gap:0}\n  .rf-crimes .rf-cr-cracktext b{font-size:9px;line-height:10px}\n  .rf-crimes .rf-cr-cracktext>span{font-size:7px;line-height:8px}\n  .rf-crimes .rf-cr-pwgridm{display:block;width:240px;height:20px}\n  .rf-crimes .rf-cr-pwgridm .rf-cr-pwgrid{width:240px;height:20px;gap:0}\n  .rf-crimes .rf-cr-pwgridm .rf-cr-pwbox{width:14px;height:20px;flex:0 0 14px;font-size:8px}\n  .rf-crimes .rf-cr-crackpanel{font-size:10px}\n  .rf-crimes .rf-cr-crackpanel .rf-cr-pwgrid{width:240px}\n  .rf-crimes .rf-cr-crackpanel .rf-cr-pwbox{width:14px;height:20px;flex:0 0 14px;font-size:8px}\n  .rf-crimes .rf-cr-select-m{width:155px}\n  .rf-crimes .rf-cr-scamsel{width:74px;padding:0 10px 0 3px;font-size:9px}\n  .rf-crimes .rf-cr-count{padding:0 3px}\n  .rf-crimes .rf-cr-counttxt{display:none}\n  .rf-crimes .rf-cr-emailchip{width:63px;height:33px;font-size:7px;line-height:8px;padding:0 1px}\n  .rf-crimes .rf-cr-arson-desktop{display:none}\n  .rf-crimes .rf-cr-arson-mobile{display:flex;align-items:center;width:100%;height:50px;min-width:0}\n  .rf-crimes .rf-cr-ambuild{display:flex;align-items:center;justify-content:center;width:36px;height:36px;flex:0 0 36px;color:#4b4234}\n  .rf-crimes .rf-cr-ambuild svg{display:block;width:24px;height:24px}\n  .rf-crimes .rf-cr-amtext{display:flex;flex-direction:column;justify-content:center;width:92px;flex:0 0 92px;min-width:0;height:50px;gap:1px;overflow:hidden}\n  .rf-crimes .rf-cr-amtext b{font-family:var(--form);font-size:9px;font-weight:700;line-height:11px;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}\n  .rf-crimes .rf-cr-amtext span{font-family:var(--form);font-size:8px;line-height:10px;color:var(--ink-dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}\n  .rf-crimes .rf-cr-ammeter{display:block;width:38px;height:20px;flex:0 0 38px;border:1px solid #1a17144d;background:#e6dcc7;overflow:hidden}\n  .rf-crimes .rf-cr-ammeter i{display:block;height:100%;background:#8a6a22}\n  .rf-crimes .rf-cr-amfire{position:relative;display:block;width:52px;height:20px;flex:0 0 52px;overflow:hidden;background:linear-gradient(180deg,#de9400,#a3201c);opacity:.75}\n  .rf-crimes .rf-cr-amfire i{position:absolute;display:block}\n  .rf-crimes .rf-cr-amfire .off{inset:0;background:#d8ccb2}\n  .rf-crimes .rf-cr-amfire .out{inset:0;background:linear-gradient(180deg,#e9dfca,#c9bda5);clip-path:polygon(0 100%,0 60%,25% 35%,50% 55%,75% 20%,100% 45%,100% 100%)}\n  .rf-crimes .rf-cr-amfire .on{inset:0;background:linear-gradient(180deg,#de9400,#a3201c);opacity:.35}\n  .rf-crimes .rf-cr-confirm .rf-cr-btn{width:auto!important;max-width:100%!important;height:31px!important}\n  .rf-crimes .rf-cr-confirm .rf-cr-btn-t{display:block!important;font-size:9px!important}\n  .rf-crimes .rf-cr-confirm .rf-cr-btn-g{display:none!important}\n  .rf-crimes .rf-cr-arrow~.rf-cr-apps{}\n  .rf-crimes .rf-cr-notice{font-size:11px;height:24px;line-height:24px}\n  .rf-crimes .rf-crime-result{padding:6px 26px 6px 8px;font-size:11px}\n  .rf-crimes .rf-cr-outcome{grid-template-columns:repeat(2,minmax(0,1fr));font-size:9px}\n  .rf-crimes .rf-crime-hub .grid{grid-template-columns:repeat(2,175px);gap:10px;padding:8px 8px 16px}\n}\n";
   function style() {
     if (!doc || doc.getElementById("rift-shell-style")) return;
     var el = doc.createElement("style");
@@ -8027,7 +8364,7 @@
       "@media(max-width:380px){.rf-gym-stat{padding:9px 6px;}.rf-gym .rf-gym-countbox{grid-template-columns:18px minmax(40px,1fr) 18px;gap:2px;}.rf-gym .rf-gym-train{padding:0 3px;font-size:10.5px;}}",
       "@media(max-width:600px){.rf-gym .rf-frame-body{padding:10px 6px 12px;}.rf-gym-gridwrap{max-width:none;margin:0 -24px;}.rf-gym-grid{max-width:none;margin:0;}.rf-gym-welcome{flex-direction:column;align-items:stretch;}.rf-gym-welcomeimg{margin-left:auto;}.rf-gym-meters{grid-template-columns:minmax(0,1fr);}}",
       "@media(max-width:600px){.rf-item-row{flex-direction:column;}.rf-item-acts{justify-content:flex-start;width:100%;}}",
-    ].join("\n") + "\n" + CRIMES_CSS + "\n" + CRIMES_FIX_CSS + "\n" + CRIMES_BEHAVIOUR_CSS + "\n" + BOOTLEGGING_LAYOUT_CSS + "\n" + HDD_BANNER_CSS;
+    ].join("\n") + "\n" + CRIMES_CSS;
     doc.head.appendChild(el);
   }
 

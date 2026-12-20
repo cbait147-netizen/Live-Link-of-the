@@ -488,3 +488,7 @@ medal-emblem-421	Cleveland Museum of Art 172962 - Pond Lily Table Lamp	CC0	https
 
 # GENRE DISCS: assets/crimes/genres/{action,comedy,drama,fantasy,horror,romance,thriller,sci-fi}.png
 # Eight 296x296 RGBA genre discs drawn from scratch in-house for Rift City. No Torn art, no film poster, no logo, no image from the web. (c) Rift City, all rights reserved.
+
+# PORTRAITS: assets/crimes/portraits/ (22 JPEG, 512x512)
+portraits/  pickpocketing target portraits (22)  generated in-house for Rift City  (c) Rift City, all rights reserved.
+No third-party photograph, no stock licence, no real person's likeness, no crop of another game's art.

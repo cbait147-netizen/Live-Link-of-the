@@ -84,6 +84,20 @@
         { name: 'Stoke', nerve: 5 }, { name: 'Dampen', nerve: 5 }, { name: 'Collect', nerve: 2 }] }
   ];
 
+  /* Issue #141: exact slugs used by the routes, and the six banner stage
+     bands. The band rule is stage = clamp(1,6,1+floor((level-1)/17)). */
+  var CRIME_SLUGS = { search_for_cash: "searchforcash", bootlegging: "bootlegging", graffiti: "graffiti",
+    shoplifting: "shoplifting", pickpocketing: "pickpocketing", card_skimming: "cardskimming",
+    burglary: "burglary", hustling: "hustling", disposal: "disposal", cracking: "cracking",
+    forgery: "forgery", scamming: "scamming", arson: "arson" };
+  var STAGE_BANDS = [{ stage: 1, min: 1, max: 17 }, { stage: 2, min: 18, max: 34 },
+    { stage: 3, min: 35, max: 51 }, { stage: 4, min: 52, max: 68 },
+    { stage: 5, min: 69, max: 85 }, { stage: 6, min: 86, max: 100 }];
+  function stageFor(level) {
+    level = Math.max(1, Math.min(100, Number(level) || 1));
+    return Math.max(1, Math.min(6, 1 + Math.floor((level - 1) / 17)));
+  }
+
   var BY_ID = {};
   (function () { for (var i = 0; i < CRIMES.length; i++) BY_ID[CRIMES[i].id] = CRIMES[i]; })();
 
@@ -996,6 +1010,9 @@
   }
 
   RC.crimes = {
+    CRIME_SLUGS: CRIME_SLUGS,
+    STAGE_BANDS: STAGE_BANDS,
+    stageFor: stageFor,
     data: function () { return data(); },
     CATEGORIES: CATEGORIES,
     CRIMES: CRIMES,
