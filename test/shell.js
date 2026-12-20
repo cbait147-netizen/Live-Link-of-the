@@ -217,7 +217,9 @@ const ok = (label, cond, extra) => out.push((cond ? "PASS " : "FAIL ") + label +
     const names = scope ? Array.from(scope.querySelectorAll("[data-action]")).map((b) => b.getAttribute("data-action")) : [];
     /* Issue #120: placeSell rows appear only for items the player actually
        holds, so an empty bag rightly has no Sell button. */
-    const short = shell.ACTIONS[route].filter((a) => names.indexOf(a.a) < 0 && a.a !== "placeSell" && !(route === "targets" && a.a === "targetRemove") && !(route === "forum" && a.a === "forumNewThread") && !(route === "gym" && (a.a === "trainMax" || a.a === "buyGym"))).map((a) => a.a);
+    /* Issue #146/#147: the Crimes hub opens crime detail pages, and the attempt
+       buttons sit on those detail pages, not on the hub. */
+    const short = shell.ACTIONS[route].filter((a) => names.indexOf(a.a) < 0 && a.a !== "placeSell" && !(route === "targets" && a.a === "targetRemove") && !(route === "forum" && a.a === "forumNewThread") && !(route === "crimes" && a.a === "crime") && !(route === "gym" && (a.a === "trainMax" || a.a === "buyGym"))).map((a) => a.a);
     if (short.length) uncovered.push(route + ": " + short.join(","));
   }
   ok("every placed verb has a button on its page", uncovered.length === 0, uncovered.join(" | "));
@@ -236,6 +238,7 @@ const ok = (label, cond, extra) => out.push((cond ? "PASS " : "FAIL ") + label +
       if (route === "targets" && spec.a === "targetRemove") continue;
       if (route === "forum" && spec.a === "forumNewThread") continue;
       if (spec.a === "placeSell") continue;
+      if (route === "crimes" && spec.a === "crime") continue;
       if (route === "gym" && (spec.a === "trainMax" || spec.a === "buyGym")) continue;
       const btns = scope ? Array.from(scope.querySelectorAll('[data-action="' + spec.a + '"]')) : [];
       if (!btns.some((b) => b.closest("[data-form]"))) noForm.push(route + ":" + spec.a);

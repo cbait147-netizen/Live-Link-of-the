@@ -4393,7 +4393,11 @@
     var rows = cats.map(function (cat) {
       return '<div class="rf-record-row"><span class="rf-record-cat">' + esc(cat) + '</span><span class="rf-record-count" data-record-cat="' + esc(cat) + '">' + num(counts[cat.toLowerCase()] || 0) + '</span></div>';
     }).join("");
-    var idText = p.id == null || p.id === "" ? "N/A" : String(p.id);
+    var who = global.__riftPlayer;
+    var pnum = who && who.id != null && who.id !== "" ? who.id
+      : (p.accountId != null && p.accountId !== "" ? p.accountId
+        : (p.id != null && /^\d+$/.test(String(p.id)) ? p.id : null));
+    var idText = pnum == null ? "N/A" : String(pnum);
     var fingers = ["1. Thumb", "2. Index Finger", "3. Middle Finger", "4. Ring Finger", "5. Little Finger"];
     var fingerCells = function (row) {
       var out = "";
@@ -4809,6 +4813,7 @@
     disposal: "bin", cracking: "laptop", forgery: "pen", scamming: "phone", arson: "flame"
   };
   function crimeNextPreview(C, c) {
+    if (!c || c.id === "arson") return "";
     var list = (C && C.CRIMES) || [];
     if (!list.length) return "";
     var idx = -1;
@@ -4848,13 +4853,11 @@
         '</button>' +
       '</header>' +
       '<div class="rf-cr-rule" aria-hidden="true"></div>' +
-      '<div class="rf-cr-frame" data-crime-frame="1">' +
-        crimeTitleStrip(s, C, c) +
-        crimeBanner(s, C, c) +
-        crimeLevelStrip(s, C, c) +
-        '<div class="rf-cr-rows rf-crime-rows">' + rowsHtml + '</div>' +
-        crimeHiddenNoticeHtml(s, C, c) +
-      '</div>' +
+      crimeTitleStrip(s, C, c) +
+      crimeBanner(s, C, c) +
+      crimeLevelStrip(s, C, c) +
+      '<div class="rf-cr-rows rf-crime-rows">' + rowsHtml + '</div>' +
+      crimeHiddenNoticeHtml(s, C, c) +
       crimeNextPreview(C, c) +
     '</div>';
   }
@@ -6604,6 +6607,42 @@
     return w <= 980;
   }
 
+  function bottomNavIcon(name) {
+    var open = '<svg viewBox="0 0 18 18" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">';
+    if (name === "crimes") return open + '<path d="M9 2.2l5.8 2.1v4.3c0 3.3-2.4 5.8-5.8 7.2-3.4-1.4-5.8-3.9-5.8-7.2V4.3z"/><path d="M9 6.2v3.8"/><circle cx="9" cy="12.1" r=".55" fill="currentColor" stroke="none"/></svg>';
+    if (name === "city") return open + '<path d="M2.4 15.8h13.2M3.4 15.8V7.2h4v8.6M7.4 15.8V4.2h4.2v11.6M11.6 15.8V8.4h3v7.4M5 9.4h.8M5 11.6h.8M9.2 6.4h.8M9.2 8.6h.8M9.2 10.8h.8M9.2 13h.8M13 10.4h.7M13 12.4h.7"/></svg>';
+    if (name === "items") return open + '<path d="M2.6 6.2L9 2.8l6.4 3.4L9 9.6zM2.9 6.5v6.8L9 16.6l6.1-3.3V6.5M9 9.6v7"/></svg>';
+    if (name === "messages") return open + '<rect x="2.2" y="4.1" width="13.6" height="9.8" rx="1"/><path d="M2.6 4.7L9 9.5l6.4-4.8"/></svg>';
+    return open + '<circle cx="4" cy="9" r="1.15" fill="currentColor" stroke="none"/><circle cx="9" cy="9" r="1.15" fill="currentColor" stroke="none"/><circle cx="14" cy="9" r="1.15" fill="currentColor" stroke="none"/></svg>';
+  }
+  function syncBottomNav() {
+    if (!doc || !doc.body) return;
+    if (doc.querySelector(".rf-bottomnav")) return;
+    var nav = doc.createElement("nav");
+    nav.className = "rf-bottomnav";
+    nav.setAttribute("aria-label", "Primary navigation");
+    var pill = doc.createElement("div");
+    pill.className = "rf-bottomnav-pill";
+    [
+      ["crimes", "Crimes"],
+      ["city", "City"],
+      ["items", "Items"],
+      ["messages", "Messages"],
+      ["more", "More"]
+    ].forEach(function (it) {
+      var b = doc.createElement("button");
+      b.type = "button";
+      b.className = "rf-bottomnav-item";
+      b.setAttribute("data-rf-bottom", it[0]);
+      b.setAttribute("aria-label", it[1]);
+      b.title = it[1];
+      b.innerHTML = bottomNavIcon(it[0]);
+      pill.appendChild(b);
+    });
+    nav.appendChild(pill);
+    doc.body.appendChild(nav);
+  }
+
   function syncNav() {
     if (!doc || !doc.body) return;
     var rail = doc.getElementById("rift-shell-nav");
@@ -6669,6 +6708,7 @@
       tabBtn.textContent = "Modules";
       doc.body.appendChild(tabBtn);
     }
+    syncBottomNav();
     injectClientNav();
     paintRail();
   }
@@ -7496,6 +7536,20 @@
       return;
     }
 
+    var bottomBtn = t.closest ? t.closest(".rf-bottomnav [data-rf-bottom]") : null;
+    if (bottomBtn) {
+      e.preventDefault();
+      e.stopPropagation();
+      var bkind = bottomBtn.getAttribute("data-rf-bottom");
+      if (bkind === "more") { toggleRail(); return; }
+      closeRail();
+      if (bkind === "crimes") { crimeSetHash("#/crimes"); pageMemory = "Crimes"; show("crimes"); return; }
+      if (bkind === "city") { pageMemory = "City"; show("citymap"); return; }
+      if (bkind === "items") { openPageLabel("Items"); return; }
+      if (bkind === "messages") { pageMemory = "Messages"; show("messages"); return; }
+      return;
+    }
+
     /* A group's own heading folds it open and folds the last one shut. */
     var groupHead = t.closest("#rift-shell-nav .nav-head");
     if (groupHead) {
@@ -8228,8 +8282,7 @@
     ".rf-crimes .rf-cr-titlebar{display:flex;align-items:center;justify-content:space-between;width:100%;height:28px;padding:0 10px;background:linear-gradient(180deg,#efe6d4,#d9cdb5);border-bottom:1px solid #1a17142e;overflow:hidden}",
     ".rf-crimes .rf-cr-titlename{display:block;min-width:0;font-family:var(--form);font-size:12px;font-weight:800;line-height:16px;letter-spacing:.06em;color:var(--ink);text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}",
     ".rf-crimes .rf-cr-titlebar .rf-cr-counters{position:static;right:auto;top:auto;flex:0 0 auto;padding:1px 5px;background:rgba(26,23,20,.62);gap:6px}",
-    ".rf-crimes .rf-cr-frame{position:relative;width:calc(100% + 2px);margin:-28px -1px 0;border:1px solid #1a171473;background:transparent;box-sizing:border-box}",
-    ".rf-crimes .rf-cr-frame .rf-cr-banner{margin-top:7px}",
+
     ".rf-crimes .rf-cr-preview{display:block;width:100%;margin:14px 0 0;border:1px solid #1a171438;background:rgba(26,23,20,.035);filter:grayscale(1);opacity:.55;pointer-events:none;user-select:none}",
     ".rf-crimes .rf-cr-prevtitle{display:flex;align-items:center;justify-content:space-between;height:28px;padding:0 10px;border-bottom:1px solid #1a171426;background:rgba(26,23,20,.07)}",
     ".rf-crimes .rf-cr-prevname{display:block;min-width:0;font-family:var(--form);font-size:12px;font-weight:800;line-height:16px;letter-spacing:.06em;color:var(--ink);text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}",
@@ -8321,10 +8374,10 @@
      hidden next-crime preview, borderless crime frame and title strip. */
   var CRIMES_CSS_146_147 = [
     ".rf-crimes .rf-cr-preview{display:none!important;width:0!important;height:0!important;min-width:0!important;min-height:0!important;margin:0!important;padding:0!important;border:0!important;overflow:hidden!important;opacity:1!important;filter:none!important}",
-    ".rf-crimes .rf-cr-frame{border:0!important;border-radius:0!important;box-shadow:none!important;background:transparent!important;width:100%!important;max-width:784px!important;margin:0!important;padding:0!important}",
+    ".rf-crimes .rf-crime-col{width:100%!important;max-width:784px!important;margin:0!important;box-sizing:border-box}",
     ".rf-crimes .rf-frame-body{padding-left:3.5px!important}",
     ".rf-crimes .rf-cr-screen>.rf-cr-rule{margin-bottom:10.41px}",
-    ".rf-crimes .rf-cr-frame .rf-cr-banner{margin-top:0}",
+    ".rf-crimes .rf-cr-screen>.rf-cr-banner{margin-top:0}",
     ".rf-crimes .rf-cr-titlebar{height:34px;padding:0 10px;width:100%;display:flex;align-items:center;justify-content:space-between;box-sizing:border-box}",
     ".rf-crimes .rf-cr-titlename{font-size:15px!important;font-weight:400!important;line-height:20px!important;letter-spacing:0!important;text-transform:none!important;color:#1a1714}",
     ".rf-crimes .rf-cr-titlebar .rf-cr-counters{width:100.22px!important;min-width:100.22px!important;max-width:100.22px!important;flex:0 0 100.22px!important;box-sizing:border-box;padding:1px 5px!important;gap:0!important;justify-content:space-between!important;align-items:center}",
@@ -8447,6 +8500,72 @@
     "  .rf-crimes .crime.is-locked .rf-locktop{position:static!important;width:auto!important;height:auto!important;display:inline-flex!important}",
     "  .rf-crimes .crime.is-locked .rf-lockbottom{position:static!important;width:auto!important;height:auto!important;background:none!important;font-size:16px!important;line-height:1!important;color:#bbb!important;border-radius:0!important}",
     "}",
+  ].join("\n");
+  /* Issue #147 fixes: non-sticky 390 top bars, the fixed bottom navigation
+     and its dark pill, the 133px off-canvas sidebar, the full 390 column,
+     the live Torn crime-screen measurements and the 390 record fingerprints. */
+  var CRIMES_CSS_147_FIX = [
+    ".rf-bottomnav{display:none}",
+    ".rf-crimes .rf-cr-arrow{width:50px!important;height:63px!important;margin-top:-31.5px!important}",
+    ".rf-crimes .rf-crime-row{background:rgb(242,242,242)!important}",
+    ".rf-crimes .rf-cr-bar{background:#fff!important;border:1px solid rgb(204,204,204)!important}",
+    ".rf-crimes .rf-cr-levelplate{border:0!important;border-radius:0!important}",
+    ".rf-crimes .rf-cr-titlename{height:15px!important;line-height:15px!important;position:relative!important;top:2px!important;transform:scaleX(.9389);transform-origin:left center;overflow:visible!important;text-overflow:clip!important;letter-spacing:0!important;font-size:15px!important;font-weight:400!important;text-transform:none!important}",
+    ".rf-crimes .rf-cr-titlebar .rf-cr-counters{width:105.78px!important;min-width:105.78px!important;max-width:105.78px!important;flex:0 0 105.78px!important;height:14px!important;padding:0 5px!important;position:relative!important;top:1px!important}",
+    "@media(max-width:899px){",
+    "  html,body{overflow-x:clip!important}",
+    "  .topbar,.mob-vitals{position:static!important;top:auto!important;left:auto!important;right:auto!important;bottom:auto!important;width:100vw!important;max-width:100vw!important;box-sizing:border-box!important}",
+    "  .topbar{height:54px!important;min-height:54px!important;max-height:54px!important}",
+    "  .topbar-title{min-width:0!important;overflow:hidden!important}",
+    "  .topbar-title h2{white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important;line-height:21px!important}",
+    "  .mob-vitals{height:60px!important;min-height:60px!important;max-height:60px!important;overflow:hidden!important}",
+    "  body{padding-bottom:43px!important;box-sizing:border-box!important}",
+    "  #rift-shell-page,#rift-shell-page:has(#rift-shell-card-crimes){width:100vw!important;max-width:100vw!important;padding-left:0!important;padding-right:0!important}",
+    "  .rf-frame,.rf-frame-body,.rf-crime-col{width:100vw!important;max-width:100vw!important;margin-left:0!important;margin-right:0!important}",
+    "  #rift-shell-nav{position:fixed!important;top:0!important;left:0!important;right:auto!important;bottom:0!important;width:133px!important;max-width:133px!important;height:auto!important;box-sizing:border-box!important;transform:translateX(-100%)!important;overflow-x:hidden!important;padding:4px 6px 10px!important;z-index:56!important}",
+    "  #rift-shell-nav.is-open{transform:translateX(0)!important;visibility:visible!important;pointer-events:auto!important}",
+    "  #rift-shell-nav .nav-item{font-size:11px!important;gap:6px!important;padding:8px 5px!important;min-height:40px!important}",
+    "  #rift-shell-nav .nav-head{font-size:10px!important;padding:8px 4px!important;min-height:40px!important}",
+    "  .rf-crimes{width:100vw!important;max-width:100vw!important;margin:0!important;padding-left:0!important;padding-right:0!important;border:0!important;box-shadow:none!important;background:transparent!important}",
+    "  .rf-crimes .rf-frame-body{width:100vw!important;max-width:100vw!important;padding-left:0!important;padding-right:0!important}",
+    "  .rf-crimes .rf-crime-col{width:100vw!important;max-width:100vw!important;margin:0!important;left:0!important;right:0!important}",
+    "  .rf-crimes .rf-crime-col:has(>.rf-cr-screen){left:0!important;width:100vw!important;max-width:100vw!important}",
+    "  .rf-crimes .rf-cr-screen{width:100vw!important;max-width:100vw!important;margin:0!important}",
+    "  .rf-crimes .rf-crime-hub{width:100vw!important;max-width:100vw!important;margin:0!important}",
+    "  .rf-crimes .rf-crime-hub .grid{width:100vw!important;max-width:100vw!important}",
+    "  .rf-crimes .rf-cr-hubhead{width:100vw!important}",
+    "  .rf-crimes .rf-cr-rechead{width:100vw!important}",
+    "  .rf-crimes .rf-cr-headingbar{width:100vw!important}",
+    "  .rf-crimes .rf-cr-rechr{width:100vw!important}",
+    "  .rf-crimes .rf-crime-record{position:relative!important;display:block!important;width:390px!important;max-width:390px!important;height:500px!important;margin:3.90px 0 0!important;padding:0!important;background:#f7f2e6!important;box-shadow:none!important;border:0!important;overflow:hidden!important;box-sizing:border-box!important}",
+    "  .rf-crimes .rf-crime-record .rf-record-table{position:absolute!important;left:10px!important;top:8px!important;width:370px!important;height:86px!important;display:grid!important;grid-template-columns:180px 180px!important;grid-template-rows:repeat(4,14px)!important;grid-auto-flow:column!important;column-gap:10px!important;row-gap:10px!important;margin:0!important;padding:0!important;border:0!important;background:transparent!important}",
+    "  .rf-crimes .rf-crime-record .rf-record-row{display:block!important;position:relative!important;width:180px!important;height:14px!important;line-height:14px!important;margin:0!important;padding:0!important;border:0!important;font-family:var(--form);font-size:10.5px!important;font-weight:500!important;color:rgb(68,68,68)!important;background:transparent!important}",
+    "  .rf-crimes .rf-crime-record .rf-record-cat{display:inline!important;font-family:var(--form);font-size:10.5px!important;line-height:14px!important;color:rgb(68,68,68)!important}",
+    "  .rf-crimes .rf-crime-record .rf-record-count{position:absolute!important;right:0!important;top:0!important;display:inline!important;font-family:var(--form);font-size:10.5px!important;line-height:14px!important;color:rgb(68,68,68)!important}",
+    "  .rf-crimes .rf-crime-record .rf-record-lines{position:absolute!important;left:10px!important;top:112px!important;width:370px!important;height:34px!important;display:flex!important;flex-direction:column!important;align-items:flex-start!important;justify-content:flex-start!important;gap:4px!important;margin:0!important;padding:0!important;font-family:var(--form);font-size:10.5px!important;font-weight:500!important;line-height:14px!important;color:rgb(102,102,102)!important;white-space:nowrap!important}",
+    "  .rf-crimes .rf-crime-record .rf-record-line{display:block!important;font-family:var(--form);font-size:10.5px!important;font-weight:500!important;line-height:14px!important;color:rgb(102,102,102)!important;white-space:nowrap!important;margin:0!important;padding:0!important;width:auto!important;flex:none!important}",
+    "  .rf-crimes .rf-crime-record .rf-record-warrant{width:auto!important;flex:none!important;text-align:left!important}",
+    "  .rf-crimes .rf-crime-record .rf-hand-heading{position:absolute!important;left:2px!important;display:block!important;width:386px!important;height:32px!important;line-height:32px!important;margin:0!important;padding:0!important;font-family:var(--form);font-size:12px!important;font-weight:700!important;color:rgb(68,68,68)!important;text-transform:none!important;white-space:nowrap!important}",
+    "  .rf-crimes .rf-crime-record .rf-hand-right{top:211.41px!important}",
+    "  .rf-crimes .rf-crime-record .rf-hand-left{top:345.41px!important}",
+    "  .rf-crimes .rf-crime-record .rf-finger-titles{display:none!important}",
+    "  .rf-crimes .rf-crime-record .rf-finger-row{position:absolute!important;left:2px!important;display:grid!important;grid-template-columns:repeat(5,77px)!important;gap:0!important;width:385px!important;height:100px!important;margin:0!important;padding:0!important}",
+    "  .rf-crimes .rf-crime-record .rf-row-right{top:245.41px!important}",
+    "  .rf-crimes .rf-crime-record .rf-row-left{top:379.41px!important}",
+    "  .rf-crimes .rf-crime-record .rf-finger-cell{position:relative!important;display:block!important;width:77px!important;height:100px!important;margin:0!important;padding:0!important;flex:none!important}",
+    "  .rf-crimes .rf-crime-record .rf-finger-box{position:relative!important;display:block!important;width:77px!important;height:100px!important;margin:0!important;padding:0!important;border:0!important;background:transparent!important;overflow:hidden!important}",
+    "  .rf-crimes .rf-crime-record .rf-finger-print{position:absolute!important;left:6.5px!important;top:0!important;display:block!important;width:64px!important;height:100px!important;background-image:url('/assets/crimes/criminal-record/fingerprints.png')!important;background-repeat:no-repeat!important;background-size:320px 200px!important;background-position:0 0!important;background-image:image-set(url('/assets/crimes/criminal-record/fingerprints.png') 1x,url('/assets/crimes/criminal-record/fingerprints.webp') 1x,url('/assets/crimes/criminal-record/fingerprints@2x.png') 2x,url('/assets/crimes/criminal-record/fingerprints@2x.webp') 2x)!important;z-index:1!important}",
+    "  .rf-crimes .rf-crime-record .rf-row-left .rf-finger-print{background-position-y:-100px!important}",
+    "  .rf-crimes .rf-crime-record .rf-finger-cell:nth-child(2) .rf-finger-print{background-position-x:-64px!important}",
+    "  .rf-crimes .rf-crime-record .rf-finger-cell:nth-child(3) .rf-finger-print{background-position-x:-128px!important}",
+    "  .rf-crimes .rf-crime-record .rf-finger-cell:nth-child(4) .rf-finger-print{background-position-x:-192px!important}",
+    "  .rf-crimes .rf-crime-record .rf-finger-cell:nth-child(5) .rf-finger-print{background-position-x:-256px!important}",
+    "  .rf-crimes .rf-crime-record .rf-finger-id{display:none!important;width:0!important;height:0!important}",
+    "  .rf-bottomnav{display:block!important;position:fixed!important;left:0!important;right:0!important;bottom:0!important;top:auto!important;width:100vw!important;max-width:100vw!important;height:43px!important;min-height:43px!important;margin:0!important;padding:0!important;background:transparent!important;border:0!important;box-shadow:none!important;z-index:55!important;pointer-events:none!important;box-sizing:border-box!important}",
+    "  .rf-bottomnav-pill{position:absolute!important;top:8px!important;left:calc(100vw - 218px)!important;width:196px!important;height:35px!important;display:flex!important;align-items:center!important;justify-content:space-evenly!important;padding:0 4px!important;margin:0!important;box-sizing:border-box!important;background:#1a1714!important;border-radius:8px!important;pointer-events:auto!important}",
+    "  .rf-bottomnav-item{flex:0 0 32px!important;width:32px!important;height:35px!important;display:inline-flex!important;align-items:center!important;justify-content:center!important;padding:0!important;margin:0!important;border:0!important;background:transparent!important;color:#f7f2e6!important;cursor:pointer!important;appearance:none!important}",
+    "  .rf-bottomnav-item svg{display:block!important;width:18px!important;height:18px!important}",
+    "}"
   ].join("\n");
   function style() {
     if (!doc || doc.getElementById("rift-shell-style")) return;
@@ -9029,7 +9148,7 @@
       "@media(max-width:380px){.rf-gym-stat{padding:9px 6px;}.rf-gym .rf-gym-countbox{grid-template-columns:18px minmax(40px,1fr) 18px;gap:2px;}.rf-gym .rf-gym-train{padding:0 3px;font-size:10.5px;}}",
       "@media(max-width:600px){.rf-gym .rf-frame-body{padding:10px 6px 12px;}.rf-gym-gridwrap{max-width:none;margin:0 -24px;}.rf-gym-grid{max-width:none;margin:0;}.rf-gym-welcome{flex-direction:column;align-items:stretch;}.rf-gym-welcomeimg{margin-left:auto;}.rf-gym-meters{grid-template-columns:minmax(0,1fr);}}",
       "@media(max-width:600px){.rf-item-row{flex-direction:column;}.rf-item-acts{justify-content:flex-start;width:100%;}}",
-    ].join("\n") + "\n" + CRIMES_CSS + "\n" + CRIMES_CSS_143 + "\n" + CRIMES_CSS_145 + "\n" + CRIMES_CSS_146_147;
+    ].join("\n") + "\n" + CRIMES_CSS + "\n" + CRIMES_CSS_143 + "\n" + CRIMES_CSS_145 + "\n" + CRIMES_CSS_146_147 + "\n" + CRIMES_CSS_147_FIX;
     doc.head.appendChild(el);
   }
 

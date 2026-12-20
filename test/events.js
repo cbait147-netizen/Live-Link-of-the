@@ -55,15 +55,15 @@ ok("the items module writes a drug event", !!drug && drug.type === "drug" && /Xa
 /* Issue #69 part 6: a landed theft and a failed one take Torn's two shapes,
    and a skill-up is written on its own line. */
 s.player.nerve = 100;
-const theft = RC.crimes.attempt(s, "shoplifting", null, () => 0.3);
-RC.crimes.attempt(s, "shoplifting", null, () => 0.99);
+const theft = RC.crimes.attempt(s, "shoplifting", 1, () => 0.3);
+RC.crimes.attempt(s, "shoplifting", 1, () => 0.99);
 const theftRows = E.entries(s, { type: "theft" }).rows;
 const theftTexts = theftRows.map((r) => r.text);
 ok("the crimes module writes Torn's success line",
-  theft.outcome === "success" && theftTexts.some((t) => /^You used 4 nerve successfully shoplifting from Sally's Sweet Shop gaining \$\d+/.test(t)),
+  theft.outcome === "success" && theftTexts.some((t) => /^You used 4 nerve successfully shoplifting from Bits 'n' Bobs gaining \$\d+/.test(t)),
   theftTexts.join(" | "));
 ok("the crimes module writes Torn's failure line",
-  theftTexts.some((t) => /^You used 4 nerve and failed shoplifting from Sally's Sweet Shop\.$/.test(t)),
+  theftTexts.some((t) => /^You used 4 nerve and failed shoplifting from Bits 'n' Bobs\.$/.test(t)),
   theftTexts.join(" | "));
 ok("a skill-up gets its own log line",
   E.entries(s, { type: "crime" }).rows.some((r) => /^Crime skill up/.test(r.text)),

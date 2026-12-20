@@ -37,7 +37,6 @@
   if (!M) throw new Error("crime_mechanics.js must load before crimes.js");
   var MIN = 60 * 1000;
 
-  var BASE_SUCCESS = 0.55;
   var CRIT_FAIL = 0.06;
   var CHAIN_STEP = 0.02;
   var CHAIN_MAX = 0.50;
@@ -1143,7 +1142,6 @@
     data: function () { return data(); },
     CATEGORIES: CATEGORIES,
     CRIMES: CRIMES,
-    BASE_SUCCESS: BASE_SUCCESS,
     CRIT_FAIL: CRIT_FAIL,
     CHAIN_STEP: CHAIN_STEP,
     CHAIN_MAX: CHAIN_MAX,

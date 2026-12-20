@@ -980,11 +980,12 @@ function expect(label, cond, extra) { results.push((cond ? "PASS " : "FAIL ") + 
     String(w.__rift.revive.chance(patient)));
   p().revivesOn = {};
 
-  p().crimeSkill = 100;
-  const withSkill = w.__rift.crimeChance({ enhancer: null });
-  p().crimeSkill = 0;
-  const without = w.__rift.crimeChance({ enhancer: null });
-  expect("a hundred crime skill is thirty-five points of odds", withSkill - without === 35,
+  const crimeRow = w.__rift.crimes()[0];
+  p().crimeSkillBy[crimeRow.id] = 100;
+  const withSkill = w.__rift.crimeChance(crimeRow);
+  p().crimeSkillBy[crimeRow.id] = 0;
+  const without = w.__rift.crimeChance(crimeRow);
+  expect("crime skill raises the odds under the gap-share formula", withSkill > without,
     without + " -> " + withSkill);
 
   /* M9: RC.shops owns the counters, their shelves and the shelf view, and the

@@ -17,10 +17,6 @@
  *   https://wiki.torn.com/wiki/Disposal       - the disposal methods with their nerve cost
  *
  * Issue #130 tables, beside RC.crimeData's rows:
- *   APPROACH_ODDS  - ours, seeded from live captures for Search for Cash (15 Dec:
- *                    Trash 15%, Subway 91%, Junkyard 51%, Beach 3%, Cemetery 75%;
- *                    16 Dec: Beach 23%, Cemetery 25%) and Graffiti (19 Dec: East
- *                    Side 78%, West Side 78%). Every other base is ours.
  *   APPROACH_CASH  - Search for Cash seeded from observed payouts 15 to 80 dollars;
  *                    Scamming from the wiki's min and max profit column above;
  *                    every other range is ours.
@@ -60,22 +56,6 @@
   var SCAM_PROFIT = SCAM_ROWS.map(function (r) {
     return { name: r[0], skill: r[1] === "None" ? 0 : Number(r[1]) || 0, min: dollars(r[2]), max: dollars(r[3]) };
   });
-
-  CD.APPROACH_ODDS = {
-    search_for_cash: [0.15, 0.91, 0.51, 0.23, 0.25, 0.45],
-    bootlegging: [0.85, 0.80, 0.75, 0.90],
-    graffiti: [0.78, 0.78, 0.70, 0.72, 0.68, 0.64, 0.60],
-    shoplifting: [0.82, 0.80, 0.78, 0.74, 0.72, 0.68, 0.62, 0.58],
-    pickpocketing: [0.86, 0.84, 0.82, 0.80, 0.78, 0.76, 0.74, 0.72, 0.70, 0.68, 0.66, 0.64, 0.62, 0.60, 0.58, 0.56, 0.54, 0.52, 0.50, 0.48, 0.46, 0.44],
-    card_skimming: [0.65, 0.62, 0.70],
-    burglary: [0.75, 0.70, 0.80, 0.60],
-    hustling: [0.70, 0.65],
-    disposal: [0.85, 0.82, 0.80, 0.78, 0.75],
-    cracking: [0.55, 0.50],
-    forgery: [0.70, 0.70, 0.70, 0.70, 0.70, 0.70, 0.70, 0.70, 0.70, 0.70, 0.70, 0.70, 0.70, 0.70, 0.70, 0.70, 0.70, 0.70, 0.70],
-    scamming: [0.80, 0.70],
-    arson: [0.68, 0.66, 0.64, 0.70, 0.70, 0.80]
-  };
 
   CD.APPROACH_CASH = {
     search_for_cash: [[15, 80], [15, 80], [15, 80], [15, 80], [15, 80], [15, 80]],
