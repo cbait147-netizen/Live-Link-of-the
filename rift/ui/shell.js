@@ -4304,49 +4304,70 @@
      title and two links, and a card built from the five measured layers. */
   function crimeTabs(active, title) {
     var isRecord = active === "record";
-    var ttl = isRecord ? "Criminal Record" : "Crimes";
-    var first = isRecord
-      ? '<a class="rf-cr-listlink" href="#/crimes" data-crime-tab="hub">Crimes</a>'
-      : '<a class="rf-cr-listlink" href="#/criminalrecord" data-crime-tab="record">Criminal Record</a>';
-    return '<header class="rf-cr-listhead">' +
-      '<h2 class="rf-cr-listtitle">' + esc(ttl) + '</h2>' +
-      '<nav class="rf-cr-listlinks" aria-label="Crimes links">' + first +
-        '<a class="rf-cr-listlink rf-cr-citylink" href="/city.php" data-crime-city="1"><svg class="rf-cr-pin" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 21s7-6.2 7-11a7 7 0 1 0-14 0c0 4.8 7 11 7 11z"/><circle cx="12" cy="10" r="2.4"/></svg><span>City</span></a>' +
-      '</nav>' +
-    '</header>' +
-    '<div class="rf-cr-rule" aria-hidden="true"></div>';
+    if (isRecord) {
+      var backLabel = "Back to " + "Crimes";
+      return '<div class="rf-cr-listhead rf-cr-rechead">' +
+        '<div class="rf-cr-recordtitle">Criminal record</div>' +
+        '<a class="rf-cr-backlink" href="#/crimes" data-crime-tab="hub" aria-label="' + esc(backLabel) + '">' +
+          '<svg class="rf-cr-backarrow" width="15" height="16" viewBox="0 0 16 13" aria-hidden="true"><defs><g id="rf-cr-backarrow-path"><path d="M6.2 1.2L1.4 6.5l4.8 5.3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M1.6 6.5h13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></g></defs><use href="#rf-cr-backarrow-path"/></svg>' +
+          '<span>' + esc(backLabel) + '</span>' +
+        '</a>' +
+      '</div>' +
+      '<hr class="rf-cr-hr rf-cr-rechr">';
+    }
+    return '<div class="rf-cr-listhead rf-cr-hubhead">' +
+      '<h4 class="rf-cr-listtitle">Crimes</h4>' +
+      '<div class="rf-cr-listlinks" aria-label="Crimes links">' +
+        '<a class="rf-cr-listlink rf-cr-recordlink" href="#/criminalrecord" data-crime-tab="record">' +
+          '<svg class="rf-cr-reclist" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M5 3.2h8.4M5 6.4h8.4M5 9.6h8.4M5 12.8h8.4"/><circle cx="2.2" cy="3.2" r=".8" fill="currentColor" stroke="none"/><circle cx="2.2" cy="6.4" r=".8" fill="currentColor" stroke="none"/><circle cx="2.2" cy="9.6" r=".8" fill="currentColor" stroke="none"/><circle cx="2.2" cy="12.8" r=".8" fill="currentColor" stroke="none"/></svg>' +
+          '<span>Criminal Record</span></a>' +
+        '<a class="rf-cr-listlink rf-cr-citylink" href="/city.php" data-crime-city="1">' +
+          '<svg class="rf-cr-pin" width="11" height="18" viewBox="0 0 11 18" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M5.5 16.8S1 11.5 1 6.8a4.5 4.5 0 0 1 9 0c0 4.7-4.5 10-4.5 10z"/><circle cx="5.5" cy="6.8" r="1.6"/></svg>' +
+          '<span>City</span></a>' +
+      '</div>' +
+    '</div>' +
+    '<hr class="rf-cr-hr rf-cr-hubhr">';
   }
-  function crimeHubStar(n) {
-    return '<svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><polygon points="10,1.4 12.5,7 18.4,7.7 14,11.8 15.2,17.8 10,14.7 4.8,17.8 6,11.8 1.6,7.7 7.5,7" fill="#b08a3a" stroke="#1a1714" stroke-width="0.7"/><text x="10" y="13" text-anchor="middle" font-family="Archivo,sans-serif" font-size="7" font-weight="700" fill="#1a1714">' + esc(String(n)) + '</text></svg>';
+  function crimeHubStar() {
+    return '<span class="rf-hubstar" aria-hidden="true"><i class="rf-hubstar-shadow"></i><i class="rf-hubstar-graphic"></i></span>';
+  }
+  function crimeHubRing(st) {
+    var prog = Math.max(0, Math.min(1, Number(st.progress) || 0));
+    var circ = 2 * Math.PI * 9;
+    var dash = (circ * prog).toFixed(2);
+    var state = st.state || "plain";
+    var glyph = state === "gray" ? "warn" : state === "red" ? "cross" : "check";
+    return '<span class="rf-hubstatus rf-hubstate-' + esc(state) + '" data-status-state="' + esc(state) + '" title="' + esc(st.label || st.name || "") + '">' +
+      '<svg class="rf-hubring" width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><circle class="rf-hubring-trail" cx="11" cy="11" r="9"/><circle class="rf-hubring-path" cx="11" cy="11" r="9" stroke-dasharray="' + dash + ' ' + (circ - circ * prog).toFixed(2) + '"/></svg>' +
+      '<i class="rf-hubglyph" aria-hidden="true">' + crimeIcon(glyph, 20) + '</i>' +
+      (st.count != null ? '<b class="rf-hubcount">' + num(st.count) + '</b>' : '') +
+    '</span>';
   }
   function crimeHubCardHtml(s, C, c) {
     var prog = Number(tryCall(function () { return C.hubProgress(s, c); }, 0)) || 0;
     prog = Math.max(0, Math.min(1, prog));
     var lvl = Math.max(1, Math.round(Number(tryCall(function () { return C.crimeSkillOf(s, c.id); }, 1)) || 1));
+    var statuses = tryCall(function () { return C.hubStatuses(s, c); }, []) || [];
     var circles = "";
-    for (var k = 0; k < 5; k++) {
-      var sub = c.subcrimes && c.subcrimes[k];
-      var open = false;
-      if (sub) open = !(tryCall(function () { return C.crimeGate(s, c, sub, {}); }, "") || "");
-      circles += '<span class="rf-hubstatus' + (open ? " is-open" : "") + '" aria-hidden="true"><i class="rf-hubglyph">' + crimeIcon(open ? "check" : "warn", 16) + '</i><b class="rf-hubdense"></b></span>';
-    }
+    for (var k = 0; k < statuses.length; k++) circles += crimeHubRing(statuses[k]);
     var fill = Math.round(prog * 170);
-    return '<button type="button" class="crime rf-crime-cell rf-hubcard" data-action="crime" data-crime-open="' + esc(c.id) + '" aria-label="' + esc(c.name) + '">' +
-      '<span class="rf-hubimg"><img src="' + esc(crimePhoto(c)) + '" alt=""></span>' +
+    return '<a class="crime rf-crime-cell rf-hubcard" href="#/' + esc(crimeSlug(c)) + '" data-crime-open="' + esc(c.id) + '">' +
+      '<span class="rf-hubimg"><img src="' + esc(crimePhoto(c)) + '" alt=""><span class="rf-hubgrad"></span><span class="rf-hublines"></span></span>' +
       '<span class="rf-hubstatuses" aria-hidden="true">' + circles + '</span>' +
-      '<span class="rf-hubtitlebar"><span class="rf-hubname">' + esc(c.name) + '</span></span>' +
-      '<span class="rf-hubstar" aria-hidden="true">' + crimeHubStar(lvl) + '</span>' +
+      '<span class="rf-hubtitlebar"><span class="rf-hubtitle-shape"></span><span class="rf-hubname">' + esc(c.name) + '</span></span>' +
+      crimeHubStar(lvl) +
+      '<span class="rf-hublevelnum" data-n="' + esc(String(lvl)) + '" aria-hidden="true"></span>' +
       '<span class="rf-hubexpbar" aria-hidden="true">' +
         '<span class="rf-hubtrack"><i style="--rf-hubfill:' + prog + ';width:' + fill + 'px"></i></span>' +
         '<i class="rf-hubdiv" style="left:42px"></i><i class="rf-hubdiv" style="left:85px"></i><i class="rf-hubdiv" style="left:128px"></i>' +
       '</span>' +
-    '</button>';
+    '</a>';
   }
   function crimeHub(s, C) {
     var cells = (C.CRIMES || []).map(function (c) { return crimeHubCardHtml(s, C, c); }).join("");
     var locked = "";
     for (var l = 0; l < (C.data().LOCKED_CELLS || 3); l++) {
-      locked += '<div class="crime is-locked rf-crime-cell is-locked" aria-label="Locked cell"><span class="padlock">' + crimePadlock() + '</span><span class="lockedword">LOCKED</span></div>';
+      locked += '<div class="crime is-locked rf-crime-cell is-locked"><span class="rf-locktop"><img src="/assets/crimes/hub-padlock.svg" alt="" width="22.68" height="22.68"></span><span class="rf-lockbottom">Locked</span></div>';
     }
     return crimeTabs("hub") + '<div class="rf-crime-hub"><div class="grid rf-crime-grid" data-form>' + cells + locked + '</div></div>';
   }
@@ -4359,39 +4380,45 @@
     var p = s.player || {};
     var cats = (C.CATEGORIES || []).slice();
     var counts = {};
-    for (var i = 0; i < cats.length; i++) counts[cats[i]] = 0;
+    for (var i = 0; i < cats.length; i++) counts[cats[i].toLowerCase()] = 0;
     var grand = 0;
     for (var ci = 0; ci < C.CRIMES.length; ci++) {
       var c = C.CRIMES[ci];
       var st = C.crimeStatsOf(s, c.id);
-      var total = (st.s || 0);
-      if (counts[c.category] == null) counts[c.category] = 0;
-      counts[c.category] += total;
+      var total = Number(st.s) || 0;
+      var key = String(c.category || "").toLowerCase();
+      counts[key] = (counts[key] || 0) + total;
       grand += total;
     }
     var rows = cats.map(function (cat) {
-      return '<div class="rf-record-row"><span class="rf-record-cat">' + esc(cat) + '</span><span class="rf-record-count" data-record-cat="' + esc(cat) + '">' + num(counts[cat] || 0) + '</span></div>';
-    }).join("") + '<div class="rf-record-row is-total"><span class="rf-record-cat">Total</span><span class="rf-record-count" data-record-total="1">' + num(grand) + '</span></div>';
-    var prints = Math.max(0, Math.min(10, Number((p.jailRecord && p.jailRecord.prints) || 0)));
-    var fingers = ["Thumb", "Index", "Middle", "Ring", "Little Finger"];
-    var handHtml = function (hand, offset) {
-      var cells = fingers.map(function (fn, idx) {
-        var printed = offset + idx < prints;
-        return '<div class="rf-finger-cell"><div class="rf-finger-box' + (printed ? " is-printed" : "") + '">' +
-          (printed ? crimeFingerprint() + '<span class="rf-finger-id">' + esc(p.id || "N/A") + '</span>' : '') +
-          '</div><span class="rf-finger-name">' + fn + '</span></div>';
-      }).join("");
-      return '<div class="rf-finger-hand"><span class="rf-finger-handlabel">' + hand + '</span><div class="rf-finger-row">' + cells + '</div></div>';
+      return '<div class="rf-record-row"><span class="rf-record-cat">' + esc(cat) + '</span><span class="rf-record-count" data-record-cat="' + esc(cat) + '">' + num(counts[cat.toLowerCase()] || 0) + '</span></div>';
+    }).join("");
+    var idText = p.id == null || p.id === "" ? "N/A" : String(p.id);
+    var fingers = ["1. Thumb", "2. Index Finger", "3. Middle Finger", "4. Ring Finger", "5. Little Finger"];
+    var fingerCells = function (row) {
+      var out = "";
+      for (var idx = 0; idx < 5; idx++) {
+        var printed = idx < 4;
+        out += '<div class="rf-finger-cell"><div class="rf-finger-box' + (printed ? "" : " is-empty") + '">' +
+          (printed ? '<span class="rf-finger-print" style="--fc:' + idx + ';--fr:' + row + '"></span><span class="rf-finger-id">' + esc(idText) + '</span>' : '') +
+          '</div></div>';
+      }
+      return out;
     };
-    return crimeTabs("record") + '<div class="rf-crime-record">' +
+    var titleCells = fingers.map(function (fn) { return '<div class="rf-finger-title">' + esc(fn) + '</div>'; }).join("");
+    var sheet = '<div class="rf-crime-record">' +
       '<div class="rf-record-table">' + rows + '</div>' +
-      '<div class="rf-record-lines"><div><span>Date of the last incarceration</span><strong>' + esc(crimeLastJailText(s)) + '</strong></div>' +
-      '<div><span>Arrest warrant</span><strong>N/A</strong></div></div>' +
-      '<section class="rf-fingerprint-card"><h3 class="rf-fingerprint-title">Fingerprint card</h3>' + handHtml("RIGHT HAND", 0) + handHtml("LEFT HAND", 5) + '</section>' +
+      '<div class="rf-record-lines"><div class="rf-record-line rf-record-jail">Date of the last incarceration: ' + esc(crimeLastJailText(s)) + '</div>' +
+        '<div class="rf-record-line rf-record-warrant">Arrest warrant: N/A</div></div>' +
+      '<div class="rf-hand-heading rf-hand-right">Right Hand</div>' +
+      '<div class="rf-finger-titles rf-titles-right">' + titleCells + '</div>' +
+      '<div class="rf-finger-row rf-row-right">' + fingerCells(0) + '</div>' +
+      '<div class="rf-hand-heading rf-hand-left">Left Hand</div>' +
+      '<div class="rf-finger-titles rf-titles-left">' + titleCells + '</div>' +
+      '<div class="rf-finger-row rf-row-left">' + fingerCells(1) + '</div>' +
     '</div>';
-  }
-  function crimeFingerprint() {
-    return '<svg width="28" height="34" viewBox="0 0 28 34" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><path d="M14 3C8 3 4 8 4 14c0 4 1 7 3 10"/><path d="M14 6c-4 0-7 3-7 8 0 4 1 8 3 12"/><path d="M14 9c-3 0-4 2-4 5 0 4 1 8 2 12"/><path d="M15 9c3 1 4 3 4 6 0 4-1 8-2 12"/><path d="M17 6c4 2 7 5 7 10 0 4-1 7-3 10"/><path d="M14 13c-1 0-1 1-1 2 0 4 1 9 1 14"/><path d="M16 13c1 1 1 2 1 4 0 4 0 8-1 12"/></svg>';
+    var heading = '<div class="rf-cr-headingbar"><h4 class="rf-cr-sheetname">Criminal Record</h4><div class="rf-cr-headingtotal">Total: ' + num(grand) + '</div></div>';
+    return crimeTabs("record") + heading + sheet;
   }
   function crimeFormatMins(m) {
     m = Math.max(0, Math.round(m || 0));
@@ -4433,6 +4460,55 @@
   function crimeRangeText(range) {
     if (!range || !(range[1] > 0)) return "";
     return money(range[0]) + " - " + money(range[1]);
+  }
+  /* Issue #148/#146/#147: every displayed nerve, money range, jail time,
+     requirement and difficulty is read from crime_mechanics.js through these
+     helpers. No screen file carries a fallback for any of them. */
+  function crimeSubBy(c, name) {
+    if (!c || !c.subcrimes) return null;
+    for (var i = 0; i < c.subcrimes.length; i++) if (String(c.subcrimes[i].name).toLowerCase() === String(name).toLowerCase()) return c.subcrimes[i];
+    return null;
+  }
+  function crimeSubIndex(c, name) {
+    if (!c || !c.subcrimes) return -1;
+    for (var i = 0; i < c.subcrimes.length; i++) if (String(c.subcrimes[i].name).toLowerCase() === String(name).toLowerCase()) return i;
+    return -1;
+  }
+  function crimeReqItemNames(c, sub) {
+    var req = sub && sub.requirement;
+    if (!req) return [];
+    if (req.type === "item" || req.type === "all") return (req.items || []).slice();
+    return [];
+  }
+  function crimeReqLines(c, sub) {
+    var req = sub && sub.requirement, lines = [];
+    if (!req || req.type === "none" || req.type === "state") return lines;
+    if (req.type === "crimeLevel") { lines.push("Requires crime level " + req.value); return lines; }
+    if (req.type === "item" || req.type === "all") {
+      if (req.type === "all" && req.level != null) lines.push("Requires crime level " + req.level);
+      var items = req.items || [];
+      for (var i = 0; i < items.length; i++) lines.push(items[i] + " required");
+      var ed = req.education || [];
+      for (var e = 0; e < ed.length; e++) lines.push(ed[e] + " module required");
+      if (req.crew) lines.push("Requires a crew");
+    }
+    return lines;
+  }
+  function crimeSubNerve(sub) {
+    return sub && sub.nerve != null ? sub.nerve : "";
+  }
+  function crimeSubRangeText(sub) {
+    if (!sub || sub.moneyMin == null || sub.moneyMax == null) return "";
+    return crimeRangeText([sub.moneyMin, sub.moneyMax]);
+  }
+  function crimeSubJailText(sub) {
+    if (!sub || (sub.jailMin == null && sub.jailMax == null)) return "";
+    if (sub.jailMin != null && sub.jailMax != null) return crimeFormatMins(sub.jailMin) + " - " + crimeFormatMins(sub.jailMax);
+    if (sub.jailMin != null) return crimeFormatMins(sub.jailMin) + "+";
+    return "up to " + crimeFormatMins(sub.jailMax);
+  }
+  function crimeSubDifficultyText(sub) {
+    return sub && sub.difficulty != null ? String(sub.difficulty) : "";
   }
   function crimeButtonLabel(c, idx, sub, override) {
     var labels = {
@@ -4478,7 +4554,7 @@
   function crimePressButton(c, idx, sub, opts) {
     opts = opts || {};
     var key = opts.key || crimeKey(c, idx, opts.target);
-    var cost = sub && sub.nerve != null ? sub.nerve : 0;
+    var cost = sub && sub.nerve != null ? sub.nerve : "";
     var arg = Object.assign({ crime: c.id, sub: opts.subIdx != null ? opts.subIdx : idx }, opts.args || {});
     if (opts.target) arg.target = opts.target;
     if (opts.game) arg.game = opts.game;
@@ -4599,7 +4675,7 @@
   function crimeActButton(s, C, c, idx, sub, opts) {
     opts = opts || {};
     var key = opts.key || crimeKey(c, idx, opts.target);
-    var cost = opts.cost != null ? opts.cost : (sub && sub.nerve != null ? sub.nerve : 0);
+    var cost = opts.cost != null ? opts.cost : (sub && sub.nerve != null ? sub.nerve : "");
     var arg = Object.assign({ crime: c.id, sub: opts.subIdx != null ? opts.subIdx : idx }, opts.args || {});
     if (opts.target) arg.target = opts.target;
     if (opts.game) arg.game = opts.game;
@@ -4608,7 +4684,7 @@
     var gate = opts.gate || "";
     var lv = /\b(?:crime level|Level)\s*(\d+)/i.exec(gate);
     if (opts.locked || (lv && !opts.noLock)) {
-      var lockTxt = gate || ("Level " + (lv ? lv[1] : 1));
+      var lockTxt = gate || (lv ? "Level " + lv[1] : "");
       return '<span class="rf-cr-lock" role="status" aria-label="' + esc(lockTxt) + '" title="' + esc(lockTxt) + '">' + crimePadlock() + '</span>';
     }
     var missing = opts.missing || (/required item/i.test(gate) ? gate : "");
@@ -4661,7 +4737,7 @@
   }
   function crimeTitleStrip(s, C, c) {
     return '<div class="rf-cr-titlebar" data-crime-titlebar="1">' +
-      '<b class="rf-cr-titlename">' + esc(String(c.name || "").toUpperCase()) + '</b>' +
+      '<b class="rf-cr-titlename">' + esc(String(c.name || "")) + '</b>' +
       crimeCountersHtml(s, C, c) +
     '</div>';
   }
@@ -4893,7 +4969,6 @@
     return '<span id="crime-stats-panel" class="rf-cr-statspanel' + (crimeStatsOpen ? " is-open" : "") + '" aria-label="Crime statistics" role="region">' + body + '</span>';
   }
   function crimeRowsSearch(s, C, c) {
-    var req = ((C.data().CRIME_UI || {}).requiredItems || {}).search_for_cash || {};
     var dayLetters = ["m", "t", "w", "t", "f", "s", "s"];
     var out = [];
     function densityBar(i) {
@@ -4914,12 +4989,12 @@
     for (var i = 0; i < c.subcrimes.length; i++) {
       var sub = c.subcrimes[i];
       var gate = tryCall(function () { return C.crimeGate(s, c, sub, {}); }, "") || "";
-      var reqName = req[i] || "";
+      var reqName = crimeReqItemNames(c, sub).join(" / ");
       var key = crimeKey(c, i);
       var titleSec = crSec("rf-cr-title rf-cr-searchtitle", 491, 208,
         '<span class="rf-cr-searchname"><b class="rf-cr-name">' + esc(sub.name) + '</b></span>' + densityBar(i));
       var itemSec = crSec("rf-cr-item", 80, 48, crimeItemCell(reqName, i === 3 ? "cone" : i === 4 ? "seal" : i === 5 ? "fountain" : "trash"));
-      var act = crimeActButton(s, C, c, i, sub, { key: key, gate: gate, glyph: i === 0 ? "trash" : i === 1 ? "waves" : i === 2 ? "bin" : i === 3 ? "cone" : i === 4 ? "seal" : "fountain", label: "Search", aria: "Search, 2 nerve" });
+      var act = crimeActButton(s, C, c, i, sub, { key: key, gate: gate, glyph: i === 0 ? "trash" : i === 1 ? "waves" : i === 2 ? "bin" : i === 3 ? "cone" : i === 4 ? "seal" : "fountain", label: "Search", aria: "Search, " + sub.nerve + " nerve" });
       out.push(crimeRowBase({ crime: c.id, key: key, photoUrl: crimeThumb(c, i), sections: [titleSec, itemSec], action: act, actionW: 110, actionWm: 70, result: crimeResultFor(key) }));
     }
     return out.join("");
@@ -4957,13 +5032,14 @@
     var itemsSec = crSec("rf-cr-items rf-cr-bootitems", 145, 96,
       '<span class="rf-cr-itemcell rf-cr-bootcell" title="Blank DVDs" aria-label="Blank DVDs"><i class="rf-cr-itemicon" aria-hidden="true">' + crimeIcon("disc", 16) + '</i></span>' +
       '<span class="rf-cr-itemcell rf-cr-bootcell rf-cr-dvdcount" data-crime-stock-genre="' + esc(genre) + '" data-crime-stock="' + num(stock) + '" title="' + esc("DVDs in stock (" + genre + "): " + num(stock)) + '" aria-label="' + esc("DVDs in stock (" + genre + "): " + num(stock)) + '"><i class="rf-cr-itemicon" aria-hidden="true">' + crimeIcon("disc", 16) + '</i><b class="rf-cr-stocknum">' + num(stock) + '</b></span>');
-    var copyGate = tryCall(function () { return C.crimeGate(s, c, c.subcrimes[0], {}); }, "") || "";
+    var subCopy = crimeSubBy(c, "Copy DVDs"), subSell = crimeSubBy(c, "Sell Counterfeit DVDs"), subStore = crimeSubBy(c, "Set Up Online Store");
+    var copyGate = tryCall(function () { return C.crimeGate(s, c, subCopy, {}); }, "") || "";
     var copyAct;
     if (copying) {
       copyAct = '<span class="rf-cr-copying" data-crime-copylabel="' + esc(genre) + '">' + num(total) + ' copying</span>' +
         '<span class="rf-cr-copyq" data-crime-copyq="1">Queued for copying: ' + num(total) + '</span>';
     } else {
-      copyAct = crimeActButton(s, C, c, 0, c.subcrimes[0], { key: crimeKey(c, 0, genre), genre: genre, gate: copyGate, label: "Copy", cost: 2, glyph: "copy" });
+      copyAct = crimeActButton(s, C, c, 0, subCopy, { key: crimeKey(c, 0, genre), genre: genre, gate: copyGate, label: "Copy", cost: crimeSubNerve(subCopy), glyph: "copy" });
     }
     var rows = crimeRowBase({
       crime: c.id, key: crimeKey(c, 0, genre), cls: "rf-cr-bootcopy", photoUrl: warehouse,
@@ -4971,16 +5047,16 @@
       action: copyAct, actionW: 120, actionWm: 70, result: crimeResultFor(crimeKey(c, 0, genre))
     });
     var sKey = crimeKey(c, 1, genre);
-    var sellGate = tryCall(function () { return C.crimeGate(s, c, c.subcrimes[1], {}); }, "") || "";
-    var sellAct = crimeActButton(s, C, c, 1, c.subcrimes[1], { key: sKey, genre: genre, gate: sellGate, label: "Sell", cost: 5, glyph: "shop" });
+    var sellGate = tryCall(function () { return C.crimeGate(s, c, subSell, {}); }, "") || "";
+    var sellAct = crimeActButton(s, C, c, 1, subSell, { key: sKey, genre: genre, gate: sellGate, label: "Sell", cost: crimeSubNerve(subSell), glyph: "shop" });
     rows += crimeRowBase({
       crime: c.id, key: sKey, photoUrl: warehouse,
       sections: [crSec("rf-cr-title", 560, 252, '<span class="rf-cr-titlebox"><b class="rf-cr-name">Sell Counterfeit DVDs</b></span>')],
       action: sellAct, actionW: 120, actionWm: 70, result: crimeResultFor(sKey)
     });
     var uKey = crimeKey(c, 2);
-    var uGate = tryCall(function () { return C.crimeGate(s, c, c.subcrimes[2], {}); }, "") || "";
-    var uAct = crimeActButton(s, C, c, 2, c.subcrimes[2], { key: uKey, gate: uGate, label: "Set Up", cost: 10, glyph: "laptop" });
+    var uGate = tryCall(function () { return C.crimeGate(s, c, subStore, {}); }, "") || "";
+    var uAct = crimeActButton(s, C, c, 2, subStore, { key: uKey, gate: uGate, label: "Set Up", cost: crimeSubNerve(subStore), glyph: "laptop" });
     rows += crimeRowBase({
       crime: c.id, key: uKey, photoUrl: warehouse,
       sections: [crSec("rf-cr-title", 560, 252, '<span class="rf-cr-titlebox' + (/crime level|required item/i.test(uGate) ? " is-dim" : "") + '"><b class="rf-cr-name">Set Up Online Store</b></span>')],
@@ -5024,7 +5100,7 @@
           '<span class="rf-cr-canpct">' + pct + '%</span>' +
         '</button>');
       var locked = /crime level/i.test(gate);
-      var act = crimeActButton(s, C, c, i, sub, { key: key, gate: gate, label: "Spray", cost: 3, glyph: "can" });
+      var act = crimeActButton(s, C, c, i, sub, { key: key, gate: gate, label: "Spray", cost: sub.nerve, glyph: "can" });
       out.push(crimeRowBase({
         crime: c.id, key: key, cls: locked ? "is-locked" : "", photoUrl: crimeAsset("graffiti"),
         photoFilter: "sepia(.45) saturate(.8) contrast(1.04) hue-rotate(" + (i * 51) + "deg)",
@@ -5056,7 +5132,7 @@
         '<span class="rf-cr-secicon" title="Security guard"><i aria-hidden="true">' + crimeIcon("person", 17) + '</i></span>');
       var closed = /closed today/i.test(gate);
       var act = crimeActButton(s, C, c, i, sub, {
-        key: key, label: "Shoplift", cost: 4, glyph: "bag",
+        key: key, label: "Shoplift", cost: sub.nerve, glyph: "bag",
         disabled: closed, title: closed ? "This shop is closed today" : "", gate: /crime level/i.test(gate) ? gate : ""
       });
       out.push(crimeRowBase({
@@ -5086,10 +5162,12 @@
       act = '<button type="button" class="rf-cr-btn rf-cr-loss is-off" aria-disabled="true" disabled title="You have lost the target"><span class="rf-cr-btn-g" aria-hidden="true">' + crimeIcon("warn", 16) + '</span><span class="rf-cr-btn-t">You have lost the target</span></button>' +
         '<span class="rf-cr-starstrip" aria-label="Unique outcome ' + (seen ? "collected" : "not collected") + '">' + stars + '</span>';
     } else {
-      var low = 5 > (Number(p.nerve) || 0);
-      act = crimeActButton(s, C, c, t.index, c.subcrimes[t.index], {
-        key: key, target: t.id, subIdx: t.index, genre: undefined, game: undefined, label: "Pickpocket", cost: 5, glyph: "bag",
-        lowNerve: low, aria: "Pickpocket, 5 nerve" + (seen ? "" : ", 1 unique outcome")
+      var pkSub = c.subcrimes[t.index];
+      var pkCost = crimeSubNerve(pkSub);
+      var low = pkCost > (Number(p.nerve) || 0);
+      act = crimeActButton(s, C, c, t.index, pkSub, {
+        key: key, target: t.id, subIdx: t.index, genre: undefined, game: undefined, label: "Pickpocket", cost: pkCost, glyph: "bag",
+        lowNerve: low, aria: "Pickpocket, " + pkCost + " nerve" + (seen ? "" : ", 1 unique outcome")
       }) + '<span class="rf-cr-starstrip' + (seen ? " is-seen" : "") + '" aria-label="Unique outcome ' + (seen ? "collected" : "not collected") + '">' + stars + '</span>';
     }
     return crimeRowBase({
@@ -5106,22 +5184,27 @@
   }
   function crimeRowsCard(s, C, c) {
     var p = s.player || {};
-    var ui = C.data().CRIME_UI || {};
-    var locs = ui.cardLocations || [{ name: "Bus Station", level: 1 }];
-    var sel = crimeExtra.location || locs[0].name;
-    var locOpts = locs.map(function (l) { return '<option' + (l.name === sel ? " selected" : "") + ' value="' + esc(l.name) + '">' + esc("Level " + l.level + " - " + l.name) + '</option>'; }).join("");
+    var installs = (c.subcrimes || []).filter(function (x) { return x.name.indexOf("Install ") === 0; });
+    var recovers = (c.subcrimes || []).filter(function (x) { return x.name.indexOf("Recover ") === 0; });
+    var sellSub = crimeSubBy(c, "Sell Card Details");
+    if (!installs.length) installs = (c.subcrimes || []).slice(0, 1);
+    var sel = crimeExtra.location || (installs[0] && installs[0].location) || "";
+    var installSub = installs[0];
+    for (var li = 0; li < installs.length; li++) if (installs[li].location === sel) installSub = installs[li];
+    var locOpts = installs.map(function (sub) { return '<option' + (sub.location === sel ? " selected" : "") + ' value="' + esc(sub.location) + '">' + esc(sub.location) + '</option>'; }).join("");
     var locSel = function (cls) {
       return '<select class="rf-cr-select ' + cls + '" data-crime-extra="location" aria-label="Location">' + locOpts + '</select>';
     };
     var out = [];
     var k0 = crimeKey(c, 0);
-    var gate0 = tryCall(function () { return C.crimeGate(s, c, c.subcrimes[0], { location: sel }); }, "") || "";
+    var gate0 = tryCall(function () { return C.crimeGate(s, c, installSub, { location: sel }); }, "") || "";
     var title0 = crSec("rf-cr-title rf-cr-cardtitle", 236, 175,
       '<span class="rf-cr-titlebox"><b class="rf-cr-name rf-cr-deskonly-inline">Install Skimmer</b>' +
       '<span class="rf-cr-mobonly rf-cr-mobselect">' + locSel("rf-cr-select-m") + '</span></span>');
     var loc0 = crSec("rf-cr-location rf-cr-deskonly", 180, 0, locSel("rf-cr-locsel"));
-    var items0 = crSec("rf-cr-items", 145, 91, crimeItemCell("Spy Camera", "camera") + crimeItemCell("Card Skimmer", "card"));
-    var act0 = crimeActButton(s, C, c, 0, c.subcrimes[0], { key: k0, args: { location: sel }, gate: gate0, label: "Install", cost: 6, glyph: "card" });
+    var reqItems0 = crimeReqItemNames(c, installSub);
+    var items0 = crSec("rf-cr-items", 145, 91, crimeItemCell(reqItems0[0] || "", "camera") + crimeItemCell(reqItems0[1] || "", "card"));
+    var act0 = crimeActButton(s, C, c, crimeSubIndex(c, installSub.name), installSub, { key: k0, args: { location: sel }, gate: gate0, label: "Install", cost: installSub.nerve, glyph: "card" });
     out.push(crimeRowBase({ crime: c.id, key: k0, photoUrl: crimeAsset("atm"), sections: [title0, loc0, items0], action: act0, actionW: 120, actionWm: 70, result: crimeResultFor(k0) }));
     var k1 = crimeKey(c, 1);
     var details = 0;
@@ -5129,14 +5212,18 @@
     var title1 = crSec("rf-cr-title", 236, 175, '<span class="rf-cr-titlebox"><b class="rf-cr-name">Sell Card Details</b></span>');
     var loc1 = crSec("rf-cr-location rf-cr-deskonly", 180, 0, '<span class="rf-cr-muted">' + num((p.crimeSites || []).length) + ' skimmer' + ((p.crimeSites || []).length === 1 ? "" : "s") + '</span>');
     var items1 = crSec("rf-cr-items", 145, 91, '<span class="rf-cr-valcell">' + num(details) + ' Card Details</span>');
-    var act1 = crimeActButton(s, C, c, 1, c.subcrimes[1], { key: k1, label: "Sell", cost: 6, glyph: "card" });
+    var gate1 = tryCall(function () { return C.crimeGate(s, c, sellSub, {}); }, "") || "";
+    var act1 = crimeActButton(s, C, c, crimeSubIndex(c, "Sell Card Details"), sellSub, { key: k1, gate: gate1, label: "Sell", cost: crimeSubNerve(sellSub), glyph: "card" });
     out.push(crimeRowBase({ crime: c.id, key: k1, photoUrl: crimeAsset("atm"), sections: [title1, loc1, items1], action: act1, actionW: 120, actionWm: 70, result: crimeResultFor(k1) }));
     if ((p.crimeSites || []).length) {
+      var siteLoc = p.crimeSites[0].location || sel;
+      var recSub = recovers[0];
+      for (var ri = 0; ri < recovers.length; ri++) if (recovers[ri].location === siteLoc) recSub = recovers[ri];
       var k2 = crimeKey(c, 2);
       var title2 = crSec("rf-cr-title", 236, 175, '<span class="rf-cr-titlebox"><b class="rf-cr-name">Recover Skimmer</b></span>');
       var loc2 = crSec("rf-cr-location rf-cr-deskonly", 180, 0, '<span class="rf-cr-muted">' + num((p.crimeSites || []).length) + ' installed</span>');
       var items2 = crSec("rf-cr-items", 145, 91, '<span class="rf-cr-valcell">' + num((p.crimeSites || []).length) + ' site' + ((p.crimeSites || []).length === 1 ? "" : "s") + '</span>');
-      var act2 = crimeActButton(s, C, c, 2, c.subcrimes[2], { key: k2, label: "Recover", cost: 4, glyph: "card" });
+      var act2 = crimeActButton(s, C, c, crimeSubIndex(c, recSub.name), recSub, { key: k2, label: "Recover", cost: crimeSubNerve(recSub), glyph: "card", args: { location: siteLoc } });
       out.push(crimeRowBase({ crime: c.id, key: k2, photoUrl: crimeAsset("atm"), sections: [title2, loc2, items2], action: act2, actionW: 120, actionWm: 70, result: crimeResultFor(k2) }));
     }
     return out.join("");
@@ -5145,18 +5232,21 @@
     var cats = ["Residential", "Commercial", "Industrial"];
     var glyphs = ["house", "shop", "garage"];
     var catIdx = Math.max(0, Math.min(2, Number(crimeExtra.burglaryCat) || 0));
-    var propLists = {
-      0: ["Apartment", "Beach Hut", "Bungalow", "Cottage", "Farmhouse", "Lake House", "Luxury Villa", "Manor House", "Mobile Home", "Secluded Cabin", "Suburban Home"],
-      1: ["Corner Shop", "Department Store", "Gas Station", "Jewelry Store", "Night Club", "Pawn Shop", "Restaurant", "Warehouse"],
-      2: ["Factory", "Foundry", "Mine", "Refinery", "Shipping Yard", "Workshop"]
-    };
-    var perLevel = [0, 10, 25, 40, 55, 70, 85, 95];
-    var props = propLists[catIdx] || propLists[0];
+    var realTargets = (c.targets || []).filter(function (t) { return t && !t.marker; });
+    var allLocs = [];
+    for (var u = 0; u < (c.subcrimes || []).length; u++) {
+      var nm = c.subcrimes[u].name;
+      if (/ - Burgle$/.test(nm)) { var ln = nm.replace(/ - Burgle$/, ""); if (allLocs.indexOf(ln) < 0) allLocs.push(ln); }
+    }
+    var resid = realTargets.map(function (t) { return t.name; });
+    var others = allLocs.filter(function (n) { return resid.indexOf(n) < 0; });
+    var half = Math.ceil(others.length / 2);
+    var propLists = { 0: resid, 1: others.slice(0, half), 2: others.slice(half) };
+    var props = propLists[catIdx] || [];
     var sel = crimeExtra.property || ("Any " + cats[catIdx]);
     var opts = '<option value="">' + esc("Any " + cats[catIdx]) + '</option>';
     for (var i = 0; i < props.length; i++) {
-      var lv = perLevel[Math.min(i, perLevel.length - 1)] || 1;
-      opts += '<option' + (sel === props[i] ? " selected" : "") + ' value="' + esc(props[i]) + '">' + esc("Level " + lv + " - " + props[i]) + '</option>';
+      opts += '<option' + (sel === props[i] ? " selected" : "") + ' value="' + esc(props[i]) + '">' + esc(props[i]) + '</option>';
     }
     var catBtns = cats.map(function (nm, idx) {
       return '<button type="button" class="rf-cr-catbtn' + (idx === catIdx ? " is-on" : "") + '" data-crime-bcat="' + idx + '" aria-label="' + esc(nm + " properties") + '" title="' + esc(nm + " properties") + '" aria-pressed="' + (idx === catIdx ? "true" : "false") + '">' + crimeIcon(glyphs[idx], 15) + '</button>';
@@ -5166,10 +5256,11 @@
       '<span class="rf-cr-titlebox rf-cr-burgmobiletitle rf-cr-mobonly"><b class="rf-cr-name">Scout for targets</b></span>' +
       '<span class="rf-cr-catgroup">' + catBtns + '</span>' +
       '<select class="rf-cr-select rf-cr-catsel" data-crime-extra="property" aria-label="Property type">' + opts + '</select>');
-    var key = crimeKey(c, 0);
-    var sub = c.subcrimes[0];
+    var sub = crimeSubBy(c, "Residential targets") || c.subcrimes[0];
+    var subIdx = crimeSubIndex(c, sub.name);
+    var key = crimeKey(c, subIdx);
     var gate = tryCall(function () { return C.crimeGate(s, c, sub, {}); }, "") || "";
-    var act = crimeActButton(s, C, c, 0, sub, { key: key, gate: gate, label: "Scout", cost: 3, glyph: "house" });
+    var act = crimeActButton(s, C, c, subIdx, sub, { key: key, gate: gate, label: "Scout", cost: sub.nerve, glyph: "house" });
     return crimeRowBase({ crime: c.id, key: key, photoUrl: crimeThumb(c, 0), sections: [titleSec, catSec], action: act, actionW: 145, actionWm: 70, result: crimeResultFor(key) });
   }
   function crimeRowsHustling(s, C, c) {
@@ -5178,9 +5269,11 @@
     var aud = (h.until || 0) > now() ? Number(h.audience) || 0 : 0;
     var ui = C.data().CRIME_UI || {};
     var out = [];
-    var keyA = crimeKey(c, 0);
-    var gateA = tryCall(function () { return C.crimeGate(s, c, c.subcrimes[0], {}); }, "") || "";
-    var actA = crimeActButton(s, C, c, 0, c.subcrimes[0], { key: keyA, gate: gateA, label: "Gather", cost: 4, glyph: "person" });
+    var audSub = crimeSubBy(c, "Audience") || c.subcrimes[0];
+    var audIdx = crimeSubIndex(c, audSub.name);
+    var keyA = crimeKey(c, audIdx);
+    var gateA = tryCall(function () { return C.crimeGate(s, c, audSub, {}); }, "") || "";
+    var actA = crimeActButton(s, C, c, audIdx, audSub, { key: keyA, gate: gateA, label: "Gather", cost: audSub.nerve, glyph: "person" });
     out.push(crimeRowBase({
       crime: c.id, key: keyA, photoUrl: crimeAsset("crowd"),
       sections: [
@@ -5191,80 +5284,93 @@
     }));
     var games = ui.hustleGames || ["Cornhole", "Snail Racing", "Find the Lady", "Shell Game"];
     for (var i = 0; i < games.length; i++) {
-      var keyG = crimeKey(c, 1, games[i]);
-      var gateG = tryCall(function () { return C.crimeGate(s, c, c.subcrimes[1], {}); }, "") || "";
+      var gameSub = null;
+      for (var gs = 0; gs < c.subcrimes.length; gs++) {
+        if (c.subcrimes[gs].game === games[i]) {
+          if (!gameSub || / - Win$/.test(c.subcrimes[gs].name)) gameSub = c.subcrimes[gs];
+        }
+      }
+      if (!gameSub) continue;
+      var gameIdx = crimeSubIndex(c, gameSub.name);
+      var keyG = crimeKey(c, gameIdx, games[i]);
+      var gateG = tryCall(function () { return C.crimeGate(s, c, gameSub, {}); }, "") || "";
       var noAud = aud <= 0 || /audience/i.test(gateG);
-      var actG = crimeActButton(s, C, c, 1, c.subcrimes[1], {
-        key: keyG, game: games[i], label: "Demo", cost: 2, glyph: "case",
+      var actG = crimeActButton(s, C, c, gameIdx, gameSub, {
+        key: keyG, game: games[i], label: "Demo", cost: gameSub.nerve, glyph: "case",
         disabled: noAud || /crime level/i.test(gateG), title: noAud ? "There's no audience" : "",
         gate: /crime level/i.test(gateG) ? gateG : ""
       });
+      var gameRange = crimeSubRangeText(gameSub);
       out.push(crimeRowBase({
         crime: c.id, key: keyG, photoUrl: crimeAsset("hustle"),
         sections: [
-          crSec("rf-cr-title", 163, 60, '<span class="rf-cr-titlebox"><b class="rf-cr-name">' + esc(games[i]) + '</b><span class="rf-cr-sub">$0</span></span>'),
-          crSec("rf-cr-value", 374, 196, '<span class="rf-cr-val">' + (aud > 0 ? "$0" : "No audience") + '</span>')
+          crSec("rf-cr-title", 163, 60, '<span class="rf-cr-titlebox"><b class="rf-cr-name">' + esc(games[i]) + '</b>' + (gameRange ? '<span class="rf-cr-sub">' + esc(gameRange) + '</span>' : '') + '</span>'),
+          crSec("rf-cr-value", 374, 196, '<span class="rf-cr-val">' + (aud > 0 ? (gameRange || "Ready") : "No audience") + '</span>')
         ],
         action: actG, actionW: 145, actionWm: 70, result: crimeResultFor(keyG)
-      }));
-    }
-    var locked = ui.hustleLocked || [{ name: "Shill", level: 60 }, { name: "Pickpocket", level: 80 }];
-    for (var l = 0; l < locked.length; l++) {
-      var lk = crimeKey(c, 1, locked[l].name);
-      out.push(crimeRowBase({
-        crime: c.id, key: lk, cls: "is-locked", photoUrl: crimeAsset("hustle"),
-        sections: [
-          crSec("rf-cr-title", 163, 60, '<span class="rf-cr-titlebox is-dim"><b class="rf-cr-name">' + esc(locked[l].name) + '</b></span>'),
-          crSec("rf-cr-value", 374, 196, '<span class="rf-cr-val">Level ' + esc(String(locked[l].level)) + '</span>')
-        ],
-        action: '<span class="rf-cr-lock" role="status" aria-label="' + esc("Requires crime level " + locked[l].level) + '" title="' + esc("Requires crime level " + locked[l].level) + '">' + crimePadlock() + '</span>',
-        actionW: 145, actionWm: 70
       }));
     }
     out.push('<div class="rf-cr-emptyrow" data-crime="hustling" aria-hidden="true"></div>');
     return out.join("");
   }
   function crimeRowsDisposal(s, C, c) {
-    var ui = C.data().CRIME_UI || {};
-    var methods = ui.disposalMethods || [{ name: "Abandon", nerve: 6 }, { name: "Bury", nerve: 8 }, { name: "Burn", nerve: 10 }, { name: "Sink", nerve: 12 }, { name: "Dissolve", nerve: 14 }];
-    var jobs = ui.disposalJobs || [];
-    var methodIcons = ["bin", "hammer", "flame", "waves", "seal"];
-    var reqNames = { 1: "Shovel", 2: "Gasoline", 4: "Hydrochloric Acid" };
+    var methods = [
+      { name: "Abandon", glyph: "bin" },
+      { name: "Bury", glyph: "hammer" },
+      { name: "Burn", glyph: "flame" },
+      { name: "Sink", glyph: "waves" },
+      { name: "Dissolve", glyph: "seal" }
+    ];
+    var jobs = [];
+    for (var j = 0; j < (c.subcrimes || []).length; j++) {
+      var jn = c.subcrimes[j].job;
+      if (jn && jobs.indexOf(jn) < 0) jobs.push(jn);
+    }
+    var subFor = function (jobName, methodName) {
+      for (var x = 0; x < c.subcrimes.length; x++) {
+        if (c.subcrimes[x].job === jobName && c.subcrimes[x].method === methodName) return c.subcrimes[x];
+      }
+      return null;
+    };
     var out = [];
-    function methBtn(m, mi, rowIdx, sel, avail, cls) {
-      return '<button type="button" class="rf-cr-meth' + (cls ? " " + cls : "") + (avail ? "" : " na") + (sel === mi ? " is-on" : "") + '" data-crime-method="' + mi + '" data-crime-waste="' + rowIdx + '" title="' + esc(m.name + " " + m.nerve) + '" aria-label="' + esc(m.name) + '" aria-pressed="' + (sel === mi ? "true" : "false") + '"' + (avail ? "" : ' aria-disabled="true"') + '>' +
-        '<i aria-hidden="true">' + crimeIcon(methodIcons[mi] || "bin", 20) + '</i></button>';
+    function methBtn(m, sub, mi, rowIdx, sel, avail, cls) {
+      var title = m.name + (sub && sub.nerve != null ? " " + sub.nerve : "");
+      return '<button type="button" class="rf-cr-meth' + (cls ? " " + cls : "") + (avail ? "" : " na") + (sel === mi ? " is-on" : "") + '" data-crime-method="' + mi + '" data-crime-waste="' + rowIdx + '" title="' + esc(title) + '" aria-label="' + esc(m.name) + '" aria-pressed="' + (sel === mi ? "true" : "false") + '"' + (avail ? "" : ' aria-disabled="true"') + '>' +
+        '<i aria-hidden="true">' + crimeIcon(m.glyph, 20) + '</i></button>';
     }
     for (var r = 0; r < jobs.length; r++) {
-      var job = jobs[r];
+      var jobName = jobs[r];
       var sel = (crimeExtra.disposal || {})[r];
       if (sel == null) sel = null;
-      var key = crimeKey(c, sel != null ? sel : 0, job.name + ":" + r);
-      var deskBtns = methods.map(function (m, mi) { return methBtn(m, mi, r, sel, job.methods.indexOf(mi) >= 0, "rf-cr-methdesk"); }).join("");
-      var overlayBtns = methods.map(function (m, mi) { return methBtn(m, mi, r, sel, job.methods.indexOf(mi) >= 0, "rf-cr-methover"); }).join("");
+      var rowSubs = methods.map(function (m) { return subFor(jobName, m.name); });
+      var chosenSub = sel != null ? rowSubs[sel] : null;
+      var chosenIdx = chosenSub ? crimeSubIndex(c, chosenSub.name) : -1;
+      var key = crimeKey(c, chosenIdx >= 0 ? chosenIdx : 0, jobName + ":" + r);
+      var deskBtns = methods.map(function (m, mi) { return methBtn(m, rowSubs[mi], mi, r, sel, !!rowSubs[mi], "rf-cr-methdesk"); }).join("");
+      var overlayBtns = methods.map(function (m, mi) { return methBtn(m, rowSubs[mi], mi, r, sel, !!rowSubs[mi], "rf-cr-methover"); }).join("");
       var methodSec = crSec("rf-cr-methods", 220, 46,
         deskBtns +
         '<button type="button" class="rf-cr-methodpick" data-crime-method-toggle="' + r + '" aria-label="Choose disposal method" aria-expanded="' + (crimeExtra.disposalPicker === r ? "true" : "false") + '">' + crimeIcon("bin", 16) + '</button>');
       var overlay = '<span class="rf-cr-methodoverlay' + (crimeExtra.disposalPicker === r ? " is-open" : "") + '">' + overlayBtns + '</span>';
+      var reqItems = chosenSub ? crimeReqItemNames(c, chosenSub) : [];
       var itemsHtml;
-      if (sel == null) itemsHtml = '<span class="rf-cr-itemcell is-q" title="Requirement unknown">?</span><span class="rf-cr-itemcell is-q" title="Requirement unknown">?</span>';
-      else if (reqNames[sel]) itemsHtml = crimeItemCell(reqNames[sel], "case") + '<span class="rf-cr-itemcell is-empty" aria-hidden="true"></span>';
+      if (reqItems.length) itemsHtml = crimeItemCell(reqItems[0], "case") + (reqItems.length > 1 ? crimeItemCell(reqItems[1], "case") : '<span class="rf-cr-itemcell is-empty" aria-hidden="true"></span>');
       else itemsHtml = '<span class="rf-cr-itemcell is-empty" aria-hidden="true"></span><span class="rf-cr-itemcell is-empty" aria-hidden="true"></span>';
       var itemsSec = crSec("rf-cr-items", 145, 91, itemsHtml);
       var act;
-      if (sel == null) {
-        act = '<button type="button" class="rf-cr-btn is-off" disabled aria-disabled="true" aria-label="You haven\'t selected a disposal method" title="You haven\'t selected a disposal method"><span class="rf-cr-btn-g" aria-hidden="true">' + crimeIcon("bin", 16) + '</span><span class="rf-cr-btn-t">Dispose</span><span class="rf-cr-btn-n">?</span></button>';
+      if (sel == null || !chosenSub) {
+        act = '<button type="button" class="rf-cr-btn is-off" disabled aria-disabled="true" aria-label="You haven\'t selected a disposal method" title="You haven\'t selected a disposal method"><span class="rf-cr-btn-g" aria-hidden="true">' + crimeIcon("bin", 16) + '</span><span class="rf-cr-btn-t">Dispose</span></button>';
       } else {
         var mSel = methods[sel];
-        act = crimeActButton(s, C, c, sel, c.subcrimes[sel], {
-          key: key, subIdx: sel, label: "Dispose", cost: mSel.nerve, glyph: "bin",
-          args: { method: sel, waste: r, wasteName: job.name, row: r }, target: job.name
+        act = crimeActButton(s, C, c, chosenIdx, chosenSub, {
+          key: key, subIdx: chosenIdx, label: "Dispose", cost: chosenSub.nerve, glyph: "bin",
+          args: { method: sel, methodName: mSel.name, waste: r, wasteName: jobName, row: r }, target: jobName
         });
       }
       out.push(crimeRowBase({
         crime: c.id, key: key, cls: "rf-cr-disprow" + (crimeExtra.disposalPicker === r ? " is-method-open" : ""), photoUrl: crimeAsset("junk"),
         sections: [
-          crSec("rf-cr-title", 191, 119, '<span class="rf-cr-titlebox"><b class="rf-cr-name">' + esc(job.name) + '</b></span>'),
+          crSec("rf-cr-title", 191, 119, '<span class="rf-cr-titlebox"><b class="rf-cr-name">' + esc(jobName) + '</b></span>'),
           methodSec, itemsSec
         ],
         action: act, actionW: 125, actionWm: 70, overlay: overlay, result: crimeResultFor(key)
@@ -5289,7 +5395,9 @@
      no crime rows: the locked state shows skeleton rows under a fixed card,
      and the unlocked state shows the target row shape and the app panels. */
   function crimeCrackReqsMet(s, C, c) {
-    var gate = tryCall(function () { return C.crimeGate(s, c, c.subcrimes[0], {}); }, "") || "";
+    var reqSub = c.subcrimes[0];
+    for (var i = 0; i < c.subcrimes.length; i++) if (c.subcrimes[i].requirement) { reqSub = c.subcrimes[i]; break; }
+    var gate = tryCall(function () { return C.crimeGate(s, c, reqSub, {}); }, "") || "";
     return !gate;
   }
   function crackBoxHtml(t) {
@@ -5323,8 +5431,8 @@
         crackBoxHtml(cur) +
         '<p class="rf-cr-paneltext">' + (cur.done ? "Password cracked." : cur.guesses >= 3 ? "Locked out after three wrong guesses." : "Reveal every character, then Crack.") + '</p>' +
         '<span class="rf-cr-panelact">' +
-          '<button type="button" class="rf-cr-btn rf-cr-crackbtn" data-crime-crack="brute" data-crime-crack-id="' + esc(cur.id) + '"><span class="rf-cr-btn-t">Brute-Force</span><span class="rf-cr-btn-n">7</span></button>' +
-          '<button type="button" class="rf-cr-btn rf-cr-crackbtn" data-crime-crack="crack" data-crime-crack-id="' + esc(cur.id) + '"><span class="rf-cr-btn-t">Crack</span><span class="rf-cr-btn-n">5</span></button>' +
+          '<button type="button" class="rf-cr-btn rf-cr-crackbtn" data-crime-crack="brute" data-crime-crack-id="' + esc(cur.id) + '"><span class="rf-cr-btn-t">Brute-Force</span>' + (crimeSubBy(c, "Brute force") && crimeSubBy(c, "Brute force").nerve != null ? '<span class="rf-cr-btn-n">' + esc(String(crimeSubBy(c, "Brute force").nerve)) + '</span>' : '') + '</button>' +
+          '<button type="button" class="rf-cr-btn rf-cr-crackbtn" data-crime-crack="crack" data-crime-crack-id="' + esc(cur.id) + '"><span class="rf-cr-btn-t">Crack</span>' + (crimeSubBy(c, "Crack") && crimeSubBy(c, "Crack").nerve != null ? '<span class="rf-cr-btn-n">' + esc(String(crimeSubBy(c, "Crack").nerve)) + '</span>' : '') + '</button>' +
         '</span>';
     } else if (app === "Netscan") {
       var d = crimeCrackTargetsData();
@@ -5338,8 +5446,9 @@
     '</div>';
   }
   function crimeRowsCracking(s, C, c) {
-    var ui = C.data().CRIME_UI || {};
-    var reqs = ui.crackingReqs || ["Personal Computer or Laptop required", "Introduction to Computing module required"];
+    var reqSub = c.subcrimes[0];
+    for (var ri = 0; ri < c.subcrimes.length; ri++) if (c.subcrimes[ri].requirement) { reqSub = c.subcrimes[ri]; break; }
+    var reqs = crimeReqLines(c, reqSub);
     if (!crimeCrackReqsMet(s, C, c)) {
       var card = '<div class="rf-cr-lockcard" role="status" aria-label="Cracking requirements">' +
         reqs.map(function (line) {
@@ -5358,54 +5467,71 @@
       var secA = '<span class="rf-cr-cracka">' + sig + txtBlock + '</span>';
       var secB = '<span class="rf-cr-crackb rf-cr-deskonly">' + crackBoxHtml(t) + '</span>';
       var isBrute = t.layers > 0;
+      var crackSub = crimeSubBy(c, isBrute ? "Brute force" : "Crack");
+      var crackCost = crackSub && crackSub.nerve != null ? String(crackSub.nerve) : "";
       var act = t.done
         ? '<button type="button" class="rf-cr-btn is-off" disabled aria-disabled="true"><span class="rf-cr-btn-t">Cracked</span></button>'
-        : '<button type="button" class="rf-cr-btn rf-cr-crackcommit" data-crime-crack="' + (isBrute ? "brute" : "crack") + '" data-crime-crack-id="' + esc(t.id) + '"' + (t.guesses >= 3 ? ' disabled aria-disabled="true"' : '') + '><span class="rf-cr-btn-g" aria-hidden="true">' + crimeIcon("pen", 16) + '</span><span class="rf-cr-btn-t">' + (isBrute ? "Brute-Force" : "Crack") + '</span><span class="rf-cr-btn-n">' + (isBrute ? "7" : "5") + '</span></button>';
+        : '<button type="button" class="rf-cr-btn rf-cr-crackcommit" data-crime-crack="' + (isBrute ? "brute" : "crack") + '" data-crime-crack-id="' + esc(t.id) + '"' + (t.guesses >= 3 ? ' disabled aria-disabled="true"' : '') + '><span class="rf-cr-btn-g" aria-hidden="true">' + crimeIcon("pen", 16) + '</span><span class="rf-cr-btn-t">' + (isBrute ? "Brute-Force" : "Crack") + '</span>' + (crackCost !== "" ? '<span class="rf-cr-btn-n">' + esc(crackCost) + '</span>' : '') + '</button>';
       out.push('<div class="rf-cr-crackrow" data-crime-crackrow="' + esc(t.id) + '">' + secA + secB + '<span class="rf-cr-crackact">' + act + '</span>' + crimeResultFor(key) + '</div>');
     }
     out.push(crimeCrackPanel(s, C, c));
     return '<div class="rf-cr-crackframe">' + out.join("") + '</div>';
   }
   function crimeRowsForgery(s, C, c) {
-    var ui = C.data().CRIME_UI || {};
-    var projs = ui.forgeryProjects || [];
-    var order = ["Parking Permit", "Driver's License", "Concert Ticket", "Collection Bucket", "Diploma", "License Plate", "Birth Certificate", "Ordination Certificate", "Court Order", "ID Badge", "Skeleton Key", "Prescription", "Travel Visa", "Medical License", "Police Badge", "Passport", "Bank Check", "ATM Key", "Government Contract"];
-    var byName = {};
-    for (var i = 0; i < projs.length; i++) byName[projs[i].name] = projs[i];
-    var ordered = [];
-    for (i = 0; i < order.length; i++) if (byName[order[i]]) ordered.push(byName[order[i]]);
-    if (!ordered.length) ordered = projs;
-    var selName = crimeExtra.project || "Parking Permit";
-    var selProj = ordered[0] || { name: selName, level: 1, steps: 4 };
-    var selIdx = 0;
-    for (i = 0; i < ordered.length; i++) if (ordered[i].name === selName) { selProj = ordered[i]; selIdx = i; }
-    var opts = ordered.map(function (p, idx) {
-      return '<option' + (p.name === selName ? " selected" : "") + ' value="' + esc(p.name) + '"' + (indexSafeSub(c, p.name) >= 0 ? "" : "") + '>' + esc("Level " + p.level + " - " + p.name) + '</option>';
+    var projs = (c.projects || []).slice();
+    if (!projs.length) {
+      var seen = {};
+      for (var pi = 0; pi < c.subcrimes.length; pi++) if (c.subcrimes[pi].project && !seen[c.subcrimes[pi].project]) { seen[c.subcrimes[pi].project] = 1; projs.push({ name: c.subcrimes[pi].project }); }
+    }
+    var levelFor = function (name) {
+      for (var x = 0; x < c.subcrimes.length; x++) {
+        var q = c.subcrimes[x];
+        if (q.project === name && q.requirement && q.requirement.type === "crimeLevel") return q.requirement.value;
+      }
+      return null;
+    };
+    var beginSubFor = function (name) { return crimeSubBy(c, "Begin " + name + " project"); };
+    var draftSubFor = function (name) {
+      var first = null;
+      for (var x = 0; x < c.subcrimes.length; x++) {
+        var q = c.subcrimes[x];
+        if (q.project !== name) continue;
+        if (q.projectStep === 1) return q;
+        if (!first) first = q;
+      }
+      return first;
+    };
+    var selName = crimeExtra.project || (projs[0] && projs[0].name) || "";
+    var selProj = projs[0] || { name: selName };
+    for (var i = 0; i < projs.length; i++) if (projs[i].name === selName) selProj = projs[i];
+    var opts = projs.map(function (p) {
+      var lv = levelFor(p.name);
+      return '<option' + (p.name === selName ? " selected" : "") + ' value="' + esc(p.name) + '">' + esc((lv != null ? "Level " + lv + " - " : "") + p.name) + '</option>';
     }).join("");
     var selHtml = function (cls) { return '<select class="rf-cr-select ' + cls + '" data-crime-extra="project" aria-label="Project">' + opts + '</select>'; };
-    var subIdx = 0;
-    for (i = 0; i < c.subcrimes.length; i++) if (c.subcrimes[i].name === selName) { subIdx = i; break; }
+    var beginSub = beginSubFor(selName) || draftSubFor(selName) || c.subcrimes[0];
+    var subIdx = crimeSubIndex(c, beginSub.name);
     var k0 = crimeKey(c, 0);
     var title0 = crSec("rf-cr-title rf-cr-forgtitle", 292, 246,
       '<span class="rf-cr-titlebox"><b class="rf-cr-name rf-cr-deskonly-inline">Begin a New Project</b>' +
       '<span class="rf-cr-mobonly rf-cr-mobselect">' + selHtml("rf-cr-select-m") + '</span></span>');
     var proj0 = crSec("rf-cr-project rf-cr-deskonly", 260, 0, selHtml("rf-cr-projsel"));
-    var act0 = crimeActButton(s, C, c, subIdx, c.subcrimes[subIdx], { key: k0, label: "Begin Project", cost: 0, glyph: "pen", args: { begin: true, project: selName }, subIdx: subIdx });
+    var act0 = crimeActButton(s, C, c, subIdx, beginSub, { key: k0, label: "Begin Project", cost: beginSub.nerve, glyph: "pen", args: { begin: true, project: selName }, subIdx: subIdx });
     var rows = crimeRowBase({ crime: c.id, key: k0, photoUrl: crimeAsset("papers"), sections: [title0, proj0], action: act0, actionW: 130, actionWm: 70, result: crimeResultFor(k0) });
-    var fg = (s.player && s.player.forgery) || { project: null, step: 0, steps: 3 };
+    var fg = (s.player && s.player.forgery) || { project: null, step: 0 };
     var k1 = crimeKey(c, 1, fg.project || "none");
     var pName = fg.project || "No active project";
     var stepTxt = fg.project ? ("Step #" + num(Math.max(1, (Number(fg.step) || 0) + 1)) + ": Drafting") : "Idle";
     var stateTxt = fg.project ? "Ready" : "Idle";
-    var fi = 0;
-    if (fg.project) for (i = 0; i < c.subcrimes.length; i++) if (c.subcrimes[i].name === fg.project) { fi = i; break; }
+    var draftSub = fg.project ? draftSubFor(fg.project) : null;
+    var fi = draftSub ? crimeSubIndex(c, draftSub.name) : -1;
     var title1 = crSec("rf-cr-title rf-cr-forgtitle", 292, 246, '<span class="rf-cr-titlebox"><b class="rf-cr-name">' + esc(pName) + '</b></span>');
     var proj1 = crSec("rf-cr-project", 260, 0, '<span class="rf-cr-stepbox"><b>' + esc(stepTxt) + '</b><span>' + esc(stateTxt) + '</span></span>');
     var act1;
-    if (!fg.project) {
-      act1 = '<button type="button" class="rf-cr-btn is-off" disabled aria-disabled="true" aria-label="No active project"><span class="rf-cr-btn-g" aria-hidden="true">' + crimeIcon("pen", 16) + '</span><span class="rf-cr-btn-t">Draft</span><span class="rf-cr-btn-n">5</span></button>';
+    if (!fg.project || !draftSub) {
+      act1 = '<button type="button" class="rf-cr-btn is-off" disabled aria-disabled="true" aria-label="No active project"><span class="rf-cr-btn-g" aria-hidden="true">' + crimeIcon("pen", 16) + '</span><span class="rf-cr-btn-t">Draft</span></button>';
     } else {
-      act1 = crimeActButton(s, C, c, fi, c.subcrimes[fi], { key: k1, subIdx: fi, label: "Draft", cost: 5, glyph: "pen" });
+      act1 = crimeActButton(s, C, c, fi, draftSub, { key: k1, subIdx: fi, label: "Draft", cost: draftSub.nerve, glyph: "pen" });
     }
     rows += crimeRowBase({ crime: c.id, key: k1, photoUrl: crimeAsset("papers"), sections: [title1, proj1], action: act1, actionW: 130, actionWm: 70, result: crimeResultFor(k1) });
     return rows;
@@ -5413,31 +5539,40 @@
   function indexSafeSub(c, name) { for (var i = 0; i < c.subcrimes.length; i++) if (c.subcrimes[i].name === name) return i; return -1; }
   function crimeRowsScamming(s, C, c) {
     var p = s.player || {};
-    var ui = C.data().CRIME_UI || {};
-    var list = ui.scamTypes || [];
-    if (!list.length) list = [{ name: "Delivery" }, { name: "Family" }, { name: "Prize" }];
-    if (!crimeExtra.template || !list.some(function (t) { return t.name === crimeExtra.template; })) crimeExtra.template = list[0].name;
+    var spamSubs = (c.subcrimes || []).filter(function (x) { return x.name.indexOf("Spam : ") === 0; });
+    var list = [];
+    for (var si = 0; si < spamSubs.length; si++) if (spamSubs[si].scamType && list.indexOf(spamSubs[si].scamType) < 0) list.push(spamSubs[si].scamType);
+    if (!crimeExtra.template || list.indexOf(crimeExtra.template) < 0) crimeExtra.template = list[0] || "";
     var addrs = Number(p.crimeAddresses) || 0;
-    var k0 = crimeKey(c, 0);
-    var gate0 = tryCall(function () { return C.crimeGate(s, c, c.subcrimes[0], {}); }, "") || "";
-    var title0 = crSec("rf-cr-title", 350, 176, '<span class="rf-cr-titlebox"><b class="rf-cr-name">Farm Email Addresses</b></span>');
+    var farmSub = crimeSubBy(c, "Email Farming") || c.subcrimes[0];
+    var farmIdx = crimeSubIndex(c, farmSub.name);
+    var k0 = crimeKey(c, farmIdx);
+    var gate0 = tryCall(function () { return C.crimeGate(s, c, farmSub, {}); }, "") || "";
+    var title0 = crSec("rf-cr-title", 350, 176, '<span class="rf-cr-titlebox"><b class="rf-cr-name">' + esc(farmSub.name) + '</b></span>');
     var count0 = crSec("rf-cr-count", 200, 80,
       '<span class="rf-cr-countbox"><span class="rf-cr-counttxt">' + num(addrs) + ' email addresses</span>' +
       '<span class="rf-cr-emailchip">Email Addresses</span></span>');
-    var act0 = crimeActButton(s, C, c, 0, c.subcrimes[0], { key: k0, gate: gate0, label: "Farm", cost: 8, glyph: "person" });
+    var act0 = crimeActButton(s, C, c, farmIdx, farmSub, { key: k0, gate: gate0, label: "Farm", cost: farmSub.nerve, glyph: "person" });
     var rows = crimeRowBase({ crime: c.id, key: k0, photoUrl: crimeAsset("phone"), sections: [title0, count0], action: act0, actionW: 116, actionWm: 70, result: crimeResultFor(k0) });
-    var opts = list.map(function (t) { return '<option' + (t.name === crimeExtra.template ? " selected" : "") + ' value="' + esc(t.name) + '">' + esc(t.name + " scam") + '</option>'; }).join("");
-    var k1 = crimeKey(c, 1, crimeExtra.template);
-    var gate1 = tryCall(function () { return C.crimeGate(s, c, c.subcrimes[1], { template: crimeExtra.template }); }, "") || "";
-    var title1 = crSec("rf-cr-title", 350, 176, '<span class="rf-cr-titlebox"><b class="rf-cr-name">Launch a Spam Wave</b></span>');
+    var spamSub = null;
+    for (var pi = 0; pi < spamSubs.length; pi++) if (spamSubs[pi].scamType === crimeExtra.template) { spamSub = spamSubs[pi]; break; }
+    if (!spamSub) spamSub = spamSubs[0] || c.subcrimes[0];
+    var spamIdx = crimeSubIndex(c, spamSub.name);
+    var opts = list.map(function (t) { return '<option' + (t === crimeExtra.template ? " selected" : "") + ' value="' + esc(t) + '">' + esc(t + " scam") + '</option>'; }).join("");
+    var k1 = crimeKey(c, spamIdx, crimeExtra.template);
+    var gate1 = tryCall(function () { return C.crimeGate(s, c, spamSub, { template: crimeExtra.template }); }, "") || "";
+    var title1 = crSec("rf-cr-title", 350, 176, '<span class="rf-cr-titlebox"><b class="rf-cr-name">' + esc(spamSub.name) + '</b></span>');
     var count1 = crSec("rf-cr-count", 200, 80, '<select class="rf-cr-select rf-cr-scamsel" data-crime-extra="template" aria-label="Scam type">' + opts + '</select>');
-    var act1 = crimeActButton(s, C, c, 1, c.subcrimes[1], { key: k1, args: { template: crimeExtra.template }, gate: gate1, label: "Spam", cost: 8, glyph: "phone" });
+    var act1 = crimeActButton(s, C, c, spamIdx, spamSub, { key: k1, args: { template: crimeExtra.template }, gate: gate1, label: "Spam", cost: spamSub.nerve, glyph: "phone" });
     rows += crimeRowBase({ crime: c.id, key: k1, photoUrl: crimeAsset("phone"), sections: [title1, count1], action: act1, actionW: 116, actionWm: 70, result: crimeResultFor(k1) });
     return rows;
   }
   function crimeRowsArson(s, C, c) {
     var ui = C.data().CRIME_UI || {};
     var targets = ui.arsonTargets || [];
+    var entrySub = crimeSubBy(c, "Make Entry") || c.subcrimes[0];
+    var entryIdx = crimeSubIndex(c, entrySub.name);
+    var inqSub = crimeSubBy(c, "Inquire") || c.subcrimes[1] || entrySub;
     var out = [];
     for (var i = 0; i < targets.length; i++) {
       var t = targets[i];
@@ -5458,7 +5593,8 @@
         '<span class="rf-cr-damage"><i aria-hidden="true">' + crimeIcon(glyph, 26) + '</i><b aria-label="Damage ' + dmg + '%">' + dmg + '%</b></span>' +
         '<span class="rf-cr-dmgmeter" aria-hidden="true"><i style="width:' + dmg + '%"></i></span>' +
         '<span class="rf-cr-firemeter" role="img" aria-label="Fire meter"><i class="off"></i><i class="out"></i><i class="on"></i><em>' + crimeIcon("flame", 24) + '</em></span>');
-      var itemsSec = crSec("rf-cr-item", 80, 38, crimeItemCell("Windproof Lighter", "flame"));
+      var arsonItems = crimeReqItemNames(c, entrySub);
+      var itemsSec = crSec("rf-cr-item", 80, 38, crimeItemCell(arsonItems[0] || "", "flame"));
       var act;
       if (asked) {
         var confirming = crimeConfirm && crimeConfirm.key === key;
@@ -5466,10 +5602,10 @@
           act = '<span class="rf-cr-confirm"><button type="button" class="rf-cr-btn rf-cr-yes" data-crime-yes="1" aria-label="Yes"><span class="rf-cr-btn-t">Yes</span></button>' +
             '<button type="button" class="rf-cr-btn rf-cr-no" data-crime-no="1" aria-label="No"><span class="rf-cr-btn-t">No</span></button></span>';
         } else {
-          act = crimeActButton(s, C, c, 0, c.subcrimes[0], { key: key, target: t.name, label: "Breach", cost: 3, glyph: "flame" });
+          act = crimeActButton(s, C, c, entryIdx, entrySub, { key: key, target: t.name, label: "Breach", cost: entrySub.nerve, glyph: "flame" });
         }
       } else {
-        act = '<button type="button" class="rf-cr-btn rf-cr-inquirebtn" data-crime-inquire="' + esc(t.name) + '" aria-label="' + esc("Inquire about " + t.name + " Arson job") + '"><span class="rf-cr-btn-g" aria-hidden="true">' + crimeIcon("seal", 16) + '</span><span class="rf-cr-btn-t">Inquire</span><span class="rf-cr-btn-n">0</span></button>';
+        act = '<button type="button" class="rf-cr-btn rf-cr-inquirebtn" data-crime-inquire="' + esc(t.name) + '" aria-label="' + esc("Inquire about " + t.name + " Arson job") + '"><span class="rf-cr-btn-g" aria-hidden="true">' + crimeIcon("seal", 16) + '</span><span class="rf-cr-btn-t">Inquire</span>' + (inqSub.nerve != null ? '<span class="rf-cr-btn-n">' + esc(String(inqSub.nerve)) + '</span>' : '') + '</button>';
       }
       out.push(crimeRowBase({
         crime: c.id, key: key, cls: "rf-cr-arsonrow", photoUrl: (asked || t.action === "breach") ? crimeAsset("fire") : crimeAsset("house"),
@@ -8181,6 +8317,137 @@
     "  body:has(.rf-crimes) .mob-vitals .meter .rf-meter-ticks{display:none!important}",
     "}",
   ].join("\n");
+  /* Issues #146/#147 and the live Torn measurements: record sheet, hub tiles,
+     hidden next-crime preview, borderless crime frame and title strip. */
+  var CRIMES_CSS_146_147 = [
+    ".rf-crimes .rf-cr-preview{display:none!important;width:0!important;height:0!important;min-width:0!important;min-height:0!important;margin:0!important;padding:0!important;border:0!important;overflow:hidden!important;opacity:1!important;filter:none!important}",
+    ".rf-crimes .rf-cr-frame{border:0!important;border-radius:0!important;box-shadow:none!important;background:transparent!important;width:100%!important;max-width:784px!important;margin:0!important;padding:0!important}",
+    ".rf-crimes .rf-frame-body{padding-left:3.5px!important}",
+    ".rf-crimes .rf-cr-screen>.rf-cr-rule{margin-bottom:10.41px}",
+    ".rf-crimes .rf-cr-frame .rf-cr-banner{margin-top:0}",
+    ".rf-crimes .rf-cr-titlebar{height:34px;padding:0 10px;width:100%;display:flex;align-items:center;justify-content:space-between;box-sizing:border-box}",
+    ".rf-crimes .rf-cr-titlename{font-size:15px!important;font-weight:400!important;line-height:20px!important;letter-spacing:0!important;text-transform:none!important;color:#1a1714}",
+    ".rf-crimes .rf-cr-titlebar .rf-cr-counters{width:100.22px!important;min-width:100.22px!important;max-width:100.22px!important;flex:0 0 100.22px!important;box-sizing:border-box;padding:1px 5px!important;gap:0!important;justify-content:space-between!important;align-items:center}",
+    ".rf-crimes .rf-cr-titlebar .rf-cr-counter{justify-content:center;gap:2px;font-size:11px;line-height:14px}",
+    ".rf-crimes .rf-cr-genrename{font-size:13px!important;width:auto!important;min-width:0;flex:1 1 auto;overflow:visible!important;text-overflow:clip!important}",
+    "@media(min-width:900px){",
+    "  .rf-crimes:has(.rf-crime-hub),.rf-crimes:has(.rf-crime-record){width:784px!important;max-width:784px!important;margin:0 0 0 4.5px!important;padding:8.41px 0 0!important;border:0!important;box-shadow:none!important;background:transparent!important}",
+    "  .rf-crimes:has(.rf-crime-hub) .rf-frame-body,.rf-crimes:has(.rf-crime-record) .rf-frame-body{padding:0!important;width:784px!important;max-width:784px!important;background:transparent!important}",
+    "  .rf-crimes:has(.rf-crime-hub) .rf-crime-col,.rf-crimes:has(.rf-crime-record) .rf-crime-col{width:784px!important;max-width:784px!important;margin:0!important;background:transparent!important}",
+    "  .rf-crimes .rf-cr-hubhead{display:flex;align-items:center;justify-content:space-between;width:784px;height:36px;padding:0;margin:0}",
+    "  .rf-crimes .rf-cr-hubhead .rf-cr-listtitle{font-size:22px;font-weight:700;line-height:22px;color:#333;margin:0}",
+    "  .rf-crimes .rf-cr-hubhead .rf-cr-listlinks{display:flex;align-items:center;gap:20px;height:36px}",
+    "  .rf-crimes .rf-cr-hubhead .rf-cr-listlink{display:inline-flex;align-items:center;gap:10px;font-size:12px;font-weight:700;line-height:17px;color:#666;white-space:nowrap;text-decoration:none}",
+    "  .rf-crimes .rf-cr-reclist{display:block;width:16px;height:16px;flex:0 0 16px}",
+    "  .rf-crimes .rf-cr-hubhead .rf-cr-recordlink{width:118.7px!important;flex:0 0 118.7px!important;overflow:visible}",
+    "  .rf-crimes .rf-cr-hubhead .rf-cr-citylink{width:43.67px!important;flex:0 0 43.67px!important;height:18px;gap:8.21px;justify-content:flex-start;overflow:visible}",
+    "  .rf-crimes .rf-cr-hubhead .rf-cr-pin{display:block;width:11px;height:18px;flex:0 0 11px}",
+    "  .rf-crimes .rf-cr-hubhr,.rf-crimes .rf-cr-rechr{display:block;width:784px;height:2px;margin:0 0 10px;border:0;border-top:1px solid #999;border-bottom:1px solid #ebebeb;background:transparent;box-sizing:border-box}",
+    "  .rf-crimes .rf-crime-hub{width:784px;max-width:784px;margin:0;background:transparent!important}",
+    "  .rf-crimes .rf-crime-hub .grid{grid-template-columns:repeat(4,188.5px)!important;gap:10px!important;justify-content:start!important;width:784px!important;padding:0!important}",
+    "  .rf-crimes .rf-crime-hub .crime{width:188px;height:134px;box-shadow:none!important;border:0;border-radius:0;background:transparent;overflow:visible;padding:0;display:block;position:relative;text-decoration:none;color:inherit}",
+    "  .rf-crimes .rf-hubcard .rf-hubimg{position:absolute;left:0;top:0;width:188px;height:96px;border-radius:5px 5px 0 0;overflow:hidden;background:#2b2622;display:block;z-index:1}",
+    "  .rf-crimes .rf-hubcard .rf-hubimg img{display:block;width:188px;height:96px;object-fit:cover;filter:sepia(.5) saturate(.6) contrast(1.06) brightness(1.04);opacity:.92}",
+    "  .rf-crimes .rf-hubcard .rf-hubimg:before,.rf-crimes .rf-hubcard .rf-hubimg:after{display:none!important;content:none!important;background:none!important}",
+    "  .rf-crimes .rf-hubgrad{position:absolute;left:0;top:0;width:188px;height:96px;display:block;background:linear-gradient(rgba(0,0,0,.3),rgba(0,0,0,0) 40px);z-index:2;pointer-events:none}",
+    "  .rf-crimes .rf-hublines{position:absolute;left:0;top:0;width:188px;height:96px;display:block;background-image:url('/assets/crimes/hub-lines.svg');background-repeat:repeat;background-size:188px 96px;opacity:.35;z-index:3;pointer-events:none}",
+    "  .rf-crimes .rf-hubtitlebar{position:absolute;left:0;top:84px;width:188px;height:50px;display:block;background:linear-gradient(#eee,#ddd);border-top:0;z-index:4;overflow:hidden}",
+    "  .rf-crimes .rf-hubtitle-shape{position:absolute;left:0;top:0;width:188px;height:50px;display:block;background:linear-gradient(rgb(238,238,238),rgb(221,221,221));z-index:0}",
+    "  .rf-crimes .rf-hubtitlebar:after{content:'';position:absolute;left:0;top:0;width:188px;height:50px;display:block;background:linear-gradient(rgba(255,255,255,.65),rgba(255,255,255,0) 55%);z-index:1;pointer-events:none}",
+    "  .rf-crimes .rf-hubname{position:absolute;left:0;top:0;width:188px;height:41px;line-height:41px;padding:0 4px;text-align:center;font-family:var(--form);font-size:16px;font-weight:400;text-transform:none;letter-spacing:0;color:rgb(102,102,102);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;z-index:2;display:block}",
+    "  .rf-crimes .rf-hubstatuses{position:absolute;left:0;top:10px;width:188px;height:24px;display:flex;align-items:center;justify-content:center;z-index:5;pointer-events:none}",
+    "  .rf-crimes .rf-hubstatus{position:relative;display:flex;align-items:center;justify-content:center;width:24px;height:24px;flex:0 0 24px;margin-right:-2px;border-radius:12px;background-color:rgb(255,255,255);border:0;box-shadow:none;overflow:visible;color:#666}",
+    "  .rf-crimes .rf-hubstatus:last-child{margin-right:0}",
+    "  .rf-crimes .rf-hubstatus.rf-hubstate-red{box-shadow:rgba(250,82,82,.5) 0 0 5px}",
+    "  .rf-crimes .rf-hubstatus.rf-hubstate-green{box-shadow:rgba(148,216,45,.5) 0 0 2px}",
+    "  .rf-crimes .rf-hubstatus.rf-hubstate-gray{box-shadow:rgba(0,0,0,.25) 0 0 2px}",
+    "  .rf-crimes .rf-hubring{position:absolute;left:1px;top:1px;width:22px;height:22px;display:block;z-index:1}",
+    "  .rf-crimes .rf-hubring circle{fill:none;stroke-width:2}",
+    "  .rf-crimes .rf-hubring-trail{stroke:#e4e0d7}",
+    "  .rf-crimes .rf-hubring-path{stroke:#7a7062;transform:rotate(-90deg);transform-origin:11px 11px}",
+    "  .rf-crimes .rf-hubstate-green .rf-hubring-path{stroke:#5aa02c}",
+    "  .rf-crimes .rf-hubstate-red .rf-hubring-path{stroke:#e03131}",
+    "  .rf-crimes .rf-hubstate-gray .rf-hubring-path{stroke:#999}",
+    "  .rf-crimes .rf-hubglyph{position:absolute;left:2px;top:2px;width:20px;height:20px;display:flex;align-items:center;justify-content:center;z-index:2}",
+    "  .rf-crimes .rf-hubglyph svg{display:block;width:12px;height:12px}",
+    "  .rf-crimes .rf-hubstatus:has(.rf-hubcount) .rf-hubglyph{top:1px;height:18px}",
+    "  .rf-crimes .rf-hubcount{position:absolute;left:0;top:13px;width:24px;height:8px;line-height:8px;display:block;text-align:center;font-family:var(--form);font-size:8px;font-weight:400;color:rgb(102,102,102);z-index:3;background:transparent}",
+    "  .rf-crimes .rf-hubstar{position:absolute;left:3px;top:88px;width:20px;height:20px;display:block;z-index:6;pointer-events:none}",
+    "  .rf-crimes .rf-hubstar-shadow,.rf-crimes .rf-hubstar-graphic{position:absolute;left:0;top:0;width:20px;height:20px;display:block}",
+    "  .rf-crimes .rf-hubstar-shadow{background:#000;opacity:.35;clip-path:polygon(50% 0,61% 35%,98% 35%,68% 57%,79% 91%,50% 70%,21% 91%,32% 57%,2% 35%,39% 35%);transform:translateY(1px)}",
+    "  .rf-crimes .rf-hubstar-graphic{background:#b08a3a;clip-path:polygon(50% 0,61% 35%,98% 35%,68% 57%,79% 91%,50% 70%,21% 91%,32% 57%,2% 35%,39% 35%)}",
+    "  .rf-crimes .rf-hublevelnum{position:absolute;left:0;top:85px;width:25px;height:25px;display:flex;align-items:center;justify-content:center;z-index:7;pointer-events:none;font-size:0;line-height:0;background:transparent}",
+    "  .rf-crimes .rf-hublevelnum:before{content:attr(data-n);display:flex;align-items:center;justify-content:center;width:25px;height:25px;font-family:var(--form);font-size:15px;font-weight:700;line-height:25px;color:#1a1714;text-shadow:0 1px 0 rgba(255,255,255,.35)}",
+    "  .rf-crimes .rf-hubexpbar{position:absolute;left:16px;top:96px;width:172px;height:4px;display:block;background-color:rgb(255,255,255)!important;z-index:5;box-sizing:border-box}",
+    "  .rf-crimes .rf-hubtrack{position:absolute;left:1px;top:1px;width:170px;height:2px;display:block;background:linear-gradient(#bbb,#ddd);overflow:hidden}",
+    "  .rf-crimes .rf-hubtrack i{display:block;height:2px;max-width:170px;background:linear-gradient(90deg,rgb(163,217,0),rgb(51,102,0))}",
+    "  .rf-crimes .rf-hubdiv{position:absolute;top:0;width:1px;height:4px;display:block;background-color:rgb(255,255,255)!important;z-index:2}",
+    "  .rf-crimes .crime.is-locked{display:block;position:relative;width:188px;height:134px;background:transparent!important;background-image:none!important;box-shadow:none!important;border-radius:0;overflow:hidden;color:inherit}",
+    "  .rf-crimes .crime.is-locked .rf-locktop{position:absolute;left:0;top:0;width:188px;height:98px;display:flex;align-items:center;justify-content:center;border-radius:5px 5px 0 0;background:transparent}",
+    "  .rf-crimes .crime.is-locked .rf-locktop img{display:block;width:22.68px;height:22.68px}",
+    "  .rf-crimes .crime.is-locked .rf-lockbottom{position:absolute;left:0;top:98px;width:188px;height:36px;display:flex;align-items:center;justify-content:center;border-radius:0 0 5px 5px;background:linear-gradient(rgb(238,238,238),rgb(221,221,221));font-family:var(--form);font-size:16px;font-weight:400;line-height:36px;color:rgb(187,187,187);text-transform:none}",
+    "  .rf-crimes .rf-cr-rechead{display:flex;align-items:center;justify-content:space-between;width:784px;height:36px;padding:0;margin:0}",
+    "  .rf-crimes .rf-cr-recordtitle{font-family:var(--form);font-size:22px;font-weight:700;line-height:22px;color:#333;margin:0;padding:0;letter-spacing:0;text-transform:none}",
+    "  .rf-crimes .rf-cr-backlink{display:inline-flex;align-items:center;gap:5px;font-family:var(--form);font-size:12px;font-weight:700;line-height:24px;color:#666;text-decoration:none;white-space:nowrap;height:24px;position:relative;top:2px}",
+    "  .rf-crimes .rf-cr-backlink>span{display:block;width:87.38px;flex:0 0 87.38px;overflow:visible}",
+    "  .rf-crimes .rf-cr-backarrow{display:block;width:15px;height:16px;flex:0 0 15px}",
+    "  .rf-crimes .rf-cr-headingbar{position:relative;display:block;width:784px;height:34px;margin:0;background:linear-gradient(rgb(255,255,255),rgb(221,221,221));box-sizing:border-box}",
+    "  .rf-crimes .rf-cr-sheetname{position:absolute;left:10px;top:10px;width:126px;height:14px;line-height:14px;margin:0;padding:0;font-family:var(--form);font-size:14px;font-weight:700;color:rgb(102,102,102);text-transform:uppercase;letter-spacing:0;overflow:visible}",
+    "  .rf-crimes .rf-cr-headingtotal{position:absolute;right:10px;top:10px;height:14px;line-height:14px;font-family:var(--form);font-size:14px;font-weight:600;color:rgb(102,102,102);text-align:right;white-space:nowrap}",
+    "  .rf-crimes .rf-crime-record{position:relative;display:block;width:784px;max-width:784px;height:553px;margin:0;padding:0;background:#f7f2e6;box-shadow:none;border:0;overflow:hidden;box-sizing:border-box}",
+    "  .rf-crimes .rf-crime-record .rf-record-table{position:absolute;left:10px;top:8px;width:764px;height:86px;display:grid;grid-template-columns:372px 372px;grid-template-rows:repeat(4,14px);grid-auto-flow:column;column-gap:20px;row-gap:10px;margin:0;padding:0;border:0;background:transparent}",
+    "  .rf-crimes .rf-crime-record .rf-record-row{display:block;position:relative;width:372px;height:14px;line-height:14px;margin:0;padding:0;border:0;font-family:var(--form);font-size:14px;font-weight:500;color:rgb(68,68,68);background:transparent}",
+    "  .rf-crimes .rf-crime-record .rf-record-cat{display:inline;font-family:var(--form);font-size:14px;font-weight:500;line-height:14px;color:rgb(68,68,68)}",
+    "  .rf-crimes .rf-crime-record .rf-record-count{position:absolute;right:0;top:0;display:inline;font-family:var(--form);font-size:14px;font-weight:500;line-height:14px;color:rgb(68,68,68);text-align:right}",
+    "  .rf-crimes .rf-crime-record .rf-record-lines{position:absolute;left:10px;top:117px;width:764px;height:12px;display:flex;flex-direction:row!important;align-items:center;justify-content:space-between;gap:10px;margin:0;padding:0;font-family:var(--form);font-size:12px;font-weight:500;line-height:12px;color:rgb(102,102,102);white-space:nowrap}",
+    "  .rf-crimes .rf-crime-record .rf-record-line{display:inline-block!important;font-family:var(--form);font-size:12px;font-weight:500;line-height:12px;color:rgb(102,102,102);white-space:nowrap;margin:0;padding:0}",
+    "  .rf-crimes .rf-crime-record .rf-record-warrant{width:136.81px;flex:0 0 136.81px;text-align:right;overflow:visible}",
+    "  .rf-crimes .rf-crime-record .rf-hand-heading{position:absolute;left:0;display:block;width:784px;height:32px;margin:0;padding:0;font-family:var(--form);font-size:12px;font-weight:700;line-height:32px;color:rgb(68,68,68);text-transform:none;white-space:nowrap}",
+    "  .rf-crimes .rf-crime-record .rf-hand-right{top:140px}",
+    "  .rf-crimes .rf-crime-record .rf-hand-left{top:347px}",
+    "  .rf-crimes .rf-crime-record .rf-finger-titles{position:absolute;left:0;display:grid;grid-template-columns:repeat(5,156.8px);width:784px;height:14px;margin:0;padding:0}",
+    "  .rf-crimes .rf-crime-record .rf-titles-right{top:173px}",
+    "  .rf-crimes .rf-crime-record .rf-titles-left{top:380px}",
+    "  .rf-crimes .rf-crime-record .rf-finger-title{display:block;width:156.8px;height:14px;line-height:14px;margin:0;padding:0;font-family:var(--form);font-size:12px;font-weight:500;color:rgb(102,102,102);white-space:nowrap}",
+    "  .rf-crimes .rf-crime-record .rf-finger-row{position:absolute;left:0;display:grid;grid-template-columns:repeat(5,157px);gap:0!important;width:785px;height:150px;margin:0;padding:0}",
+    "  .rf-crimes .rf-crime-record .rf-row-right{top:196px}",
+    "  .rf-crimes .rf-crime-record .rf-row-left{top:403px}",
+    "  .rf-crimes .rf-crime-record .rf-finger-cell{position:relative;display:block;width:157px;height:150px;margin:0;padding:0}",
+    "  .rf-crimes .rf-crime-record .rf-finger-box{position:relative;display:block;width:157px;height:150px;margin:0;padding:0;border:0;background:transparent;overflow:hidden}",
+    "  .rf-crimes .rf-crime-record .rf-finger-print{position:absolute;left:0;top:0;display:block;width:156px;height:176px;background-image:url('/assets/crimes/criminal-record/fingerprints.png');background-repeat:no-repeat;background-size:780px 352px;background-position:0 0;background-image:image-set(url('/assets/crimes/criminal-record/fingerprints.png') 1x,url('/assets/crimes/criminal-record/fingerprints.webp') 1x,url('/assets/crimes/criminal-record/fingerprints@2x.png') 2x,url('/assets/crimes/criminal-record/fingerprints@2x.webp') 2x);z-index:1}",
+    "  .rf-crimes .rf-crime-record .rf-row-left .rf-finger-print{background-position-y:-176px}",
+    "  .rf-crimes .rf-crime-record .rf-finger-cell:nth-child(2) .rf-finger-print{background-position-x:-156px}",
+    "  .rf-crimes .rf-crime-record .rf-finger-cell:nth-child(3) .rf-finger-print{background-position-x:-312px}",
+    "  .rf-crimes .rf-crime-record .rf-finger-cell:nth-child(4) .rf-finger-print{background-position-x:-468px}",
+    "  .rf-crimes .rf-crime-record .rf-finger-cell:nth-child(5) .rf-finger-print{background-position-x:-624px}",
+    "  .rf-crimes .rf-crime-record .rf-finger-id{position:absolute;left:156px;top:-32px;display:flex;align-items:center;justify-content:center;width:150px;height:32px;font-family:var(--form);font-size:24px;font-weight:500;line-height:32px;color:rgb(0,0,0);white-space:nowrap;transform:matrix(0,1,-1,0,0,32);transform-origin:0 0;z-index:2}",
+    "}",
+    "@media(max-width:899px){",
+    "  .rf-crimes:has(.rf-crime-hub){margin-left:0!important;width:100%!important;max-width:none!important;padding-left:0!important;padding-right:0!important;border:0!important;background:transparent!important;box-shadow:none!important}",
+    "  .rf-crimes:has(.rf-crime-hub) .rf-frame-body{padding:0!important;width:100%!important;max-width:none!important}",
+    "  .rf-crimes:has(.rf-crime-hub) .rf-crime-col{width:100%!important;max-width:none!important;margin:0!important}",
+    "  .rf-crimes .rf-crime-hub{width:386px!important;max-width:none!important;margin:0 0 0 -2px!important}",
+    "  .rf-crimes .rf-crime-hub .grid{grid-template-columns:minmax(0,1fr)!important;width:386px!important;gap:10px!important}",
+    "  .rf-crimes .rf-crime-hub .crime{width:100%!important;height:42px!important;display:block;position:relative;overflow:hidden;background:transparent!important;box-shadow:none!important}",
+    "  .rf-crimes .rf-hubcard{display:block!important;position:relative!important;width:100%!important;height:42px!important}",
+    "  .rf-crimes .rf-hubcard .rf-hubimg{position:absolute!important;left:0!important;top:0!important;width:50px!important;height:42px!important;border-radius:0!important}",
+    "  .rf-crimes .rf-hubcard .rf-hubimg img{width:50px;height:42px}",
+    "  .rf-crimes .rf-hubgrad,.rf-crimes .rf-hublines{width:50px!important;height:42px!important}",
+    "  .rf-crimes .rf-hubtitlebar{position:absolute!important;left:58px!important;right:0!important;top:0!important;width:auto!important;height:42px!important;padding:0!important;background:linear-gradient(180deg,#eee,#ddd)!important}",
+    "  .rf-crimes .rf-hubtitle-shape{width:100%!important;height:42px!important}",
+    "  .rf-crimes .rf-hubtitlebar:after{width:100%!important;height:42px!important}",
+    "  .rf-crimes .rf-hubname{position:relative!important;left:auto!important;top:auto!important;width:auto!important;height:42px!important;line-height:42px!important;padding:0 16px 0 0!important;text-align:left!important;font-size:10px!important;font-weight:700!important;color:#333!important;text-transform:none!important}",
+    "  .rf-crimes .rf-hubstatuses{display:none!important}",
+    "  .rf-crimes .rf-hubstar{display:flex!important;position:absolute!important;left:3px!important;top:11px!important;width:20px!important;height:20px!important}",
+    "  .rf-crimes .rf-hublevelnum{display:none!important}",
+    "  .rf-crimes .rf-hubexpbar{position:absolute!important;left:62px!important;right:12px!important;top:19px!important;width:auto!important;height:4px!important;margin:0!important;display:block!important;flex:none!important}",
+    "  .rf-crimes .rf-hubtrack{position:absolute!important;left:1px!important;right:1px!important;top:1px!important;width:auto!important;height:2px!important}",
+    "  .rf-crimes .rf-hubdiv{display:block!important;top:0!important;height:4px!important}",
+    "  .rf-crimes .crime.is-locked{width:100%!important;height:42px!important;display:flex!important;flex-direction:row!important;align-items:center!important;justify-content:center!important;gap:8px!important;background:transparent!important}",
+    "  .rf-crimes .crime.is-locked .rf-locktop{position:static!important;width:auto!important;height:auto!important;display:inline-flex!important}",
+    "  .rf-crimes .crime.is-locked .rf-lockbottom{position:static!important;width:auto!important;height:auto!important;background:none!important;font-size:16px!important;line-height:1!important;color:#bbb!important;border-radius:0!important}",
+    "}",
+  ].join("\n");
   function style() {
     if (!doc || doc.getElementById("rift-shell-style")) return;
     var el = doc.createElement("style");
@@ -8762,7 +9029,7 @@
       "@media(max-width:380px){.rf-gym-stat{padding:9px 6px;}.rf-gym .rf-gym-countbox{grid-template-columns:18px minmax(40px,1fr) 18px;gap:2px;}.rf-gym .rf-gym-train{padding:0 3px;font-size:10.5px;}}",
       "@media(max-width:600px){.rf-gym .rf-frame-body{padding:10px 6px 12px;}.rf-gym-gridwrap{max-width:none;margin:0 -24px;}.rf-gym-grid{max-width:none;margin:0;}.rf-gym-welcome{flex-direction:column;align-items:stretch;}.rf-gym-welcomeimg{margin-left:auto;}.rf-gym-meters{grid-template-columns:minmax(0,1fr);}}",
       "@media(max-width:600px){.rf-item-row{flex-direction:column;}.rf-item-acts{justify-content:flex-start;width:100%;}}",
-    ].join("\n") + "\n" + CRIMES_CSS + "\n" + CRIMES_CSS_143 + "\n" + CRIMES_CSS_145;
+    ].join("\n") + "\n" + CRIMES_CSS + "\n" + CRIMES_CSS_143 + "\n" + CRIMES_CSS_145 + "\n" + CRIMES_CSS_146_147;
     doc.head.appendChild(el);
   }
 
