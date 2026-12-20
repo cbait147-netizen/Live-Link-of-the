@@ -1,0 +1,23 @@
+# RIFT CITY - CRIME BANNERS - ASSET PROVENANCE
+# Contents: assets/crimes/banner/<crime-slug>/stage-1.webp ... stage-6.webp
+#           13 crimes x 6 stages = 78 files, 1568x300 webp q85, under 120 KB each.
+#           Displayed at 784x150 (desktop) and 386x100 (phone, cropped from centre).
+#
+# Every banner in this package is drawn in-house for Rift City: generated for this
+# set in the locked "Precinct File" style (sepia paper-and-ink crime dossier) and
+# finished from our own plates. No photographs, no third-party imagery, no crops of
+# another game's art. (c) Rift City, all rights reserved.
+# One line per crime family, lowest skill band (stage 1) to highest (stage 6):
+search-for-cash	1-17..86-100	In-house drawn set, 6 stages. Sofa-cushion search at a bare desk through to a money-counting room with a crew and a vault trolley. No external sources.
+bootlegging	1-17..86-100	In-house drawn set, 6 stages, built on the game's existing bootlegging banner (assets/crimes/hdd-base.jpg - the open hard drive with the platter as film reel), which is stage 1 of this set. Stages 2-6 keep that drive as the continuity subject. No external sources.
+graffiti	1-17..86-100	In-house drawn set, 6 stages. A first tag on a bare wall through to a fully painted underpass. Lettering is abstract mark-making only - no readable words in any stage. No external sources.
+shoplifting	1-17..86-100	In-house drawn set, 6 stages. An empty aisle and a lone shopper through to a stripped shelf and a loaded exit. No external sources.
+pickpocketing	1-17..86-100	In-house drawn set, 6 stages. A crowded platform and a single hand through to a crew working a packed carriage. No external sources.
+card-skimming	1-17..86-100	In-house drawn set, 6 stages. A propped-open street panel through to a van-and-lockbox operation. No external sources.
+burglary	1-17..86-100	In-house drawn set, 6 stages. A jemmied back door through to a two-man van job on a detached house. No external sources.
+hustling	1-17..86-100	In-house drawn set, 6 stages. A single card table in a back room through to a full floor with a cash cage. No external sources.
+disposal	1-17..86-100	In-house drawn set, 6 stages. One bag at a quiet tip through to an industrial incinerator running at full load. No external sources.
+cracking	1-17..86-100	In-house drawn set, 6 stages. A single terminal in a bedsit through to a server room with a crew and a wall of screens. No external sources.
+forgery	1-17..86-100	In-house drawn set, 6 stages. A hand and a pen at a desk lamp through to a print shop with presses, drying racks and a vault door. No external sources.
+scamming	1-17..86-100	In-house drawn set, 6 stages. One man on one phone through to a call floor with rows of desks, a server rack and a cash cupboard. No external sources.
+arson	1-17..86-100	In-house drawn set, 6 stages. A lit match at a terraced door through to the whole row alight with a crew working it. No external sources.

@@ -1,0 +1,643 @@
+{
+  "set": "rift-city-crime-banners",
+  "generated": "2026-12-20",
+  "format": "webp quality 85, 1568x300, sRGB",
+  "display": {
+    "desktop": "784x150",
+    "phone": "386x100 (centre crop of the same file)"
+  },
+  "bands": {
+    "1": "1-17",
+    "2": "18-34",
+    "3": "35-51",
+    "4": "52-68",
+    "5": "69-85",
+    "6": "86-100"
+  },
+  "crimes": [
+    {
+      "slug": "search-for-cash",
+      "name": "Search For Cash",
+      "stages": [
+        {
+          "stage": 1,
+          "path": "assets/crimes/banner/search-for-cash/stage-1.webp",
+          "sha256": "f798e5bd62c19ede934df25f954723413c42f68d3a778b3d21889f24921b4fbb",
+          "bytes": 115754,
+          "band": "1-17"
+        },
+        {
+          "stage": 2,
+          "path": "assets/crimes/banner/search-for-cash/stage-2.webp",
+          "sha256": "879dae5a6b1b5a335d2fc02d182e6a9dec7bacb13235da7bc7b49ff2e66b2eca",
+          "bytes": 116102,
+          "band": "18-34"
+        },
+        {
+          "stage": 3,
+          "path": "assets/crimes/banner/search-for-cash/stage-3.webp",
+          "sha256": "6fd3c002800dbcd1de1ad85c416808d3b778ba0a9dc70352cb7f6b0b3f36fff2",
+          "bytes": 119418,
+          "band": "35-51"
+        },
+        {
+          "stage": 4,
+          "path": "assets/crimes/banner/search-for-cash/stage-4.webp",
+          "sha256": "6902ea42c05ea73d9064259a4dcaf95ddb30a78d420e3a99b41001f4fcf57713",
+          "bytes": 114414,
+          "band": "52-68"
+        },
+        {
+          "stage": 5,
+          "path": "assets/crimes/banner/search-for-cash/stage-5.webp",
+          "sha256": "c907b87375fdbda7eb29a191b4a0124decf3fd8f386d8e53a094129ac8f6f7dd",
+          "bytes": 116134,
+          "band": "69-85"
+        },
+        {
+          "stage": 6,
+          "path": "assets/crimes/banner/search-for-cash/stage-6.webp",
+          "sha256": "1bef3fbb4746dd723bf79da721a0370a524e01993136f925b16af37acf1af075",
+          "bytes": 116646,
+          "band": "86-100"
+        }
+      ]
+    },
+    {
+      "slug": "bootlegging",
+      "name": "Bootlegging",
+      "stages": [
+        {
+          "stage": 1,
+          "path": "assets/crimes/banner/bootlegging/stage-1.webp",
+          "sha256": "139ebe9d4ff3112851176d842bd9910bd1c4d429894764c9050d6194b2ba2e6f",
+          "bytes": 114964,
+          "band": "1-17"
+        },
+        {
+          "stage": 2,
+          "path": "assets/crimes/banner/bootlegging/stage-2.webp",
+          "sha256": "2cb4a07d9e9968c3b931c79f17d3f82adcab10abebedb64b9f0d47f441569eee",
+          "bytes": 119176,
+          "band": "18-34"
+        },
+        {
+          "stage": 3,
+          "path": "assets/crimes/banner/bootlegging/stage-3.webp",
+          "sha256": "1d8a42e1c5e1e443a4af0e30dba7ef72927622ede2e2083d854a7863a04b857c",
+          "bytes": 109756,
+          "band": "35-51"
+        },
+        {
+          "stage": 4,
+          "path": "assets/crimes/banner/bootlegging/stage-4.webp",
+          "sha256": "c1494ff2d8400bf7a6e8b84f74bfb5b464d5ab5e2af6f054d7eba1eea4eb5eff",
+          "bytes": 108390,
+          "band": "52-68"
+        },
+        {
+          "stage": 5,
+          "path": "assets/crimes/banner/bootlegging/stage-5.webp",
+          "sha256": "960887914065a34b543ed1de3a05fc21531ac532ed163171938ffd42d5854465",
+          "bytes": 111980,
+          "band": "69-85"
+        },
+        {
+          "stage": 6,
+          "path": "assets/crimes/banner/bootlegging/stage-6.webp",
+          "sha256": "96fa69e0b8def43c9301c0dbdc2c838ffed97615cd04de2294026388dc422abd",
+          "bytes": 117654,
+          "band": "86-100"
+        }
+      ]
+    },
+    {
+      "slug": "graffiti",
+      "name": "Graffiti",
+      "stages": [
+        {
+          "stage": 1,
+          "path": "assets/crimes/banner/graffiti/stage-1.webp",
+          "sha256": "783f5b56fdfccc9f9fa5ccc4cbb9c353a02b961f6c2230bd2ece375fd4da1d08",
+          "bytes": 108286,
+          "band": "1-17"
+        },
+        {
+          "stage": 2,
+          "path": "assets/crimes/banner/graffiti/stage-2.webp",
+          "sha256": "315ff8efc92769fdc391630559cd253762bf973ded3f51c1e302dea862add031",
+          "bytes": 106182,
+          "band": "18-34"
+        },
+        {
+          "stage": 3,
+          "path": "assets/crimes/banner/graffiti/stage-3.webp",
+          "sha256": "0cf2bdf55326809a142c6355c27265d4be6be3eb81fe297801872b186a59c561",
+          "bytes": 111604,
+          "band": "35-51"
+        },
+        {
+          "stage": 4,
+          "path": "assets/crimes/banner/graffiti/stage-4.webp",
+          "sha256": "0c455ae113ede77c823f300d8f033b817122d636203a6bea3ad26a8895b8d521",
+          "bytes": 114100,
+          "band": "52-68"
+        },
+        {
+          "stage": 5,
+          "path": "assets/crimes/banner/graffiti/stage-5.webp",
+          "sha256": "1ba4e606f871647b6b519dad91dade982de6b6b3bd76ded5c8dc6c13cbacee47",
+          "bytes": 115014,
+          "band": "69-85"
+        },
+        {
+          "stage": 6,
+          "path": "assets/crimes/banner/graffiti/stage-6.webp",
+          "sha256": "db53ec34b82c60649816413c4f6f4d28d19465938e0ff663650bc59ff2a0e925",
+          "bytes": 114864,
+          "band": "86-100"
+        }
+      ]
+    },
+    {
+      "slug": "shoplifting",
+      "name": "Shoplifting",
+      "stages": [
+        {
+          "stage": 1,
+          "path": "assets/crimes/banner/shoplifting/stage-1.webp",
+          "sha256": "44b7c1cbaeace1773fe42e370dec5a977674a7ac1ba4d0f3be7f765bfe67cc2d",
+          "bytes": 113082,
+          "band": "1-17"
+        },
+        {
+          "stage": 2,
+          "path": "assets/crimes/banner/shoplifting/stage-2.webp",
+          "sha256": "f5e6305ab7387fb554d6a5be95d1fb5d8f41d88e5296f30ac88d149e1bc89523",
+          "bytes": 116740,
+          "band": "18-34"
+        },
+        {
+          "stage": 3,
+          "path": "assets/crimes/banner/shoplifting/stage-3.webp",
+          "sha256": "ccd289885f559ca915d0f023256cf54c388391c3f0a1fbd4364e72f20f980e8d",
+          "bytes": 108570,
+          "band": "35-51"
+        },
+        {
+          "stage": 4,
+          "path": "assets/crimes/banner/shoplifting/stage-4.webp",
+          "sha256": "ce0d5142116c0b169944006cb931e6131c656f85f40bd6fa1d8cdcbc398fd3ed",
+          "bytes": 118504,
+          "band": "52-68"
+        },
+        {
+          "stage": 5,
+          "path": "assets/crimes/banner/shoplifting/stage-5.webp",
+          "sha256": "a9d458d87fbfc112249a57284dd58b52a53a4c9de55d42fc67ace3d1ff759197",
+          "bytes": 117374,
+          "band": "69-85"
+        },
+        {
+          "stage": 6,
+          "path": "assets/crimes/banner/shoplifting/stage-6.webp",
+          "sha256": "60a7cd4d4930a6e798d179b576220e3012d3fa2d95786ef0fda668fecf435a18",
+          "bytes": 119978,
+          "band": "86-100"
+        }
+      ]
+    },
+    {
+      "slug": "pickpocketing",
+      "name": "Pickpocketing",
+      "stages": [
+        {
+          "stage": 1,
+          "path": "assets/crimes/banner/pickpocketing/stage-1.webp",
+          "sha256": "6d32c35de51645c4c7a069104a378f01f38eb6bf1590a457fefa8ec5b797b2ff",
+          "bytes": 116804,
+          "band": "1-17"
+        },
+        {
+          "stage": 2,
+          "path": "assets/crimes/banner/pickpocketing/stage-2.webp",
+          "sha256": "a77c622a0b289023c4ab73bdd877fbbbbd478d86ba7db108a7261efc7c4d1409",
+          "bytes": 115552,
+          "band": "18-34"
+        },
+        {
+          "stage": 3,
+          "path": "assets/crimes/banner/pickpocketing/stage-3.webp",
+          "sha256": "dcc8caf08f7ccf7aa3831bb4ecc2af15f29f0f160a43d69d99f73e9dafc0cd7f",
+          "bytes": 115918,
+          "band": "35-51"
+        },
+        {
+          "stage": 4,
+          "path": "assets/crimes/banner/pickpocketing/stage-4.webp",
+          "sha256": "030f34235e69ff9691c3b006aa3d9960e735bc3c6fbc2f84ce73ad94bee40a29",
+          "bytes": 118558,
+          "band": "52-68"
+        },
+        {
+          "stage": 5,
+          "path": "assets/crimes/banner/pickpocketing/stage-5.webp",
+          "sha256": "83180d621cebf59a1d0d58741d176f1151c8e8e1e8209e149406b6fc1f317d1b",
+          "bytes": 116548,
+          "band": "69-85"
+        },
+        {
+          "stage": 6,
+          "path": "assets/crimes/banner/pickpocketing/stage-6.webp",
+          "sha256": "4fc8ba62bce0cc56c36f32600c1cedf2c05404ef2a0b94e55c0e6930484ff72b",
+          "bytes": 118458,
+          "band": "86-100"
+        }
+      ]
+    },
+    {
+      "slug": "card-skimming",
+      "name": "Card Skimming",
+      "stages": [
+        {
+          "stage": 1,
+          "path": "assets/crimes/banner/card-skimming/stage-1.webp",
+          "sha256": "687d0ee570cecb00a05185c7d2142c603b0b856e8b0622adf0f8aaf3f94d1bc3",
+          "bytes": 108288,
+          "band": "1-17"
+        },
+        {
+          "stage": 2,
+          "path": "assets/crimes/banner/card-skimming/stage-2.webp",
+          "sha256": "b3dd6398589b064655b185599c1202d6a59ff32bfb1193f808dc13c8c2289cb5",
+          "bytes": 110170,
+          "band": "18-34"
+        },
+        {
+          "stage": 3,
+          "path": "assets/crimes/banner/card-skimming/stage-3.webp",
+          "sha256": "2fd098c392f859bc8563dc33e2976976736d4824b027a3c13976f29a8ca2a7bb",
+          "bytes": 112454,
+          "band": "35-51"
+        },
+        {
+          "stage": 4,
+          "path": "assets/crimes/banner/card-skimming/stage-4.webp",
+          "sha256": "9b6ef33792729d4b91899be50eedc699d48f65ce2f4fd9049970ef4413a29e35",
+          "bytes": 113748,
+          "band": "52-68"
+        },
+        {
+          "stage": 5,
+          "path": "assets/crimes/banner/card-skimming/stage-5.webp",
+          "sha256": "8a1dd2764952ffb5dc51ed1b26010edcc476fa32c8d1bbeb55c79f50a6fb0153",
+          "bytes": 119092,
+          "band": "69-85"
+        },
+        {
+          "stage": 6,
+          "path": "assets/crimes/banner/card-skimming/stage-6.webp",
+          "sha256": "4f4bf59330d9e2bf621d0b77778d5fb9a2d4279ddbe124f0ad193d8780e56d92",
+          "bytes": 115760,
+          "band": "86-100"
+        }
+      ]
+    },
+    {
+      "slug": "burglary",
+      "name": "Burglary",
+      "stages": [
+        {
+          "stage": 1,
+          "path": "assets/crimes/banner/burglary/stage-1.webp",
+          "sha256": "def32900e06dd2fefad8e4a7d0c7fc2117ba176efb8d4d137fa0e0c96f3c03c5",
+          "bytes": 118842,
+          "band": "1-17"
+        },
+        {
+          "stage": 2,
+          "path": "assets/crimes/banner/burglary/stage-2.webp",
+          "sha256": "c434ecfd87753c295b644362993d655fbaa12be8e7134d589ac01e199ccfc4b4",
+          "bytes": 119630,
+          "band": "18-34"
+        },
+        {
+          "stage": 3,
+          "path": "assets/crimes/banner/burglary/stage-3.webp",
+          "sha256": "694db76b12f49de22b67ee2051386b0c3ca5e8a58d967627c2827842936d2419",
+          "bytes": 110908,
+          "band": "35-51"
+        },
+        {
+          "stage": 4,
+          "path": "assets/crimes/banner/burglary/stage-4.webp",
+          "sha256": "2bf8832d05b7a38a03e1fcf8a9f34da585fd91bf2bd993375d0e6615a981ecec",
+          "bytes": 110094,
+          "band": "52-68"
+        },
+        {
+          "stage": 5,
+          "path": "assets/crimes/banner/burglary/stage-5.webp",
+          "sha256": "f6a4d41e6c6fca14d533fe3c6559b7fb0c25328078aa16a4c95f02af7e8aefc5",
+          "bytes": 117704,
+          "band": "69-85"
+        },
+        {
+          "stage": 6,
+          "path": "assets/crimes/banner/burglary/stage-6.webp",
+          "sha256": "1b181627561eefa55c94f05b235d2fef89506a056568c97e15d6f41ddac647b5",
+          "bytes": 111010,
+          "band": "86-100"
+        }
+      ]
+    },
+    {
+      "slug": "hustling",
+      "name": "Hustling",
+      "stages": [
+        {
+          "stage": 1,
+          "path": "assets/crimes/banner/hustling/stage-1.webp",
+          "sha256": "0dfadc543caa57fddef029a84ebb2d21dc13a1b6f2d0faf9b094d1f9e61e9948",
+          "bytes": 115850,
+          "band": "1-17"
+        },
+        {
+          "stage": 2,
+          "path": "assets/crimes/banner/hustling/stage-2.webp",
+          "sha256": "55de0cc83fb56716ae7de12704a12545da538566735b2e616418a873caa5289a",
+          "bytes": 116560,
+          "band": "18-34"
+        },
+        {
+          "stage": 3,
+          "path": "assets/crimes/banner/hustling/stage-3.webp",
+          "sha256": "c73f46125721d7299791dbcf2cc1dd0ce17908da9141ea61f90bf442ff6c4e0a",
+          "bytes": 116788,
+          "band": "35-51"
+        },
+        {
+          "stage": 4,
+          "path": "assets/crimes/banner/hustling/stage-4.webp",
+          "sha256": "8317bb93a2d05255b76d177d6e26e3a94baa0640a3d214aabe918a4a3c40c515",
+          "bytes": 114728,
+          "band": "52-68"
+        },
+        {
+          "stage": 5,
+          "path": "assets/crimes/banner/hustling/stage-5.webp",
+          "sha256": "397737cb2a20092cfc1ddc2f131f37859329e60d685a10db11648e37120f04b3",
+          "bytes": 118976,
+          "band": "69-85"
+        },
+        {
+          "stage": 6,
+          "path": "assets/crimes/banner/hustling/stage-6.webp",
+          "sha256": "972d676c6e6e1e5303998894858198dfe1c624804237d2a62925e45f64c5be50",
+          "bytes": 115158,
+          "band": "86-100"
+        }
+      ]
+    },
+    {
+      "slug": "disposal",
+      "name": "Disposal",
+      "stages": [
+        {
+          "stage": 1,
+          "path": "assets/crimes/banner/disposal/stage-1.webp",
+          "sha256": "248a8920c6e1f837d7289aebdc466d5150f37829e5033d457346a2ea0c6191fe",
+          "bytes": 115384,
+          "band": "1-17"
+        },
+        {
+          "stage": 2,
+          "path": "assets/crimes/banner/disposal/stage-2.webp",
+          "sha256": "b42fa1db762b1d63c695a89de42d69c29d267fa4fff3e5b8f18c127e8501152d",
+          "bytes": 110124,
+          "band": "18-34"
+        },
+        {
+          "stage": 3,
+          "path": "assets/crimes/banner/disposal/stage-3.webp",
+          "sha256": "5cadcc9edff6b23302c6bc8123bdc58fa1a88a8c508e677c9b4eefa6c6c8eb5d",
+          "bytes": 114980,
+          "band": "35-51"
+        },
+        {
+          "stage": 4,
+          "path": "assets/crimes/banner/disposal/stage-4.webp",
+          "sha256": "c333912d4262ca2f510b426a5559195a18e2c592abea8176b55e3ea55e604d57",
+          "bytes": 111774,
+          "band": "52-68"
+        },
+        {
+          "stage": 5,
+          "path": "assets/crimes/banner/disposal/stage-5.webp",
+          "sha256": "e2d52279dd8464858f9641fd073f5f14a12eae3bb12ba5a82e0f84852dc82287",
+          "bytes": 108198,
+          "band": "69-85"
+        },
+        {
+          "stage": 6,
+          "path": "assets/crimes/banner/disposal/stage-6.webp",
+          "sha256": "b891b63d0873c26fdf21c78d924574ff8b901fbf8d6fb5f758716e6bdb10518f",
+          "bytes": 117048,
+          "band": "86-100"
+        }
+      ]
+    },
+    {
+      "slug": "cracking",
+      "name": "Cracking",
+      "stages": [
+        {
+          "stage": 1,
+          "path": "assets/crimes/banner/cracking/stage-1.webp",
+          "sha256": "cfb09d38f5be466412257247f95c8e508ac1de8a26574fce6049f00712438705",
+          "bytes": 116042,
+          "band": "1-17"
+        },
+        {
+          "stage": 2,
+          "path": "assets/crimes/banner/cracking/stage-2.webp",
+          "sha256": "99323beeeedd3e1f17e1b43a2afa5effac74958d97bbb28c7e5b10b0700d53f6",
+          "bytes": 104372,
+          "band": "18-34"
+        },
+        {
+          "stage": 3,
+          "path": "assets/crimes/banner/cracking/stage-3.webp",
+          "sha256": "96d0e68b3d62ad266c367ad083b33a342cab942e47d8de2861e92b411caa8310",
+          "bytes": 110082,
+          "band": "35-51"
+        },
+        {
+          "stage": 4,
+          "path": "assets/crimes/banner/cracking/stage-4.webp",
+          "sha256": "66f53d734a926ba4f5c5bda324fa5bd25d9e0b9b3d174143e0b735f267c1071c",
+          "bytes": 103162,
+          "band": "52-68"
+        },
+        {
+          "stage": 5,
+          "path": "assets/crimes/banner/cracking/stage-5.webp",
+          "sha256": "6d934cec54494fbcd514aaffe65773dfc8a6112d8729ab3ddac6d8eb94c730ac",
+          "bytes": 107862,
+          "band": "69-85"
+        },
+        {
+          "stage": 6,
+          "path": "assets/crimes/banner/cracking/stage-6.webp",
+          "sha256": "b9abca33a95ed63cd74818b1b4c6a0bf7b6c6e8e29288ac2550f238fad3440b0",
+          "bytes": 101722,
+          "band": "86-100"
+        }
+      ]
+    },
+    {
+      "slug": "forgery",
+      "name": "Forgery",
+      "stages": [
+        {
+          "stage": 1,
+          "path": "assets/crimes/banner/forgery/stage-1.webp",
+          "sha256": "a91d1ef093a9e9507b73889bb22d690a1d7834a8cec41727b32c8e1b570aa0e1",
+          "bytes": 114616,
+          "band": "1-17"
+        },
+        {
+          "stage": 2,
+          "path": "assets/crimes/banner/forgery/stage-2.webp",
+          "sha256": "a6d33c1c82dea081cde897af54619f345dd5493260c159d0471cc8b935b68496",
+          "bytes": 119092,
+          "band": "18-34"
+        },
+        {
+          "stage": 3,
+          "path": "assets/crimes/banner/forgery/stage-3.webp",
+          "sha256": "3c8462e3ff4ab77a13a21410100359ffb8278664066edbaccd7d6284b4850fda",
+          "bytes": 113198,
+          "band": "35-51"
+        },
+        {
+          "stage": 4,
+          "path": "assets/crimes/banner/forgery/stage-4.webp",
+          "sha256": "84d8441b45f02bda008c54ef10c0055cd233cfa6c4767e292c94731a5287f80c",
+          "bytes": 112206,
+          "band": "52-68"
+        },
+        {
+          "stage": 5,
+          "path": "assets/crimes/banner/forgery/stage-5.webp",
+          "sha256": "bee304fa826e689c57694e18435f6bdc1d756ecf808249b98382833f58fac962",
+          "bytes": 118232,
+          "band": "69-85"
+        },
+        {
+          "stage": 6,
+          "path": "assets/crimes/banner/forgery/stage-6.webp",
+          "sha256": "d11365157fabef11d1f31c1e65a2e4d32c09adb1ff7c6c1cfe1643d2de14bdc6",
+          "bytes": 117652,
+          "band": "86-100"
+        }
+      ]
+    },
+    {
+      "slug": "scamming",
+      "name": "Scamming",
+      "stages": [
+        {
+          "stage": 1,
+          "path": "assets/crimes/banner/scamming/stage-1.webp",
+          "sha256": "580b2fbadb7b4f65739597468229b321117e46723984299c7933ead3d5d6e87a",
+          "bytes": 106316,
+          "band": "1-17"
+        },
+        {
+          "stage": 2,
+          "path": "assets/crimes/banner/scamming/stage-2.webp",
+          "sha256": "cb7b07d6384493d27dae216044c47cff087efe27e622878a32be3acc286fbb40",
+          "bytes": 110494,
+          "band": "18-34"
+        },
+        {
+          "stage": 3,
+          "path": "assets/crimes/banner/scamming/stage-3.webp",
+          "sha256": "a8361ff860d9c547e871f8eb37d5c4cb29d82eec95e978221f7cfd9af469e5ff",
+          "bytes": 111948,
+          "band": "35-51"
+        },
+        {
+          "stage": 4,
+          "path": "assets/crimes/banner/scamming/stage-4.webp",
+          "sha256": "765dee68fa7326f526ce3de5ca62d10cf7000048624000a36ed6aef153a1804d",
+          "bytes": 109444,
+          "band": "52-68"
+        },
+        {
+          "stage": 5,
+          "path": "assets/crimes/banner/scamming/stage-5.webp",
+          "sha256": "1aed8c7045e7b64daa1b3d05427855a8510e9d1831b35b325de185f53f8922cc",
+          "bytes": 108908,
+          "band": "69-85"
+        },
+        {
+          "stage": 6,
+          "path": "assets/crimes/banner/scamming/stage-6.webp",
+          "sha256": "5b0963e811fcb065cc0f1d70853ead5242b9c8fc0f426dffb50eb03874899d9b",
+          "bytes": 114576,
+          "band": "86-100"
+        }
+      ]
+    },
+    {
+      "slug": "arson",
+      "name": "Arson",
+      "stages": [
+        {
+          "stage": 1,
+          "path": "assets/crimes/banner/arson/stage-1.webp",
+          "sha256": "1f417b5c19d6ed02bb9b48c2c9f73860e1a3d6fd7e3dc7a19422000250d7fba8",
+          "bytes": 113796,
+          "band": "1-17"
+        },
+        {
+          "stage": 2,
+          "path": "assets/crimes/banner/arson/stage-2.webp",
+          "sha256": "190802e1c699e63a2f9d7fe94b58f9e3c0de4a7031213793ed3c5b50a48e286e",
+          "bytes": 111092,
+          "band": "18-34"
+        },
+        {
+          "stage": 3,
+          "path": "assets/crimes/banner/arson/stage-3.webp",
+          "sha256": "3694f9f8a0ddf258d3140024dd3fd418a0c2c4d1d3d4a1e7f66632c1bc27208d",
+          "bytes": 115054,
+          "band": "35-51"
+        },
+        {
+          "stage": 4,
+          "path": "assets/crimes/banner/arson/stage-4.webp",
+          "sha256": "c3b085e03998b7909cf7ea930c68c49c321e458ace5bb8977a41addefd99e2b0",
+          "bytes": 117508,
+          "band": "52-68"
+        },
+        {
+          "stage": 5,
+          "path": "assets/crimes/banner/arson/stage-5.webp",
+          "sha256": "f993ab1e0851cf95f63c4b3b862c3e5bfd64232ef5516338486d2aa034091825",
+          "bytes": 112804,
+          "band": "69-85"
+        },
+        {
+          "stage": 6,
+          "path": "assets/crimes/banner/arson/stage-6.webp",
+          "sha256": "0116aac81ac291ca5ba34a48ecc2ccc9239d40f39f0897de818b71565e1102cf",
+          "bytes": 118842,
+          "band": "86-100"
+        }
+      ]
+    }
+  ]
+}
