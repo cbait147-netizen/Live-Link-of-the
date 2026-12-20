@@ -11369,15 +11369,17 @@
   function count(el, to) {
     if (!el) return;
     var from = typeof el._rfv === "number" ? el._rfv : 0;
+    var finalText = money(to);
     el._rfv = to;
-    if (from === to) { el.textContent = money(to); return; }
-    if (!window.requestAnimationFrame) { el.textContent = money(to); return; }
+    if (from === to) { if (el.textContent !== finalText) el.textContent = finalText; return; }
+    if (!window.requestAnimationFrame) { if (el.textContent !== finalText) el.textContent = finalText; return; }
     var t0 = 0;
     function step(t) {
       if (!t0) t0 = t;
       var k = Math.min(1, (t - t0) / 620);
       var v = from + (to - from) * (1 - Math.pow(1 - k, 3));
-      el.textContent = money(v);
+      var txt = k < 1 ? money(v) : finalText;
+      if (el.textContent !== txt) el.textContent = txt;
       if (k < 1) window.requestAnimationFrame(step);
     }
     window.requestAnimationFrame(step);
@@ -11398,7 +11400,8 @@
     if (!box) return;
     count(box.querySelector(".rf-cash"), s.player.cash);
     var net = box.querySelector(".rf-net");
-    if (net) net.textContent = money(netWorth()) + " net worth";
+    var netText = money(netWorth()) + " net worth";
+    if (net && net.textContent !== netText) net.textContent = netText;
   }
 
   function decorateHome() {
@@ -11683,6 +11686,9 @@
   var settling = false;
   function settle() {
     if (settling) return;
+    /* Shell pages hide the client's .content; no entry animation belongs on a
+       hidden node, and its class writes are idle mutations (issue #145). */
+    if (document.body && document.body.classList && document.body.classList.contains("rf-shell-mode")) return;
     settling = true;
     var until = Date.now() + 3200;
     var timer = setInterval(function () {
@@ -11784,8 +11790,16 @@
     setInterval(function () { paint(); watchJail(); }, 1200);
     if (window.MutationObserver) {
       var queued = false;
-      new window.MutationObserver(function () {
-        if (queued) return;
+      new window.MutationObserver(function (records) {
+        var own = true;
+        for (var ri = 0; ri < records.length; ri++) {
+          var rt = records[ri] && records[ri].target;
+          if (rt && rt.nodeType === 3) rt = rt.parentNode;
+          if (rt && rt.closest && rt.closest(".rf-ledger")) continue;
+          own = false;
+          break;
+        }
+        if (own || queued) return;
         queued = true;
         setTimeout(function () { queued = false; paint(); }, 60);
       }).observe(document.body, { childList: true, subtree: true });
