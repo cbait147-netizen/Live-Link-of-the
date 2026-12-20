@@ -216,9 +216,13 @@ const post = async (action, extra) => {
   const live1 = C.livePickpockets(s);
   clock += 200000;
   const live2 = C.livePickpockets(s);
-  expect("pickpocketing keeps four live targets with a build, an activity and a countdown",
-    live1.length === 4 && live1.every((t) => t.name && t.build && t.activity && t.leftMs > 0), live1.map((t) => t.name).join(", "));
-  expect("a target whose countdown ends is replaced", live2.some((t, i) => t.name !== live1[i].name || t.leftMs !== live1[i].leftMs));
+  expect("pickpocketing targets are keyed by instance id and carry a build line, height, weight, activity and expires = started + totalTime - 2s",
+    live1.length >= 1 && live1.every((t) => t.id && t.name && t.build && / m$/.test(t.height) && / kg$/.test(t.weight) &&
+      t.activity && t.totalTime >= 3000 && t.expires === t.started + t.totalTime - 2000 && t.leftMs > 0),
+    live1.map((t) => t.id + ":" + t.name).join(", "));
+  expect("the poll list changes by instance id as targets expire and new ones arrive",
+    live1.map((t) => t.id).join(",") !== live2.map((t) => t.id).join(",") || live2.some((t) => t.lost),
+    live2.map((t) => t.id + (t.lost ? " lost" : "")).join(", "));
 
   // ---- scamming -----------------------------------------------------------
   s = w.RC.save.newGame();

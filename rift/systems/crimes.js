@@ -87,6 +87,20 @@
   var BY_ID = {};
   (function () { for (var i = 0; i < CRIMES.length; i++) BY_ID[CRIMES[i].id] = CRIMES[i]; })();
 
+  /* Issue #136: pickpocketing target vocabulary. UNVERIFIED: Torn's server
+     picks the names, build words, activity words and height and weight pools;
+     no client table exists. The 22 names are the wiki's target types (the same
+     order as the pickpocketing approaches); the rest are the words seen on
+     Torn's page and the wiki. */
+  var TARGET_TYPES = ["Businessman", "Businesswoman", "Classy Lady", "Cyclist", "Drunk Man", "Drunk Woman",
+    "Elderly Man", "Elderly Woman", "Gang Member", "Homeless Person", "Jogger", "Junkie", "Laborer",
+    "Mobster", "Police Officer", "Postal Worker", "Rich Kid", "Sex Worker", "Student", "Thug",
+    "Young Man", "Young Woman"];
+  var TARGET_BUILDS = ["Skinny", "Average", "Muscular"];
+  var TARGET_ACTIVITIES = ["Walking", "On Phone", "Loitering", "Soliciting", "Stumbling", "Jogging", "Listening to music"];
+  var TARGET_POS = ["18% 22%", "45% 30%", "70% 25%", "30% 55%", "58% 50%", "82% 45%", "12% 70%", "48% 72%", "74% 66%"];
+  var TARGET_LOST_HOLD = 2000;
+
   function data() { return RC.crimeData || {}; }
   function nowMs() { return RC.env.now(); }
 
@@ -140,6 +154,8 @@
       if (!p.crimeLedger[id]) p.crimeLedger[id] = { cash: 0, items: 0 };
     }
     p.crimeJobs = Array.isArray(p.crimeJobs) ? p.crimeJobs : [];
+    p.crimeTargets = Array.isArray(p.crimeTargets) ? p.crimeTargets : [];
+    p.crimeTargetSeq = Number(p.crimeTargetSeq) || 0;
     p.crimeStock = p.crimeStock && typeof p.crimeStock === "object" ? p.crimeStock : {};
     p.crimeStore = p.crimeStore && typeof p.crimeStore === "object" ? p.crimeStore : { open: false, takings: 0 };
     p.crimeSites = Array.isArray(p.crimeSites) ? p.crimeSites : [];
@@ -686,8 +702,15 @@
         if (idx === 0) {
           if (RC.items && RC.items.invTake) RC.items.invTake(s, "blank_dvds", 1);
           var genre = String(extra.genre || "Action");
-          var count = 4 + Math.floor(dice() * 5);
-          pl.crimeJobs.push({ crime: "bootlegging", genre: genre, count: count, started: at, finishes: at + 120000 });
+          /* Issue #136: one to three DVDs per press, about eleven minutes each,
+             queued behind whatever is already copying. */
+          var count = 1 + Math.floor(dice() * 3);
+          var queueEnd = at;
+          for (var qj = 0; qj < pl.crimeJobs.length; qj++) {
+            if (pl.crimeJobs[qj] && pl.crimeJobs[qj].finishes > queueEnd) queueEnd = pl.crimeJobs[qj].finishes;
+          }
+          var jobMs = count * 11 * MIN;
+          pl.crimeJobs.push({ crime: "bootlegging", genre: genre, count: count, started: at, finishes: queueEnd + jobMs });
           traitLines.push("You started copying " + count + " " + genre + " DVDs.");
           baseLine = "You used " + cost + " nerve successfully " + attemptPhrase(crime, sub) + ".";
         } else if (idx === 1) {
@@ -798,7 +821,9 @@
       }
       var totalUnique = crime.uniqueOutcomes || 0;
       if (totalUnique > 0) {
-        var uId = "u" + (Math.floor(dice() * totalUnique) % totalUnique);
+        /* Issue #136: a pickpocketing target's own unique result is keyed by
+           its target index; every other crime draws a random outcome. */
+        var uId = crime.id === "pickpocketing" ? ("t" + idx) : ("u" + (Math.floor(dice() * totalUnique) % totalUnique));
         pl.crimeUniques[crime.id][uId] = true;
       }
       if (!traitLines.length) gainedItem = pickItemReward(s, crime, idx, ledger, dice);
@@ -855,32 +880,106 @@
     return attempt(s, o);
   });
 
-  /* Live pickpocket targets: four street targets at a time, drawn from the 22
-     types in crime_data, each with a build line, an activity and a countdown.
-     When a countdown ends the slot is replaced by the next draw. */
-  function livePickpockets(s, at) {
+  /* Issue #136: pickpocketing targets are a list keyed by instance id, fed by
+     a status poll. The list has no fixed count, no floor and no cap: the shell
+     draws whatever the poll returns. Each target computes expires = started +
+     totalTime - 2s, its countdown is expires - now, and its ring is elapsed
+     over total life. At expires it turns into the lost state, greys, then
+     leaves; the payload's spawnedInExistingSlot puts a new target in that
+     same slot when the server says so. */
+  function pickRand(s, salt) {
+    var id = String((s.player && s.player.id) || "p");
+    return (hashText(id + ":" + salt) % 100000) / 100000;
+  }
+  function pickNewTarget(s, seq, startedAt) {
+    var r = function (k) { return pickRand(s, "t:" + seq + ":" + k); };
+    var idx = Math.floor(r("idx") * TARGET_TYPES.length) % TARGET_TYPES.length;
+    var totalTime = 3000 + Math.floor(r("life") * 117000);
+    var cm = 150 + Math.floor(r("h") * 46);
+    var kg = 50 + Math.floor(r("w") * 65);
+    return {
+      id: "pp" + seq, index: idx, name: TARGET_TYPES[idx],
+      build: TARGET_BUILDS[Math.floor(r("b") * TARGET_BUILDS.length)],
+      height: Math.floor(cm / 100) + "." + (cm % 100 < 10 ? "0" : "") + (cm % 100) + " m",
+      weight: kg + " kg",
+      activity: TARGET_ACTIVITIES[Math.floor(r("a") * TARGET_ACTIVITIES.length)],
+      pos: TARGET_POS[Math.floor(r("pos") * TARGET_POS.length)],
+      started: startedAt, totalTime: totalTime,
+      spawnedInExistingSlot: false
+    };
+  }
+  function pollPickpocketTargets(s, at) {
     ensureCrimes(s);
     var now = typeof at === "number" ? at : nowMs();
-    var crime = crimeById("pickpocketing");
-    var period = 90000;
-    var builds = ["Slim build", "Average build", "Stocky build", "Tall build", "Short build"];
-    var acts = ["Walking", "Waiting for a bus", "Talking on a phone", "Smoking", "Reading a paper", "Jogging"];
+    var p = s.player;
+    var list = p.crimeTargets;
+    var vacated = [];
+    var kept = [];
+    var i, t;
+    for (i = 0; i < list.length; i++) {
+      t = list[i];
+      if (!t || !t.id) continue;
+      var exp0 = t.started + t.totalTime - 2000;
+      if (t.lost) {
+        if (now >= exp0 + TARGET_LOST_HOLD) { vacated.push(i); continue; }
+        kept.push(t);
+        continue;
+      }
+      if (now >= exp0) { t.lost = true; kept.push(t); continue; }
+      kept.push(t);
+    }
+    /* The poll payload the page receives is decided on the clock. The page
+       never adds or removes a row on a timer of its own. */
+    var bucket = Math.floor(now / 8000);
+    var want = 3 + Math.floor(pickRand(s, "want:" + bucket) * 12);
+    var toAdd = Math.max(0, want - kept.length);
+    for (var n = 0; n < toAdd; n++) {
+      p.crimeTargetSeq = (Number(p.crimeTargetSeq) || 0) + 1;
+      var fresh = pickNewTarget(s, p.crimeTargetSeq, now);
+      if (vacated.length) {
+        fresh.spawnedInExistingSlot = true;
+        kept.splice(Math.min(vacated.shift(), kept.length), 0, fresh);
+      } else kept.push(fresh);
+    }
+    p.crimeTargets = kept;
     var out = [];
-    var seedBase = String((s.player && s.player.id) || "p");
-    for (var slot = 0; slot < 4; slot++) {
-      var tick = Math.floor((now + slot * 23000) / period);
-      var seed = hashText(seedBase + ":" + slot + ":" + tick);
-      var idx = seed % crime.subcrimes.length;
-      var until = (tick + 1) * period - slot * 23000;
-      var left = Math.max(1000, until - now);
+    for (i = 0; i < kept.length; i++) {
+      t = kept[i];
+      var expires = t.started + t.totalTime - 2000;
+      var elapsed = Math.max(0, now - t.started);
       out.push({
-        slot: slot, index: idx, name: crime.subcrimes[idx].name,
-        build: builds[seed % builds.length],
-        activity: acts[(seed >> 3) % acts.length],
-        leftMs: left
+        id: t.id, slot: i, index: t.index, name: t.name, build: t.build,
+        height: t.height, weight: t.weight, activity: t.activity, pos: t.pos,
+        started: t.started, totalTime: t.totalTime, expires: expires,
+        spawnedInExistingSlot: !!t.spawnedInExistingSlot,
+        lost: !!t.lost || now >= expires,
+        leftMs: Math.max(0, expires - now),
+        ring: Math.max(0, Math.min(1, elapsed / Math.max(1, t.totalTime)))
       });
     }
     return out;
+  }
+  function targetTick(s, at) { return pollPickpocketTargets(s, at); }
+  function livePickpockets(s, at) { return pollPickpocketTargets(s, at); }
+
+  /* Issue #136: the item a row's gate names, whether or not the player has it,
+     so a row that needs an item always shows its chip. */
+  function requiredItemFor(s, crime, sub) {
+    crime = canonicalCrime(crime);
+    if (!crime) return "";
+    var idx = typeof sub === "number" ? Math.max(0, Math.min((crime.subcrimes || []).length - 1, Math.floor(sub))) : subIndexFor(crime, sub);
+    var g = gateFor(crime, idx);
+    if (g && g.item) return g.item;
+    if (crime.id === "bootlegging") {
+      if (idx === 0) return "Blank DVDs";
+      if (idx === 2 && crimeSkillOf(s, crime.id) >= 50) return "Personal Computer";
+    }
+    if (crime.id === "card_skimming" && idx === 0) {
+      if (!hasItem(s, "Spy Camera")) return "Spy Camera";
+      if (!hasItem(s, "Card Skimmer")) return "Card Skimmer";
+    }
+    if (crime.id === "cracking") return "Personal Computer";
+    return "";
   }
 
   function crimeBadges(s) {
@@ -926,6 +1025,10 @@
     crimeTotals: crimeTotals,
     hubProgress: hubProgress,
     livePickpockets: livePickpockets,
+    pollPickpocketTargets: pollPickpocketTargets,
+    targetTick: targetTick,
+    TARGET_TYPES: TARGET_TYPES,
+    requiredItemFor: requiredItemFor,
     crimeBadges: crimeBadges,
     syncJobs: syncJobs,
     attempt: attempt,

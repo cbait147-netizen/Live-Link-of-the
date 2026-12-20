@@ -236,6 +236,14 @@
     crackingReqs: ["Personal Computer or Laptop required", "Introduction to Computing module required"],
     // Required item cells for Search for Cash, from Torn's measured states.
     requiredItems: { search_for_cash: { 3: "Metal Detector", 4: "Cemetery Key" } },
+    // Issue #136: Shoplifting row states. UNVERIFIED: the notoriety values per
+    // shop and the slot counts are ours; Super Store's green security state is
+    // the one measured on Torn. Nothing in Shoplifting animates.
+    shoplifting: {
+      notoriety: [0.18, 0.35, 0.42, 0.66, 0.28, 0.52, 0.74, 0.58],
+      slots: [1, 2, 1, 2, 2, 1, 2, 1],
+      security: { "Super Store": "green" }
+    },
     // UNVERIFIED: 78% has no documented meaning; shown on East Side and West Side only.
     graffitiPct: { "East Side": 78, "West Side": 78 },
     // Fictional email previews shown in the Scamming banner. Copy is ours.
