@@ -8195,11 +8195,12 @@
         var badge = btn.querySelector(".rf-event-count");
         if (evCount > 0) {
           if (!badge) { badge = document.createElement("span"); badge.className = "rf-event-count"; btn.appendChild(badge); }
-          badge.textContent = "(" + evCount + ")";
-          btn.classList.add("rf-has-events");
+          var wantCount = "(" + evCount + ")";
+          if (badge.textContent !== wantCount) badge.textContent = wantCount;
+          if (!btn.classList.contains("rf-has-events")) btn.classList.add("rf-has-events");
         } else {
-          if (badge) badge.textContent = "";
-          btn.classList.remove("rf-has-events");
+          if (badge && badge.textContent !== "") badge.textContent = "";
+          if (btn.classList.contains("rf-has-events")) btn.classList.remove("rf-has-events");
         }
       }
       var key = ICON_NAV[label];
