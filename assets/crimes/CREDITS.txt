@@ -485,3 +485,6 @@ medal-emblem-418	Cleveland Museum of Art 296865 - Bamboo Table Lamp	CC0	https://
 medal-emblem-419	Cleveland Museum of Art 123704 - Mosque Lamp	CC0	https://clevelandart.org/art/1944.236
 medal-emblem-420	Cleveland Museum of Art 296863 - Daffodil Table Lamp	CC0	https://clevelandart.org/art/2018.263
 medal-emblem-421	Cleveland Museum of Art 172962 - Pond Lily Table Lamp	CC0	https://clevelandart.org/art/2018.285
+
+# GENRE DISCS: assets/crimes/genres/{action,comedy,drama,fantasy,horror,romance,thriller,sci-fi}.png
+# Eight 296x296 RGBA genre discs drawn from scratch in-house for Rift City. No Torn art, no film poster, no logo, no image from the web. (c) Rift City, all rights reserved.

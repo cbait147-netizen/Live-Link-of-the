@@ -4551,32 +4551,77 @@
     }
     return out.join("");
   }
+  /* Issue #139: the genre discs, one verified PNG per genre at
+     assets/crimes/genres/<slug>.png (hashes in assets/crimes/CREDITS.txt).
+     A genre with no file keeps the empty slot: no img, no glyph, no broken
+     image. */
+  var GENRE_SLUGS = { action: "action", comedy: "comedy", drama: "drama", fantasy: "fantasy", horror: "horror", romance: "romance", thriller: "thriller", "sci-fi": "sci-fi", scifi: "sci-fi" };
+  var GENRE_DISCS = { action: 1, comedy: 1, drama: 1, fantasy: 1, horror: 1, romance: 1, thriller: 1, "sci-fi": 1 };
+  function genreDiscHtml(name, small) {
+    var slug = GENRE_SLUGS[String(name || "").toLowerCase()] || "";
+    var img = slug && GENRE_DISCS[slug] ? '<img src="/assets/crimes/genres/' + slug + '.png" alt="">' : "";
+    return '<span class="rf-genre-disc' + (small ? " rf-genre-disc-sm" : "") + '" data-genre-disc="' + esc(slug) + '">' + img + '</span>';
+  }
+  function crimeBootleggingCopyRow(s, C, c, o) {
+    var sub = c.subcrimes[0] || { nerve: 2 };
+    var key = crimeKey(c, 0, o.genre);
+    var queue;
+    if (o.copying) {
+      queue = '<span class="rf-bg-copylabel rf-crime-copylabel" data-crime-copylabel="' + esc(o.genre) + '">' + num(o.totalDvds) + ' copying</span>' +
+        '<span class="rf-bg-qbox"><span class="rf-crime-copytimer" data-crime-copytimer="' + esc(o.genre) + '">' + esc(crimeFormatSecs(o.left)) + '</span></span>' +
+        '<span class="rf-bg-fill rf-crime-fillbar" aria-hidden="true"><i></i></span>';
+    } else {
+      queue = '<span class="rf-bg-qbox"><span data-crime-idle="1">Idle</span></span>';
+    }
+    var badge = '<span class="rf-bg-badge" aria-hidden="true"><svg width="10" height="10" viewBox="0 0 10 10"><path d="M5 1v8M1 5h8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"></path></svg></span>';
+    var reqs = '<span class="rf-bg-reqs">' +
+      '<span class="rf-bg-chip rf-bg-chip1" role="img" aria-label="Blank DVDs" title="Blank DVDs">' + crimeIcon("disc", 12) + '<b>Blank DVDs</b>' + badge + '</span>' +
+      '<span class="rf-bg-chip" role="img" aria-label="Personal Computer" title="Personal Computer">' + crimeIcon("case", 12) + '<b>Personal Computer</b></span>' +
+    '</span>';
+    var action = crimeRowAction(s, C, c, 0, sub, { genre: o.genre });
+    var result = crimeResult && crimeResult.key === key ? crimeResultHtml(crimeResult) : "";
+    return '<div class="rf-crime-rowwrap' + (result ? " is-open" : "") + '" data-crime-row="' + esc(key) + '">' +
+      '<div class="row rf-crime-row rf-crime-row-bootlegging rf-crime-row-bootcopy">' +
+        '<span class="rf-bg-art"><img src="' + crimeThumb(c, 0) + '" alt="" style="object-position:50% 45%"></span>' +
+        '<span class="rf-bg-name">Copy DVDs</span>' +
+        '<span class="rf-bg-genre"><span class="rf-bg-genrew">' + esc(o.genre) + '</span>' + genreDiscHtml(o.genre, true) + '</span>' +
+        '<span class="rf-bg-sep rf-bg-sep1" aria-hidden="true"></span>' +
+        '<span class="rf-bg-queue">' + queue + '</span>' +
+        '<span class="rf-bg-sep rf-bg-sep2" aria-hidden="true"></span>' +
+        reqs +
+        '<span class="rf-bg-act">' + action + '</span>' +
+      '</div>' + result +
+    '</div>';
+  }
   function crimeBootleggingRows(s, C, c) {
     var pl = s.player || {};
     var ui = C.data().CRIME_UI || {};
     var genres = (ui.bootlegging && ui.bootlegging.genres) || ["Action", "Comedy", "Drama", "Fantasy", "Horror", "Romance", "Thriller", "Sci-Fi"];
-    var stock = 0;
-    for (var g in pl.crimeStock) if (Object.prototype.hasOwnProperty.call(pl.crimeStock, g)) stock += Number(pl.crimeStock[g]) || 0;
-    var jobs = (pl.crimeJobs || []).filter(function (j) { return j && j.crime === "bootlegging"; });
-    var job = jobs[0] || null;
+    var at = now();
+    var jobs = (pl.crimeJobs || []).filter(function (j) { return j && j.crime === "bootlegging" && j.finishes > at; });
     var totalDvds = 0, queueEnd = 0;
     for (var ji = 0; ji < jobs.length; ji++) {
       totalDvds += Number(jobs[ji].count) || 0;
       if (jobs[ji].finishes > queueEnd) queueEnd = jobs[ji].finishes;
     }
-    var left = job ? Math.max(0, queueEnd - now()) : 0;
-    var copying = !!(job && left > 0);
-    var genreOpts = genres.map(function (x) { return '<option' + (x === crimeExtra.genre ? " selected" : "") + '>' + esc(x) + '</option>'; }).join("");
-    // UNVERIFIED: the wiki does not say what the unlabelled number on the Copy DVDs row counts.
-    var stateCell = copying ?
-      crimeCell("state", '<span class="rf-crime-copylabel" data-crime-copylabel="' + esc(crimeExtra.genre) + '">' + num(totalDvds) + ' copying</span><span class="rf-crime-copytimer" data-crime-copytimer="' + esc(crimeExtra.genre) + '">' + esc(crimeFormatSecs(left)) + '</span><span class="rf-crime-fillbar" aria-hidden="true"><i></i></span>') :
-      crimeCell("state", "Idle");
-    var copyCells = crimeCell("dd", '<b>' + esc(crimeExtra.genre) + '</b><svg width="12" height="12" viewBox="0 0 24 24"><path d="M6.6 9.6L12 15l5.4-5.4"/></svg>') +
-      crimeCell("txt", "<b>" + num(stock) + "</b>") +
-      stateCell +
-      crimeCell("val", '<i class="vi">' + crimeIcon("disc") + '</i><b>' + num(copying ? totalDvds : 0) + '</b>');
-    var copyAction = crimeRowAction(s, C, c, 0, c.subcrimes[0], { genre: crimeExtra.genre });
-    var rows = crimeRowHtml(s, C, c, 0, { genre: crimeExtra.genre, cells: copyCells, action: copyAction, key: crimeKey(c, 0, crimeExtra.genre), below: "" });
+    var left = jobs.length ? Math.max(0, queueEnd - at) : 0;
+    var copying = !!(jobs.length && left > 0);
+    var rows = crimeBootleggingCopyRow(s, C, c, { genre: crimeExtra.genre, totalDvds: totalDvds, left: left, copying: copying });
+    /* Issue #139: the strip is its own row, between Copy DVDs and Sell. */
+    var tiles = genres.map(function (x) {
+      var stockN = (pl.crimeStock && pl.crimeStock[x]) || 0;
+      var queued = 0;
+      for (var q = 0; q < jobs.length; q++) if (jobs[q].genre === x) queued += Number(jobs[q].count) || 0;
+      var pct = queued > 0 ? Math.min(100, queued * 33) : 0;
+      return '<div class="rf-genre-tile" role="listitem" data-crime-genre="' + esc(x) + '">' +
+        '<b class="rf-genre-name">' + esc(x) + '</b>' +
+        genreDiscHtml(x, false) +
+        '<span class="rf-genre-status">' + num(queued) + ' queued</span>' +
+        '<span class="rf-genre-bar" role="img" aria-label="' + esc(num(queued) + " queued") + '"><span class="rf-genre-track"><i style="width:' + pct + '%"></i></span></span>' +
+        '<span class="rf-genre-stock" aria-label="' + esc(num(stockN) + " in stock") + '">' + num(stockN) + '</span>' +
+      '</div>';
+    }).join("");
+    rows += '<div class="rf-crime-rowwrap rf-crime-stripwrap"><div class="rf-genre-strip rf-crime-genres" role="list" aria-label="DVD genres">' + tiles + '</div></div>';
     var sellCells = crimeCell("txt", "<b>" + esc(crimeExtra.genre) + "</b>") + crimeCell("state", copying ? "Copying" : "Idle") + crimeCell("money", "+$0");
     rows += crimeRowHtml(s, C, c, 1, { name: "Sell Counterfeit DVDs", cells: sellCells });
     var gate3 = C.crimeGate(s, c, c.subcrimes[2], {});
@@ -4585,13 +4630,7 @@
     else if (/crime level/i.test(gate3)) { var l3 = /(\d+)/.exec(gate3); opts3.lockedLevel = l3 ? Number(l3[1]) : 50; opts3.lockTitle = gate3; opts3.locked = true; }
     else opts3.action = crimePressButton(c, 2, c.subcrimes[2], { label: "SET UP ONLINE STORE", cost: 10 });
     rows += crimeRowHtml(s, C, c, 2, opts3);
-    var tiles = genres.map(function (x) {
-      return '<span class="rf-crime-genretile">' + crimeIcon("disc") + '<b>' + esc(x) + '</b><span>' + num((pl.crimeStock && pl.crimeStock[x]) || 0) + "</span></span>";
-    }).join("");
-    var jline = copying ? (num(totalDvds) + " copying - " + crimeFormatSecs(left) + " left - " + stock + " in stock.") :
-      ("Idle - " + stock + " in stock. Batch of 0 will complete when a copy starts.");
-    var extra = '<div class="rf-crime-extra"><div class="rf-crime-genres">' + tiles + '</div><p class="rf-crime-jonline">' + esc(jline) + '</p></div>';
-    return rows + extra;
+    return rows;
   }
   function crimeGraffitiRows(s, C, c) {
     var pl = s.player || {};
@@ -5039,7 +5078,7 @@
     return head + '<div class="panel rf-crime-panel">' +
       '<div class="phead"><span class="cname">' + esc(title) + "</span>" + counters + "</div>" +
       banner + statsOverlay + levelBar +
-      '<div class="rows rf-crime-rows">' + rows + "</div>" +
+      '<div class="rows rf-crime-rows' + (c.id === "bootlegging" ? " rf-crime-rows-bootlegging" : "") + '">' + rows + "</div>" +
     "</div>";
   }
   function crimeByIdSafe(id) {
@@ -6164,6 +6203,9 @@
 
   /* The count on the Events tab, drawn by the client, and on the Event Log tab. */
   var lastBadgePaint = -Infinity;
+  /* Issue #139: the ticker keeps its own clock. A badge paint for any other
+     reason never postpones it. */
+  var lastTickerTick = -Infinity;
   function paintBadges() {
     if (!doc) return;
     lastBadgePaint = now();
@@ -7175,6 +7217,37 @@
     paintTopClock();
   }
 
+  /* Issue #139: true when a mutation record is a write the shell itself made:
+     inside its own boxes, its rail, its top clock, or the badges it owns. */
+  function shellOwnMutation(m) {
+    var t = m && m.target;
+    if (!t) return false;
+    if (t.nodeType === 3) t = t.parentNode;
+    if (!t || t.nodeType !== 1) return false;
+    if (t.closest && t.closest("#rift-shell-page, #rift-shell-nav, #rift-shell-stats, #rift-top-clock, #rift-shell-result, #rift-shell-pages, .rf-event-count, [data-rift-extra]")) return true;
+    var nodes = [], i, n;
+    for (i = 0; i < (m.addedNodes || []).length; i++) nodes.push(m.addedNodes[i]);
+    for (i = 0; i < (m.removedNodes || []).length; i++) nodes.push(m.removedNodes[i]);
+    if (t === doc.body && nodes.length) {
+      var allOwn = true;
+      for (i = 0; i < nodes.length; i++) {
+        n = nodes[i];
+        if (!(n && n.nodeType === 1 && n.id && /^rift-(shell|top)-/.test(n.id))) { allOwn = false; break; }
+      }
+      if (allOwn) return true;
+    }
+    if (t.closest && t.closest(".sb-nav") && nodes.length) {
+      var allNav = true;
+      for (i = 0; i < nodes.length; i++) {
+        n = nodes[i];
+        var ok = n && (n.nodeType === 3 || (n.nodeType === 1 && ((n.classList && n.classList.contains("rf-event-count")) || (n.getAttribute && n.getAttribute("data-rift-extra")))));
+        if (!ok) { allNav = false; break; }
+      }
+      if (allNav) return true;
+    }
+    return false;
+  }
+
   function mount() {
     if (mounted || !doc) return null;
     mounted = true;
@@ -7249,18 +7322,29 @@
     }
     if (global.MutationObserver && doc.body) {
       var queued = false;
-      new global.MutationObserver(function () {
-        if (queued) return;
+      new global.MutationObserver(function (records) {
+        /* Issue #139: the shell knows which mutations it caused. Its own DOM
+           writes never schedule another sync, so a repaint can never feed
+           itself. */
+        var any = false;
+        for (var ri = 0; ri < records.length; ri++) {
+          if (!shellOwnMutation(records[ri])) { any = true; break; }
+        }
+        if (!any || queued) return;
         queued = true;
         setTimeout(function () { queued = false; sync(); }, 50);
       }).observe(doc.body, { childList: true, subtree: true });
     }
     /* The badge repaints off RC.env's clock, so the file never reaches for the
-       machine's own Date. */
+       machine's own Date. The ticker runs on its own clock (issue #139). */
     if (global.setInterval) global.setInterval(function () {
       if (now() - lastBadgePaint < 1000) return;
       lastBadgePaint = now();
       paintBadges();
+    }, 1000);
+    if (global.setInterval) global.setInterval(function () {
+      if (now() - lastTickerTick < 900) return;
+      lastTickerTick = now();
       if (active === "crimes") updateCrimeTickers();
     }, 1000);
     return null;
@@ -7301,6 +7385,67 @@
   ].join("\n");
   var CRIMES_BEHAVIOUR_CSS = "\n/* ===================== Issue #136: crime behaviour and readable rows ===================== */\n/* Readable required item chip at 1280: the row columns size to their content. */\n@media(min-width:900px){\n  .rf-crimes .row.rf-crime-row:not(.rf-crime-row-pickpocketing):not(.rf-crime-row-bootlegging):not(.rf-crime-row-graffiti){grid-template-columns:100px minmax(0,1fr) 1px 218px 1px auto 1px auto;}\n  .rf-crimes .row.rf-crime-row-bootlegging{grid-template-columns:100px 1px minmax(0,1fr) 1px 99.5px 55px 145px 96px 1px auto;}\n  .rf-crimes .row.rf-crime-row-bootlegging > .rf-crime-req{display:flex;grid-column:8;padding:0 2px;overflow:visible;justify-content:center;}\n  .rf-crimes .row.rf-crime-row-bootlegging > .rf-crime-sep3{grid-column:9;}\n  .rf-crimes .row.rf-crime-row-bootlegging > .rf-crime-rowact{grid-column:10;}\n  .rf-crimes .row.rf-crime-row-bootlegging > .nm{font-size:12px;}\n  .rf-crimes .rf-crime-row-bootlegging .rf-crime-go{font-size:11px;padding:0 4px;gap:2px;}\n  .rf-crimes .rf-crime-row > .rf-crime-req{padding:0 4px;overflow:visible;}\n  .rf-crimes .rf-crime-row > .rf-crime-rowact{padding:0 6px;overflow:visible;}\n  .rf-crimes .rf-crime-row .rf-crime-go{width:auto;max-width:none;flex:0 0 auto;overflow:visible;}\n  .rf-crimes .rf-crime-row .rf-crime-go .t{overflow:visible;text-overflow:clip;flex:0 0 auto;}\n  .rf-crimes .rf-crime-row .rf-crime-req .cell.item .it{overflow:visible;}\n  .rf-crimes .rf-crime-row .rf-crime-req .cell.item .it .itx{overflow:visible;text-overflow:clip;}\n  .rf-crimes .rf-crime-row-pickpocketing > .rf-crime-rowact{overflow:visible;}\n}\n/* Readable required item chip at 390: the name wraps onto its own lines. */\n@media(max-width:899px){\n  .rf-crimes .row.rf-crime-row > .rf-crime-req{overflow:visible;padding:0 2px;}\n  .rf-crimes .row.rf-crime-row-bootlegging > .rf-crime-req{display:flex;grid-column:3;width:48px;padding:0 2px;overflow:visible;}\n  .rf-crimes .row.rf-crime-row .rf-crime-req .cell.item{width:100%;max-width:100%;}\n  .rf-crimes .row.rf-crime-row .rf-crime-req .cell.item .it{height:auto;min-height:0;padding:1px;flex-direction:column;gap:1px;white-space:normal;overflow:visible;text-overflow:clip;line-height:1.05;text-align:center;font-size:8.5px;}\n  .rf-crimes .row.rf-crime-row .rf-crime-req .cell.item .it .itx{display:block;flex:none;width:auto;white-space:normal;overflow:visible;text-overflow:clip;font-size:8.5px;line-height:1.05;}\n  .rf-crimes .row.rf-crime-row .rf-crime-req .cell.item .it > svg{width:12px;height:12px;}\n  /* Level chip inside the 70px action cell, nothing off the row. */\n  .rf-crimes .row.rf-crime-row .rf-crime-rowact > .go{margin-left:0;}\n  .rf-crimes .row.rf-crime-row .rf-crime-levelchip,\n  .rf-crimes .row.rf-crime-row .rf-crime-lockchip{height:31px;padding:0 1px;gap:1px;font-size:8.5px;letter-spacing:0;justify-content:center;}\n  .rf-crimes .row.rf-crime-row .rf-crime-levelchip .padl{display:inline-flex;flex:0 0 auto;width:auto;}\n  .rf-crimes .row.rf-crime-row .rf-crime-levelchip .padl svg{width:11px;height:11px;}\n  .rf-crimes .row.rf-crime-row .rf-crime-levelchip .lvchip{font-size:8.5px;gap:1px;padding:0;letter-spacing:0;}\n  .rf-crimes .row.rf-crime-row .rf-crime-levelchip .lvchip b{min-width:0;width:auto;height:14px;padding:0 1px;font-size:8px;}\n  .rf-crimes .row.rf-crime-row .rf-crime-noentry{width:100%;max-width:100%;min-width:0;justify-content:center;padding:0 2px;}\n  .rf-crimes .row.rf-crime-row .rf-crime-noentry svg{width:14px;height:14px;}\n  .rf-crimes .row.rf-crime-row .rf-crime-go.hasng{width:100%;max-width:100%;}\n}\n/* Pickpocketing: ring and lost state. */\n.rf-crimes .rf-crime-row .rf-crime-thumb{position:relative;}\n.rf-crimes .rf-crime-ring{position:absolute;inset:0;pointer-events:none;background:conic-gradient(#8a6a22 calc(var(--p,0)*1turn),transparent 0);\n  -webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 3px),#000 calc(100% - 2px));\n  mask:radial-gradient(farthest-side,transparent calc(100% - 3px),#000 calc(100% - 2px));}\n.rf-crimes .rf-crime-row.is-lost{filter:grayscale(1);opacity:.55;}\n.rf-crimes .rf-crime-lossbtn{justify-content:center!important;font-size:9px!important;letter-spacing:0!important;line-height:1.05!important;white-space:normal!important;height:31px!important;width:100%!important;}\n/* Shoplifting: security state, notoriety slider with diamond, slots and spacer. */\n.rf-crimes .rf-crime-row .rf-crime-sec{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:50%;flex:0 0 auto;}\n.rf-crimes .rf-crime-row .rf-crime-sec.green{background:#e7f0d6;border:1px solid #5aa02c;}\n.rf-crimes .rf-crime-row .rf-crime-secdot{display:block;width:10px;height:10px;border-radius:50%;background:#5aa02c;}\n.rf-crimes .rf-crime-row .rf-crime-sec.guards{color:#8d8371;}\n.rf-crimes .rf-crime-row .rf-crime-sec.guards svg{width:12px;height:12px;stroke:#8d8371;}\n.rf-crimes .rf-crime-row .rf-crime-noto{display:inline-flex;align-items:center;width:56px;}\n.rf-crimes .rf-crime-nototrack{position:relative;display:block;width:100%;height:6px;border-radius:3px;background:#cbbfa6;border:1px solid #1a171426;box-sizing:content-box;}\n.rf-crimes .rf-crime-nototrack i{position:absolute;left:0;top:0;bottom:0;border-radius:3px;background:#8a6a22;}\n.rf-crimes .rf-crime-diamond{position:absolute;top:50%;width:8px;height:8px;margin-left:-4px;background:#3d3830;transform:translateY(-50%) rotate(45deg);}\n.rf-crimes .rf-crime-row .rf-crime-shopslot{display:inline-block;width:12px;height:18px;border:1px solid #1a171440;border-radius:2px;background:#0000000f;flex:0 0 auto;}\n.rf-crimes .rf-crime-row.is-spacer{background:transparent;}\n.rf-crimes .rf-crime-row.is-spacer .rf-crime-thumb{visibility:hidden;}\n.rf-crimes .rf-crime-row.is-spacer .rf-crime-cells,\n.rf-crimes .rf-crime-row.is-spacer .rf-crime-req,\n.rf-crimes .rf-crime-row.is-spacer .rf-crime-rowact{visibility:hidden;}\n/* Burglary: three target-type icons. */\n.rf-crimes .rf-crime-types button{display:inline-flex;align-items:center;justify-content:center;}\n.rf-crimes .rf-crime-types svg{width:14px;height:14px;}\n/* Bootlegging: N copying and the 500ms fill bar. */\n.rf-crimes .rf-crime-row-bootlegging .cell.state{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:1px;font-size:8.5px;line-height:1.05;white-space:normal;}\n.rf-crimes .rf-crime-copylabel,\n.rf-crimes .rf-crime-copytimer{display:block;font-size:8.5px;line-height:1.05;}\n.rf-crimes .rf-crime-fillbar{display:block;width:100%;height:3px;background:#cbbfa6;border-radius:2px;overflow:hidden;}\n.rf-crimes .rf-crime-fillbar i{display:block;height:100%;width:0;background:#5aa02c;animation:rf-crime-fill 500ms linear 1 forwards;}\n@keyframes rf-crime-fill{from{width:0}to{width:100%}}\n";
   var HDD_BANNER_CSS = "/* ============================================================================\n   RIFT CITY - Bootlegging banner (the hard drive)\n   v2: Torn's three-state machine, not two one-shots plus a loop.\n\n     platter: idle -> spinStart -> spinning -> spinStop -> idle\n     arm:     idle -> movingIntoPosition -> writing -> returningToIdle -> idle\n\n   The state classes live on the layer elements. A tiny driver (in NOTE.md)\n   moves them on animationend against the copy flag. At rest nothing animates.\n   ========================================================================== */\n\n/* container: the banner the build already draws */\n.rf-crime-banner.rf-hdd{position:relative;overflow:hidden;background:#241f1c;isolation:isolate}\n\n/* the stage: the photograph's own 1440x500 box, cover-fitted to the banner, so\n   every layer below is positioned in the photograph's coordinates and stays put\n   at any banner width. */\n.rf-crime-banner.rf-hdd .rf-hdd-stage{position:absolute;left:50%;top:0;transform:translateX(-50%);\n  aspect-ratio:1440/500;min-width:100%;min-height:100%;width:auto;height:auto}\n\n/* the four layers. All photographic, all sized to the stage. */\n.rf-crime-banner.rf-hdd .rf-hdd-stage > img{position:absolute;inset:0;width:100%;height:100%;\n  object-fit:fill;pointer-events:none;user-select:none}\n.rf-crime-banner.rf-hdd .rf-hdd-base{z-index:0}\n.rf-crime-banner.rf-hdd .rf-hdd-platter{z-index:1;transform-origin:27.6389% -2.4%}\n/* layers park below the build's .bnav arrows (z-index:2) and stats button */\n.rf-crime-banner.rf-hdd .rf-hdd-stage > img.rf-hdd-arm{z-index:1;inset:auto;left:36.7361%;top:2.2%;\n  width:15.5556%;height:auto;object-fit:fill;transform-origin:50.8929% 92.8425%;transform:rotate(9deg)}\n.rf-crime-banner.rf-hdd .rf-hdd-glint{z-index:1;opacity:0;mix-blend-mode:screen;\n  filter:brightness(2.1) contrast(1.15);transform-origin:27.6389% -2.4%;\n  -webkit-mask-image:conic-gradient(from -16deg at 27.6389% -2.4%,transparent 0deg,rgba(0,0,0,.85) 11deg,rgba(0,0,0,.85) 19deg,transparent 34deg,transparent 360deg);\n  mask-image:conic-gradient(from -16deg at 27.6389% -2.4%,transparent 0deg,rgba(0,0,0,.85) 11deg,rgba(0,0,0,.85) 19deg,transparent 34deg,transparent 360deg)}\n\n/* ---------------------------------------------------------------- idle ----\n   No state class: no animation, no transform on the platter, the arm parked at\n   9deg, glint dark. The banner is exactly the photograph.                    */\n.rf-crime-banner.rf-hdd .rf-hdd-platter,\n.rf-crime-banner.rf-hdd .rf-hdd-arm,\n.rf-crime-banner.rf-hdd .rf-hdd-glint{animation:none}\n\n/* ------------------------------------------------------------- platter ---- */\n.rf-crime-banner.rf-hdd .rf-hdd-platter.spinStart{\n  animation:rf-hdd-spinStart 2s cubic-bezier(.85,0,1,1) forwards}\n.rf-crime-banner.rf-hdd .rf-hdd-platter.spinning{\n  animation:rf-hdd-spin .64s linear infinite}\n.rf-crime-banner.rf-hdd .rf-hdd-platter.spinStop{\n  animation:rf-hdd-spinStop 4s cubic-bezier(0,0,.15,1) forwards}\n\n/* ----------------------------------------------------------------- arm ---- */\n.rf-crime-banner.rf-hdd .rf-hdd-arm.movingIntoPosition{\n  animation:rf-hdd-arm-into 1s cubic-bezier(.2,.7,.3,1) forwards}\n.rf-crime-banner.rf-hdd .rf-hdd-arm.writing{\n  animation:rf-hdd-arm-writing 3s linear infinite}\n.rf-crime-banner.rf-hdd .rf-hdd-arm.returningToIdle{\n  animation:rf-hdd-arm-return 1s cubic-bezier(.4,0,.7,1) forwards}\n\n/* ------------------------------------------------------------ glint ------ */\n.rf-crime-banner.rf-hdd .rf-hdd-glint.reflection{\n  opacity:.85;animation:rf-hdd-reflection .8s linear infinite}\n\n/* ----------------------------------------------------------- keyframes ----\n   The platter is an ellipse in the photograph (semi-axes 329.55 x 261.14,\n   centre 27.6389% / -2.4%), so every rotation runs in squashed space:\n   scaleY(.7909) rotate() scaleY(1.26438). -4turn is a multiple of 360deg, so\n   the end pose of spinStart and spinStop is pixel-identical to the still.     */\n@keyframes rf-hdd-spinStart{\n  from{transform:scaleY(.7909) rotate(0turn) scaleY(1.26438)}\n  to  {transform:scaleY(.7909) rotate(-4turn) scaleY(1.26438)}\n}\n@keyframes rf-hdd-spin{\n  from{transform:scaleY(.7909) rotate(0turn) scaleY(1.26438)}\n  to  {transform:scaleY(.7909) rotate(-4turn) scaleY(1.26438)}\n}\n@keyframes rf-hdd-spinStop{\n  from{transform:scaleY(.7909) rotate(0turn) scaleY(1.26438)}\n  to  {transform:scaleY(.7909) rotate(-4turn) scaleY(1.26438)}\n}\n\n/* the arm does not sweep a clean arc: it steps between 9 and 16 degrees with\n   small jitters on the way, which is what Torn's own keyframe does. */\n@keyframes rf-hdd-arm-writing{\n  0%  {transform:rotate(9deg)}\n  7%  {transform:rotate(14.6deg)}\n  12% {transform:rotate(15.9deg)}\n  17% {transform:rotate(14.9deg)}\n  24% {transform:rotate(16deg)}\n  31% {transform:rotate(15.1deg)}\n  36% {transform:rotate(15.8deg)}\n  44% {transform:rotate(10.2deg)}\n  49% {transform:rotate(9.4deg)}\n  55% {transform:rotate(9deg)}\n  61% {transform:rotate(13.8deg)}\n  67% {transform:rotate(15.6deg)}\n  73% {transform:rotate(14.7deg)}\n  80% {transform:rotate(16deg)}\n  86% {transform:rotate(14.4deg)}\n  93% {transform:rotate(9.9deg)}\n  100%{transform:rotate(9deg)}\n}\n@keyframes rf-hdd-arm-into{\n  from{transform:rotate(9.9deg)}\n  to  {transform:rotate(9deg)}\n}\n@keyframes rf-hdd-arm-return{\n  from{transform:rotate(9.9deg)}\n  to  {transform:rotate(9deg)}\n}\n@keyframes rf-hdd-reflection{\n  from{transform:scaleY(.7909) rotate(0turn) scaleY(1.26438)}\n  to  {transform:scaleY(.7909) rotate(1turn) scaleY(1.26438)}\n}\n\n/* reduced motion: the drive as photographed, nothing moving, glint off */\n@media (prefers-reduced-motion: reduce){\n  .rf-crime-banner.rf-hdd .rf-hdd-platter,\n  .rf-crime-banner.rf-hdd .rf-hdd-arm,\n  .rf-crime-banner.rf-hdd .rf-hdd-glint{animation:none!important}\n  .rf-crime-banner.rf-hdd .rf-hdd-platter{transform:none}\n  .rf-crime-banner.rf-hdd .rf-hdd-arm{transform:rotate(9deg)}\n  .rf-crime-banner.rf-hdd .rf-hdd-glint{opacity:0}\n}\n";
+  /* Issue #139: Bootlegging to Torn's measured numbers, at 1280 and 390. */
+  var BOOTLEGGING_LAYOUT_CSS = [
+    "/* ===================== Issue #139: Bootlegging layout, strip and discs ===================== */",
+    ".rf-crimes .rf-genre-strip{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:1px;width:100%;padding:0 0 10px;margin:0;box-sizing:border-box;background:transparent;}",
+    ".rf-crimes .rf-crime-stripwrap{border-bottom:none;}",
+    ".rf-crimes .rf-genre-tile{display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:8px;height:163px;min-width:0;padding:8px;box-sizing:border-box;background:linear-gradient(180deg,#f7f2e6,#e9dfca);border:1px solid #1a171426;overflow:hidden;}",
+    ".rf-crimes .rf-genre-name{display:block;max-width:100%;height:10px;font-family:var(--form);font-weight:800;font-size:9px;line-height:10px;color:#3d3830;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:0 0 auto;}",
+    ".rf-crimes .rf-genre-disc{display:block;width:74px;height:74px;flex:0 0 auto;border-radius:50%;box-sizing:border-box;overflow:hidden;padding:0;background:none;border:0;}",
+    ".rf-crimes .rf-genre-disc img{display:block;width:100%;height:100%;max-width:none;object-fit:contain;border:0;padding:0;margin:0;border-radius:0;}",
+    ".rf-crimes .rf-genre-disc:empty{background:#0000000f;border:1px solid #1a171426;}",
+    ".rf-crimes .rf-genre-disc.rf-genre-disc-sm{width:37px;height:37px;}",
+    ".rf-crimes .rf-genre-status{display:block;height:10px;font-family:var(--form);font-weight:600;font-size:8.5px;line-height:10px;color:#6b6355;text-align:center;white-space:nowrap;flex:0 0 auto;}",
+    ".rf-crimes .rf-genre-bar{display:block;width:73.1px;height:8px;padding:1px;border:1px solid #1a171433;border-radius:2px;box-sizing:border-box;background:#cbbfa6;flex:0 0 auto;}",
+    ".rf-crimes .rf-genre-track{display:block;position:relative;width:100%;height:4px;overflow:hidden;background:#ddd3bf;border-radius:1px;}",
+    ".rf-crimes .rf-genre-track i{display:block;height:100%;background:#5aa02c;}",
+    ".rf-crimes .rf-genre-stock{display:block;height:11px;font-family:var(--entry);font-weight:700;font-size:11px;line-height:11px;color:#3d3830;text-align:center;flex:0 0 auto;}",
+    "/* Copy DVDs row: 100 | 261.5 | 99.5 | 1 | 55 | 1 | 145 | 120 = 784 */",
+    ".rf-crimes .row.rf-crime-row.rf-crime-row-bootcopy{display:grid;grid-template-columns:100px 261.5px 99.5px 1px 55px 1px 145px 120px;column-gap:0;row-gap:0;width:100%;height:51px;min-height:0;max-height:none;padding:0;margin:0;align-items:center;box-sizing:border-box;border-bottom:1px solid #1a171417;}",
+    ".rf-crimes .rf-crime-row-bootcopy > .rf-bg-art{grid-column:1;grid-row:1;display:block;width:100px;height:50px;min-width:0;align-self:center;overflow:hidden;background:#2b2622;border-radius:0;}",
+    ".rf-crimes .rf-crime-row-bootcopy > .rf-bg-art img{display:block;width:100%;height:100%;object-fit:cover;filter:sepia(.55) saturate(.5) contrast(1.05);}",
+    ".rf-crimes .rf-crime-row-bootcopy > .rf-bg-name{grid-column:2;grid-row:1;display:block;min-width:0;width:100%;height:50px;padding:0 10px;box-sizing:border-box;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-family:var(--form);font-weight:800;font-size:12px;line-height:50px;color:#3d3830;}",
+    ".rf-crimes .rf-crime-row-bootcopy > .rf-bg-genre{grid-column:3;grid-row:1;position:relative;display:block;min-width:0;width:100%;height:50px;overflow:hidden;}",
+    ".rf-crimes .rf-bg-genrew{position:absolute;left:10px;top:50%;transform:translateY(-50%);font-family:var(--form);font-weight:800;font-size:11px;line-height:14px;color:#3d3830;white-space:nowrap;}",
+    ".rf-crimes .rf-bg-genre .rf-genre-disc{position:absolute;left:56px;top:50%;transform:translateY(-50%);}",
+    ".rf-crimes .rf-crime-row-bootcopy > .rf-bg-sep{display:block;grid-row:1;width:1px;height:100%;min-width:0;background:#1a171417;}",
+    ".rf-crimes .rf-crime-row-bootcopy > .rf-bg-sep1{grid-column:4;}",
+    ".rf-crimes .rf-crime-row-bootcopy > .rf-bg-sep2{grid-column:6;}",
+    ".rf-crimes .rf-crime-row-bootcopy > .rf-bg-queue{grid-column:5;grid-row:1;position:relative;display:block;min-width:0;width:100%;height:50px;overflow:hidden;}",
+    ".rf-crimes .rf-bg-qbox{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:flex;align-items:center;justify-content:center;width:35px;height:14px;padding:0 1px;border:1px solid #1a171433;border-radius:2px;background:linear-gradient(180deg,#fbf7ee,#e6dcc7);box-sizing:border-box;overflow:hidden;font-family:var(--entry);font-weight:700;font-size:8px;line-height:1;color:#3d3830;white-space:nowrap;text-align:center;}",
+    ".rf-crimes .rf-bg-copylabel{position:absolute;left:0;right:0;top:5px;display:block;text-align:center;font-family:var(--form);font-weight:700;font-size:7px;line-height:1;color:#6b6355;white-space:nowrap;overflow:hidden;}",
+    ".rf-crimes .rf-bg-fill{position:absolute;left:50%;bottom:5px;transform:translateX(-50%);width:35px;height:2px;border-radius:1px;}",
+    ".rf-crimes .rf-crime-row-bootcopy > .rf-bg-reqs{grid-column:7;grid-row:1;position:relative;display:flex;align-items:center;gap:5px;width:100%;height:50px;padding:0 10px;box-sizing:border-box;overflow:visible;}",
+    ".rf-crimes .rf-bg-chip{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;width:60px;height:30px;flex:0 0 60px;padding:1px 2px;box-sizing:border-box;border:1px solid #1a171433;border-radius:2px;background:linear-gradient(180deg,#fbf7ee,#e6dcc7);box-shadow:0 1px 0 #ffffff9e inset;font-family:var(--form);font-weight:700;font-size:7px;line-height:1.05;color:#3d3830;overflow:hidden;}",
+    ".rf-crimes .rf-bg-chip > svg{display:block;width:11px;height:11px;flex:0 0 auto;}",
+    ".rf-crimes .rf-bg-chip b{display:block;min-width:0;max-width:100%;font-weight:700;font-size:7px;line-height:8px;text-align:center;overflow-wrap:anywhere;}",
+    ".rf-crimes .rf-bg-chip1{overflow:visible;}",
+    ".rf-crimes .rf-bg-badge{position:absolute;left:20px;top:-10px;display:flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;border:1px solid #1a17144d;background:#f7f2e6;color:#3d3830;box-shadow:0 1px 2px #00000033;box-sizing:border-box;z-index:1;}",
+    ".rf-crimes .rf-bg-badge svg{display:block;width:10px;height:10px;}",
+    ".rf-crimes .rf-crime-row-bootcopy > .rf-bg-act{grid-column:8;grid-row:1;display:flex;align-items:center;justify-content:center;width:100%;height:50px;padding:0 10px;box-sizing:border-box;overflow:visible;}",
+    ".rf-crimes .row.rf-crime-row-bootlegging .rf-bg-act > .rf-crime-go{display:flex;align-items:center;justify-content:space-between;width:100%;max-width:100%;height:31px;padding:0 6px 0 9px;box-sizing:border-box;font-size:11px;letter-spacing:.04em;overflow:hidden;}",
+    "@media(max-width:899px){",
+    "  .rf-crimes .rf-genre-strip{grid-template-columns:repeat(4,minmax(0,1fr));}",
+    "  .rf-crimes .rf-crime-rows.rf-crime-rows-bootlegging{max-height:none;overflow:visible;}",
+    "  .rf-crimes .row.rf-crime-row.rf-crime-row-bootlegging:not(.rf-crime-row-bootcopy){grid-template-columns:50px minmax(0,1fr) 48px 70px;padding:0 5px;}\n  .rf-crimes .row.rf-crime-row.rf-crime-row-bootcopy{grid-template-columns:50px 5px 58px 45px 1px 55px 1px 96px minmax(0,1fr);width:100%;height:51px;min-height:0;padding:0 5px 0 0;align-items:center;}",
+    "  .rf-crimes .rf-crime-row-bootcopy > .rf-bg-art{grid-column:1;width:50px;height:50px;}",
+    "  .rf-crimes .rf-crime-row-bootcopy > .rf-bg-name{grid-column:3;width:100%;padding:0 3px;font-size:11px;line-height:50px;text-overflow:ellipsis;}",
+    "  .rf-crimes .rf-crime-row-bootcopy > .rf-bg-genre{grid-column:4;width:100%;}",
+    "  .rf-crimes .rf-bg-genrew{display:none;}",
+    "  .rf-crimes .rf-bg-genre .rf-genre-disc{left:1.5px;}",
+    "  .rf-crimes .rf-crime-row-bootcopy > .rf-bg-sep1{grid-column:5;}",
+    "  .rf-crimes .rf-crime-row-bootcopy > .rf-bg-queue{grid-column:6;}",
+    "  .rf-crimes .rf-crime-row-bootcopy > .rf-bg-sep2{grid-column:7;}",
+    "  .rf-crimes .rf-crime-row-bootcopy > .rf-bg-reqs{grid-column:8;padding:0 5px 0 10px;gap:5px;}",
+    "  .rf-crimes .rf-bg-chip{width:38px;flex:0 0 38px;padding:0 1px;}",
+    "  .rf-crimes .rf-bg-chip > svg{width:10px;height:10px;}",
+    "  .rf-crimes .rf-bg-chip b{font-size:6.5px;line-height:7px;}",
+    "  .rf-crimes .rf-bg-chip1 .rf-bg-badge{left:9px;}",
+    "  .rf-crimes .rf-crime-row-bootcopy > .rf-bg-act{grid-column:9;padding:0 5px;}",
+    "  .rf-crimes .row.rf-crime-row-bootlegging .rf-bg-act > .rf-crime-go{width:100%;max-width:100%;height:31px;padding:0 3px;font-size:10px;}",
+    "}"
+  ].join("\n");
   function style() {
     if (!doc || doc.getElementById("rift-shell-style")) return;
     var el = doc.createElement("style");
@@ -7882,7 +8027,7 @@
       "@media(max-width:380px){.rf-gym-stat{padding:9px 6px;}.rf-gym .rf-gym-countbox{grid-template-columns:18px minmax(40px,1fr) 18px;gap:2px;}.rf-gym .rf-gym-train{padding:0 3px;font-size:10.5px;}}",
       "@media(max-width:600px){.rf-gym .rf-frame-body{padding:10px 6px 12px;}.rf-gym-gridwrap{max-width:none;margin:0 -24px;}.rf-gym-grid{max-width:none;margin:0;}.rf-gym-welcome{flex-direction:column;align-items:stretch;}.rf-gym-welcomeimg{margin-left:auto;}.rf-gym-meters{grid-template-columns:minmax(0,1fr);}}",
       "@media(max-width:600px){.rf-item-row{flex-direction:column;}.rf-item-acts{justify-content:flex-start;width:100%;}}",
-    ].join("\n") + "\n" + CRIMES_CSS + "\n" + CRIMES_FIX_CSS + "\n" + CRIMES_BEHAVIOUR_CSS + "\n" + HDD_BANNER_CSS;
+    ].join("\n") + "\n" + CRIMES_CSS + "\n" + CRIMES_FIX_CSS + "\n" + CRIMES_BEHAVIOUR_CSS + "\n" + BOOTLEGGING_LAYOUT_CSS + "\n" + HDD_BANNER_CSS;
     doc.head.appendChild(el);
   }
 
