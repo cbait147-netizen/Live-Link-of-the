@@ -130,5 +130,23 @@ for (const id of ids) if (!engine.includes(id)) bad('crime missing from engine: 
 if (!/function searchDenseDay\b/.test(engine)) bad('searchDenseDay missing from engine');
 if (!/searchDenseDay: searchDenseDay/.test(engine)) bad('searchDenseDay not exported');
 
+// issue #143: all six Search for Cash locations have a dense day, the nav gate compares before writing,
+// nav hidden writes are shell-own, and the 390 card/header/genre rules exist
+const denseLine = engine.match(/var SEARCH_DENSE_DAYS = \[([^\]]*)\]/);
+if (!denseLine) bad('SEARCH_DENSE_DAYS missing');
+else {
+  const days = denseLine[1].split(',').map((v) => v.trim());
+  if (days.length !== 6 || days.some((v) => !v || v === 'null')) bad('SEARCH_DENSE_DAYS must give all six locations a day');
+}
+if (!/function applyNavGate[\s\S]*?hasAttribute\("hidden"\)/.test(shell)) bad('applyNavGate does not compare hidden before writing');
+if (!/m\.attributeName === "hidden"[^\n]*\.nav-item/.test(shell)) bad('shellOwnMutation does not treat nav hidden writes as its own');
+for (const rule of ['.rf-crimes .rf-hubstar{display:flex;position:absolute;left:3px;top:11px;width:20px;height:20px;z-index:3}',
+  '.rf-crimes .rf-hubexpbar{position:absolute;left:58px;right:16px;top:19px;display:block;width:auto;height:4px;margin:0;z-index:3}',
+  '.rf-crimes .rf-cr-listlinks{gap:8px;padding-right:10px;flex:0 0 auto}',
+  '.rf-crimes .rf-cr-listlink{flex:0 0 auto;width:auto;min-width:24px}',
+  '.rf-crimes .rf-cr-genrename{flex:1 1 auto;width:auto;min-width:0}']) {
+  if (!shell.includes(rule)) bad('issue #143 rule missing: ' + rule);
+}
+
 console.log(fail);
 process.exit(fail === 0 ? 0 : 1);

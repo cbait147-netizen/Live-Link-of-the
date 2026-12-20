@@ -98,10 +98,12 @@
     return Math.max(1, Math.min(6, 1 + Math.floor((level - 1) / 17)));
   }
 
-  /* Issue #142 item 4: the one dense weekday per Search for Cash location.
-     A null entry means the location has no dense day and the strip stays
-     unlit. The strip reads this function; it never computes its own days. */
-  var SEARCH_DENSE_DAYS = ["Monday", null, "Tuesday", null, "Wednesday", null];
+  /* Issue #142 item 4 / #143 item 1: one dense weekday for every Search for
+     Cash location. The six locations in the crime's own order each take the
+     next weekday from Monday (Trash Monday, Subway Tuesday, Junkyard
+     Wednesday, Beach Thursday, Cemetery Friday, Fountain Saturday). The
+     strip reads this function; it never computes its own days. */
+  var SEARCH_DENSE_DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
   function searchDenseDay(s, crime, sub) {
     crime = canonicalCrime(crime);
     if (!crime || crime.id !== "search_for_cash") return null;

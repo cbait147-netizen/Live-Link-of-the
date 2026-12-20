@@ -82,6 +82,10 @@ const post = async (action, extra) => {
   const cSearch = C.crimeById("search_for_cash");
   const trash = C.crimeById("search_for_cash").subcrimes[0];
   const subway = C.crimeById("search_for_cash").subcrimes[1];
+  const denseDays = cSearch.subcrimes.map((_, i) => C.searchDenseDay(s, cSearch, i));
+  expect("every Search for Cash location has one dense weekday",
+    denseDays.length === 6 && denseDays.every((d, i) => d && d.day && d.index === i),
+    denseDays.map((d) => (d && d.day) || "none").join(","));
   const o1 = C.approachOdds(s, cSearch, 0);
   const o2 = C.approachOdds(s, cSearch, 1);
   expect("two approaches on one crime have different odds", o1 !== o2, o1.toFixed(3) + " vs " + o2.toFixed(3));
